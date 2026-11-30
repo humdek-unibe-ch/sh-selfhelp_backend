@@ -9,231 +9,137 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Action;
 
+use App\Entity\Action;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Language;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
-use App\Repository\ActionTranslationRepository;
+use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Repository\DataTableRepository;
 use App\Repository\LanguageRepository;
 use App\Repository\LookupRepository;
 use App\Repository\PageRepository;
 use App\Repository\UserRepository;
-use App\Plugin\Lookup\LookupPolicyRegistry;
-use App\Service\Cache\Core\CacheService;
-use Doctrine\ORM\EntityManagerInterface;
-use Psr\EventDispatcher\EventDispatcherInterface;
 use App\Service\Action\ActionConditionEvaluatorService;
-use App\Service\CMS\Admin\AdminActionTranslationService;
 use App\Service\Action\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
 use App\Service\Action\ActionScheduleCalculatorService;
 use App\Service\Action\ActionSchedulerService;
+use App\Service\Action\ActionSnapshot;
 use App\Service\Action\ActionTemplateContextBuilder;
 use App\Service\Action\ActionTriggerContext;
+use App\Service\Action\ConditionOutcome;
 use App\Service\Auth\MailTemplateService;
+use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\InterpolationService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\UserClock;
 use App\Service\Core\VariableResolverService;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Unit test for the action scheduler. With all calculators/evaluators stubbed,
- * the scheduler must map an email-notification action job into an `email`-typed
- * scheduled job for each resolved recipient.
+ * Unit test for the action scheduler. With the calculators and evaluators stubbed, the scheduler must map an
+ * email-notification action job of a pinned version into an `email`-typed scheduled job for each resolved recipient,
+ * resolve its texts from the version's translations and the trigger context, and say where each job came from.
  */
 final class ActionSchedulerServiceTest extends TestCase
 {
     use NarrowsJson;
 
+    private \DateTimeImmutable $executionDate;
+
+    protected function setUp(): void
+    {
+        $this->executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
+    }
+
     public function testEmailNotificationJobIsScheduledAsEmailTypeForEachRecipient(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
+        $context = $this->context();
+        $action = $this->createStub(Action::class);
 
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'QA subject',
-                ActionConfig::BODY => 'QA body',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        $dataTable = $this->createStub(DataTable::class);
-        $dataRow = $this->createStub(DataRow::class);
-        $context = new ActionTriggerContext(
-            $dataTable,
-            $dataRow,
-            ['record_id' => 200],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getId')->willReturn(1);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        $user = $this->createStub(User::class);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getName')->willReturn('QA Recipient');
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
-
+        $user = $this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
 
         $scheduledJob = $this->createStub(ScheduledJob::class);
-
         $jobScheduler = $this->createMock(JobSchedulerService::class);
         $jobScheduler->expects(self::once())
-            ->method('scheduleJob')
+            ->method('scheduleJobStrict')
             ->with(
                 self::callback(function (array $jobData) use ($action, $context): bool {
                     return $jobData['type'] === LookupService::JOB_TYPES_EMAIL
                         && $jobData['user_id'] === 42
                         && $jobData['action'] === $action
+                        && $jobData['action_ref'] === 'action:1@v3'
+                        && $jobData['record_ref'] === 'record:200@v1'
+                        && $jobData['subject_user_id'] === 42
                         && $jobData['dataTable'] === $context->dataTable
                         && $jobData['dataRow'] === $context->dataRow
-                        && (self::asArray($jobData['email_config'] ?? [])['recipient_emails'] ?? null) === 'qa.recipient@selfhelp.test';
+                        && (self::asArray($jobData['email_config'] ?? [])['recipient_emails'] ?? null) === 'qa.recipient@selfhelp.test'
+                        && self::asArray($jobData['position'] ?? [])['block_key'] === 'bk1'
+                        && self::asArray($jobData['position'] ?? [])['job_key'] === 'jk1';
                 }),
                 LookupService::TRANSACTION_BY_BY_SYSTEM,
             )
             ->willReturn($scheduledJob);
 
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $result = $this->scheduler($jobScheduler, $userRepository, action: $action)
+            ->schedule($this->snapshot($config), $config, $context, [42], null);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $this->createStub(ActionTranslationRepository::class),
-            $this->createStub(VariableResolverService::class),
-        );
-
-        $result = $scheduler->schedule($action, $runtimeConfig, $context, [42]);
-
-        self::assertSame([$scheduledJob], $result);
+        self::assertCount(1, $result->jobs);
+        self::assertSame($scheduledJob, $result->jobs[0]->job);
     }
 
     public function testMultipleRecipientsFanOutIntoOneJobPerRecipient(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'Hello {{recipient.name}}',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
 
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'QA subject',
-                ActionConfig::BODY => 'Hello {{recipient.name}}',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        // Two distinct recipient users resolve by id.
-        $userA = $this->createStub(User::class);
-        $userA->method('getEmail')->willReturn('qa.a@selfhelp.test');
-        $userA->method('getName')->willReturn('QA A');
-        $userA->method('getValidationCodes')->willReturn(new ArrayCollection());
-        $userB = $this->createStub(User::class);
-        $userB->method('getEmail')->willReturn('qa.b@selfhelp.test');
-        $userB->method('getName')->willReturn('QA B');
-        $userB->method('getValidationCodes')->willReturn(new ArrayCollection());
-
+        $userA = $this->user(42, 'qa.a@selfhelp.test', 'QA A');
+        $userB = $this->user(43, 'qa.b@selfhelp.test', 'QA B');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturnCallback(
-            static function (mixed $id) use ($userA, $userB): ?User {
-                if ($id === 42) {
-                    return $userA;
-                }
-                if ($id === 43) {
-                    return $userB;
-                }
-
-                return null;
+            static fn (mixed $id): ?User => match ($id) {
+                42 => $userA,
+                43 => $userB,
+                default => null,
             }
         );
 
-        $scheduledJob = $this->createStub(ScheduledJob::class);
-
-        // One scheduleJob() call per recipient, each carrying that recipient's email.
+        // One scheduleJobStrict() call per recipient, each carrying that recipient's email.
         $capturedRecipients = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
         $jobScheduler->expects(self::exactly(2))
-            ->method('scheduleJob')
+            ->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$capturedRecipients): bool {
                 $capturedRecipients[] = self::asArray($jobData['email_config'] ?? [])['recipient_emails'] ?? null;
 
                 return $jobData['type'] === LookupService::JOB_TYPES_EMAIL;
             }))
-            ->willReturn($scheduledJob);
+            ->willReturn($this->createStub(ScheduledJob::class));
 
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $result = $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($this->snapshot($config), $config, $this->context(), [42, 43], null);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $this->createStub(ActionTranslationRepository::class),
-            $this->createStub(VariableResolverService::class),
-        );
-
-        $result = $scheduler->schedule($action, $runtimeConfig, $context, [42, 43]);
-
-        self::assertCount(2, $result, 'Two recipients must fan out into two scheduled jobs.');
+        self::assertCount(2, $result->jobs, 'Two recipients must fan out into two scheduled jobs.');
         self::assertEqualsCanonicalizing(
             ['qa.a@selfhelp.test', 'qa.b@selfhelp.test'],
             $capturedRecipients,
@@ -243,114 +149,43 @@ final class ActionSchedulerServiceTest extends TestCase
 
     public function testUnknownRecipientIsSkippedWithoutScheduling(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
-        $job = [ActionConfig::JOB_NAME => 'qa_job', ActionConfig::NOTIFICATION => []];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
+        $config = $this->config([]);
 
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        // Recipient id resolves to no user -> scheduleSingleJob returns false.
+        // Recipient id resolves to no user: nothing is planned and the account says why.
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn(null);
 
         $jobScheduler = $this->createMock(JobSchedulerService::class);
-        $jobScheduler->expects(self::never())->method('scheduleJob');
+        $jobScheduler->expects(self::never())->method('scheduleJobStrict');
 
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $result = $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($this->snapshot($config), $config, $this->context(), [999], null);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $this->createStub(ActionTranslationRepository::class),
-            $this->createStub(VariableResolverService::class),
-        );
-
-        self::assertSame([], $scheduler->schedule($action, $runtimeConfig, $context, [999]));
+        self::assertSame([], $result->jobs);
+        $jobAccount = self::asArray(self::asList(self::asArray($result->blocks[0] ?? null)['jobs'] ?? null)[0] ?? null);
+        self::assertSame('no_recipient', $jobAccount['reason'] ?? null);
     }
 
     public function testLiteralExtraAddressFansOutIntoOwnUnlinkedEmailJob(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
-
         // Mirrors the reported case: "{{recipient.email}};qa.therapist@selfhelp.test".
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'QA subject',
-                ActionConfig::BODY => 'QA body',
-                ActionConfig::RECIPIENT => '{{recipient.email}};qa.therapist@selfhelp.test',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}};qa.therapist@selfhelp.test',
+        ]);
 
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(42);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getName')->willReturn('QA Recipient');
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
-
+        $user = $this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
         // The extra hardcoded address belongs to no user.
         $userRepository->method('findOneBy')->willReturn(null);
 
-        $scheduledJob = $this->createStub(ScheduledJob::class);
-
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
         $jobScheduler->expects(self::exactly(2))
-            ->method('scheduleJob')
+            ->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$captured): bool {
                 $emailConfig = self::asArray($jobData['email_config'] ?? []);
                 $recipients = self::asList($jobData['recipients'] ?? []);
@@ -364,28 +199,12 @@ final class ActionSchedulerServiceTest extends TestCase
 
                 return $jobData['type'] === LookupService::JOB_TYPES_EMAIL;
             }))
-            ->willReturn($scheduledJob);
+            ->willReturn($this->createStub(ScheduledJob::class));
 
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $result = $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($this->snapshot($config), $config, $this->context(), [42], null);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $this->createStub(ActionTranslationRepository::class),
-            $this->createStub(VariableResolverService::class),
-        );
-
-        $result = $scheduler->schedule($action, $runtimeConfig, $context, [42]);
-
-        self::assertCount(2, $result, 'Recipient template + one hardcoded address must fan out into two jobs.');
+        self::assertCount(2, $result->jobs, 'Recipient template + one hardcoded address must fan out into two jobs.');
 
         $primary = self::asArray($captured[0] ?? null);
         $extra = self::asArray($captured[1] ?? null);
@@ -405,62 +224,26 @@ final class ActionSchedulerServiceTest extends TestCase
 
     public function testSenderIdentityFallsBackToMailConfigNotHardcodedDefaults(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
-
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'QA subject',
-                ActionConfig::BODY => 'QA body',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-                // from_email/from_name/reply_to intentionally omitted.
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(42);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+            // from_email/from_name/reply_to intentionally omitted.
+        ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($user);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
-        $jobScheduler->method('scheduleJob')
+        $jobScheduler->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$captured): bool {
                 $captured = self::asArray($jobData['email_config'] ?? []);
 
                 return true;
             }))
             ->willReturn($this->createStub(ScheduledJob::class));
-
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
 
         // Admin-configured mail config (sh-mail-config page) drives From/Reply-To.
         $mailTemplate = $this->createStub(MailTemplateService::class);
@@ -471,99 +254,33 @@ final class ActionSchedulerServiceTest extends TestCase
             'is_html' => true,
         ]);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $mailTemplate,
-            $this->createStub(ActionTranslationRepository::class),
-            $this->createStub(VariableResolverService::class),
-        );
-
-        $scheduler->schedule($action, $runtimeConfig, $context, [42]);
+        $this->scheduler($jobScheduler, $userRepository, mailTemplate: $mailTemplate)
+            ->schedule($this->snapshot($config), $config, $this->context(), [42], null);
 
         // From/Reply-To come from the admin mail config, NOT the hardcoded
         // MailTemplateDefaults sender (MailTemplateDefaults::FROM_EMAIL / FROM_NAME).
-        $emailConfig = self::asArray($captured);
-        self::assertSame('qa.clinic@selfhelp.test', $emailConfig['from_email'] ?? null);
-        self::assertSame('Clinic Team', $emailConfig['from_name'] ?? null);
-        self::assertSame('qa.support@selfhelp.test', $emailConfig['reply_to'] ?? null);
+        self::assertSame('qa.clinic@selfhelp.test', $captured['from_email'] ?? null);
+        self::assertSame('Clinic Team', $captured['from_name'] ?? null);
+        self::assertSame('qa.support@selfhelp.test', $captured['reply_to'] ?? null);
     }
 
     public function testEmailSubjectAndBodyAreResolvedFromTranslationKeys(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
+        // The admin UI stores subject/body as CMS translation keys, not text; the pinned version carries the texts.
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'block_bk1.job_jk1.notification.subject',
+            ActionConfig::BODY => 'block_bk1.job_jk1.notification.body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
 
-        // The admin UI stores subject/body as CMS translation keys, not text.
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'block_0.job_0.notification.subject',
-                ActionConfig::BODY => 'block_0.job_0.notification.body',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getId')->willReturn(7);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        $language = $this->createStub(\App\Entity\Language::class);
-        $language->method('getId')->willReturn(2);
-
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(42);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getLanguage')->willReturn($language);
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
-
+        $user = $this->user(42, 'qa.recipient@selfhelp.test', null, languageId: 2);
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
 
-        $translationRepo = $this->createStub(ActionTranslationRepository::class);
-        $translationRepo->method('findByActionKeyAndLanguage')->willReturnCallback(
-            static function (int $actionId, string $key, int $languageId): ?\App\Entity\ActionTranslation {
-                $map = [
-                    'block_0.job_0.notification.subject' => 'Welcome to the clinic',
-                    'block_0.job_0.notification.body' => 'Your appointment is confirmed.',
-                ];
-                if ($actionId === 7 && $languageId === 2 && isset($map[$key])) {
-                    return (new \App\Entity\ActionTranslation())->setContent($map[$key]);
-                }
-
-                return null;
-            }
-        );
-
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
-        $jobScheduler->method('scheduleJob')
+        $jobScheduler->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$captured): bool {
                 $captured = self::asArray($jobData['email_config'] ?? []);
 
@@ -571,100 +288,45 @@ final class ActionSchedulerServiceTest extends TestCase
             }))
             ->willReturn($this->createStub(ScheduledJob::class));
 
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+        $snapshot = $this->snapshot($config, [
+            'block_bk1.job_jk1.notification.subject' => [2 => 'Welcome to the clinic', 3 => 'Willkommen in der Klinik'],
+            'block_bk1.job_jk1.notification.body' => [2 => 'Your appointment is confirmed.', 3 => 'Ihr Termin ist bestaetigt.'],
+        ]);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $translationRepo,
-            $this->createStub(VariableResolverService::class),
-        );
+        $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($snapshot, $config, $this->context(), [42], null);
 
-        $scheduler->schedule($action, $runtimeConfig, $context, [42]);
-
-        // The persisted email config carries the resolved translated text, not
-        // the raw "block_0.job_0.notification.*" keys.
-        $emailConfig = self::asArray($captured);
-        self::assertSame('Welcome to the clinic', $emailConfig['subject'] ?? null);
-        self::assertSame('Your appointment is confirmed.', $emailConfig['body'] ?? null);
+        // The persisted email config carries the resolved translated text, not the raw translation keys.
+        self::assertSame('Welcome to the clinic', $captured['subject'] ?? null);
+        self::assertSame('Your appointment is confirmed.', $captured['body'] ?? null);
     }
 
     /**
-     * Issue #56 v2 golden test: an action email authored with the picker's
-     * `record.<field_key>` and `system.*` tokens must actually resolve at render
-     * time, not just `recipient.*`. `record.*` comes from the trigger's submitted
-     * values (keyed by the immutable field_key) and `system.*` from the shared
-     * VariableResolverService, so every token the action picker offers renders.
+     * Issue #56 v2 golden test: an action email authored with the picker's `record.<field_key>` and `system.*` tokens
+     * must actually resolve at render time, not just `recipient.*`. `record.*` comes from the trigger's submitted values
+     * (keyed by the immutable field_key) and `system.*` from the shared VariableResolverService.
      */
     public function testEmailSubjectAndBodyResolveRecordAndSystemScopes(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
-
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'Re: {{record.section_230}}',
-                ActionConfig::BODY => 'Hi {{recipient.name}}, you logged "{{record.section_230}}" on {{system.project_name}}.',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        // Submitted values are keyed by the immutable storage field_key, exactly
-        // matching the picker's `record.<field_key>` tokens.
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            ['section_230' => 'Felt calm today', 'record_id' => 200],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getId')->willReturn(1);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
-
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(42);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getName')->willReturn('QA Recipient');
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'Re: {{record.section_230}}',
+            ActionConfig::BODY => 'Hi {{recipient.name}}, you logged "{{record.section_230}}" on {{system.project_name}}.',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($user);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient'));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
-        $jobScheduler->method('scheduleJob')
+        $jobScheduler->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$captured): bool {
                 $captured = self::asArray($jobData['email_config'] ?? []);
 
                 return true;
             }))
             ->willReturn($this->createStub(ScheduledJob::class));
-
-        $cmsPreferences = $this->createStub(CmsPreferenceService::class);
-        $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
 
         // system.* resolves through the same service a page/section render uses.
         $variableResolver = $this->createStub(VariableResolverService::class);
@@ -673,92 +335,42 @@ final class ActionSchedulerServiceTest extends TestCase
             'current_datetime' => '2026-01-01 10:00:00',
         ]);
 
-        $scheduler = new ActionSchedulerService(
-            $conditionEvaluator,
-            $scheduleCalculator,
-            $configRuntime,
-            $jobScheduler,
-            $userRepository,
-            $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
-            $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $this->createStub(ActionTranslationRepository::class),
-            $variableResolver,
-        );
+        // Submitted values are keyed by the immutable storage field_key, exactly matching the picker's tokens.
+        $context = $this->context(['section_230' => 'Felt calm today', 'record_id' => 200]);
 
-        $scheduler->schedule($action, $runtimeConfig, $context, [42]);
+        $this->scheduler($jobScheduler, $userRepository, variables: $variableResolver)
+            ->schedule($this->snapshot($config), $config, $context, [42], null);
 
-        $emailConfig = self::asArray($captured);
-        self::assertSame(
-            'Re: Felt calm today',
-            $emailConfig['subject'] ?? null,
-            '{{record.<field_key>}} must resolve in the action email subject.',
-        );
+        self::assertSame('Re: Felt calm today', $captured['subject'] ?? null, '{{record.<field_key>}} must resolve in the action email subject.');
         self::assertSame(
             'Hi QA Recipient, you logged "Felt calm today" on QA Clinic.',
-            $emailConfig['body'] ?? null,
+            $captured['body'] ?? null,
             'recipient.*, record.<field_key> and system.* must all resolve in the action email body.',
         );
     }
 
     /**
-     * A recipient without a language on an instance without a CMS default
-     * language gets the action email in the lowest real language: global values
-     * (`system.*`) and the translated subject/body are both read in that
-     * language, never in the language-independent row (id 1).
+     * A recipient without a language on an instance without a CMS default language gets the action email in the lowest
+     * real language: global values (`system.*`) and the translated subject are both read in that language, never in the
+     * language-independent row (id 1).
      */
     public function testRecipientWithoutLanguageAndNoCmsDefaultGetsLowestRealLanguage(): void
     {
-        $executionDate = new \DateTimeImmutable('2026-01-01 10:00:00', new \DateTimeZone('UTC'));
         $lowestRealLanguageId = 3;
 
-        $job = [
-            ActionConfig::JOB_NAME => 'qa_email_job',
-            ActionConfig::NOTIFICATION => [
-                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                ActionConfig::SUBJECT => 'block_0.job_0.notification.subject',
-                ActionConfig::BODY => 'Welcome to {{system.project_name}}.',
-                ActionConfig::RECIPIENT => '{{recipient.email}}',
-            ],
-        ];
-        $block = [ActionConfig::JOBS => [$job]];
-        $runtimeConfig = [ActionConfig::BLOCKS => [$block]];
-
-        $context = new ActionTriggerContext(
-            $this->createStub(DataTable::class),
-            $this->createStub(DataRow::class),
-            [],
-            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            42,
-            LookupService::TRANSACTION_BY_BY_SYSTEM,
-        );
-        $action = $this->createStub(\App\Entity\Action::class);
-        $action->method('getId')->willReturn(7);
-        $action->method('getName')->willReturn('qa_action');
-
-        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
-        $conditionEvaluator->method('passes')->willReturn(true);
-
-        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
-        $scheduleCalculator->method('calculateDates')->willReturn([$executionDate]);
-
-        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
-        $configRuntime->method('getIterationCount')->willReturn(1);
-        $configRuntime->method('selectBlocksForIteration')->willReturn([$block]);
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'block_bk1.job_jk1.notification.subject',
+            ActionConfig::BODY => 'Welcome to {{system.project_name}}.',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
 
         // The recipient has no language of their own.
-        $user = $this->createStub(User::class);
-        $user->method('getId')->willReturn(42);
-        $user->method('getEmail')->willReturn('qa.recipient@selfhelp.test');
-        $user->method('getLanguage')->willReturn(null);
-        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
-
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($user);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
 
-        // No CMS default language is set; the real effective-default resolution
-        // runs and falls back to the lowest real language of the repository.
+        // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest real
+        // language of the repository.
         $languageRepository = $this->createStub(LanguageRepository::class);
         $languageRepository->method('findLowestRealLanguageId')->willReturn($lowestRealLanguageId);
         $cmsPreferences = $this->getMockBuilder(CmsPreferenceService::class)
@@ -789,22 +401,9 @@ final class ActionSchedulerServiceTest extends TestCase
             }
         );
 
-        $translationLanguageIds = [];
-        $translationRepo = $this->createStub(ActionTranslationRepository::class);
-        $translationRepo->method('findByActionKeyAndLanguage')->willReturnCallback(
-            static function (int $actionId, string $key, int $languageId) use (&$translationLanguageIds, $lowestRealLanguageId): ?\App\Entity\ActionTranslation {
-                $translationLanguageIds[] = $languageId;
-                if ($key === 'block_0.job_0.notification.subject' && $languageId === $lowestRealLanguageId) {
-                    return (new \App\Entity\ActionTranslation())->setContent('Your reminder');
-                }
-
-                return null;
-            }
-        );
-
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
-        $jobScheduler->method('scheduleJob')
+        $jobScheduler->method('scheduleJobStrict')
             ->with(self::callback(function (array $jobData) use (&$captured): bool {
                 $captured = self::asArray($jobData['email_config'] ?? []);
 
@@ -812,7 +411,167 @@ final class ActionSchedulerServiceTest extends TestCase
             }))
             ->willReturn($this->createStub(ScheduledJob::class));
 
-        $scheduler = new ActionSchedulerService(
+        $snapshot = $this->snapshot($config, [
+            'block_bk1.job_jk1.notification.subject' => [
+                Language::INDEPENDENT_ID => 'Language independent subject',
+                $lowestRealLanguageId => 'Your reminder',
+            ],
+        ]);
+
+        $this->scheduler($jobScheduler, $userRepository, cmsPreferences: $cmsPreferences, variables: $variableResolver)
+            ->schedule($snapshot, $config, $this->context(), [42], null);
+
+        self::assertSame('Welcome to QA Clinic.', $captured['body'] ?? null, 'system.* must resolve in the lowest real language.');
+        self::assertSame('Your reminder', $captured['subject'] ?? null, 'The subject translation must be read in the lowest real language.');
+        self::assertSame([$lowestRealLanguageId], array_values(array_unique($variableLanguageIds)));
+    }
+
+    /**
+     * A block the participant did not draw (`arm`) plans nothing and is reported as not picked.
+     */
+    public function testABlockOutsideTheArmIsNotPlanned(): void
+    {
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
+
+        $userRepository = $this->createStub(UserRepository::class);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+
+        $jobScheduler = $this->createMock(JobSchedulerService::class);
+        $jobScheduler->expects(self::never())->method('scheduleJobStrict');
+
+        $result = $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($this->snapshot($config), $config, $this->context(), [42], ['other_block']);
+
+        self::assertSame([], $result->jobs);
+        self::assertFalse($result->blocks[0]['picked']);
+    }
+
+    /**
+     * A dry run describes the job (type, recipient, date, subject) and writes nothing.
+     */
+    public function testADryRunDescribesTheJobAndWritesNothing(): void
+    {
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'QA subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
+
+        $userRepository = $this->createStub(UserRepository::class);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+
+        $jobScheduler = $this->createMock(JobSchedulerService::class);
+        $jobScheduler->expects(self::never())->method('scheduleJobStrict');
+
+        $result = $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($this->snapshot($config), $config, $this->context(), [42], null, true);
+
+        self::assertCount(1, $result->jobs);
+        self::assertNull($result->jobs[0]->job);
+        $preview = $result->jobs[0]->preview;
+        self::assertSame(LookupService::JOB_TYPES_EMAIL, $preview['type'] ?? null);
+        self::assertSame(42, $preview['recipient_user_id'] ?? null);
+        self::assertSame('qa.recipient@selfhelp.test', $preview['recipient_email'] ?? null);
+        self::assertSame('QA subject', $preview['subject'] ?? null);
+        self::assertSame('2026-01-01T10:00:00+00:00', $preview['execute_at'] ?? null);
+    }
+
+    /**
+     * The action config of one block with one job that has the given notification section.
+     *
+     * @param array<string, mixed> $notification
+     * @return array<string, mixed>
+     */
+    private function config(array $notification): array
+    {
+        return [ActionConfig::BLOCKS => [[
+            ActionConfig::KEY => 'bk1',
+            ActionConfig::JOBS => [[
+                ActionConfig::KEY => 'jk1',
+                ActionConfig::JOB_NAME => 'qa_email_job',
+                ActionConfig::NOTIFICATION => $notification,
+            ]],
+        ]]];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, array<int, string>> $translations the text of a job per translation key and language id
+     */
+    private function snapshot(array $config, array $translations = []): ActionSnapshot
+    {
+        return new ActionSnapshot(1, 3, 'qa_action', LookupService::ACTION_TRIGGER_TYPES_FINISHED, 9, [], $config, false, $translations, null);
+    }
+
+    /**
+     * @param array<string, mixed> $submittedValues
+     */
+    private function context(array $submittedValues = []): ActionTriggerContext
+    {
+        return new ActionTriggerContext(
+            $this->createStub(DataTable::class),
+            $this->createStub(DataRow::class),
+            $submittedValues,
+            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
+            42,
+            LookupService::TRANSACTION_BY_BY_SYSTEM,
+            'record:200@v1',
+        );
+    }
+
+    private function user(int $id, string $email, ?string $name, ?int $languageId = null): User
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn($id);
+        $user->method('getEmail')->willReturn($email);
+        $user->method('getName')->willReturn($name ?? '');
+        $user->method('getValidationCodes')->willReturn(new ArrayCollection());
+        if ($languageId !== null) {
+            $language = $this->createStub(Language::class);
+            $language->method('getId')->willReturn($languageId);
+            $user->method('getLanguage')->willReturn($language);
+        }
+
+        return $user;
+    }
+
+    /**
+     * The scheduler under test, with the calculators and the evaluator stubbed: every condition passes and every job is
+     * due at 2026-01-01 10:00 UTC.
+     */
+    private function scheduler(
+        JobSchedulerService $jobScheduler,
+        UserRepository $userRepository,
+        ?Action $action = null,
+        ?CmsPreferenceService $cmsPreferences = null,
+        ?MailTemplateService $mailTemplate = null,
+        ?VariableResolverService $variables = null,
+    ): ActionSchedulerService {
+        $conditionEvaluator = $this->createStub(ActionConditionEvaluatorService::class);
+        $conditionEvaluator->method('evaluate')->willReturn(ConditionOutcome::ok());
+
+        $scheduleCalculator = $this->createStub(ActionScheduleCalculatorService::class);
+        $scheduleCalculator->method('calculateDates')->willReturn([$this->executionDate]);
+
+        $configRuntime = $this->createStub(ActionConfigRuntimeService::class);
+        $configRuntime->method('getIterationCount')->willReturn(1);
+
+        if ($cmsPreferences === null) {
+            $cmsPreferences = $this->createStub(CmsPreferenceService::class);
+            $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
+            $cmsPreferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+        }
+
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getReference')->willReturn($action ?? $this->createStub(Action::class));
+
+        return new ActionSchedulerService(
             $conditionEvaluator,
             $scheduleCalculator,
             $configRuntime,
@@ -821,17 +580,10 @@ final class ActionSchedulerServiceTest extends TestCase
             $this->createStub(DataTableRepository::class),
             new ActionTemplateContextBuilder(new InterpolationService()),
             $cmsPreferences,
-            $this->createStub(MailTemplateService::class),
-            $translationRepo,
-            $variableResolver,
+            $mailTemplate ?? $this->createStub(MailTemplateService::class),
+            $variables ?? $this->createStub(VariableResolverService::class),
+            new UserClock($entityManager),
+            $entityManager,
         );
-
-        $scheduler->schedule($action, $runtimeConfig, $context, [42]);
-
-        $emailConfig = self::asArray($captured);
-        self::assertSame('Welcome to QA Clinic.', $emailConfig['body'] ?? null, 'system.* must resolve in the lowest real language.');
-        self::assertSame('Your reminder', $emailConfig['subject'] ?? null, 'The subject translation must be read in the lowest real language.');
-        self::assertSame([$lowestRealLanguageId], array_values(array_unique($variableLanguageIds)));
-        self::assertNotContains(Language::INDEPENDENT_ID, $translationLanguageIds);
     }
 }
