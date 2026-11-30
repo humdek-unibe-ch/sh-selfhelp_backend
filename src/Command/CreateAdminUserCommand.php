@@ -17,6 +17,7 @@ use App\Entity\User;
 use App\Entity\ValidationCode;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Service\Membership\MembershipRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -67,6 +68,7 @@ class CreateAdminUserCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly CacheService $cache,
+        private readonly MembershipRecorder $membership,
     ) {
         parent::__construct();
     }
@@ -161,12 +163,12 @@ class CreateAdminUserCommand extends Command
             $roleOpt = $input->getOption('role');
             $roleKw = is_string($roleOpt) ? $roleOpt : '';
 
-            $group = $em->getRepository(Group::class)->findOneBy(['name' => $groupKw]);
+            $group = $em->getRepository(Group::class)->findOneBy(['name' => $groupKw, 'deletedAt' => null]);
             // No value resolves the superuser role by flag (F10), so a renamed
             // superuser role still works. Any given value is a plain name lookup.
             $role = $roleKw === ''
                 ? $em->getRepository(Role::class)->findOneBy(['isSuperuser' => true])
-                : $em->getRepository(Role::class)->findOneBy(['name' => $roleKw]);
+                : $em->getRepository(Role::class)->findOneBy(['name' => $roleKw, 'deletedAt' => null]);
 
             if ($groupKw !== '' && !$group instanceof Group) {
                 $io->warning("Group '{$groupKw}' not found — skipping group assignment.");
@@ -184,16 +186,25 @@ class CreateAdminUserCommand extends Command
             // transactional / validation pipeline for a bootstrap command.
             $em->flush();
 
-            if ($group instanceof Group) {
-                $conn = $em->getConnection();
-                $conn->executeStatement(
-                    'INSERT IGNORE INTO `rel_groups_users` (`id_groups`, `id_users`) VALUES (:g, :u)',
-                    ['g' => $group->getId(), 'u' => $user->getId()],
-                );
-            }
-            if ($role instanceof Role) {
-                $user->addRole($role);
-            }
+            // The groups and roles the command gives are one `membership` revision (door: system, no actor) and
+            // call the membership hooks, like every other path that changes a user's groups or roles.
+            $this->membership->around(
+                (int) $user->getId(),
+                LookupService::DATA_REVISION_SOURCES_SYSTEM,
+                function () use ($em, $group, $role, $user): void {
+                    if ($group instanceof Group) {
+                        $conn = $em->getConnection();
+                        $conn->executeStatement(
+                            'INSERT IGNORE INTO `rel_groups_users` (`id_groups`, `id_users`) VALUES (:g, :u)',
+                            ['g' => $group->getId(), 'u' => $user->getId()],
+                        );
+                    }
+                    if ($role instanceof Role) {
+                        $user->addRole($role);
+                    }
+                },
+                interactive: false,
+            );
         }
 
         $validationCode = $this->ensureActiveValidationCode($user);

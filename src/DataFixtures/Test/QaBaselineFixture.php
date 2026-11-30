@@ -66,9 +66,18 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * `qa.pagedelete@selfhelp.test` (role `qa_page_delete`: access, page read,
  * page delete) and `qa.pagepublish@selfhelp.test` (role `qa_page_publish`:
  * access, page read, page_version.publish); their grants on the content page
- * `qa-events` are added by {@see QaAccessPersonaFixture}. Roles and their
- * permissions go through {@see AdminRoleService} as qa.admin (Testing Rule 8),
- * never raw SQL. No restricted persona has a group or two-factor login.
+ * `qa-events` are added by {@see QaAccessPersonaFixture}. December walk personas
+ * (task `2026-11-27-december-revision-rework` P10):
+ * `qa.interviewer@selfhelp.test` (`form.on_behalf`, in `subject` for page ACL;
+ * update on `qa_access_group` from {@see QaAccessPersonaFixture}),
+ * `qa.actioneditor@selfhelp.test` (`admin.access`, `admin.action.read`,
+ * `admin.action.update`, no create, no arms, no item grants),
+ * `qa.blinded@selfhelp.test` (`admin.access`, `admin.user.read`,
+ * `admin.scheduled_job.read`, no arms; read on `qa_access_group` from the
+ * access fixture). Roles and their permissions go through
+ * {@see AdminRoleService} as qa.admin (Testing Rule 8), never raw SQL. No
+ * restricted persona has two-factor login; only the interviewer holds a group
+ * (`subject`) so they can open the QA form pages.
  *
  * The fixture is tagged with the `qa` group so `doctrine:fixtures:load
  * --group=qa --append` loads ONLY these rows on top of the migration
@@ -83,7 +92,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
      * fast with a clear message instead of producing confusing downstream
      * failures (plan §32 / AGENTS.md Testing Rule 32).
      */
-    public const QA_FIXTURE_VERSION = '2026_11_23_002';
+    public const QA_FIXTURE_VERSION = '2026_11_29_002';
 
     /** Shared password for every QA persona. Test-only, never a real secret. */
     public const QA_PASSWORD = 'QaPassw0rd!2026';
@@ -114,6 +123,31 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
      */
     public const QA_PAGE_PUBLISH_EMAIL = 'qa.pagepublish@selfhelp.test';
     public const QA_PAGE_PUBLISH_ROLE = 'qa_page_publish';
+
+    /**
+     * Interviewer: `form.on_behalf` only (plus `subject` membership for page ACL).
+     * Update on `qa_access_group` is added by {@see QaAccessPersonaFixture}.
+     */
+    public const QA_INTERVIEWER_EMAIL = 'qa.interviewer@selfhelp.test';
+    public const QA_INTERVIEWER_ROLE = 'qa_interviewer';
+
+    /**
+     * Action editor without item grants: `admin.access`, `admin.action.read`,
+     * `admin.action.update` (no create, no arms.read, no grants).
+     */
+    public const QA_ACTION_EDITOR_EMAIL = 'qa.actioneditor@selfhelp.test';
+    public const QA_ACTION_EDITOR_ROLE = 'qa_action_editor';
+
+    /**
+     * Blinded coordinator: `admin.access`, `admin.user.read`,
+     * `admin.scheduled_job.read` (no arms.read). Read on `qa_access_group` is
+     * added by {@see QaAccessPersonaFixture}.
+     */
+    public const QA_BLINDED_EMAIL = 'qa.blinded@selfhelp.test';
+    public const QA_BLINDED_ROLE = 'qa_blinded';
+
+    /** Participant the interviewer manages (membership on `qa_access_group` from the access fixture). */
+    public const QA_PARTICIPANT_EMAIL = 'qa.participant@selfhelp.test';
 
     /** Matches a core area read right and captures the area (`admin.page_version.read` → `page_version`). */
     private const READ_PERMISSION_PATTERN = '/^admin\.([a-z0-9_]+)\.read$/';
@@ -251,7 +285,13 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
 
         $manager->flush();
 
-        $this->seedRestrictedPersonas($manager, (int) $qaAdmin->getId(), $activeStatus, $userType);
+        $this->seedRestrictedPersonas(
+            $manager,
+            (int) $qaAdmin->getId(),
+            $activeStatus,
+            $userType,
+            array_filter([$subjectGroup]),
+        );
 
         $manager->flush();
     }
@@ -260,8 +300,16 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
      * One read-only persona per core `admin.<area>.read`, plus the read/update
      * persona (see the class docblock). Roles are created and filled through
      * {@see AdminRoleService} as qa.admin, exactly as the Roles screen does.
+     *
+     * @param list<Group> $subjectGroups the default `subject` group when present (interviewer page ACL)
      */
-    private function seedRestrictedPersonas(ObjectManager $manager, int $qaAdminId, Lookup $activeStatus, Lookup $userType): void
+    private function seedRestrictedPersonas(
+        ObjectManager $manager,
+        int $qaAdminId,
+        Lookup $activeStatus,
+        Lookup $userType,
+        array $subjectGroups,
+    ): void
     {
         /** @var list<Permission> $corePermissions */
         $corePermissions = $manager->getRepository(Permission::class)->findBy(['plugin' => null], ['name' => 'ASC']);
@@ -318,6 +366,80 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
         }
         $role = $this->createRoleWithPermissions($manager, $qaAdminId, self::QA_PAGE_PUBLISH_ROLE, 'QA persona that may publish a page but not edit it', $pagePublishIds);
         $this->createPersona($manager, self::QA_PAGE_PUBLISH_EMAIL, 'QA Page Publish', $activeStatus, $userType, [], $role);
+
+        if (!isset($idsByName['form.on_behalf'])) {
+            throw new \RuntimeException(sprintf(
+                'QA baseline cannot seed %s: the core permission form.on_behalf is missing.',
+                self::QA_INTERVIEWER_EMAIL,
+            ));
+        }
+        $role = $this->createRoleWithPermissions(
+            $manager,
+            $qaAdminId,
+            self::QA_INTERVIEWER_ROLE,
+            'QA interviewer: form.on_behalf; update on qa_access_group from the access fixture',
+            [$idsByName['form.on_behalf']],
+        );
+        $this->createPersona(
+            $manager,
+            self::QA_INTERVIEWER_EMAIL,
+            'QA Interviewer',
+            $activeStatus,
+            $userType,
+            $subjectGroups,
+            $role,
+        );
+
+        $actionEditorIds = [];
+        foreach (['admin.access', 'admin.action.read', 'admin.action.update'] as $name) {
+            if (!isset($idsByName[$name])) {
+                throw new \RuntimeException(sprintf(
+                    'QA baseline cannot seed %s: the core permission %s is missing.',
+                    self::QA_ACTION_EDITOR_EMAIL,
+                    $name,
+                ));
+            }
+            $actionEditorIds[] = $idsByName[$name];
+        }
+        $role = $this->createRoleWithPermissions(
+            $manager,
+            $qaAdminId,
+            self::QA_ACTION_EDITOR_ROLE,
+            'QA action editor with read and update, no create, no arms, no item grants',
+            $actionEditorIds,
+        );
+        $this->createPersona($manager, self::QA_ACTION_EDITOR_EMAIL, 'QA Action Editor', $activeStatus, $userType, [], $role);
+
+        $blindedIds = [];
+        foreach (['admin.access', 'admin.user.read', 'admin.scheduled_job.read'] as $name) {
+            if (!isset($idsByName[$name])) {
+                throw new \RuntimeException(sprintf(
+                    'QA baseline cannot seed %s: the core permission %s is missing.',
+                    self::QA_BLINDED_EMAIL,
+                    $name,
+                ));
+            }
+            $blindedIds[] = $idsByName[$name];
+        }
+        $role = $this->createRoleWithPermissions(
+            $manager,
+            $qaAdminId,
+            self::QA_BLINDED_ROLE,
+            'QA blinded coordinator: users and jobs without arms.read',
+            $blindedIds,
+        );
+        $this->createPersona($manager, self::QA_BLINDED_EMAIL, 'QA Blinded', $activeStatus, $userType, [], $role);
+
+        // Ordinary participant; group membership on qa_access_group is added by QaAccessPersonaFixture.
+        $this->createPersona(
+            $manager,
+            self::QA_PARTICIPANT_EMAIL,
+            'QA Participant',
+            $activeStatus,
+            $userType,
+            $subjectGroups,
+            null,
+        );
     }
 
     /**
