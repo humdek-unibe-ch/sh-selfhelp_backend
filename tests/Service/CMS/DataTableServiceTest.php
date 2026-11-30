@@ -203,6 +203,22 @@ final class DataTableServiceTest extends QaKernelTestCase
         self::assertNull($this->dataService->getDataTableByName('qa_dts_drop'));
     }
 
+    /**
+     * Regression F335: after a write in the same request the table's columns
+     * are still loaded, and their `cascade: persist` on the table persisted the
+     * removed table again at flush, so the delete answered true and kept it.
+     */
+    public function testDeletingATableRightAfterAWriteToItRemovesIt(): void
+    {
+        $recordId = $this->tables->addRow('qa_dts_drop_written', ['qa_field' => 'v'], $this->userId());
+
+        self::assertTrue($this->service->deleteDataTable('qa_dts_drop_written'));
+
+        $db = $this->em->getConnection();
+        self::assertSame(0, $this->asInt($db->fetchOne('SELECT COUNT(*) FROM data_tables WHERE name = :n', ['n' => 'qa_dts_drop_written'])), 'The table is gone.');
+        self::assertSame(0, $this->asInt($db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId])), 'Its records are gone.');
+    }
+
     public function testDeleteUnknownDataTableReturnsFalse(): void
     {
         self::assertFalse($this->service->deleteDataTable('qa_dts_does_not_exist'));

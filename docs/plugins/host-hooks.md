@@ -314,8 +314,7 @@ $tables->delete($pluginId, $tableName);          // records, history, files and 
 Only tables under the plugin's `ownedDataTablePrefix`. `rightsOn` is the user's grant on the table (a
 superuser holds all; no table, no rights): a plugin checks it before showing or changing the records of
 other users, as the core does for its own data screens. Read records with `DataQueryEngine` (the table id from
-`findId`); write them with C20. Known core issue: a table deleted in the same request as a write to it can
-survive the delete (F335); delete in a request of its own.
+`findId`); write them with C20. A table can be deleted right after a write to it in the same request.
 
 ## C32 — Files of records in a plugin's tables
 

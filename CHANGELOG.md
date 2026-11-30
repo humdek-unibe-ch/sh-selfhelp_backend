@@ -2,6 +2,10 @@
 
 ## Plugin data doors (plugin API 0.3.0)
 
+- Fixed: deleting a data table right after a write to it in the same request
+  kept the table (its loaded columns persisted it again at flush) while
+  answering success (F335).
+
 - Added: `PluginRecordWriterInterface::saveWithoutOwner` (a visitor's record, no
   owner, actor 0, refused while a user is signed in), `deleteRecord` (marks a
   record of a plugin table deleted, door `plugin`), and `columnLabels` on both

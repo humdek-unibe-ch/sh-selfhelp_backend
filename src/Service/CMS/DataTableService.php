@@ -7,6 +7,7 @@
 
 namespace App\Service\CMS;
 
+use App\Entity\DataCell;
 use App\Entity\DataCol;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
@@ -321,8 +322,31 @@ class DataTableService extends BaseService
     }
 
     /**
+     * Removes the cells, rows and columns of the table that are still loaded in this request (after a write
+     * to it). They cascade `persist` up to the table, so left managed they would persist the removed table
+     * again at flush and the delete would keep it (F335).
+     */
+    private function removeLoadedContentOf(DataTable $dataTable): void
+    {
+        $identityMap = $this->entityManager->getUnitOfWork()->getIdentityMap();
+        foreach ($identityMap[DataCell::class] ?? [] as $cell) {
+            if ($cell instanceof DataCell
+                && ($cell->getDataRow()?->getDataTable() === $dataTable || $cell->getDataCol()?->getDataTable() === $dataTable)) {
+                $this->entityManager->remove($cell);
+            }
+        }
+        foreach ([DataRow::class, DataCol::class] as $class) {
+            foreach ($identityMap[$class] ?? [] as $entity) {
+                if (($entity instanceof DataRow || $entity instanceof DataCol) && $entity->getDataTable() === $dataTable) {
+                    $this->entityManager->remove($entity);
+                }
+            }
+        }
+    }
+
+    /**
      * Delete data table and all associated data
-     * 
+     *
      * @param string $tableName The name of the table to delete
      * @return bool Success status
      * @throws ServiceException
@@ -353,6 +377,7 @@ class DataTableService extends BaseService
             $history = $this->historyErasure->eraseTable((int) $deletedDataTableId);
 
             // Doctrine will cascade delete all related rows, columns, and cells
+            $this->removeLoadedContentOf($dataTable);
             $this->entityManager->remove($dataTable);
             $this->entityManager->flush();
 
