@@ -60,6 +60,10 @@
             "type": ["string", "null"],
             "description": "Additional notes about the access attempt"
         },
+        "recordRef": {
+            "type": ["string", "null"],
+            "description": "The record version the refused request named (`record:<id>@v<n>`); null when the request named none. Only refusals are audited."
+        },
         "createdAt": {
             "type": "string",
             "format": "date-time",

@@ -32,6 +32,13 @@
           "subtree_asset_count": {
             "type": "integer",
             "description": "Assets in this folder and in all folders below it that the caller may manage"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only on a folder marked deleted (listed with ?deleted=only|include): when it was marked"
           }
         },
         "required": [

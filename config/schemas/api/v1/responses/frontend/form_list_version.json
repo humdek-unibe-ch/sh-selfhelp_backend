@@ -20,7 +20,15 @@
                 "revision": {
                   "type": "object",
                   "properties": {
-                    "content_ref": { "$ref": "../common/_content_ref.json" }
+                    "content_ref": { "$ref": "../common/_content_ref.json" },
+                    "page_ref": { "$ref": "../common/_page_ref.json" },
+                    "actor_kind": { "type": "string", "enum": ["user", "visitor", "system", "job", "on_behalf"] },
+                    "job_id": { "type": ["integer", "null"], "minimum": 1 },
+                    "impersonated_by": {
+                      "type": ["object", "null"],
+                      "required": ["id"],
+                      "properties": { "id": { "type": "integer", "minimum": 1 }, "name": { "type": ["string", "null"] } }
+                    }
                   }
                 },
                 "changes": { "type": "array", "items": { "type": "object" } }
