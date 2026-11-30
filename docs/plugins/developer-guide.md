@@ -5,7 +5,7 @@ the SelfHelp Symfony backend (CMS host). This document is the canonical
 "how to build a SelfHelp plugin" reference. It is paired with:
 
 - `docs/plugins/plugin-manifest.schema.json` (machine-readable manifest schema)
-- `docs/plugins/host-hooks.md` (plugin API 0.2.0 host services, C2–C26)
+- `docs/plugins/host-hooks.md` (plugin API 0.3.0 host services, C2–C33)
 - `docs/plugins/multi-repo-agents-md.md` (AGENTS.md rules across repos)
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
@@ -362,8 +362,10 @@ The host enforces these guard rails on the backend side:
 - **Capability checks**: a plugin without `databaseMigrations` cannot
   run migrations; a plugin without `externalNetworkAccess` cannot use
   the HTTP client; etc.
-- **Transaction logging**: any data-changing operation must go through
-  `TransactionService` like the rest of the CMS code.
+- **Writes through the plugin API**: records in core data tables are
+  written through `PluginRecordWriterInterface` (C20), which records them in
+  the data history and the transaction log like every core write; a plugin
+  never calls `DataService` or writes core tables with SQL.
 - **API routes**: routes declared under `apiRoutes` in the manifest
   are persisted by the host into `api_routes` (tagged with
   `id_plugins`) and linked to their permissions through
@@ -389,6 +391,26 @@ Why this is different from core CMS routes:
 This split is intentional. Plugin migrations still own plugin-created
 permissions, lookups, and schema objects, but they do **not** insert
 their own `api_routes` rows. Shared host metadata stays host-managed.
+
+### What a plugin may use from the host (the plugin API)
+
+A plugin uses only the **plugin API** (sh2-concepts `plugins.md` section 2a,
+F288). Everything else in the host is internal and may change in any core
+release without notice. The backend part of the plugin API:
+
+| Kind | What |
+| --- | --- |
+| Interfaces under `App\Plugin\` | `PluginRecordWriterInterface` (C20), `PluginDataTableInterface` (C31), `PluginRecordFilesInterface` (C32), `PluginCallerInterface` (C33), `PluginResourceServiceInterface` (C3, C19), `PluginSettingsInterface` (C14), `PluginUserScopeInterface`, `PluginJobQueueInterface`, `PluginScheduledJobHandlerInterface`, `PluginScheduledJobDeliveryAwareInterface`, `PluginRealtimePublisherInterface`, `PluginStyleResolverInterface`, `PluginDomainEventListenerInterface`, `PluginHealthCheckInterface`, `PluginBackupHookInterface`, `PluginRateLimiterInterface`, `JsonLogicOperationInterface` |
+| Events under `App\Plugin\Event\` | registry, lifecycle, user cleanup, data access resources, realtime permission, domain events |
+| Named core services | `CacheService`; the read side of `DataQueryEngine` (`run`, `aggregate`); for a public endpoint `PublicSectionAccessService` + `PublicSectionScope`, `InterpolationService::interpolateArray` and `ApiResponseFormatter` (see "Public section endpoints" below) |
+| Values | what those signatures hand over (`DataQuery`, `DataQueryResult`, `ScheduledJob`, `User` for events), read only; `ServiceException`, which the doors throw with the HTTP status as code |
+
+The calls with examples are in [host-hooks.md](./host-hooks.md). A plugin
+repository that runs PHPStan without the host keeps stubs of exactly these
+classes (the SurveyJS plugin: `backend/stubs/host-events.php`), which also
+shows at a glance when a plugin reaches past the list. Missing a door? It is
+added to the host first, generic for every plugin (rule 7.1), and raises
+`PLUGIN_API_VERSION` by a minor.
 
 ### Migrations and the plugin lifecycle
 
@@ -446,7 +468,7 @@ admin sees the unmet requirement in the install request UI.
 | Thing                | Versioning rule                                                        |
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
-| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.2.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. |
+| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.3.0` (0.2.0: host hooks C2 to C26; 0.3.0: the data doors C31 to C33 and the C20 additions). A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. |
 | Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 
@@ -477,9 +499,11 @@ plugin-API axis carry the breakage contract:
 
 The full policy with rationale lives in the backend developer doc
 [`docs/developer/26-plugin-compatibility-rules.md`](../developer/26-plugin-compatibility-rules.md)
-("Recommended ranges"). The SurveyJS plugin (`>=0.1.0` since `0.2.1`) is
-the reference implementation, including a CI guardrail test that fails on
-a reintroduced closed core range.
+("Recommended ranges"). The SurveyJS plugin is the reference
+implementation (`>=0.1.0` since `0.2.1`, `>=0.1.53` once it needs the plugin
+API 0.3.0 doors), including a CI guardrail test that fails on a
+reintroduced closed core range. Raise the floor when the plugin starts to
+need a newer core; never add a ceiling.
 
 ---
 
@@ -489,12 +513,20 @@ Plugins usually fall into one of these patterns:
 
 1. **No persistent state** — purely visual styles. Nothing to store.
 2. **Plugin-owned tables** — entities + migrations + services
-   inside the plugin bundle. Use plugin-namespaced table names like
-   `survey_runs`, `survey_responses`.
-3. **CMS `data_tables` extension** — write form submissions / answers
-   into existing `data_tables`/`data_rows`/`data_cells` so the rest of
-   the CMS (export, analytics, scheduled jobs) sees them as normal
-   submissions.
+   inside the plugin bundle, listed in `dataAccess.ownedTables`, with
+   plugin-namespaced names like `surveys`, `survey_versions`. They hold
+   no user data (rules.md section 2: what a user enters never gets its own SQL table).
+3. **Core data tables** — what users enter goes into core data tables
+   named under the plugin's `dataAccess.ownedDataTablePrefix`, so export,
+   data access, actions, history and user cleanup work with no plugin code:
+   - create, describe or remove the table with `PluginDataTableInterface`
+     (C31; optionally giving the editors of a plugin item full rights on it);
+   - write records with `PluginRecordWriterInterface` (C20): `saveFor` for a
+     user's record (the owner, a manager, or the system), `saveWithoutOwner`
+     for a visitor's (after the page and section check of rule 7.7),
+     `deleteRecord`; name the item version with `contentRef` (C19);
+   - store files of a record with `PluginRecordFilesInterface` (C32);
+   - read with the read side of `DataQueryEngine`.
 
 Patterns 2 and 3 can be combined. The SurveyJS plugin uses pattern 2
 for survey definitions and pattern 3 for survey responses.
@@ -611,7 +643,7 @@ A plugin endpoint that serves or accepts data for a section on a page
 
 ```php
 $scope = $this->sectionAccess->forSection($pageId, $sectionId, 'surveyjs', $preview);
-$surveyKey = $scope->field('survey_js');          // read settings from the section, never the request
+$surveyId = $scope->field('survey_id');           // read settings from the section, never the request
 $variables = $this->sectionAccess->variables($scope, $languageId, $routeParams);
 $definition = $this->interpolation->interpolateArray($definition, $variables);
 ```
@@ -628,6 +660,11 @@ $definition = $this->interpolation->interpolateArray($definition, $variables);
   never on serialized JSON. An unknown variable becomes empty, as on the
   page.
 
+These services, the `PublicSectionScope` they return and
+`ApiResponseFormatter` (for the response envelope) are part of the plugin API
+(plugins.md section 2a, decided 2026-11-30). A record a visitor answers is then
+written with `PluginRecordWriterInterface::saveWithoutOwner` (C20).
+
 ### Data-access resource types (H6)
 
 A plugin can make its own resources (for example each survey) grantable
@@ -640,9 +677,14 @@ per role, next to pages, data tables, assets and groups:
    and call `addResource($id, $name, $description)` when
    `$event->resourceTypeCode` is your code. The "Permissions for role"
    screen shows one entry per type and stores grants in `role_data_access`.
-3. Check a grant like any other:
-   `DataAccessSecurityService::hasPermission($userId, 'surveyjs_survey', $surveyId, DataAccessSecurityService::PERMISSION_UPDATE)`.
-   The admin role passes every check.
+3. Read the grants through the plugin API:
+   `PluginResourceServiceInterface::rightsFor('surveyjs_survey', $ids, $userId)`
+   answers `can_view`, `can_update`, `can_delete` per item in one query; the
+   superuser may do everything. Give the creator's roles full rights in the
+   create transaction with `grantCreator()`, and report changes and deletes
+   with `changed()` / `deleted()` after the commit (C3). Whether the caller
+   holds one of the plugin's permissions: `PluginCallerInterface::holds()`
+   (C33).
 
 Removing the entry from the manifest, or purging the plugin, deletes the
 lookup row; the database removes its grants with it.

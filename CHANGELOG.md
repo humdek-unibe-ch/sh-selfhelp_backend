@@ -1,3 +1,36 @@
+# Unreleased
+
+## Plugin data doors (plugin API 0.3.0)
+
+- Added: `PluginRecordWriterInterface::saveWithoutOwner` (a visitor's record, no
+  owner, actor 0, refused while a user is signed in), `deleteRecord` (marks a
+  record of a plugin table deleted, door `plugin`), and `columnLabels` on both
+  writes. `saveFor` lets a signed-in user take over a record without an owner.
+- Added: `App\Plugin\Data\PluginDataTableInterface` (C31): create or find a
+  plugin table tagged with the plugin, optionally granting the editors of a
+  plugin item full rights on it; its id, column names, file columns, delete,
+  reserved column keys, a user's rights on it (`rightsOn`). Only tables under
+  `ownedDataTablePrefix`.
+- Added: `App\Plugin\Access\PluginCallerInterface` (C33): the signed-in user's
+  id, their timezone (else the CMS default, else UTC), and whether they hold one
+  of the plugin's own declared permissions (a superuser holds all).
+- Added: `App\Plugin\Data\PluginRecordFilesInterface` (C32): store a file
+  for a record of a plugin table, check a key belongs to a record, read keys and
+  names, download under the core's delivery rules.
+- Changed: the form file delivery rules (download-only markup, private,
+  `no-store`, `nosniff`, sandbox CSP) live in `FormFileDelivery`, used by
+  `FormFileController` and plugin files.
+- Added: `RoleDataAccessRepository::findRoleIdsWithPermission`.
+- Docs: the plugin developer guide lists the plugin API (with the
+  public-section helpers `PublicSectionAccessService`, `InterpolationService`
+  and `ApiResponseFormatter`, now named in plugins.md section 2a), the data
+  storage pattern on the doors, and grants through `rightsFor`;
+  `versioning-and-compatibility.md` follows the open-floor policy;
+  `surveyjs-plugin.md` rewritten (F334).
+- Changed: host default `selfhelp.plugin_api_version` is `0.3.0`
+  (`release-manifest.json` too). Additive: a plugin declaring `0.2.0` keeps
+  installing.
+
 # v0.1.52
 
 ## Plugin host hooks (resources, live sync, render, cache, jobs, settings)

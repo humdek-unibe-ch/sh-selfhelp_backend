@@ -1,14 +1,14 @@
-# Host hooks for plugins (plugin API 0.2.0)
+# Host hooks for plugins (plugin API 0.3.0)
 
 Audience: Plugin authors.
 Status: active.
-Applies to: SelfHelp2 core >= 0.1.52, `@selfhelp/shared` plugin SDK `PLUGIN_API_VERSION` 0.2.0, mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
-Last verified: 2026-11-27.
+Applies to: SelfHelp2 core >= 0.1.52 (C31 to C33 and the C20 additions: the core after 0.1.52), `@selfhelp/shared` plugin SDK `PLUGIN_API_VERSION` 0.3.0, mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
+Last verified: 2026-11-30.
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
 A plugin extends only through its manifest and these host services. It must not add its own cache, queue, settings store or rate limiter. Results of deferred work go through `DataService::saveData` with the revision door `job` so `table:` change notices fire. A public plugin endpoint decides like a core form (page + section, page ACL, settings from the stored section).
 
-Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
+Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the doors added in 0.3.0 (C31 to C33, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record) need `0.3.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
 
 ## Rules for web and mobile renderers
 
@@ -233,6 +233,24 @@ $recordId = $writer->saveFor(
 
 Table name must start with the plugin's `ownedDataTablePrefix`. Revision door is `plugin`.
 
+Added in plugin API 0.3.0:
+
+```php
+// A visitor's record: no owner, actor 0. Only after the plugin checked the page and section (rule 7.7).
+$recordId = $writer->saveWithoutOwner($pluginId, $tableName, $data, contentRef: 'res:surveyjs_survey:12@v3');
+
+// The visitor signs in and finishes: owner and actor are that user, the record becomes theirs.
+$writer->saveFor($pluginId, $userId, $userId, $tableName, $data, recordId: $recordId);
+
+// Labels for new columns, on both writes; mark a record deleted (history and files kept).
+$writer->saveFor($pluginId, $userId, $userId, $tableName, $data, columnLabels: ['q1' => 'Your name']);
+$writer->deleteRecord($pluginId, $actorUserId, $tableName, $recordId);
+```
+
+`saveWithoutOwner` is refused while a user is signed in (their record has them as owner: use `saveFor`), and
+changes only a record without an owner. Only the user it will belong to takes a visitor's record over; with
+another actor, or `SYSTEM_ACTOR`, the record is not found.
+
 ## C21 — Plugin dependencies
 
 Declare `dependencies` / `conflicts` in the manifest. Install/update/enable refuse with 409 `plugin_dependency_missing` / `plugin_conflict`. Disable/uninstall/purge refuse with 409 `plugin_dependents_enabled`.
@@ -278,9 +296,59 @@ $parts = VersionRef::parse($ref); // kind, id, version — or null
 - Plugin job config also carries `record_ref` next to `record_id`.
 - `RecordSavedEvent` / `RecordDeletedEvent` expose `recordRef`.
 
+## C31 — A plugin's own data tables
+
+```php
+use App\Plugin\Data\PluginDataTableInterface;
+
+// Create (or find) the table, tagged with the plugin; the roles that may edit item 12 get full rights on a new one.
+$tableId = $tables->ensure($pluginId, 'sh2_surveyjs_sv_1', 'Sleep diary', grantEditorsOfType: 'surveyjs_survey', grantEditorsOfId: 12);
+$tables->findId($pluginId, $tableName);          // null before the table exists
+$tables->columnNames($pluginId, $tableName);     // field keys of the data columns
+$tables->markFileColumns($pluginId, $tableName, ['photo']);
+$tables->isReservedColumnKey('id_users');        // true: the data store keeps it
+$tables->rightsOn($pluginId, $tableName, $userId); // ['can_view' => …, 'can_update' => …, 'can_delete' => …]
+$tables->delete($pluginId, $tableName);          // records, history, files and grants go with it
+```
+
+Only tables under the plugin's `ownedDataTablePrefix`. `rightsOn` is the user's grant on the table (a
+superuser holds all; no table, no rights): a plugin checks it before showing or changing the records of
+other users, as the core does for its own data screens. Read records with `DataQueryEngine` (the table id from
+`findId`); write them with C20. Known core issue: a table deleted in the same request as a write to it can
+survive the delete (F335); delete in a request of its own.
+
+## C32 — Files of records in a plugin's tables
+
+```php
+use App\Plugin\Data\PluginRecordFilesInterface;
+
+$key = $files->store($pluginId, $tableName, $recordId, 'photo', $uploadedFile); // core checks type and size
+$files->belongsToRecord($pluginId, $tableName, $recordId, $key);                  // refuse another record's file
+$files->keysIn($cellValue); $files->isFileKey($value); $files->nameOf($key);
+return $files->download($pluginId, $key) ?? $notFound;                            // core delivery rules
+```
+
+A file is a core form file of the record: kept outside the document root, in the record's history, with the
+owner's files (a record without an owner: with the visitors'), erased with the record's data. Who may upload
+or open a file is the plugin's decision; `download` sends it sandboxed, markup only as a download.
+
+## C33 — The caller
+
+```php
+use App\Plugin\Access\PluginCallerInterface;
+
+$caller->userId();                                    // the signed-in user's id, null for a visitor
+$caller->timezone();                                  // the user's timezone, else the CMS default, else UTC
+$caller->holds($pluginId, 'surveyjs.survey.publish'); // the caller's roles hold one of the plugin's own permissions
+```
+
+`holds` answers only for a permission the plugin declares in `permissions[]` of its manifest (anything else
+is false); a superuser holds them all. Route permissions are still checked by the core before the
+controller runs; `holds` is for what a screen offers (buttons, columns) and for checks inside one route.
+
 ## C27 to C30 — Mobile host services (mobile renderer 0.4.0)
 
-These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. `PLUGIN_API_VERSION` stays `0.2.0`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
+These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. They do not change `PLUGIN_API_VERSION`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
 
 ### C27 — Upload
 
