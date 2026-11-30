@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Getting Started
@@ -27,8 +27,7 @@ graph TD
     H -->|Yes| I[Create Migration Script]
     H -->|No| J[Implement Code Changes]
     
-    I --> K[Update Version]
-    K --> J
+    I --> J
     
     J --> L[Add/Update Tests]
     L --> M[Update Documentation]
@@ -60,18 +59,24 @@ Before starting any development work:
 ### When Database Changes Are Needed
 
 Database changes are made by adding a new Doctrine migration **after** the
-canonical baseline (`migrations/Version20260601000000.php` + four
-`Version20260601000100..400` seeds). Do **not** edit the baseline / seed
+canonical baseline (`migrations/Version20260501000000.php` + the
+`Version20260501000100..000900` seeds). Do **not** edit the baseline / seed
 migrations once they have been applied, and do **not** add SQL to
 `db/legacy/update_scripts/` — that folder is deprecated reference history,
 not consumed by install or upgrade.
 
-1. **Create a new migration**
+1. **Create a new migration** (generated, never hand-named)
 
    ```bash
-   php bin/console doctrine:migrations:generate
+   php bin/console make:migration      # diff against the entities
+   # or: php bin/console doctrine:migrations:generate   (empty migration)
    # → writes migrations/VersionYYYYMMDDHHMMSS.php
    ```
+
+   The `user_profiles` example below only illustrates the naming rules. Data
+   that users or editors enter never gets its own table: it goes into the
+   generic data store (`data_tables` / `data_cols` / `data_rows` /
+   `data_cells`). A new table is for structure the code depends on.
 
 2. **Migration body — follow canonical naming**
 
@@ -132,17 +137,23 @@ not consumed by install or upgrade.
    );
    ```
 
-   After the migration runs in your env, refresh the route cache with
-   `php bin/console cache:clear-api-routes`.
+   The stored controller is the full class name
+   (`App\Controller\Api\V1\Admin\AdminUserProfileController::getProfiles`; the
+   short form above is still rewritten by `ApiRouteLoader`). A route needs a
+   permission or `is_public = 1`; otherwise it is refused. A successful
+   migration run clears the route and permission caches
+   (`MigrationsCacheInvalidationListener`). Then run
+   `php bin/console app:access:export` and commit
+   `docs/reference/access/api-routes.json` and `docs/reference/permissions.md`
+   with the migration; CI fails when they are stale.
+
+4. **Round-trip test**: a new migration gets
+   `tests/Integration/Migrations/<Version>RoundTripTest.php` (group `migration`).
 
 ### When Only Code Changes Are Needed
 
-Code-only changes require a **patch version increment** (e.g., 7.5.1 → 7.5.2):
-
-- Bug fixes
-- Performance improvements
-- Code refactoring
-- New features without database changes
+No migration. The core version is bumped per release, not per change; see
+[07-versioning-strategy.md](./07-versioning-strategy.md).
 
 ## Entity Development
 
@@ -418,7 +429,7 @@ Code-only changes require a **patch version increment** (e.g., 7.5.1 → 7.5.2):
    }
    ```
 
-2. **Test on Real Database** (no mocking data)
+2. **Test on Real Database** (no mocking of domain behaviour; extend `tests/Support/QaWebTestCase`, sign in as a QA persona, write only `qa_`-prefixed data)
    ```php
    public function testApiEndpoint(): void
    {
@@ -463,16 +474,16 @@ Code-only changes require a **patch version increment** (e.g., 7.5.1 → 7.5.2):
 ### Before Submitting for Review
 
 - [ ] **Database Changes**
-  - [ ] Migration script created with proper version update
+  - [ ] Generated Doctrine migration with a round-trip test
+  - [ ] `app:access:export` re-run when routes or permissions changed
   - [ ] All changes documented in script comments
   - [ ] Indexes added for new columns
   - [ ] Foreign key constraints properly defined
 
 - [ ] **Entity Development**
   - [ ] Entities follow established patterns
-  - [ ] Association objects used (not primitive foreign keys)
-  - [ ] Proper ORM annotations
-  - [ ] "ENTITY RULE" comment added
+  - [ ] Association objects used where the existing entities do
+  - [ ] Proper ORM attributes; `composer validate-db` passes
 
 - [ ] **Service Development**
   - [ ] Transaction management implemented
@@ -495,8 +506,8 @@ Code-only changes require a **patch version increment** (e.g., 7.5.1 → 7.5.2):
 - [ ] **Testing**
   - [ ] Unit tests for services
   - [ ] Integration tests for controllers
-  - [ ] Tests use real database (no mocking)
-  - [ ] All tests pass
+  - [ ] Tests use real database (no mocking of domain behaviour)
+  - [ ] Focused tests pass; `composer phpstan` reports 0 errors
 
 ## Deployment Process
 
@@ -557,8 +568,9 @@ Code-only changes require a **patch version increment** (e.g., 7.5.1 → 7.5.2):
 # Clear cache
 php bin/console cache:clear
 
-# Run tests
-php bin/phpunit
+# Run tests (focused; the full suite is slow)
+php bin/phpunit tests/path/to/Test.php
+composer test:changed
 
 # Check routes
 php bin/console debug:router
@@ -578,8 +590,8 @@ mysql -u username -p database_name
 # Export structure
 mysqldump -u username -p --no-data database_name > structure.sql
 
-# Run migration
-mysql -u username -p database_name < migration_script.sql
+# Run migrations
+php bin/console doctrine:migrations:migrate
 ```
 
 ## Common Pitfalls to Avoid
@@ -596,12 +608,11 @@ mysql -u username -p database_name < migration_script.sql
    - Use association objects for relationships
    - Follow established entity patterns
 
-4. **❌ Don't Skip Version Updates**
-   - Always update version in migration scripts
-   - Follow semantic versioning rules
+4. **❌ Don't Hand-Name Migrations or Edit Applied Ones**
+   - Generate every migration; add a new one for a follow-up change
 
 5. **❌ Don't Skip JSON Schema Validation**
-   - Validate all API requests and responses
+   - Validate all API requests; give every response a schema
    - Create schemas for new endpoints
 
 ---

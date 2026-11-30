@@ -3,22 +3,24 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Get Section
 
-Retrieves a section by ID, including its style, associated fields, and translations across all languages.
+Retrieves a section of a page by ID, including its style, associated fields, and translations across all languages.
 
 ### Endpoint
 
 ```
-GET /cms-api/v1/admin/sections/{section_id}
+GET /cms-api/v1/admin/pages/{page_id}/sections/{section_id}
 ```
+
+`PUT` on the same path updates the section and `DELETE` removes it from the page (both `admin.page.update`, draft writes: `X-Page-Version` and the page edit lock apply). `DELETE /admin/sections/{section_id}` (`admin.page.delete`) deletes a section outright.
 
 ### Authentication
 
-Requires a valid JWT token with admin access.
+Requires `admin.page.read` and the read grant on the page (data access). The superuser role passes.
 
 ### Path Parameters
 
@@ -158,6 +160,10 @@ The response follows the standard API envelope pattern and includes the followin
   - Default values and display settings
   - Translations for each field, grouped by language
 - `languages`: An array of languages found in the translations, with their IDs and locale codes.
+- `data_table`: only for form sections: the data table submissions are stored in (name, admin lock, link to the data browser).
+- `list_source`: only for `entry-form-list` and `data-view` sections whose table is found: the columns, by immutable key and label, that the list editor may offer (the same set the save check accepts).
+
+Each field also carries `scope` (`content`, `common`, `web` or `mobile`, derived by the backend; the inspector groups by it) and `title`. The example above is abridged.
 
 ### JSON Schema
 

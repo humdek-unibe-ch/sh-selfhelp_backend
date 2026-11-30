@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 The workflow at `.github/workflows/core-backend-check.yml` is the

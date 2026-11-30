@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -101,7 +101,7 @@ All variables must now be accessed via their namespace prefix to prevent collisi
 ### Phase 1: Section Structure Loading
 
 **Source Options:**
-1. **Published Version**: Load from `page_versions` table → Extract language translations
+1. **Published Version**: Read the live copy `pages.published_json` → Extract language translations
 2. **Preview Version**: Load fresh from database with translations
 
 ### Phase 2: Processing Pipeline (`PageService::processSectionsRecursively`)
@@ -168,7 +168,7 @@ entry on an entry holder does **not** select rows. See
 ## Preview vs Published Pages
 
 ### **Published Pages**
-- **Data Source**: `page_versions` table (versioned, cached)
+- **Data Source**: the live copy `pages.published_json` (never the revision journal)
 - **Purpose**: Production content served to end users
 - **Performance**: Optimized with caching
 - **Updates**: Only when explicitly published
@@ -338,7 +338,7 @@ The field part of the token is the column's **immutable `field_key`** (the
 storage key in `data_cols`), not the display label — so renaming a column's
 label never breaks an existing `{{scope.field_key}}` token (issue #56). The
 `field_key` is derived per data source (see
-[Database Design](./04-database-design.md#field_key-derivation-contract-per-data-source)):
+[Database Design](./04-database-design.md#generic-data-store)):
 for a **core CMS form** it is `section_<input section id>` (e.g.
 `{{parent.section_456}}`), and for **SurveyJS** it is `question.name`. Core-form
 tokens are therefore opaque section ids — always pick them from the CMS variable
@@ -454,7 +454,7 @@ markup stays valid and the URL resolves at send time.
 
 Transactional mail bodies (`sh-mail-config`) are authored as **rich-text
 fragments**, not full HTML documents. At send time
-`JobSchedulerService::sendEmail()` passes the HTML body through
+`JobSchedulerService::executeEmailJob()` passes the HTML body through
 `App\Service\Auth\MailHtmlRenderer::render()`, which inlines email-safe CSS
 (base tag styles + the named `email-*` style presets) and wraps the content in
 the shared branded shell. Plain-text mails are sent verbatim; legacy full-HTML
@@ -592,10 +592,9 @@ To keep API payloads lean (list widgets routinely retrieve hundreds of
 rows per section), `PageService::cleanupInternalSectionScaffolding()`
 strips `retrieved_data` from every section that does NOT have
 `debug: true`. Sections with `debug: true` keep it so the admin
-inspector can show the data that fed interpolation. The same field is
-also stripped by `PageVersionService::stripDynamicElements()` before
-versions get persisted, so the two write paths agree on what is
-"internal-only" state.
+inspector can show the data that fed interpolation. A published page
+snapshot never holds it: publish stores the section tree as authored,
+and data is loaded when the page is drawn.
 
 ---
 
@@ -792,10 +791,11 @@ the user had a saved language preference.
 `ConditionService::evaluateCondition()`'s `$languageId` parameter is
 **nullable** (`?int $languageId = null`). When callers omit it (action
 runtime, scheduled jobs, CLI commands), the service resolves the language
-via `CmsPreferenceService::getDefaultLanguageId()`, falling back to `1` if
-no CMS preference exists yet. So `ActionConditionEvaluatorService::passes()`
-and `JobSchedulerService::canExecuteJob()` now evaluate against the CMS
-default language, not a hard-coded `1`.
+via `CmsPreferenceService::getEffectiveDefaultLanguageId()` (the CMS
+setting, else the real language with the lowest id; never the
+language-independent row). So `ActionConditionEvaluatorService` and the
+execution condition of a scheduled job (`JobSchedulerService`) evaluate
+against the effective default language, not a hard-coded `1`.
 
 ### 3. Single source of truth for `condition_debug`
 
@@ -805,7 +805,3 @@ and `ConditionService::filterSectionsByConditions` — the latter has been
 deleted as dead code). It now lives in
 `ConditionService::buildConditionDebug()` so any future change updates both
 flows automatically.
-
----
-
-**Implementation completed successfully!**

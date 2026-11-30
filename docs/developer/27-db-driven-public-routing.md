@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-07-09.
+Last verified: 2026-11-30 (CMS app scaffold uses `entry-form-list` and `data-view`; preview rule; cms-surface ACL; app delete marks).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -46,7 +46,7 @@ ask the backend "what page is at this path?".
 | `priority` | tie-break ordering when more than one pattern could match |
 
 - Entity: `App\Entity\PageRoute`. Repository: `App\Repository\PageRouteRepository`
-  (`findByPageId`, `findAllActivePatterns`, `findCanonicalForPage`).
+  (`findByPageId`, `findAllActivePatterns`).
 - Placeholder token shape is `{name}`; the matcher accepts the flexible token
   charset `[A-Za-z0-9._~-]+` unless a tighter `requirements` regex is given.
 - Route parameter names are **`snake_case`** (`user_id`, `token`, `record_id`)
@@ -81,12 +81,16 @@ powers a CLI/guard scan of the whole table.
 - Controller: `PageController::resolvePublicPath`. Route row `pages_resolve_path`.
 - **Open-access API route** (no route permission, like `pages_get_by_keyword`).
 - Query params: `path` (required), `language_id` (optional), `preview` (optional;
-  `preview=true` requires authentication).
+  `preview=true` is served only to a caller who may edit the page:
+  `admin.page.update` plus the update grant on it; anyone else gets 403, a guest
+  401; F152).
 - Response: the standard `responses/frontend/get_page` envelope plus route
   metadata:
   - `route_params` — map of resolved params (omitted when empty);
   - `matched_url_pattern` — the `path_pattern` that matched;
-  - `canonical_url` — the page's canonical path with params substituted.
+  - `canonical_url` — the page's canonical path with params substituted;
+  - the `sync` block (`depends_on`, `valid_until`) next to `page`, as on every
+    page payload (see [31-live-sync-change-notices.md](31-live-sync-change-notices.md)).
 
 **ACL is NOT bypassed.** The resolve route being permission-less only means
 *anyone may ask*. The resolved content still applies the full page ACL,
@@ -118,8 +122,10 @@ application** pages in the admin UI.
 - `Page::getPageSurfaceCode()` / `setPageSurface*`; lookup constants
   `LookupService::PAGE_SURFACE_PUBLIC` / `PAGE_SURFACE_CMS`.
 - `AdminPageService::createPage($keyword, …, $surfaceCode, $accessGroups)`:
-  `cms` pages default to **admin/editor-only** ACL; `accessGroups` grants extra
-  groups. `public` pages keep the public default ACL.
+  a `public` page gives `select` to every group flagged `add_to_new_pages`; a
+  `cms` page gets no default group (only the superuser and the groups in
+  `accessGroups` see it). Editing comes from the creator's role grants (F14).
+  A `cms` surface page answers 404 at its own path on the public site.
 - The admin pages list groups top-level pages by surface so a builder's internal
   `/cms/...` pages don't clutter the public tree.
 - `page_type` stays an internal classification (not surfaced as an authoring
@@ -180,53 +186,57 @@ See [`../reference/styles/composite.md`](../reference/styles/composite.md).
 ## First-class CMS apps (`cms_apps`)
 
 CMS-in-CMS apps are a first-class product unit (`cms_apps` table +
-`pages.id_cms_app` / `pages.cms_app_role`). Host Admin manages **structure**
-(metadata, page assignment, form sections, scaffold, preview); editors manage
-**records** only on the CMS surface `/cms/<app>` via `entry-table` + modal
-`form-record`. Permissions are separate: `admin.cms_app.read|create|update|delete`.
+`pages.id_cms_app` / `pages.cms_app_role`). The admin manages **structure**
+(metadata, page assignment, scaffold); editors manage **records** in the admin
+under `/admin/cms-apps/<slug>/content` (frontend). Permissions:
+`admin.cms_app.read|create|update|delete`.
 
-| Role | Purpose |
+| Role (`CmsAppRole`) | Purpose |
 |------|---------|
-| `form` | Create/edit form (owns the data table) |
-| `cms_list` | CMS list (`entry-table`) — primary Manage content target |
-| `cms_detail` | CMS edit modal page |
-| `public_list` / `public_detail` | Public list/detail |
+| `cms_list` | The CMS list: one `entry-form-list` whose inline inputs are the form and own the data table |
+| `public_list` | Public read-only `data-view` of the same table |
+| `public_detail` | Public detail page (`entry-record`) |
+| `form`, `cms_detail` | Still valid roles for pages assigned by hand; the scaffold no longer creates them |
 | `other` | Extra related page (unlimited) |
 
 Primary roles (everything except `other`) are unique per app (409 on conflict).
-Hub FKs on the app (`id_form_section`, `id_cms_list_page`, …) are written only by
-`CmsAppHubSyncService`. Deleting an app shell unassigns pages and clears hubs; it
-does **not** delete pages, sections, tables, or records.
+Hub FKs on the app are written only by `CmsAppHubSyncService`. Deleting an app
+marks it deleted (`POST /admin/cms-apps/{id}/restore` brings it back); it does
+**not** delete pages, sections, tables, or records.
 
 ### Create empty shell + scaffold
 
 1. `POST /admin/cms-apps` `{ name, slug, description? }` → empty app (permission
    `admin.cms_app.create`).
-2. `POST /admin/cms-apps/{id}/scaffold` with the former wizard body → pages
-   + roles + hub sync (permission `admin.cms_app.update`).
+2. `POST /admin/cms-apps/{id}/scaffold` → pages + roles + hub sync (permission
+   `admin.cms_app.update`; schema `requests/admin/cms_apps/scaffold.json`).
 
-Scaffold request fields: `base_name` (required), `data_table` (required unless
+Scaffold request fields: `base_name`, `data_table` (required unless
 `create_form`), `create_form`, `form_fields[]` (or `form_field_name` /
-`form_field_label`), `create_public`, `create_admin`, `record_id_param`,
-`list_title`, `detail_title`, `access_groups`.
+`form_field_label`; a Text or Text area field may be `translatable`),
+`with_status` (draft/published status field with Publish and Unpublish quick
+actions), `create_public`, `create_admin`, `record_id_param`, `list_title`,
+`detail_title`, `access_groups`.
 
-Scaffolded pages (when the matching flags are on):
+Scaffolded pages (`CmsAppWizardService`, when the matching flags are on):
 
-- **form** — `/cms/<base>/form` (`form-record`, modal, `close_modal_on_save`);
-- **public** pair — `/<base>` + `/<base>/{record_id}`;
-- **CMS** pair — `/cms/<base>` (`entry-table`) + `/cms/<base>/{record_id}`
-  (shared form section in record edit mode).
+- **CMS** — `/cms/<base>`: one `entry-form-list` (create, edit, delete and,
+  with history on, restore in a modal); no separate form or CMS detail page;
+- **public** pair — `/<base>` (`data-view`, published records only through a
+  typed `fixed_filter` when `with_status`) + `/<base>/{record_id}` (`entry-record`).
 
-Without `create_form`, `data_table` must already exist. Conflicts are checked up
-front; failures roll back scaffolded pages. The legacy
+The wizard writes every page through the same section import a bundle uses,
+so the list configuration is checked by the same validator. Conflicts are
+checked up front; failures roll back scaffolded pages. The legacy
 `POST /admin/pages/cms-app` route is removed (pre-1.0, no alias).
 
-Record updates use
-`DataAccessSecurityService::canUpdateOwnedRecord` (mirrors delete ownership).
-`PUT /cms-api/v1/forms/update` accepts an explicit `record_id` under that rule.
+Other routes: `GET /admin/cms-apps`, `GET /admin/cms-apps/{id}`,
+`GET /admin/cms-apps/by-slug/{slug}`, `PATCH`/`DELETE /admin/cms-apps/{id}`,
+`POST /admin/cms-apps/{id}/pages`, `PATCH`/`DELETE /admin/cms-apps/{id}/pages/{page_id}`.
+Mutations always use the numeric app `id`; the slug is for display and URLs.
 
-UI: Admin → **CMS Apps** (`/admin/cms-apps`, detail `/admin/cms-apps/[slug]`).
-Mutations always use numeric app `id`; slug is for display/URLs only.
+Record writes of a list follow [form-lists.md](form-lists.md) (owner scope,
+`expected_version`, `DataAccessSecurityService::canUpdateOwnedRecord`).
 
 ## Page export / import (portable CMS-in-CMS bundles)
 
@@ -240,7 +250,7 @@ Endpoints (admin):
 | Route | Permission | Purpose |
 |-------|------------|---------|
 | `POST /admin/pages/export` | `admin.page.export` | build a bundle for the given page ids |
-| `GET /admin/pages/{id}/export/suggest` | `admin.page.export` | suggest the related list/detail + `/cms` pages to bundle together |
+| `GET /admin/pages/{page_id}/export/suggest` | `admin.page.export` | suggest the related list/detail + `/cms` pages to bundle together |
 | `POST /admin/pages/import/validate` | `admin.page.create` | dry-run validation (no writes) |
 | `POST /admin/pages/import` | `admin.page.create` | recreate the bundle transactionally |
 

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
@@ -163,7 +163,7 @@ class ApiResponseFormatter
 - `POST /cms-api/v1/admin/pages` - Create page
 - `PUT /cms-api/v1/admin/pages/123` - Update page
 - `DELETE /cms-api/v1/admin/pages/123` - Delete page
-- `POST /cms-api/v1/admin/pages/123/publish` - Custom action
+- `POST /cms-api/v1/admin/pages/123/versions/publish` - Custom action
 
 ### Naming Conventions
 - **Resources**: Plural nouns (`pages`, `users`, `assets`)

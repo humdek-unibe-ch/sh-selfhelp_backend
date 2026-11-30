@@ -3,7 +3,7 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `sh-selfhelp_backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-11-13  
+**Last verified:** 2026-11-30  
 **Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`
 
 Authors write filter fragments in the CMS (`data_config` filters, the `filter` of

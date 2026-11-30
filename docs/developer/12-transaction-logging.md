@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -71,11 +71,11 @@ class Transaction
     private ?User $user = null;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_transaction_types', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: 'id_transaction_types', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private ?Lookup $transactionType = null;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_transaction_by', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: 'id_transaction_by', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private ?Lookup $transactionBy = null;
 
     #[ORM\Column(name: 'table_name', type: 'string', length: 100, nullable: true)]
@@ -101,301 +101,35 @@ class Transaction
 ```
 
 ### Database Table Structure
-```sql
-CREATE TABLE `transactions` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `id_users` int DEFAULT NULL,
-  `id_transaction_types` int DEFAULT NULL,
-  `id_transaction_by` int DEFAULT NULL,
-  `table_name` varchar(100) DEFAULT NULL,
-  `id_table_name` int DEFAULT NULL,
-  `transaction_log` longtext,
-  `transaction_time` datetime NOT NULL,
-  PRIMARY KEY (`id`),
-  KEY `IDX_EAA81A4CFA06E4D9` (`id_users`),
-  KEY `idx_transactions_id_transaction_types` (`id_transaction_types`),
-  KEY `idx_transactions_id_transaction_by`    (`id_transaction_by`),
-  KEY `idx_transactions_table` (`table_name`,`id_table_name`),
-  KEY `idx_transactions_time` (`transaction_time`),
-  CONSTRAINT `fk_transactions_id_transaction_by`    FOREIGN KEY (`id_transaction_by`)    REFERENCES `lookups` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_transactions_id_transaction_types` FOREIGN KEY (`id_transaction_types`) REFERENCES `lookups` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `FK_EAA81A4CFA06E4D9` FOREIGN KEY (`id_users`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
-```
+`transactions`: `id`, `transaction_time` (UTC, default now), `id_transaction_types` and `id_transaction_by` (lookups), `id_users` (`SET NULL` when the user is removed), `table_name`, `id_table_name`, `transaction_log` (JSON text). Indexes are listed under Performance below; column detail is in [04-database-design.md](./04-database-design.md).
 
 ### Transaction Types and Sources (Lookup System)
-```sql
--- Transaction Types
-INSERT INTO `lookups` (`type_code`, `code`, `description`) VALUES
-('TRANSACTION_TYPES', 'INSERT', 'Record creation'),
-('TRANSACTION_TYPES', 'UPDATE', 'Record modification'),
-('TRANSACTION_TYPES', 'DELETE', 'Record deletion'),
-('TRANSACTION_TYPES', 'SELECT', 'Record access (read)'),
-('TRANSACTION_TYPES', 'LOGIN', 'User login'),
-('TRANSACTION_TYPES', 'LOGOUT', 'User logout');
-
--- Transaction Sources
-INSERT INTO `lookups` (`type_code`, `code`, `description`) VALUES
-('TRANSACTION_BY', 'USER', 'Action performed by user'),
-('TRANSACTION_BY', 'SYSTEM', 'System-generated action'),
-('TRANSACTION_BY', 'ADMIN', 'Administrative action'),
-('TRANSACTION_BY', 'API', 'API-triggered action'),
-('TRANSACTION_BY', 'SCHEDULED', 'Scheduled job action'),
-('TRANSACTION_BY', 'MIGRATION', 'Database migration');
-```
+- Group `transactionTypes` (`LookupService::TRANSACTION_TYPES_*`): `insert`, `select`, `update`, `delete`, `status_change`, `send_mail_ok`, `send_mail_fail`, `send_mail_skipped`, `send_notification_ok`, `send_notification_fail`, `send_notification_skipped`, `execute_task_ok`, `execute_task_fail`, `check_scheduledJobs`.
+- Group `transactionBy` (`LookupService::TRANSACTION_BY_*`): `by_user`, `by_anonymous_user`, `by_system`, `by_system_user`, `by_cron_job`.
 
 ## TransactionService Implementation
 
-### Core Service
+`App\Service\Core\TransactionService` has one public method:
+
 ```php
-<?php
-namespace App\Service\Core;
-
-use App\Entity\Transaction;
-use App\Service\Auth\UserContextService;
-use App\Service\Core\LookupService;
-use App\Util\EntityUtil;
-
-/**
- * Service for logging transactions in the system
- */
-class TransactionService
-{
-    public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly UserContextService $userContextService,
-        private readonly RequestStack $requestStack,
-        private readonly LookupService $lookupService
-    ) {}
-
-    /**
-     * Log a transaction in the system
-     *
-     * @param string $tranType Transaction type code (e.g., 'INSERT', 'UPDATE', 'DELETE')
-     * @param string $tranBy Transaction source code (e.g., 'USER', 'SYSTEM')
-     * @param string|null $tableName The table name affected by the transaction
-     * @param int|null $entryId The ID of the affected record
-     * @param bool|object $logRow Whether to log the entire row data or the actual row object
-     * @param string|null $verbalLog Custom verbal log message
-     * @return Transaction The created transaction entity
-     */
-    public function logTransaction(
-        string $tranType = LookupService::TRANSACTION_TYPES_INSERT,
-        string $tranBy = LookupService::TRANSACTION_BY_BY_USER,
-        ?string $tableName = null,
-        ?int $entryId = null,
-        $logRow = false,
-        ?string $verbalLog = null
-    ): Transaction {
-        // Get current user ID
-        $userId = $this->userContextService->getCurrentUser()?->getId() ?? null;
-        
-        // Create log data
-        $log = [
-            'verbal_log' => $verbalLog ?: $this->generateDefaultVerbalLog($tranType, $tableName, $tranBy),
-            'url' => $userId > 0 ? ($this->requestStack->getCurrentRequest()?->getRequestUri() ?? '') : '',
-            'session' => $userId > 0 ? session_id() : '',
-            'ip_address' => $this->getClientIpAddress(),
-            'user_agent' => $this->requestStack->getCurrentRequest()?->headers->get('User-Agent') ?? ''
-        ];
-        
-        // Handle row data logging
-        if ($tableName && $entryId) {
-            if (is_object($logRow)) {
-                // Handle Doctrine entities and other objects
-                $entityData = EntityUtil::convertEntityToArray($logRow);
-                $log['table_row_entry'] = $entityData;
-            } elseif ($logRow === true) {
-                // Fetch the row data from the database
-                $conn = $this->entityManager->getConnection();
-                $stmt = $conn->prepare('SELECT * FROM ' . $tableName . ' WHERE id = :id');
-                $stmt->bindValue('id', $entryId, \PDO::PARAM_INT);
-                $result = $stmt->executeQuery();
-                $entry = $result->fetchAssociative();
-                
-                if ($entry) {
-                    $log['table_row_entry'] = $entry;
-                }
-            }
-        }
-        
-        // Create transaction entity
-        $transaction = new Transaction();
-        
-        // Set lookup relationships if not in active transaction
-        if (!$this->entityManager->getConnection()->isTransactionActive()) {
-            $transactionType = $this->lookupService->findByTypeAndCode(
-                LookupService::TRANSACTION_TYPES,
-                $tranType
-            );
-            
-            $transactionBy = $this->lookupService->findByTypeAndCode(
-                LookupService::TRANSACTION_BY,
-                $tranBy
-            );
-            
-            if ($transactionType) {
-                $transaction->setTransactionType($transactionType);
-            }
-            
-            if ($transactionBy) {
-                $transaction->setTransactionBy($transactionBy);
-            }
-        } else {
-            // In active transaction, use hardcoded IDs to avoid additional queries
-            $typeId = $this->getTransactionTypeIdByCode($tranType);
-            $byId = $this->getTransactionByIdByCode($tranBy);
-            
-            if ($typeId) {
-                $transactionType = $this->entityManager->getReference(Lookup::class, $typeId);
-                $transaction->setTransactionType($transactionType);
-            }
-            
-            if ($byId) {
-                $transactionBy = $this->entityManager->getReference(Lookup::class, $byId);
-                $transaction->setTransactionBy($transactionBy);
-            }
-        }
-        
-        // Set user if available
-        if ($userId) {
-            $user = $this->entityManager->getReference(User::class, $userId);
-            $transaction->setUser($user);
-        }
-        
-        $transaction->setTableName($tableName);
-        $transaction->setIdTableName($entryId);
-        $transaction->setTransactionLog(json_encode($log));
-        $transaction->setTransactionTime(new \DateTime());
-        
-        // Persist the transaction
-        $this->entityManager->persist($transaction);
-        $this->entityManager->flush();
-        
-        return $transaction;
-    }
-
-    /**
-     * Generate default verbal log message
-     */
-    private function generateDefaultVerbalLog(string $tranType, ?string $tableName, string $tranBy): string
-    {
-        $action = match ($tranType) {
-            LookupService::TRANSACTION_TYPES_INSERT => 'created',
-            LookupService::TRANSACTION_TYPES_UPDATE => 'updated',
-            LookupService::TRANSACTION_TYPES_DELETE => 'deleted',
-            default => 'modified'
-        };
-
-        $source = match ($tranBy) {
-            LookupService::TRANSACTION_BY_BY_USER => 'by user',
-            LookupService::TRANSACTION_BY_BY_SYSTEM => 'by system',
-            LookupService::TRANSACTION_BY_BY_ADMIN => 'by admin',
-            default => 'by ' . $tranBy
-        };
-
-        return "Record {$action} in table '{$tableName}' {$source}";
-    }
-
-    /**
-     * Get client IP address
-     */
-    private function getClientIpAddress(): string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        if (!$request) {
-            return '';
-        }
-
-        // Check for various headers that might contain the real IP
-        $headers = [
-            'HTTP_X_FORWARDED_FOR',
-            'HTTP_X_REAL_IP',
-            'HTTP_CLIENT_IP',
-            'REMOTE_ADDR'
-        ];
-
-        foreach ($headers as $header) {
-            $ip = $request->server->get($header);
-            if ($ip && $ip !== 'unknown') {
-                // Handle comma-separated IPs (X-Forwarded-For can contain multiple IPs)
-                if (str_contains($ip, ',')) {
-                    $ip = trim(explode(',', $ip)[0]);
-                }
-                return $ip;
-            }
-        }
-
-        return $request->getClientIp() ?? '';
-    }
-
-    /**
-     * Get transaction type ID by code without doing database queries
-     */
-    private function getTransactionTypeIdByCode(string $code): ?int
-    {
-        // Hardcoded mapping for common transaction types to avoid DB queries during transactions
-        return match ($code) {
-            LookupService::TRANSACTION_TYPES_INSERT => 1,
-            LookupService::TRANSACTION_TYPES_UPDATE => 2,
-            LookupService::TRANSACTION_TYPES_DELETE => 3,
-            LookupService::TRANSACTION_TYPES_SELECT => 4,
-            default => null
-        };
-    }
-
-    /**
-     * Get transaction by ID by code without doing database queries
-     */
-    private function getTransactionByIdByCode(string $code): ?int
-    {
-        // Hardcoded mapping for common transaction sources
-        return match ($code) {
-            LookupService::TRANSACTION_BY_BY_USER => 10,
-            LookupService::TRANSACTION_BY_BY_SYSTEM => 11,
-            LookupService::TRANSACTION_BY_BY_ADMIN => 12,
-            default => null
-        };
-    }
-
-    /**
-     * Get transactions for a specific table and record
-     */
-    public function getTransactionsForRecord(string $tableName, int $recordId): array
-    {
-        return $this->entityManager->getRepository(Transaction::class)
-            ->createQueryBuilder('t')
-            ->leftJoin('t.user', 'u')
-            ->leftJoin('t.transactionType', 'tt')
-            ->leftJoin('t.transactionBy', 'tb')
-            ->addSelect('u', 'tt', 'tb')
-            ->where('t.tableName = :tableName')
-            ->andWhere('t.idTableName = :recordId')
-            ->setParameter('tableName', $tableName)
-            ->setParameter('recordId', $recordId)
-            ->orderBy('t.transactionTime', 'DESC')
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * Get recent transactions for audit purposes
-     */
-    public function getRecentTransactions(int $limit = 100): array
-    {
-        return $this->entityManager->getRepository(Transaction::class)
-            ->createQueryBuilder('t')
-            ->leftJoin('t.user', 'u')
-            ->leftJoin('t.transactionType', 'tt')
-            ->leftJoin('t.transactionBy', 'tb')
-            ->addSelect('u', 'tt', 'tb')
-            ->orderBy('t.transactionTime', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-}
+public function logTransaction(
+    string $tranType = LookupService::TRANSACTION_TYPES_INSERT,  // lookup code of group transactionTypes
+    string $tranBy = LookupService::TRANSACTION_BY_BY_USER,      // lookup code of group transactionBy
+    ?string $tableName = null,
+    ?int $entryId = null,
+    $logRow = false,          // an entity/object to snapshot, true to SELECT the row, false for none
+    ?string $verbalLog = null // default: "Transaction type: `<type>` from table: `<table>` triggered <by>"
+): Transaction
 ```
+
+What it does:
+
+1. Takes the current user from `UserContextService` (none for guests, jobs and console commands).
+2. Builds the log: `verbal_log`, and for a signed-in user the request `url` and `session` id.
+3. Adds `table_row_entry` when a table and id are given: the object converted by `EntityUtil::convertEntityToArray()`, or the row read with `SELECT * FROM <table> WHERE id = :id` when `$logRow === true`.
+4. Resolves the type and the source through `LookupService::findByTypeAndCode()`, sets the user, table and id, persists and **flushes** the `Transaction`.
+
+It joins the caller's open transaction: call it inside the same `beginTransaction()` / `commit()` as the change, so a rollback removes the log row too. Reading transactions is done by `TransactionRepository` (`findByTableAndId()`, `findByUser()`, `findByTransactionType()`) and by the services that show them.
 
 ## Service Integration Pattern
 
@@ -618,161 +352,14 @@ class EntityUtil
 
 ## Transaction Viewing API
 
-### AdminTransactionController
-```php
-<?php
-namespace App\Controller\Api\V1\Admin;
+There is no general transaction browser. Transactions are read where they belong:
 
-class AdminTransactionController extends AbstractController
-{
-    public function __construct(
-        private readonly TransactionService $transactionService,
-        private readonly ApiResponseFormatter $responseFormatter
-    ) {}
+- `GET /cms-api/v1/admin/scheduled-jobs/{jobId}/transactions` (`admin.scheduled_job.read`): the audit rows of one scheduled job.
+- The participant timeline (`GET /cms-api/v1/admin/users/{userId}/timeline`) reads the cancel and text-conversion moments of a job from its transactions (index `idx_transactions_table_entry`).
+- Refused data-access decisions are a separate table, `data_access_audits`, read through `/admin/audit/data-access` ([19-data-access-management.md](./19-data-access-management.md)).
+- History of records, pages, assets, groups, roles, memberships and actions is the revision journal, not this table ([record-history.md](./record-history.md)).
 
-    /**
-     * Get transactions for a specific record
-     * @route /admin/transactions/{tableName}/{recordId}
-     * @method GET
-     */
-    public function getRecordTransactions(string $tableName, int $recordId): JsonResponse
-    {
-        try {
-            $transactions = $this->transactionService->getTransactionsForRecord($tableName, $recordId);
-            
-            $formattedTransactions = array_map(function (Transaction $transaction) {
-                return $this->formatTransactionForResponse($transaction);
-            }, $transactions);
-            
-            return $this->responseFormatter->formatSuccess(
-                $formattedTransactions,
-                'responses/admin/scheduled_jobs/job_transactions'
-            );
-        } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $e->getCode() ?: Response::HTTP_INTERNAL_SERVER_ERROR
-            );
-        }
-    }
-
-    /**
-     * Get recent transactions for audit
-     * @route /admin/transactions/recent
-     * @method GET
-     */
-    public function getRecentTransactions(Request $request): JsonResponse
-    {
-        try {
-            $limit = min((int)$request->query->get('limit', 100), 500);
-            $transactions = $this->transactionService->getRecentTransactions($limit);
-            
-            $formattedTransactions = array_map(function (Transaction $transaction) {
-                return $this->formatTransactionForResponse($transaction);
-            }, $transactions);
-            
-            return $this->responseFormatter->formatSuccess(
-                $formattedTransactions,
-                'responses/admin/scheduled_jobs/job_transactions'
-            );
-        } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $e->getCode() ?: Response::HTTP_INTERNAL_SERVER_ERROR
-            );
-        }
-    }
-
-    /**
-     * Format transaction for API response
-     */
-    private function formatTransactionForResponse(Transaction $transaction): array
-    {
-        $logData = $transaction->getTransactionLog() ? 
-            json_decode($transaction->getTransactionLog(), true) : [];
-
-        return [
-            'id' => $transaction->getId(),
-            'user' => $transaction->getUser() ? [
-                'id' => $transaction->getUser()->getId(),
-                'username' => $transaction->getUser()->getUsername()
-            ] : null,
-            'transactionType' => $transaction->getTransactionType() ? [
-                'code' => $transaction->getTransactionType()->getCode(),
-                'description' => $transaction->getTransactionType()->getDescription()
-            ] : null,
-            'transactionBy' => $transaction->getTransactionBy() ? [
-                'code' => $transaction->getTransactionBy()->getCode(),
-                'description' => $transaction->getTransactionBy()->getDescription()
-            ] : null,
-            'tableName' => $transaction->getTableName(),
-            'recordId' => $transaction->getIdTableName(),
-            'transactionTime' => $transaction->getTransactionTime()->format('Y-m-d H:i:s'),
-            'verbalLog' => $logData['verbal_log'] ?? '',
-            'url' => $logData['url'] ?? '',
-            'ipAddress' => $logData['ip_address'] ?? '',
-            'userAgent' => $logData['user_agent'] ?? '',
-            'recordData' => $logData['table_row_entry'] ?? null,
-            'changes' => $logData['changes'] ?? null
-        ];
-    }
-}
-```
-
-## Transaction Analysis
-
-### Transaction Statistics
-```php
-public function getTransactionStatistics(\DateTime $from, \DateTime $to): array
-{
-    $queryBuilder = $this->entityManager->getRepository(Transaction::class)
-        ->createQueryBuilder('t')
-        ->leftJoin('t.transactionType', 'tt')
-        ->leftJoin('t.transactionBy', 'tb')
-        ->where('t.transactionTime BETWEEN :from AND :to')
-        ->setParameter('from', $from)
-        ->setParameter('to', $to);
-
-    // Total transactions
-    $total = (clone $queryBuilder)->select('COUNT(t.id)')->getQuery()->getSingleScalarResult();
-
-    // By transaction type
-    $byType = (clone $queryBuilder)
-        ->select('tt.code as type, COUNT(t.id) as count')
-        ->groupBy('tt.code')
-        ->getQuery()
-        ->getResult();
-
-    // By table
-    $byTable = (clone $queryBuilder)
-        ->select('t.tableName as table_name, COUNT(t.id) as count')
-        ->groupBy('t.tableName')
-        ->orderBy('count', 'DESC')
-        ->getQuery()
-        ->getResult();
-
-    // By user (top 10)
-    $byUser = (clone $queryBuilder)
-        ->leftJoin('t.user', 'u')
-        ->select('u.username, COUNT(t.id) as count')
-        ->groupBy('u.id')
-        ->orderBy('count', 'DESC')
-        ->setMaxResults(10)
-        ->getQuery()
-        ->getResult();
-
-    return [
-        'total' => $total,
-        'by_type' => $byType,
-        'by_table' => $byTable,
-        'by_user' => $byUser,
-        'period' => [
-            'from' => $from->format('Y-m-d H:i:s'),
-            'to' => $to->format('Y-m-d H:i:s')
-        ]
-    ];
-}
-```
+When a user is cleaned or deleted, their transaction rows stay with `id_users` set to NULL (`ON DELETE SET NULL`); jobs about an erased person keep their rows but lose the job content in the snapshot.
 
 ## Security and Privacy
 
@@ -874,12 +461,7 @@ public function testServiceTransactionLogging(): void
 - **Selective Logging**: Log only necessary data to reduce storage
 
 ### Database Indexes
-```sql
--- Optimize transaction queries
-CREATE INDEX idx_transactions_user_time ON transactions(id_users, transaction_time);
-CREATE INDEX idx_transactions_type_time ON transactions(id_transaction_types, transaction_time);
-CREATE INDEX idx_transactions_table_record ON transactions(table_name, id_table_name);
-```
+Defined on the entity (`src/Entity/Transaction.php`): `idx_transactions_id_transaction_types`, `idx_transactions_id_transaction_by`, `idx_transactions_id_users` and `idx_transactions_table_entry (table_name, id_table_name)`.
 
 ---
 

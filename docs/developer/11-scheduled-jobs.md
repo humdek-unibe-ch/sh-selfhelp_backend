@@ -3,178 +3,224 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-26.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The Symfony backend now owns the full action scheduling flow that used to live in legacy `UserInput` code.
+`scheduled_jobs` is the one queue of the platform. **An action only plans**: when something happens it turns its config
+into jobs; nothing in the planning path sends a message. A runner picks a job up when it is due and delivers it.
 
-Whenever user input is saved or deleted through `DataService`, we now:
+What can fire an action (the trigger kinds, lookup group `actionTriggerTypes`):
 
-1. commit the data change
-2. build an action trigger context
-3. resolve matching actions by `dataTable + trigger_type`
-4. expand action config into concrete scheduled jobs
-5. execute immediate jobs right away
+| Trigger | Fires when | Planned in the transaction of |
+| --- | --- | --- |
+| `started`, `finished`, `updated`, `deleted` | a record of the action's table is saved or deleted (`DataService`) | the record |
+| `group_joined`, `group_left` | a user joins or leaves a group | the membership change (`MembershipRecorder`) |
+| `user_registered` | a registration is completed (validation done) | the registration |
+| `user_inactive` | the daily scan finds a user whose last login is older than `inactive_days`, with no trigger log for this action since that login | the recurring job of the scan |
+| `time` | a local time of day comes for the members of the action's groups (`trigger_config`) | the recurring job of the time triggers |
 
-This gives us one native pipeline for:
-
-- frontend form submits
-- frontend form updates
-- frontend form deletes
-- user validation form input saves
-
-## What Replaced Legacy
-
-Legacy behavior was previously handled in the old `sh-selfhelp` project by `UserInput::queue_job_from_actions()`.
-
-That logic is now replaced by Symfony services:
-
-- `ActionContextBuilderService`
-- `ActionResolverService`
-- `ActionConfigRuntimeService`
-- `ActionRecipientResolverService`
-- `ActionConditionEvaluatorService`
-- `ActionCleanupService`
-- `ActionScheduleCalculatorService`
-- `ActionSchedulerService`
-- `ActionImmediateExecutorService`
-- `ActionOrchestratorService`
-
-The validation endpoint no longer loads `legacy/UserInput.php`.
+The four record triggers need a data table; the other three leave `id_data_tables` empty.
 
 ## Runtime Flow
 
-### Save / update
+### 1. The event queues one planning job
 
-`DataService::saveData()` now:
+Inside the transaction of the event, `ActionPlanQueue` queues one core job of type `action_plan` (a rolled-back event
+leaves no job). Its config says what happened and to whom (`trigger`, `table_id`, `record_ref`, `record_id`, `user_id`,
+`context`, `transaction_by`, `attempts`) and **which actions matched at that moment, each pinned to the version it had
+then**: `actions: [{ "action_ref": "action:12@v3", "paused": false }]`. An action created, edited, paused or resumed
+after the event does not change the plan, and a retry plans from the same versions.
 
-1. saves the record
-2. commits the Doctrine transaction
-3. calls `runActionOrchestration()`
+The cleanup that belongs to the event runs in the same transaction, before the job is queued, so the new plan is never
+touched by it: a deleted record cancels the queued jobs of its earlier triggers (never the jobs of its own `deleted`
+plan), a finished form removes its reminders and applies the `form_finished` stop rules.
 
-Update saves default to trigger type `updated` when no explicit `trigger_type` is provided.
+### 2. The planner plans in one transaction
 
-Create saves default to `finished`.
+After the commit the job runs in this process (`ActionPlanQueue::runNow`, which then also runs the jobs of the plan that
+are due: an "immediately" email goes out in the request that caused it). When that does not happen (the process died,
+immediate execution is switched off) the scheduler tick runs it.
 
-### Delete
+`ActionJobExecutor` claims the job (`queued` to `running`), `ActionPlanner` plans every pinned action, and the claim,
+the child jobs, one `action_trigger_logs` row per action, the randomization counts and assignments and the job's own
+`done` are **one transaction**. A process that dies before that commit leaves the job `queued` and nothing else; after
+it, everything exists and the job is `done`, so a retry can never plan twice. The in-process run and the scheduler claim
+the same way: the second one finds the job `done`.
 
-`DataService::deleteData()` now:
+A plan that fails rolls back completely. The job gets the attempt count in its config, a backoff (30 s, doubled per
+attempt) and one trigger-log row `error` per pinned action. After 5 attempts it ends `failed` with the error and opens a
+`planning_failed` item on the needs-attention list. The record or membership change that caused it stays committed.
 
-1. marks the row as deleted
-2. commits
-3. runs delete-trigger actions
-4. removes queued jobs linked to the deleted row
+The planner reads the submitted values from the **record version** (`record_ref`), not from the live row. It calls the
+condition service for every condition it meets (action, block, job, reminder); the trigger log keeps the values each
+condition was judged on, so a skip says exactly why: `"outcome": { "planned": false, "reason": "condition_false",
+"inputs": { "score": 7 } }`. The reasons of a plan that planned nothing are `paused`, `condition_false`,
+`condition_error`, `no_recipient`, `arm_removed` and `error`; a job that could not be dated names `missing_record_date` or
+`invalid_record_date` (and opens a `missing_record_date` item), and a job of a plugin that is gone names `plugin_missing`.
 
-### User validation
+### 3. What a planned job carries
 
-`UserValidationController::saveUserFormInputs()` now persists into `user_validation_inputs` via `DataService`.
+Every job has `action_ref` (the version it was planned from), `record_ref` for record triggers, `position` (the stable
+keys of its block, job, reminder and repetition: the identity of the job inside the action), `arm` (the block key a
+randomized action picked), `id_action_trigger_logs`, `attempt` and, for a skip or a cancellation, `reason`. No two live
+jobs share action version, record version, position and recipient.
 
-That means validation form inputs also use the same action pipeline as normal forms.
+### 4. Delivery: claim, send, record
 
-## Supported Legacy Behaviors
+`JobSchedulerService::executeJob()` claims a due job with one guarded `UPDATE` (committed), sends **outside** the claim
+transaction, and records the result in its own transaction. Two runners, two ticks or a runner and a manual run never
+both run a job.
 
-The action runtime preserves the legacy admin config contract:
+- A false execution condition ends `skipped` with reason `condition_false`; an exception in a condition ends `failed`
+  with reason `condition_error` and opens a `condition_error` item. A stop rule of kind `date` skips with `stopped`.
+- A job that sends (email, push, or a plugin type whose handler implements `PluginScheduledJobDeliveryAwareInterface`)
+  and stays `running` longer than the runner's stale limit becomes **`delivery_unknown`** at the next tick, with one
+  `delivery_unknown` item per job. Nothing sends it again by itself: an administrator who checked says `sent` (the job
+  becomes `done`) or `resend` (it queues as the next `attempt` and goes out once) through
+  `POST /admin/scheduled-jobs/{jobId}/resolve-delivery`. Any other type that stays `running` ends `failed` with reason
+  `stale`. The planning job never reaches this rule.
+- Every mail carries the header `X-SelfHelp-Job: <job id>/<attempt>`. It lets a mail log answer "was this sent"; it is not
+  a duplicate guard.
+- A failed delivery opens a `delivery_failed` item. Failed jobs are not retried.
 
-- action conditions
-- block conditions
-- job conditions
-- reminder conditions
-- overwrite variables
-- `impersonate_user_code`
-- target groups
-- action-level randomization
-- even-presentation randomization counters
-- `repeat`
-- `repeat_until_date`
-- reminders
-- diary-style reminder validity windows
-- `clear_existing_jobs_for_action`
-- `clear_existing_jobs_for_record_and_action`
-- delete cleanup for queued jobs linked to a deleted record
-- immediate execution after scheduling
+### 5. Edits, pauses and stops
+
+- **Edit with queued jobs.** Saving or deleting an action that has queued jobs answers `409 queued_jobs_decision_required`
+  until the request says `queued_jobs: keep | cancel | apply_text`. `keep` leaves them on their old `action_ref`; `cancel`
+  marks them deleted (reason `action_changed`); `apply_text` re-renders the texts of the queued jobs whose job key still
+  exists with unchanged non-text content (`400 apply_text_not_possible` when the change is more than text). Dates,
+  recipients, conditions and arm stay. Nothing is ever replanned.
+- **Pause.** A paused action plans nothing (trigger log reason `paused`) and the runner does not claim its queued jobs.
+  Resuming with overdue jobs answers `409 overdue_decision_required` until the request says `overdue: send | skip`
+  (skipped jobs get reason `paused_skipped`). Pausing and resuming each write an action version.
+- **Stop rules** (`stop_rules` in the config): `form_finished` (a finished save of that table cancels the queued jobs of
+  this action for the user), `group_left` (a membership change cancels them), `date` (jobs after the date are skipped at
+  execution). Cancelled jobs are marked deleted with a reason.
+- **Dry run.** `POST /admin/actions/{actionId}/dry-run` (`admin.action.read`) with a `user_id`, a `record_ref` or both
+  runs `ActionPlanner` with `dryRun` against the current version and answers the outcome tree: for each block and job
+  the type, recipient, date and rendered subject, or the reason it plans nothing. It writes nothing (no job, trigger log,
+  counter or assignment) and a randomized action never draws. A record the caller may not read the history of, or a user
+  the caller may not access, is a `404`.
+- **Record deleted.** The queued jobs planned from the record are cancelled; the jobs of the `deleted` trigger's own plan
+  stay.
+- **Timezone moves.** A job planned for a local wall-clock time ("07:00", `from_record_field` with a time) moves with the
+  participant's timezone; an "after N hours" job keeps its instant (the job stores which kind it is).
+
+## Versions and stable keys
+
+An action is a versioned item (concept rule 5.6b): every create and update writes an `action` revision (name, trigger,
+table, trigger config, config, texts, paused state) and the version is named `action:<id>@v<n>`. The history, compare and
+restore routes read that journal. A delete marks the action deleted (it can be restored); nothing is removed.
+
+Blocks, jobs and reminders carry a `key` (12 to 32 characters `a-z0-9`) that the **server** assigns and keeps. Counts,
+assignments, `arm`, `position`, the match of `apply_text` and the translation keys (`block_<key>.job_<key>.notification.subject`)
+all use the keys, so reordering blocks changes nothing about who got what, and a copied block gets keys of its own.
+
+## Randomization
+
+A randomized action keeps `action_randomization_counts` (picks per block key, updated under a row lock, for even
+presentation), `action_assignments` (one row per participant in `sticky` mode: the first draw is stored and reused;
+`per_trigger` draws each time) and `action_random_sequences` (the position in the seeded sequence). The draw is a pure
+function of the action's `random_seed`, the method and the position (`hmac-sha256-v1`), so two databases with the same
+seed and arrival order give the same assignments, and a concurrent draw never shares a position. Each assignment keeps the
+algorithm, the position, the inputs and the `action_ref` it was drawn under.
+
+- **Arm lock.** Changing the arms (adding, removing or reweighting a block) of a randomized action that has a real
+  assignment answers `409 randomization_locked` with `data.assigned_count`; the request repeats with
+  `randomization_change: "confirm"`, and the version is labelled `Allocation change confirmed (N assigned)`.
+- **Summary.** The action detail carries `randomization_summary` (method, blocks, drawn count, mode and seed, and, as
+  limits, what blinding does not hide) for the methods section of a paper. It holds the seed, so only a caller who may
+  see arms gets it.
+- **Blinding.** A caller without `admin.action.arms.read` sees no arm and no randomized block text: the action detail,
+  history and compare answer `403 arms_hidden`, the job lists, job transactions and task-job config show `Hidden
+  (randomized)`, trigger logs have no `blocks`, and a group added by a randomized block shows no group name in the
+  membership history.
+
+## Test participants
+
+A user with `users.is_test` draws from a separate test sequence, never changes the real counts and never locks an arm.
+`POST /admin/users/{id}/test-clock` (`advance` `1d`, `1w` or `<n>h`, or `reset`) moves the clock of that user only. Every
+clock decision of the planner, the runner, the inactivity scan and the time triggers asks `UserClock` with the user id, so
+a job planned "after 1 day" runs on the next tick once the test participant's clock was moved a day, while the same job of
+a real participant stays queued.
+
+## Needs attention
+
+`attention_items` lists what a person has to look at: `planning_failed`, `delivery_failed`, `delivery_unknown`,
+`condition_error`, `paused_overdue` (a resume with overdue jobs) and `missing_record_date`. There is one open item per
+cause (a cause that is a job is named by the job; any other by kind, user and action), it closes by itself when its cause
+is gone, or by hand with a note (`POST /admin/attention/{itemId}/resolve`). `GET /admin/attention` shows the open items of
+the actions the caller may view, plus the items of plugin-queued jobs to a holder of `admin.scheduled_job.read`; the detail
+of a randomized action is hidden from a caller without the right to see arms. Changes are announced with the change-notice
+tag `attention`.
+
+## Where an action shows up for a participant: the timeline
+
+`GET /admin/users/{userId}/timeline` ([07-admin-users.md](../reference/api/07-admin-users.md#get-the-participant-timeline))
+puts the runtime above next to the participant's records and memberships, newest first. A job is up to two lines
+(`job_planned`, then `job_sent`, `job_failed` or `job_skipped`, or `job_cancelled`), a job whose texts were brought to a
+newer version of the action gets `job_converted`, a trigger that planned nothing is `trigger_skipped` with its reason, and
+`links` join them: a record version `causes` the jobs it planned, a reminder is `caused_by` its parent job. The internal
+`action_plan` job is not a line (except one that failed). A caller who may not read scheduled jobs sees neutral lines
+(time and kind only); a caller who may not see arms sees a randomized action's job without arm, block and texts.
+
+Two moments are not columns of the job: when it was cancelled and when its texts were converted. The timeline reads them
+from the audit journal of the job (`transactions`, by table and row, `idx_transactions_table_entry`) through the sentence
+the writer logs: `Job cancelled by user` and `Job marked as deleted` (`JobSchedulerService`), `Scheduled job marked as
+deleted (<reason>)` (`ActionCleanupService`) and `Texts applied from <ref> to a job planned from <ref>`
+(`ActionQueuedJobService`). **Do not reword those sentences without updating `JobTimelineSource`:**
+`ParticipantTimelineRealFlowsTest` ends a job through every path and fails when a sentence changed.
+
+## Erasure and redaction
+
+Cleaning a user (`UserDataCleanerService`) deletes their trigger logs, assignments and attention items, keeps the
+counts and sequence positions, and redacts the jobs **about** them that were sent to someone else (found through
+`id_subject_users`): recipient, status, dates and `action_ref` stay; texts, values and `record_ref` go and `redacted_at`
+is set. A queued one is also cancelled with reason `subject_erased`. Erasing a data table does the same for the jobs its
+rows planned (reason `table_erased`) and strips `record_ref` and `inputs` from the trigger logs. A redacted job in
+`delivery_unknown` stays so; `resend` answers `409 job_redacted`.
 
 ## Core Services
 
-### `ActionConfigRuntimeService`
+All services live in `src/Service/Action/` unless noted.
 
-Responsibilities:
+| Service | Responsibility |
+| --- | --- |
+| `ActionPlanQueue` | queues the `action_plan` job of every trigger, with the pinned actions; runs it after the commit |
+| `ActionJobExecutor` | claims and finishes a planning job in one transaction; retry, backoff, trigger-log `error`, attention |
+| `ActionPlanner` | plans the pinned actions of a job; dry run (`dryRun`) writes nothing |
+| `ActionSchedulerService`, `ActionScheduleCalculatorService` | blocks, jobs, reminders to `ScheduledJob` rows; dates per recipient in their timezone (`UserClock`), also from a record field |
+| `ActionConfigRuntimeService`, `ActionTemplateContextBuilder` | decode the config, interpolate `{{variables}}` with the record version's values |
+| `ActionRecipientResolverService`, `ActionConditionEvaluatorService` | recipients; conditions with the values they were judged on |
+| `ActionRandomizer`, `SeededDraw`, `ActionRandomizationSummary` | counts, sticky assignments, seeded sequences, summary |
+| `ActionStopRuleService`, `ActionCleanupService` | stop rules and the cancellations of record, form and reminder cleanup |
+| `ActionTriggerScanner`, `CoreRecurringJobs`, `ActionMembershipHook` | inactivity and time triggers (recurring core jobs); group and registration triggers from the membership transaction |
+| `ActionRevisionService`, `ActionKeyService` | the `action` journal and the stable keys |
+| `ActionLifecycleService`, `ActionQueuedJobService` | pause, resume, delete, restore; keep, cancel or apply text for queued jobs |
+| `ActionAccessService`, `ActionBlinding` | resource type `action` (view, update, delete grants) and the arm blinding |
+| `Core\JobSchedulerService` | persistence, claim, send, record, `delivery_unknown`, `resolve-delivery` |
+| `Core\UserClock`, `Core\AttentionService`, `Core\ScheduledJobEraser` | the clock per user, the needs-attention table, redaction |
+| `Core\TaskJobExecutorService` | add and remove groups (task jobs) |
 
-- decode stored JSON config
-- apply overwrite variables into job schedule blocks
-- interpolate `{{variables}}` with submitted form values
-- persist randomization counters back onto the `actions.config`
-
-Action email/notification templates use Mustache `{{...}}` placeholders only
-(the legacy at-style action syntax is gone). `ActionTemplateContextBuilder`
-exposes per-recipient scopes that are rendered during fan-out:
-`{{recipient.email}}`, `{{recipient.name}}`, `{{recipient.user_name}}`,
-`{{recipient.code}}`, `{{recipient.timezone}}`, plus `{{record.field_name}}`,
-`{{system.project_name}}` and `{{system.platform_url}}`.
-
-### `ActionCleanupService`
-
-Responsibilities:
-
-- soft-delete queued jobs for one action and user
-- soft-delete queued jobs for one action and one record
-- soft-delete queued jobs for one deleted record
-- soft-delete queued reminder jobs when the reminder target form is completed
-
-### `ActionSchedulerService`
-
-Responsibilities:
-
-- expand blocks/jobs/reminders into concrete `ScheduledJob` rows
-- map action job types to scheduled job types:
-  - `add_group` / `remove_group` -> `task`
-  - notification email -> `email`
-  - notification push -> `notification`
-- attach action lineage:
-  - `action`
-  - `dataTable`
-  - `dataRow`
-  - `parentJob`
-  - `reminderDataTable`
-  - reminder validity window
-
-### `JobSchedulerService`
-
-Responsibilities:
-
-- low-level `scheduleJob()` persistence
-- job config storage
-- manual execution
-- due-job execution
-- actual execution for:
-  - email jobs
-  - push notification jobs
-  - task jobs
-
-### `TaskJobExecutorService`
-
-Responsibilities:
-
-- add groups to users
-- remove groups from users
-- log task execution transactions
+Action email and notification templates use Mustache `{{...}}` placeholders only. `ActionTemplateContextBuilder` exposes
+`{{recipient.email}}`, `{{recipient.name}}`, `{{recipient.user_name}}`, `{{recipient.code}}`, `{{recipient.timezone}}`,
+`{{record.field_name}}`, `{{system.project_name}}` and `{{system.platform_url}}`. `overwrite_variables` changes only the
+schedule fields of a job (`send_after`, `send_after_type`, `send_on_day_at`, `custom_time`): it is the submitter's own
+schedule choice. A recipient can no longer be replaced by a validation code (`impersonate_user_code` is gone).
 
 ## Scheduled Job Persistence
 
-Core job state remains on `ScheduledJob`.
+Core job state stays on `ScheduledJob` (`scheduled_jobs`): `id_users` (the recipient), `id_subject_users` (the participant
+the job is about), `id_actions`, `action_ref`, `id_data_tables`, `id_data_rows`, `record_ref`, `position`, `arm`,
+`id_action_trigger_logs`, status, dates, `attempt`, `reason` and `redacted_at`. The statuses (lookup group
+`scheduledJobsStatus`) are `queued`, `running`, `done`, `failed`, `skipped`, `delivery_unknown`, the two `skipped_user_disabled_*`
+and `deleted` (a cancelled job; the row stays).
 
-Reminder-only metadata now lives in the dedicated `scheduled_job_reminders` table and `ScheduledJobReminder` entity.
-
-That reminder metadata stores:
-
-- owning scheduled job
-- parent scheduled job
-- reminder target data table
-- reminder session start
-- reminder session end
-
-This keeps reminder-specific state out of the main `scheduled_jobs` table while still supporting cleanup and lineage queries.
+Reminder-only metadata lives in `scheduled_job_reminders` (`ScheduledJobReminder`): the owning and parent job, the reminder
+target data table and record version, and the reminder session start and end. That keeps reminder state out of
+`scheduled_jobs` while cleanup and lineage queries still work.
 
 ## Database Migration
 
@@ -227,7 +273,7 @@ To roll back this specific migration after it has been applied, migrate to the p
 The reminder metadata table (`scheduled_job_reminders`) ships in the
 canonical baseline:
 
-- `migrations/Version20260601000000.php`
+- `migrations/Version20260501000000.php`
 
 ## Execution Surfaces
 
@@ -355,17 +401,24 @@ timezone and persisted in UTC on `scheduled_jobs.date_to_be_executed`.
 different timezones get different UTC instants for the same local rule.
 
 `config.schedule` stores the intent: `wall_clock`, `local_datetime`, `timezone`,
-`timezone_source`, and the original `rule`. The `wall_clock` flag records whether
-the original rule was an absolute local time ("at 07:00") or relative
-("after 2 hours"); it is surfaced per job but no longer gates recalculation.
+`timezone_source`, and the original `rule`. The `wall_clock` flag records the
+kind of the schedule: an absolute local time ("at 07:00", "2 days before at
+09:00", a time on a day) or a relative one ("after 2 hours", "after 30 minutes").
 
 When a user changes timezone, `ProfileService::updateTimezone()` calls
-`QueuedJobTimezoneAdjustmentService::adjustForUser()`, which recalculates **all**
-of that user's **queued, future** jobs — wall-clock and relative alike — by
-re-anchoring each job's intended local time to the new timezone, logs a
-transaction, and invalidates scheduled-job caches. Moving the timezone forward
-can make jobs come due; the runner then sends them in execution-time order
+`QueuedJobTimezoneAdjustmentService::adjustForUser()`, which moves **only** the
+user's **queued, future** jobs that were planned for a local wall-clock time, by
+re-anchoring each job's intended local time to the new timezone. A job planned
+"after N hours/minutes" keeps its instant: the participant did not become any
+more or less overdue by travelling. The service logs a transaction and
+invalidates scheduled-job caches. Moving the timezone forward can make jobs come
+due; the runner then sends them in execution-time order
 (`date_to_be_executed ASC, id ASC`) on its next tick.
+
+Every clock decision of planning and running (the planner, the runner, the
+inactivity scan, the time triggers) asks `UserClock` with the user id. For a real
+user it is the real time; for a test participant it is the real time plus
+`users.test_clock_offset_seconds` (see [Test participants](#test-participants)).
 
 ## Docker Runner
 
@@ -458,10 +511,13 @@ process, as before.
   (`claimQueuedJobForExecution()`), so two runners, two ticks or a runner and a manual run never both execute a job.
 - **Timeout per job type.** A plugin sets `scheduledJobs[].timeoutSeconds` (10 to 900) in its manifest; every other
   job type, the core ones included, gets 120 seconds (`ScheduledJobTimeouts`). A child that is still running after
-  that is stopped (killed after a grace period of 3 seconds). A stopped child leaves nothing behind: its transaction,
-  the claim included, is rolled back. The runner then marks the job `failed`, with the reason `timeout` in the
-  transaction log, unless the job reached an end state in the meantime. The other jobs of the tick run on. A child
-  that dies by itself (a fatal error) leaves the job queued, as a job that kills an in-process runner does.
+  that is stopped (killed after a grace period of 3 seconds). The runner then ends the job
+  (`JobSchedulerService::endTimedOutJob()`), unless it reached an end state in the meantime: a job that sends and had been
+  claimed becomes `delivery_unknown` with reason `timeout` (the claim is committed before the send, so the message may have
+  gone out; see [Delivery](#4-delivery-claim-send-record)); any other job, and a job that was never claimed, becomes
+  `failed` with the reason `timeout` in the transaction log. The other jobs of the tick run on. A child that dies by itself
+  (a fatal error) leaves the job `running` once it had claimed it: the tick ends it later (`delivery_unknown` for a job that
+  sends, `failed` with reason `stale` for any other); one that died before the claim leaves it queued.
 - **Not limited.** A job that is run inside the process of the caller, for example `execute-one <id>` typed by hand,
   is not interrupted.
 - **Lock.** While children run, the runner keeps its `scheduled_jobs_runner` lock alive.
@@ -524,17 +580,19 @@ Form submit on `sleep_diary` with trigger `finished`:
 ### Runtime sequence
 
 1. frontend posts form data
-2. `DataService::saveData()` inserts row in `sleep_diary`
-3. transaction commits
-4. `ActionOrchestratorService` resolves `sleep_diary + finished`
-5. runtime config is interpolated with submitted values
-6. recipients are resolved from source user, groups, or impersonation
-7. `ActionSchedulerService` creates:
-   - email scheduled job
-   - task scheduled job
-   - child reminder scheduled job
-8. immediate email job executes immediately
-9. delayed jobs stay queued until admin/manual execution or cron execution
+2. `DataService::saveData()` inserts the row, writes the record version (`record:55@v1`) and, in the same transaction,
+   `ActionPlanQueue` queues one `action_plan` job that pins the matching actions (`action:12@v3`)
+3. the transaction commits
+4. the planning job runs in this process: one transaction claims it, `ActionPlanner` interpolates the config with the
+   values of `record:55@v1`, resolves the recipients, and `ActionSchedulerService` creates
+   - the email scheduled job
+   - the task scheduled job
+   - the child reminder scheduled job
+
+   each with `action_ref`, `record_ref` and `position`, plus one `action_trigger_logs` row (`planned: true`); the planning
+   job ends `done` in the same transaction
+5. the due email job is claimed (committed), sent outside the transaction, and recorded `done`
+6. the delayed jobs stay queued until the scheduler tick reaches them (or an administrator runs them by hand)
 
 ## Extending Safely
 
@@ -542,9 +600,11 @@ To add a new action-driven job type:
 
 1. extend `ActionSchedulerService::resolveScheduledJobType()`
 2. persist its config in `JobSchedulerService::storeJobConfig()`
-3. execute it in `JobSchedulerService::executeByType()`
+3. execute it in `JobSchedulerService::executeByType()`; if it sends something outside the database, make
+   `JobSchedulerService::isSendingType()` know it (a plugin handler implements `PluginScheduledJobDeliveryAwareInterface`),
+   so a job that was started and never finished becomes `delivery_unknown` and not `failed`
 4. document it in admin docs
-5. add tests
+5. add tests, and a case in `tests/Service/Action/ActionSchedulingInvariantTest.php` if it changes what a plan produces
 
 ## Troubleshooting
 
@@ -552,19 +612,26 @@ To add a new action-driven job type:
 
 Check:
 
-- was the form saved through `DataService`?
-- does the action trigger type match the save event?
-- did action condition or block/job condition evaluate to false?
+- was the form saved through `DataService`? Is there an `action_plan` job for the record, and what is its status
+  (`queued` and retrying, `failed` with the error, `done`)?
+- does the action trigger type match the save event, and was the action live (not deleted) when the record was saved? A plan
+  uses the actions that matched **at that moment**.
+- what does the trigger log of the action say (`GET /admin/actions/{id}/trigger-logs`)? A plan that planned nothing names the
+  reason (`paused`, `condition_false` with the values the condition was judged on, `no_recipient`, `missing_record_date`, ...)
 - did recipient resolution return no users?
 - did `clear_existing_jobs_*` remove an older queued entry and no new one get created because of conditions?
+- is the needs-attention list (`GET /admin/attention`) showing a `planning_failed` item?
 
 ### Job queued but not executed
 
 Check:
 
-- is `date_to_be_executed` in the past?
+- is `date_to_be_executed` in the past (on the owner's clock: a test participant's clock may be ahead)?
+- is the action paused? A paused action's queued jobs are not claimed until it is resumed.
 - was it an immediate job that failed during execution?
-- did the on-execute condition fail?
+- did the on-execute condition fail (`skipped`, reason `condition_false`) or raise an error (`failed`, `condition_error`)?
+- is the job `delivery_unknown`? It was started and never finished; nothing sends it again until an administrator decides
+  (`resolve-delivery`).
 - does the email job have valid recipients?
 - does the notification job have `device_token` and valid Firebase config?
 - is cron running `app:scheduled-jobs:execute-due`?
@@ -573,10 +640,15 @@ Check:
 
 - `src/Service/CMS/DataService.php`
 - `src/Controller/Api/V1/Auth/UserValidationController.php`
-- `src/Service/Action/ActionOrchestratorService.php`
+- `src/Service/Action/ActionPlanQueue.php`, `ActionJobExecutor.php`, `ActionPlanner.php` (the planning job)
 - `src/Service/Action/ActionSchedulerService.php`
 - `src/Service/Action/ActionScheduleCalculatorService.php`
 - `src/Service/Action/ActionTemplateContextBuilder.php`
+- `src/Service/Action/ActionRandomizer.php`, `SeededDraw.php`, `ActionBlinding.php`, `ActionAccessService.php`
+- `src/Service/Action/ActionRevisionService.php`, `ActionKeyService.php`, `ActionLifecycleService.php`, `ActionQueuedJobService.php`
+- `src/Service/Action/ActionTriggerScanner.php`, `CoreRecurringJobs.php`, `ActionMembershipHook.php`, `ActionStopRuleService.php`
+- `src/Service/Core/UserClock.php`, `AttentionService.php`, `ScheduledJobEraser.php`
+- `tests/Service/Action/ActionSchedulingInvariantTest.php` (seeded invariant test of the scheduler, group `golden`)
 - `src/Service/Core/JobSchedulerService.php`
 - `src/Service/Core/ScheduledJobRunnerService.php`
 - `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`
@@ -590,5 +662,5 @@ Check:
 - `docker/scheduler/entrypoint.sh`, `docker/scheduler/prod-entrypoint.sh`, `config/packages/scheduled_jobs.yaml`
 - `src/Controller/Api/V1/Admin/AdminScheduledJobRunnerController.php`
 - `src/Entity/ScheduledJob.php`, `ScheduledJobRecipient.php`, `ScheduledJobRunnerSetting.php`, `ScheduledJobRunnerRun.php`
-- `migrations/Version20260601000000.php` (canonical baseline; defines `scheduled_jobs` + `scheduled_job_reminders`)
+- `migrations/Version20260501000000.php` (canonical baseline; defines `scheduled_jobs` + `scheduled_job_reminders`)
 - `migrations/Version20260605081254.php` (communication preferences + Docker runner schema/lookups/permission/routes)

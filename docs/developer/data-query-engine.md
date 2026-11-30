@@ -58,7 +58,7 @@ and must be chosen on purpose.
 - **Missing, empty, null.** `IS NULL` means missing or empty; `empty` / `not_empty` operators behave the same way (see `DataFilter`).
 - **Search.** Case-insensitive substring over the author-marked searchable columns (2 to 100 characters, plain text; `%`, `_` and `\` are escaped). Search narrows the filtered set; it never widens the dataset.
 - **Order.** The requested sort keys, then the record id as tie-break in the direction of the first key; without a sort, record id ascending. Rows without a usable typed value come last in both directions. Text comparison follows the column collation.
-- **Deleted.** Soft-deleted records (trigger type `deleted`) are left out unless the query keeps them.
+- **Deleted.** Records marked deleted (`data_rows.deleted_at`, the deleted marker of contract C3; deleting a record also sets the trigger type `deleted`, the event) are left out unless the query keeps them (`DataQuery::$excludeDeleted`, default true). The condition comes from `DeletedFilter`, so no reader writes it by hand.
 - **Rows without cells** are returned with empty values.
 - **Row fields** a filter or sort may name besides columns: `record_id`, `id_users`, `id_action_trigger_types`, `entry_date`, `user_name`, `user_code`, `triggerType`. Lists never expose the person-identifying ones.
 

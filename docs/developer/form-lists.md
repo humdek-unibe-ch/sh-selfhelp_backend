@@ -3,7 +3,7 @@
 Audience: Backend developers (and renderer authors who need the server rules).
 Status: active.
 Applies to: SelfHelp2 backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
-Last verified: 2026-11-17.
+Last verified: 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
 Source of truth: the classes above, `FormController` and `FormListGuard`, the JSON schemas under `config/schemas/api/v1/` (`common/_form_list_state.json`, `common/_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`), and the tests listed at the end.
 
 An `entry-form-list` **is** the form: its input children are the form body and
@@ -155,7 +155,17 @@ Ownership rules stay in `DataAccessSecurityService`: with `own_entries_only` on 
 record is changeable only by its owner; with it off, changing someone else's
 record needs the table's update (delete) grant; the **owner is never changed** by
 an edit, a quick action or a restore. A participant needs only the page `select` right of
-their group (groups see); the page's insert/update/delete rights are not consulted.
+their group (groups see); page ACL has no other right.
+
+Every write names the content it was written for: a core form stores
+`content_ref` = `page:<id>@v<n>` (the published version served) or
+`page:<id>@draft`, and `page_ref` beside it (rules 2.14, 2.16). A form with
+`allow_on_behalf` accepts `on_behalf_of_user_id` from a caller who holds
+`form.on_behalf` and manages the participant; the record is the participant's,
+the revision has actor kind `on_behalf`, anything else is `403 user_not_managed`
+before anything is written (rule 2.15). Test users' and excluded records are
+still listed and editable here; only the admin data browser and the exports
+leave them out by default (rule 2.5b).
 
 The request is **untrusted**, and the same four rules hold for every route
 (`FormInputValidator`, `FormListBoundary`, `RecordWriteContext`):
@@ -249,7 +259,7 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 
 ## Tests
 
-`FormListConfigReaderTest`, `FormListUrlStateParserTest`, `FormListColumnReferencesTest` (unit); `FormListQueryTest`, `FormListHydrationTest`, `FormListSeedDefaultsTest`, `FormListTemplatePortabilityTest`, `DataTableExportTest` (integration); `FormListStateTest`, `FormListRowTemplateTest`, `FormListSecurityTest`, `FormListQuickActionTest`, `FormListWriteValidationTest`, `FormListPublishedConfigTest`, `FormListHistoricalFileTest`, `FormListAuthoringTest`, `FormRecordVersionTest`, `FormRecordBindingTest`, `FormConditionRecheckTest` (controller); `FormListSchemaContractTest` (contract: validates every list response, in every mode, against its published schema - the response formatter only logs a mismatch, so only this test fails on drift); `FormListWorkflowTest` (golden); `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `DataColumnValueTypeTest`.
+`FormListConfigReaderTest`, `FormListUrlStateParserTest`, `FormListColumnReferencesTest` (unit); `FormListQueryTest`, `FormListHydrationTest`, `FormListSeedDefaultsTest`, `FormListTemplatePortabilityTest`, `DataTableExportTest` (integration); `FormListStateTest`, `FormListRowTemplateTest`, `FormListSecurityTest`, `FormListQuickActionTest`, `FormListWriteValidationTest`, `FormListPublishedConfigTest`, `FormListHistoricalFileTest`, `FormListAuthoringTest`, `FormRecordVersionTest`, `FormRecordBindingTest`, `FormConditionRecheckTest` (controller); `FormListSchemaContractTest` (contract: validates every list response, in every mode, against its published schema - the response formatter only logs a mismatch, so only this test fails on drift); `FormListWorkflowTest` (golden); `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `DataColumnValueTypeTest`.
 
 `QaFormListFixture` (group `qa`, seeded by `composer test:reset-db`; `QaFormListFixtureSmokeTest` checks it) is the data of the browser and native specs: `qa-entries` (an `entries` list with the form in a modal and history, a `tasks` list with the form on a page and a file input), `qa-events` and `qa-event-cards` (public data views) and `qa-wide` (two lists whose form has 24 inputs with very long labels and 12 long column labels, for the size checks of the frontend `form-list-wide.spec.ts`). No checkbox of `qa-wide` is required: the stock checkbox style without an input wrapper posts no value, so a required one could not be satisfied from the browser.
 

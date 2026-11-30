@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-10-23.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -456,7 +456,7 @@ longer need (otherwise old refresh tokens remain valid for their original
 window):
 
 ```sql
-DELETE FROM refreshTokens;  -- forces every client to log in again
+DELETE FROM refresh_tokens;  -- forces every client to log in again
 ```
 
 #### Testing the access-token expiry / silent-refresh flow
@@ -545,120 +545,24 @@ public function processRefreshToken(string $refreshTokenString): array
 }
 ```
 
-## User & Group System
+## Users, Groups and Roles
 
-### Entity Relationships
-```mermaid
-erDiagram
-    User ||--o{ UsersGroup : belongs_to
-    UsersGroup }o--|| Group : represents
-    Group ||--o{ UserGroupsPermission : has
-    UserGroupsPermission }o--|| Permission : grants
-    
-    User {
-        int id PK
-        string username
-        string email
-        string password_hash
-        boolean is_active
-        datetime created_at
-    }
-    
-    Group {
-        int id PK
-        string name
-        string description
-        boolean is_active
-    }
-    
-    Permission {
-        int id PK
-        string name
-        string description
-    }
-```
+Two separate things decide access ("groups see, roles edit"):
 
-### User Permission Resolution
-```php
-<?php
-// User entity method
-public function getPermissionNames(): array
-{
-    $permissions = [];
-    
-    foreach ($this->getUsersGroups() as $userGroup) {
-        $group = $userGroup->getGroup();
-        foreach ($group->getUserGroupsPermissions() as $groupPermission) {
-            $permissions[] = $groupPermission->getPermission()->getName();
-        }
-    }
-    
-    return array_unique($permissions);
-}
-```
+- **Groups** (`groups`, membership in `rel_groups_users`) decide which pages and assets a user sees on the website and in the app (page ACL). A group can require two-factor login. Groups carry no permissions.
+- **Roles** (`roles`, held through `rel_roles_users`) carry **permissions** (`rel_permissions_roles`) that unlock API routes, and **data-access grants** (`role_data_access`) on specific pages, data tables, assets and groups. The role with `is_superuser` (installed as `admin`) passes every check; it is found by the flag, never by name.
+
+A user's permission names are the union over their roles (`UserPermissionService::getUserPermissions()`, cached per user). Every change of a user's groups or roles goes through `MembershipRecorder` and moves `users.acl_version`; a change of a role's permissions or grants moves `roles.acl_version`. Column detail: [04-database-design.md](./04-database-design.md).
 
 ## Route-Level Permissions
 
-### Database-Driven Route Permissions
-Routes are associated with permissions through the `rel_api_routes_permissions` table:
+Routes are linked to permissions in `rel_api_routes_permissions`. `ApiRouteLoader` stores the names in the route options at load time, but enforcement reads them by route name: `ApiSecurityListener` (on `kernel.controller`, after `JWTTokenAuthenticator`) calls `UserPermissionService::getRouteGuard($routeName)`:
 
-```sql
-CREATE TABLE `rel_api_routes_permissions` (
-  `id_api_routes`   INT NOT NULL,
-  `id_permissions`  INT NOT NULL,
-  PRIMARY KEY (`id_api_routes`, `id_permissions`),
-  CONSTRAINT `fk_rel_api_routes_permissions_id_api_routes`  FOREIGN KEY (`id_api_routes`)  REFERENCES `api_routes`  (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_rel_api_routes_permissions_id_permissions` FOREIGN KEY (`id_permissions`) REFERENCES `permissions` (`id`) ON DELETE CASCADE
-);
-```
+1. `is_public` route: no check.
+2. Not public and no permission: refused (401 guest, 403 signed in, F09).
+3. Otherwise the user needs **at least one** of the route's permissions; a guest gets 401, a signed-in user without one 403.
 
-### Permission Loading in Routes
-```php
-// ApiRouteLoader loads permissions into route options
-foreach ($dbRoutes as $dbRoute) {
-    $route = new Route($path, $defaults, $requirements);
-    
-    // Load associated permissions
-    $permissions = $this->getRoutePermissions($dbRoute->getId());
-    $route->setOption('permissions', $permissions);
-    
-    $routes->add($routeName, $route);
-}
-```
-
-### ApiSecurityListener
-```php
-<?php
-namespace App\EventListener;
-
-class ApiSecurityListener
-{
-    public function onKernelController(ControllerEvent $event): void
-    {
-        $request = $event->getRequest();
-        $routeName = $request->attributes->get('_route');
-        
-        // Get route permissions
-        $route = $this->router->getRouteCollection()->get($routeName);
-        $requiredPermissions = $route->getOption('permissions') ?? [];
-        
-        if (empty($requiredPermissions)) {
-            return; // No permissions required
-        }
-        
-        // Check user permissions
-        $user = $this->userContextService->getCurrentUser();
-        $userPermissions = $user->getPermissionNames();
-        
-        // Verify user has at least one required permission
-        $hasPermission = !empty(array_intersect($requiredPermissions, $userPermissions));
-        
-        if (!$hasPermission) {
-            throw new AccessDeniedException('Insufficient permissions');
-        }
-    }
-}
-```
+Under impersonation the listener first blocks the user-management routes and audits every mutation (see below). Details and the abridged listener: [02-dynamic-routing.md](./02-dynamic-routing.md#controller-dispatch--security).
 
 ## Impersonation
 
@@ -785,7 +689,7 @@ the "SSR rendered as admin while client refetched as target" hydration
 mismatch we saw before this rule was made consistent.
 
 > **Note on `/lookups` (route name `system_lookups`).** The canonical
-> `Version20260601000300` API-routes seed (a) ships the route as
+> `Version20260501000300` API-routes seed (a) ships the route as
 > `system_lookups` at `/lookups` (no longer under `/admin/`), and
 > (b) does NOT attach the `admin.access` permission to it.
 > The endpoint exposes pure reference data (timezones, type codes,
@@ -850,229 +754,72 @@ user's own sessions within milliseconds, with no polling.
 
 ## Access Control Lists (ACL)
 
-### Fine-Grained Page Access Control
-The ACL system provides page-level access control with CRUD operations:
+### Page ACL
+
+Page ACL answers one question: may this user **see** this page on the website or in the app? It has one right, `select`:
 
 ```sql
 CREATE TABLE `page_acl_groups` (
   `id_groups`   INT NOT NULL,
   `id_pages`    INT NOT NULL,
-  `acl_select`  TINYINT(1) NOT NULL DEFAULT '1',
+  `acl_select`  TINYINT NOT NULL DEFAULT 1,
   PRIMARY KEY (`id_groups`, `id_pages`)
 );
 ```
 
-### ACL Repository Implementation
-The ACL system uses a repository-based approach with cached database queries for performance:
+- A user sees a page if any of their groups has a row; there are no per-user ACL rows. Whoever sees a page may use everything on it (submit its forms, change their own records).
+- The superuser role sees every page without a group (F89). Open-access pages are seen by everyone, guests included (user id `0`, no groups).
+- A page the caller may not see answers 404, and is missing from menus, search and page lists.
+- A group ACL write that sends a removed bit (`acl_insert`, `acl_update`, `acl_delete`) is refused with 400.
 
-```php
-<?php
-class AclRepository
-{
-    public function getUserAcl(int $userId, int $pageId = null): array
-    {
-        // Build complex query to get user ACL permissions
-        // Includes both user-specific and group-based permissions
-        // Returns array of pages with their ACL permissions
-    }
-}
-```
+### ACLService
 
-The ACL logic combines user-specific permissions with group permissions, where user permissions take precedence over group permissions.
+`App\Service\ACL\ACLService`:
 
-### ACLService Implementation
-```php
-<?php
-namespace App\Service\ACL;
+- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (stored procedure `get_user_acl`, cached with user and page scopes) and checks `acl_select`. The boolean itself is never cached (F01).
+- `getAllUserAcls(?userId)`: every page the user may see, cached per user; the one source for menus, search and page lists (rule 4.3a).
+- `addGroupAcl(page, group, em)`: writes a row and clears the group, page and member user scopes (F260).
 
-class ACLService
-{
-    public function hasAccess(int|string|null $userId, int $pageId, string $accessType = 'select'): bool
-    {
-        $cacheKey = "user_acl_{$pageId}";
-        return $this->cache
-            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-            ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
-            ->getItem($cacheKey, function () use ($userId, $pageId, $accessType) {
-                // Handle null or non-integer userId
-                if ($userId === null) {
-                    $userId = 1; // Guest user ID
-                } elseif (!is_int($userId)) {
-                    $userId = (int) $userId;
-                }
+### Editing rights are not page ACL
 
-                // Map accessType to column
-                $modeMap = [
-                    'select' => 'acl_select',
-                ];
-                $aclColumn = $modeMap[$accessType];
-
-                // Get ACL for specific page using repository (cached)
-                $results = $this->cache
-                    ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-                    ->getItem("user_acl_{$userId}_{$pageId}", fn() => $this->aclRepository->getUserAcl($userId, $pageId));
-
-                // If no results or empty array, deny access
-                if (empty($results)) {
-                    return false;
-                }
-
-                $result = $results[0] ?? null;
-
-                // If no result or ACL column doesn't exist, deny access
-                if (!$result || !array_key_exists($aclColumn, $result)) {
-                    return false;
-                }
-
-                // Grant if column is 1
-                return (int) $result[$aclColumn] === 1;
-            });
-    }
-
-    public function getAllUserAcls(int|string|null $userId): array
-    {
-        // Handle null or non-integer userId
-        if ($userId === null) {
-            $userId = 1; // Guest user ID
-        } elseif (!is_int($userId)) {
-            $userId = (int) $userId;
-        }
-
-        // Use the repository to get all ACLs (cached)
-        return $this->cache
-            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-            ->getList("user_acl_{$userId}", fn() => $this->aclRepository->getUserAcl($userId));
-    }
-}
-```
-
-### ACL Integration in Controllers
-```php
-<?php
-public function updatePage(Request $request, string $pageKeyword): JsonResponse
-{
-    // Get page
-    $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-    
-    // Check ACL permissions
-    $userId = $this->userContextService->getCurrentUser()->getId();
-    if (!$this->aclService->hasAccess($userId, $page->getId(), 'update')) {
-        return $this->responseFormatter->formatError('Access denied', 403);
-    }
-    
-    // Proceed with update
-    return $this->adminPageService->updatePage($page, $requestData);
-}
-```
+Changing a page in the CMS needs the route permission (`admin.page.update`) **and** the update bit of a data-access grant on that page (`role_data_access`, bits view 2, create 1, update 4, delete 8). See [19-data-access-management.md](./19-data-access-management.md).
 
 ## Permission Management
 
 ### Adding New Permissions
-1. **Create Permission**:
-```sql
-INSERT INTO `permissions` (`name`, `description`) 
-VALUES ('admin.asset.upload', 'Can upload new assets');
-```
 
-2. **Assign to Groups**:
-```sql
-INSERT INTO `user_groups_permissions` (`id_user_groups`, `id_permissions`)
-SELECT ug.id, p.id 
-FROM `user_groups` ug, `permissions` p
-WHERE ug.name = 'admin' AND p.name = 'admin.asset.upload';
-```
+Generate a Doctrine migration (`php bin/console make:migration`) that:
 
-3. **Associate with Routes**:
-```sql
-INSERT INTO `rel_api_routes_permissions` (`id_api_routes`, `id_permissions`)
-SELECT ar.id, p.id 
-FROM `api_routes` ar, `permissions` p
-WHERE ar.route_name = 'admin_upload_asset' AND p.name = 'admin.asset.upload';
-```
+1. inserts the permission (`INSERT INTO permissions (name, description) VALUES ('admin.<area>.<action>', '...')`);
+2. links it to its routes in `rel_api_routes_permissions`;
+3. optionally gives it to seeded roles through `rel_permissions_roles`.
+
+Then run `php bin/console app:access:export` and commit `docs/reference/permissions.md` and `docs/reference/access/api-routes.json`. CI fails when they are stale or when a permission guards no route and opens no screen (rule 4.14). The full catalogue: [permissions.md](../reference/permissions.md).
 
 ### Permission Naming Convention
-- **Format**: `{area}.{resource}.{action}`
-- **Examples**:
-  - `admin.page.create` - Create pages in admin
-  - `admin.user.delete` - Delete users in admin
-  - `frontend.page.view` - View pages on frontend
+- **Format**: `{area}.{resource}.{action}`, for example `admin.page.create`, `admin.user.delete`, `form.on_behalf`.
+- `admin.<area>.<action>` implies `admin.<area>.read`: giving a role the one adds the other (rule 4.13).
 
 ## Security Best Practices
 
 ### Token Security
-- **Short-lived access tokens** (1 hour default)
-- **Long-lived refresh tokens** (2 weeks default)
-- **Token blacklisting** on logout
-- **Secure token storage** in HTTP-only cookies (recommended)
+- **Short-lived access tokens** (`JWT_TOKEN_TTL`, 3600 s by default)
+- **Refresh tokens** stored hashed in `refresh_tokens` and rotated on use (`JWT_REFRESH_TOKEN_TTL`, 30 days by default)
+- **Token blacklisting** in Redis on logout
+- The web frontend keeps tokens in httpOnly cookies behind its proxy; the mobile app in secure storage
 
-### Password Security
-- **BCrypt hashing** with appropriate cost factor
-- **Password complexity** requirements
-- **Account lockout** after failed attempts
-- **Password reset** with secure tokens
+### Password and Sign-in Security
+- Passwords hashed by Symfony's password hasher
+- Login, two-factor and password recovery are rate limited per account and per visitor address (see above)
+- Password reset and account validation use single-use emailed links
 
-### ACL Security
-- **Principle of least privilege** - Default deny
-- **User-specific overrides** take precedence over group permissions
-- **Audit logging** for all permission changes
-- **Regular permission reviews**
-
-### API Security
-- **HTTPS only** in production
-- **CORS configuration** for browser requests
-- **Rate limiting** to prevent abuse
-- **Input validation** on all endpoints
+### Access Security
+- Default deny: no group row, no page; no permission, no route; no grant, no edit
+- Data-access refusals are written to `data_access_audits`; real changes to `transactions` and the revision journal
 
 ## Testing Security
 
-### Authentication Testing
-```php
-public function testLoginWithValidCredentials(): void
-{
-    $response = $this->client->request('POST', '/cms-api/v1/auth/login', [
-        'json' => [
-            'username' => 'admin',
-            'password' => 'password123'
-        ]
-    ]);
-    
-    $this->assertResponseIsSuccessful();
-    $data = json_decode($response->getContent(), true);
-    $this->assertArrayHasKey('access_token', $data['data']);
-    $this->assertArrayHasKey('refresh_token', $data['data']);
-}
-```
-
-### Permission Testing
-```php
-public function testAdminRouteRequiresPermission(): void
-{
-    // Test without permission
-    $this->client->request('GET', '/cms-api/v1/admin/pages');
-    $this->assertResponseStatusCodeSame(403);
-    
-    // Test with permission
-    $this->loginAsAdmin();
-    $this->client->request('GET', '/cms-api/v1/admin/pages');
-    $this->assertResponseIsSuccessful();
-}
-```
-
-### ACL Testing
-```php
-public function testPageAccessControl(): void
-{
-    $user = $this->createUser();
-    $page = $this->createPage();
-    
-    // Test default deny
-    $this->assertFalse($this->aclService->hasAccess($user->getId(), $page->getId(), 'update'));
-    
-    // Grant permission
-    $this->grantPageAccess($user, $page, 'update');
-    $this->assertTrue($this->aclService->hasAccess($user->getId(), $page->getId(), 'update'));
-}
-```
+Security tests extend `tests/Support/QaWebTestCase`, sign in as the seeded QA personas (`qa.admin`, `qa.editor`, `qa.user`, guest, and the restricted `qa.read.<area>` personas) and use the `PermissionMatrixProvider` trait (`assertAdminOnlyMatrix()`, `assertForbiddenForNonAdmins()`). They are tagged `#[Group('security')]`. Login posts `email` and `password` to `POST /cms-api/v1/auth/login`. See [15-testing-guidelines.md](./15-testing-guidelines.md).
 
 ---
 

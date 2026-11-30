@@ -3,7 +3,7 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-11-16.
+Last verified: 2026-11-30 (command name `app:examples:seed-hero-home`; menu item history is a target only).
 Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
@@ -368,7 +368,7 @@ Removed from active runtime (historical migrations may still mention them):
 
 - `php bin/console app:page-routes:check-conflicts`
 - `php bin/console app:navigation:rebuild-search-index`
-- `php bin/console app:seed-hero-home` (example bundle)
+- `php bin/console app:examples:seed-hero-home` (example bundle)
 
 ## Tests
 

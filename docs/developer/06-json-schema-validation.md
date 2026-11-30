@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -205,17 +205,22 @@ trait RequestValidatorTrait
         JsonSchemaValidationService $jsonSchemaValidationService
     ): array {
         // Parse JSON request body
-        $data = json_decode($request->getContent(), true);
+        $content = $request->getContent();
+        $decoded = json_decode($content, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             throw new \InvalidArgumentException('Invalid JSON payload: ' . json_last_error_msg());
         }
+        $data = is_array($decoded) ? $decoded : [];
 
-        // Validate against schema
-        $validationErrors = $jsonSchemaValidationService->validate(
-            $this->convertToObject($data), 
-            $schemaName
-        );
-        
+        // Decode again without assoc so `{}` stays an object and `[]` a list
+        // for the validator (assoc=true collapses both to []).
+        $forValidation = json_decode($content);
+        if (!is_object($forValidation) && !is_array($forValidation)) {
+            $forValidation = new \stdClass();
+        }
+
+        $validationErrors = $jsonSchemaValidationService->validate($forValidation, $schemaName);
+
         if (!empty($validationErrors)) {
             throw new RequestValidationException(
                 $validationErrors,
