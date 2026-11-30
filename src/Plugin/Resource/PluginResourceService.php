@@ -96,7 +96,11 @@ final class PluginResourceService implements PluginResourceServiceInterface
 
     public function pinnedVersion(int $userId, int $dataTableId, string $type, int $id): ?int
     {
-        $this->registeredTypes->assertRegistered($type);
+        // A type no enabled plugin registers (the plugin is disabled or gone) pins nothing: the answer is "use the newest
+        // version", never an error, so a page that still shows such a section keeps rendering (F314).
+        if (!$this->registeredTypes->isRegistered($type)) {
+            return null;
+        }
 
         return $this->pins->pinnedVersion($userId, $dataTableId, $type, $id);
     }

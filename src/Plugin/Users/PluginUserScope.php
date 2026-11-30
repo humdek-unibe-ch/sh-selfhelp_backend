@@ -103,6 +103,8 @@ final class PluginUserScope implements PluginUserScopeInterface
             . ' INNER JOIN ('
             . 'SELECT rda.resource_id AS id_groups FROM role_data_access rda'
             . ' INNER JOIN rel_roles_users ru ON ru.id_roles = rda.id_roles'
+            . ' INNER JOIN roles rr ON rr.id = rda.id_roles AND rr.deleted_at IS NULL'
+            . ' INNER JOIN `groups` gg ON gg.id = rda.resource_id AND gg.deleted_at IS NULL'
             . ' WHERE ru.id_users = :caller AND rda.id_resource_types = :type AND rda.crud_permissions > 0'
             . sprintf(' GROUP BY rda.resource_id HAVING (BIT_OR(rda.crud_permissions) & %d) = %d', $bit, $bit)
             . ') granted ON granted.id_groups = ug.id_groups';

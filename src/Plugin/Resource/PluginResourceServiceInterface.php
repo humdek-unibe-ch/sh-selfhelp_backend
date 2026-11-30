@@ -71,6 +71,15 @@ interface PluginResourceServiceInterface
      * type `started` or `updated`, so not finished and not deleted). Without such a record it returns null; so does a
      * guest (user id 0): a guest has no record of their own to pin.
      *
+     * The pin is checked against the history of the item in the plugin journal
+     * ({@see \App\Plugin\Revision\PluginRevisionJournalInterface}, F314): a version the item's history does not hold
+     * (it is newer than the item's newest version) is no pin, and the plugin shows the newest version. A plugin that
+     * records no versions in the journal yet keeps the reference its records carry, as before. A version the journal
+     * holds never disappears, so a pin that was valid stays valid, also when the plugin is disabled meanwhile.
+     *
+     * A `$type` that no enabled plugin registers (the plugin is disabled or gone) returns null, never an error: the
+     * answer is the same "use the newest version", so a page that still names the type keeps rendering.
+     *
      * @param int $userId the participant (a signed-in user)
      * @param int $dataTableId the data table the records are written to
      * @param int $id the item id

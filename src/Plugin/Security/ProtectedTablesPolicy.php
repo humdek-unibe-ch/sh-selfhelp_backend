@@ -57,7 +57,9 @@ final class ProtectedTablesPolicy
         // --- Core CMS configuration ---
         'pages',
         'sections',
-        'page_versions',
+        'revisions',
+        'revision_changes',
+        'revision_values',
         'languages',
         'api_routes',
         // --- Lookups / fields / styles registry ---
