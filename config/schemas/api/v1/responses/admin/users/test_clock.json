@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Test Clock Response",
+  "description": "The clock of a test participant after it was moved: the offset in seconds and the time the participant lives in now.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["id", "is_test", "test_clock_offset_seconds", "now"],
+          "properties": {
+            "id": { "type": "integer", "minimum": 1 },
+            "is_test": { "type": "boolean", "const": true },
+            "test_clock_offset_seconds": { "type": "integer", "minimum": 0 },
+            "now": { "type": "string", "description": "The time of the participant (the real time plus the offset), ISO 8601 UTC." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

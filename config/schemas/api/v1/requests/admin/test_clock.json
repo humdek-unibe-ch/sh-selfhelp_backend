@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Test Clock Request",
+  "description": "Moves the clock of a test participant forward (advance) or back to the real time (reset). Only for users marked as test users (400 not_a_test_user otherwise). Jobs that become due run on the next scheduler tick.",
+  "additionalProperties": false,
+  "oneOf": [
+    { "required": ["advance"], "not": { "required": ["reset"] } },
+    { "required": ["reset"], "not": { "required": ["advance"] } }
+  ],
+  "properties": {
+    "advance": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,3}[hdw]$",
+      "description": "How far to move the clock forward: 1d, 1w or <n>h (n hours); the offset never exceeds one year."
+    },
+    "reset": {
+      "type": "boolean",
+      "const": true,
+      "description": "Put the clock back to the real time."
+    }
+  }
+}
