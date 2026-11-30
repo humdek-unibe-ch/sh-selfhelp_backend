@@ -25,6 +25,7 @@ on:
     paths:
       - 'migrations/**'
       - 'tests/Support/MigrationRoundTripTestCase.php'
+      - 'tests/Support/MigrationRoundTripGuardTest.php'
       - 'tests/Integration/Migrations/**'
       - '.github/workflows/migration-test.yml'
   push:
@@ -58,12 +59,15 @@ jobs:
           --health-retries=20
 
     # root is used so the test can CREATE/DROP the throwaway `*_migrt_test`
-    # database. `when@test` appends `_test`, so the effective databases are
-    # `selfhelp_ci_test` (unused here) and `selfhelp_ci_migrt_test`.
+    # database. `when@test` appends `_test` and TEST_TOKEN (F203 / F312), so the
+    # effective databases are `selfhelp_ci_test` (unused here) and
+    # `selfhelp_ci_migrt_testci` with the token below. MySQL 8.0 (F155).
     env:
       APP_ENV: test
       APP_DEBUG: '0'
       DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
+      # Isolates the throwaway migration DB name from a local `dec` / `dec9` run.
+      TEST_TOKEN: ci
       # No Redis/Mercure needed: migrations + schema:validate only.
       MERCURE_PUBLIC_URL: ""
 

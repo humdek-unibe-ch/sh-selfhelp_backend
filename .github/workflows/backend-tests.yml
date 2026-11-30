@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# Backend test suite (Slice 1A foundation).
+# Backend test suite (Slice 1A foundation + F321 Integration coverage).
 #
 # This is the PR-tier functional gate that proves the QA test foundation
-# works end to end on a clean machine:
+# works end to end on a clean machine, and that the whole Integration
+# testsuite (not only `--group=security`) runs on the supported engine
+# MySQL 8.0 (F155, F321):
 #
 #   1. Reset an isolated test database (drop -> create -> migrate -> seed
 #      the QA baseline fixture) via `composer test:reset-db`.
@@ -15,6 +17,10 @@
 #   4. Run the golden suite (`composer test:golden`): the reference
 #      form -> action -> scheduled-job workflow, executed against the real
 #      services with no real outbound email/realtime traffic.
+#   5. Run the certification suite and the security group (access catalogue).
+#   6. Run the rest of the Integration testsuite in parallel shards
+#      (`--exclude-group migration`: those stay in migration-test.yml),
+#      each with `-d memory_limit=2G`, so a single job stays near 10 minutes.
 #
 # It complements plugin-host-check.yml (static + schema + migration +
 # plugin gate). Keep both green before merging.
@@ -23,6 +29,7 @@
 #   docker compose -f docker-compose.test.yml up -d
 #   composer install
 #   composer test:reset-db && composer test:unit && composer test:smoke && composer test:golden
+#   php -d memory_limit=2G bin/phpunit --testsuite=Integration --exclude-group migration
 
 name: backend-tests
 
@@ -40,9 +47,19 @@ concurrency:
   group: backend-tests-${{ github.ref }}
   cancel-in-progress: true
 
+# Shared service containers and env for every job that touches the DB.
+# MySQL 8.0 is the supported engine (F155); do not switch to 9.x here.
+env:
+  APP_ENV: test
+  APP_DEBUG: '0'
+  DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
+  REDIS_URL: "redis://127.0.0.1:6379"
+  # Empty on purpose: no Mercure hub runs in CI.
+  MERCURE_PUBLIC_URL: ""
+
 jobs:
-  backend-tests:
-    name: Backend tests (reset-db + unit + smoke + golden)
+  backend-foundation:
+    name: Foundation (unit + smoke + golden + certification + security)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -70,19 +87,6 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
-
-    # Test-only, throwaway values that only ever touch the ephemeral
-    # service containers. `when@test` Doctrine config appends `_test`, so
-    # the effective database is `selfhelp_ci_test` -- which satisfies the
-    # `app:test:reset-db` safety guard (name must contain `_test`, host
-    # must be an allowed test host).
-    env:
-      APP_ENV: test
-      APP_DEBUG: '0'
-      DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
-      REDIS_URL: "redis://127.0.0.1:6379"
-      # Empty on purpose: no Mercure hub runs in CI.
-      MERCURE_PUBLIC_URL: ""
 
     steps:
       - name: Checkout backend
@@ -169,12 +173,10 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: PHPUnit security group (permission matrix + access catalogue)
-        # Negative-permission matrix tests (admin allowed, non-admins 403,
-        # anonymous 401) across the admin API. Scoped to the `security` group
-        # so it runs the hardened permission tests without pulling in the
-        # not-yet-migrated legacy Integration tests. Includes
-        # AccessCatalogueFreshnessTest: the generated route table and
-        # permission catalogue must match the migrated database (F239).
+        # Negative-permission matrix tests and AccessCatalogueFreshnessTest
+        # (F239). Kept in the foundation job so a catalogue mismatch fails
+        # early; the Integration shards below also cover these files as part
+        # of the full suite (F321).
         env:
           SELFHELP_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
         run: php -d memory_limit=2G bin/phpunit --testsuite=Integration --group=security --testdox --log-junit build/phpunit/security.junit.xml
@@ -193,9 +195,128 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-tests-artifacts
+          name: backend-tests-foundation-artifacts
           # PHPUnit JUnit XML + any Symfony test-env logs. Retained only on
           # failure to keep storage low and speed up debugging.
+          path: |
+            build/phpunit/**
+            var/log/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # F321: the Integration testsuite (tests/Integration + Controller + Service +
+  # Api) used to run only with --group=security. Split into shards so each job
+  # stays near 10 minutes. Migration round-trips stay in migration-test.yml
+  # (--exclude-group migration). MySQL 8.0 (F155).
+  integration:
+    name: Integration (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: integration-dirs
+            phpunit_args: 'tests/Integration --exclude-group migration'
+          - name: controller
+            phpunit_args: 'tests/Controller'
+          # tests/Support holds the harness's own tests (F374); its migration
+          # guard stays in migration-test.yml.
+          - name: service-api
+            phpunit_args: 'tests/Service tests/Api tests/Support --exclude-group migration'
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout backend
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction --no-scripts
+
+      - name: Prepare test environment (.env + JWT keys)
+        run: |
+          set -euo pipefail
+          cp .env.default .env
+          php bin/console lexik:jwt:generate-keypair --skip-if-exists --no-interaction
+          echo "Test environment prepared."
+
+      - name: Resolve frontend ref (same branch as this build, else main)
+        id: frontend-ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          REF="main"
+          if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
+             git ls-remote --exit-code --heads \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_frontend.git" \
+               "refs/heads/${BRANCH}" > /dev/null 2>&1; then
+            REF="$BRANCH"
+          fi
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+          echo "Resolved sh-selfhelp_frontend ref: ${REF} (build branch: ${BRANCH})"
+
+      - name: Checkout frontend admin screens (for the permission catalogue)
+        uses: actions/checkout@v4
+        with:
+          repository: humdek-unibe-ch/sh-selfhelp_frontend
+          ref: ${{ steps.frontend-ref.outputs.ref }}
+          path: .frontend-checkout
+          sparse-checkout: |
+            docs/reference/admin-screens.json
+          sparse-checkout-cone-mode: false
+
+      - name: Reset test database (drop -> create -> migrate -> seed QA baseline)
+        run: composer test:reset-db
+
+      - name: PHPUnit Integration shard (${{ matrix.name }})
+        env:
+          SELFHELP_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
+        run: php -d memory_limit=2G bin/phpunit ${{ matrix.phpunit_args }} --testdox --log-junit build/phpunit/integration-${{ matrix.name }}.junit.xml
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-tests-integration-${{ matrix.name }}-artifacts
           path: |
             build/phpunit/**
             var/log/**
