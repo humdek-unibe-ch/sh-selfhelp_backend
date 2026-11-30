@@ -10,7 +10,16 @@ namespace App\Service\CMS\Admin;
 use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\PageTypeField;
+use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
+use App\Service\Auth\UserContextService;
+use App\Service\Core\DeletedFilter;
+use App\Service\Revision\Kind\GroupRevisionAdapter;
+use App\Service\Revision\Kind\PageAccessRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionScope;
+use App\Service\Revision\RevisionWrite;
 use App\Repository\PageRepository;
 use App\Repository\PageTypeRepository;
 use App\Repository\PagesFieldsTranslationRepository;
@@ -33,7 +42,6 @@ use App\Service\Core\UserContextAwareService;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
-use App\Service\Security\ResourceGrantService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -73,7 +81,10 @@ class AdminPageService extends BaseService
         private readonly CmsAppService $cmsAppService,
         private readonly CreatorGrantService $creatorGrants,
         private readonly CallerHoldingsService $callerHoldings,
-        private readonly ResourceGrantService $resourceGrants,
+        private readonly RevisionHistoryService $revisionHistory,
+        private readonly RevisionRecorder $recorder,
+        private readonly PageAccessRevisionAdapter $pageAccessAdapter,
+        private readonly GroupRevisionAdapter $groupAdapter,
     ) {
     }
 
@@ -265,10 +276,17 @@ class AdminPageService extends BaseService
         $page->setPageType($pageType);
         $page->setIsSystem(false);
 
+        $accessScope = null;
+        /** @var array<int, RevisionScope> $groupScopes */
+        $groupScopes = [];
         $this->entityManager->beginTransaction();
         try {
             $this->entityManager->persist($page);
             $this->entityManager->flush(); // To get the page ID
+
+            // Who may reach the new page is one `page_access` revision (F43); a group whose list of pages grows with
+            // it gets its own `group` revision.
+            $accessScope = $this->recorder->begin($this->pageAccessAdapter, (int) $page->getId(), []);
 
             $groupRepo = $this->entityManager->getRepository(Group::class);
 
@@ -282,6 +300,7 @@ class AdminPageService extends BaseService
                 // nothing is added, and that is not an error. Admins need no
                 // group: the admin role bypasses page ACLs (ACLService::hasAccess).
                 foreach ($groupRepo->findBy(['addToNewPages' => true]) as $defaultGroup) {
+                    $groupScopes[(int) $defaultGroup->getId()] ??= $this->recorder->begin($this->groupAdapter, (int) $defaultGroup->getId());
                     $this->aclService->addGroupAcl($page, $defaultGroup, $this->entityManager);
                     $grantedGroupIds[(int) $defaultGroup->getId()] = true;
                 }
@@ -300,6 +319,7 @@ class AdminPageService extends BaseService
                 if (!$group) {
                     $this->throwNotFound("Group with ID {$groupId} not found");
                 }
+                $groupScopes[(int) $groupId] ??= $this->recorder->begin($this->groupAdapter, (int) $groupId);
                 $this->aclService->addGroupAcl($page, $group, $this->entityManager);
                 $grantedGroupIds[$groupId] = true;
             }
@@ -339,6 +359,12 @@ class AdminPageService extends BaseService
                 $this->pageRouteService->syncRoutes((int) $page->getId(), $initialRoutes);
             }
 
+            $this->entityManager->flush();
+            $this->recorder->finish($accessScope, new RevisionWrite());
+            foreach ($groupScopes as $groupScope) {
+                $this->recorder->finish($groupScope, new RevisionWrite());
+            }
+
             // Log the page creation transaction
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_INSERT,
@@ -375,6 +401,12 @@ class AdminPageService extends BaseService
             $this->notices->navigationChanged();
 
         } catch (\Throwable $e) {
+            if ($accessScope !== null) {
+                $this->recorder->abandon($accessScope);
+            }
+            foreach ($groupScopes as $groupScope) {
+                $this->recorder->abandon($groupScope);
+            }
             $this->entityManager->rollback();
             throw $e instanceof ServiceException ? $e : new ServiceException(
                 'Failed to create page and assign ACLs: ' . $e->getMessage(),
@@ -396,6 +428,7 @@ class AdminPageService extends BaseService
      */
     public function updatePage(int $pageId, array $pageData, array $fields): Page
     {
+        $accessScope = null;
         $this->entityManager->beginTransaction();
 
         try {
@@ -407,6 +440,9 @@ class AdminPageService extends BaseService
 
             // Check if user has update access to the page
             $this->userContextAwareService->checkAdminAccess((string) $page->getKeyword(), 'update');
+
+            // A change of open access or routes is one `page_access` revision (F43), recorded with this update.
+            $accessScope = $this->recorder->begin($this->pageAccessAdapter, $pageId);
 
             // Store original page for transaction logging
             $originalPage = clone $page;
@@ -557,6 +593,7 @@ class AdminPageService extends BaseService
 
             // Flush all changes again
             $this->entityManager->flush();
+            $this->recorder->finish($accessScope, new RevisionWrite());
 
             // Optional CMS app assign / role change / unassign (hub sync only via CmsAppService).
             $this->applyCmsAppAssignmentFromPageData($page, $pageData);
@@ -606,6 +643,9 @@ class AdminPageService extends BaseService
 
             return $page;
         } catch (\Throwable $e) {
+            if ($accessScope !== null) {
+                $this->recorder->abandon($accessScope);
+            }
             $this->entityManager->rollback();
             throw $e instanceof ServiceException ? $e : new ServiceException(
                 'Failed to update page: ' . $e->getMessage(),
@@ -616,11 +656,16 @@ class AdminPageService extends BaseService
     }
 
     /**
-     * Delete a page by its ID
-     * 
+     * Delete a page: it is marked deleted, nothing is removed (rule 5.6c, contract C3).
+     *
+     * A marked page answers 404, is left out of lists, menus and search, serves nothing and cannot be reached by
+     * its routes; its sections, translations, routes, groups, grants and history stay, so {@see restorePage()} brings
+     * it back exactly as it was (the grants stay while the page is marked). The edit lock is released by the write
+     * guard when this succeeds. System pages cannot be deleted.
+     *
      * @param int $pageId The ID of the page to delete
-     * @return Page
-     * @throws ServiceException If page not found or access denied
+     * @return Page the page, now marked
+     * @throws ServiceException If page not found, access denied, a system page or a page with children
      */
     public function deletePage(int $pageId): Page
     {
@@ -633,8 +678,6 @@ class AdminPageService extends BaseService
                 $this->throwNotFound('Page not found');
             }
 
-            $deleted_page = clone $page;
-
             // Check if user has delete access to the page
             $this->userContextAwareService->checkAdminAccess((string) $page->getKeyword(), 'delete');
 
@@ -644,7 +687,7 @@ class AdminPageService extends BaseService
             // because regulators expect a privacy notice to be permanently
             // available even when admins customise the rest of the CMS.
             // Admins can still edit / extend / translate the content; only
-            // hard-deletion of the page row is blocked.
+            // deleting the page is blocked.
             if ($page->isSystem()) {
                 throw new ServiceException(
                     'Cannot delete system pages. This page is marked as a system page and is required for the platform to function correctly.',
@@ -652,7 +695,7 @@ class AdminPageService extends BaseService
                 );
             }
 
-            // Check if the page has children
+            // Check if the page has live children
             $children = $this->pageRepository->findBy(['parentPage' => $page->getId()]);
             if (count($children) > 0) {
                 throw new ServiceException(
@@ -661,83 +704,33 @@ class AdminPageService extends BaseService
                 );
             }
 
-            // ACL entries will be automatically deleted via foreign key constraints with cascade on delete
-
-            // Delete page fields translations
-            $this->entityManager->createQuery(
-                'DELETE FROM App\\Entity\\PagesFieldsTranslation pft WHERE pft.page = :page'
-            )
-                ->setParameter('page', $page)
-                ->execute();
-
-            // Clear the published version reference to avoid foreign key constraint violations
-            // Use direct SQL to avoid Doctrine trying to load non-existent PageVersion entities
-            $this->entityManager->createQuery(
-                'UPDATE App\\Entity\\Page p SET p.publishedVersion = NULL WHERE p.id = :pageId'
-            )
-                ->setParameter('pageId', $page->getId())
-                ->execute();
-            // The returned copy is serialized after commit, when its version
-            // rows are already cascade-deleted.
-            $deleted_page->setPublishedVersion(null);
-
-            // Remember CMS app membership before the page row is removed so hubs
-            // can be rebuilt after delete (ON DELETE SET NULL clears the FK).
+            // CMS app membership stays on the row; the hubs are rebuilt without the marked page.
             $formerCmsApp = $page->getCmsApp();
-
-            // Store page keyword for logging before deletion
             $pageKeywordForLog = $page->getKeyword();
             $pageIdForLog = (int) $page->getId();
 
-            // Delete the page
-            $this->entityManager->remove($page);
+            $currentUser = $this->userContextAwareService->getCurrentUser();
+            $page->markDeleted($currentUser !== null ? $this->entityManager->getReference(\App\Entity\User::class, (int) $currentUser->getId()) : null);
             $this->entityManager->flush();
-
-            // The grant rows have no foreign key to the page (F280): they go with it.
-            $revokedRoleIds = $this->resourceGrants->revokeAll(LookupService::RESOURCE_TYPES_PAGES, $pageIdForLog);
 
             if ($formerCmsApp !== null && $formerCmsApp->getId() !== null) {
                 $this->cmsAppService->onPageDeleted($formerCmsApp);
             }
 
-            // Log the page deletion transaction after commit to avoid EntityManager conflicts
-            // This ensures we capture the page data even after it's removed from the database
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'pages',
                 $pageIdForLog,
-                $deleted_page, // Pass the page object directly instead of a boolean
-                'Page deleted with keyword: ' . $pageKeywordForLog
+                false,
+                'Page marked deleted with keyword: ' . $pageKeywordForLog
             );
 
             $this->entityManager->commit();
 
-            // The roles that held a grant on the page: their rights, access stamp and open clients.
-            foreach ($revokedRoleIds as $roleId) {
-                $this->dataAccessSecurityService->invalidateRolePermissions($roleId);
-            }
+            $this->invalidateAfterDeletedChange($pageIdForLog);
 
-            // Invalidate entity-scoped cache for this specific page
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageIdForLog);
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_PAGES)
-                ->invalidateAllListsInCategory();
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-                ->invalidateAllListsInCategory();
-
-            // The deleted page's `page_routes` rows are removed by FK ON DELETE
-            // CASCADE, but the DB-driven public-path resolver caches its
-            // active-row snapshot — drop it so the deleted page's pattern stops
-            // resolving (create/update already invalidate via syncRoutes()).
-            $this->pageRouteService->invalidateResolverCache();
-            $this->navigationCacheInvalidator->invalidateForPageDeletion($pageIdForLog);
-
-            // Live sync: the page left the menu (its group rows are gone, so only the menu is named).
-            $this->notices->navigationChanged();
-
-            return $deleted_page;
+            return $page;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw $e instanceof ServiceException ? $e : new ServiceException(
@@ -748,6 +741,104 @@ class AdminPageService extends BaseService
         }
     }
 
+    /**
+     * The history of who may reach a page: the groups, the routes and the open-access flag, one revision per change
+     * (kind `page_access`, newest first). Needs the read right on the page.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 404 when the page does not exist, 403 without the read right
+     */
+    public function getAccessHistory(int $pageId, int $page = 1, int $pageSize = 20): array
+    {
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'select');
+
+        return $this->revisionHistory->page(PageAccessRevisionAdapter::KIND, $pageId, $page, $pageSize);
+    }
+
+    /**
+     * Restore a page that was marked deleted: it is live again, with everything it had.
+     *
+     * Needs the delete right on the page (the grants stayed while it was marked). A live page that holds the same
+     * keyword blocks it: `409 name_taken`.
+     *
+     * @throws ServiceException 404 when the page does not exist or is not deleted, 403 without the delete right
+     * @throws NameTakenException when a live page holds the keyword
+     */
+    public function restorePage(int $pageId): Page
+    {
+        $this->entityManager->beginTransaction();
+
+        try {
+            $page = $this->pageRepository->findIncludingDeleted($pageId);
+            if (!$page || !$page->isDeleted()) {
+                $this->throwNotFound('Page not found');
+            }
+
+            $user = $this->userContextAwareService->getCurrentUser();
+            $userId = $user !== null ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
+            if (!$this->dataAccessSecurityService->hasPermission($userId, LookupService::RESOURCE_TYPES_PAGES, $pageId, DataAccessSecurityService::PERMISSION_DELETE)) {
+                $this->throwForbidden('Access denied');
+            }
+
+            $keyword = (string) $page->getKeyword();
+            if ($this->pageRepository->findOneByKeywordIncludingDeleted($keyword, DeletedFilter::Exclude) !== null) {
+                throw new NameTakenException('page', $keyword);
+            }
+
+            $page->restoreFromDeleted();
+            $this->entityManager->flush();
+
+            $formerCmsApp = $page->getCmsApp();
+            if ($formerCmsApp !== null && $formerCmsApp->getId() !== null) {
+                $this->cmsAppService->onPageDeleted($formerCmsApp);
+            }
+
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'pages',
+                $pageId,
+                false,
+                "Page restored with keyword: {$keyword}"
+            );
+
+            $this->entityManager->commit();
+
+            $this->invalidateAfterDeletedChange($pageId);
+
+            return $page;
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e instanceof ServiceException ? $e : new ServiceException(
+                'Failed to restore page: ' . $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                ['previous_exception' => $e->getMessage()]
+            );
+        }
+    }
+
+    /**
+     * Everything that shows pages answers differently once a page is marked deleted or restored: the entity cache,
+     * the lists, the permission lists, the public path resolver, the menus and the live-sync clients.
+     */
+    private function invalidateAfterDeletedChange(int $pageId): void
+    {
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_PAGES)
+            ->invalidateAllListsInCategory();
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
+            ->invalidateAllListsInCategory();
+
+        // The page's `page_routes` rows stay (they come back with the page), but the DB-driven public-path
+        // resolver caches its active-row snapshot: drop it so the pattern starts or stops resolving.
+        $this->pageRouteService->invalidateResolverCache();
+        $this->navigationCacheInvalidator->invalidateForPageDeletion($pageId);
+
+        // Live sync: the page entered or left the menu.
+        $this->notices->navigationChanged();
+    }
     /**
      * Add one or more sections to a page in a single atomic operation.
      *
@@ -865,19 +956,6 @@ class AdminPageService extends BaseService
     }
 
     /**
-     * Check if user can access a specific page for a given permission
-     */
-    public function canAccessPage(int $userId, int $pageId, int $permission): bool
-    {
-        return $this->dataAccessSecurityService->hasPermission(
-            $userId,
-            LookupService::RESOURCE_TYPES_PAGES,
-            $pageId,
-            $permission
-        );
-    }
-
-    /**
      * Fetch filtered pages from repository with permission checking
      * Uses RoleDataAccessRepository optimized SQL queries
      *
@@ -897,11 +975,13 @@ class AdminPageService extends BaseService
         }
 
         // Check if user is admin - use repository method for all pages
+        $deleted = $filters['deleted'] ?? DeletedFilter::Exclude;
+        $deleted = $deleted instanceof DeletedFilter ? $deleted : DeletedFilter::Exclude;
         if ($this->dataAccessSecurityService->userHasAdminRole($userId)) {
-            $pages = $this->roleDataAccessRepository->getAllPagesWithFullPermissions();
+            $pages = $this->roleDataAccessRepository->getAllPagesWithFullPermissions($deleted);
         } else {
             // Use repository method for accessible pages
-            $pages = $this->roleDataAccessRepository->getAccessiblePagesForUser($userId, $resourceTypeId);
+            $pages = $this->roleDataAccessRepository->getAccessiblePagesForUser($userId, $resourceTypeId, $deleted);
         }
 
         // Apply additional filters if provided (keyword, type).

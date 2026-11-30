@@ -10,16 +10,18 @@ namespace App\Service\CMS\Admin;
 
 use App\Entity\ScheduledJob;
 use App\Entity\ScheduledJobRecipient;
-use App\Entity\Lookup;
 
 use App\Plugin\Event\ScheduledJobTypeEvent;
 use App\Repository\ScheduledJobRepository;
 use App\Repository\TransactionRepository;
+use App\Service\Action\ActionAccessService;
+use App\Service\Action\ActionBlinding;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Admin\AdminActionTranslationService;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
+use App\Service\Security\DataAccessSecurityService;
 
 use App\Service\Auth\UserContextService;
 use App\Exception\ServiceException;
@@ -36,6 +38,8 @@ use Psr\Log\LoggerInterface;
  */
 class AdminScheduledJobService extends BaseService
 {
+    /** What a job whose participant was erased shows instead of its content (C20). */
+    public const REDACTED_TEXT = "Content removed: the participant's data was erased";
 
     public function __construct(
         private readonly UserContextService $userContextService,
@@ -47,7 +51,9 @@ class AdminScheduledJobService extends BaseService
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly AdminActionTranslationService $adminActionTranslationService,
         private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly ActionBlinding $blinding,
+        private readonly ActionAccessService $actionAccess,
     ) {
     }
 
@@ -125,10 +131,10 @@ class AdminScheduledJobService extends BaseService
         string $sortDirection = 'asc'
     ): array {
         $cacheKey = "scheduled_jobs_all_" . md5(
-            json_encode($filters) . $sort . $sortDirection
+            json_encode($filters) . $sort . $sortDirection . $this->searchScope()
         );
 
-        return $this->cache
+        return $this->blindList($this->asAssocArray($this->cache
             ->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)
             ->getList($cacheKey, function () use ($filters, $sort, $sortDirection) {
                 $qb = $this->scheduledJobRepository->createQueryBuilder('sj');
@@ -161,7 +167,7 @@ class AdminScheduledJobService extends BaseService
                     'scheduledJobs' => $jobs,
                     'totalCount' => count($jobs),
                 ];
-            });
+            })));
     }
 
     /**
@@ -192,10 +198,10 @@ class AdminScheduledJobService extends BaseService
         bool $includeTransactions = false,
     ): array {
         $cacheKey = "scheduled_jobs_timezone_aware_{$page}_{$perPage}_" . md5(
-            json_encode($filters) . $sort . $order
+            json_encode($filters) . $sort . $order . $this->searchScope()
         );
 
-        return $this->cache
+        return $this->blindList($this->asAssocArray($this->cache
             ->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)
             ->getList($cacheKey, function () use ($filters, $page, $perPage, $sort, $order, $includeTransactions) {
                 $qb = $this->scheduledJobRepository->createQueryBuilder('sj');
@@ -241,7 +247,39 @@ class AdminScheduledJobService extends BaseService
                     'pageSize' => $perPage,
                     'totalPages' => (int) ceil($totalItems / $perPage)
                 ];
-            });
+            })));
+    }
+
+    /**
+     * Whether the text search of the list may look into the texts of jobs of randomized actions. A blinded caller's search
+     * must not tell which arm holds a word, so such a caller never matches on them; the answer of a list depends on this,
+     * so it is part of the cache key (the payload itself is blinded after the cache read).
+     */
+    private function searchScope(): string
+    {
+        return $this->blinding->applies() ? 'blind' : 'open';
+    }
+
+    /**
+     * A list of jobs as the caller may see it: the jobs of randomized actions are blinded for a caller without
+     * `admin.action.arms.read` (C10, C19), after the cache read.
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    private function blindList(array $result): array
+    {
+        if (!$this->blinding->applies()) {
+            return $result;
+        }
+
+        $rows = [];
+        foreach ($this->asArray($result['scheduledJobs'] ?? []) as $row) {
+            $rows[] = $this->blinding->blindJobPayload($this->asAssocArray($row));
+        }
+        $result['scheduledJobs'] = $rows;
+
+        return $result;
     }
 
     /**
@@ -276,6 +314,11 @@ class AdminScheduledJobService extends BaseService
 
         if (!empty($filters['search'])) {
             $searchTerm = '%' . $this->asString($filters['search']) . '%';
+            // The texts of a job of a randomized action name its arm: a blinded caller's search never matches on them.
+            $texts = $qb->expr()->orX(
+                $qb->expr()->like('sj.description', ':search'),
+                $qb->expr()->like('sj.config', ':search')
+            );
             $qb->andWhere(
                 $qb->expr()->orX(
                     $qb->expr()->like('sj.id', ':search'),
@@ -285,8 +328,7 @@ class AdminScheduledJobService extends BaseService
                     $qb->expr()->like('dt.displayName', ':search'),
                     $qb->expr()->like('jt.lookupValue', ':search'),
                     $qb->expr()->like('js.lookupValue', ':search'),
-                    $qb->expr()->like('sj.description', ':search'),
-                    $qb->expr()->like('sj.config', ':search')
+                    $this->blinding->applies() ? $qb->expr()->andX('sj.arm IS NULL', $texts) : $texts
                 )
             )->setParameter('search', $searchTerm);
         }
@@ -391,6 +433,15 @@ class AdminScheduledJobService extends BaseService
             'data_table_name' => $job->getDataTable()?->getDisplayName(),
             'data_row' => $job->getDataRow()?->getId(),
             'record_ref' => $job->getRecordRef(),
+            'action_ref' => $job->getActionRef(),
+            'position' => $job->getPosition(),
+            'arm' => $job->getArm(),
+            'arm_hidden' => false,
+            'attempt' => $job->getAttempt(),
+            'reason' => $job->getReason(),
+            'trigger_log_id' => $job->getTriggerLog()?->getId(),
+            'subject_user_id' => $job->getSubjectUser()?->getId(),
+            'redacted_at' => $job->getRedactedAt()?->format(\DateTimeInterface::ATOM),
             'job_types' => $job->getJobType()->getLookupValue(),
             'status' => $job->getStatus()->getLookupValue(),
             'status_code' => $job->getStatus()->getLookupCode(),
@@ -496,7 +547,8 @@ class AdminScheduledJobService extends BaseService
     public function getScheduledJobById(int $jobId): array
     {
         $cacheKey = "scheduled_job_{$jobId}";
-        return $this->cache
+        // The cached payload is the full one; a blinded caller's copy is made after the cache read (rule 3.8).
+        return $this->blinding->blindJobPayload($this->asAssocArray($this->cache
             ->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_SCHEDULED_JOB, $jobId)
             ->getItem($cacheKey, function () use ($jobId) {
@@ -507,7 +559,7 @@ class AdminScheduledJobService extends BaseService
                 }
 
                 return $this->formatScheduledJobForDetail($job);
-            });
+            })));
     }
 
     /**
@@ -522,7 +574,41 @@ class AdminScheduledJobService extends BaseService
     public function executeScheduledJob(int $jobId): array|false
     {
         $job = $this->jobSchedulerService->executeJob($jobId, LookupService::TRANSACTION_BY_BY_USER);
-        return $job ? $this->formatScheduledJobForDetail($job) : false;
+        return $job ? $this->blinding->blindJobPayload($this->formatScheduledJobForDetail($job)) : false;
+    }
+
+    /**
+     * Say what became of a job whose delivery is unknown (C18): `sent` (somebody checked, it was delivered) or `resend`
+     * (it queues again as the next attempt). Needs `admin.scheduled_job.manage` (the route) and, for a job that comes
+     * from an action, the view grant on that action; a job without an action (a plugin-queued send) needs the permission
+     * only.
+     *
+     * @return array<string, mixed> the job detail
+     * @throws ServiceException 403, 404, 409 `not_delivery_unknown` / `job_redacted`, 400 `invalid_outcome`
+     */
+    public function resolveDelivery(int $jobId, string $outcome, string $note): array
+    {
+        $job = $this->scheduledJobRepository->find($jobId);
+        if (!$job instanceof ScheduledJob) {
+            throw new ServiceException('Scheduled job not found', Response::HTTP_NOT_FOUND);
+        }
+        $actionId = $job->getAction()?->getId();
+        if ($actionId !== null) {
+            $this->actionAccess->assertCan($actionId, DataAccessSecurityService::PERMISSION_READ);
+        }
+
+        $this->jobSchedulerService->resolveDelivery(
+            $jobId,
+            $outcome,
+            $note,
+            $this->actionAccess->callerId(),
+            LookupService::TRANSACTION_BY_BY_USER,
+        );
+
+        $detail = $this->getScheduledJobById($jobId);
+        $detail['transactions'] = $this->getJobTransactions($jobId);
+
+        return $detail;
     }
 
     /**
@@ -551,7 +637,8 @@ class AdminScheduledJobService extends BaseService
     public function getJobTransactions(int $jobId): array
     {
         $cacheKey = "scheduled_job_transactions_{$jobId}";
-        return $this->cache
+        // The cached log is the full one; the group a randomized block's task job touched is hidden after the cache read.
+        $transactions = $this->cache
             ->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_SCHEDULED_JOB, $jobId)
             ->getItem($cacheKey, function () use ($jobId) {
@@ -590,6 +677,13 @@ class AdminScheduledJobService extends BaseService
 
                 return $formattedTransactions;
             });
+
+        $list = [];
+        foreach ($this->asArray($transactions) as $transaction) {
+            $list[] = $this->asAssocArray($transaction);
+        }
+
+        return $this->blinding->blindJobTransactions($jobId, $list);
     }
 
 
@@ -632,6 +726,15 @@ class AdminScheduledJobService extends BaseService
                 'data_row_id' => $job->getDataRow()?->getId(),
             ],
             'record_ref' => $job->getRecordRef(),
+            'action_ref' => $job->getActionRef(),
+            'position' => $job->getPosition(),
+            'arm' => $job->getArm(),
+            'arm_hidden' => false,
+            'attempt' => $job->getAttempt(),
+            'reason' => $job->getReason(),
+            'trigger_log_id' => $job->getTriggerLog()?->getId(),
+            'subject_user_id' => $job->getSubjectUser()?->getId(),
+            'redacted_at' => $job->getRedactedAt()?->format(\DateTimeInterface::ATOM),
             'parent_job_id' => $job->getReminderMetadata()?->getParentJob()?->getId(),
             'reminder_data_table_id' => $job->getReminderMetadata()?->getReminderDataTable()?->getId(),
             'reminder_session_start_date' => $job->getReminderMetadata()?->getSessionStartDate()?->format('Y-m-d H:i:s'),
@@ -730,6 +833,15 @@ class AdminScheduledJobService extends BaseService
     private function resolveConfigForDisplay(ScheduledJob $job): ?array
     {
         $config = $job->getConfig();
+        if ($job->getRedactedAt() !== null) {
+            // The participant's data was erased (C20): the job shows that it existed, not what it said.
+            $redacted = ['redacted' => true, 'message' => self::REDACTED_TEXT];
+            if (is_array($config) && is_array($config['schedule'] ?? null)) {
+                $redacted['schedule'] = $config['schedule'];
+            }
+
+            return $redacted;
+        }
         if (!is_array($config)) {
             return $config;
         }
@@ -798,6 +910,9 @@ class AdminScheduledJobService extends BaseService
     {
         if (!is_array($config)) {
             return null;
+        }
+        if (($config['redacted'] ?? false) === true) {
+            return self::REDACTED_TEXT;
         }
 
         $email = $config['email'] ?? null;

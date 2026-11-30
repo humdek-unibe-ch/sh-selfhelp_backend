@@ -16,6 +16,9 @@ use App\Repository\UserRepository;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\RoleRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Exception\ServiceException;
@@ -37,7 +40,9 @@ class AdminDataAccessService extends BaseService
         private readonly TransactionService $transactionService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly CallerHoldingsService $callerHoldings,
-        private readonly EntityManagerInterface $entityManager
+        private readonly EntityManagerInterface $entityManager,
+        private readonly RevisionRecorder $recorder,
+        private readonly RoleRevisionAdapter $roleAdapter,
     ) {
     }
 
@@ -59,7 +64,7 @@ class AdminDataAccessService extends BaseService
         bool $enforceHoldings = true,
         array $heldResources = []
     ): RoleDataAccess {
-        return $this->executeInTransaction(function () use ($callerId, $roleId, $permissionData, $enforceHoldings, $heldResources) {
+        return $this->executeInTransaction($roleId, function () use ($callerId, $roleId, $permissionData, $enforceHoldings, $heldResources) {
             $role = $this->requireRole($roleId);
             if ($enforceHoldings) {
                 $this->assertMayMutateRole($callerId, $role, $heldResources);
@@ -153,74 +158,6 @@ class AdminDataAccessService extends BaseService
     }
 
     /**
-     * Update an existing permission for a role
-     *
-     * @param array<string, mixed> $permissionData
-     */
-    public function updateRolePermission(
-        int $callerId,
-        int $roleId,
-        int $permissionId,
-        array $permissionData,
-        bool $enforceHoldings = true
-    ): RoleDataAccess {
-        return $this->executeInTransaction(function () use ($callerId, $roleId, $permissionId, $permissionData, $enforceHoldings) {
-            $role = $this->requireRole($roleId);
-            if ($enforceHoldings) {
-                $this->assertMayMutateRole($callerId, $role);
-            }
-
-            // Find permission
-            $permission = $this->roleDataAccessRepository->find($permissionId);
-
-            if (!$permission || $permission->getRole()->getId() !== $roleId) {
-                throw new ServiceException(
-                    'Permission not found or does not belong to this role',
-                    Response::HTTP_NOT_FOUND
-                );
-            }
-
-            $crudPermissions = $this->asInt($permissionData['crud_permissions'] ?? 0);
-            if ($enforceHoldings) {
-                $snapshot = $this->callerHoldings->snapshotFromEntity($permission);
-                $afterGrants = $this->mergeGrantIntoSnapshots(
-                    $this->callerHoldings->roleGrantSnapshots($roleId),
-                    $snapshot['resource_type_id'],
-                    $snapshot['resource_id'],
-                    $crudPermissions
-                );
-                $this->assertMayGiveGrants($callerId, $afterGrants);
-                $this->assertMayGiveRolePermissions($callerId, $role);
-            }
-
-            // Update permission
-            $permission->setCrudPermissions($crudPermissions);
-            $permission->setUpdatedAt(new \DateTime());
-
-            $this->entityManager->flush();
-
-            // Invalidate caches
-            $this->dataAccessSecurityService->invalidateRolePermissions($roleId);
-
-            // Log transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'role_data_access',
-                $permission->getId(),
-                true,
-                json_encode([[
-                    'role_id' => $roleId,
-                    'permission_id' => $permissionId,
-                    'crud_permissions' => $crudPermissions
-                ]]) ?: null,
-            );
-
-            return $permission;
-        });
-    }
-
-    /**
      * Remove a permission from a role
      *
      * @param list<array{resource_type_id: int, resource_id: int}> $heldResources see {@see addRolePermission()}
@@ -232,7 +169,7 @@ class AdminDataAccessService extends BaseService
         bool $enforceHoldings = true,
         array $heldResources = []
     ): void {
-        $this->executeInTransaction(function () use ($callerId, $roleId, $permissionId, $enforceHoldings, $heldResources) {
+        $this->executeInTransaction($roleId, function () use ($callerId, $roleId, $permissionId, $enforceHoldings, $heldResources) {
             $role = $this->requireRole($roleId);
             if ($enforceHoldings) {
                 $this->assertMayMutateRole($callerId, $role, $heldResources);
@@ -291,7 +228,7 @@ class AdminDataAccessService extends BaseService
      */
     public function setRolePermissions(int $callerId, int $roleId, array $permissions): array
     {
-        return $this->executeInTransaction(function () use ($callerId, $roleId, $permissions) {
+        return $this->executeInTransaction($roleId, function () use ($callerId, $roleId, $permissions) {
             $role = $this->requireRole($roleId);
             $this->assertMayMutateRole($callerId, $role);
 
@@ -468,19 +405,22 @@ class AdminDataAccessService extends BaseService
     }
 
     /**
+     * One change of the role's grants in one transaction; the change is one `role` revision of the role (F292
+     * family: what a role held at a moment), recorded in the same transaction.
+     *
      * @template T
      * @param callable(): T $operation
      * @return T
      */
-    private function executeInTransaction(callable $operation): mixed
+    private function executeInTransaction(int $roleId, callable $operation): mixed
     {
         $this->entityManager->beginTransaction();
 
         try {
-            $result = $operation();
+            $result = $this->recorder->around($this->roleAdapter, $roleId, new RevisionWrite(), $operation);
             $this->entityManager->commit();
             return $result;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
         }

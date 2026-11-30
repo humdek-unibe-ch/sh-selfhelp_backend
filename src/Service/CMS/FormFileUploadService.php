@@ -10,6 +10,7 @@ namespace App\Service\CMS;
 
 use App\Exception\ServiceException;
 use App\Service\Core\BaseService;
+use App\Service\Core\DeletedFilter;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -88,7 +89,7 @@ class FormFileUploadService extends BaseService
         $connection = $this->entityManager->getConnection();
         $row = $connection->fetchAssociative(
             'SELECT t.name AS table_name FROM data_rows r'
-            . ' JOIN data_tables t ON t.id = r.id_data_tables WHERE r.id = :id',
+            . ' JOIN data_tables t ON t.id = r.id_data_tables WHERE r.id = :id AND ' . DeletedFilter::Exclude->sql('r'),
             ['id' => $recordId]
         );
         if ($row === false) {
@@ -123,7 +124,7 @@ class FormFileUploadService extends BaseService
         $connection = $this->entityManager->getConnection();
         $row = $connection->fetchAssociative(
             'SELECT r.id_users, t.id AS table_id, t.name AS table_name FROM data_rows r'
-            . ' JOIN data_tables t ON t.id = r.id_data_tables WHERE r.id = :id',
+            . ' JOIN data_tables t ON t.id = r.id_data_tables WHERE r.id = :id AND ' . DeletedFilter::Exclude->sql('r'),
             ['id' => $recordId]
         );
         if ($row === false) {
@@ -178,7 +179,7 @@ class FormFileUploadService extends BaseService
             . ' JOIN data_tables t ON t.id = r.id_data_tables'
             . ' JOIN data_cells c ON c.id_data_rows = r.id'
             . ' JOIN data_cols dc ON dc.id = c.id_data_cols'
-            . " WHERE t.name = :table AND r.id IN (:ids) AND c.value <> ''"
+            . " WHERE t.name = :table AND r.id IN (:ids) AND c.value <> '' AND " . DeletedFilter::Exclude->sql('r')
             . ' ORDER BY r.id, dc.field_key',
             ['table' => $tableName, 'ids' => $recordIds],
             ['ids' => ArrayParameterType::INTEGER]
@@ -714,7 +715,7 @@ class FormFileUploadService extends BaseService
         foreach (
             [
                 'SELECT value FROM data_cells WHERE value LIKE :marker',
-                'SELECT content FROM data_revision_values WHERE content LIKE :marker',
+                'SELECT content FROM revision_values WHERE content LIKE :marker',
             ] as $sql
         ) {
             foreach ($connection->iterateColumn($sql, ['marker' => $marker]) as $value) {
@@ -795,36 +796,6 @@ class FormFileUploadService extends BaseService
         rmdir($dir);
 
         return $removed;
-    }
-
-    /**
-     * Extract file data from form data for cleanup
-     *
-     * @param array<string, mixed> $formData The form data containing file information
-     * @return array<string, mixed> Array of file paths keyed by field name
-     */
-    public function extractFileData(array $formData): array
-    {
-        $fileData = [];
-
-        foreach ($formData as $fieldName => $fieldValue) {
-            if (is_string($fieldValue) && self::cellHoldsFiles($fieldValue)) {
-                $fileData[$fieldName] = $fieldValue;
-            } elseif (is_array($fieldValue)) {
-                $hasFilePaths = false;
-                foreach ($fieldValue as $value) {
-                    if (is_string($value) && self::cellHoldsFiles($value)) {
-                        $hasFilePaths = true;
-                        break;
-                    }
-                }
-                if ($hasFilePaths) {
-                    $fileData[$fieldName] = $fieldValue;
-                }
-            }
-        }
-
-        return $fileData;
     }
 
     /**

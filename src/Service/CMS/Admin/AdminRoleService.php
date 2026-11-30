@@ -10,7 +10,14 @@ namespace App\Service\CMS\Admin;
 
 use App\Entity\Role;
 use App\Entity\Permission;
+use App\Exception\NameTakenException;
+use App\Service\Revision\Kind\RoleRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Sync\ChangeNoticeService;
+use App\Service\Core\DeletedFilter;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
 use App\Service\Core\TransactionService;
@@ -35,6 +42,10 @@ class AdminRoleService extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly CallerHoldingsService $callerHoldings,
         private readonly ChangeNoticeService $notices,
+        private readonly RevisionRecorder $recorder,
+        private readonly RoleRevisionAdapter $roleAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
+        private readonly DeletedMarker $deletedMarker,
     ) {
     }
 
@@ -49,7 +60,8 @@ class AdminRoleService extends BaseService
         int $pageSize = 20,
         ?string $search = null,
         ?string $sort = null,
-        ?string $sortDirection = 'asc'
+        ?string $sortDirection = 'asc',
+        DeletedFilter $deleted = DeletedFilter::Exclude,
     ): array {
         if ($page < 1) {
             $page = 1;
@@ -59,7 +71,7 @@ class AdminRoleService extends BaseService
         }
         $sortDirection = in_array($sortDirection, ['asc', 'desc'], true) ? $sortDirection : 'asc';
 
-        $result = $this->fetchRolesFromDatabase($page, $pageSize, $search, $sort, $sortDirection);
+        $result = $this->fetchRolesFromDatabase($page, $pageSize, $search, $sort, $sortDirection, $deleted);
         $roles = [];
         foreach ($this->asArray($result['roles'] ?? null) as $role) {
             $roles[] = $this->withCallerRoleFlags($this->asAssocArray($role), $callerId);
@@ -72,16 +84,17 @@ class AdminRoleService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    private function fetchRolesFromDatabase(int $page, int $pageSize, ?string $search, ?string $sort, string $sortDirection): array
+    private function fetchRolesFromDatabase(int $page, int $pageSize, ?string $search, ?string $sort, string $sortDirection, DeletedFilter $deleted): array
     {
-        $cacheKey = "roles_list_{$page}_{$pageSize}_" . md5(($search ?? '') . ($sort ?? '') . $sortDirection);
+        $cacheKey = "roles_list_{$page}_{$pageSize}_" . md5(($search ?? '') . ($sort ?? '') . $sortDirection . $deleted->value);
 
         return $this->cache
             ->withCategory(CacheService::CATEGORY_ROLES)
             ->getList(
                 $cacheKey,
-                function () use ($page, $pageSize, $search, $sort, $sortDirection) {
+                function () use ($page, $pageSize, $search, $sort, $sortDirection, $deleted) {
                     $qb = $this->entityManager->getRepository(Role::class)->createQueryBuilder('r');
+                    $deleted->applyTo($qb, 'r');
 
                     $qb->leftJoin('r.permissions', 'p')
                     ->leftJoin('r.users', 'u')
@@ -106,6 +119,7 @@ class AdminRoleService extends BaseService
                     }
 
                     $countQb = $this->entityManager->getRepository(Role::class)->createQueryBuilder('r');
+                    $deleted->applyTo($countQb, 'r');
                     if ($search) {
                         $countQb->andWhere('(r.name LIKE :search OR r.description LIKE :search)')
                             ->setParameter('search', '%' . $search . '%');
@@ -119,7 +133,7 @@ class AdminRoleService extends BaseService
                     $roles = $qb->getQuery()->getResult();
 
                     return [
-                        'roles' => array_map([$this, 'formatRoleForList'], $roles),
+                        'roles' => array_map(fn (Role $role): array => $this->formatRoleForList($role, $deleted), $roles),
                         'pagination' => [
                             'page' => $page,
                             'pageSize' => $pageSize,
@@ -154,7 +168,7 @@ class AdminRoleService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_ROLE, $roleId)
             ->getItem($cacheKey, function () use ($roleId) {
                 $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-                if (!$role) {
+                if (!$role || $role->isDeleted()) {
                     throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
                 }
 
@@ -168,6 +182,7 @@ class AdminRoleService extends BaseService
      */
     public function createRole(int $callerId, array $roleData): array
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
@@ -197,12 +212,13 @@ class AdminRoleService extends BaseService
 
             $this->entityManager->persist($role);
             $this->entityManager->flush();
+            $roleScope = $this->recorder->begin($this->roleAdapter, (int) $role->getId(), []);
 
             if ($permissionIds !== null) {
                 $this->replaceRolePermissionsInternal($role, $permissionIds);
             }
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_INSERT,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
@@ -210,6 +226,10 @@ class AdminRoleService extends BaseService
                 $role,
                 'Role created: ' . $role->getName()
             );
+            $this->recorder->finish($roleScope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_CREATE,
+                transactionId: $transaction->getId(),
+            ));
 
             $this->entityManager->commit();
 
@@ -218,7 +238,10 @@ class AdminRoleService extends BaseService
                 ->invalidateAllListsInCategory();
 
             return $this->withCallerRoleFlags($this->formatRoleForDetail($role), $callerId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -230,11 +253,12 @@ class AdminRoleService extends BaseService
      */
     public function updateRole(int $callerId, int $roleId, array $roleData): array
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-            if (!$role) {
+            if (!$role || $role->isDeleted()) {
                 throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
             }
 
@@ -246,6 +270,7 @@ class AdminRoleService extends BaseService
             }
 
             $this->assertMayMutateRole($callerId, $role);
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
 
             $changingPermissions = isset($roleData['permission_ids']) && is_array($roleData['permission_ids']);
             if ($changingPermissions) {
@@ -255,7 +280,7 @@ class AdminRoleService extends BaseService
             if (isset($roleData['name'])) {
                 $newName = $this->asString($roleData['name']);
                 if ($newName !== $role->getName()) {
-                    $existing = $this->entityManager->getRepository(Role::class)->findOneBy(['name' => $newName]);
+                    $existing = $this->entityManager->getRepository(Role::class)->findOneBy(['name' => $newName, 'deletedAt' => null]);
                     if ($existing instanceof Role && $existing->getId() !== $role->getId()) {
                         throw new ServiceException('Role name already exists', Response::HTTP_CONFLICT);
                     }
@@ -270,17 +295,10 @@ class AdminRoleService extends BaseService
             $this->entityManager->flush();
 
             if ($changingPermissions) {
-                $normalized = $this->normalizePermissionIdsForWrite(
-                    $this->toIntIdList($roleData['permission_ids']),
-                    $this->currentPermissionIds($role),
-                    true
-                );
-                $this->assertMayGivePermissions($callerId, $this->namesOfPermissionIds($normalized));
-                $this->assertMayGiveGrants($callerId, $this->callerHoldings->roleGrantSnapshots($roleId));
-                $this->replaceRolePermissionsInternal($role, $normalized);
+                $this->replacePermissionsAsCaller($callerId, $roleId, $role, $this->toIntIdList($roleData['permission_ids']));
             }
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
@@ -288,6 +306,7 @@ class AdminRoleService extends BaseService
                 $role,
                 'Role updated: ' . $role->getName()
             );
+            $this->recorder->finish($roleScope, new RevisionWrite(transactionId: $transaction->getId()));
 
             $this->entityManager->commit();
 
@@ -301,7 +320,10 @@ class AdminRoleService extends BaseService
             }
 
             return $this->withCallerRoleFlags($this->formatRoleForDetail($role), $callerId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -340,13 +362,24 @@ class AdminRoleService extends BaseService
         $this->notices->roleAclChanged($roleId);
     }
 
+    /**
+     * Delete a role: it is marked deleted, nothing is removed (rule 5.6c, contract C3).
+     *
+     * A marked role grants nothing (its permissions and data-access grants are not read) while the memberships and
+     * the grants stay, so {@see restoreRole()} brings back exactly what it was. A role with holders can be deleted:
+     * the memberships are history, not a reason to refuse.
+     *
+     * @throws ServiceException 403 when the caller does not hold every right of the role, 404 when the role does not
+     *                          exist or is marked already, 409 for the full-access role
+     */
     public function deleteRole(int $callerId, int $roleId): void
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-            if (!$role) {
+            if (!$role || $role->isDeleted()) {
                 throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
             }
 
@@ -357,34 +390,158 @@ class AdminRoleService extends BaseService
                 );
             }
 
-            if (!$role->getUsers()->isEmpty()) {
-                throw new ServiceException('Cannot delete role with assigned users', Response::HTTP_CONFLICT);
-            }
-
             $this->assertMayMutateRole($callerId, $role);
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
+            $holderIds = $this->holderIds($roleId);
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
                 $role->getId(),
-                $role,
-                'Role deleted: ' . $role->getName()
+                false,
+                'Role marked deleted: ' . $role->getName()
             );
 
-            $this->entityManager->remove($role);
+            $this->deletedMarker->mark('roles', $roleId, $callerId);
+            $this->recorder->finish($roleScope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                transactionId: $transaction->getId(),
+                force: true,
+            ));
+            $this->entityManager->refresh($role);
+            $role->bumpAclVersion();
             $this->entityManager->flush();
 
             $this->entityManager->commit();
 
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ROLE, $roleId);
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_ROLES)
-                ->invalidateAllListsInCategory();
-        } catch (\Exception $e) {
+            $this->invalidateAfterDeletedChange($roleId, $holderIds);
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
+    }
+
+    /**
+     * Restore a role that was marked deleted: it grants again, to the holders it kept.
+     *
+     * The caller must hold every right of the role, as for any change of it (rule 4.6f). A live role that holds the
+     * name blocks it: `409 name_taken`.
+     *
+     * @throws ServiceException 403 when the caller does not hold every right of the role, 404 when the role does not
+     *                          exist or is not deleted
+     * @throws NameTakenException when a live role holds the name
+     */
+    public function restoreRole(int $callerId, int $roleId): void
+    {
+        $roleScope = null;
+        $this->entityManager->beginTransaction();
+
+        try {
+            $role = $this->entityManager->getRepository(Role::class)->find($roleId);
+            if (!$role || !$role->isDeleted()) {
+                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+            }
+
+            $this->assertMayMutateRole($callerId, $role);
+
+            $name = (string) $role->getName();
+            $live = $this->entityManager->getRepository(Role::class)->findOneBy(['name' => $name, 'deletedAt' => null]);
+            if ($live instanceof Role) {
+                throw new NameTakenException('role', $name);
+            }
+
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
+            $holderIds = $this->holderIds($roleId);
+
+            $transaction = $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'roles',
+                $roleId,
+                false,
+                'Role restored: ' . $name
+            );
+
+            $this->deletedMarker->restore('roles', $roleId);
+            $this->recorder->finish($roleScope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                transactionId: $transaction->getId(),
+                force: true,
+            ));
+            $this->entityManager->refresh($role);
+            $role->bumpAclVersion();
+            $this->entityManager->flush();
+
+            $this->entityManager->commit();
+
+            $this->invalidateAfterDeletedChange($roleId, $holderIds);
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
+            $this->entityManager->rollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * The history of a role (kind `role`: name, description, permissions and data-access grants), newest first.
+     * A role marked deleted keeps its history.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 404 when the role does not exist
+     */
+    public function getRoleHistory(int $roleId, int $page = 1, int $pageSize = 20): array
+    {
+        if (!$this->entityManager->getRepository(Role::class)->find($roleId)) {
+            throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->revisionHistory->page(RoleRevisionAdapter::KIND, $roleId, $page, $pageSize);
+    }
+
+    /**
+     * What a role that is marked deleted or restored changes for everyone: its caches and lists and the access of
+     * every holder (permission lists, users, live-sync clients).
+     *
+     * @param list<int> $holderIds
+     */
+    private function invalidateAfterDeletedChange(int $roleId, array $holderIds): void
+    {
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ROLE, $roleId);
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_ROLES)
+            ->invalidateAllListsInCategory();
+        if ($holderIds !== []) {
+            $this->cache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_USER, $holderIds);
+        }
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_USERS)
+            ->invalidateAllListsInCategory();
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
+            ->invalidateAllListsInCategory();
+
+        $this->notices->roleAclChanged($roleId);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function holderIds(int $roleId): array
+    {
+        return array_map(
+            static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0,
+            $this->entityManager->getConnection()->fetchFirstColumn(
+                'SELECT id_users FROM rel_roles_users WHERE id_roles = :role',
+                ['role' => $roleId],
+                ['role' => \Doctrine\DBAL\ParameterType::INTEGER],
+            ),
+        );
     }
 
     /**
@@ -398,7 +555,7 @@ class AdminRoleService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_ROLE, $roleId)
             ->getItem($cacheKey, function () use ($roleId) {
                 $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-                if (!$role) {
+                if (!$role || $role->isDeleted()) {
                     throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
                 }
 
@@ -412,15 +569,17 @@ class AdminRoleService extends BaseService
      */
     public function addPermissionsToRole(int $callerId, int $roleId, array $permissionIds): array
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-            if (!$role) {
+            if (!$role || $role->isDeleted()) {
                 throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->assertMayMutateRole($callerId, $role);
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
 
             $merged = array_values(array_unique(array_merge(
                 $this->currentPermissionIds($role),
@@ -432,7 +591,7 @@ class AdminRoleService extends BaseService
 
             $this->replaceRolePermissionsInternal($role, $normalized);
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
@@ -440,6 +599,7 @@ class AdminRoleService extends BaseService
                 false,
                 'Permissions added to role: ' . $role->getName() . ' (Permission IDs: ' . implode(', ', $permissionIds) . ')'
             );
+            $this->recorder->finish($roleScope, new RevisionWrite(transactionId: $transaction->getId()));
 
             $this->entityManager->commit();
 
@@ -450,7 +610,10 @@ class AdminRoleService extends BaseService
             $this->invalidateUsersWithRole($roleId);
 
             return $this->getRolePermissions($roleId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -462,15 +625,17 @@ class AdminRoleService extends BaseService
      */
     public function removePermissionsFromRole(int $callerId, int $roleId, array $permissionIds): array
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-            if (!$role) {
+            if (!$role || $role->isDeleted()) {
                 throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->assertMayMutateRole($callerId, $role);
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
 
             $removeIds = $this->expandReadRemovals($role, $permissionIds);
             $remaining = array_values(array_diff($this->currentPermissionIds($role), $removeIds));
@@ -480,7 +645,7 @@ class AdminRoleService extends BaseService
 
             $this->replaceRolePermissionsInternal($role, $normalized);
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
@@ -488,6 +653,7 @@ class AdminRoleService extends BaseService
                 false,
                 'Permissions removed from role: ' . $role->getName() . ' (Permission IDs: ' . implode(', ', $permissionIds) . ')'
             );
+            $this->recorder->finish($roleScope, new RevisionWrite(transactionId: $transaction->getId()));
 
             $this->entityManager->commit();
 
@@ -498,10 +664,27 @@ class AdminRoleService extends BaseService
             $this->invalidateUsersWithRole($roleId);
 
             return $this->getRolePermissions($roleId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
+    }
+
+    /**
+     * Replace a role's permissions with `$permissionIds` (normalized), after checking that the caller may give each
+     * permission and every grant the role holds. Runs inside the caller's transaction.
+     *
+     * @param list<int> $permissionIds
+     */
+    private function replacePermissionsAsCaller(int $callerId, int $roleId, Role $role, array $permissionIds): void
+    {
+        $normalized = $this->normalizePermissionIdsForWrite($permissionIds, $this->currentPermissionIds($role), true);
+        $this->assertMayGivePermissions($callerId, $this->namesOfPermissionIds($normalized));
+        $this->assertMayGiveGrants($callerId, $this->callerHoldings->roleGrantSnapshots($roleId));
+        $this->replaceRolePermissionsInternal($role, $normalized);
     }
 
     /**
@@ -510,27 +693,21 @@ class AdminRoleService extends BaseService
      */
     public function updateRolePermissions(int $callerId, int $roleId, array $permissionIds): array
     {
+        $roleScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
-            if (!$role) {
+            if (!$role || $role->isDeleted()) {
                 throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->assertMayMutateRole($callerId, $role);
+            $roleScope = $this->recorder->begin($this->roleAdapter, $roleId);
 
-            $normalized = $this->normalizePermissionIdsForWrite(
-                $permissionIds,
-                $this->currentPermissionIds($role),
-                true
-            );
-            $this->assertMayGivePermissions($callerId, $this->namesOfPermissionIds($normalized));
-            $this->assertMayGiveGrants($callerId, $this->callerHoldings->roleGrantSnapshots($roleId));
+            $this->replacePermissionsAsCaller($callerId, $roleId, $role, $permissionIds);
 
-            $this->replaceRolePermissionsInternal($role, $normalized);
-
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'roles',
@@ -538,6 +715,7 @@ class AdminRoleService extends BaseService
                 false,
                 'Role permissions updated: ' . $role->getName() . ' (Permission IDs: ' . implode(', ', $permissionIds) . ')'
             );
+            $this->recorder->finish($roleScope, new RevisionWrite(transactionId: $transaction->getId()));
 
             $this->entityManager->commit();
 
@@ -548,7 +726,10 @@ class AdminRoleService extends BaseService
             $this->invalidateUsersWithRole($roleId);
 
             return $this->getRolePermissions($roleId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($roleScope !== null) {
+                $this->recorder->abandon($roleScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -587,9 +768,9 @@ class AdminRoleService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    private function formatRoleForList(Role $role): array
+    private function formatRoleForList(Role $role, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
-        return [
+        $row = [
             'id' => $role->getId(),
             'name' => $role->getName(),
             'description' => $role->getDescription(),
@@ -597,6 +778,11 @@ class AdminRoleService extends BaseService
             'permissions_count' => $role->getPermissions()->count(),
             'users_count' => $role->getUsers()->count()
         ];
+        if ($deleted !== DeletedFilter::Exclude) {
+            $row['deleted_at'] = $role->getDeletedAt()?->format(\DateTimeInterface::ATOM);
+        }
+
+        return $row;
     }
 
     /**
@@ -644,7 +830,6 @@ class AdminRoleService extends BaseService
     {
         $roleId = $this->asInt($role['id'] ?? 0);
         $entity = $this->entityManager->getRepository(Role::class)->find($roleId);
-        $usersCount = $this->asInt($role['users_count'] ?? 0);
         $isSuperuserRole = (bool) ($role['is_superuser'] ?? false);
 
         $fullyHeld = $entity instanceof Role
@@ -654,7 +839,6 @@ class AdminRoleService extends BaseService
         $canUpdate = $fullyHeld && $this->callerHoldings->holdsPermission($callerId, self::PERM_ROLE_UPDATE);
         $canDelete = $fullyHeld
             && !$isSuperuserRole
-            && $usersCount === 0
             && $this->callerHoldings->holdsPermission($callerId, self::PERM_ROLE_DELETE);
 
         $role['can_update'] = $canUpdate;
@@ -675,7 +859,7 @@ class AdminRoleService extends BaseService
         }
 
         $existingRole = $this->entityManager->getRepository(Role::class)
-            ->findOneBy(['name' => $data['name']]);
+            ->findOneBy(['name' => $data['name'], 'deletedAt' => null]);
         if ($existingRole) {
             throw new ServiceException('Role name already exists', Response::HTTP_CONFLICT);
         }

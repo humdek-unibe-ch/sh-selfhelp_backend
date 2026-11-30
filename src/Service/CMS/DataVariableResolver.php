@@ -333,7 +333,7 @@ class DataVariableResolver extends BaseService
             ->getList($cacheKey, function () use ($tableId) {
                 try {
                     $conn = $this->entityManager->getConnection();
-                    $sql = 'SELECT `field_key`, `display_name` FROM data_cols WHERE id_data_tables = :tableId ORDER BY `field_key`';
+                    $sql = 'SELECT `field_key`, `display_name` FROM data_cols WHERE id_data_tables = :tableId AND deleted_at IS NULL ORDER BY `field_key`';
                     $stmt = $conn->prepare($sql);
                     $stmt->bindValue('tableId', $tableId, \Doctrine\DBAL\ParameterType::INTEGER);
                     $result = $stmt->executeQuery();

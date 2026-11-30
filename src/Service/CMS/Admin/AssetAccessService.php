@@ -19,7 +19,6 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
-use App\Service\Security\ResourceGrantService;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -51,7 +50,6 @@ class AssetAccessService extends BaseService
         private readonly UserRepository $userRepository,
         private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly LookupService $lookupService,
-        private readonly ResourceGrantService $resourceGrants,
     ) {
     }
 
@@ -120,6 +118,25 @@ class AssetAccessService extends BaseService
         return $rights;
     }
 
+    /**
+     * Whether the caller manages the asset, at least with the read right (the admin role always does): a marked
+     * asset is still delivered to them, so they can review it and decide to restore it.
+     */
+    public function canReadAsManager(Asset $asset): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+        $userId = $this->userId();
+        if ($userId === null) {
+            return false;
+        }
+        $assetId = (int) $asset->getId();
+        $grants = $this->roleDataAccessRepository->getUserPermissionsForResources($userId, $this->resourceTypeId(), [$assetId]);
+
+        return (($grants[$assetId] ?? 0) & DataAccessSecurityService::PERMISSION_READ) !== 0;
+    }
+
     public function assertCanView(Asset $asset): void
     {
         if (!$this->canView($asset)) {
@@ -184,7 +201,7 @@ class AssetAccessService extends BaseService
         $rows = $this->entityManager->createQueryBuilder()
             ->select('rda.resourceId AS assetId', 'r.id', 'r.name')
             ->from(RoleDataAccess::class, 'rda')
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->where('rda.idResourceTypes = :type')
             ->andWhere('rda.resourceId IN (:ids)')
             ->andWhere('rda.crudPermissions > 0')
@@ -301,35 +318,6 @@ class AssetAccessService extends BaseService
                 'resource_id' => $assetId,
                 'crud_permissions' => self::FULL_ACCESS,
             ], true, $held);
-        }
-    }
-
-    /**
-     * Drop every grant on an asset that is being deleted. This is clean-up,
-     * not a change of any role's rights: nothing a role could do remains
-     * afterwards, so rule 4.6f is not asked (the caller's delete right on the
-     * asset was checked before). Each removal is still logged
-     * ({@see ResourceGrantService::revokeAll()}). The caller drops the cached
-     * rights of the returned roles with {@see invalidateRoles()} once its
-     * transaction has committed.
-     *
-     * @return list<int> the roles that lost a grant
-     */
-    public function releaseManagingRoles(Asset $asset): array
-    {
-        return $this->resourceGrants->revokeAll(LookupService::RESOURCE_TYPES_ASSET, (int) $asset->getId());
-    }
-
-    /**
-     * Drop the cached rights, the access stamp and the open clients' view of
-     * these roles (after the transaction that changed their grants committed).
-     *
-     * @param list<int> $roleIds
-     */
-    public function invalidateRoles(array $roleIds): void
-    {
-        foreach ($roleIds as $roleId) {
-            $this->dataAccessSecurityService->invalidateRolePermissions($roleId);
         }
     }
 

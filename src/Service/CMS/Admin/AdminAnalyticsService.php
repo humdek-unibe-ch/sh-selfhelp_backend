@@ -199,12 +199,12 @@ class AdminAnalyticsService extends BaseService
         $dataToday = $this->connection->fetchAssociative(
             'SELECT COUNT(*) AS entries, COUNT(DISTINCT id_users) AS users
              FROM data_rows
-             WHERE timestamp BETWEEN :start AND :end',
+             WHERE timestamp BETWEEN :start AND :end AND deleted_at IS NULL',
             ['start' => $dayStart, 'end' => $dayEnd],
         );
 
         $totalTables = self::intOf($this->connection->fetchOne('SELECT COUNT(*) FROM data_tables'));
-        $totalRows = self::intOf($this->connection->fetchOne('SELECT COUNT(*) FROM data_rows'));
+        $totalRows = self::intOf($this->connection->fetchOne('SELECT COUNT(*) FROM data_rows WHERE deleted_at IS NULL'));
 
         /** @var list<array<string, mixed>> $visitRows */
         $visitRows = $this->connection->fetchAllAssociative(

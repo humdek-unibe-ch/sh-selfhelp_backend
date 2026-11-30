@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS;
 
-use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageSearchIndex;
 use App\Repository\LanguageRepository;
@@ -124,6 +123,7 @@ class NavigationSearchIndexService extends BaseService
             FROM page_search_index psi
             INNER JOIN pages p ON p.id = psi.id_pages
             WHERE p.id IN ({$placeholders})
+              AND p.deleted_at IS NULL
               AND (
                 LOWER(COALESCE(psi.title_text, '')) LIKE ?
                 OR LOWER(COALESCE(psi.description_text, '')) LIKE ?

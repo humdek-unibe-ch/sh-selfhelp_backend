@@ -105,7 +105,7 @@ class FormListGuard extends BaseService
      */
     public function tableIdOfForm(int $formSectionId): ?int
     {
-        $table = $this->dataTableRepository->findOneBy(['name' => (string) $formSectionId]);
+        $table = $this->dataTableRepository->findOneBy(['name' => (string) $formSectionId, 'deletedAt' => null]);
 
         return $table?->getId();
     }

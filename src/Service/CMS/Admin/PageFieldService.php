@@ -37,7 +37,7 @@ class PageFieldService extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly CacheService $cache,
         private readonly UserContextAwareService $userContextAwareService,
-        private readonly PagePublishedVersionRepairService $pagePublishedVersionRepairService,
+        private readonly \App\Repository\PageRepository $pageRepository,
         private readonly PageRouteService $pageRouteService,
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly NavigationAssignmentService $navigationAssignmentService,
@@ -53,7 +53,7 @@ class PageFieldService extends BaseService
      */
     public function getPageWithFields(int $pageId): array
     {
-        $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
+        $page = $this->pageRepository->find($pageId);
         if (!$page) {
             $this->throwNotFound('Page not found');
         }
@@ -76,7 +76,7 @@ class PageFieldService extends BaseService
      */
     private function fetchPageWithFieldsFromDatabase(int $pageId): array
     {
-        $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
+        $page = $this->pageRepository->find($pageId);
 
         if (!$page) {
             $this->throwNotFound('Page not found');

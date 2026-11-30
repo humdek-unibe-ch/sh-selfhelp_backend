@@ -11,8 +11,6 @@ namespace App\Service\CMS\Effective;
 
 use App\Entity\Page;
 use App\Exception\ServiceException;
-use App\Repository\PageRepository;
-use App\Repository\PageVersionRepository;
 use App\Repository\SectionRepository;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\BaseService;
@@ -49,8 +47,6 @@ class EffectivePageResolver extends BaseService implements ResetInterface
     private array $memo = [];
 
     public function __construct(
-        private readonly PageRepository $pageRepository,
-        private readonly PageVersionRepository $pageVersionRepository,
         private readonly SectionRepository $sectionRepository,
         private readonly UserContextAwareService $userContext,
         private readonly UserPermissionService $userPermissions,
@@ -67,11 +63,8 @@ class EffectivePageResolver extends BaseService implements ResetInterface
      */
     public function servesPublished(Page $page, bool $preview): bool
     {
-        if ($preview || $page->getPublishedVersionId() === null) {
-            return false;
-        }
-
-        return $this->pageVersionRepository->find($page->getPublishedVersionId()) !== null;
+        // The live copy is a column of the page itself: no other read decides it (rule 5.6b)
+        return !$preview && $page->isPublished();
     }
 
     /**
@@ -113,19 +106,6 @@ class EffectivePageResolver extends BaseService implements ResetInterface
     }
 
     /**
-     * @throws ServiceException 404 unknown page; 401/403 from {@see self::assertPreviewAllowed()}
-     */
-    public function forPageId(int $pageId, bool $preview): EffectivePage
-    {
-        $page = $this->pageRepository->find($pageId);
-        if (!$page) {
-            $this->throwNotFound('Page not found');
-        }
-
-        return $this->forPage($page, $preview);
-    }
-
-    /**
      * @throws ServiceException 401/403 from {@see self::assertPreviewAllowed()}
      */
     public function forPage(Page $page, bool $preview): EffectivePage
@@ -133,15 +113,14 @@ class EffectivePageResolver extends BaseService implements ResetInterface
         $this->assertPreviewAllowed($page, $preview);
 
         $pageId = (int) $page->getId();
-        $publishedId = $this->servesPublished($page, $preview) ? (int) $page->getPublishedVersionId() : null;
+        $publishedId = $this->servesPublished($page, $preview) ? (int) $page->getPublishedVersion() : null;
         $memoKey = $pageId . ':' . ($publishedId ?? 'draft');
         if (isset($this->memo[$memoKey])) {
             return $this->memo[$memoKey];
         }
 
         if ($publishedId !== null) {
-            $version = $this->pageVersionRepository->find($publishedId);
-            $json = $version?->getPageJson() ?? [];
+            $json = $page->getPublishedSnapshot() ?? [];
             $pageNode = $json['page'] ?? null;
             $sections = is_array($pageNode) && is_array($pageNode['sections'] ?? null) ? $pageNode['sections'] : [];
             /** @var list<array<string, mixed>> $sections */

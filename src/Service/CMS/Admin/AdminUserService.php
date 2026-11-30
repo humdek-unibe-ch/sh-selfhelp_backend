@@ -25,12 +25,14 @@ use App\Service\Security\DataAccessSecurityService;
 use App\Exception\ServiceException;
 use App\Service\Auth\JWTService;
 use App\Service\Core\UserDataCleanerService;
+use App\Service\Membership\MembershipRecorder;
 use App\Service\Mercure\MercureTopicResolver;
+use App\Service\Revision\Kind\MembershipRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
 use App\Plugin\Event\Domain\UserCreatedEvent;
 use App\Plugin\Event\Domain\UserDeletedEvent;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\QueryBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -96,6 +98,8 @@ class AdminUserService extends BaseService
         private readonly LoggerInterface $logger,
         private readonly UserDataCleanerService $userDataCleaner,
         private readonly PluginDomainEventDispatcher $pluginEvents,
+        private readonly MembershipRecorder $membership,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -353,7 +357,7 @@ class AdminUserService extends BaseService
                     'enable_validation' => false,
                     // Mark CSV-created users as `imported` (duplicates are skipped above).
                     'status_code' => LookupService::USER_STATUS_IMPORTED,
-                ]);
+                ], LookupService::DATA_REVISION_SOURCES_IMPORT);
 
                 $imported++;
             } catch (\Exception $e) {
@@ -693,6 +697,7 @@ class AdminUserService extends BaseService
         $groups = $this->entityManager->getRepository(Group::class)
             ->createQueryBuilder('g')
             ->where('g.name IN (:names)')
+            ->andWhere('g.deletedAt IS NULL')
             ->setParameter('names', $names)
             ->getQuery()
             ->getResult();
@@ -793,9 +798,10 @@ class AdminUserService extends BaseService
      * and (unless admin) may only hand out roles it holds itself.
      *
      * @param array<string, mixed> $userData
+     * @param string $source the door of the user's first groups and roles in the `membership` history (the CSV import passes `import`)
      * @return array<string, mixed>
      */
-    public function createUser(int $currentUserId, array $userData): array
+    public function createUser(int $currentUserId, array $userData, string $source = LookupService::DATA_REVISION_SOURCES_ADMIN): array
     {
         if (isset($userData['group_ids']) && is_array($userData['group_ids'])) {
             $this->assertMayCreateUsersInGroups($currentUserId, $this->normalizeIdList($userData['group_ids']));
@@ -804,7 +810,7 @@ class AdminUserService extends BaseService
             $this->assertMayAssignRoles($currentUserId, $this->normalizeIdList($userData['role_ids']));
         }
 
-        $created = $this->executeInTransaction(function () use ($userData) {
+        $created = $this->executeInTransaction(function () use ($userData, $source) {
             $this->validateUserData($userData, true);
 
             $user = $this->buildUserFromData(new User(), $userData);
@@ -816,8 +822,12 @@ class AdminUserService extends BaseService
                 $this->handleValidationCode($user, $this->asString($userData['validation_code']));
             }
 
-            // Handle relationships
-            $this->handleUserRelationships($user, $userData);
+            // Handle relationships: the user's first groups and roles are the first `membership` revision.
+            $this->membership->around(
+                (int) $user->getId(),
+                $source,
+                fn () => $this->handleUserRelationships($user, $userData),
+            );
             $this->entityManager->flush();
 
             // Setup validation
@@ -895,7 +905,11 @@ class AdminUserService extends BaseService
             $this->validateUserData($userData, false, $user);
 
             $this->updateUserFromData($user, $userData);
-            $this->handleUserRelationships($user, $userData);
+            $this->membership->around(
+                $userId,
+                LookupService::DATA_REVISION_SOURCES_ADMIN,
+                fn () => $this->handleUserRelationships($user, $userData),
+            );
             $this->entityManager->flush();
 
             // Log transaction
@@ -1047,6 +1061,20 @@ class AdminUserService extends BaseService
     }
 
     /**
+     * The history of a user's groups and roles (kind `membership`): one revision per change, newest first, with the
+     * door and the actor of each. The caller needs the right to read the user.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 404 when the user does not exist
+     */
+    public function getMembershipHistory(int $userId, int $page = 1, int $pageSize = 20): array
+    {
+        $this->findUserOrThrow($userId);
+
+        return $this->revisionHistory->page(MembershipRevisionAdapter::KIND, $userId, $page, $pageSize);
+    }
+
+    /**
      * Add groups to user.
      *
      * Needs the right to update the user AND to update each group being added
@@ -1065,7 +1093,11 @@ class AdminUserService extends BaseService
         return $this->executeInTransaction(function () use ($userId, $groupIds) {
             $user = $this->findUserOrThrow($userId);
 
-            $this->assignGroupsToUser($user, $groupIds, false);
+            $this->membership->around(
+                $userId,
+                LookupService::DATA_REVISION_SOURCES_ADMIN,
+                fn () => $this->assignGroupsToUser($user, $groupIds, false),
+            );
             $this->entityManager->flush();
 
             // Log transaction
@@ -1104,7 +1136,11 @@ class AdminUserService extends BaseService
             $user = $this->findUserOrThrow($userId);
 
             if (!empty($groupIds)) {
-                $this->removeUserGroupRelationships($user, $groupIds);
+                $this->membership->around(
+                    $userId,
+                    LookupService::DATA_REVISION_SOURCES_ADMIN,
+                    fn () => $this->removeUserGroupRelationships($user, $groupIds),
+                );
             }
 
             $this->entityManager->flush();
@@ -1145,7 +1181,11 @@ class AdminUserService extends BaseService
         return $this->executeInTransaction(function () use ($userId, $roleIds) {
             $user = $this->findUserOrThrow($userId);
 
-            $this->assignRolesToUser($user, $roleIds, false);
+            $this->membership->around(
+                $userId,
+                LookupService::DATA_REVISION_SOURCES_ADMIN,
+                fn () => $this->assignRolesToUser($user, $roleIds, false),
+            );
             $this->entityManager->flush();
 
             // Log transaction
@@ -1184,7 +1224,11 @@ class AdminUserService extends BaseService
             $user = $this->findUserOrThrow($userId);
 
             if (!empty($roleIds)) {
-                $this->removeUserRoleRelationships($user, $roleIds);
+                $this->membership->around(
+                    $userId,
+                    LookupService::DATA_REVISION_SOURCES_ADMIN,
+                    fn () => $this->removeUserRoleRelationships($user, $roleIds),
+                );
             }
 
             $this->entityManager->flush();
@@ -1587,6 +1631,11 @@ class AdminUserService extends BaseService
             $user->setBlocked((bool) $userData['blocked']);
         }
 
+        // A test participant (C11); the clock offset of a test user is set through the test-clock route, not here.
+        if (isset($userData['is_test'])) {
+            $user->setIsTest((bool) $userData['is_test']);
+        }
+
         if (isset($userData['receives_notifications'])) {
             $user->setReceivesNotifications((bool) $userData['receives_notifications']);
         }
@@ -1634,6 +1683,13 @@ class AdminUserService extends BaseService
         }
         if (isset($userData['blocked'])) {
             $user->setBlocked((bool) $userData['blocked']);
+        }
+        if (isset($userData['is_test'])) {
+            $user->setIsTest((bool) $userData['is_test']);
+            if (!$user->isTest()) {
+                // The offset only has a meaning for a test user (C11): a person who is no test user runs on the real clock.
+                $user->setTestClockOffsetSeconds(0);
+            }
         }
         if (isset($userData['receives_notifications'])) {
             $user->setReceivesNotifications((bool) $userData['receives_notifications']);
@@ -1858,6 +1914,8 @@ class AdminUserService extends BaseService
             'status' => $user->getStatus()?->getLookupValue(),
             'blocked' => $user->isBlocked(),
             'is_system' => $user->isSystem(),
+            'is_test' => $user->isTest(),
+            'test_clock_offset_seconds' => $user->getTestClockOffsetSeconds(),
             'receives_notifications' => $user->receivesNotifications(),
             'receives_emails' => $user->receivesEmails(),
             'code' => $validationCode,
@@ -2054,6 +2112,7 @@ class AdminUserService extends BaseService
         $groups = $this->entityManager->getRepository(Group::class)
             ->createQueryBuilder('g')
             ->where('g.id IN (:groupIds)')
+            ->andWhere('g.deletedAt IS NULL')
             ->setParameter('groupIds', $groupIds)
             ->getQuery()
             ->getResult();
@@ -2223,6 +2282,7 @@ class AdminUserService extends BaseService
         $roles = $this->entityManager->getRepository(Role::class)
             ->createQueryBuilder('r')
             ->where('r.id IN (:roleIds)')
+            ->andWhere('r.deletedAt IS NULL')
             ->setParameter('roleIds', $roleIds)
             ->getQuery()
             ->getResult();

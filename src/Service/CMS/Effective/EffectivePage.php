@@ -54,7 +54,7 @@ final class EffectivePage
     private function __construct(
         public readonly int $pageId,
         public readonly string $source,
-        public readonly ?int $versionId,
+        public readonly ?int $publishedVersion,
         private readonly array $rows,
         private readonly array $storedFields,
         private readonly ?\Closure $liveFields,
@@ -84,15 +84,16 @@ final class EffectivePage
      * into the rows of the live tree, and the stored fields are read from the
      * `translations` of every node (the stored rows, like the draft reads them).
      *
+     * @param int $publishedVersion the journal version the stored snapshot was taken from (`pages.published_version`)
      * @param list<array<string, mixed>> $nodes `page.sections` of the stored version JSON
      */
-    public static function published(int $pageId, int $versionId, array $nodes): self
+    public static function published(int $pageId, int $publishedVersion, array $nodes): self
     {
         $rows = [];
         $fields = [];
         self::walk($nodes, [], 0, $rows, $fields);
 
-        return new self($pageId, self::SOURCE_PUBLISHED, $versionId, $rows, $fields, null, $nodes);
+        return new self($pageId, self::SOURCE_PUBLISHED, $publishedVersion, $rows, $fields, null, $nodes);
     }
 
     public function isPublished(): bool

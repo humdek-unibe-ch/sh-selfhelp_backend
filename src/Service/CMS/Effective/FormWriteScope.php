@@ -20,13 +20,15 @@ use App\Service\CMS\FormList\FormListConfig;
  *
  * `form` is the effective definition of the form section (null when the section
  * is a delete action). `list` is the list the section sits in (null when it sits
- * in none); the list decides the operations, the owner scope and the table.
+ * in none); the list decides the operations, the owner scope, the table and, with
+ * `allowOnBehalf`, whether a person who manages a participant may enter records for them (C6).
  */
 final readonly class FormWriteScope
 {
     /**
      * @param string $operation `create`, `update` or `delete`
      * @param int|null $dataTableId the table a delete acts on (null when the action names none); for forms the table is named by the section id
+     * @param bool $allowOnBehalf the effective setting `allow_on_behalf` of the form (of the list when the form sits in one), off unless set
      */
     public function __construct(
         public string $operation,
@@ -40,6 +42,7 @@ final readonly class FormWriteScope
         public ?int $dataTableId,
         public bool $authenticated,
         public bool $preview,
+        public bool $allowOnBehalf = false,
     ) {
     }
 
