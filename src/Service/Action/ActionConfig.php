@@ -44,7 +44,6 @@ final class ActionConfig
     public const SELECTED_TARGET_GROUPS = 'selected_target_groups';
     public const OVERWRITE_VARIABLES = 'overwrite_variables';
     public const SELECTED_OVERWRITE_VARIABLES = 'selected_overwrite_variables';
-    public const OVERWRITE_IMPERSONATE_USER_CODE = 'impersonate_user_code';
 
     public const CLEAR_EXISTING_JOBS_FOR_ACTION = 'clear_existing_jobs_for_action';
     public const CLEAR_EXISTING_JOBS_FOR_RECORD_AND_ACTION = 'clear_existing_jobs_for_record_and_action';
@@ -53,7 +52,6 @@ final class ActionConfig
     public const RANDOMIZER = 'randomizer';
     public const RANDOMIZER_EVEN_PRESENTATION = 'even_presentation';
     public const RANDOMIZER_RANDOM_ELEMENTS = 'random_elements';
-    public const RANDOMIZATION_COUNT = 'randomization_count';
 
     public const REPEAT = 'repeat';
     public const REPEATER = 'repeater';
@@ -76,6 +74,22 @@ final class ActionConfig
     public const SEND_ON_DAY = 'send_on_day';
     public const SEND_ON_DAY_AT = 'send_on_day_at';
     public const CUSTOM_TIME = 'custom_time';
+    /** The schedule type `from_record_field` (C5): the date is a field of the record, moved by an offset. */
+    public const FIELD_KEY = 'field_key';
+    public const OFFSET_AMOUNT = 'offset_amount';
+    public const OFFSET_UNIT = 'offset_unit';
+    public const DIRECTION = 'direction';
+    public const AT_TIME = 'at_time';
+
+    /** The randomization mode of an action (C5): `sticky` (default) or `per_trigger`. */
+    public const RANDOMIZATION_MODE = 'randomization_mode';
+    /** The rules that stop an action's queued jobs for a participant (C5, step 8). */
+    public const STOP_RULES = 'stop_rules';
+    public const STOP_RULE_FORM_FINISHED = 'form_finished';
+    public const STOP_RULE_GROUP_LEFT = 'group_left';
+    public const STOP_RULE_DATE = 'date';
+    /** The stable key of a block, a job or a reminder (C17). */
+    public const KEY = 'key';
 
     public const JOB_TYPE_ADD_GROUP = 'add_group';
     public const JOB_TYPE_REMOVE_GROUP = 'remove_group';

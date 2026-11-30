@@ -76,6 +76,10 @@ class ActionScheduleCalculatorService extends BaseService
             LookupService::ACTION_SCHEDULE_TYPES_ON_FIXED_DATETIME,
             LookupService::ACTION_SCHEDULE_TYPES_AFTER_PERIOD_ON_DAY_AT_TIME => true,
             LookupService::ACTION_SCHEDULE_TYPES_AFTER_PERIOD => $this->asString($schedule[ActionConfig::SEND_ON_DAY_AT] ?? '') !== '',
+            // A date taken from the record, moved by days or weeks or set to a time of day, is a local calendar date;
+            // moved by minutes or hours it is an instant.
+            LookupService::ACTION_SCHEDULE_TYPES_FROM_RECORD_FIELD => $this->asString($schedule[ActionConfig::AT_TIME] ?? '') !== ''
+                || in_array($this->asString($schedule[ActionConfig::OFFSET_UNIT] ?? 'days'), ['days', 'weeks'], true),
             default => false,
         };
     }
@@ -97,6 +101,7 @@ class ActionScheduleCalculatorService extends BaseService
             LookupService::ACTION_SCHEDULE_TYPES_ON_FIXED_DATETIME => $this->createFixedDateTime($schedule[ActionConfig::CUSTOM_TIME] ?? null, $context) ?? $now,
             LookupService::ACTION_SCHEDULE_TYPES_AFTER_PERIOD => $this->calculateAfterPeriod($schedule, $context),
             LookupService::ACTION_SCHEDULE_TYPES_AFTER_PERIOD_ON_DAY_AT_TIME => $this->calculateDayAtTime($schedule, $context),
+            LookupService::ACTION_SCHEDULE_TYPES_FROM_RECORD_FIELD => $this->calculateFromRecordField($schedule, $context),
             default => $now,
         };
     }
@@ -230,6 +235,67 @@ class ActionScheduleCalculatorService extends BaseService
         $date = $context->now->modify(sprintf('+%d %s', $amount, $unit));
 
         return $this->applyLocalTimeToDate($date, $this->asString($schedule[ActionConfig::SEND_ON_DAY_AT] ?? ''), $context->timezone);
+    }
+
+    /**
+     * The schedule type `from_record_field` (C5, step 10): the date comes from a field of the record that triggered the
+     * action, moved by an offset (`offset_amount` `offset_unit` `before|after`) and, when `at_time` is given, set to that
+     * time of day in the recipient's timezone. "2 days before at 09:00" on 2026-12-24 is 2026-12-22 09:00 local.
+     *
+     * A value without a timezone is read in the recipient's timezone (a date alone is midnight there); one with an offset
+     * names an instant.
+     *
+     * @param array<string, mixed> $schedule
+     *   The schedule-time section of the job.
+     *
+     * @throws ActionScheduleException the record has no usable date in the field
+     */
+    private function calculateFromRecordField(array $schedule, ActionScheduleContext $context): \DateTimeImmutable
+    {
+        $fieldKey = $this->asString($schedule[ActionConfig::FIELD_KEY] ?? '');
+        $raw = $context->recordValues[$fieldKey] ?? null;
+        if (is_array($raw)) {
+            // A translated field arrives as a list of `{language_id, value}`: the first filled value is the date.
+            $first = null;
+            foreach ($raw as $entry) {
+                $candidate = is_array($entry) ? ($entry['value'] ?? null) : $entry;
+                if (is_string($candidate) && trim($candidate) !== '') {
+                    $first = $candidate;
+                    break;
+                }
+            }
+            $raw = $first;
+        }
+        if ($fieldKey === '' || !is_string($raw) || trim($raw) === '') {
+            throw new ActionScheduleException(ActionScheduleException::MISSING_RECORD_DATE, $fieldKey);
+        }
+
+        $value = trim($raw);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/', $value) !== 1) {
+            throw new ActionScheduleException(ActionScheduleException::INVALID_RECORD_DATE, $fieldKey);
+        }
+        $hasOffset = preg_match('/(Z|[+-]\d{2}:?\d{2})$/', $value) === 1;
+        try {
+            $base = new \DateTimeImmutable($value, $hasOffset ? new \DateTimeZone('UTC') : $context->timezone);
+        } catch (\Throwable) {
+            throw new ActionScheduleException(ActionScheduleException::INVALID_RECORD_DATE, $fieldKey);
+        }
+
+        $amount = max(0, $this->asInt($schedule[ActionConfig::OFFSET_AMOUNT] ?? 0));
+        $unit = $this->asString($schedule[ActionConfig::OFFSET_UNIT] ?? 'days');
+        if (!in_array($unit, ['minutes', 'hours', 'days', 'weeks'], true)) {
+            $unit = 'days';
+        }
+        $sign = $this->asString($schedule[ActionConfig::DIRECTION] ?? 'after') === 'before' ? '-' : '+';
+
+        // Hours and minutes are elapsed time; days and weeks are calendar steps in the recipient's timezone.
+        $local = $base->setTimezone($context->timezone);
+        $local = in_array($unit, ['days', 'weeks'], true)
+            ? $local->modify(sprintf('%s%d %s', $sign, $amount, $unit))
+            : $base->modify(sprintf('%s%d %s', $sign, $amount, $unit))->setTimezone($context->timezone);
+        $local = $this->setLocalTime($local, $this->asString($schedule[ActionConfig::AT_TIME] ?? ''));
+
+        return $local->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**
