@@ -15,6 +15,7 @@ use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Security\DeletedListAccess;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,13 +36,15 @@ class AdminGroupController extends AbstractController
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
-        private readonly UserContextService $userContextService
+        private readonly UserContextService $userContextService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
     /**
      * Get groups with pagination, search, and sorting
-     * 
+     *
+     * `?deleted=only|include` also answers the groups marked deleted (callers with `admin.group.delete`).
      */
     #[Route('/cms-api/v1/admin/groups', name: 'admin_groups_list', methods: ['GET'])]
     public function getGroups(Request $request): JsonResponse
@@ -62,13 +65,15 @@ class AdminGroupController extends AbstractController
             }
 
             // Use service-level filtering for groups with permission checking
+            $deleted = $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.group.delete');
             $result = $this->adminGroupService->getFilteredGroups(
                 $userId,
                 $page,
                 $pageSize,
                 $search,
                 $sort,
-                $sortDirection
+                $sortDirection,
+                $deleted
             );
 
             return $this->responseFormatter->formatSuccess($result);
@@ -87,27 +92,10 @@ class AdminGroupController extends AbstractController
     public function getGroupById(int $groupId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            // Read grant on the group (rule 4.6g); check before the shared cache read.
-            // Superuser bypasses via hasPermission.
-            if (!$this->dataAccessSecurityService->hasPermission(
-                $currentUserId,
-                LookupService::RESOURCE_TYPES_GROUP,
-                $groupId,
-                DataAccessSecurityService::PERMISSION_READ
-            )) {
-                return $this->responseFormatter->formatError(
-                    'Access denied: you cannot read group ' . $groupId,
-                    Response::HTTP_FORBIDDEN
-                );
+            // Read grant on the group (rule 4.6g); checked before the shared cache read.
+            $refusal = $this->refusalToRead($groupId);
+            if ($refusal !== null) {
+                return $refusal;
             }
 
             $group = $this->adminGroupService->getGroupById($groupId);
@@ -215,6 +203,57 @@ class AdminGroupController extends AbstractController
     }
 
     /**
+     * Restore a group that was marked deleted (needs the delete grant on the group)
+     *
+     * @route /admin/groups/{groupId}/restore
+     * @method POST
+     */
+    public function restoreGroup(int $groupId): JsonResponse
+    {
+        try {
+            $userId = $this->userContextService->getCurrentUser()?->getId();
+
+            if ($userId === null) {
+                return $this->responseFormatter->formatError(
+                    'User not authenticated',
+                    Response::HTTP_UNAUTHORIZED
+                );
+            }
+
+            $this->adminGroupService->restoreGroup($userId, $groupId);
+
+            return $this->responseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The history of a group: its settings and the pages it sees, one revision per change (newest first)
+     *
+     * @route /admin/groups/{groupId}/history
+     * @method GET
+     */
+    public function getGroupHistory(Request $request, int $groupId): JsonResponse
+    {
+        try {
+            // Read grant on the group (rule 4.6g); checked before the shared cache read.
+            $refusal = $this->refusalToRead($groupId);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+
+            return $this->responseFormatter->formatSuccess($this->adminGroupService->getGroupHistory(
+                $groupId,
+                max(1, (int) $request->query->get('page', 1)),
+                max(1, (int) $request->query->get('page_size', 20)),
+            ));
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * Get group ACLs
      * 
      * @route /admin/groups/{groupId}/acls
@@ -223,26 +262,10 @@ class AdminGroupController extends AbstractController
     public function getGroupAcls(int $groupId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            // Read grant on the group (rule 4.6g); check before the shared cache read.
-            if (!$this->dataAccessSecurityService->hasPermission(
-                $currentUserId,
-                LookupService::RESOURCE_TYPES_GROUP,
-                $groupId,
-                DataAccessSecurityService::PERMISSION_READ
-            )) {
-                return $this->responseFormatter->formatError(
-                    'Access denied: you cannot read group ' . $groupId,
-                    Response::HTTP_FORBIDDEN
-                );
+            // Read grant on the group (rule 4.6g); checked before the shared cache read.
+            $refusal = $this->refusalToRead($groupId);
+            if ($refusal !== null) {
+                return $refusal;
             }
 
             $acls = $this->adminGroupService->getGroupAcls($groupId);
@@ -284,5 +307,31 @@ class AdminGroupController extends AbstractController
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
         }
+    }
+
+    /**
+     * The answer for a caller who may not read the group: 401 when not signed in, 403 without the read grant
+     * (a superuser passes through hasPermission); null when the caller may read it.
+     */
+    private function refusalToRead(int $groupId): ?JsonResponse
+    {
+        $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+        if ($currentUserId === null) {
+            return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+        }
+
+        if (!$this->dataAccessSecurityService->hasPermission(
+            $currentUserId,
+            LookupService::RESOURCE_TYPES_GROUP,
+            $groupId,
+            DataAccessSecurityService::PERMISSION_READ
+        )) {
+            return $this->responseFormatter->formatError(
+                'Access denied: you cannot read group ' . $groupId,
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        return null;
     }
 }

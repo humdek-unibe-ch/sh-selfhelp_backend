@@ -13,6 +13,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminRoleService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\Security\DeletedListAccess;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +34,7 @@ class AdminRoleController extends AbstractController
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly UserContextService $userContextService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
@@ -45,6 +47,7 @@ class AdminRoleController extends AbstractController
      * - search: search term for name or description
      * - sort: sort field (name, description)
      * - sortDirection: asc or desc (default: asc)
+     * - deleted: `only` or `include` also answers the roles marked deleted (callers with `admin.role.delete`)
      */
     #[Route('/cms-api/v1/admin/roles', name: 'admin_roles_list', methods: ['GET'])]
     public function getRoles(Request $request): JsonResponse
@@ -63,7 +66,8 @@ class AdminRoleController extends AbstractController
                 $pageSize,
                 is_string($searchRaw) ? $searchRaw : null,
                 is_string($sortRaw) ? $sortRaw : null,
-                ($directionRaw === 'desc') ? 'desc' : 'asc'
+                ($directionRaw === 'desc') ? 'desc' : 'asc',
+                $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.role.delete')
             );
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/roles/roles');
@@ -134,6 +138,44 @@ class AdminRoleController extends AbstractController
             $this->adminRoleService->deleteRole($this->requireCallerId(), $roleId);
 
             return $this->responseFormatter->formatSuccess(['deleted' => true]);
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Restore a role that was marked deleted
+     *
+     * @route /admin/roles/{roleId}/restore
+     * @method POST
+     */
+    public function restoreRole(int $roleId): JsonResponse
+    {
+        try {
+            $this->adminRoleService->restoreRole($this->requireCallerId(), $roleId);
+
+            return $this->responseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The history of a role: its permissions and data-access grants, one revision per change (newest first)
+     *
+     * @route /admin/roles/{roleId}/history
+     * @method GET
+     */
+    public function getRoleHistory(Request $request, int $roleId): JsonResponse
+    {
+        try {
+            $this->requireCallerId();
+
+            return $this->responseFormatter->formatSuccess($this->adminRoleService->getRoleHistory(
+                $roleId,
+                max(1, (int) $request->query->get('page', 1)),
+                max(1, (int) $request->query->get('page_size', 20)),
+            ), 'responses/admin/revision_history');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
         }
