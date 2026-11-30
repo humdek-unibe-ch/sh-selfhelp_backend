@@ -333,7 +333,7 @@ final class CallerHoldingsService implements ResetInterface
         $rows = $this->entityManager->createQueryBuilder()
             ->select('rda.resourceId AS resource_id, IDENTITY(rda.resourceType) AS resource_type_id, rda.crudPermissions AS crud')
             ->from(RoleDataAccess::class, 'rda')
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->where('u.id = :userId')
             ->setParameter('userId', $userId)

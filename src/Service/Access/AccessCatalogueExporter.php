@@ -120,6 +120,16 @@ final class AccessCatalogueExporter
         return $this->renderer->findUnguardedPermissions($table, $screens);
     }
 
+    /**
+     * @param AccessRouteTable $table
+     * @param list<AdminScreen> $screens
+     * @return list<string>
+     */
+    public function findStaleResponseShapingEntries(array $table, array $screens): array
+    {
+        return $this->renderer->findStaleResponseShapingEntries($table, $screens);
+    }
+
     public function absolutePath(string $relative): string
     {
         return $this->projectDir . '/' . $relative;

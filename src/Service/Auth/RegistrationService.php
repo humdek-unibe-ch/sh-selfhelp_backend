@@ -20,6 +20,7 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Membership\MembershipRecorder;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -59,6 +60,7 @@ class RegistrationService extends BaseService
         private readonly CacheService $cache,
         private readonly RegistrationCodeService $registrationCodeService,
         private readonly PluginDomainEventDispatcher $pluginEvents,
+        private readonly MembershipRecorder $membership,
     ) {
     }
 
@@ -134,9 +136,18 @@ class RegistrationService extends BaseService
             $this->entityManager->persist($user);
             $this->entityManager->flush();
 
-            foreach ($groups as $membershipGroup) {
-                $this->assignGroup($user, $membershipGroup);
-            }
+            // The groups of a new account are its first `membership` revision (door: form), and the membership
+            // hooks hear the registration inside this transaction (a hook that throws rolls the registration back).
+            $this->membership->around(
+                (int) $user->getId(),
+                LookupService::DATA_REVISION_SOURCES_FORM,
+                function () use ($user, $groups): void {
+                    foreach ($groups as $membershipGroup) {
+                        $this->assignGroup($user, $membershipGroup);
+                    }
+                },
+                registration: true,
+            );
 
             $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
 
@@ -325,7 +336,7 @@ class RegistrationService extends BaseService
     private function resolveGroup(int $groupId): Group
     {
         $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-        if ($group === null) {
+        if ($group === null || $group->isDeleted()) {
             throw new \InvalidArgumentException('Invalid registration group configuration.');
         }
         return $group;
@@ -371,7 +382,7 @@ class RegistrationService extends BaseService
         if ($groupIds === []) {
             $legacyGroup = $vc->getGroup();
 
-            return $legacyGroup !== null ? [$legacyGroup] : [];
+            return $legacyGroup !== null && !$legacyGroup->isDeleted() ? [$legacyGroup] : [];
         }
 
         return array_map(

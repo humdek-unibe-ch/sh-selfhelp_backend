@@ -37,12 +37,6 @@ final class ChangeNoticeService
     ) {
     }
 
-    /** One user's groups or roles changed: their own ACL. */
-    public function userAclChanged(int $userId): void
-    {
-        $this->notifier->notify([$this->topics->syncUserTopic($userId)], [SyncTag::ACL]);
-    }
-
     /**
      * A group's page ACL changed: its members' access, their menu and the pages
      * whose visibility changed.
@@ -156,6 +150,19 @@ final class ChangeNoticeService
         }
 
         $this->notifier->notify(array_values(array_unique($topics)), [$tag]);
+    }
+
+    /**
+     * The list of things that need attention changed (contract C13): the people who edit the action, or, for an item of
+     * no action (a delivery of a plugin-queued job), the superuser roles. The notice carries no content: a client
+     * refetches `GET /admin/attention`, which is checked again.
+     */
+    public function attentionChanged(?int $actionId): void
+    {
+        $this->notifier->notify(
+            $this->audience->editorTopics(LookupService::RESOURCE_TYPES_ACTION, $actionId ?? 0),
+            [SyncTag::ATTENTION],
+        );
     }
 
     /** The navigation (menu) changed for everybody. */
