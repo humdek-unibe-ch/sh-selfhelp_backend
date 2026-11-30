@@ -21,6 +21,16 @@ services:
         alias: App\Plugin\Settings\PluginSettingsInterface
         public: true
 
+    # The history of a plugin's items (C8) and the seed of a plugin's random draw (C14): two more
+    # interfaces only a plugin calls (the host reads the journal through its own classes).
+    test.plugin_revision_journal:
+        alias: App\Plugin\Revision\PluginRevisionJournalInterface
+        public: true
+
+    test.plugin_random_seed:
+        alias: App\Plugin\Revision\PluginRandomSeedInterface
+        public: true
+
     # The handlers of the QA platform plugin's job types: one service per type, so each is collected
     # into the real PluginScheduledJobRegistry (autoconfigure applies the handler tag). Whether a job
     # of the type may be planned or queued depends on an enabled plugin declaring the type.
@@ -45,5 +55,12 @@ services:
     qa_platform.job_handler.sweep:
         class: App\Tests\Support\Plugin\QaPlatformJobHandler
         arguments: ['qa_sweep_job']
+        autoconfigure: true
+        public: true
+
+    # The job type that sends a message: its handler declares that it delivers, so the host marks a
+    # job of it that was left `running` as `delivery_unknown` instead of `failed` (C18).
+    qa_platform.job_handler.delivery:
+        class: App\Tests\Support\Plugin\QaPlatformDeliveryJobHandler
         autoconfigure: true
         public: true

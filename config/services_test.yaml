@@ -67,6 +67,14 @@ services:
         autowire: true
         public: true
 
+    # C2: a membership hook that records every call (inside a transaction or not, with or without the revision
+    # visible) and throws on demand, so MembershipChangeHookTest proves the hook runs before the commit on every
+    # path that changes a user's groups or roles. It records nothing until a test starts it.
+    App\Tests\Support\Membership\QaMembershipChangeHook:
+        autoconfigure: true
+        autowire: true
+        public: true
+
     # C6: QA style resolver for PluginStyleResolverTest (style qa-item-block of QaItemPluginFixture).
     App\Tests\Support\Plugin\QaItemStyleResolver:
         autoconfigure: true
