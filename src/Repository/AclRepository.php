@@ -86,6 +86,7 @@ class AclRepository extends ServiceEntityRepository
                 p.id_page_access_types,
                 p.is_system
             FROM pages p
+            WHERE p.deleted_at IS NULL
             SQL;
 
         return $this->getEntityManager()->getConnection()

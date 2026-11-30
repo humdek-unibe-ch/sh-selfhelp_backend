@@ -47,7 +47,7 @@ class AuthRepository
         $sql = "SELECT SUM(g.requires_2fa) AS requires_2fa
                 FROM users u
                 INNER JOIN rel_groups_users ug ON (ug.id_users = u.id)
-                INNER JOIN `groups` g ON (ug.id_groups = g.id)
+                INNER JOIN `groups` g ON (ug.id_groups = g.id AND g.deleted_at IS NULL)
                 WHERE u.id = :user_id";
         $result = $this->connection->fetchAssociative($sql, ['user_id' => $userId]);
         return $result && $result['requires_2fa'] > 0;

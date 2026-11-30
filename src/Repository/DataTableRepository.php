@@ -11,6 +11,7 @@ namespace App\Repository;
 use App\Entity\DataTable;
 use App\Entity\Language;
 use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
@@ -61,6 +62,7 @@ class DataTableRepository extends ServiceEntityRepository
         int $languageId = Language::INDEPENDENT_ID,
         string $timezoneCode = 'UTC',
         string $selectedColumns = '',
+        ?AnalysisScope $analysis = null,
     ): array {
         return $this->read(
             $tableId,
@@ -72,6 +74,7 @@ class DataTableRepository extends ServiceEntityRepository
             $timezoneCode,
             $selectedColumns,
             false,
+            $analysis,
         );
     }
 
@@ -82,9 +85,9 @@ class DataTableRepository extends ServiceEntityRepository
      * @return list<array<string, mixed>>
      * @throws \App\Service\CMS\DataQuery\DataQueryException when the filter cannot be read as a structured filter
      */
-    public function getDataTableWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC'): array
+    public function getDataTableWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC', ?AnalysisScope $analysis = null): array
     {
-        return $this->read($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false);
+        return $this->read($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false, $analysis);
     }
 
     /**
@@ -127,6 +130,7 @@ class DataTableRepository extends ServiceEntityRepository
         string $timezoneCode = 'UTC',
         string $selectedColumns = '',
         int $batchSize = 500,
+        ?AnalysisScope $analysis = null,
     ): \Generator {
         $query = $this->queryFor(
             $tableId,
@@ -138,6 +142,7 @@ class DataTableRepository extends ServiceEntityRepository
             $timezoneCode,
             $selectedColumns,
             false,
+            $analysis,
         );
         if ($query === null) {
             return;
@@ -180,9 +185,9 @@ class DataTableRepository extends ServiceEntityRepository
      * @return \Generator<int, list<array<string, mixed>>>
      * @throws \App\Service\CMS\DataQuery\DataQueryException when the filter cannot be read as a structured filter
      */
-    public function batchesWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC', int $batchSize = 500): \Generator
+    public function batchesWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC', int $batchSize = 500, ?AnalysisScope $analysis = null): \Generator
     {
-        $query = $this->queryFor($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false);
+        $query = $this->queryFor($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false, $analysis);
         if ($query === null) {
             return;
         }
@@ -203,8 +208,9 @@ class DataTableRepository extends ServiceEntityRepository
         string $timezoneCode,
         string $selectedColumns,
         bool $allLanguages,
+        ?AnalysisScope $analysis = null,
     ): array {
-        $query = $this->queryFor($tableId, $ownerScope, $userId, $filter, $excludeDeleted, $languageId, $timezoneCode, $selectedColumns, $allLanguages);
+        $query = $this->queryFor($tableId, $ownerScope, $userId, $filter, $excludeDeleted, $languageId, $timezoneCode, $selectedColumns, $allLanguages, $analysis);
 
         return $query === null ? [] : $this->dataQueryEngine->run($query)->rows;
     }
@@ -223,6 +229,7 @@ class DataTableRepository extends ServiceEntityRepository
         string $timezoneCode,
         string $selectedColumns,
         bool $allLanguages,
+        ?AnalysisScope $analysis = null,
     ): ?DataQuery {
         $translated = $this->legacyFilterTranslator->translate($this->dataTableFilterService->guardForStoredProcedure($filter));
         // Authors write input names (`status`); the engine needs field keys
@@ -258,6 +265,7 @@ class DataTableRepository extends ServiceEntityRepository
             languageId: $languageId,
             allLanguages: $allLanguages,
             timezone: $timezoneCode,
+            analysis: $analysis,
         );
     }
 
