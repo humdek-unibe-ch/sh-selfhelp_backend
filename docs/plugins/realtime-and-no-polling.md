@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (host topics and the SDK hook checked against the code).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 The SelfHelp plugin ecosystem is **realtime-first**: every state
@@ -16,7 +16,7 @@ rule.
 Polling kills the host in three ways:
 
 1. **Trust cost** — every poll authenticates a JWT, walks the ACL,
-   and re-runs `UserPermissionService::buildUserPermissions()`. At
+   and re-reads the caller's permissions (`UserPermissionService::getUserPermissions()`). At
    1 Hz × 500 admins, that's ~500 ACL evaluations per second purely
    to ask "did anything change?".
 2. **Cache cost** — polling invalidates the request-level cache on
@@ -29,43 +29,38 @@ exchange for the above.
 
 ## The plugin realtime contract
 
-Every plugin operation publishes to **exactly one** topic shape:
+Two kinds of topics carry plugin traffic:
 
-| Topic                                | When                                  |
-|--------------------------------------|---------------------------------------|
-| `plugin/{pluginId}/state`            | `enabled` / `disabled` / `uninstalled` |
-| `plugin/{pluginId}/version`          | Version changed (install or update).  |
-| `plugin/operation/{operationId}`     | Operation row updated.                |
-| `plugin/lookup/{pluginId}/{typeCode}`| Lookup table mutation in plugin scope. |
-| `plugin/feature-flag/{flagId}`       | Feature flag toggled.                 |
-| `plugin/health/{pluginId}`           | Per-plugin doctor row changed.        |
+| Topic | Who publishes | What |
+|-------|---------------|------|
+| `<prefix>/plugins/state` | the host (`PluginStateMercurePublisher`) | Plugin lifecycle and operation progress: installed, enabled, disabled, updated, uninstalled, purged, and every operation progress step. One admin topic; authorized by `AdminPluginStateTopicGrant`. |
+| `<prefix>/plugin/<pluginId>/<topicKey>[/<param>/<value>]*` | the plugin, through `PluginRealtimePublisherInterface::publish()` | Topics the plugin declares in `realtimeTopics` of its manifest |
 
-The topics are published by
-[`PluginRealtimePublisher`](../../src/Plugin/Realtime/PluginRealtimePublisher.php)
-with the configured `mercure_topic_prefix` prepended.
+`<prefix>` is `MERCURE_TOPIC_PREFIX` (`MercureTopicResolver`). Live changes of
+plugin **items** (a survey, a script) do not use plugin topics: the plugin reports
+them with `PluginResourceServiceInterface::changed()` and the host sends a
+`res:<type>:<id>` change notice ([host-hooks.md](./host-hooks.md),
+[31-live-sync-change-notices.md](../developer/31-live-sync-change-notices.md)).
 
 ## Consuming on the frontend (web)
 
-Plugins call the shared hook:
+Plugins call the shared hook `usePluginRealtime` from
+`@selfhelp/shared/plugin-sdk` (`src/plugin-sdk/realtime.ts`):
 
 ```tsx
 import { usePluginRealtime } from '@selfhelp/shared/plugin-sdk';
 
 usePluginRealtime({
   pluginId: 'sh2-shp-survey-js',
-  topics: ['survey/response/created', 'survey/response/updated'],
-  onMessage: (msg) => queryClient.invalidateQueries(['surveys']),
+  topic: 'surveys/{surveyId}/responses',
+  // values for the {placeholders}, then a message handler
 });
 ```
 
-The hook:
-
-- Resolves to the host's Mercure URL via
-  `useMercureConfig` (frontend `src/hooks/useMercureConfig.ts`).
-- Subscribes with the user's JWT.
-- Reconnects with exponential backoff (250 ms → 30 s cap) on transient
-  failure.
-- Auto-unsubscribes on unmount.
+The hook subscribes with the host's subscriber token (from
+`GET /auth/events`), reconnects with exponential backoff (capped at 30 s), never
+polls (when it cannot connect it reports `isOnline = false`), and unsubscribes on
+unmount.
 
 ## Consuming on mobile
 

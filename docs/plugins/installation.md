@@ -5,7 +5,7 @@ This document describes how operators install, update, disable, and remove SelfH
 Audience: operators / DevOps. Plugin authors should read `developer-guide.md` first.
 
 > **Looking for a step-by-step guide for a specific plugin?**
-> Each plugin ships its own `docs/install.md` with three concrete recipes (UI registry, UI local paste, terminal one-liner) and explains exactly what the host does on each click. Example: [`sh2-shp-survey-js/docs/install.md`](https://github.com/humdek-unibe-ch/sh2-shp-survey-js/blob/main/docs/install.md).
+> Each plugin ships its own install guide (`docs/operations/install.md` in the SurveyJS plugin) with three concrete recipes (UI registry, UI local paste, terminal one-liner) and explains exactly what the host does on each click. Example: [`sh2-shp-survey-js/docs/operations/install.md`](https://github.com/humdek-unibe-ch/sh2-shp-survey-js/blob/main/docs/operations/install.md).
 
 ## 1. Installation modes
 
@@ -35,7 +35,7 @@ The default is `managed`. Override via the `SELFHELP_PLUGIN_INSTALL_MODE` env va
   - `SELFHELP_PLUGIN_ARCHIVE_MAX_BYTES` (default 20 MB) — max `.shplugin` upload size.
   - `SELFHELP_PLUGIN_ARCHIVE_RETENTION_DAYS` (default 7) — staging-dir retention used by `selfhelp:plugin:cleanup-archives`.
   - `SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS` (default `false`) — accept standalone archives whose `backend/package/composer.json` declares a `scripts` block. The Messenger worker always passes `--no-scripts` to `composer require`, so toggling this only relaxes the manifest-time rejection; useful for local developer ergonomics where the plugin keeps dev-only `phpstan`/`phpunit` scripts. Production hosts should leave this off.
-  - `SELFHELP_PLUGIN_PRIVATE_REGISTRY_TOKEN` — only if you add a private registry source.
+  - A token for a private registry source: the source row names the environment variable that holds it (`plugin_sources.auth_secret_env_var`, see [registry-and-channels.md](./registry-and-channels.md)); any name works.
 
 ## 2.1 Install paths visible in the admin UI
 

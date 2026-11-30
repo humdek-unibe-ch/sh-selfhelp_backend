@@ -37,7 +37,7 @@ ecosystem. It complements:
 
 **Audience: tooling**
 - [`multi-repo-agents-md.md`](./multi-repo-agents-md.md) — AGENTS.md coordination across repos.
-- [`plugin-manifest.schema.json`](./plugin-manifest.schema.json) — manifest schema. **CANONICAL** — every other copy in the ecosystem (`plugins/sh2-plugin-registry/plugin-manifest.schema.json`, plugin repos under `plugins/<id>/docs/plugins/plugin-manifest.schema.json`) must be byte-identical. The registry repo's `build-registry` workflow re-fetches the host copy on every build and refuses drift.
+- [`plugin-manifest.schema.json`](./plugin-manifest.schema.json) — manifest schema. **CANONICAL** — every other copy in the ecosystem (the registry repository `sh2-registry/plugin-manifest.schema.json`, plugin repos under `plugins/<id>/docs/plugins/plugin-manifest.schema.json`) must be byte-identical. The registry repo's `build-registry` workflow re-fetches the host copy on every build and refuses drift.
 - [`plugin-lock.schema.json`](./plugin-lock.schema.json) — lock-file schema. Host-only; no other copies exist.
 - [`plugin-registry.schema.json`](./plugin-registry.schema.json) — registry-source schema. Host-only.
 

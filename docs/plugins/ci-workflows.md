@@ -8,10 +8,10 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (the named workflow files exist; job steps not re-read; plugin repo also has `plugin-certification.yml` and `publish-mobile.yml`).
 Source of truth: Plugin layer code and the schemas under this folder.
 
-This document describes every GitHub Actions workflow that protects the plugin ecosystem. They are the executable contract that backs the implementation plan in `selfhelp_plugin_ecosystem_f01f00ef.plan.md` (§21 CI/CD integration).
+This document describes every GitHub Actions workflow that protects the plugin ecosystem. They are the executable contract of the plugin ecosystem (the original implementation plan file is no longer kept).
 
 Each repository in the ecosystem has its own workflow. They share a common structure:
 
@@ -294,6 +294,5 @@ If a job in a host workflow blocks a merge for a reason that is clearly not the 
 
 ## See also
 
-- Plan: `selfhelp_plugin_ecosystem_f01f00ef.plan.md` §21 (CI/CD integration).
 - Host AGENTS.md → "Database Rules" — the rules the per-plugin `db-naming` job enforces.
 - `docs/plugins/architecture.md` — the architectural contract every check in this document defends.

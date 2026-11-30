@@ -5,7 +5,7 @@ the SelfHelp Symfony backend (CMS host). This document is the canonical
 "how to build a SelfHelp plugin" reference. It is paired with:
 
 - `docs/plugins/plugin-manifest.schema.json` (machine-readable manifest schema)
-- `docs/plugins/host-hooks.md` (plugin API 0.2.0 host services, C2–C26)
+- `docs/plugins/host-hooks.md` (plugin API 0.2.0 host services, C2–C26; the 0.3.0 journal API and plugin seed are in section 9 of this guide)
 - `docs/plugins/multi-repo-agents-md.md` (AGENTS.md rules across repos)
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
@@ -109,9 +109,10 @@ Key rules:
   - **minor** (`1.0.x` → `1.1.0`): must ship at least one migration class
     (the installer enforces this even for "no-op" minor bumps).
   - **major** (`1.x` → `2.x`): breaking. Migration optional.
-- `pluginApiVersion` declares the SDK contract version (currently `0.2.0`).
+- `pluginApiVersion` declares the SDK contract version (currently `0.3.0`).
   Keys such as `resourceFields`, `settings`, `rateLimits` and `listens` need
-  `0.2.0` or newer. Major SDK bumps break plugins; re-test against the new SDK.
+  `0.2.0` or newer; the revision journal API and the plugin seed need `0.3.0`
+  (section 9). Major SDK bumps break plugins; re-test against the new SDK.
 - `security.capabilities` is **deny-by-default**. You can only use a
   capability that is listed. If you load an external CDN, you must list
   it under `security.externalHosts` and request the `externalNetworkAccess`
@@ -342,10 +343,10 @@ The mobile host services a plugin may call (`upload`, `requestPermission`,
 
 A backend plugin ships:
 
-- a Composer package (`server/composer.json`),
+- a Composer package (the plugin's own `composer.json`; inside a `.shplugin` archive it is `backend/package/composer.json`),
 - a Symfony bundle class implementing the standard `BundleInterface`
   contract,
-- optional Doctrine migrations (`server/src/Migrations/`),
+- optional Doctrine migrations (in the bundle, for example `backend/src/Migrations/` in the SurveyJS plugin),
 - optional API controllers,
 - optional event listeners and services.
 
@@ -356,7 +357,7 @@ enable, disable, or uninstall. You never edit `bundles.php` by hand.
 The host enforces these guard rails on the backend side:
 
 - **Migration safety**: migrations are only allowed to touch tables the
-  plugin owns. The host's `MigrationGuard` aborts a migration that
+  plugin owns. The host's `PluginMigrationGuard` aborts a migration that
   tries to `ALTER` core tables. Use `id_plugins` columns to mark
   plugin-owned data in core tables when collaboration is needed.
 - **Capability checks**: a plugin without `databaseMigrations` cannot
@@ -446,7 +447,7 @@ admin sees the unmet requirement in the install request UI.
 | Thing                | Versioning rule                                                        |
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
-| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.2.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. |
+| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.3.0`. A bare version means at least this version within the same major, the patch included: on host `0.3.0`, `0.3.0`, `0.2.0` and `0.2.9` are accepted; `0.3.1`, `0.4.0`, `1.0.0` and `^0.2.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The journal API and the plugin seed (section 9) need `0.3.0`. |
 | Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 
@@ -490,7 +491,7 @@ Plugins usually fall into one of these patterns:
 1. **No persistent state** — purely visual styles. Nothing to store.
 2. **Plugin-owned tables** — entities + migrations + services
    inside the plugin bundle. Use plugin-namespaced table names like
-   `survey_runs`, `survey_responses`.
+   `survey_runs`, `survey_answer_links`.
 3. **CMS `data_tables` extension** — write form submissions / answers
    into existing `data_tables`/`data_rows`/`data_cells` so the rest of
    the CMS (export, analytics, scheduled jobs) sees them as normal
@@ -675,6 +676,129 @@ updates: when you call `PluginResourceServiceInterface::changed()` the editors
 of every page that holds the item, and (when `$published` is true) its
 visitors, are told to reload it.
 
+### Versioning your items: the revision journal (plugin API 0.3.0)
+
+A plugin that keeps versions of its own items (a survey definition, a script, a template) records them in the **one
+revision journal** the host keeps for records, pages, actions, assets, groups, roles and memberships (December 2026
+revision rework, concept rule 6b; the contract numbers of this section are those of that rework, not the `C1`–`C30` of
+`host-hooks.md`). It keeps no version table of its own. A version of a plugin item is listed, compared and referenced
+like any other, and it is named `res:<type>:<id>@v<n>`: that is the content reference a participant's record carries
+(`saveFor()`, `contentRef`) and what a published page lists for the items it shows.
+
+Using it needs `"pluginApiVersion": ">=0.3.0"` in `plugin.json` and a `resourceTypes` entry for the item (see
+"Data-access resource types" above). `$type` is that entry's code, `$id` is the item's id in your own table.
+
+```php
+use App\Plugin\Revision\PluginRevisionJournalInterface;
+use Doctrine\DBAL\Connection;
+
+final class SurveyStore
+{
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly PluginRevisionJournalInterface $journal,
+    ) {
+    }
+
+    /** @param array<string, mixed> $definition */
+    public function save(int $surveyId, string $title, array $definition): int
+    {
+        return $this->connection->transactional(function () use ($surveyId, $title, $definition): int {
+            $this->connection->update('surveyjs_survey', ['title' => $title, 'definition' => json_encode($definition, JSON_THROW_ON_ERROR)], ['id' => $surveyId]);
+
+            // Inside the same transaction: the item and its version commit or roll back together.
+            return $this->journal->recordVersion('surveyjs_survey', $surveyId, ['title' => $title, 'definition' => $definition], label: 'Edited in the builder');
+        });
+    }
+}
+
+$journal->currentVersion('surveyjs_survey', 12);   // 4; 0 when the journal holds none
+$journal->stateAt('surveyjs_survey', 12, 3);       // the snapshot as it was at v3, or null
+$journal->history('surveyjs_survey', 12, page: 1); // newest first: version, operation, actor, actor_kind, label, changed parts
+$journal->markDeleted('surveyjs_survey', 12);      // the plugin deleted the item: adds a mark_deleted version, removes nothing
+$journal->restore('surveyjs_survey', 12);          // adds a restore version with the state the item had when it was marked
+```
+
+- **A snapshot is the whole state of the item,** a map of names to JSON values. Each top-level key is one part: the
+  history lists which parts a version changed and an unchanged part costs no storage. A snapshot equal to the newest
+  state is not a change: nothing is stored and the current version is returned. The first call for an item is its
+  `create`, every later one an `update`; recording for an item marked deleted is a `\LogicException` (restore it first).
+- **The host fills what a plugin must never state:** the writer (`plugin:<id>@<semver>`, from the plugin that registers
+  the type), the door (`plugin`) and the actor kind of the request (`user`, `visitor`, `job` or `system`; F317).
+- **Call the recording methods inside your own transaction;** called outside one they open their own. Recording,
+  `markDeleted` and `restore` for a type no enabled plugin registers are refused (`\InvalidArgumentException`, a
+  programming error). **Reading never is:** `currentVersion`, `stateAt` and `history` of a disabled or gone plugin still
+  answer, because the journal is host-owned and a version is never removed while something refers to it (F314).
+- **Live reads never read the journal.** Show the item from your own table; use the journal for history, for restoring an
+  earlier state and for the version a participant began on.
+- **`PluginResourceServiceInterface::pinnedVersion()` reads the journal** to check the version a participant's unfinished
+  record is pinned to (`host-hooks.md`, C19): a version the item's history does not hold is no pin and you show the newest one. A type no
+  enabled plugin registers gives `null`, never an error, so a page that still names it keeps rendering.
+
+### Writing for a participant you manage, and the picker
+
+A coach, therapist or teacher plugin lets one person work on the data of another. The rule is the core rule: groups say
+who is whose, roles edit. A person manages a user when they hold the *update* bit on a group the user belongs to, through
+any role; the superuser manages everyone; *read* access is not management.
+
+- **Ask the host,** never decide it yourself: `PluginUserScopeInterface::mayManage($callerId, $userId)` and
+  `managedUserIds($callerId, $groupIds, $limit)`.
+- **The picker.** A plugin page that lets the person choose a participant uses the core route
+  `GET /cms-api/v1/users/managed` (permission `form.on_behalf`; query `search`, `group_ids`, `page`, `page_size`; answer
+  `{items: [{id, label}], total, page, page_size}`, labels are display names, never e-mail addresses). The plugin adds no
+  picker route of its own. A plugin whose people do not hold `form.on_behalf` may list participants with
+  `managedUserIds()` behind a permission of its own; either way the **write** is what decides.
+- **The write.** `PluginRecordWriterInterface::saveFor()` writes a record that belongs to the participant
+  (`$ownerUserId`) as the signed-in person (`$actorUserId`) and refuses with `403 user_not_managed` before anything is
+  written when the actor neither is nor manages the owner. A write through `saveFor()` is a plugin write: its revision
+  has the door `plugin`, the writer `plugin:<id>@<semver>` and the actor kind the host decides: `user` for a signed-in
+  person who writes for themselves, `on_behalf` for one who writes for a participant they manage (the history names
+  the person as the actor and the participant as the owner, the same as for a core form entered on behalf; you never
+  state or withhold it). The core forms take `on_behalf_of_user_id` and only when `allow_on_behalf` is on
+  ([17-form-submissions.md](../reference/api/17-form-submissions.md#entering-a-record-on-behalf-of-a-participant-c6)).
+- **The page version (rework contract C15).** A public plugin endpoint that serves a section calls
+  `PublicSectionAccessService::forSection()` and passes the scope it returns as `section:` to `saveFor()`. The host
+  stores the page version that was served (`page:<id>@v<n>`, or `@draft` for an editor's preview) as the `page_ref` of
+  the record and of its revision. A plugin never builds a page reference itself.
+
+```php
+$recordId = $writer->saveFor(
+    'sh2-shp-survey-js', $participantId, $callerId, 'surveyjs_answers', $data,
+    contentRef: 'res:surveyjs_survey:12@v3',   // the item version the answer was made for
+    section: $scope,                           // from PublicSectionAccessService::forSection(); the host adds page_ref
+);
+```
+
+### Reproducible draws: the plugin seed (plugin API 0.3.0)
+
+A plugin that draws at random for a participant (which variant of an item, in which order) takes the seed from the
+host (rework contract C14), so a draw can be repeated from the history and a paper can show how every participant got
+what they got.
+
+```php
+use App\Plugin\Revision\PluginRandomSeedInterface;
+
+$seed = $seeds->seedFor('surveyjs_survey', $surveyId, $userId, attempt: 1);   // 64 lower-case hex characters
+$order = $this->orderOf($questions, $seed);                                    // your draw: driven by the seed only
+
+$writer->saveFor(
+    'sh2-shp-survey-js', $userId, $userId, 'surveyjs_answers', $data,
+    contentRef: 'res:surveyjs_survey:' . $surveyId . '@v' . $version,
+    randomSeed: $seed,                                                          // stored with the record
+);
+```
+
+- **The seed is deterministic and secret.** The same instance, type, item, participant and attempt give the same seed on
+  every request and machine; changing any of them gives another seed. It cannot be guessed from those inputs, because
+  the instance key is derived from `APP_SECRET`. An instance restored under a new `APP_SECRET` draws new seeds from then
+  on; the seeds already stored stay as they were written. A participant who repeats the item uses the next `attempt`.
+- **The host stores it with the record:** `randomSeed` becomes `random_seed` on the revision, and the data exports carry
+  it as the column `_random_seed` (the column exists as soon as one exported record has one).
+- **The render hook hands it to your page runtime.** For a signed-in participant the host adds `section.plugin.seed`
+  (attempt 1) for the first item the style's `resourceFields` name, so the web and the mobile runtime draw the way the
+  server does. A resolver that sets its own `seed` keeps it (for example one that counts attempts); a guest and a section
+  without an item get none.
+
 Field renderers, page-lifecycle hooks, and other surfaces from
 earlier proposals are **not** consumed by the host. Do not register
 tags such as `selfhelp.plugin.field_renderer` — nothing iterates
@@ -807,7 +931,7 @@ Anti-patterns to avoid:
   environment, that is a host configuration problem, not something
   the plugin should silently mask.
 - Test fakes are fine, but they belong **only** in test config
-  (`config/services_test.php`) — never in the production service
+  (the plugin's own test service config) — never in the production service
   wiring.
 
 Frontend plugins subscribe to topics through the host's React Query
@@ -1052,7 +1176,7 @@ node scripts/install-local.mjs --symlink
 npm --prefix frontend run dev:runtime
 ```
 
-Routing decision (host side, `PluginInstaller::resolveFrontendRuntimeUrl`):
+Routing decision (host side, `PluginInstaller::resolveFrontendRuntimeMetadata()`):
 
 ```text
 install_mode == 'development'
