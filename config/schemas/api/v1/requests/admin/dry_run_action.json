@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Dry Run Action Request",
+  "description": "What the current version of the action would do. Give a user, a record version, or both (the record must belong to that user). The body is optional.",
+  "additionalProperties": false,
+  "properties": {
+    "user_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The participant the trigger is about."
+    },
+    "record_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A version of a record of the action's table, as record:<id>@v<n>. Needs the data-access right to read that table's history."
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Action Version Comparison Response",
+  "description": "What changed between two versions of an action: one entry per part that differs (the name, the trigger, the table, the trigger settings, the config, the paused state, a text) with the value before and after as the journal stores it. Only for callers who may see arms when the action is randomized.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["from_version", "to_version", "current_version", "changes"],
+          "properties": {
+            "from_version": { "type": "integer", "minimum": 1 },
+            "to_version": { "type": "integer", "minimum": 1 },
+            "current_version": { "type": "integer", "minimum": 0 },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["part", "label", "language_id", "before", "after"],
+                "properties": {
+                  "part": { "type": "string", "description": "The stable key of the part (name, trigger, table, trigger_config, config, paused, translation:<key>)." },
+                  "label": { "type": ["string", "null"] },
+                  "language_id": { "type": ["integer", "null"] },
+                  "before": { "type": ["string", "null"], "description": "The value in the older version; null when the part did not exist." },
+                  "after": { "type": ["string", "null"], "description": "The value in the newer version; null when the part was removed." }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Resume Action Request",
+  "description": "The body is optional. Queued jobs that became due while the action was paused need a decision: without `overdue` the resume answers 409 overdue_decision_required with the overdue_count.",
+  "additionalProperties": false,
+  "properties": {
+    "overdue": {
+      "type": "string",
+      "enum": ["send", "skip"],
+      "description": "send: the overdue jobs run now. skip: they are skipped (status skipped, reason paused_skipped)."
+    }
+  }
+}

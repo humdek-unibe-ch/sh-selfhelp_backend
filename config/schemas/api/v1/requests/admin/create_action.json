@@ -3,13 +3,37 @@
   "type": "object",
   "title": "Create Action Request",
   "additionalProperties": false,
-  "required": ["name", "id_action_trigger_types", "id_data_tables"],
+  "required": ["name", "id_action_trigger_types"],
   "properties": {
     "name": { "type": "string", "minLength": 1 },
     "id_action_trigger_types": { "type": "integer" },
-    "id_data_tables": { "type": "integer" },
+    "id_data_tables": {
+      "type": ["integer", "null"],
+      "description": "The table a record trigger (started, updated, finished, deleted) listens to; required for those triggers and not allowed for the others."
+    },
+    "trigger_config": {
+      "type": ["object", "null"],
+      "description": "Settings of a trigger that does not listen to a table: group_ids (group_joined, group_left: required; user_registered, user_inactive: optional; time: required), inactive_days (user_inactive: required, 1 or more), time (time: required, {at: HH:MM, days_of_week?: [monday..sunday]}). Checked against the trigger when the action is saved.",
+      "additionalProperties": false,
+      "properties": {
+        "group_ids": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "inactive_days": { "type": "integer", "minimum": 1 },
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at"],
+          "properties": {
+            "at": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "days_of_week": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] }
+            }
+          }
+        }
+      }
+    },
     "config": {
-      "description": "Arbitrary action configuration; validated in UI, stored as-is.",
+      "description": "The action configuration (blocks, jobs, reminders, randomizer, stop rules, schedule). The server gives every block, job and reminder a stable key and stores the texts under it. Its editor schema is requests/admin/action_config.",
       "type": ["object", "string", "null"]
     },
     "translations": {
@@ -39,5 +63,3 @@
     }
   }
 }
-
-
