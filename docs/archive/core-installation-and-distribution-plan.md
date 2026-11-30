@@ -1,3 +1,9 @@
+# Core installation and distribution plan (archived)
+
+> **Archived (historical, checked 2026-11-30).** This is the agent brief and plan for the core installation and distribution work (mid 2026). It is kept for history
+> only and is not maintained; the code and the active docs may differ from it.
+> Current docs: `docs/operations/platform-and-plugin-ecosystem.md`, `docs/operations/ecosystem-release-and-update-runbook.md` and the `sh-manager` docs.
+
  Please continue the implementation until the full requested scope is completed. Do not stop after partial progress, do not leave TODOs for later, and do not ask me to continue unless you are blocked by a real missing decision or broken repository state that cannot be resolved from the code.
 
 Important testing strategy:

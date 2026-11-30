@@ -17,7 +17,7 @@ All curated bundles live in **`sh-selfhelp_frontend/examples/`** (`pages/`, `cms
 
 ## Hero home (fresh install + optional re-import)
 
-The polished marketing-style landing lives in [`hero-home.bundle.json`](../../sh-selfhelp_frontend/examples/pages/hero-home.bundle.json).
+The polished marketing-style landing lives in [`hero-home.bundle.json`](../../../sh-selfhelp_frontend/examples/pages/hero-home.bundle.json).
 
 **Fresh installs:** migration `Version20260710093045` replaces the baseline `home-sys*` placeholder on the system `home` page when that page is still untouched. A normal `doctrine:migrations:migrate` run is enough — no extra console step.
 
@@ -29,11 +29,11 @@ php bin/console app:examples:seed-hero-home
 
 ## Mobile onboarding template
 
-[`mobile-onboarding.bundle.json`](../../sh-selfhelp_frontend/examples/pages/mobile-onboarding.bundle.json) is a mobile-first onboarding/landing template. Import via **Pages → Export / Import**.
+[`mobile-onboarding.bundle.json`](../../../sh-selfhelp_frontend/examples/pages/mobile-onboarding.bundle.json) is a mobile-first onboarding/landing template. Import via **Pages → Export / Import**.
 
 ## Menu demo (22-page mini-site)
 
-[`menu-demo.bundle.json`](../../sh-selfhelp_frontend/examples/navigation/menu-demo.bundle.json) ships a realistic mini-site with **all four menus** wired (dropdown header with mega-menu descriptions and a three-level Services > Training branch, grouped footer, mobile drawer, five bottom tabs).
+[`menu-demo.bundle.json`](../../../sh-selfhelp_frontend/examples/navigation/menu-demo.bundle.json) ships a realistic mini-site with **all four menus** wired (dropdown header with mega-menu descriptions and a three-level Services > Training branch, grouped footer, mobile drawer, five bottom tabs).
 
 Import via **Navigation → Export / Import** (or `POST /cms-api/v1/admin/navigation/import`). The bundle's pages already use namespaced `demo-*` keywords, so no keyword prefix is needed; the default `/demo` route prefix keeps its routes clear of `/`. Use `menu_policies.replace` for a clean demo reset. Tests importing this fixture must still pass an explicit `qa-`-prefixed `keyword_prefix` per the QA test-data convention.
 

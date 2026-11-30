@@ -3,7 +3,7 @@
 Audience: Operators, release engineers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend production images.
-Last verified: 2026-06-11.
+Last verified: 2026-11-30 (scheduler loop command).
 Source of truth: `docker/Dockerfile`, `docker/.env.image-defaults`, `.github/workflows/docker-release.yml`, `docker/license-policy.json`, `scripts/check-license-policy.php`.
 
 The backend ships three production Docker images that the unified registry's core
@@ -16,7 +16,7 @@ published, scanned, SBOM'd, license-checked, and signed by one CI workflow.
 | --- | --- | --- | --- |
 | `backend` | `ghcr.io/<owner>/selfhelp-backend` | Web app (FrankenPHP, port `8080`) | FrankenPHP serves `public/` |
 | `worker` | `ghcr.io/<owner>/selfhelp-worker` | Messenger consumer | `messenger:consume plugin_ops` |
-| `scheduler` | `ghcr.io/<owner>/selfhelp-scheduler` | Due-jobs loop | `app:scheduled-jobs:execute-due` |
+| `scheduler` | `ghcr.io/<owner>/selfhelp-scheduler` | Due-jobs loop | `/usr/local/bin/selfhelp-scheduler` (`docker/scheduler/prod-entrypoint.sh`): `app:scheduled-jobs:execute-due --concurrency=$SCHEDULED_JOBS_CONCURRENCY` (default 4), then `app:scheduled-jobs:wait` up to `$SCHEDULED_JOBS_TICK_SECONDS` (default 60) |
 
 All three share the same `base` (FrankenPHP + `intl`, `pdo_mysql`, `zip`, `opcache`)
 and `vendor` (`composer install --no-dev --classmap-authoritative`) stages, so the

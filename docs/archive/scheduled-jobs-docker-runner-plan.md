@@ -1,5 +1,10 @@
 # Scheduled Jobs Docker Runner and Communication Preferences Plan
 
+> **Archived (historical, checked 2026-11-30).** This is the planning handoff for the scheduler container and communication preferences (2026-06-05); both were built, and the scheduler loop changed since (concurrency, wake-up list). It is kept for history
+> only and is not maintained; the code and the active docs may differ from it.
+> Current docs: `docs/developer/11-scheduled-jobs.md` and `docs/operations/docker-release-pipeline.md`.
+
+
 Audience: Maintainers and future implementation agents.
 Status: planning handoff in archive.
 Applies to: SelfHelp2 backend, shared package, web frontend, mobile app, and owned plugins.
