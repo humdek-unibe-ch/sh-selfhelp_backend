@@ -24,12 +24,20 @@ use App\Plugin\ScheduledJob\PluginScheduledJobHandlerInterface;
  *    process can see how many runs there were and when they happened;
  *  - `fail` (true): ends with the failure result.
  *
- * Runs in the same process are also listed in {@see self::$calls}.
+ * Runs in the same process are also listed in {@see self::$calls}, and {@see self::$onExecute} lets a
+ * test do inside the run what a real handler does (write a record, for example).
  */
 final class QaPlatformJobHandler implements PluginScheduledJobHandlerInterface
 {
     /** @var list<array{type: string, id: int, config: array<string, mixed>}> */
     public static array $calls = [];
+
+    /**
+     * What a test wants done inside a run, with the job that runs. The test that sets it resets it to null.
+     *
+     * @var (\Closure(ScheduledJob): void)|null
+     */
+    public static ?\Closure $onExecute = null;
 
     public function __construct(private readonly string $type)
     {
@@ -48,6 +56,10 @@ final class QaPlatformJobHandler implements PluginScheduledJobHandlerInterface
 
         $marker = $config['marker_file'] ?? null;
         $this->mark($marker, 'start', $id);
+
+        if (self::$onExecute !== null) {
+            (self::$onExecute)($job);
+        }
 
         $sleep = $config['sleep_seconds'] ?? 0;
         if (is_int($sleep) && $sleep > 0) {

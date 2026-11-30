@@ -109,6 +109,37 @@ final class PluginCompatibilityValidatorTest extends TestCase
         }
     }
 
+    /**
+     * F332, F363: a bare `pluginApiVersion` is a minimum including the patch. The host of core 0.2.0 (plugin API
+     * 0.3.0) accepts a plugin built against 0.3.0, 0.2.0 or 0.2.9 and refuses one that needs 0.3.1, 0.4.0 or 1.0.0.
+     */
+    public function testAPluginNeedingAPatchOrMinorAboveTheHostIsBlockingAndOneBelowIsNot(): void
+    {
+        $validator = new PluginCompatibilityValidator('0.2.0', '0.3.0');
+
+        foreach (['0.3.0', '0.2.0', '0.2.9'] as $declared) {
+            $report = $validator->check($this->manifestNeeding($declared));
+            self::assertTrue($report['compatible'], $declared);
+            self::assertSame('ok', $report['checks']['sdk']['status'], $declared);
+        }
+
+        foreach (['0.3.1', '0.4.0', '1.0.0'] as $declared) {
+            $report = $validator->check($this->manifestNeeding($declared));
+            self::assertFalse($report['compatible'], $declared);
+            self::assertSame('blocking', $report['checks']['sdk']['status'], $declared);
+        }
+    }
+
+    private function manifestNeeding(string $pluginApiVersion): PluginManifest
+    {
+        return new PluginManifest([
+            'id' => 'sh2-shp-survey-js',
+            'version' => '1.0.0',
+            'pluginApiVersion' => $pluginApiVersion,
+            'compatibility' => ['selfhelp' => '>=0.1.0'],
+        ]);
+    }
+
     public function testANewerHostSdkOfTheSameMajorStillAcceptsThePlugin(): void
     {
         // The plugin declares 0.1.0; a host at 0.2.0 is newer in the same major (R1-D2).

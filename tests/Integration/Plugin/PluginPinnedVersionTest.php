@@ -10,10 +10,12 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Plugin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Entity\Plugin\Plugin;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Resource\PluginResourceServiceInterface;
+use App\Plugin\Revision\PluginRevisionJournalInterface;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
@@ -36,6 +38,7 @@ final class PluginPinnedVersionTest extends QaKernelTestCase
     private const TABLE = 'qa_pin_table';
 
     private PluginResourceServiceInterface $resources;
+    private Plugin $plugin;
     private DataService $data;
     private Connection $db;
     private int $participant;
@@ -51,7 +54,7 @@ final class PluginPinnedVersionTest extends QaKernelTestCase
         $this->participant = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
         $this->stranger = $this->userId(QaBaselineFixture::QA_EDITOR_EMAIL);
 
-        QaItemPluginFixture::install($this->em, $this->service(PluginCatalogueSynchronizer::class), $this->service(PluginCacheInvalidator::class));
+        $this->plugin = QaItemPluginFixture::install($this->em, $this->service(PluginCatalogueSynchronizer::class), $this->service(PluginCacheInvalidator::class));
 
         // The table exists before the first record: a participant's records of it are what pin.
         $this->tableId = $this->tableIdOf($this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_FINISHED, null, table: self::TABLE));
@@ -197,15 +200,72 @@ final class PluginPinnedVersionTest extends QaKernelTestCase
         self::assertNull($this->resources->pinnedVersion($this->participant, 0, 'qa_item', 5));
     }
 
-    public function testATypeNoEnabledPluginRegisteredIsRefused(): void
+    public function testATypeNoEnabledPluginRegisteredPinsNothingAndIsNoError(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('qa_unknown');
+        $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_STARTED, 'res:qa_item:5@v2');
 
-        $this->resources->pinnedVersion($this->participant, $this->tableId, 'qa_unknown', 5);
+        // F314: the answer is "use the newest version", so a page that still names the type keeps rendering.
+        self::assertNull($this->resources->pinnedVersion($this->participant, $this->tableId, 'qa_unknown', 5));
+    }
+
+    public function testAPinOfAPluginThatIsGoneIsNoPinUntilThePluginReturns(): void
+    {
+        $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_STARTED, 'res:qa_item:5@v2');
+        self::assertSame(2, $this->pinned($this->participant, 5));
+
+        $this->plugin->setEnabled(false);
+        $this->em->flush();
+        $this->service(PluginCacheInvalidator::class)->invalidatePluginSurfaceCaches();
+        self::assertNull($this->pinned($this->participant, 5), 'the type is no longer registered: no pin, and no exception');
+
+        $this->plugin->setEnabled(true);
+        $this->em->flush();
+        $this->service(PluginCacheInvalidator::class)->invalidatePluginSurfaceCaches();
+        self::assertSame(2, $this->pinned($this->participant, 5), 'the record still names the version; the pin is back with the plugin');
+    }
+
+    public function testAPinIsCheckedAgainstTheHistoryOfTheItemInTheJournal(): void
+    {
+        $journal = $this->journal();
+        for ($n = 1; $n <= 3; ++$n) {
+            $journal->recordVersion(QaItemPluginFixture::TYPE_CODE, 5, ['title' => 'Version ' . $n]);
+        }
+
+        // A version the history holds is a pin, the oldest and the newest alike.
+        $first = $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_STARTED, 'res:qa_item:5@v1');
+        self::assertSame(1, $this->pinned($this->participant, 5));
+        $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_UPDATED, 'res:qa_item:5@v3', $first);
+        self::assertSame(3, $this->pinned($this->participant, 5));
+
+        // A version above the newest one is not a version the plugin has (F314): the plugin shows the newest.
+        $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_UPDATED, 'res:qa_item:5@v9', $first);
+        self::assertNull($this->pinned($this->participant, 5));
+
+        // The item moves on and the version exists: the same reference is a pin again.
+        for ($n = 4; $n <= 9; ++$n) {
+            $journal->recordVersion(QaItemPluginFixture::TYPE_CODE, 5, ['title' => 'Version ' . $n]);
+        }
+        self::assertSame(9, $this->pinned($this->participant, 5));
+    }
+
+    public function testAnItemWithoutAHistoryInTheJournalKeepsTheReferenceOfTheRecord(): void
+    {
+        // A plugin that does not record its versions in the journal yet: the host cannot know better than the record.
+        $this->write($this->participant, LookupService::ACTION_TRIGGER_TYPES_STARTED, 'res:qa_item:5@v7');
+
+        self::assertSame(0, $this->journal()->currentVersion(QaItemPluginFixture::TYPE_CODE, 5));
+        self::assertSame(7, $this->pinned($this->participant, 5));
     }
 
     // -- helpers ------------------------------------------------------------------------------
+
+    private function journal(): PluginRevisionJournalInterface
+    {
+        $journal = self::getContainer()->get('test.plugin_revision_journal');
+        self::assertInstanceOf(PluginRevisionJournalInterface::class, $journal);
+
+        return $journal;
+    }
 
     private function pinned(int $userId, int $itemId): ?int
     {

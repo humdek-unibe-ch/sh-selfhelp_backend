@@ -66,6 +66,17 @@ final class PluginCompatibilityTest extends TestCase
         yield 'bare, next major' => ['1.4.0', '2.0.0', false];
         yield 'bare, older major' => ['1.4.0', '0.9.0', false];
         yield 'or range keeps its meaning' => ['0.2.0', '0.1.0 || 0.3.0', false];
+
+        // The host of core 0.2.0 speaks plugin API 0.3.0 (F332, F363): the patch counts, in both directions.
+        yield 'host 0.3.0: the same version' => ['0.3.0', '0.3.0', true];
+        yield 'host 0.3.0: an older minor' => ['0.3.0', '0.2.0', true];
+        yield 'host 0.3.0: an older minor with a high patch' => ['0.3.0', '0.2.9', true];
+        yield 'host 0.3.0: a newer patch than the host' => ['0.3.0', '0.3.1', false];
+        yield 'host 0.3.0: a newer minor than the host' => ['0.3.0', '0.4.0', false];
+        yield 'host 0.3.0: another major' => ['0.3.0', '1.0.0', false];
+        yield 'host 0.3.1: the patch below it' => ['0.3.1', '0.3.0', true];
+        yield 'host 0.3.1: the same patch' => ['0.3.1', '0.3.1', true];
+        yield 'host 0.3.1: the next patch' => ['0.3.1', '0.3.2', false];
     }
 
     #[DataProvider('pluginApiDeclarations')]
