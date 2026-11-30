@@ -113,6 +113,52 @@ final class AccessCatalogueRendererTest extends TestCase
         );
     }
 
+    public function testAResponseShapingPermissionNeedsNoRouteButIsShownAsSuch(): void
+    {
+        $table = $this->renderer->buildRouteTable(
+            [
+                ['name' => 'detail', 'methods' => ['GET'], 'path' => '/admin/actions/{id}', 'is_public' => false, 'permissions' => ['admin.action.read']],
+            ],
+            [
+                ['name' => 'admin.action.read', 'description' => 'See actions'],
+                ['name' => 'admin.action.arms.read', 'description' => 'See the arms'],
+                ['name' => 'admin.unused.thing', 'description' => ''],
+            ]
+        );
+
+        self::assertSame(
+            ['admin.unused.thing'],
+            $this->renderer->findUnguardedPermissions($table, []),
+            'the named exception is not reported, any other permission that guards nothing still is'
+        );
+        self::assertSame([], $this->renderer->findStaleResponseShapingEntries($table, []));
+
+        $md = $this->renderer->renderCatalogue($table, [], '9.9.9');
+        self::assertStringContainsString(
+            "## `admin.action.arms.read`\n\nSee the arms\n\nRoutes:\n\n- none\n\nScreens:\n\n- none\n\nShapes (response-shaping permission, rule 4.14):\n\n- What the action, job",
+            $md
+        );
+        self::assertSame(1, substr_count($md, 'Shapes (response-shaping'), 'only the named permission has that section');
+    }
+
+    public function testAnExceptionThatIsNoPermissionOrGuardsARouteOrScreenIsStale(): void
+    {
+        $without = $this->renderer->buildRouteTable([], [['name' => 'admin.page.read', 'description' => 'See pages']]);
+        self::assertSame(['admin.action.arms.read'], $this->renderer->findStaleResponseShapingEntries($without, []), 'no such permission');
+
+        $permissions = [['name' => 'admin.action.arms.read', 'description' => 'See the arms']];
+        $routed = $this->renderer->buildRouteTable(
+            [['name' => 'detail', 'methods' => ['GET'], 'path' => '/admin/actions/{id}', 'is_public' => false, 'permissions' => ['admin.action.arms.read']]],
+            $permissions
+        );
+        self::assertSame(['admin.action.arms.read'], $this->renderer->findStaleResponseShapingEntries($routed, []), 'it guards a route');
+
+        $alone = $this->renderer->buildRouteTable([], $permissions);
+        $screens = [['id' => 'arms', 'label' => 'Arms', 'path' => '/admin/arms', 'group' => 'actions', 'read_permission' => 'admin.action.arms.read']];
+        self::assertSame(['admin.action.arms.read'], $this->renderer->findStaleResponseShapingEntries($alone, $screens), 'it opens a screen');
+        self::assertSame([], $this->renderer->findStaleResponseShapingEntries($alone, []), 'it guards nothing: it belongs on the list');
+    }
+
     public function testScreensFileMustHaveTheAgreedShape(): void
     {
         $screens = $this->renderer->parseScreens(

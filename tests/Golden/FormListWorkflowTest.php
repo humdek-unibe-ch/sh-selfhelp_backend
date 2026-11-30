@@ -136,7 +136,7 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(
             ['create', 'update', 'update', 'restore', 'delete'],
             $this->db->fetchFirstColumn(
-                'SELECT op.lookup_code FROM data_revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_data_rows = :id ORDER BY r.version',
+                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
                 ['id' => $recordId],
             ),
             'Every change, including the action and the restore, is a revision.',
@@ -144,14 +144,14 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(
             ['form', 'form', 'quick_action'],
             array_slice($this->db->fetchFirstColumn(
-                'SELECT src.lookup_code FROM data_revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.id_data_rows = :id ORDER BY r.version',
+                "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
                 ['id' => $recordId],
             ), 0, 3),
             'The history says through which door each change came.',
         );
         self::assertSame(
             1,
-            self::coerceInt($this->db->fetchOne('SELECT restored_from_version FROM data_revisions WHERE id_data_rows = :id AND version = 4', ['id' => $recordId])),
+            self::coerceInt($this->db->fetchOne("SELECT restored_from_version FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 4", ['id' => $recordId])),
             'A restore names the version it restored.',
         );
         self::assertGreaterThan(0, $tableId);

@@ -10,37 +10,71 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Release;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
 
 /**
- * Release-manifest floor for the current wave (core 0.1.52: plugin host hooks;
- * the frontend that adopts the new routes and UI is 0.1.79).
+ * Release-manifest floor for the current wave (core 0.2.0: the December revision rework; plugin API 0.3.0;
+ * the frontend that adopts the new screens and routes is 0.2.0).
  * Registry pairing uses supports.frontend (not shared SemVer alone).
  * Mobile pairing is intentionally one-directional via mobile supports.core.
+ *
+ * The release gate of `docker-release.yml` reads the same three declarations (`selfhelp_cms_version_default`,
+ * `selfhelp_plugin_api_version_default` and `release-manifest.json`); a test here keeps them in step before a tag
+ * is made.
  */
 final class ReleaseManifestWaveTest extends TestCase
 {
     use \App\Tests\Support\NarrowsJson;
 
-    public function testSupportsFrontendRequires079ForCore052(): void
+    private const CORE_VERSION = '0.2.0';
+    private const PLUGIN_API_VERSION = '0.3.0';
+
+    public function testSupportsFrontendRequires020ForCore020(): void
     {
         $manifest = $this->loadManifest();
         self::assertSame('core', $manifest['kind'] ?? null);
         $supports = self::asArray($manifest['supports'] ?? null);
-        self::assertSame('>=0.1.79 <0.2.0', $supports['frontend'] ?? null);
+        self::assertSame('>=0.2.0 <0.3.0', $supports['frontend'] ?? null);
         self::assertSame('>=1.7.0', $supports['manager'] ?? null);
-        self::assertSame('0.2.0', $manifest['pluginApiVersion'] ?? null);
+        self::assertSame(self::PLUGIN_API_VERSION, $manifest['pluginApiVersion'] ?? null);
     }
 
-    public function testCore052WithFrontend079IsSupportedByDeclaredRange(): void
+    public function testCore020WithFrontend020IsSupportedByDeclaredRange(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertTrue($this->satisfiesPre1Range('0.1.79', $range));
+        self::assertTrue($this->satisfiesPre1Range('0.2.0', $range));
+        self::assertTrue($this->satisfiesPre1Range('0.2.7', $range), 'a patch of the same minor pairs');
     }
 
-    public function testCore052RejectsFrontendBelow079(): void
+    public function testCore020RejectsFrontendBelow020AndFromTheNextMinor(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertFalse($this->satisfiesPre1Range('0.1.78', $range));
+        self::assertFalse($this->satisfiesPre1Range('0.1.79', $range), 'the frontend of the last 0.1 wave does not know the new routes');
+        self::assertFalse($this->satisfiesPre1Range('0.3.0', $range), 'every pre-1.0 minor is breaking');
+    }
+
+    public function testTheHostDeclarationsAgreeWithTheManifestAndTheChangelog(): void
+    {
+        // The service file uses container tags (`!tagged_iterator`); the parameters are all this test reads.
+        $services = Yaml::parseFile(dirname(__DIR__, 3) . '/config/services.yaml', Yaml::PARSE_CUSTOM_TAGS);
+        $parameters = self::asArray(self::asArray($services)['parameters'] ?? null);
+
+        $pluginApiOfTheHost = $parameters['selfhelp_plugin_api_version_default'] ?? null;
+
+        self::assertSame(self::CORE_VERSION, $parameters['selfhelp_cms_version_default'] ?? null);
+        self::assertSame(self::PLUGIN_API_VERSION, $pluginApiOfTheHost);
+        self::assertSame(
+            $pluginApiOfTheHost,
+            $this->loadManifest()['pluginApiVersion'] ?? null,
+            'docker-release.yml refuses a tag whose manifest names another plugin API version than services.yaml',
+        );
+
+        $changelog = (string) file_get_contents(dirname(__DIR__, 3) . '/CHANGELOG.md');
+        self::assertMatchesRegularExpression(
+            '/\A# v' . preg_quote(self::CORE_VERSION, '/') . '\b/',
+            $changelog,
+            'the newest entry of CHANGELOG.md is the version this tree declares',
+        );
     }
 
     public function testDoesNotDeclareSupportsMobile(): void
@@ -90,7 +124,7 @@ final class ReleaseManifestWaveTest extends TestCase
     }
 
     /**
-     * Minimal checker for the wave's `>=X.Y.Z <0.2.0` style ranges without
+     * Minimal checker for the wave's `>=X.Y.Z <A.B.C` style ranges without
      * requiring composer/semver in the unit-test autoload path.
      */
     private function satisfiesPre1Range(string $version, string $range): bool

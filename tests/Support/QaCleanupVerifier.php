@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\Core\LookupService;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 
@@ -73,8 +74,10 @@ final class QaCleanupVerifier
 
         foreach (self::TABLES as $table => $column) {
             $rows = $this->connection->fetchAllAssociative(
-                sprintf('SELECT id, %s AS ident FROM %s WHERE id > :base', $column, $table),
-                ['base' => $this->baseline[$table]]
+                sprintf('SELECT id, %s AS ident FROM %s WHERE id > :base%s', $column, $table, $this->systemRowFilter($table)),
+                $this->systemRowFilter($table) === ''
+                    ? ['base' => $this->baseline[$table]]
+                    : ['base' => $this->baseline[$table], 'planType' => LookupService::JOB_TYPES, 'planCode' => LookupService::JOB_TYPES_ACTION_PLAN]
             );
 
             foreach ($rows as $row) {
@@ -113,6 +116,19 @@ final class QaCleanupVerifier
                 implode(', ', $mercure->getPublishedTopics()) ?: '(none)'
             )
         );
+    }
+
+    /**
+     * The rows the system makes by itself when a test saves a qa record are not business data of the test: the planning
+     * job of a trigger (`action_plan`, queued in the transaction of the change) has a system text as its description.
+     */
+    private function systemRowFilter(string $table): string
+    {
+        if ($table !== 'scheduled_jobs') {
+            return '';
+        }
+
+        return ' AND id_job_types NOT IN (SELECT id FROM lookups WHERE type_code = :planType AND lookup_code = :planCode)';
     }
 
     private function isQaIdentifier(string $ident): bool

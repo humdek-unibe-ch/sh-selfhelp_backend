@@ -17,6 +17,7 @@ use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Versioning\VersionRef;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\RoleDataAccessFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -210,27 +211,25 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
         yield 'other record blocked without update perm' => [false, false, false, false];
     }
 
-    public function testPermissionCheckWritesAnAuditRowWithNonNullLookups(): void
+    /**
+     * F26: the audit records refusals only. The row of a refusal must carry valid, non-null resource-type /
+     * action / result FKs (regression for the swallowed "Column 'id_resource_types' cannot be null" integrity
+     * error): a refused DELETE on a real data table produces a complete audit row.
+     */
+    public function testARefusalWritesOneCompleteAuditRow(): void
     {
         $before = $this->auditCountForUser($this->qaUserId);
 
-        $this->service->hasStoredPermission(
+        $allowed = $this->service->hasStoredPermission(
             $this->qaUserId,
             LookupService::RESOURCE_TYPES_DATA_TABLE,
             $this->tableId,
-            DataAccessSecurityService::PERMISSION_READ,
+            DataAccessSecurityService::PERMISSION_DELETE,
         );
 
-        self::assertGreaterThan(
-            $before,
-            $this->auditCountForUser($this->qaUserId),
-            'Every permission check must leave an audit trail row (plan Phase 7: audit metadata).',
-        );
+        self::assertFalse($allowed, 'Only READ was granted; DELETE is refused.');
+        self::assertSame($before + 1, $this->auditCountForUser($this->qaUserId), 'A refusal writes exactly one audit row.');
 
-        // The persisted row must carry valid, non-null resource-type / action /
-        // result FKs. Regression for the swallowed "Column 'id_resource_types'
-        // cannot be null" integrity error: a granted READ on a real data table
-        // must produce a complete audit row.
         $audit = $this->latestAuditForUser($this->qaUserId);
         self::assertInstanceOf(DataAccessAudit::class, $audit, 'A data-access audit row must be persisted.');
         self::assertSame(
@@ -239,8 +238,69 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
             'The audit row must reference the data_table resource-type lookup (non-null FK).',
         );
         self::assertSame($this->tableId, $audit->getResourceId());
-        self::assertSame(LookupService::AUDIT_ACTIONS_READ, $audit->getAction()->getLookupCode());
-        self::assertSame(LookupService::PERMISSION_RESULTS_GRANTED, $audit->getPermissionResult()->getLookupCode());
+        self::assertSame(LookupService::AUDIT_ACTIONS_DELETE, $audit->getAction()->getLookupCode());
+        self::assertSame(LookupService::PERMISSION_RESULTS_DENIED, $audit->getPermissionResult()->getLookupCode());
+        self::assertNull($audit->getRecordRef(), 'A refusal that names no record version has no record_ref.');
+    }
+
+    /** F26: an allowed decision writes no audit row, however many a page list asks for (P1-A6). */
+    public function testAllowedDecisionsWriteNoAuditRow(): void
+    {
+        $before = $this->auditCountForUser($this->qaUserId);
+        $adminBefore = $this->auditCountForUser($this->adminUserId);
+
+        // 200 allowed decisions of a user with a grant (a list of 200 entries asks 200 times) ...
+        for ($i = 0; $i < 200; ++$i) {
+            self::assertTrue($this->service->hasPermission(
+                $this->qaUserId,
+                LookupService::RESOURCE_TYPES_DATA_TABLE,
+                $this->tableId,
+                DataAccessSecurityService::PERMISSION_READ,
+            ));
+        }
+        // ... and 200 decisions of the administrator on 200 different pages (the role override).
+        for ($pageId = 1; $pageId <= 200; ++$pageId) {
+            self::assertTrue($this->service->hasPermission(
+                $this->adminUserId,
+                LookupService::RESOURCE_TYPES_PAGES,
+                $pageId,
+                DataAccessSecurityService::PERMISSION_READ,
+            ));
+        }
+
+        self::assertSame($before, $this->auditCountForUser($this->qaUserId), 'No allowed decision of the user is audited.');
+        self::assertSame($adminBefore, $this->auditCountForUser($this->adminUserId), 'No allowed decision of the administrator is audited.');
+    }
+
+    /** A refusal that names a record version keeps it (`record:<id>@v<n>`) as `record_ref`; the allowed one does not write. */
+    public function testARefusalKeepsTheRecordVersionTheRequestNamed(): void
+    {
+        $ref = VersionRef::record(41, 3);
+
+        $allowed = $this->service->hasPermission(
+            $this->qaUserId,
+            LookupService::RESOURCE_TYPES_DATA_TABLE,
+            $this->tableId,
+            DataAccessSecurityService::PERMISSION_UPDATE,
+            $ref,
+        );
+
+        self::assertFalse($allowed);
+        $audit = $this->latestAuditForUser($this->qaUserId);
+        self::assertInstanceOf(DataAccessAudit::class, $audit);
+        self::assertSame('record:41@v3', $audit->getRecordRef());
+        self::assertSame(LookupService::PERMISSION_RESULTS_DENIED, $audit->getPermissionResult()->getLookupCode());
+        self::assertSame(LookupService::AUDIT_ACTIONS_UPDATE, $audit->getAction()->getLookupCode());
+
+        $beforeAllowed = $this->auditCountForUser($this->qaUserId);
+        self::assertTrue($this->service->hasPermission(
+            $this->qaUserId,
+            LookupService::RESOURCE_TYPES_DATA_TABLE,
+            $this->tableId,
+            DataAccessSecurityService::PERMISSION_READ,
+            $ref,
+        ));
+        self::assertSame($beforeAllowed, $this->auditCountForUser($this->qaUserId), 'An allowed read of a named version writes nothing.');
     }
 
     public function testInvalidResourceTypeCheckDoesNotSwallowAnAuditError(): void

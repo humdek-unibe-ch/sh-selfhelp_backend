@@ -233,16 +233,44 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
         $scheduler = $this->createStub(JobSchedulerService::class);
-        $scheduler->method('executeJob')->willThrowException(new \RuntimeException('qa job failed'));
+        // The notice belongs to the job: it is queued while the job runs, and then the job fails.
+        $scheduler->method('executeJob')->willReturnCallback(
+            static function () use ($notifier): never {
+                $notifier->notify(['mercure/sync/public'], ['navigation']);
+
+                throw new \RuntimeException('qa job failed');
+            },
+        );
         $runner = $this->runnerWith($scheduler, $notifier);
         $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_failed_notices');
-        $notifier->notify(['mercure/sync/public'], ['navigation']);
 
         $result = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
 
         self::assertSame(ScheduledJobRunnerRun::STATUS_FAILED, $result->status, 'The runner records the failed run.');
         self::assertSame([], $notifier->pending(), 'What a failed job queued is dropped (F136/F211).');
         self::assertCount(0, $hub->getUpdates(), 'Nothing is sent for a job that failed.');
+    }
+
+    public function testTheNoticesOfTheChecksBeforeTheJobsAreSentAtOnce(): void
+    {
+        $hub = new MercureTestRecorder();
+        $notifier = new ChangeNotifier($hub, new NullLogger());
+        $scheduler = $this->createStub(JobSchedulerService::class);
+        $scheduler->method('markStaleRunningJobs')->willReturnCallback(
+            static function () use ($notifier): int {
+                // A job that was left running was ended: the list of things that need attention changed (C13, C18).
+                $notifier->notify(['mercure/sync/public'], ['attention']);
+
+                return 1;
+            },
+        );
+        $scheduler->method('executeJob')->willReturn(false);
+        $runner = $this->runnerWith($scheduler, $notifier);
+
+        $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
+
+        self::assertSame([], $notifier->pending(), 'The tick does not keep what its checks changed for the next one.');
+        self::assertCount(1, $hub->getUpdates(), 'The change is announced even when no job is due to carry it.');
     }
 
     private function runnerWith(JobSchedulerService $scheduler, ChangeNotifier $notifier): ScheduledJobRunnerService
