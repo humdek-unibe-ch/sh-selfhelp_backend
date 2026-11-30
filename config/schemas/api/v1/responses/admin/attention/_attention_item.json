@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Attention Item",
+  "description": "Something about the planning or sending of jobs that a person must look at. The detail holds codes, ids and counts, never a recipient address or a rendered text; for a randomized action it is empty (detail_hidden) when the caller may not see arms.",
+  "required": ["id", "kind", "action_id", "action_name", "action_ref", "record_ref", "user_id", "job_id", "detail", "detail_hidden", "created_at", "resolved_at", "resolved_by_user_id", "resolution", "note"],
+  "properties": {
+    "id": { "type": "integer", "minimum": 1 },
+    "kind": {
+      "type": "string",
+      "enum": ["planning_failed", "delivery_failed", "delivery_unknown", "condition_error", "paused_overdue", "missing_record_date"]
+    },
+    "action_id": { "type": ["integer", "null"], "description": "The action involved; null for a job a plugin queued." },
+    "action_name": { "type": ["string", "null"] },
+    "action_ref": { "type": ["string", "null"], "description": "The action version involved (action:<id>@v<n>)." },
+    "record_ref": { "type": ["string", "null"], "description": "The record version involved (record:<id>@v<n>)." },
+    "user_id": { "type": ["integer", "null"], "description": "The participant the item is about." },
+    "job_id": { "type": ["integer", "null"], "description": "The job the item is about (delivery_failed, delivery_unknown, condition_error)." },
+    "detail": { "type": "object" },
+    "detail_hidden": { "type": "boolean" },
+    "created_at": { "type": "string" },
+    "resolved_at": { "type": ["string", "null"] },
+    "resolved_by_user_id": { "type": ["integer", "null"] },
+    "resolution": { "type": ["string", "null"], "enum": ["auto", "handled", null] },
+    "note": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

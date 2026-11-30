@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Resolve Attention Item Request",
+  "description": "Closes one item of the needs-attention list by hand. An item also closes by itself when its cause is gone.",
+  "additionalProperties": false,
+  "required": ["note"],
+  "properties": {
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "What was done about it; kept with the item."
+    }
+  }
+}

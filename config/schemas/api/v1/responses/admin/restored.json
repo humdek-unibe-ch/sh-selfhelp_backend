@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Restored Response",
+  "description": "The answer of a restore that returns no item: the group, role, action, data table or data column marked deleted is live again. A restore blocked by a live item of the same name is answered with 409 `name_taken`, not with this body.",
+  "allOf": [
+    {
+      "$ref": "../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["restored"],
+          "properties": {
+            "restored": { "type": "boolean", "const": true }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Data Table Erased Response",
+  "description": "The answer of erasing the content of a data table for good (contract C4): what went. The table row stays, marked deleted. A wrong confirmation name is answered with 400 `confirm_name_mismatch`, not with this body.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["erased", "records", "history_revisions", "jobs", "files"],
+          "properties": {
+            "erased": { "type": "boolean", "const": true },
+            "records": { "type": "integer", "minimum": 0, "description": "Records removed (live and marked deleted)." },
+            "history_revisions": { "type": "integer", "minimum": 0, "description": "Revisions of those records removed from the journal." },
+            "jobs": { "type": "integer", "minimum": 0, "description": "Scheduled jobs that pointed at one of the records, redacted first (the rows stay; their texts, values, attachments and record reference are gone; queued ones are cancelled)." },
+            "files": { "type": "integer", "minimum": 0, "description": "Stored files removed once the data was gone." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

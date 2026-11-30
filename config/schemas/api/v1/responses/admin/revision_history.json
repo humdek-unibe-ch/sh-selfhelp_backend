@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Revision History Response",
+  "description": "A page of revisions of one item of the journal, newest first: who changed it (the actor, the person impersonating), when, through which door and how many parts changed. Used by the history of a group, a role, an asset, the access of a page and the memberships of a user. The content of a version is not part of a header.",
+  "allOf": [
+    {
+      "$ref": "../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["items", "total", "page", "page_size", "current_version"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["version", "created_at", "operation", "source", "actor_kind", "changed_fields", "is_checkpoint"],
+                "properties": {
+                  "version": { "type": "integer", "minimum": 1 },
+                  "created_at": { "type": "string" },
+                  "operation": { "type": "string", "minLength": 1 },
+                  "source": { "type": "string", "minLength": 1, "description": "The door of the change (lookup code of the revision sources)." },
+                  "actor_kind": { "type": "string", "enum": ["user", "visitor", "system", "job", "on_behalf"] },
+                  "actor": {
+                    "type": ["object", "null"],
+                    "required": ["id"],
+                    "properties": { "id": { "type": "integer", "minimum": 1 }, "name": { "type": ["string", "null"] } }
+                  },
+                  "impersonated_by": {
+                    "type": ["object", "null"],
+                    "required": ["id"],
+                    "properties": { "id": { "type": "integer", "minimum": 1 }, "name": { "type": ["string", "null"] } }
+                  },
+                  "job_id": { "type": ["integer", "null"], "minimum": 1 },
+                  "restored_from_version": { "type": ["integer", "null"], "minimum": 1 },
+                  "changed_fields": { "type": "integer", "minimum": 0 },
+                  "is_checkpoint": { "type": "boolean" },
+                  "content_ref": { "$ref": "../common/_content_ref.json" },
+                  "page_ref": { "$ref": "../common/_page_ref.json" },
+                  "membership_ref": { "type": "string" },
+                  "label": { "type": "string" },
+                  "published_at": { "type": "string" },
+                  "hidden_at": { "type": "string" }
+                }
+              }
+            },
+            "total": { "type": "integer", "minimum": 0 },
+            "page": { "type": "integer", "minimum": 1 },
+            "page_size": { "type": "integer", "minimum": 1 },
+            "current_version": { "type": "integer", "minimum": 0, "description": "The newest version of the item (0 when it has no revision yet)." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

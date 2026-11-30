@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Exclude Data Record Request",
+  "description": "Mark a record as excluded from analysis (contract C12). The record stays visible to its owner and on pages; the data browser and the exports leave it out unless asked for it.",
+  "required": ["reason"],
+  "properties": {
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "Why the record is excluded. Kept on the record and in the label of the revision this writes."
+    }
+  },
+  "additionalProperties": false
+}

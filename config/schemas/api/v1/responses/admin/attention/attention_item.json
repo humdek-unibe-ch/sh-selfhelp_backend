@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Attention Item Response",
+  "description": "One item of the needs-attention list after it was closed by hand.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": { "$ref": "_attention_item.json" }
+      },
+      "required": ["data"]
+    }
+  ]
+}
