@@ -21,7 +21,9 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: CmsAppRepository::class)]
 #[ORM\Table(name: 'cms_apps')]
-#[ORM\UniqueConstraint(name: 'uq_cms_apps_slug', columns: ['slug'])]
+#[ORM\Index(name: 'idx_cms_apps_id_deleted_by_users', columns: ['id_deleted_by_users'])]
+#[ORM\Index(name: 'idx_cms_apps_slug', columns: ['slug'])]
+#[ORM\UniqueConstraint(name: 'uq_cms_apps_slug_live', columns: ['slug_live'])]
 #[ORM\Index(name: 'idx_cms_apps_id_form_section', columns: ['id_form_section'])]
 #[ORM\Index(name: 'idx_cms_apps_id_cms_list_page', columns: ['id_cms_list_page'])]
 #[ORM\Index(name: 'idx_cms_apps_id_cms_detail_page', columns: ['id_cms_detail_page'])]
@@ -29,6 +31,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_cms_apps_id_public_detail_page', columns: ['id_public_detail_page'])]
 class CmsApp
 {
+    use DeletedMarkerTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: 'integer')]
@@ -39,6 +43,13 @@ class CmsApp
 
     #[ORM\Column(name: 'slug', type: 'string', length: 100)]
     private string $slug = '';
+
+    /**
+     * The slug while the app is live, NULL while it is marked deleted: a database-generated column (never written by
+     * the ORM) that carries the unique key, so a slug is unique among live apps only (contract C3).
+     */
+    #[ORM\Column(name: 'slug_live', type: 'string', length: 100, nullable: true, insertable: false, updatable: false)]
+    private ?string $slugLive = null;
 
     #[ORM\Column(name: 'description', type: 'text', nullable: true)]
     private ?string $description = null;

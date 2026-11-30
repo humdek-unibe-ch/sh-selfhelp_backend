@@ -17,9 +17,13 @@ use Doctrine\DBAL\Types\Types;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'roles')]
-#[ORM\UniqueConstraint(name: 'uq_roles_name', columns: ['name'])]
+#[ORM\Index(name: 'idx_roles_id_deleted_by_users', columns: ['id_deleted_by_users'])]
+#[ORM\Index(name: 'idx_roles_name', columns: ['name'])]
+#[ORM\UniqueConstraint(name: 'uq_roles_name_live', columns: ['name_live'])]
 class Role
 {
+    use DeletedMarkerTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: Types::INTEGER)]
@@ -27,6 +31,13 @@ class Role
 
     #[ORM\Column(name: 'name', type: Types::STRING, length: 50)]
     private string $name;
+
+    /**
+     * The name while the role is live, NULL while it is marked deleted: a database-generated column (never written by
+     * the ORM) that carries the unique key, so a role name is unique among live roles only (contract C3).
+     */
+    #[ORM\Column(name: 'name_live', type: Types::STRING, length: 50, nullable: true, insertable: false, updatable: false)]
+    private ?string $nameLive = null;
 
     #[ORM\Column(name: 'description', type: Types::STRING, length: 255, nullable: true)]
     private ?string $description = null;

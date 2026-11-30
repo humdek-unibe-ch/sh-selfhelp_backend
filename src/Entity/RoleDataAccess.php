@@ -81,14 +81,21 @@ class RoleDataAccess
         return $this->id;
     }
 
+    /**
+     * The id of the role, read from the association: the scalar mirror is filled by a database read only, so on a
+     * grant made in this request and not reloaded it is uninitialized (F80).
+     */
     public function getIdRoles(): int
     {
-        return $this->idRoles;
+        return (int) $this->role->getId();
     }
 
+    /**
+     * The id of the resource type, read from the association (see {@see getIdRoles()}).
+     */
     public function getIdResourceTypes(): int
     {
-        return $this->idResourceTypes;
+        return (int) $this->resourceType->getId();
     }
 
     public function getResourceId(): int

@@ -12,14 +12,20 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'data_rows')]
+#[ORM\Index(name: 'idx_data_rows_id_deleted_by_users', columns: ['id_deleted_by_users'])]
+#[ORM\Index(name: 'idx_data_rows_id_excluded_by_users', columns: ['id_excluded_by_users'])]
 #[ORM\Index(name: 'idx_data_rows_id_data_tables', columns: ['id_data_tables'])]
 #[ORM\Index(name: 'idx_data_rows_id_users', columns: ['id_users'])]
 // Ordered and owner-scoped pages and counts of the data query engine: the index order is
-// `ORDER BY timestamp DESC, id DESC` and the deleted marker is in the index (see the migration).
-#[ORM\Index(name: 'idx_data_rows_table_timestamp', columns: ['id_data_tables', 'timestamp', 'id', 'id_action_trigger_types'])]
-#[ORM\Index(name: 'idx_data_rows_table_user_timestamp', columns: ['id_data_tables', 'id_users', 'timestamp', 'id', 'id_action_trigger_types'])]
+// `ORDER BY timestamp DESC, id DESC` and the deleted marker (`deleted_at`, contract C3) is in the
+// index, so the "not deleted" condition is answered from the index (see the migration).
+#[ORM\Index(name: 'idx_data_rows_table_timestamp', columns: ['id_data_tables', 'timestamp', 'id', 'deleted_at'])]
+#[ORM\Index(name: 'idx_data_rows_table_user_timestamp', columns: ['id_data_tables', 'id_users', 'timestamp', 'id', 'deleted_at'])]
 class DataRow
 {
+    /** `deleted_at` and `id_deleted_by_users`: the deleted marker of a record (contract C3, F23). */
+    use DeletedMarkerTrait;
+
     #[ORM\ManyToOne(targetEntity: DataTable::class, inversedBy: 'dataRows', cascade: ['persist'])]
     #[ORM\JoinColumn(name: 'id_data_tables', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private ?DataTable $dataTable = null;
@@ -66,6 +72,32 @@ class DataRow
      */
     #[ORM\Column(name: 'content_ref', type: 'string', length: 191, nullable: true)]
     private ?string $contentRef = null;
+
+    /**
+     * The page version at submit (contract C15): the version the write was validated against,
+     * `page:<id>@v<n>` or `page:<id>@draft`. For a core form it equals `content_ref`. NULL means
+     * "unknown": jobs, imports and admin edits name no page. Like `content_ref`, the row keeps the
+     * newest one any write named; a write without one never clears it.
+     */
+    #[ORM\Column(name: 'page_ref', type: 'string', length: 191, nullable: true)]
+    private ?string $pageRef = null;
+
+    /**
+     * When an analyst excluded the record from analysis (contract C12), UTC; NULL: included. An analysis mark only:
+     * the record stays visible to its owner and on pages, and the data browser marks it. Set and cleared by
+     * `DataRevisionService` through the `exclude` / `include` routes, each with a record revision.
+     */
+    #[ORM\Column(name: 'excluded_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $excludedAt = null;
+
+    /** Why the record was excluded (required with the exclusion), cleared when it is included again. */
+    #[ORM\Column(name: 'excluded_reason', type: 'text', nullable: true)]
+    private ?string $excludedReason = null;
+
+    /** Who excluded the record; NULL when nobody is known or that user is gone (the exclusion stays). */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'id_excluded_by_users', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $excludedBy = null;
 
     public function getId(): ?int
     {
@@ -162,6 +194,57 @@ class DataRow
     public function setContentRef(?string $contentRef): static
     {
         $this->contentRef = $contentRef;
+
+        return $this;
+    }
+
+    public function getPageRef(): ?string
+    {
+        return $this->pageRef;
+    }
+
+    public function setPageRef(?string $pageRef): static
+    {
+        $this->pageRef = $pageRef;
+
+        return $this;
+    }
+
+    public function getExcludedAt(): ?\DateTimeImmutable
+    {
+        return $this->excludedAt;
+    }
+
+    public function getExcludedReason(): ?string
+    {
+        return $this->excludedReason;
+    }
+
+    public function getExcludedBy(): ?User
+    {
+        return $this->excludedBy;
+    }
+
+    public function isExcluded(): bool
+    {
+        return $this->excludedAt !== null;
+    }
+
+    /** Keep the in-memory copy in step after `DataRevisionService` wrote the exclusion with a statement. */
+    public function markExcluded(string $reason, ?User $by, \DateTimeImmutable $at): static
+    {
+        $this->excludedAt = $at;
+        $this->excludedReason = $reason;
+        $this->excludedBy = $by;
+
+        return $this;
+    }
+
+    public function markIncluded(): static
+    {
+        $this->excludedAt = null;
+        $this->excludedReason = null;
+        $this->excludedBy = null;
 
         return $this;
     }

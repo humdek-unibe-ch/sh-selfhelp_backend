@@ -9,19 +9,31 @@
 namespace App\Entity;
 
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
-#[ORM\Entity]
+/**
+ * A page of the CMS. Its keyword is unique among the LIVE pages only (contract C3): `keyword_live` is the keyword of
+ * a live page and NULL for a marked one, and the unique key lives on it, so a new page can reuse the keyword of a
+ * deleted one and a restore whose keyword is taken again is refused by the database.
+ *
+ * What visitors are served is the copy on the page itself (`published_json`, the snapshot as the journal kind `page`
+ * holds it, and `published_version`, the journal version it copies); the journal is never read to render a page.
+ */
+#[ORM\Entity(repositoryClass: \App\Repository\PageRepository::class)]
 #[ORM\Table(name: 'pages')]
-#[ORM\UniqueConstraint(name: 'uq_pages_keyword', columns: ['keyword'])]
+#[ORM\Index(name: 'idx_pages_id_deleted_by_users', columns: ['id_deleted_by_users'])]
+#[ORM\Index(name: 'idx_pages_keyword', columns: ['keyword'])]
+#[ORM\UniqueConstraint(name: 'uq_pages_keyword_live', columns: ['keyword_live'])]
 #[ORM\Index(name: 'idx_pages_id_parent_page', columns: ['id_parent_page'])]
 #[ORM\Index(name: 'idx_pages_id_page_types', columns: ['id_page_types'])]
 #[ORM\Index(name: 'idx_pages_id_page_access_types', columns: ['id_page_access_types'])]
 #[ORM\Index(name: 'idx_pages_id_page_surface', columns: ['id_page_surface'])]
-#[ORM\Index(name: 'idx_pages_id_published_page_versions', columns: ['id_published_page_versions'])]
 #[ORM\Index(name: 'idx_pages_id_cms_app', columns: ['id_cms_app'])]
 class Page
 {
+    use DeletedMarkerTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: 'integer')]
@@ -29,6 +41,13 @@ class Page
 
     #[ORM\Column(name: 'keyword', type: 'string', length: 100)]
     private ?string $keyword = null;
+
+    /**
+     * The keyword while the page is live, NULL while it is marked deleted: a database-generated column (never written
+     * by the ORM) that carries the unique key, so the keyword is unique among live pages only.
+     */
+    #[ORM\Column(name: 'keyword_live', type: 'string', length: 100, nullable: true, insertable: false, updatable: false)]
+    private ?string $keywordLive = null;
 
     #[ORM\Column(name: 'url', type: 'string', length: 255, nullable: true)]
     private ?string $url = null;
@@ -64,15 +83,17 @@ class Page
     private ?bool $is_system = false;
 
     /**
-     * Reference to the currently published version of this page
-     *
-     * Points to the PageVersion that is currently live/published for this page.
-     * Only one version per page can be published at any time.
-     * Indexed for efficient queries on published versions.
+     * The live published copy of this page (F362): the snapshot of the published version as JSON text (the page, its
+     * sections with every language, its settings, `bound_items`), written in the same transaction as the journal
+     * revision it copies. NULL: the page is not published and serves its draft. Rendering, forms, menus and search read
+     * this column and never the journal (rule 5.6b).
      */
-    #[ORM\ManyToOne(targetEntity: PageVersion::class)]
-    #[ORM\JoinColumn(name: 'id_published_page_versions', referencedColumnName: 'id', nullable: true)]
-    private ?PageVersion $publishedVersion = null;
+    #[ORM\Column(name: 'published_json', type: Types::TEXT, length: 4294967295, nullable: true)]
+    private ?string $publishedJson = null;
+
+    /** The journal version (kind `page`) that {@see self::$publishedJson} copies; NULL together with it. */
+    #[ORM\Column(name: 'published_version', type: Types::INTEGER, nullable: true)]
+    private ?int $publishedVersion = null;
 
     /**
      * Optional CMS app this page belongs to (first-class cms_app product unit).
@@ -230,21 +251,52 @@ class Page
         return $this;
     }
 
-    public function getPublishedVersion(): ?PageVersion
+    /** The journal version the live copy holds; null when the page is not published. */
+    public function getPublishedVersion(): ?int
     {
         return $this->publishedVersion;
     }
 
-    public function setPublishedVersion(?PageVersion $publishedVersion): static
+    /** The snapshot of the live copy as JSON text; null when the page is not published. */
+    public function getPublishedJson(): ?string
     {
-        $this->publishedVersion = $publishedVersion;
-
-        return $this;
+        return $this->publishedJson;
     }
 
-    public function getPublishedVersionId(): ?int
+    /**
+     * The snapshot of the live copy decoded; null when the page is not published or the copy is not valid JSON
+     * (a page with a broken copy serves its draft rather than nothing).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getPublishedSnapshot(): ?array
     {
-        return $this->publishedVersion?->getId();
+        if ($this->publishedJson === null || $this->publishedJson === '') {
+            return null;
+        }
+        $decoded = json_decode($this->publishedJson, true);
+
+        /** @var array<string, mixed>|null $snapshot */
+        $snapshot = is_array($decoded) ? $decoded : null;
+
+        return $snapshot;
+    }
+
+    /** Whether visitors are served the live copy: both columns are set together, a copy without its version is not served. */
+    public function isPublished(): bool
+    {
+        return $this->publishedVersion !== null && $this->publishedJson !== null && $this->publishedJson !== '';
+    }
+
+    /**
+     * Put a version live: the snapshot and the journal version it copies, together.
+     */
+    public function setPublishedCopy(?string $json, ?int $version): static
+    {
+        $this->publishedJson = $json;
+        $this->publishedVersion = $json === null ? null : $version;
+
+        return $this;
     }
 
     public function getCmsApp(): ?CmsApp
