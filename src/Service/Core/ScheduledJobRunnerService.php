@@ -15,12 +15,13 @@ use App\Entity\User;
 use App\Repository\ScheduledJobRepository;
 use App\Repository\ScheduledJobRunnerRunRepository;
 use App\Repository\ScheduledJobRunnerSettingRepository;
+use App\Service\Action\ActionLifecycleService;
+use App\Service\Action\CoreRecurringJobs;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Sync\ChangeNotifier;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Lock\LockInterface;
 
 /**
  * Docker-safe orchestrator for executing due scheduled jobs.
@@ -47,6 +48,10 @@ class ScheduledJobRunnerService
         private readonly ChangeNotifier $changeNotifier,
         // Optional so that a runner built by hand (tests) keeps the in-process way of running jobs.
         private readonly ?ScheduledJobProcessPool $processPool = null,
+        // Optional for the same reason: a runner built by hand does not create the recurring jobs of the core.
+        private readonly ?CoreRecurringJobs $coreRecurringJobs = null,
+        // Optional for the same reason: the "needs attention" items of paused actions with overdue jobs (C13).
+        private readonly ?ActionLifecycleService $actionLifecycle = null,
     ) {
     }
 
@@ -95,6 +100,16 @@ class ScheduledJobRunnerService
         $run = $this->startRun($trigger, $settings, $now);
 
         try {
+            if (!$dryRun) {
+                // C18: a job that was started and never finished is `delivery_unknown` (it sends) or `failed`; the check
+                // runs at every tick, so nothing stays `running` for ever.
+                $this->jobSchedulerService->markStaleRunningJobs($settings->getStaleRunningAfterSeconds());
+                // The recurring jobs of the core itself (the inactivity scan, time triggers) exist from the first tick on.
+                $this->coreRecurringJobs?->ensureAll();
+                $this->actionLifecycle?->syncPausedOverdue();
+                $this->changeNotifier->flush();
+            }
+
             $dueCount = $this->scheduledJobRepository->countDueQueuedJobs($now);
             $run->setDueCount($dueCount);
 
@@ -356,14 +371,6 @@ class ScheduledJobRunnerService
     public function setEnabled(bool $enabled, ?\App\Entity\User $updatedBy): ScheduledJobRunnerSetting
     {
         return $this->updateSettings(['enabled' => $enabled], $updatedBy);
-    }
-
-    /**
-     * Count due queued jobs at the current time.
-     */
-    public function countDueJobs(): int
-    {
-        return $this->scheduledJobRepository->countDueQueuedJobs(new \DateTime('now', new \DateTimeZone('UTC')));
     }
 
     public function countRunningJobs(): int

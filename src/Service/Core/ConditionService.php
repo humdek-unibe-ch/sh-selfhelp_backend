@@ -13,6 +13,7 @@ use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\VariableResolverService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Sync\ClockBoundaries;
+use Psr\Log\LoggerInterface;
 
 /**
  * Service for evaluating JSON Logic conditions for sections
@@ -43,6 +44,7 @@ class ConditionService
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly ClockBoundaries $clockBoundaries,
         private readonly JsonLogicOperationRegistrar $pluginOperations,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -62,7 +64,11 @@ class ConditionService
      *                        Pass `null` (or omit) when there is no request-scoped
      *                        language (action runtime, scheduled jobs, CLI commands)
      *                        and the CMS-default language should be used instead.
-     * @return array<string, mixed> Result with 'result' (bool) and optional 'fields' for errors
+     * @return array<string, mixed> Result with 'result' (bool) and optional 'fields' for errors. A condition that
+     *         could not be evaluated (invalid JSON, not an object, an exception of the engine) also has `error => true`
+     *         and is logged: callers that act on the answer (an action, a scheduled job) must treat it as an error,
+     *         never as "the condition is not met" (F330). When the expression was evaluated, `inputs` holds the value
+     *         of each variable it reads (`{ "<var>": value }`), so a decision can say exactly what it was based on.
      */
     public function evaluateCondition(array|string|null $condition, ?int $userId = null, string $section = 'system', ?int $languageId = null): array
     {
@@ -100,7 +106,9 @@ class ConditionService
                 $originalString = $condition;
                 $decoded = json_decode($condition, true);
                 if (json_last_error() !== JSON_ERROR_NONE) {
-                    return ['result' => false, 'fields' => "Invalid JSON condition in section '{$section}': " . json_last_error_msg() . " (input: {$originalString})"];
+                    $this->logger?->warning('Condition is not valid JSON.', ['section' => $section, 'error' => json_last_error_msg()]);
+
+                    return ['result' => false, 'error' => true, 'fields' => "Invalid JSON condition in section '{$section}': " . json_last_error_msg() . " (input: {$originalString})"];
                 }
 
                 // Handle multiple levels of encoded JSON strings (common in database storage)
@@ -125,7 +133,9 @@ class ConditionService
                         return ['result' => $condition];
                     }
                     // For other primitive types (string, number, null), treat as invalid
-                    return ['result' => false, 'fields' => "Condition must be a JSON object/array in section '{$section}' (got primitive type '" . gettype($condition) . "' with value: " . json_encode($condition) . ", original: {$originalString})"];
+                    $this->logger?->warning('Condition is not a JSON object.', ['section' => $section, 'type' => gettype($condition)]);
+
+                    return ['result' => false, 'error' => true, 'fields' => "Condition must be a JSON object/array in section '{$section}' (got primitive type '" . gettype($condition) . "' with value: " . json_encode($condition) . ", original: {$originalString})"];
                 }
             }
 
@@ -148,6 +158,7 @@ class ConditionService
             // Apply JsonLogic with the fixed condition and loaded variables
             $logicResult = \JWadhams\JsonLogic::apply($fixedCondition, $variables);
             $result['result'] = \JWadhams\JsonLogic::truthy($logicResult);
+            $result['inputs'] = $this->inputsOf($requiredVariables, $variables);
 
             // A condition that reads the clock gives the page a moment at which its
             // answer can change on its own (live-sync `valid_until`, F06).
@@ -167,9 +178,35 @@ class ConditionService
 
         } catch (\Exception | \ArgumentCountError $e) {
             $result['fields'] = "JsonLogic evaluation failed in section '{$section}': " . $e->getMessage();
+            $result['error'] = true;
+            $this->logger?->warning('Condition could not be evaluated.', ['section' => $section, 'exception' => $e]);
         }
 
         return $result;
+    }
+
+    /**
+     * The value of each variable an expression reads.
+     *
+     * @param array<array-key, mixed> $required the variable names found in the condition
+     * @param array<array-key, mixed> $variables everything the engine could read
+     * @return array<string, mixed>
+     */
+    private function inputsOf(array $required, array $variables): array
+    {
+        $inputs = [];
+        foreach ($required as $name) {
+            if (!is_string($name) || $name === '' || str_starts_with($name, '{{')) {
+                continue;
+            }
+            try {
+                $inputs[$name] = \JWadhams\JsonLogic::apply(['var' => $name], $variables);
+            } catch (\Throwable) {
+                $inputs[$name] = null;
+            }
+        }
+
+        return $inputs;
     }
 
 

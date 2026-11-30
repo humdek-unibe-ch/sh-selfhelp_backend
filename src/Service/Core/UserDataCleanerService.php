@@ -15,6 +15,8 @@ use App\Plugin\Event\UserDataCleanupEvent;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\DataRevisionErasureService;
 use App\Service\CMS\FormFileUploadService;
+use App\Service\Revision\Kind\MembershipRevisionAdapter;
+use App\Service\Revision\RevisionJournal;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -34,21 +36,25 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  *     the commit, and clears the caches that showed the data.
  *
  * What goes, what stays:
- *  - Removed: scheduled jobs of the user and the recipient rows that point at
+ *  - Removed: scheduled jobs of the user, the jobs of anybody (or nobody) that were
+ *    made for one of the user's records, and the recipient rows that point at
  *    the user on other people's jobs, every data row the user owns with its
  *    cells and its whole revision history (including what other people edited on
- *    those records) and the files that history kept, the user's API request log
- *    rows, and the form files they uploaded.
+ *    those records) and the files that history kept, the user's own membership
+ *    history (which groups they were in, when, through which door; F294), their
+ *    navigation state (the last page they visited; F137), the user's API request
+ *    log rows, and the form files they uploaded.
  *  - Detached, not removed: the user as author of history on records somebody else
- *    owns. That content belongs to the other person's record; only the name goes.
+ *    owns, and as the person behind a deletion marker. That content belongs to the
+ *    other person's record; only the name goes.
  *  - Kept, with the person removed: the `transactions` and `data_access_audits`
  *    rows. They are the audit trail of what changed and who was refused, so the
  *    rows stay and only the link to the user is cleared. (`transactions` records
  *    the ACTING user, so this cuts loose what the user did; admin actions
  *    performed ON them stay attributed to that admin.)
  *  - Not touched here: session and sign-in state (refresh tokens, 2FA codes,
- *    validation codes, navigation state). It is not user-produced content and
- *    dies with the account or expires on its own. Page views hold no user id.
+ *    validation codes). It is not user-produced content and dies with the
+ *    account or expires on its own. Page views hold no user id.
  *
  * Plugin-owned user data (for example chat conversations) in tables a plugin
  * owns itself is removed by the plugin: it listens to
@@ -64,6 +70,10 @@ final class UserDataCleanerService
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LoggerInterface $logger,
         private readonly DataRevisionErasureService $historyErasure,
+        private readonly ScheduledJobEraser $scheduledJobs,
+        private readonly DeletedMarker $deletedMarker,
+        private readonly RevisionJournal $journal,
+        private readonly MembershipRevisionAdapter $membershipAdapter,
     ) {
     }
 
@@ -118,6 +128,27 @@ final class UserDataCleanerService
             $userId
         );
 
+        // Jobs about the user that belong to somebody else or to nobody (an external mailbox, `id_users` NULL): a
+        // coordinator's mail quoting the user's score. The fact that they existed stays (recipient, type, status,
+        // dates, action version, position); their texts, values, attachments and record reference go, and a queued
+        // one is cancelled (C20, F357). Before the records go: the job's reference to its record is RESTRICT.
+        $redaction = $this->scheduledJobs->redactAboutPerson($userId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $removed['scheduled_jobs_redacted'] = $redaction['redacted'];
+        $removed['scheduled_jobs_cancelled'] = $redaction['cancelled'];
+
+        // What the planning of actions recorded about the user is theirs (C20): the trigger logs copy their answers,
+        // the assignments say which arm they got, the attention items name them. The counts and the sequence
+        // positions of a randomized action stay: no person is in them. An open delivery decision about a job that
+        // stays (its mail went to somebody else) is not about the person: it stays open, without the person's name.
+        $connection = $this->entityManager->getConnection();
+        $removed['action_trigger_logs'] = (int) $connection->executeStatement('DELETE FROM action_trigger_logs WHERE id_users = :user', ['user' => $userId]);
+        $removed['action_assignments'] = (int) $connection->executeStatement('DELETE FROM action_assignments WHERE id_users = :user', ['user' => $userId]);
+        $connection->executeStatement(
+            'UPDATE attention_items SET id_users = NULL WHERE id_users = :user AND resolved_at IS NULL AND id_scheduled_jobs IS NOT NULL',
+            ['user' => $userId],
+        );
+        $removed['attention_items'] = (int) $connection->executeStatement('DELETE FROM attention_items WHERE id_users = :user', ['user' => $userId]);
+
         // The history of the user's records goes first: its files are named from the
         // current cells and the history values, which the statements below delete.
         // History the user only wrote on somebody else's records is detached, not deleted.
@@ -125,7 +156,15 @@ final class UserDataCleanerService
         $removed['data_revisions'] = $history->revisions;
         $removed['data_revision_changes'] = $history->changes;
         $removed['data_revision_values'] = $history->values;
-        $removed['data_revision_actor_links'] = $history->actorLinksDetached;
+        // The person goes from the deletion markers too: the item stays marked, nobody is named.
+        $removed['data_revision_actor_links'] = $history->actorLinksDetached + $this->deletedMarker->detachUser($userId);
+
+        // The user's own membership history is theirs: which groups they were in, when, through which door. It goes
+        // with the rest (F294); it names no file.
+        $membership = $this->journal->eraseScope($this->membershipAdapter->scopeKey($userId));
+        $removed['data_revisions'] += $membership->revisions;
+        $removed['data_revision_changes'] += $membership->changes;
+        $removed['data_revision_values'] += $membership->values;
 
         // Data cells are deleted explicitly rather than relying on the
         // fk_data_cells_id_data_rows ON DELETE CASCADE: a bulk DQL DELETE
@@ -138,6 +177,13 @@ final class UserDataCleanerService
         );
         $removed['data_rows'] = $this->affected(
             'DELETE FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId',
+            $userId
+        );
+
+        // The last page the user visited is theirs too (F137): the clean-up action keeps the account, so the
+        // ON DELETE CASCADE of the row would never fire.
+        $removed['user_navigation_state'] = $this->affected(
+            'DELETE FROM App\Entity\UserNavigationState s WHERE s.user = :userId',
             $userId
         );
 
@@ -195,6 +241,9 @@ final class UserDataCleanerService
                 ]);
             }
         }
+
+        // Redacted and removed jobs show in the cached job lists and details.
+        $this->cache->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)->invalidateCategory();
 
         if ($removal->dataTableIds !== []) {
             // Every data table read is cached under the table's own scope, so
