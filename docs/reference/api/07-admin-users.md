@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-09.
+Last verified: 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -160,6 +160,10 @@ Create a new user account.
 - `password`: Plain text password (optional, will be hashed)
 - `user_type_id`: User type identifier (optional)
 - `blocked`: Account blocked status (default: false)
+- `is_test`: The user is a test participant (default: false, contract C11). The records of test users are left out
+  of the data browser and the exports unless `include_test=1` is asked for, and every row says so in `_is_test`.
+  The user objects carry `is_test` and `test_clock_offset_seconds` (the seconds the clock of a test user runs
+  ahead; 0 for everybody else, and reset to 0 when `is_test` is turned off)
 - `id_languages`: Preferred language ID (optional)
 - `validation_code`: Email validation code (required)
 - `group_ids`: Array of group IDs to assign (optional)
@@ -289,7 +293,127 @@ Toggle a user's blocked status.
 
 Bulk actions return `{ succeeded: [ids], failed: [{ id, reason }] }`; import returns `{ imported, skipped, errors: [{ row, message }] }`.
 
+## Participant Timeline
+
+### Get the Participant Timeline
+
+One list of what happened to and around a participant, newest first (December 2026 rework, contract C7): the records
+they own (also the ones somebody entered for them on behalf) and the records they entered on behalf of others, the jobs
+and the skipped triggers of the actions, and the groups and roles they joined and left. It reads the journals that
+already exist; it stores nothing and has no cache of its own.
+
+**Endpoint:** `GET /cms-api/v1/admin/users/{userId}/timeline`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Permissions:** `admin.user.read` guards the route. The caller must also hold *read* on one of the participant's
+groups; otherwise the answer is `404 User not found`, the same answer as for a user that does not exist (a caller who
+may not see a user is not told whether the user exists). The superuser passes.
+
+**Query parameters** (all optional; a rejected one is a `400` whose `data.field` names it):
+
+| Parameter | Meaning |
+| --- | --- |
+| `from`, `to` | Time range in UTC, both ends included: a date (`2026-11-01` is the whole day) or a date and time (`2026-11-01T10:30:00Z`). An offset is honoured; in a URL write the plus sign as `%2B`. `from` later than `to` is refused. |
+| `kinds` | Comma separated event kinds (table below), for example `record_saved,job_sent`. An unknown kind is refused and the answer lists the known ones. |
+| `action_id` | The id of an action: only the events that name it are returned, whatever version of it (`refs.action_ref` is `action:<id>@v<n>`): its jobs and the skips of its triggers. Records and membership changes name no action and are not returned. Not a number of an action is refused (`data.field` is `action_id`); a blank value means no filter. It belongs to the request, not to the cursor: send it again with every page. A caller who may not view the action (the view grant on it) or may not read scheduled jobs gets an empty page (`events: []`, `next_cursor: null`), not an error and not neutral lines. |
+| `limit` | 1 to 200, default 50. |
+| `cursor` | The `next_cursor` of the previous page. One this endpoint did not give out is refused; start again without it. |
+
+**Response:** `data` holds `subject`, `events` and `next_cursor`.
+
+```json
+{
+  "data": {
+    "subject": { "user_id": 41, "label": "Anna", "is_test": false, "test_clock_offset_seconds": 0 },
+    "events": [
+      {
+        "id": "job:17:planned",
+        "at": "2026-11-27T08:00:03+00:00",
+        "kind": "job_planned",
+        "actor": { "user_id": null, "label": "System", "kind": "system" },
+        "refs": { "job_id": 17, "action_id": 3, "action_ref": "action:3@v2", "record_ref": "record:812@v2" },
+        "title": "Planned the email \"Reminder\"",
+        "detail": {
+          "job": {
+            "id": 17, "type": "email", "status": "queued", "attempt": 1, "reminder": false, "redacted": false,
+            "planned_at": "2026-11-27T08:00:03+00:00", "due_at": "2026-11-28T08:00:00+00:00", "executed_at": null, "reason": null
+          },
+          "description": "Reminder",
+          "action": { "id": 3, "name": "Daily diary", "ref": "action:3@v2" },
+          "recipient": { "user_id": 41, "label": "Anna" },
+          "position": { "block_key": "b1", "job_key": "j1", "reminder_key": null, "block": 0, "job": 0, "reminder": null, "iteration": 0 },
+          "arm": null,
+          "arm_hidden": false
+        },
+        "links": { "caused_by": "record:812@v2", "causes": ["job:18:planned"] },
+        "visible": true
+      }
+    ],
+    "next_cursor": "MTc2NDIzNjQwMzoxOjE3"
+  }
+}
+```
+
+- `subject` says who the timeline is about: `label` is the display name, else the user name (never the e-mail
+  address); `is_test` marks a test participant and `test_clock_offset_seconds` is how far their clock is moved forward
+  (0 for a real participant).
+- `id` is stable and names the event: `record:<id>@v<n>`, `job:<id>:planned`, `job:<id>:sent|failed|skipped|cancelled`,
+  `job:<id>:converted:<transaction id>`, `trigger_log:<id>:skipped`, `membership:<user>@v<n>:<kind>:<id>`.
+- `links` name the events a line comes from (`caused_by`: the record version that planned a job, the planning of a job
+  that ended, the parent of a reminder) and leads to (`causes`: the jobs a record planned, the reminders of a job). An
+  id may belong to an event on another page.
+- `next_cursor` is `null` on the last page. A page is ordered by time; events of the same second keep a fixed order,
+  so paging never repeats or skips a line. With `action_id`, `limit` and `next_cursor` count the filtered events only
+  (each source filters before its own `LIMIT`), so a page of the filtered timeline is as full as the action allows.
+
+| Kind | What it is | Guarded by |
+| --- | --- | --- |
+| `record_saved`, `record_deleted`, `record_restored`, `record_excluded`, `record_included` | A version of a record the participant owns (also one entered for them on behalf), or of a record the participant entered on behalf of somebody else. An on-behalf line has `actor.kind` `on_behalf` and `detail.entered_on_behalf`; its title says for whom. `detail` names the table, version, operation, owner, `content_ref`, `page_ref` and, for an exclusion, the reason. | Read grant on the record's table |
+| `job_planned`, `job_sent`, `job_failed`, `job_skipped`, `job_cancelled`, `job_converted`, `trigger_skipped` | The jobs of the participant (sent to them, or about them) and the triggers that planned nothing, with the reason. The internal planning step is not a line, except one that failed. | `admin.scheduled_job.read` |
+| `group_joined`, `group_left`, `role_added`, `role_removed` | A change of the participant's memberships. | Read on the participant (already required) |
+
+**A line the caller may not read is still a line.** It keeps its place, its time and its kind, `visible` is `false`,
+`title` is neutral (for example `A scheduled job you cannot read`), `refs` is empty and `detail` is `null`. A caller
+who may not see arms (contract C10) sees the job and the skip of a randomized action without the arm, the block and the
+texts. The timeline never decides what is shown from a client flag.
+
+**Cost:** one request is a fixed number of bounded queries however many events the page holds (19 in the test
+`AdminUserTimelineQueryCountTest`, the same for a page of 8 and a page of 200 events, so no query is repeated per
+event). Each source reads one bounded page and over-reads by one event, which tells whether another page exists.
+
+**Permissions:** `admin.user.read`
+
+### Entering records on behalf (`GET /users/managed`)
+
+`GET /cms-api/v1/users/managed` lists the participants the signed-in user manages, for the picker above a form that
+has **Allow entry on behalf** (`allow_on_behalf`) switched on. It is documented with the form write that uses it in
+[17-form-submissions.md](./17-form-submissions.md#entering-a-record-on-behalf-of-a-participant-c6).
+
 ## User Group Management
+
+Every change of a user's groups or roles (this section and the next, the bulk
+actions, the CSV import, task jobs, registration and the command line) is one
+transaction that writes the change, a revision of the user's membership history
+with the door it came through and the actor, and calls the membership change
+hooks. See [record history](../../developer/record-history.md#the-other-kinds-of-the-journal-december-2026-rework-part-2).
+
+### Get User Membership History
+
+Which groups and roles a user held, and how that changed.
+
+**Endpoint:** `GET /cms-api/v1/admin/users/{userId}/memberships/history`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Query Parameters:** `page` (default 1) and `pageSize` (default 20)
+
+**Response:** `{ "items": [...], "total": 4, "page": 1, "page_size": 20, "current_version": 4 }`, newest first. An
+item carries `version`, `created_at`, `operation`, `source` (the door: `admin`, `job`, `import`, `system`, ...),
+`actor_kind`, `actor` (`id`, `name`), `impersonated_by`, `job_id`, `changed_fields` (`groups`, `roles`) and
+`is_checkpoint`. A user who never had a membership has no items.
+
+**Permissions:** `admin.user.read`
 
 ### Get User Groups
 
@@ -563,6 +687,8 @@ is left pointing at a user that no longer exists.
 | `DataRow` + `DataCell` | Erased | All form/entry input the user submitted. |
 | `ScheduledJob` | Erased | Jobs owned by the user; their recipients and reminder metadata cascade. |
 | `ScheduledJobRecipient` | Erased | Also rows on *other users'* jobs that name this user as a recipient — a record of what this user was sent. |
+| `ScheduledJob` about the user, owned by somebody else or by nobody | **Kept, redacted** | A mail to a coordinator or to an external address that quotes the user (found through the user's records, or through `id_subject_users` for a group-join trigger): the row stays with recipient, type, status, dates and action version and loses its texts, values, attachments and record reference; `redacted_at` is set, and a queued one is cancelled (reason `subject_erased`). |
+| `ActionTriggerLog`, `ActionAssignment`, `AttentionItem` | Erased | What the user's triggers planned (with the values the conditions were judged on), the blocks a randomized action drew for them and the needs-attention items about them. The counts and the sequence positions of a randomized action stay. |
 | `ApiRequestLog` | Erased | The request log stores URLs and parameters that can carry personal data. It has no foreign key to users. |
 | Form files | Erased | Every file the user uploaded through forms (`var/form-files/user_<id>/`). Deleted after the database transaction commits, because files cannot roll back. |
 | `Transaction` | **Kept, person removed** | The audit trail of what changed: the row stays and `id_users` is set to NULL. The admin Users list "Activity" column drops to 0. |
@@ -585,9 +711,9 @@ admin, not to the user), so the erasure itself stays recorded.
   author. Both audit tables now have `ON DELETE SET NULL` on `id_users`, and the
   cleaner clears the link itself because this action keeps the account, so the
   foreign key never fires.
-- **There is no soft-delete to worry about here.** `data_rows` / `data_cells`
-  carry no `id_users_deleted` column and no soft-delete flag — that column does
-  not exist anywhere in the backend. All deletes on this path are hard deletes.
+- **This path really deletes.** Elsewhere a record delete only marks the row
+  (`data_rows.deleted_at`, rule 2.5); erasing a user removes their rows and cells
+  outright, marked ones included, because the user wants their data gone.
   `DataRow.id_users` is a plain nullable integer column (not a Doctrine
   association), which is why row ownership is queried as `dr.idUsers`.
 
@@ -607,12 +733,18 @@ admin, not to the user), so the erasure itself stays recorded.
     "removed": {
       "scheduled_job_recipients": 2,
       "scheduled_jobs": 3,
+      "scheduled_jobs_redacted": 2,
+      "scheduled_jobs_cancelled": 1,
+      "action_trigger_logs": 5,
+      "action_assignments": 1,
+      "attention_items": 0,
       "data_revisions": 4,
       "data_revision_changes": 11,
       "data_revision_values": 8,
       "data_revision_actor_links": 1,
       "data_cells": 18,
       "data_rows": 7,
+      "user_navigation_state": 1,
       "transactions": 42,
       "data_access_audits": 9,
       "api_request_logs": 120,
@@ -626,8 +758,19 @@ admin, not to the user), so the erasure itself stays recorded.
 ([schema](../../../config/schemas/api/v1/responses/admin/users/clean_user_data.json)).
 `form_files` counts files; for `transactions`, `data_access_audits` and
 `data_revision_actor_links` the count is the rows **detached from the user**
-(they are kept), not deleted. History of the user's own records is erased
-(`data_revisions`, `data_revision_changes`, `data_revision_values`).
+(they are kept), not deleted. `user_navigation_state` counts the row of the last
+page the user visited (deleted, F137). History of the user's own records and the user's own
+membership history is erased
+(`data_revisions`, `data_revision_changes`, `data_revision_values`: the keys
+keep their names and count the rows of the revision journal, `revisions`,
+`revision_changes` and `revision_values`, of the user's record and membership scopes; the
+files they named are deleted after the commit). `scheduled_jobs` counts the
+jobs the user owns (deleted). `scheduled_jobs_redacted` counts the jobs about the user that
+belong to somebody else or to nobody (an email to a coordinator or to an external address):
+they stay as the trail and lose their texts, values, attachments and record reference, and
+`scheduled_jobs_cancelled` says how many of those were still queued and are now cancelled
+(reason `subject_erased`). `action_trigger_logs`, `action_assignments` and `attention_items`
+count the rows deleted.
 
 **Permissions:** `admin.user.update` (route). The service additionally requires
 `PERMISSION_DELETE` on the target user, and refuses system users (`admin`,
@@ -753,7 +896,8 @@ Retrieve a list of all user groups.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Query Parameters:** Same as users (page, pageSize, search, sort, sortDirection)
+**Query Parameters:** Same as users (page, pageSize, search, sort, sortDirection), plus `deleted`: `only` lists the
+groups marked deleted, `include` lists them with the live ones (needs `admin.group.delete`, `403` without it)
 
 **Response:**
 ```json
@@ -839,7 +983,30 @@ Remove a group (users must be reassigned).
 
 **Authentication:** Required (JWT Bearer token)
 
+The group is marked deleted; nothing is removed (rule 5.6c). A marked group sees nothing and grants nothing, its
+members keep their membership and its grants stay, so a restore brings back exactly what it was. A group with
+members can be deleted.
+
 **Permissions:** `admin.group.delete`
+
+### Restore Group
+
+**Endpoint:** `POST /cms-api/v1/admin/groups/{groupId}/restore`
+
+Brings a marked group back with its members. `404` when the group does not exist or is not deleted; `403` without the
+delete grant on the group; `409` with `data.code` = `name_taken` when a live group took the name meanwhile.
+
+**Permissions:** `admin.group.delete`
+
+### Get Group History
+
+**Endpoint:** `GET /cms-api/v1/admin/groups/{groupId}/history`
+
+The revisions of the group (name, description, flags and page access list; kind `group`), newest first, with `page`
+and `pageSize`. Response `{ items, total, page, page_size, current_version }`. The members of a group are not here:
+that is the membership history of each user.
+
+**Permissions:** `admin.group.read`
 
 ### Get Group ACLs
 
@@ -884,7 +1051,9 @@ Retrieve all available roles.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Query Parameters:** Same pagination parameters as users
+**Query Parameters:** Same pagination parameters as users, plus `deleted`: `only` lists the roles marked deleted,
+`include` lists them with the live ones (needs `admin.role.delete`, `403` without it; a marked role carries
+`deleted_at`)
 
 **Response:**
 ```json
@@ -957,13 +1126,34 @@ Modify role properties and permissions.
 
 ### Delete Role
 
-Remove a role from the system.
+Mark a role deleted; nothing is removed (rule 5.6c). A marked role grants nothing (its permissions and data-access
+grants are not read) while its holders and its grants stay, so a restore brings back exactly what it was. A role with
+holders can be deleted; the full-access role cannot (`409`).
 
 **Endpoint:** `DELETE /cms-api/v1/admin/roles/{roleId}`
 
 **Authentication:** Required (JWT Bearer token)
 
 **Permissions:** `admin.role.delete`
+
+### Restore Role
+
+**Endpoint:** `POST /cms-api/v1/admin/roles/{roleId}/restore`
+
+Brings a marked role back, to the holders it kept. The caller must hold every right of the role, as for any change
+of it (`403` otherwise); `404` when the role does not exist or is not deleted; `409` with `data.code` = `name_taken`
+when a live role took the name meanwhile.
+
+**Permissions:** `admin.role.delete`
+
+### Get Role History
+
+**Endpoint:** `GET /cms-api/v1/admin/roles/{roleId}/history`
+
+The revisions of the role (name, description, superuser flag, permissions and data-access grants; kind `role`),
+newest first, with `page` and `pageSize`. Response `{ items, total, page, page_size, current_version }`.
+
+**Permissions:** `admin.role.read`
 
 ### Get Role Permissions
 

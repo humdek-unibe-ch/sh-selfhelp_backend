@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-30 (coverage note; outdated page marked).
 Source of truth: Controllers in `src/Controller/Api/V1`, JSON schemas in `config/schemas/api/v1`, and the `api_routes` rows seeded by the migrations.
 
 This is the endpoint-by-endpoint usage reference for the public and admin API. For the architectural patterns behind these endpoints, see [../../developer/05-api-patterns.md](../../developer/05-api-patterns.md).
@@ -58,7 +58,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [01-authentication.md](01-authentication.md) - Login, logout, token refresh, 2FA.
 - [02-user-profile.md](02-user-profile.md) - Profile, name, password, timezone, account deletion.
 - [03-user-validation.md](03-user-validation.md) - Email validation and account activation.
-- [user-management-api.md](user-management-api.md) - Consolidated user-management endpoint reference.
+- [user-management-api.md](user-management-api.md) - Outdated; superseded by 07.
 
 ### Admin - content management
 
@@ -69,7 +69,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 
 ### Admin - users and access
 
-- [07-admin-users.md](07-admin-users.md) - User CRUD.
+- [07-admin-users.md](07-admin-users.md) - Users, groups, roles, memberships, timeline, impersonation, on-behalf picker.
 - [19-admin-registration-codes.md](19-admin-registration-codes.md) - Single-use self-registration codes.
 
 ### Admin - system management
@@ -88,6 +88,22 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [15-frontend-pages.md](15-frontend-pages.md) - Public page content access.
 - [17-form-submissions.md](17-form-submissions.md) - Form input submission and storage.
 - [22-form-lists.md](22-form-lists.md) - Entry List with Form and Data View: list state, URL grammar, quick actions, record history, restore.
+
+## What these guides do not cover
+
+The guides above are written by hand and cover the main areas. They do not
+describe every route. The complete list, with methods, paths and permissions,
+is generated: [../access/api-routes.json](../access/api-routes.json) and
+[../permissions.md](../permissions.md) (`php bin/console app:access:export`;
+CI fails when stale). Areas with no hand-written guide here (2026-11-30):
+CMS apps (see [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md)),
+navigation ([29-navigation-menu-builder.md](../../developer/29-navigation-menu-builder.md)),
+plugins (`docs/plugins/`), system and manager loop
+([25-instance-scoped-system-layer.md](../../developer/25-instance-scoped-system-layer.md)),
+data access ([19-data-access-management.md](../../developer/19-data-access-management.md)),
+page versions ([18-page-versioning-publishing.md](../../developer/18-page-versioning-publishing.md)),
+search, lookups, styles, interpolation variables, the mobile preview session, and
+the needs-attention list.
 
 ## JSON schemas
 

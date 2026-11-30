@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend (`sh-mail-config` page + transactional emails).
-Last verified: 2026-06-29.
+Last verified: 2026-11-30 (the renderer is called from `JobSchedulerService::executeEmailJob()`).
 Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `templates/emails/*.html`, the frontend email-style extension (`sh-selfhelp_frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/JobSchedulerService.php`.
 
 This page is the contract for the small, named set of **email style presets**
@@ -66,7 +66,7 @@ manage layout, headers, or footers.
 ### Architecture
 
 ```
-Admin edits body            JobSchedulerService::sendEmail()
+Admin edits body            JobSchedulerService::executeEmailJob()
 in CMS rich-text   ──────►  MailHtmlRenderer::render($body)  ──────►  Symfony Mailer
 editor (fragment)           1. inline base tag + preset CSS            (HTML email)
   <h2>…<a class=             2. wrap in branded shell
@@ -90,7 +90,7 @@ editor (fragment)           1. inline base tag + preset CSS            (HTML ema
   verbatim in the saved fragment, and the editor CSS (`MentionEditor.module.css`)
   mirrors the inlined styles so the WYSIWYG preview matches the delivered mail.
 - **Backend**: `App\Service\Auth\MailHtmlRenderer::render()` is called from
-  `JobSchedulerService::sendEmail()` for every **HTML** mail (plain-text mails
+  `JobSchedulerService::executeEmailJob()` for every **HTML** mail (plain-text mails
   are sent verbatim). It:
   1. **inlines** the base tag styles (`h1`–`h4`, `p`, `a`, `ul`, `ol`, `li`,
      `hr`, `blockquote`) and every recognised `email-*` preset class as inline

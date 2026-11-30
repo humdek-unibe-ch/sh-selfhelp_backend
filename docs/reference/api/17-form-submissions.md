@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-26.
+Last verified: 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (form storage keys resolved by `App\Service\CMS\DataColumnService`).
 
 ## Overview
@@ -163,8 +163,10 @@ Remove a form submission from the system.
 (`400 table_mismatch` otherwise). `expected_version` is required and behaves as for
 updates (`400` when missing or malformed, `409` when stale).
 
-**Response:** Deletion confirmation (`record_id`, `version`). The record is soft deleted;
-its revision history is kept.
+**Response:** Deletion confirmation (`record_id`, `version`). The record is marked deleted
+(`deleted_at` and who deleted it, contract C3) and the trigger type `deleted` is
+set; no list, export or file download returns it any more. Its revision history is
+kept, and the deletion is one more revision.
 
 ### Rules every write follows
 
@@ -202,6 +204,59 @@ no entry, no revision, no stored upload and no scheduled action is left behind.
   these writes.
 - **Published or draft.** A visitor is always served and written through the published
   configuration of the page. Access rights and the stored data stay live.
+
+### Entering a record on behalf of a participant (C6)
+
+An interviewer, a coach or a teacher can fill a form in for a participant (a phone interview, a paper diary). Three
+things must all be true, and the server decides each one; no client flag opens it:
+
+1. **The form allows it.** The setting **Allow entry on behalf** (`allow_on_behalf`, off by default) is on for the
+   `entry-form-list`, `form-record` or `form-log` the write goes through
+   ([form styles](../styles/forms.md)). It is read from the effective configuration of the page, like every other
+   form setting.
+2. **The caller holds the right `form.on_behalf`.** It guards the picker route and the `on_behalf_of_user_id` of a write.
+   The superuser role holds it; an administrator gives it to the roles of interviewers.
+3. **The caller manages the participant:** the *update* bit on a group the participant belongs to, through any role
+   (groups say who is whose, roles edit). *Read* access to the group is not management. The superuser manages everyone.
+
+**The picker.** `GET /cms-api/v1/users/managed` (permission `form.on_behalf`) lists the participants the caller
+manages, so a form can offer them above its inputs.
+
+| Query | Meaning |
+| --- | --- |
+| `search` | Part of the name, user name or e-mail address, matched only among the participants the caller manages. |
+| `group_ids` | Only participants of these groups: `1,2` or `group_ids[]=1&group_ids[]=2`. Anything that is not a group number is dropped, so a filter of junk lists nobody. |
+| `page`, `page_size` | Page 1 or more; size 1 to 50, default 20. |
+
+The answer is `{ items: [{ id, label }], total, page, page_size }`, ordered by label then id. `id` is what a write sends
+as `on_behalf_of_user_id`; `label` is the display name (else the user name), never an e-mail address or a code. The
+built-in system accounts are never listed. A caller who manages more than 1000 participants reaches the first 1000 by
+id; `group_ids` narrows the set before that limit applies. Listing writes no audit row.
+
+**The write.** `POST /forms/submit`, `PUT /forms/update` and `DELETE /forms/delete` accept `on_behalf_of_user_id`: a
+whole number of 1 or more, in the JSON body or as the digits of a multipart text part (a multipart request that carries
+files is decided exactly like a JSON one). A malformed value is `400 invalid_on_behalf_of_user_id` and is never read as
+"no participant". The request must be signed in: a visitor cannot name a participant (`401`).
+
+- The participant **owns** what is created; "the person's own record" (`own_entries_only`, the dataset of a list, the
+  update and delete targets) means the participant's, and uploaded files are stored under the participant.
+- The revision journal names the writer: `actor_kind` is `on_behalf`, the actor is the caller and the owner is the
+  participant ([record history](../../developer/record-history.md)). The participant timeline shows the line to both
+  ([07-admin-users.md](07-admin-users.md#get-the-participant-timeline)).
+- The actions the write triggers run **with the participant as the trigger user**: a job the write plans belongs to the
+  participant, not to the caller.
+- Naming oneself (`on_behalf_of_user_id` equal to the caller's own id) is an ordinary write of the caller's own record
+  once the form allows it, so a picker that lists the caller needs no special case.
+- A write still refuses `id_users` and every other owner key in `form_data` with `400 protected_field` (rule 4.4);
+  `on_behalf_of_user_id` is the only way to name a participant.
+
+**Refusals.** The three conditions answer the same way: `403 user_not_managed`, with the reason in `data.reason`:
+`on_behalf_not_allowed` (the form does not allow it), `on_behalf_not_permitted` (no `form.on_behalf`) or `not_managed`
+(the caller does not manage the participant). An id that is not a user is "not managed" for everybody but the
+superuser, who gets `404 user_not_found`, so a caller who may not manage a user is not told whether the user exists.
+The decision comes right after the page, the section and the operation were authorized and **before** anything is
+uploaded, written or scheduled; a refusal leaves no row and no file, and it is audited on the page the request was
+aimed at.
 
 ### Download an uploaded file
 
@@ -255,7 +310,7 @@ Archives are built on demand and deleted after sending; more than 500 MB returns
 > `field_key → current name`, so every human-facing surface shows the current
 > label. SurveyJS submits its own stable key (`question.name`) with the question
 > `title` as the label; see the per-source `field_key` derivation contract in
-> [Database Design](../../developer/04-database-design.md#field_key-derivation-contract-per-data-source).
+> [Database Design](../../developer/04-database-design.md#generic-data-store).
 > Reserved metadata keys (`id`, `id_users`, `trigger_type`, `record_id`,
 > anything starting with `__`, …) are never remapped and are stripped before
 > write. Labels can also be curated manually via

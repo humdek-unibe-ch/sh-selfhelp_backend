@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend (SelfHelp Manager / Docker Distribution MVP).
-Last verified: 2026-06-23.
+Last verified: 2026-11-30 (routes checked; advisories, health and maintenance are listed in the developer page).
 Source of truth: `src/Controller/Api/V1/Admin/SystemController.php`, `src/Service/System/*`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/`, and the `api_routes` rows seeded by `migrations/Version20260608160348.php` (plus `migrations/Version20260610124237.php` for `update/releases`, `migrations/Version20260615130915.php` for the `update/frontend/*` routes, and `migrations/Version20260623180726.php` for the `update/mobile-preview/*` routes; the `kind` + `target_frontend_version` columns come from `migrations/Version20260615130842.php`, and `target_mobile_preview_version` from `migrations/Version20260623180726.php`).
 
 ## Overview
@@ -26,6 +26,13 @@ Hard rules (enforced server-side):
   has no `instance_id` field (`additionalProperties: false`). A request body
   that carries `instance_id` is **rejected with `403` and logged** before schema
   validation — this blocks cross-instance update attempts.
+
+Also part of this layer, documented in
+[25-instance-scoped-system-layer.md](../../developer/25-instance-scoped-system-layer.md):
+`GET /admin/system/health`, `GET /admin/system/advisories` (`admin.system.read`),
+`GET`/`PUT /admin/system/maintenance` (`admin.system.read` / `admin.system.maintenance`)
+and the manager loop routes `GET /manager/system/update/pending` and
+`POST /manager/system/update/{operationId}/status` (public, token-gated).
 
 ## Permissions
 

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-09.
+Last verified: 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -17,6 +17,8 @@ Admins can:
 - execute a job manually
 - cancel a queued job
 - mark a job as deleted
+- decide a job whose delivery is unknown
+- read what needs attention ([Admin Actions](./14-admin-actions.md#needs-attention))
 
 ## Common Concepts
 
@@ -27,7 +29,13 @@ Admins can:
 - `Done`
 - `Failed`
 - `Cancelled`
-- `Deleted`
+- `Deleted`: a job that was cancelled by a person, by a change of its action, a stop rule, the deletion of its record or an
+  erasure. The row stays; its `reason` says why.
+- `Skipped`: the job did not run on purpose (its condition was false, a stop date had passed, a paused action was resumed with
+  `skip`). The `reason` says which. The older statuses `skipped_user_disabled_notifications` and
+  `skipped_user_disabled_emails` stay for a participant who switched that channel off.
+- `Delivery unknown`: the job claimed to send, then the process died or timed out, so nobody knows whether the message left.
+  Nothing sends it again by itself; a person decides ([below](#resolve-an-unknown-delivery)).
 
 ### Job types
 
@@ -35,13 +43,20 @@ Admins can:
 - `Notification`
 - `Task`
 
+The planning job of a trigger is a core job of its own type, `action_plan`. It expands the configs of the actions the trigger
+pinned into the jobs above and ends `done`; a planning job that fails is retried with growing waits and then opens a
+`planning_failed` item. See [Scheduled Jobs and Action Runtime](../../developer/11-scheduled-jobs.md).
+
 ### Action-linked jobs
 
 Jobs created from action execution keep links to:
 
-- action
+- action, and the version it was planned from (`action_ref`, `action:<id>@v<n>`)
 - source data table
-- source data row
+- source data row, and the version of the record (`record_ref`, `record:<id>@v<n>`)
+- the trigger log row that planned the job (`trigger_log_id`)
+- where in the action it comes from (`position`: block, job and reminder keys and indexes, and the iteration)
+- the arm the participant drew, for a randomized action (`arm`)
 - parent scheduled job for reminders
 
 ## Get Scheduled Jobs
@@ -94,6 +109,15 @@ Each job includes:
 - `date_to_be_executed`
 - `date_executed`
 - `config`
+- `action_ref`, `record_ref`, `position`, `arm`, `trigger_log_id`
+- `attempt` (a resend after an unknown delivery is the next attempt), `reason` (why it ended as it did: `condition_false`,
+  `condition_error`, `stopped`, `paused_skipped`, `arm_removed`, `stale`, `timeout`, `delivery_confirmed`, ...)
+- `subject_user_id` (the user the job is about; `id_users` is its recipient, `null` for a job to an external address)
+- `redacted_at` (when the content of the job was removed because the participant's data was erased)
+
+For a job of a randomized action a caller without the permission `admin.action.arms.read` gets `arm_hidden: true`, no `arm`,
+no block key or index in `position`, and the texts replaced by `Hidden (randomized)`. See
+[Blinding](./14-admin-actions.md#blinding).
 
 ## Get Scheduled Job Stats
 
@@ -141,6 +165,25 @@ Jobs that are already `running`, `done`, or `failed` cannot be cancelled.
 **Endpoint:** `DELETE /cms-api/v1/admin/scheduled-jobs/{jobId}`
 
 This is a soft delete. The row is kept for audit purposes and the status changes to `deleted`.
+
+## Resolve an Unknown Delivery
+
+**Endpoint:** `POST /cms-api/v1/admin/scheduled-jobs/{jobId}/resolve-delivery` (permission `admin.scheduled_job.manage`)
+
+For a job with the status `delivery_unknown`. Body (both fields required):
+
+```json
+{ "outcome": "sent", "note": "Checked the mail log: delivered at 08:03." }
+```
+
+- `outcome: "sent"`: somebody checked that the message was delivered; the job becomes `done` (reason `delivery_confirmed`).
+- `outcome: "resend"`: the job is queued again as its next attempt and runs on the next tick.
+- `note` (1 to 500 characters) is kept in the transaction log of the job.
+
+The open `delivery_unknown` item of the job closes as handled. For a job of an action the caller needs the right to view
+that action. A job in another status answers `409` (`reason: not_delivery_unknown`); `resend` of a job whose content an
+erasure removed answers `409` (`reason: job_redacted`). The answer is the job with its transactions, as in
+[Get One Scheduled Job](#get-one-scheduled-job).
 
 ## Get Job Transactions
 
@@ -216,6 +259,18 @@ Check:
 - task groups exist
 - on-execute condition still evaluates to true
 
+### A job is `delivery_unknown`
+
+It is waiting for a person. Look at the mail log or the push provider, then decide with
+[`resolve-delivery`](#resolve-an-unknown-delivery).
+
+### A job ended `skipped`, `failed` or `deleted`
+
+Read its `reason` and its transactions. `condition_false` and `condition_error` come from the on-execute condition,
+`stopped` from a stop rule, `paused_skipped` from a resume that chose to skip, `action_changed` from an edit or delete of the
+action that cancelled its queued jobs, `stale` or `timeout` from a process that did not finish. Failures and unknown deliveries
+also appear in the [needs-attention list](./14-admin-actions.md#needs-attention).
+
 ### Job never executes automatically
 
 Check:
@@ -223,6 +278,7 @@ Check:
 - `date_to_be_executed`
 - cron for `app:scheduled-jobs:execute-due`
 - job status is still `queued`
+- the action of the job is not paused (a paused action's queued jobs are not claimed)
 
 ---
 

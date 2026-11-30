@@ -41,7 +41,7 @@ semantic heading level on both platforms; `color` tints the heading;
 
 **Developers.** Renders `<Text>`. The `text` field is `textarea`, so it carries full block HTML (headings, lists, paragraphs, alignment, links). Web renders the real block structure via `renderRichBlock` (`sanitizeHtmlForBlock` — DOMPurify-cleaned, block tags **kept**) inside a `<Text component="div">` when the content has markup, so nested blocks stay valid HTML; a plain string passes straight through inline. Mobile still parses the inline subset with `parseInlineRich` + `<InlineText>` (block tags degrade to inline there). `web_text_span` renders inline (`<span>`) only for plain content; `web_text_inherit` inherits parent typography; gradient needs `web_text_gradient`.
 
-**Distinctive fields.** `text` (the copy, `textarea` — full rich text: headings/lists/links/alignment + inline marks), `web_text_font_weight`, `web_text_font_style`, `web_text_text_decoration`, `web_text_text_transform`, `web_text_align`, `web_text_variant` (default/gradient), `web_text_gradient`, `web_text_truncate`, `web_text_line_clamp`, `web_text_inherit`, `web_text_span`, `web_size`, `color`.
+**Distinctive fields.** `text` (the copy, `textarea` — full rich text: headings/lists/links/alignment + inline marks), `web_text_font_weight`, `web_text_font_style`, `web_text_text_decoration`, `web_text_text_transform`, `text_align`, `web_text_variant` (default/gradient), `web_text_gradient`, `web_text_truncate`, `web_text_line_clamp`, `web_text_inherit`, `web_text_span`, `web_size`, `color`.
 
 **Children.** No.
 

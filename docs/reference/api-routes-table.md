@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-19.
+Last verified: 2026-11-30 (examples use real routes; `is_public` and `id_plugins` columns added).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 The application uses a database-driven routing system instead of traditional Symfony route configuration files. Routes are stored in the `api_routes` table and loaded during application bootstrap.
@@ -18,7 +18,7 @@ The application uses a database-driven routing system instead of traditional Sym
 
 ### Benefits:
 
-- Routes can be modified without code deployment (just update the database)
+- Routes are added or changed by a generated Doctrine migration (core) or by the plugin installer from `plugin.json` (plugins); never by hand in the database
 - Route permissions can be managed dynamically through the `rel_api_routes_permissions` table
 - API versioning is built into the routing system
 
@@ -31,12 +31,14 @@ The `api_routes` table stores route definitions that are loaded dynamically into
 | Column        | Description                                                                                 | Example                                                      |
 |--------------|---------------------------------------------------------------------------------------------|--------------------------------------------------------------|
 | `id`         | Primary key                                                                                | `1`                                                          |
-| `route_name` | Unique identifier for the route                                                            | `admin_create_page`                                          |
+| `route_name` | Unique identifier for the route                                                            | `admin_pages_create`                                         |
 | `version`    | API version                                                                               | `v1`                                                         |
-| `path`       | URL path pattern                                                                          | `/admin/page`                                                |
+| `path`       | URL path pattern                                                                          | `/admin/pages`                                               |
 | `controller` | Controller class and method to handle the request                                         | `App\Controller\Api\V1\Admin\AdminPageController::createPage` |
 | `methods`    | HTTP methods allowed                                                                       | `POST`, `GET`, `PUT`                                         |
-| `requirements` | JSON object defining path parameter constraints                                          | `{ "page_keyword": "[A-Za-z0-9_-]+" }`                    |
+| `requirements` | JSON object defining path parameter constraints                                          | `{ "page_id": "\\d+" }`                                  |
+| `is_public`  | `1` = no login and no permission needed; never together with a permission (F09)           | `0`                                                          |
+| `id_plugins` | The plugin that owns the route (NULL for core); disabled plugins' routes are not loaded    | `NULL`                                                       |
 | `params`     | JSON object defining expected request parameters                                           | See below                                                    |
 
 ---
@@ -46,16 +48,16 @@ The `requirements` column defines constraints for path parameters. For example:
 
 ```json
 {
-  "page_keyword": "[A-Za-z0-9_-]+"
+  "page_id": "\\d+"
 }
 ```
 
-This means the `{page_keyword}` in a route like `/admin/pages/{page_keyword}/fields` must match the regular expression `[A-Za-z0-9_-]+`.
+This means the `{page_id}` in a route like `/admin/pages/{page_id}/sections` must be a number.
 
 Equivalent Symfony YAML:
 ```yaml
 requirements:
-  page_keyword: '[A-Za-z0-9_-]+'
+  page_id: '\d+'
 ```
 
 ---
@@ -65,14 +67,11 @@ The `params` column defines expected request parameters and their properties:
 
 ```json
 {
-  "keyword": { "in": "body", "required": true },
-  "page_access_type_id": { "in": "body", "required": true }
+  "page_id": { "in": "path", "required": true }
 }
 ```
 
-This specifies that:
-- The request should include a `keyword` parameter in the body, and it's required
-- The request should include a `page_access_type_id` parameter in the body, and it's required
+This documents the route's parameters. Request bodies are checked by the JSON Schema of the request, not by this column.
 
 ---
 
@@ -89,4 +88,4 @@ After a migration that changes routes or permissions, regenerate both with the t
 php bin/console app:access:export --env=test
 ```
 
-The command reads the frontend file from `SELFHELP_FRONTEND_DIR`, else the sibling checkout `../sh-selfhelp_frontend` (`--frontend-dir=<path>` overrides both). `--check` writes nothing and exits 1 when a file is stale, when the screens file is missing, or when a core permission guards no route and opens no screen. CI runs the same checks in `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, workflow `backend-tests`).
+The command reads the frontend file from `SELFHELP_FRONTEND_DIR`, else the sibling checkout `../sh-selfhelp_frontend` (`--frontend-dir=<path>` overrides both). `--check` writes nothing and exits 1 when a file is stale, when the screens file is missing, or when a core permission guards no route and opens no screen (the response-shaping permissions named in `AccessCatalogueRenderer::RESPONSE_SHAPING_PERMISSIONS` are the one exception: today `admin.action.arms.read`, which decides what routes show; an entry that does guard a route or screen is reported as stale). CI runs the same checks in `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, workflow `backend-tests`).

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -28,38 +28,7 @@ Update the display name for the current user.
 }
 ```
 
-**Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "user": {
-      "id": 123,
-      "email": "user@example.com",
-      "name": "John Smith",
-      "user_name": "johndoe",
-      "user_type_id": 1,
-      "blocked": false,
-      "id_languages": 1,
-      "language_locale": "en",
-      "timezone": "Europe/Berlin",
-      "last_login": "2025-01-23T09:15:00Z",
-      "created_at": "2024-01-15T10:30:00Z",
-      "updated_at": "2025-01-23T10:30:00Z"
-    },
-    "roles": [...],
-    "permissions": [...],
-    "groups": [...]
-  }
-}
-```
+**Response:** the full user data, same shape as `GET /auth/user-data` (see below).
 
 **Validation Rules:**
 - `name`: Required, string, 1-255 characters
@@ -80,7 +49,7 @@ Set the user's timezone preference for date/time display.
 [View JSON Schema](../../../config/schemas/api/v1/requests/auth/update_timezone.json)
 ```json
 {
-  "timezone": "America/New_York"
+  "timezone_id": 42
 }
 ```
 
@@ -88,7 +57,7 @@ Set the user's timezone preference for date/time display.
 Returns complete user data (same format as name update)
 
 **Validation Rules:**
-- `timezone`: Must be a valid PHP timezone identifier (e.g., "America/New_York", "Europe/London")
+- `timezone_id`: the id of a `timezones` lookup row (IANA code such as `Europe/Zurich`); read the list from `GET /lookups`
 
 **Common Timezones:**
 - `UTC` - Coordinated Universal Time
@@ -114,8 +83,7 @@ Change the user's password with current password verification.
 ```json
 {
   "current_password": "oldpassword123",
-  "new_password": "newSecurePassword456!",
-  "confirm_password": "newSecurePassword456!"
+  "new_password": "newSecurePassword456!"
 }
 ```
 
@@ -137,16 +105,11 @@ Change the user's password with current password verification.
 ```
 
 **Password Requirements:**
-- Minimum 8 characters
-- Must contain at least one uppercase letter
-- Must contain at least one lowercase letter
-- Must contain at least one number
-- Must contain at least one special character
-- `new_password` and `confirm_password` must match
+- 8 to 255 characters (schema); no other strength rule is enforced on the server
+- The client may ask for the new password twice; only `current_password` and `new_password` are sent
 
 **Error Responses:**
-- `400 Bad Request`: Current password incorrect, passwords don't match
-- `422 Unprocessable Entity`: Password doesn't meet requirements
+- `400 Bad Request`: current password incorrect, or a body the schema refuses
 
 ### Delete Account
 
@@ -160,8 +123,7 @@ Permanently delete the user's account and all associated data.
 [View JSON Schema](../../../config/schemas/api/v1/requests/auth/delete_account.json)
 ```json
 {
-  "password": "userpassword",
-  "confirmation": "DELETE_MY_ACCOUNT"
+  "email_confirmation": "user@example.com"
 }
 ```
 
@@ -183,13 +145,12 @@ Permanently delete the user's account and all associated data.
 ```
 
 **Security Notes:**
-- Requires current password verification
-- Requires exact confirmation text "DELETE_MY_ACCOUNT"
-- This action cannot be undone
-- All user data will be permanently removed
+- The body must repeat the account email (`email_confirmation`, case-insensitive)
+- System accounts cannot be deleted
+- This action cannot be undone: the user and their data are removed through `UserDataCleanerService`
 
 **Error Responses:**
-- `400 Bad Request`: Incorrect password or confirmation text
+- `400 Bad Request`: the email does not match, or a system account
 - `401 Unauthorized`: Not authenticated
 
 ## User Data Retrieval
@@ -202,76 +163,30 @@ Retrieve comprehensive information about the current user including roles, permi
 
 **Authentication:** Required (JWT Bearer token)
 
-**Response:**
+**Response** (`responses/auth/user_data.json`; the `data` object is flat):
+
 ```json
 {
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
   "data": {
-    "user": {
-      "id": 123,
-      "email": "user@example.com",
-      "name": "John Doe",
-      "user_name": "johndoe",
-      "user_type_id": 1,
-      "blocked": false,
-      "id_languages": 1,
-      "language_locale": "en",
-      "timezone": "Europe/Berlin",
-      "last_login": "2025-01-23T09:15:00Z",
-      "created_at": "2024-01-15T10:30:00Z",
-      "updated_at": "2025-01-20T14:45:00Z"
-    },
-    "roles": [
-      {
-        "id": 1,
-        "name": "admin",
-        "description": "Administrator role with full access",
-        "is_superuser": true
-      },
-      {
-        "id": 2,
-        "name": "editor",
-        "description": "Content editor role",
-        "is_superuser": false
-      }
-    ],
-    "permissions": [
-      {
-        "name": "admin.access",
-        "description": "Can view and enter the admin/backend area"
-      },
-      {
-        "name": "admin.page.read",
-        "description": "Can read existing pages"
-      },
-      {
-        "name": "admin.page.create",
-        "description": "Can create new pages"
-      }
-    ],
-    "groups": [
-      {
-        "id": 1,
-        "name": "admin",
-        "description": "Administrator group"
-      }
-    ]
+    "id": 123,
+    "email": "user@example.com",
+    "name": "Jane Doe",
+    "user_name": "jane",
+    "blocked": false,
+    "acl_stamp": "3f2a9c0d1b7e4a55",
+    "acl_version": "17",
+    "receives_notifications": true,
+    "receives_emails": true,
+    "language": { "id": 2, "locale": "de-CH", "name": "Deutsch" },
+    "timezone": { "id": 42, "code": "Europe/Zurich", "name": "Zurich", "description": "..." },
+    "roles": [{ "id": 1, "name": "admin", "description": "...", "is_superuser": true }],
+    "permissions": ["admin.access", "admin.page.read"],
+    "groups": [{ "id": 3, "name": "subject", "description": "..." }]
   }
 }
 ```
 
-**Data Fields:**
-- `user`: Basic user information
-- `roles`: Array of roles assigned to the user; `is_superuser` marks the superuser role (read the flag, never the role name)
-- `permissions`: Array of effective permissions (combined from all roles)
-- `groups`: Array of groups the user belongs to
+`acl_stamp` is computed fresh on every call (not cached) and equals the `X-Acl-Stamp` header of the same reply; a client that sees a different stamp reloads its user data ([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)). Roles are found by `is_superuser`, never by name.
 
 ## Language Settings
 
@@ -312,140 +227,6 @@ Update the user's preferred language for the interface.
 **Notes:**
 - `language_id` must reference an existing language in the system
 - This affects UI language and date/time formatting
-
-## Frontend Integration Examples
-
-### Profile Update Form
-
-```javascript
-// Update user name
-const updateName = async (newName) => {
-  try {
-    const response = await apiRequest('/auth/user/name', {
-      method: 'PUT',
-      body: JSON.stringify({ name: newName })
-    });
-
-    if (response.status === 200) {
-      // Update local user state
-      setUser(response.data.user);
-      showSuccess('Name updated successfully');
-    }
-  } catch (error) {
-    showError('Failed to update name');
-  }
-};
-
-// Update password
-const updatePassword = async (currentPassword, newPassword, confirmPassword) => {
-  try {
-    const response = await apiRequest('/auth/user/password', {
-      method: 'PUT',
-      body: JSON.stringify({
-        current_password: currentPassword,
-        new_password: newPassword,
-        confirm_password: confirmPassword
-      })
-    });
-
-    if (response.status === 200) {
-      showSuccess('Password updated successfully');
-      // Clear form
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    }
-  } catch (error) {
-    if (error.response?.data?.error) {
-      showError(error.response.data.error);
-    } else {
-      showError('Failed to update password');
-    }
-  }
-};
-
-// Update timezone
-const updateTimezone = async (timezone) => {
-  try {
-    const response = await apiRequest('/auth/user/timezone', {
-      method: 'PUT',
-      body: JSON.stringify({ timezone })
-    });
-
-    if (response.status === 200) {
-      setUser(response.data.user);
-      showSuccess('Timezone updated successfully');
-    }
-  } catch (error) {
-    showError('Failed to update timezone');
-  }
-};
-```
-
-### Account Deletion
-
-```javascript
-const deleteAccount = async (password) => {
-  // Show confirmation dialog
-  const confirmed = await showConfirmationDialog(
-    'Are you sure you want to delete your account?',
-    'This action cannot be undone. All your data will be permanently removed.'
-  );
-
-  if (!confirmed) return;
-
-  try {
-    const response = await apiRequest('/auth/user/account', {
-      method: 'DELETE',
-      body: JSON.stringify({
-        password: password,
-        confirmation: 'DELETE_MY_ACCOUNT'
-      })
-    });
-
-    if (response.status === 200) {
-      // Clear local storage and redirect to login
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      window.location.href = '/login';
-    }
-  } catch (error) {
-    showError('Failed to delete account');
-  }
-};
-```
-
-### Timezone Selector
-
-```javascript
-// Get available timezones (you might want to hardcode common ones)
-const COMMON_TIMEZONES = [
-  { value: 'UTC', label: 'UTC' },
-  { value: 'America/New_York', label: 'Eastern Time' },
-  { value: 'America/Chicago', label: 'Central Time' },
-  { value: 'America/Denver', label: 'Mountain Time' },
-  { value: 'America/Los_Angeles', label: 'Pacific Time' },
-  { value: 'Europe/London', label: 'London' },
-  { value: 'Europe/Berlin', label: 'Berlin' },
-  { value: 'Asia/Tokyo', label: 'Tokyo' },
-  { value: 'Australia/Sydney', label: 'Sydney' }
-];
-
-const TimezoneSelector = ({ currentTimezone, onChange }) => {
-  return (
-    <select
-      value={currentTimezone}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {COMMON_TIMEZONES.map(tz => (
-        <option key={tz.value} value={tz.value}>
-          {tz.label}
-        </option>
-      ))}
-    </select>
-  );
-};
-```
 
 ## Security Best Practices
 

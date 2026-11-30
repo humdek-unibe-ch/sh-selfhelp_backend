@@ -9,7 +9,7 @@
       "path": "/admin/actions",
       "is_public": false,
       "permissions": [
-        "admin.action.update"
+        "admin.action.create"
       ]
     },
     {
@@ -68,11 +68,88 @@
       ]
     },
     {
+      "name": "admin_actions_compare",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/actions/{actionId}/compare",
+      "is_public": false,
+      "permissions": [
+        "admin.action.read"
+      ]
+    },
+    {
+      "name": "admin_actions_dry_run",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/actions/{actionId}/dry-run",
+      "is_public": false,
+      "permissions": [
+        "admin.action.read"
+      ]
+    },
+    {
+      "name": "admin_actions_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/actions/{actionId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.action.read"
+      ]
+    },
+    {
+      "name": "admin_actions_pause",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/actions/{actionId}/pause",
+      "is_public": false,
+      "permissions": [
+        "admin.action.update"
+      ]
+    },
+    {
+      "name": "admin_actions_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/actions/{actionId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.action.delete"
+      ]
+    },
+    {
+      "name": "admin_actions_resume",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/actions/{actionId}/resume",
+      "is_public": false,
+      "permissions": [
+        "admin.action.update"
+      ]
+    },
+    {
       "name": "admin_actions_translations_get_all",
       "methods": [
         "GET"
       ],
       "path": "/admin/actions/{actionId}/translations",
+      "is_public": false,
+      "permissions": [
+        "admin.action.read"
+      ]
+    },
+    {
+      "name": "admin_actions_trigger_logs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/actions/{actionId}/trigger-logs",
       "is_public": false,
       "permissions": [
         "admin.action.read"
@@ -175,6 +252,17 @@
       "is_public": false,
       "permissions": [
         "admin.asset.update"
+      ]
+    },
+    {
+      "name": "admin_asset_folders_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/asset-folders/{folderId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.asset.delete"
       ]
     },
     {
@@ -285,6 +373,50 @@
       "is_public": false,
       "permissions": [
         "admin.asset.update"
+      ]
+    },
+    {
+      "name": "admin_assets_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/assets/{assetId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.asset.read"
+      ]
+    },
+    {
+      "name": "admin_assets_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/assets/{assetId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.asset.delete"
+      ]
+    },
+    {
+      "name": "admin_attention_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/attention",
+      "is_public": false,
+      "permissions": [
+        "admin.scheduled_job.read"
+      ]
+    },
+    {
+      "name": "admin_attention_resolve",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/attention/{itemId}/resolve",
+      "is_public": false,
+      "permissions": [
+        "admin.scheduled_job.manage"
       ]
     },
     {
@@ -497,6 +629,17 @@
       ]
     },
     {
+      "name": "admin_cms_apps_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/cms-apps/{id}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.cms_app.delete"
+      ]
+    },
+    {
       "name": "admin_cms_apps_scaffold",
       "methods": [
         "POST"
@@ -626,6 +769,61 @@
       "is_public": false,
       "permissions": [
         "admin.data.read"
+      ]
+    },
+    {
+      "name": "admin_data_table_column_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/data/tables/{tableId}/columns/{columnId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.data.delete_columns"
+      ]
+    },
+    {
+      "name": "admin_data_table_erase",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/data/tables/{tableId}/erase",
+      "is_public": false,
+      "permissions": [
+        "admin.data.delete"
+      ]
+    },
+    {
+      "name": "admin_data_record_exclude",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/data/tables/{tableId}/records/{recordId}/exclude",
+      "is_public": false,
+      "permissions": [
+        "admin.data.read"
+      ]
+    },
+    {
+      "name": "admin_data_record_include",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/data/tables/{tableId}/records/{recordId}/include",
+      "is_public": false,
+      "permissions": [
+        "admin.data.read"
+      ]
+    },
+    {
+      "name": "admin_data_table_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/data/tables/{tableId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.data.delete"
       ]
     },
     {
@@ -846,6 +1044,28 @@
       "is_public": false,
       "permissions": [
         "admin.group.acl"
+      ]
+    },
+    {
+      "name": "admin_groups_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/groups/{groupId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.group.read"
+      ]
+    },
+    {
+      "name": "admin_groups_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/groups/{groupId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.group.delete"
       ]
     },
     {
@@ -1168,6 +1388,17 @@
       ]
     },
     {
+      "name": "admin_pages_access_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/pages/{page_id}/access-history",
+      "is_public": false,
+      "permissions": [
+        "admin.page.read"
+      ]
+    },
+    {
       "name": "admin_pages_export_suggest",
       "methods": [
         "GET"
@@ -1223,6 +1454,17 @@
       "is_public": false,
       "permissions": [
         "admin.page.update"
+      ]
+    },
+    {
+      "name": "admin_pages_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/pages/{page_id}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.page.delete"
       ]
     },
     {
@@ -1953,6 +2195,17 @@
       ]
     },
     {
+      "name": "admin_roles_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/roles/{roleId}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.role.read"
+      ]
+    },
+    {
       "name": "admin_roles_permissions_add",
       "methods": [
         "POST"
@@ -1994,6 +2247,17 @@
       "is_public": false,
       "permissions": [
         "admin.role.permissions"
+      ]
+    },
+    {
+      "name": "admin_roles_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/roles/{roleId}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.role.delete"
       ]
     },
     {
@@ -2126,6 +2390,17 @@
       "is_public": false,
       "permissions": [
         "admin.scheduled_job.execute"
+      ]
+    },
+    {
+      "name": "admin_scheduled_jobs_resolve_delivery",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/scheduled-jobs/{jobId}/resolve-delivery",
+      "is_public": false,
+      "permissions": [
+        "admin.scheduled_job.manage"
       ]
     },
     {
@@ -2600,6 +2875,17 @@
       ]
     },
     {
+      "name": "admin_users_memberships_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users/{userId}/memberships/history",
+      "is_public": false,
+      "permissions": [
+        "admin.user.read"
+      ]
+    },
+    {
       "name": "admin_users_roles_add",
       "methods": [
         "POST"
@@ -2641,6 +2927,28 @@
       "is_public": false,
       "permissions": [
         "admin.user.update"
+      ]
+    },
+    {
+      "name": "admin_users_test_clock",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/users/{userId}/test-clock",
+      "is_public": false,
+      "permissions": [
+        "admin.user.update"
+      ]
+    },
+    {
+      "name": "admin_users_timeline",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users/{userId}/timeline",
+      "is_public": false,
+      "permissions": [
+        "admin.user.read"
       ]
     },
     {
@@ -3049,6 +3357,17 @@
       "permissions": []
     },
     {
+      "name": "users_managed",
+      "methods": [
+        "GET"
+      ],
+      "path": "/users/managed",
+      "is_public": false,
+      "permissions": [
+        "form.on_behalf"
+      ]
+    },
+    {
       "name": "user_validate_token",
       "methods": [
         "GET"
@@ -3071,6 +3390,14 @@
     {
       "name": "admin.access",
       "description": "Can view and enter the admin/backend area"
+    },
+    {
+      "name": "admin.action.arms.read",
+      "description": "Can see which arm of a randomized action a participant is in and the content of randomized blocks"
+    },
+    {
+      "name": "admin.action.create",
+      "description": "Can create actions"
     },
     {
       "name": "admin.action.delete",
@@ -3355,6 +3682,10 @@
     {
       "name": "admin.user.update",
       "description": "Can edit existing users"
+    },
+    {
+      "name": "form.on_behalf",
+      "description": "Can list the participants one manages and enter form records on their behalf"
     }
   ]
 }
