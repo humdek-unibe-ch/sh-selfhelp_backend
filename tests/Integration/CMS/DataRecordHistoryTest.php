@@ -494,7 +494,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->scalarCount('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $recordId]);
+        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
     }
 
     private function currentValue(int $recordId, string $fieldKey): ?string

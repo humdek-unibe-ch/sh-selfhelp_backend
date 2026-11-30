@@ -95,13 +95,13 @@ final class FormValidationServiceTest extends QaKernelTestCase
     {
         $this->expectException(ServiceException::class);
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
-        $this->service->validateFormSubmission(self::UNKNOWN_ID, self::UNKNOWN_ID, ['qa_field' => 'x']);
+        $this->service->authorize(FormListGuard::OP_CREATE, self::UNKNOWN_ID, self::UNKNOWN_ID);
     }
 
     public function testDeletionValidationRejectsUnknownPageBeforeAcl(): void
     {
         $this->expectException(ServiceException::class);
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
-        $this->service->validateFormDeletion(self::UNKNOWN_ID, self::UNKNOWN_ID);
+        $this->service->authorize(FormListGuard::OP_DELETE, self::UNKNOWN_ID, self::UNKNOWN_ID);
     }
 }

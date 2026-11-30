@@ -188,10 +188,16 @@ final class DataTableServiceTest extends QaKernelTestCase
             'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k',
             ['id' => $first, 'k' => 'qa_field'],
         ), 'Its other values survive.');
-        self::assertFalse($db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k',
+        // A column is marked deleted, never removed (rule 5.6c): the table no longer has it live, and the value it
+        // held stays with the record for the history (an administrator reads it there).
+        self::assertSame(0, $this->asInt($db->fetchOne(
+            'SELECT COUNT(*) FROM data_cols WHERE id_data_tables = (SELECT id FROM data_tables WHERE name = :t) AND field_key = :k AND deleted_at IS NULL',
+            ['t' => 'qa_dts_keeprows', 'k' => 'qa_extra'],
+        )), 'The column is not live any more.');
+        self::assertSame('e1', $db->fetchOne(
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND dc.deleted_at IS NOT NULL',
             ['id' => $first, 'k' => 'qa_extra'],
-        ), 'The value of the deleted column is gone.');
+        ), 'The value stays under the marked column.');
     }
 
     public function testDeleteDataTableRemovesIt(): void

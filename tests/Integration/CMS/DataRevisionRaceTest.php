@@ -205,6 +205,6 @@ final class DataRevisionRaceTest extends QaKernelTestCase
 
     private function revisionCount(): int
     {
-        return $this->asInt($this->committed->fetchOne('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $this->recordId]));
+        return $this->asInt($this->committed->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $this->recordId]));
     }
 }

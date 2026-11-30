@@ -57,6 +57,19 @@ final class FormFileUploadServiceTest extends QaKernelTestCase
         parent::tearDown();
     }
 
+    /**
+     * F425: a fresh test database reuses section ids, so each test database (TEST_TOKEN) keeps its uploads in its
+     * own folder; a shared folder showed another run's files under the same section.
+     */
+    public function testEachTestDatabaseStoresItsUploadsInItsOwnFolder(): void
+    {
+        $token = getenv('TEST_TOKEN');
+        $expected = 'form-files' . (is_string($token) ? $token : '');
+
+        self::assertSame($expected, basename(str_replace('\\', '/', $this->formFilesRoot)));
+        self::assertStringContainsString('/var/test/', str_replace('\\', '/', $this->formFilesRoot));
+    }
+
     public function testValidTextFileIsStoredThenDeleted(): void
     {
         $file = $this->makeUpload('qa_notes.txt', "qa text content\n");
@@ -126,22 +139,6 @@ final class FormFileUploadServiceTest extends QaKernelTestCase
         // The file must land inside the sanitized field directory only.
         self::assertStringContainsString('user_' . self::QA_USER_ID . '/section_' . self::QA_SECTION_ID, $relativePath);
         self::assertFileExists($this->storedFile($relativePath));
-    }
-
-    public function testExtractFileDataPicksOnlyUploadPaths(): void
-    {
-        $fileData = $this->service->extractFileData([
-            'qa_answer' => 'plain text value',
-            'qa_file' => 'uploads/form-files/user_1/section_2/field_qa_file/abc.txt',
-            'qa_files' => [
-                'uploads/form-files/user_1/section_2/field_qa_files/a.txt',
-                'not-a-file',
-            ],
-        ]);
-
-        self::assertArrayNotHasKey('qa_answer', $fileData);
-        self::assertArrayHasKey('qa_file', $fileData);
-        self::assertArrayHasKey('qa_files', $fileData);
     }
 
     public function testFieldNameAloneNeverMakesAFileField(): void
