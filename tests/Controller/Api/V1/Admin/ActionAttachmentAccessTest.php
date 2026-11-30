@@ -15,7 +15,9 @@ use App\Entity\DataTable;
 use App\Entity\Lookup;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\Core\LookupService;
+use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\GroupFactory;
+use App\Tests\Support\Factories\RoleDataAccessFactory;
 use App\Tests\Support\Factories\RoleFactory;
 use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\QaWebTestCase;
@@ -58,7 +60,7 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         $ownGroup = $groups->createGroup('qa_att_own');
         $otherGroup = $groups->createGroup('qa_att_other');
         $authorRole = $roles->createRole('qa_att_author_role');
-        foreach (['admin.action.read', 'admin.action.update'] as $permission) {
+        foreach (['admin.action.read', 'admin.action.create', 'admin.action.update'] as $permission) {
             $roles->grantPermission($authorRole, $permission);
         }
         $users->createUser(self::AUTHOR_EMAIL, 'QA Attachment Author', groups: [$ownGroup], roles: [$authorRole]);
@@ -74,6 +76,9 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         $em->persist($table);
         $em->flush();
         $this->dataTableId = (int) $table->getId();
+        // The author may build an action on the table only with the right to read it (rule 4.6d).
+        (new RoleDataAccessFactory($em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class)))
+            ->grantDataTableAccess($authorRole, $this->dataTableId, DataAccessSecurityService::PERMISSION_READ);
 
         $trigger = $em->getRepository(Lookup::class)->findOneBy([
             'typeCode' => LookupService::ACTION_TRIGGER_TYPES,

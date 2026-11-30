@@ -229,7 +229,7 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
     public function testAnEditorMayBindAnItemTheyMayView(): void
     {
         $this->installPlugin();
-        $editor = $this->editor('qa_c12_allow', ['admin.action.read', 'admin.action.update'], viewItem: self::VISIBLE_ITEM);
+        $editor = $this->editor('qa_c12_allow', ['admin.action.read', 'admin.action.create'], viewItem: self::VISIBLE_ITEM, readsTable: true);
 
         $envelope = $this->createAction($this->actionConfig(['item_id' => self::VISIBLE_ITEM]), $editor);
 
@@ -239,7 +239,7 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
     public function testAnEditorWhoMayNotViewTheItemIsRefusedAndNothingIsWritten(): void
     {
         $this->installPlugin();
-        $editor = $this->editor('qa_c12_deny', ['admin.action.read', 'admin.action.update'], viewItem: self::VISIBLE_ITEM);
+        $editor = $this->editor('qa_c12_deny', ['admin.action.read', 'admin.action.create'], viewItem: self::VISIBLE_ITEM, readsTable: true);
         $before = $this->actionCount();
 
         $envelope = $this->createAction($this->actionConfig(['item_id' => self::HIDDEN_ITEM]), $editor);
@@ -258,7 +258,13 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
             Response::HTTP_CREATED,
         );
         $actionId = $this->asInt($created['id']);
-        $editor = $this->editor('qa_c12_update', ['admin.action.read', 'admin.action.update'], viewItem: self::VISIBLE_ITEM);
+        $editor = $this->editor(
+            'qa_c12_update',
+            ['admin.action.read', 'admin.action.update'],
+            viewItem: self::VISIBLE_ITEM,
+            readsTable: true,
+            updatesAction: $actionId,
+        );
 
         $envelope = $this->jsonRequest(
             'PUT',
@@ -299,11 +305,13 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
 
     /**
      * A person with the given route permissions and, when `$viewItem` is set, the view grant on that
-     * plugin item (and on no other). Returns the login token.
+     * plugin item (and on no other). An action is created on the QA table (rule 4.6d: the author needs to read
+     * it, `$readsTable`) and changed only with a grant on that action (rule 4.6b, `$updatesAction`). Returns the
+     * login token.
      *
      * @param list<string> $permissions
      */
-    private function editor(string $slug, array $permissions, ?int $viewItem = null): string
+    private function editor(string $slug, array $permissions, ?int $viewItem = null, bool $readsTable = false, ?int $updatesAction = null): string
     {
         $email = $slug . '@selfhelp.test';
         $user = $this->users->createUser($email, 'QA ' . $slug);
@@ -314,6 +322,12 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
         $this->grants->assignRoleToUser($user, $role);
         if ($viewItem !== null) {
             $this->grants->grantResourceAccess($role, QaItemPluginFixture::TYPE_CODE, $viewItem, DataAccessSecurityService::PERMISSION_READ);
+        }
+        if ($readsTable) {
+            $this->grants->grantDataTableAccess($role, $this->dataTableId, DataAccessSecurityService::PERMISSION_READ);
+        }
+        if ($updatesAction !== null) {
+            $this->grants->grantActionAccess($role, $updatesAction, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
         }
 
         return $this->loginAs($email);

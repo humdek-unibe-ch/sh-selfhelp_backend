@@ -524,7 +524,7 @@ final class AdminDataControllerTest extends QaWebTestCase
         self::fail('Data table "' . $name . '" not found in the admin tables list.');
     }
 
-    public function testDeleteDataTableRemovesTable(): void
+    public function testDeleteDataTableMarksTheTableAndRemovesNothing(): void
     {
         $table = $this->dataTables->createTable('qa_data_drop_table');
         $token = $this->loginAsQaAdmin();
@@ -533,12 +533,12 @@ final class AdminDataControllerTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess($envelope);
         self::assertTrue((bool) ($data['deleted'] ?? false));
 
-        // DB side effect: the table no longer exists.
+        // DB side effect (contract C3): the table is marked deleted and stays; only erasing its content removes data.
         $this->em->clear();
-        self::assertNull(
-            $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_data_drop_table']),
-            'Dropped data table must be gone from the DB.'
-        );
+        $marked = $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_data_drop_table']);
+        self::assertInstanceOf(DataTable::class, $marked, 'A deleted data table stays in the DB.');
+        self::assertTrue($marked->isDeleted(), 'It is marked deleted.');
+        self::assertNotNull($marked->getDeletedAt());
     }
 
     public function testDeleteRecordMissingTableNameReturns400(): void

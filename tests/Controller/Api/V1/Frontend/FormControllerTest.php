@@ -10,20 +10,23 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Frontend;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Entity\Action;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Field;
 use App\Entity\Group;
 use App\Entity\Language;
-use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\SectionsFieldsTranslation;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
+use App\Service\Action\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -107,6 +110,32 @@ final class FormControllerTest extends QaWebTestCase
         $row = $this->em->getRepository(DataRow::class)->find((int) $data['record_id']);
         self::assertInstanceOf(DataRow::class, $row);
         self::assertNull($row->getIdUsers(), 'Anonymous submission must store a NULL owner, not user id 1.');
+    }
+
+    public function testGuestSubmissionIsJournaledAsAVisitorByTheCoreWithNoPersonNamed(): void
+    {
+        // The revision of an anonymous submit (part 1, P1-A2): there is no account to name, but the header says what
+        // kind of actor wrote it (a visitor, not "the system"), which software (the core) and that no job was behind it.
+        [$page, $section] = $this->pages->createFormPage('qa_form_visitor_trace', openAccess: true);
+
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('POST', self::SUBMIT, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'visitor value'],
+        ]));
+        $recordId = self::coerceInt($data['record_id'] ?? null);
+
+        $revision = $this->em->getConnection()->fetchAssociative(
+            "SELECT actor_kind, id_users, id_impersonating_users, id_scheduled_jobs, writer FROM revisions"
+            . " WHERE kind = 'record' AND item_id = :id AND version = 1",
+            ['id' => $recordId],
+        );
+        self::assertIsArray($revision, 'The anonymous submit wrote the first revision of the record.');
+        self::assertSame('visitor', $revision['actor_kind']);
+        self::assertNull($revision['id_users']);
+        self::assertNull($revision['id_impersonating_users']);
+        self::assertNull($revision['id_scheduled_jobs']);
+        self::assertStringStartsWith('core@', self::asString($revision['writer']));
     }
 
     public function testGuestMultipartSubmitToOpenAccessFormCreatesRecord(): void
@@ -394,6 +423,183 @@ final class FormControllerTest extends QaWebTestCase
         self::assertSame($deletedTrigger, $row->getIdActionTriggerTypes());
     }
 
+    /**
+     * Every explicit Save on a complete core form (create and correction) is `finished`.
+     * An `updated` action on the same table stays quiet; a false planning condition still
+     * writes the revision and logs `condition_false`; stale version and client trigger metadata refuse.
+     */
+    public function testCoreFormCreateAndCorrectionEmitFinishedNotUpdated(): void
+    {
+        [$page, $section] = $this->pages->createFormPage('qa_form_finished_edit', openAccess: false);
+        $this->pages->grantGroupAcl($page, $this->subjectGroup(), affectedUserIds: [$this->qaUserId()]);
+        $token = $this->loginAsQaUser();
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_USER_EMAIL]);
+        self::assertInstanceOf(User::class, $user);
+        $user->setReceivesEmails(true);
+        $this->em->flush();
+
+        $created = $this->assertEnvelopeSuccess($this->jsonRequest('POST', self::SUBMIT, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'first'],
+        ], $token));
+        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $section->getId()]);
+        self::assertInstanceOf(DataTable::class, $table);
+
+        $actions = new ActionFactory($this->em);
+        $finished = $actions->createAction(
+            $table,
+            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
+            ActionFactory::immediateEmailConfig('Finished mail', 'A finished save.', 'qaformfinblock01', 'qaformfinjob0001'),
+            'qa_form_finished_edit_fin',
+        );
+        $updated = $actions->createAction(
+            $table,
+            LookupService::ACTION_TRIGGER_TYPES_UPDATED,
+            ActionFactory::immediateEmailConfig('Updated mail', 'An updated save.', 'qaformupdblock01', 'qaformupdjob0001'),
+            'qa_form_finished_edit_upd',
+        );
+
+        // First create already ran before the actions existed; schedule from two corrections.
+        $jsonEdit = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::UPDATE, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'second'],
+            'update_based_on' => ['record_id' => $recordId],
+            'expected_version' => 1,
+        ], $token));
+        self::assertSame(2, $jsonEdit['version'] ?? null);
+
+        $this->client->request('PUT', self::UPDATE, [
+            'page_id' => (string) $page->getId(),
+            'section_id' => (string) $section->getId(),
+            'qa_answer' => 'third',
+            'update_based_on' => json_encode(['record_id' => $recordId], JSON_THROW_ON_ERROR),
+            'expected_version' => '2',
+        ], [], [
+            'CONTENT_TYPE' => 'multipart/form-data',
+            'HTTP_Authorization' => 'Bearer ' . $token,
+        ]);
+        $multipartEdit = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
+        self::assertSame(3, $multipartEdit['version'] ?? null);
+
+        $db = $this->service(Connection::class);
+        self::assertSame(
+            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
+            self::coerceString($db->fetchOne(
+                'SELECT l.lookup_code FROM data_rows r JOIN lookups l ON l.id = r.id_action_trigger_types WHERE r.id = :id',
+                ['id' => $recordId],
+            )),
+        );
+        self::assertSame($this->qaUserId(), self::coerceInt($db->fetchOne('SELECT id_users FROM data_rows WHERE id = :id', ['id' => $recordId])));
+
+        $ops = $db->fetchFirstColumn(
+            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+            ['id' => $recordId],
+        );
+        self::assertSame(['create', 'update', 'update'], $ops);
+
+        $values = $db->fetchFirstColumn(
+            "SELECT rv.content FROM revision_changes rc
+             JOIN revisions r ON r.id = rc.id_revisions
+             JOIN revision_values rv ON rv.id = rc.id_after_values
+             WHERE r.kind = 'record' AND r.item_id = :id AND rc.path LIKE '%qa_answer%'
+             ORDER BY r.version, rc.id",
+            ['id' => $recordId],
+        );
+        self::assertSame(['first', 'second', 'third'], $values);
+
+        $finishedLogs = $this->triggerLogsOf((int) $finished->getId());
+        self::assertCount(2, $finishedLogs, 'Each correction plans the finished action once.');
+        self::assertSame(
+            ['record:' . $recordId . '@v2', 'record:' . $recordId . '@v3'],
+            array_column($finishedLogs, 'record_ref'),
+        );
+        self::assertSame(
+            [LookupService::ACTION_TRIGGER_TYPES_FINISHED, LookupService::ACTION_TRIGGER_TYPES_FINISHED],
+            array_column($finishedLogs, 'trigger_type'),
+        );
+        self::assertTrue($finishedLogs[0]['outcome']['planned'] ?? false);
+        self::assertTrue($finishedLogs[1]['outcome']['planned'] ?? false);
+        self::assertSame(2, $this->childJobsOf((int) $finished->getId()));
+        self::assertSame([], $this->triggerLogsOf((int) $updated->getId()), 'No updated-action outcome for core form Saves.');
+        self::assertSame(0, $this->childJobsOf((int) $updated->getId()));
+
+        // A further valid correction for which a finished action's planning condition is false.
+        // The action is created with the condition already pinned (edits after the event do not change the plan).
+        $tableId = (int) $table->getId();
+        $this->em->clear();
+        $table = $this->em->find(DataTable::class, $tableId);
+        self::assertInstanceOf(DataTable::class, $table);
+        $never = ActionFactory::immediateEmailConfig('Never mail', 'Should not send.', 'qaformnevblock01', 'qaformnevjob0001');
+        $never[ActionConfig::CONDITION] = ['==' => [['var' => 'language'], 99999]];
+        $conditioned = (new ActionFactory($this->em))->createAction(
+            $table,
+            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
+            $never,
+            'qa_form_finished_edit_cond',
+        );
+
+        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::UPDATE, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'fourth'],
+            'update_based_on' => ['record_id' => $recordId],
+            'expected_version' => 3,
+        ], $token));
+        $conditionedLogs = $this->triggerLogsOf((int) $conditioned->getId());
+        self::assertCount(1, $conditionedLogs);
+        self::assertFalse($conditionedLogs[0]['outcome']['planned'] ?? true);
+        self::assertSame('condition_false', $conditionedLogs[0]['outcome']['reason'] ?? null);
+        self::assertSame(0, $this->childJobsOf((int) $conditioned->getId()), 'A false condition plans no child jobs.');
+        self::assertSame(4, self::coerceInt($db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId])));
+        self::assertSame(
+            ['create', 'update', 'update', 'update'],
+            $db->fetchFirstColumn(
+                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+                ['id' => $recordId],
+            ),
+        );
+
+        $revisionCount = self::coerceInt($db->fetchOne(
+            "SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id",
+            ['id' => $recordId],
+        ));
+        $plansBefore = $this->planningJobsForRecord($recordId);
+
+        $stale = $this->jsonRequest('PUT', self::UPDATE, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'stale'],
+            'update_based_on' => ['record_id' => $recordId],
+            'expected_version' => 1,
+        ], $token);
+        self::assertSame(Response::HTTP_CONFLICT, $stale['status'] ?? null);
+
+        $withTrigger = $this->jsonRequest('PUT', self::UPDATE, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => 'hijack', 'trigger_type' => 'updated'],
+            'update_based_on' => ['record_id' => $recordId],
+            'expected_version' => 4,
+        ], $token);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $withTrigger['status'] ?? null);
+        $withTriggerData = self::asArray($withTrigger['data'] ?? null);
+        self::assertSame('protected_field', $withTriggerData['reason'] ?? null);
+
+        self::assertSame($revisionCount, self::coerceInt($db->fetchOne(
+            "SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id",
+            ['id' => $recordId],
+        )), 'Refused writes leave the revision journal alone.');
+        self::assertSame($plansBefore, $this->planningJobsForRecord($recordId), 'Refused writes queue no new plans.');
+        $liveValues = $db->fetchFirstColumn(
+            'SELECT c.value FROM data_cells c WHERE c.id_data_rows = :row AND c.id_languages = 1',
+            ['row' => $recordId],
+        );
+        self::assertContains('fourth', $liveValues, 'The refused writes left the successful fourth correction in place.');
+    }
+
     // -- helpers ------------------------------------------------------------
 
     /**
@@ -438,5 +644,57 @@ final class FormControllerTest extends QaWebTestCase
         self::assertInstanceOf(User::class, $user);
 
         return (int) $user->getId();
+    }
+
+    /**
+     * @return list<array{id: int, trigger_type: string, record_ref: string|null, outcome: array<string, mixed>}>
+     */
+    private function triggerLogsOf(int $actionId): array
+    {
+        $rows = $this->service(Connection::class)->fetchAllAssociative(
+            'SELECT id, trigger_type, record_ref, outcome FROM action_trigger_logs WHERE id_actions = :id ORDER BY id',
+            ['id' => $actionId],
+        );
+        $logs = [];
+        foreach ($rows as $row) {
+            $logs[] = [
+                'id' => self::coerceInt($row['id']),
+                'trigger_type' => self::coerceString($row['trigger_type']),
+                'record_ref' => $row['record_ref'] === null ? null : self::coerceString($row['record_ref']),
+                'outcome' => self::asArray(json_decode(self::coerceString($row['outcome']), true, 512, JSON_THROW_ON_ERROR)),
+            ];
+        }
+
+        return $logs;
+    }
+
+    private function childJobsOf(int $actionId): int
+    {
+        return self::coerceInt($this->service(Connection::class)->fetchOne(
+            'SELECT COUNT(*) FROM scheduled_jobs sj
+             JOIN lookups jt ON jt.id = sj.id_job_types
+             WHERE sj.id_actions = :id AND jt.lookup_code <> :plan',
+            ['id' => $actionId, 'plan' => LookupService::JOB_TYPES_ACTION_PLAN],
+        ));
+    }
+
+    /** @return list<int> */
+    private function planningJobsForRecord(int $recordId): array
+    {
+        $rows = $this->service(Connection::class)->fetchAllAssociative(
+            'SELECT sj.id, sj.config FROM scheduled_jobs sj
+             JOIN lookups jt ON jt.id = sj.id_job_types
+             WHERE jt.lookup_code = :plan ORDER BY sj.id',
+            ['plan' => LookupService::JOB_TYPES_ACTION_PLAN],
+        );
+        $ids = [];
+        foreach ($rows as $row) {
+            $config = json_decode(self::coerceString($row['config']), true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($config) && ($config['record_id'] ?? null) === $recordId) {
+                $ids[] = self::coerceInt($row['id']);
+            }
+        }
+
+        return $ids;
     }
 }

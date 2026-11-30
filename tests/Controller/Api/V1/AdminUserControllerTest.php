@@ -35,6 +35,28 @@ class AdminUserControllerTest extends BaseControllerTest
         $this->entityManager = $em;
     }
 
+    /**
+     * One request of the QA admin to the users API that must answer `200`; returns the `data` of the envelope.
+     *
+     * @param array<string, mixed>|null $body
+     * @return array<string, mixed>
+     */
+    private function adminJson(string $method, string $uri, ?array $body = null): array
+    {
+        $this->client->request(
+            $method,
+            $uri,
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $this->getAdminAccessToken(), 'CONTENT_TYPE' => 'application/json'],
+            $body === null ? null : (string) json_encode($body)
+        );
+        $response = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+
+        return $this->asArray($this->decodeArray()['data'] ?? null);
+    }
+
     /** Unique qa.-prefixed e-mail for a throwaway user created inside one test. */
     private function qaEmail(string $slug): string
     {
@@ -431,6 +453,54 @@ class AdminUserControllerTest extends BaseControllerTest
         $payload = $this->asArray($data['data']);
         $this->assertSame($updateData['name'], $payload['name']);
         $this->assertSame($updateData['blocked'], $payload['blocked']);
+    }
+
+    /**
+     * C11: the test-participant flag is in every admin user payload (create, list, detail, update), and a person who
+     * stops being a test user runs on the real clock again.
+     *
+     * @group user-management
+     */
+    public function testTheTestParticipantFlagIsInEveryUserPayloadAndTheClockOffsetFollowsIt(): void
+    {
+        $plain = $this->createTestUser('notest');
+        $this->assertFalse($plain['is_test'], 'A new user is no test participant');
+        $this->assertSame(0, $plain['test_clock_offset_seconds']);
+
+        $created = $this->createTestUser('testflag', ['is_test' => true]);
+        $userId = $this->asInt($created['id']);
+        $this->assertTrue($created['is_test'], 'The create payload carries the flag it was given');
+        $this->assertSame(0, $created['test_clock_offset_seconds']);
+
+        // The route that moves a test user's clock belongs to a later part; the column is set here.
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE users SET test_clock_offset_seconds = 86400 WHERE id = :id',
+            ['id' => $userId],
+        );
+
+        $list = $this->adminJson('GET', '/cms-api/v1/admin/users?pageSize=5&search=' . rawurlencode($this->asString($created['email'])));
+        $listed = null;
+        foreach ($this->asArray($list['users'] ?? null) as $row) {
+            $row = $this->asArray($row);
+            if ($row['id'] === $userId) {
+                $listed = $row;
+            }
+        }
+        $this->assertNotNull($listed, 'The user is in the list');
+        $this->assertTrue($listed['is_test'], 'The list payload carries the flag');
+        $this->assertSame(86400, $listed['test_clock_offset_seconds'], 'and the clock offset');
+
+        $detail = $this->adminJson('GET', '/cms-api/v1/admin/users/' . $userId);
+        $this->assertTrue($detail['is_test'], 'The detail payload carries the flag');
+        $this->assertSame(86400, $detail['test_clock_offset_seconds']);
+
+        $updated = $this->adminJson('PUT', '/cms-api/v1/admin/users/' . $userId, ['is_test' => false]);
+        $this->assertFalse($updated['is_test'], 'The update clears the flag');
+        $this->assertSame(0, $updated['test_clock_offset_seconds'], 'A person who is no test user runs on the real clock');
+
+        $after = $this->adminJson('GET', '/cms-api/v1/admin/users/' . $userId);
+        $this->assertFalse($after['is_test']);
+        $this->assertSame(0, $after['test_clock_offset_seconds']);
     }
 
     /**

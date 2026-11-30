@@ -9,18 +9,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Admin;
 
+use App\Entity\Asset;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Tests\Support\AssetFixtures;
 use App\Tests\Support\QaWebTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * The file of an asset and its database row change together or not at all.
  *
- * Replacing the bytes goes through a staged file and one rename, after the row
- * is written and just before the commit; a failed edit therefore leaves the old
- * bytes in place and no temporary file behind. Deleting removes the file only
- * after the row is gone.
+ * Replacing the bytes goes through a staged file and one rename (to the SHA-256
+ * of the new bytes), after the row is written and just before the commit; a
+ * failed edit therefore leaves the old bytes in place and no temporary file
+ * behind. Deleting only marks the asset: nothing is removed from disk.
  */
 final class AssetFileReplaceTest extends QaWebTestCase
 {
@@ -57,6 +59,10 @@ final class AssetFileReplaceTest extends QaWebTestCase
         self::assertSame($uuid, $replaced['uuid'], 'The uuid, and so every URL in use, stays');
         self::assertSame(strlen(AssetFixtures::png('new-bytes-that-are-longer')), $replaced['size'], 'The row describes the new file');
         self::assertSame(AssetFixtures::png('new-bytes-that-are-longer'), $this->delivered($uuid));
+        self::assertFileExists(
+            $this->service(AssetStorageService::class)->contentPath(hash('sha256', AssetFixtures::png('old-bytes'))),
+            'The bytes of the earlier version stay on disk (F285)'
+        );
         self::assertSame($this->hiddenBefore, $this->temporaryFiles(), 'No staged or backup file is left');
     }
 
@@ -76,17 +82,26 @@ final class AssetFileReplaceTest extends QaWebTestCase
         self::assertSame(strlen(AssetFixtures::png('old-bytes')), $row['size'], 'The row still describes the old file');
     }
 
-    public function testDeletingRemovesTheRowAndTheFile(): void
+    public function testDeletingMarksTheAssetAndKeepsItsFile(): void
     {
         $asset = $this->upload('bytes', 'qa-delete-file.png');
-        $uuid = $this->asString($asset['uuid']);
+        $id = $this->asInt($asset['id']);
         $storage = $this->service(AssetStorageService::class);
-        self::assertNotNull($storage->resolveForDelivery($uuid));
+        $em = $this->service(EntityManagerInterface::class);
+        $live = $em->getRepository(Asset::class)->find($id);
+        self::assertInstanceOf(Asset::class, $live);
+        $path = $storage->resolveAsset($live);
+        self::assertNotNull($path, 'The upload stored its bytes');
 
-        $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']), [], [], $this->admin());
+        $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->admin());
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
-        self::assertNull($this->service(AssetStorageService::class)->resolveForDelivery($uuid), 'The file goes with its row');
+        // Nothing is removed (rule 5.6c): the row is marked and the bytes stay where they were.
+        $em->clear();
+        $marked = $em->getRepository(Asset::class)->find($id);
+        self::assertInstanceOf(Asset::class, $marked);
+        self::assertTrue($marked->isDeleted());
+        self::assertSame($path, $storage->resolveAsset($marked), 'The file stays with its row');
         self::assertSame($this->hiddenBefore, $this->temporaryFiles());
     }
 

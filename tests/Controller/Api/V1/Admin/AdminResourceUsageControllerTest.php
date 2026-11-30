@@ -29,7 +29,6 @@ use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -243,8 +242,7 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
     {
         $this->actAsAdmin();
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion((int) $page->getId());
-        $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+        $versions->createAndPublishVersion((int) $page->getId());
         $this->pages->invalidatePageScopedCaches();
     }
 

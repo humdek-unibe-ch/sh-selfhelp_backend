@@ -93,7 +93,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         self::assertTrue($this->isDeleted($recordId));
 
         $operations = $this->em->getConnection()->fetchFirstColumn(
-            'SELECT op.lookup_code FROM data_revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_data_rows = :id ORDER BY r.version',
+            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
             ['id' => $recordId],
         );
         self::assertSame(['create', 'update', 'update', 'delete'], $operations);
@@ -107,9 +107,9 @@ final class FormRecordVersionTest extends QaWebTestCase
         $recordId = self::coerceInt($created['record_id'] ?? null);
 
         $row = $this->em->getConnection()->fetchAssociative(
-            'SELECT r.id_users, u.email, src.lookup_code AS source FROM data_revisions r'
+            'SELECT r.id_users, u.email, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups src ON src.id = r.id_sources LEFT JOIN users u ON u.id = r.id_users'
-            . ' WHERE r.id_data_rows = :id AND r.version = 1',
+            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = 1",
             ['id' => $recordId],
         );
         self::assertIsArray($row);

@@ -125,11 +125,12 @@ final class PageRightsTest extends QaWebTestCase
             'The route permission alone must not delete a version of a page the caller may only read.',
         );
 
-        // The grant is checked on the version's own page, not on the page named in the URL.
+        // A version belongs to its page (the number is the page's own journal version): a page the caller may edit
+        // in the URL finds no such version, so it cannot unlock the version of another page.
         $ownPageId = $this->createPage('qa_rights_versions_own', $this->editorToken);
         $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $ownPageId . '/versions/' . $olderVersionId, null, $this->editorToken);
         self::assertSame(
-            Response::HTTP_FORBIDDEN,
+            Response::HTTP_NOT_FOUND,
             $this->client->getResponse()->getStatusCode(),
             'A page the caller may edit in the URL must not unlock a version of another page.',
         );
