@@ -31,7 +31,9 @@ use App\Exception\ServiceException;
  * {@see self::SYSTEM_ACTOR}, and `saveFor` cannot tell the two apart. A plugin that serves a visitor passes
  * `SYSTEM_ACTOR` only after it has proved the visitor's right itself (for example with a one-time token it
  * issued), never as a default. A visitor can never be the owner of a record written here: the owner is a user
- * that exists; records of visitors keep using the anonymous path of the data store (owner `NULL`).
+ * that exists. A visitor's record has no owner: {@see self::saveWithoutOwner()}, after the plugin checked the
+ * visitor may use the page and section it serves (rule 7.7). A visitor who signs in can take that record over
+ * with `saveFor` (owner and actor are then the signed-in user).
  */
 interface PluginRecordWriterInterface
 {
@@ -61,8 +63,11 @@ interface PluginRecordWriterInterface
      * @param array<string, mixed> $data the values of the record by field key. `id_users` is the owner's, set by this method;
      *        a different value is refused. `trigger_type` may be given
      * @param string|null $contentRef the content the write was made for (`res:<type>:<id>@v<n>`, contract C19)
-     * @param int|null $recordId null creates a record; an id changes that record, which must exist in the table and belong to the owner
+     * @param int|null $recordId null creates a record; an id changes that record, which must exist in the table and belong to the
+     *        owner. A record without an owner (a visitor's, {@see self::saveWithoutOwner()}) may be taken over when the actor is
+     *        the owner: the signed-in visitor becomes its owner. The plugin decides whether the visitor started that record
      * @param int|null $expectedVersion with `$recordId`: the version the change is based on; a newer one is refused with 409
+     * @param array<string, string> $columnLabels a display label per field key, for columns this write creates or that have none
      * @return int the id of the record
      *
      * @throws UserNotManagedException 403 `user_not_managed`: the actor neither is nor manages the owner
@@ -81,5 +86,51 @@ interface PluginRecordWriterInterface
         ?string $contentRef = null,
         ?int $recordId = null,
         ?int $expectedVersion = null,
+        array $columnLabels = [],
     ): int;
+
+    /**
+     * Create a record that has no owner, or change one, in a table the plugin owns: a visitor's answer.
+     *
+     * No person is the actor ({@see self::SYSTEM_ACTOR}), and the host cannot tell a visitor from the system, so the
+     * plugin calls this only after it proved the visitor's right itself: the page and the section it serves may be
+     * used by this visitor (rule 7.7), and a change names a record the visitor started (for example by a key the
+     * plugin handed out). Like a core form, the record keeps no user; the history names nobody.
+     *
+     * @param string $pluginId the writing plugin's manifest id; the plugin must be enabled and declare `dataAccess.ownedDataTablePrefix`
+     * @param string $tableName must start with the plugin's `ownedDataTablePrefix`, and continue after it
+     * @param array<string, mixed> $data the values of the record by field key; `id_users` is refused (the record has no owner).
+     *        `trigger_type` may be given
+     * @param string|null $contentRef the content the write was made for (`res:<type>:<id>@v<n>`, contract C19)
+     * @param int|null $recordId null creates a record; an id changes that record, which must exist in the table and have no owner
+     * @param int|null $expectedVersion with `$recordId`: the version the change is based on; a newer one is refused with 409
+     * @param array<string, string> $columnLabels a display label per field key, for columns this write creates or that have none
+     * @return int the id of the record
+     *
+     * @throws \InvalidArgumentException a programming error: the plugin is not enabled or owns no table prefix, the table is outside
+     *         it, an id or version is unusable, `id_users` is given, or the content reference is malformed
+     * @throws ServiceException 404 `record_not_found` (no such record without an owner in this table), 409 when
+     *         `$expectedVersion` is stale, or the data store's own refusal
+     */
+    public function saveWithoutOwner(
+        string $pluginId,
+        string $tableName,
+        array $data,
+        ?string $contentRef = null,
+        ?int $recordId = null,
+        ?int $expectedVersion = null,
+        array $columnLabels = [],
+    ): int;
+
+    /**
+     * Mark a record of a table the plugin owns as deleted, as the data browser does: it is hidden from lists and
+     * keeps its history and files until they are erased on purpose (rule 2, "Rules for files").
+     *
+     * The plugin decides who may delete; the actor is the signed-in user, or {@see self::SYSTEM_ACTOR}.
+     *
+     * @throws \InvalidArgumentException a programming error: the plugin is not enabled or owns no table prefix, the table is outside
+     *         it, the record id is below 1, or a non-zero actor is not the signed-in user
+     * @throws ServiceException 404 `record_not_found` (no such record in this table)
+     */
+    public function deleteRecord(string $pluginId, int $actorUserId, string $tableName, int $recordId): void;
 }

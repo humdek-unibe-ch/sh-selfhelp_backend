@@ -1,0 +1,18 @@
+# Test-only wiring of the data doors of the plugin API (loaded only when
+# APP_ENV=test): a plugin's own tables (C31) and the files of their records (C32).
+#
+# Nothing in the host injects the two interfaces (a plugin does), so the compiled
+# container drops them unless they are public; tests fetch them by id. The
+# aliases name the implementations; config/services.yaml registers those.
+services:
+    App\Plugin\Data\PluginDataTableInterface:
+        alias: App\Plugin\Data\PluginDataTables
+        public: true
+
+    App\Plugin\Data\PluginRecordFilesInterface:
+        alias: App\Plugin\Data\PluginRecordFiles
+        public: true
+
+    App\Plugin\Access\PluginCallerInterface:
+        alias: App\Plugin\Access\PluginCaller
+        public: true
