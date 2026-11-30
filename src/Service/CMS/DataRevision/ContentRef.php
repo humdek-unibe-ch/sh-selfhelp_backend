@@ -28,14 +28,22 @@ final class ContentRef
     /** The shape of every reference. `D`: no trailing line break is accepted. */
     public const PATTERN = '/^(page:\d+@(v\d+|draft)|res:[a-z][a-z0-9_]{1,63}:\d+@v\d+)$/D';
 
-    /** The size of `data_rows.content_ref` and `data_revisions.content_ref`. */
+    /** The size of `data_rows.content_ref`, `data_rows.page_ref` and the `content_ref` and `page_ref` of `revisions`. */
     public const MAX_LENGTH = 191;
 
     private const RESOURCE_PATTERN = '/^res:([a-z][a-z0-9_]{1,63}):(\d+)@v(\d+)$/D';
 
+    private const PAGE_PATTERN = '/^page:\d+@(v\d+|draft)$/D';
+
     public static function isWellFormed(string $ref): bool
     {
         return strlen($ref) <= self::MAX_LENGTH && preg_match(self::PATTERN, $ref) === 1;
+    }
+
+    /** Whether `$ref` is a page reference (`page:<id>@v<n>` or `page:<id>@draft`), the only shape a `page_ref` takes (contract C15). */
+    public static function isPageRef(string $ref): bool
+    {
+        return strlen($ref) <= self::MAX_LENGTH && preg_match(self::PAGE_PATTERN, $ref) === 1;
     }
 
     /**
