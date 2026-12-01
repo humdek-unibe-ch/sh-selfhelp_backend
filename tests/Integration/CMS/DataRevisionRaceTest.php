@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Tests\Support\Cli\ChildProcessEnv;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -146,7 +147,7 @@ final class DataRevisionRaceTest extends QaKernelTestCase
             'title',
             $value,
         ];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ChildProcessEnv::forTestKernel());
         self::assertIsResource($process, 'The writer process must start.');
 
         return ['process' => $process, 'pipes' => $pipes];

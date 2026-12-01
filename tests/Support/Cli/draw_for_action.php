@@ -23,15 +23,11 @@ use App\Service\Action\ActionSnapshot;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Container\ContainerInterface;
 
-// Same environment handling as save_with_expected_version.php (F266): the test environment before bootEnv, and no
-// connection settings inherited from a parent that is not the test run.
+// Same environment handling as save_with_expected_version.php (F266): the test environment before bootEnv; the
+// connection settings come from the parent test (`ChildProcessEnv::forTestKernel()`).
 $_SERVER['APP_ENV'] = 'test';
 $_ENV['APP_ENV'] = 'test';
 putenv('APP_ENV=test');
-foreach (['DATABASE_URL', 'REDIS_URL', 'MERCURE_URL', 'MERCURE_PUBLIC_URL', 'MERCURE_JWT_SECRET', 'MAILER_DSN'] as $envKey) {
-    unset($_SERVER[$envKey], $_ENV[$envKey]);
-    putenv($envKey);
-}
 
 require dirname(__DIR__, 2) . '/bootstrap.php';
 

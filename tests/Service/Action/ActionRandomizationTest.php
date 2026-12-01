@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Action;
 
+use App\Tests\Support\Cli\ChildProcessEnv;
 use App\Service\Action\ActionConfig;
 use App\Service\Action\ActionRandomizer;
 use App\Service\Action\SeededDraw;
@@ -316,7 +317,7 @@ final class ActionRandomizationTest extends QaKernelTestCase
             implode(',', self::BLOCKS),
             '-',
         ];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ChildProcessEnv::forTestKernel());
         self::assertIsResource($process, 'The draw process must start.');
 
         return ['process' => $process, 'pipes' => $pipes];
