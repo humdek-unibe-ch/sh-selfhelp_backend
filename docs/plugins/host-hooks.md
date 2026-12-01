@@ -2,13 +2,13 @@
 
 Audience: Plugin authors.
 Status: active.
-Applies to: SelfHelp2 core >= 0.1.52 (C31 to C33 and the C20 additions: the core after 0.1.52), `@selfhelp/shared` plugin SDK `PLUGIN_API_VERSION` 0.3.0, mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
+Applies to: SelfHelp2 core >= 0.1.52 (C31 to C34 and the C20 additions: the core after 0.1.52), `@selfhelp/shared` plugin SDK `PLUGIN_API_VERSION` 0.3.0, mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
 Last verified: 2026-11-30.
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
 A plugin extends only through its manifest and these host services. It must not add its own cache, queue, settings store or rate limiter. Results of deferred work go through `DataService::saveData` with the revision door `job` so `table:` change notices fire. A public plugin endpoint decides like a core form (page + section, page ACL, settings from the stored section).
 
-Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the doors added in 0.3.0 (C31 to C33, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record) need `0.3.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
+Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the doors added in 0.3.0 (C31 to C34, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record) need `0.3.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
 
 ## Rules for web and mobile renderers
 
@@ -130,7 +130,7 @@ Shared helper: `matchPluginSyncEntries`. Host invalidates matching query keys on
 
 ## C11 — Web SDK API
 
-`IPluginApi` gains `resources.usage`, optional `ui.ResourceUsageList`, `settings.get()`, `sectionAnchor(sectionId)`. Mobile has none of these. What mobile gets instead is in C27 to C30.
+`IPluginApi` gains `resources.usage`, optional `ui.ResourceUsageList`, `settings.get()`, `sectionAnchor(sectionId)`. Mobile has none of these. What mobile gets instead is in C27 to C30. Web and mobile plugin styles both get the typed `page` (`IPluginStylePage`: `id`, `languageId`, `locale`, `colorScheme`, `preview`, `routeParams`); see "The page a style is drawn on" in the [developer guide](./developer-guide.md).
 
 ## C12 — Plugin job types in actions
 
@@ -345,7 +345,25 @@ $caller->holds($pluginId, 'surveyjs.survey.publish'); // the caller's roles hold
 is false); a superuser holds them all. Route permissions are still checked by the core before the
 controller runs; `holds` is for what a screen offers (buttons, columns) and for checks inside one route.
 
-## C27 to C30 — Mobile host services (mobile renderer 0.4.0)
+## C34 — Who a user id is
+
+```php
+use App\Plugin\Users\PluginUserDirectoryInterface;
+
+$people = $directory->describe([7, 9, 404]);
+// [7 => ['id' => 7, 'name' => 'Ada Admin', 'email' => 'ada@example.org'], 9 => [...]]  (404 is left out)
+```
+
+A plugin that stores only a user id (the author of a version, the owner of a note) asks the host who that is,
+because it cannot read the user table. The name is the one the admin user list shows (`users.name`, an empty
+string when the user has none) and is given for every user found. The email is given only when the calling user
+holds `admin.user.read` (the superuser does); for everyone else, a visitor included, it is `null`. Ids that are
+not positive, duplicate ids and ids of unknown or deleted users are left out of the answer. One query for all ids;
+at most `PluginUserDirectoryInterface::MAX_IDS` (1000) distinct ids per call, more throws
+`InvalidArgumentException`. Ask for the ids of one screen at once, never one call per row. Show the email only
+where a name alone is not enough, and never pass it on to a public route.
+
+## C27 to C30, C35 — Mobile host services (mobile renderer 0.4.0)
 
 These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. They do not change `PLUGIN_API_VERSION`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
 
@@ -397,6 +415,22 @@ One rule, the same in the SDK comment on `IMobilePluginApi` and in `concepts/plu
 - **Native React Native text:** `parseInlineRich` (inline formatting and links) and `stripHtmlToText` (plain text), both exported from `@selfhelp/shared/plugin-sdk` (with the type `IInlineNode`).
 - **HTML inside the plugin's own WebView:** the plugin bundles a sanitizer into the WebView runtime and keeps a strict CSP. The host offers no sanitizer on mobile.
 - **Web part:** `api.sanitizeHtml`; never bundle a sanitizer there.
+
+### C35 — The app's UI components
+
+```tsx
+const ui = getMobileHostServices()?.ui;
+if (ui) {
+  return (
+    <ui.MobileCard>
+      <ui.MobileText emphasis="title">{title}</ui.MobileText>
+      <ui.MobileButton label={retryLabel} variant="secondary" onPress={retry} />
+    </ui.MobileCard>
+  );
+}
+```
+
+`ui` is the app's active adapter set (`IMobileUiAdapters` from `@selfhelp/shared/plugin-sdk`: `MobileButton`, `MobileText`, `MobileCard`, `MobileContainer`, the form controls, `MobileModal`), the same components the core styles render with. They are HeroUI Native and follow the app's theme and light/dark mode, so a plugin draws its native chrome (a loading line, an error box, a notice, a button) in the app's look instead of hard-coded colours. Use their semantic props (`emphasis`, `variant`, `size`), not raw colours. Not for content inside a plugin's WebView, which keeps its own CSS. Optional like C27 to C29: feature-detect and keep a plain fallback for an older app.
 
 ## Lifecycle codes (dependencies)
 

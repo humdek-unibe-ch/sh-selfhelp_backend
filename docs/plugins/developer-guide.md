@@ -338,14 +338,21 @@ The mobile host services a plugin may call (`upload`, `requestPermission`,
 
 ### The page a style is drawn on
 
-A web plugin style gets `page` (`IPluginStylePage`): the page `id`, its
-`languageId` and `locale` (the language code, for example `de-CH`; null while
-the languages are not loaded), whether it is the editor's draft (`preview`) and
-its `routeParams`. Name the page and the section in every call (rule 7.7). Use
-`locale` to show texts of your own in the page's language, for example
-`model.locale = 'de'` for a SurveyJS survey. A mobile plugin style reads the
-same values from `values` (`page_id`, `language`, `page_route_params`), which
-the app seeds into every section.
+Web and mobile plugin styles get the same typed `page` (`IPluginStylePage`
+from `@selfhelp/shared/plugin-sdk`): the page `id`, its `languageId` and
+`locale` (the language code, for example `de-CH`; null while the languages are
+not loaded), its `colorScheme` (`light` | `dark`; on mobile the app's own
+Light/Dark/Auto setting, resolved), whether it is the editor's draft
+(`preview`) and its `routeParams`. A mobile style's props are
+`IMobilePluginStyleProps` (`section`, `values`, `page`).
+
+- Name the page and the section in every call (rule 7.7).
+- Use `locale` to show texts of your own in the page's language, for example
+  `model.locale = 'de'` for a SurveyJS survey.
+- Use `colorScheme` where the host theme does not reach (a WebView, a canvas,
+  a chart library). Web UI built with Mantine follows light and dark by itself.
+- Read these from `page`, not from `values` keys: `values` is the core styles'
+  map and not part of the plugin API.
 
 ---
 

@@ -2,6 +2,12 @@
 
 ## Plugin data doors (plugin API 0.3.0)
 
+- Added: host service C34, `App\Plugin\Users\PluginUserDirectoryInterface::describe(list<int> $userIds)`.
+  Returns `id`, `name` and `email` for each known user id in one query. The email is given only to a caller
+  who holds `admin.user.read` (or the superuser), otherwise `null`; unknown or deleted ids are omitted; at most
+  1000 ids per call. Lets a plugin show who published or created something without reading the user table.
+  Additive, plugin API 0.3.0.
+
 - Fixed: deleting a data table right after a write to it in the same request
   kept the table (its loaded columns persisted it again at flush) while
   answering success (F436).

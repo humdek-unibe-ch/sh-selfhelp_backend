@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core after 0.1.52, `compatibility.selfhelp` `>=0.1.53`), mobile renderer 0.4.0.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: the plugin repository (`plugin.json` and its `docs/`); [host-hooks.md](host-hooks.md) for the host side.
 
 The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Mantine and a mobile part that runs SurveyJS in a WebView. This page says which host hooks it uses. Its own behaviour (screens, section fields, storage, mobile bridge) is documented in the plugin repository: `docs/developer/architecture.md`, `docs/developer/mobile-architecture.md`, `docs/user/user-guide.md`, `docs/reference/manifest.md`.
@@ -35,6 +35,8 @@ The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Man
 | C32 record files | file answers as core form files of the response's row |
 | C33 caller | the caller's id, timezone (daily window) and survey permissions |
 | C27 to C29 (mobile) | uploads, microphone permission, the guest key on the device |
+| Typed `page` of the plugin SDK (`IPluginStylePage`, web and mobile) | `page.id` names the page in every call; `page.locale` is the survey's language and `page.colorScheme` its light/dark mode in the app's WebView (the web survey follows the Mantine theme by itself) |
+| Feature flags | `gpx`, `video`, `microphone`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`; read on web only, the app ignores flags (F410) |
 | Read side of `DataQueryEngine` | answers, drafts, the dashboard |
 
 For its public routes it uses the public-section helpers of the plugin API (`PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, `ApiResponseFormatter`; plugins.md section 2a). It uses nothing else of the host.
