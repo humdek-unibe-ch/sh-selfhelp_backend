@@ -29,6 +29,7 @@ use App\Service\JSON\JsonSchemaValidationService;
 use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Security\DeletedListAccess;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -56,6 +57,7 @@ class AdminDataController extends AbstractController
         private readonly DataTableExportService $exports,
         private readonly DeletedListAccess $deletedLists,
         private readonly RecordContentRefReader $contentRefs,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -743,6 +745,8 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
+            // Log the cause: the generic answer alone hides it, also in CI (F432).
+            $this->logger->error('Data table export failed', ['table' => $tableName, 'exception' => $e]);
             return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
@@ -882,6 +886,8 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
+            // Log the cause: the generic answer alone hides it, also in CI (F432).
+            $this->logger->error('Data tables export failed', ['exception' => $e]);
             return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
