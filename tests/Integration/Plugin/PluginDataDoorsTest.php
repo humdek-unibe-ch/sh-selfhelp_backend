@@ -211,7 +211,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
     public function testATableIsDeletedWithItsRecords(): void
     {
         $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
-        // Right after a write in the same request (F432: the loaded columns used to keep the table).
+        // Right after a write in the same request (F436: the loaded columns used to keep the table).
         $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'a']);
 
         $this->tables->delete(self::PLUGIN, self::TABLE);

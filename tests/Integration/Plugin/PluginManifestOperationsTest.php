@@ -26,7 +26,7 @@ use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
  * projects fields one by one (no raw manifest), so each plugin entry carries `jsonLogicOperations`: the name and the
  * optional description of every declared operation, and nothing else. A disabled plugin is not in the list at all.
  * The `featureFlags` of an entry are what the runtime answers `isFeatureEnabled` with: the manifest default, or the
- * global switch an admin set (F436).
+ * global switch an admin set (F440).
  */
 #[PhpUnitGroup('security')]
 final class PluginManifestOperationsTest extends QaWebTestCase

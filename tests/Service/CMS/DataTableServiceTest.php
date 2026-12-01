@@ -204,7 +204,7 @@ final class DataTableServiceTest extends QaKernelTestCase
     }
 
     /**
-     * Regression F432: after a write in the same request the table's columns
+     * Regression F436: after a write in the same request the table's columns
      * are still loaded, and their `cascade: persist` on the table persisted the
      * removed table again at flush, so the delete answered true and kept it.
      */
