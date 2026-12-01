@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Six throwaway MySQL 8.0 servers for running the migration round-trip suite
+# (`--group=migration`) locally in parallel, the way CI's six
+# `migration-test.yml` shards run it on six runners. Each shard gets its own
+# server, so the six never share CPU-bound DDL or locks in one mysqld.
+#
+# Data lives in memory (tmpfs): every round-trip creates and drops its own
+# database, nothing must survive, and DDL on tmpfs is much faster than on disk.
+#
+# Usage (from the backend root; the runner does all of this):
+#   python ../concepts/tools/migration-shards.py
+# By hand:
+#   docker compose -f docker-compose.migration.yml up -d --wait
+#   docker compose -f docker-compose.migration.yml down
+
+x-migration-mysql: &migration-mysql
+  image: mysql:8.0
+  command: --default-authentication-plugin=mysql_native_password --skip-log-bin
+  environment:
+    MYSQL_ROOT_PASSWORD: root
+  tmpfs:
+    - /var/lib/mysql
+  healthcheck:
+    test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot", "--silent"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+
+services:
+  migration_mysql_1:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_1
+    ports: ["3311:3306"]
+  migration_mysql_2:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_2
+    ports: ["3312:3306"]
+  migration_mysql_3:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_3
+    ports: ["3313:3306"]
+  migration_mysql_4:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_4
+    ports: ["3314:3306"]
+  migration_mysql_5:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_5
+    ports: ["3315:3306"]
+  migration_mysql_6:
+    <<: *migration-mysql
+    container_name: selfhelp_migrt_mysql_6
+    ports: ["3316:3306"]
