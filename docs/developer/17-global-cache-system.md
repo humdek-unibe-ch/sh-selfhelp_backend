@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -98,20 +98,21 @@ class YourService
 #### Advanced Usage Patterns
 
 ```php
-// User-scoped caching
+// User-scoped caching: the user is an entity scope (cleared with
+// invalidateEntityScope(ENTITY_SCOPE_USER, $userId)) and part of the key
 $userSpecificData = $this->cache
     ->withCategory(CacheService::CATEGORY_FRONTEND_USER)
-    ->getItem("user_preferences_{$userId}", 
-        fn() => $this->fetchUserPreferences($userId),
-        $userId  // User-scoped cache key
+    ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
+    ->getItem("user_preferences_{$userId}",
+        fn() => $this->fetchUserPreferences($userId)
     );
 
-// Custom TTL override
+// Custom TTL override: the third argument of getItem()/getList()
+// (null uses the category default from getCategoryTTL())
 $shortLivedData = $this->cache
     ->withCategory(CacheService::CATEGORY_LOOKUPS)
     ->getList("temp_lookups",
         fn() => $this->fetchTempLookups(),
-        null,
         300  // 5 minutes TTL override
     );
 
@@ -202,18 +203,14 @@ $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 ### User-Specific Cache Management
 
 ```php
-// Invalidate all user cache within specific category (O(1))
-$this->cache
-    ->withCategory(CacheService::CATEGORY_FRONTEND_USER)
-    ->invalidateUser($userId);
+// There is no per-user invalidation method: a user is an entity scope.
+// Everything cached with withEntityScope(ENTITY_SCOPE_USER, $userId), in every category (O(1))
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 
-// Global user invalidation - ALL categories for this user (O(1))
-$this->cache->invalidateUserGlobally($userId);
-
-// User-scoped item invalidation
+// One user-keyed item in one category, and the lists of that category
 $this->cache
     ->withCategory(CacheService::CATEGORY_USERS)
-    ->invalidateItem("user_profile_{$userId}", $userId);
+    ->invalidateItemAndLists("user_{$userId}");
 ```
 
 ## Multi-Entity Relationship Invalidation Patterns
