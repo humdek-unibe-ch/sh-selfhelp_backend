@@ -1,7 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# Six throwaway MySQL 8.0 servers for running the migration round-trip suite
+# Throwaway MySQL 8.0 servers that behave like CI's service container (strict
+# sql_mode, 8.0), for local runs that must match CI:
+#   - `ci_mysql` (port 3320): the database of `concepts/tools/ci-env.py`. A
+#     developer's own server (WAMP MySQL 9 with an empty sql_mode, or anything
+#     else on 3306/3307) silently accepts what CI refuses (F431, F432).
+#   - six servers (3311 to 3316) for running the migration round-trip suite
 # (`--group=migration`) locally in parallel, the way CI's six
 # `migration-test.yml` shards run it on six runners. Each shard gets its own
 # server, so the six never share CPU-bound DDL or locks in one mysqld.
@@ -29,6 +34,10 @@ x-migration-mysql: &migration-mysql
     retries: 60
 
 services:
+  ci_mysql:
+    <<: *migration-mysql
+    container_name: selfhelp_ci_mysql
+    ports: ["3320:3306"]
   migration_mysql_1:
     <<: *migration-mysql
     container_name: selfhelp_migrt_mysql_1
