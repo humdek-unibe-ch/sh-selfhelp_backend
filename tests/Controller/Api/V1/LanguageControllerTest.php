@@ -94,9 +94,10 @@ class LanguageControllerTest extends BaseControllerTest
         // Get an admin token
         $token = $this->getAdminAccessToken();
 
-        // 1. Create a new language
+        // Locales must fit languages.locale VARCHAR(5). Longer values pass on a
+        // non-strict local MySQL (silent truncate) and 500 on CI's strict mode.
         $createData = [
-            'locale' => 'es-test',
+            'locale' => 'qa-Es',
             'language' => 'Spanish Test',
             'csv_separator' => ';',
         ];
@@ -128,7 +129,7 @@ class LanguageControllerTest extends BaseControllerTest
         
         // 2. Update the language
         $updateData = [
-            'locale' => 'es-test-updated',
+            'locale' => 'qa-Pt',
             'language' => 'Spanish Test Updated',
             'csv_separator' => ';',
         ];
@@ -148,7 +149,7 @@ class LanguageControllerTest extends BaseControllerTest
         $content = $this->decodeArray();
         $this->assertArrayHasKey('data', $content);
         $payload = $this->asArray($content['data']);
-        $this->assertEquals('es-test-updated', $payload['locale']);
+        $this->assertEquals('qa-Pt', $payload['locale']);
         $this->assertEquals('Spanish Test Updated', $payload['language']);
         
         // 3. Delete the language
