@@ -6,6 +6,11 @@
   kept the table (its loaded columns persisted it again at flush) while
   answering success (F335).
 
+- Fixed: a plugin feature flag switched in the admin changed nothing: the public
+  manifest sent only the manifest `defaultEnabled`. It now sends the global admin
+  switch over the default (F339). `docs/plugins/feature-flags.md` rewritten to
+  match the code (no install-time rows, no precedence service, no live push).
+
 - Added: `PluginRecordWriterInterface::saveWithoutOwner` (a visitor's record, no
   owner, actor 0, refused while a user is signed in), `deleteRecord` (marks a
   record of a plugin table deleted, door `plugin`), and `columnLabels` on both
