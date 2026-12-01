@@ -41,9 +41,19 @@ concurrency:
 
 jobs:
   migration-round-trip:
-    name: Migration round-trip (up -> down -> up + schema:validate)
+    name: Migration round-trip (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    # Every round-trip test migrates a fresh database from scratch through
+    # every migration (~16 s each on a runner); ~136 of them took ~40 minutes in
+    # one job and hit the timeout. The test files are dealt round-robin to six
+    # parallel jobs (~7 minutes each); each runner has its own MySQL, so the
+    # throwaway databases never collide. Same tests, same coverage.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       mysql:
@@ -102,14 +112,24 @@ jobs:
           cp .env.default .env
           echo "Environment prepared."
 
-      - name: Migration round-trip suite
-        run: composer test:migration
+      - name: Migration round-trip suite (this shard's files)
+        # The same selection as `composer test:migration` (group `migration`),
+        # split by file: sorted list, every 6th file from this shard's offset.
+        run: |
+          set -euo pipefail
+          mapfile -t files < <( (ls tests/Integration/Migrations/*Test.php; echo tests/Support/MigrationRoundTripGuardTest.php) | sort )
+          mine=()
+          for i in "${!files[@]}"; do
+            if [ $(( i % 6 + 1 )) -eq ${{ matrix.shard }} ]; then mine+=("${files[$i]}"); fi
+          done
+          echo "Shard ${{ matrix.shard }}/6: ${#mine[@]} of ${#files[@]} files"
+          php bin/phpunit --group=migration --testdox "${mine[@]}"
 
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: migration-test-artifacts
+          name: migration-test-artifacts-shard-${{ matrix.shard }}
           path: |
             var/log/**
           if-no-files-found: ignore
