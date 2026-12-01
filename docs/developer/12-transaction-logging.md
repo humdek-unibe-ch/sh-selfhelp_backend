@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -438,16 +438,16 @@ class TransactionServiceTest extends KernelTestCase
 ```php
 public function testServiceTransactionLogging(): void
 {
-    $pageData = ['keyword' => 'test-page', 'pageType' => 1];
-    $page = $this->adminPageService->createPage($pageData);
+    $page = $this->adminPageService->createPage('qa-transaction-page', LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB);
 
-    // Verify transaction was logged
-    $transactions = $this->transactionService->getTransactionsForRecord('pages', $page->getId());
-    $this->assertCount(1, $transactions);
-    
+    // There is no "transactions for a record" service method: read the rows by table and id
+    $transactions = $this->entityManager->getRepository(Transaction::class)
+        ->findBy(['tableName' => 'pages', 'idTableName' => $page->getId()]);
+    $this->assertNotEmpty($transactions);
+
     $transaction = $transactions[0];
-    $this->assertEquals('INSERT', $transaction->getTransactionType()->getCode());
-    $this->assertEquals('pages', $transaction->getTableName());
+    $this->assertSame(LookupService::TRANSACTION_TYPES_INSERT, $transaction->getTransactionType()?->getLookupCode());
+    $this->assertSame('pages', $transaction->getTableName());
 }
 ```
 
