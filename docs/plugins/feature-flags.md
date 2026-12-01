@@ -2,25 +2,13 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
-Source of truth: Plugin layer code and the schemas under this folder.
+Applies to: SelfHelp2 Symfony backend and web frontend.
+Last verified: 2026-12-01.
+Source of truth: `PluginManifestController` (`featureFlags`), `PluginAdminService::setFeatureFlag`, `PluginFeatureFlag`, frontend `PluginRuntime.isFeatureEnabled`.
 
-Plugins ship feature flags that the host can flip at runtime without
-re-installing the plugin. Stored in `plugin_feature_flags`:
-
-| Column            | Notes                                                |
-|-------------------|------------------------------------------------------|
-| `id_plugins`      | Owning plugin.                                       |
-| `code`            | Per-plugin unique flag code (`tiptap_editor`, …).    |
-| `enabled`         | Effective value (boolean).                            |
-| `scope`           | `global` / `role` / `user` / `group`.                 |
-| `scope_value`     | When `scope != global`, the id (role / user / group). |
-| `metadata_json`   | Optional payload (e.g. a percentage rollout).         |
-
-Flags are **runtime** — no migration, no operation row, no version
-bump. The doctor exposes them under each plugin's "Feature flags"
-tab.
+A plugin declares feature flags in its manifest; an admin can switch a
+flag on or off without re-installing the plugin. Flags are **runtime**:
+no migration, no operation row, no version bump.
 
 ## Declaring flags in `plugin.json`
 
@@ -28,73 +16,64 @@ tab.
 {
   "featureFlags": [
     {
-      "code": "tiptap_editor",
-      "defaultEnabled": false,
-      "description": "Use the Tiptap rich-text editor in SurveyJS question descriptions.",
-      "scopes": ["global", "role"]
+      "key": "gpx",
+      "description": "Enable GPX track question type.",
+      "defaultEnabled": false
     }
   ]
 }
 ```
 
-The host inserts a `(plugin, code, scope='global')` row at install
-with `enabled = defaultEnabled`. Plugins can add more flags in
-later updates — new flags are simply inserted at update time.
+`key`, `description` and `defaultEnabled` are required; `capability`
+is optional (`plugin-manifest.schema.json`). Pass the same flags to
+`definePlugin()` so the runtime knows them.
+
+## Switching a flag in the admin
+
+Admin → Plugins → the plugin → **Feature flags** tab. It calls:
+
+- `GET /cms-api/v1/admin/plugins/{pluginId}/feature-flags` (`admin.plugins.manage`)
+- `POST /cms-api/v1/admin/plugins/{pluginId}/feature-flags` (`admin.plugins.execute`),
+  body `{ "flagKey": "gpx", "enabled": true }`
+
+The switch is stored in `plugin_feature_flags`:
+
+| Column                              | Notes                                                     |
+|-------------------------------------|-----------------------------------------------------------|
+| `id_plugins`                        | Owning plugin (rows go with the plugin on uninstall).     |
+| `flag_key`                          | The manifest `key`.                                       |
+| `scope`                             | `global` (default), `role`, `user` or `group`.            |
+| `scope_value`                       | Empty for `global`; otherwise the role, user or group id. |
+| `enabled`                           | The switched value.                                       |
+| `updated_at`, `id_updated_by_users` | Who switched it and when.                                 |
+
+No row exists until an admin switches the flag; until then the
+manifest default applies.
 
 ## Checking a flag
 
-In PHP:
+`GET /cms-api/v1/plugins/manifest` sends each plugin's `featureFlags`
+as `{ key: boolean }`: the manifest `defaultEnabled`, replaced by the
+**global** switch when an admin set one. Keys the manifest does not
+declare are left out. The web runtime reads this map when it loads the
+manifest, and plugin code asks through the host:
 
-```php
-if ($this->featureFlags->isEnabled($plugin, 'tiptap_editor', $user)) {
-    // …
+```ts
+if (api.isFeatureEnabled('gpx')) {
+    // ...
 }
 ```
 
-The service walks the precedence:
+A switch takes effect when the page loads the manifest again; there is
+no live push.
 
-1. `scope='user'` row matching `$user->getId()`.
-2. `scope='group'` rows for any group the user is in.
-3. `scope='role'` rows for the user's role.
-4. `scope='global'` row.
+Not supported yet (open, sh2-concepts `findings.md` F340):
 
-The first match wins.
-
-In TS (frontend & mobile):
-
-```ts
-const enabled = host.featureFlags.useFlag('sh2-shp-survey-js', 'tiptap_editor');
-```
-
-The hook subscribes to `plugin/feature-flag/{flagId}` Mercure events
-so flips are reflected in the UI instantly.
-
-## Editing a flag
-
-The admin UI's plugin detail page → **Feature flags tab** allows in-
-place edit of `enabled` and `metadata_json`. Each edit:
-
-1. Updates the row.
-2. Bumps `updated_at` and `id_updated_by_users`.
-3. Publishes `plugin/feature-flag/{flagId}` Mercure event.
-4. Invalidates the per-plugin feature-flag cache category.
-
-There is **no audit table** for flag changes — the `updated_at` and
-`id_updated_by_users` columns capture the "who and when" but not the
-"what was the previous value". If you need the latter, ship a
-`plugin.audit-log` capability and write your own append-only table.
-
-## Uninstall behaviour
-
-All flag rows for the plugin are deleted on uninstall. The doctor
-warns if a plugin row exists without any flag rows (might indicate a
-partial uninstall).
-
-## Doctor checks
-
-- Per-plugin flag count → informational row.
-- Orphaned flag rows (`id_plugins` references missing plugin) →
-  `error`.
+- rows with scope `role`, `user` or `group` are stored, but nothing reads
+  them: the manifest is public and the same for every visitor;
+- the mobile app does not read `featureFlags`, so a mobile plugin cannot
+  ask for a flag;
+- a switch does not reach pages that are already open.
 
 ## Related docs
 
