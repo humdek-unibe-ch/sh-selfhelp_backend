@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -654,8 +654,7 @@ Variable dropdowns will now show:
 
 ## Need Help?
 
-- **Quick Reference:** `docs/developer/VARIABLE-REFERENCE.md`
-- **Full Guide:** `docs/developer/variable-namespacing-guide.md`
+- **Data naming for editors:** [../user/interpolation-and-data-naming.md](../user/interpolation-and-data-naming.md)
 - **Tests:** `tests/Service/Core/InterpolationServiceTest.php`
 
 ---

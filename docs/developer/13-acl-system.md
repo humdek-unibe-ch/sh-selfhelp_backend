@@ -156,7 +156,7 @@ shared HMAC key is
 the hub container.
 
 Detailed wire contract: see
-[`docs/api-usage/01-authentication.md`](../reference/api/01-authentication.md#real-time-acl-events-stream-mercure-subscriber-bootstrap).
+[`docs/reference/api/01-authentication.md`](../reference/api/01-authentication.md#real-time-acl-events-stream-mercure-subscriber-bootstrap).
 
 ### Admin Role-Based API System (CMS Backend)
 - **Purpose**: Controls access to admin API routes and CMS functionality
