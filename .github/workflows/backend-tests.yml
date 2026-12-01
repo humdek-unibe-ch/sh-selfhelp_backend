@@ -54,8 +54,13 @@ env:
   APP_DEBUG: '0'
   DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
   REDIS_URL: "redis://127.0.0.1:6379"
-  # Empty on purpose: no Mercure hub runs in CI.
-  MERCURE_PUBLIC_URL: ""
+  # The same throwaway test hub as docker-compose.test.yml (service `mercure`
+  # below, port 3002) and the same public test secret as .env.test.local, so CI
+  # runs the realtime code paths exactly as a local test run does. An empty URL
+  # made the events endpoint answer an invalid hubUrl and refuse cookie mode.
+  MERCURE_URL: "http://127.0.0.1:3002/.well-known/mercure"
+  MERCURE_PUBLIC_URL: "http://127.0.0.1:3002/.well-known/mercure"
+  MERCURE_JWT_SECRET: "!ChangeThisTestMercureHubJWTSecretKey!"
 
 jobs:
   backend-foundation:
@@ -87,6 +92,24 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+      mercure:
+        image: dunglas/mercure:v0.16
+        env:
+          SERVER_NAME: ":80"
+          MERCURE_PUBLISHER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
+          MERCURE_SUBSCRIBER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
+          MERCURE_EXTRA_DIRECTIVES: |
+            anonymous
+            cors_origins *
+            publish_origins *
+            subscriptions
+        ports:
+          - 3002:80
+        options: >-
+          --health-cmd="wget --quiet --spider http://localhost/healthz"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
 
     steps:
       - name: Checkout backend
@@ -96,7 +119,8 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium
+          # zip: ZipArchive builds the xlsx and bulk zip exports (AdminDataController).
+          extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium, zip
           coverage: none
           tools: composer:v2
 
@@ -247,6 +271,24 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+      mercure:
+        image: dunglas/mercure:v0.16
+        env:
+          SERVER_NAME: ":80"
+          MERCURE_PUBLISHER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
+          MERCURE_SUBSCRIBER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
+          MERCURE_EXTRA_DIRECTIVES: |
+            anonymous
+            cors_origins *
+            publish_origins *
+            subscriptions
+        ports:
+          - 3002:80
+        options: >-
+          --health-cmd="wget --quiet --spider http://localhost/healthz"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
 
     steps:
       - name: Checkout backend
@@ -256,7 +298,8 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium
+          # zip: ZipArchive builds the xlsx and bulk zip exports (AdminDataController).
+          extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium, zip
           coverage: none
           tools: composer:v2
 
