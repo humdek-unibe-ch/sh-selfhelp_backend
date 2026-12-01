@@ -336,6 +336,17 @@ The mobile host services a plugin may call (`upload`, `requestPermission`,
 [mobile-plugins.md](./mobile-plugins.md) and [host-hooks.md](./host-hooks.md)
 (C27 to C30).
 
+### The page a style is drawn on
+
+A web plugin style gets `page` (`IPluginStylePage`): the page `id`, its
+`languageId` and `locale` (the language code, for example `de-CH`; null while
+the languages are not loaded), whether it is the editor's draft (`preview`) and
+its `routeParams`. Name the page and the section in every call (rule 7.7). Use
+`locale` to show texts of your own in the page's language, for example
+`model.locale = 'de'` for a SurveyJS survey. A mobile plugin style reads the
+same values from `values` (`page_id`, `language`, `page_route_params`), which
+the app seeds into every section.
+
 ---
 
 ## 4. Backend Plugins (Symfony Bundle)
