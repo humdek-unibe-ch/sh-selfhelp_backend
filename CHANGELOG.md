@@ -1,3 +1,273 @@
+# v0.2.0
+
+The December revision rework: one revision journal for every versioned thing, the deleted marker, versioned actions with
+trigger logs and the needs-attention list, forms written on behalf of a managed participant, the participant timeline and
+the plugin revision journal. The plugin API is `0.3.0` (additive). Before 1.0 the schema is reset: nothing of the old
+tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
+
+## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
+
+- Changed: `data_revisions`, `data_revision_changes` and `data_revision_values`
+  are replaced by the generic revision journal `revisions`, `revision_changes`
+  and `revision_values` (migration `Version20261128000042`; before 1.0 the schema
+  is reset and no history is copied). One header per persisted change of one
+  versioned item (`kind`, `item_id`, `version`, `scope_key`); values are stored
+  once per scope and found by `(scope_key, content_hash)`; a checkpoint every 20
+  versions; no foreign key from the header to its item, so history is removed
+  only by the journal's explicit erase methods. Records are the first kind
+  (`RecordRevisionAdapter`). The history, compare, restore and historical-file
+  endpoints keep their shapes and only gain fields.
+- Added: the trace of every revision: `actor_kind` (`user`, `visitor`, `system`,
+  `job`, `on_behalf`), `id_scheduled_jobs` (history `job_id`, F286), `writer`
+  (`core@<version>` or `plugin:<id>@<semver>`, F289), `id_impersonating_users`
+  (history `impersonated_by`) and `random_seed`
+  (`RecordWriteContext::withRandomSeed()`).
+- Added: `page_ref` (contract C15) on `data_rows` and `revisions`: the page
+  version served to the writer, the same value as `content_ref` for a core form
+  write. Exports gain `_page_ref` and history items gain `page_ref`.
+- Added: the deleted marker (`deleted_at`, `id_deleted_by_users`, contract C3) on
+  `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`,
+  `data_tables`, `data_cols`, `data_rows` and `cms_apps`, with `DeletedFilter`
+  (readers) and `DeletedMarker` (writers). Deleting a record marks it; the
+  trigger type `deleted` is still set as the event; every reader of records
+  leaves a marked record out unless it asks for it (F23).
+- Changed: `scheduled_jobs.id_actions`, `id_data_tables`, `id_data_rows`,
+  `id_job_types`, `id_job_status` and `actions.id_action_trigger_types`,
+  `actions.id_data_tables` are `RESTRICT`: a job is execution history and no
+  longer disappears with what it was made for (F284, F341). Erasing a user,
+  deleting a table, deleting an action and purging a plugin remove the jobs
+  explicitly (`ScheduledJobEraser`); the user erasure counts them in
+  `removed.scheduled_jobs`, including jobs of other users or of nobody made for
+  the user's records (F357). A plugin update keeps a lookup entry that a job or
+  an action still points at.
+- Changed (F26): `data_access_audits` keeps refusals only; allowed decisions are
+  not written (a page list no longer writes a row per entry). A refusal of a
+  request that names a record version carries `record_ref`
+  (`record:<id>@v<n>`; the admin audit API returns `recordRef`).
+
+## Pages, assets, groups, roles, memberships and tables on the journal (December rework, part 2)
+
+- Changed: a page version is a revision of kind `page` of the journal
+  (migration `Version20261128064938`; before 1.0 nothing is copied). The table
+  `page_versions` and `pages.id_published_page_versions` are gone. What
+  visitors are served is the live copy `pages.published_json` +
+  `pages.published_version` (with the `bound_items` and `bound_assets` the page
+  was published with, contract C15): only publish, publish-version and
+  unpublish write it, in the same transaction as the revision, and no live
+  reader reads the journal (rule 5.6b). `PageContentRefService` builds
+  `page:<id>@v<n>` from the live copy without a query. The version id of the
+  version routes is the journal version number. Restoring a version writes the
+  draft only and never runs DDL (F82); deleting a version hides it
+  (`revisions.hidden_at`).
+- Removed: the page version retention (`PageVersionService::applyRetentionPolicy`
+  and the retention command); versions are never removed.
+- Added: `page_access` revisions (the groups, routes and open access of a page,
+  F43) with `GET /admin/pages/{page_id}/access-history`.
+- Changed: deleting a page marks it (C3); `POST /admin/pages/{page_id}/restore`
+  brings it back; system pages cannot be deleted. The system pages the platform
+  seeds (and the migrations that change their content) publish through the
+  journal after the migrations ran (`SystemPagePublisher`, F140).
+- Changed (F285): replacing an asset stores the new bytes under their SHA-256
+  (`var/assets/<sha256>`, staged and renamed, F97) and keeps the old bytes; every
+  change of an asset is an `asset` revision (`GET /admin/assets/{id}/history`);
+  a queued mail pins its attachments to `asset:<id>@v<n>` and sends that
+  version; a published page snapshot keeps the asset versions it shows.
+  Deleting an asset or an asset folder marks it; both have restore routes.
+- Added: `group` and `role` revisions (name, description, flags, page access,
+  permissions and data-access grants) with `GET /admin/groups/{id}/history` and
+  `GET /admin/roles/{id}/history`; deleting a group, a role or a CMS app marks
+  it and a restore route brings it back.
+- Added (F292, F294): every path that changes the groups or roles of a user
+  (admin screens, bulk, CSV, task jobs, registration, the command line) goes
+  through `MembershipRecorder`: one transaction writes the change, a
+  `membership` revision with its door and actor, and calls the
+  `MembershipChangeHook` services (tag `selfhelp.membership_change_hook`,
+  `onChanged` and `onRegistered`); a hook that throws rolls everything back.
+  Record revisions carry `membership_ref`. `GET /admin/users/{id}/memberships/history`
+  lists the history.
+- Changed: deleting a data table or a column marks it (F293); restore routes
+  bring them back (`409 name_taken` while a live item holds the name, `409`
+  also for a restore of a page, asset, group, role, app or folder). Names are
+  unique among live items: generated columns `keyword_live`, `name_live`,
+  `slug_live`, `field_key_live` carry the unique indexes.
+- Added (C4): `POST /admin/data/tables/{tableId}/erase` removes the content of a
+  table for good (`confirm_name`, `admin.data.delete` and the delete grant, an
+  audit row; the jobs that reference its records are removed first and counted);
+  plugins that listen to `record.deleted` hear it, and hear it again when a plugin
+  is purged, once per record that was still live (F249).
+- Changed: the list routes of pages, assets, asset folders, groups, roles, data
+  tables, data columns and CMS apps take `deleted=only|include` (needs the
+  delete permission of the kind).
+- Changed: erasing a user's data also deletes the user's last-page row
+  (`user_navigation_state`, F137; `removed.user_navigation_state`) and the user's
+  membership history.
+- Changed (F280): deleting a page, group, data table or asset only marks it, so
+  its grants stay (inactive) for a restore and no role is told; the grants of
+  something removed for good (a plugin item, `PluginResourceService::deleted`)
+  are still removed by `ResourceGrantService::revokeAll`, which now writes a
+  `role` revision for each role that lost a grant and opens its own transaction
+  when the caller has none. A plugin purge, the one way a data table is removed
+  for good, revokes the grants on the tables it removes and tells the roles.
+  `AssetAccessService::releaseManagingRoles()` and `invalidateRoles()` are
+  removed (nothing calls them any more).
+- Fixed (F80, F160): a data-access grant made earlier in the same request is
+  read through its associations (`RoleDataAccess`, `ResourceGrantService`,
+  `CallerHoldingsService`) instead of the scalar mirror that is empty until the
+  entity is reloaded; the grant test factory reads the lookup through its own
+  entity manager.
+- Added (C11): `users.is_test` and `users.test_clock_offset_seconds`, in the
+  admin user payloads (create, update, detail and the rows of the list); the data
+  browser and the exports leave the records of test users out unless
+  `include_test=1` and add the columns `_is_test`.
+- Changed: the access stamp (`X-Acl-Stamp`, `acl_stamp`) counts live groups and
+  roles only; a group or role that is marked deleted grants and sees nothing, so
+  it is left out, and marking or restoring one changes the stamp of each member.
+- Added (C12): `data_rows.excluded_at`, `excluded_reason`,
+  `id_excluded_by_users`; `POST .../records/{recordId}/exclude` and `.../include`
+  write a record revision (`exclude`, `include`); the data browser and the
+  exports leave excluded records out unless `include_excluded=1` and add the
+  columns `_excluded_at` and `_excluded_reason`.
+- Added: sixteen `api_routes` rows with their permissions, request and response
+  schemas, contract and permission-matrix tests; `docs/reference/access/` is
+  regenerated.
+
+## Actions and jobs rework: versions, trigger logs, randomization, attention (December rework, part 3)
+
+- Changed: an action is a versioned item of the journal (kind `action`, ref `action:<id>@v<n>`): every create, update, pause,
+  resume, rename and restore writes a version (migration `Version20261128114752`; before 1.0 nothing is copied). A job and
+  a trigger log name the version they were planned from (`scheduled_jobs.action_ref`). New routes `GET
+  /admin/actions/{id}/history` and `/compare`, `POST /admin/actions/{id}/restore`. Every block, job and reminder of the
+  config has a stable `key` (`^[a-z0-9]{12,32}$`, assigned by the server); the texts of an action are stored under it, so
+  reordering moves no text (F335). A save that changes nothing writes no version.
+- Changed: a trigger queues one planning job (`action_plan`, core job type) in the transaction of the save or of the
+  membership change; it pins the actions that matched and their version (`actions:[{action_ref, paused}]`) and runs after
+  the commit in the same process. One transaction claims it, plans it and ends it; a failure is retried (30 s, doubled,
+  five attempts) and then ends `failed` with a `planning_failed` item (F291). Nothing is sent while planning.
+- Added: `action_trigger_logs`: one row per action per trigger, with the record version, the action version, the jobs it
+  planned and an `outcome` (`planned`, or `planned: false` with a reason: `paused`, `condition_false`, `condition_error`,
+  `no_recipient`, `arm_removed`, `missing_record_date`, `invalid_record_date`, `error`). A condition lists the values it was
+  judged on (`inputs`). `GET /admin/actions/{id}/trigger-logs`. New job fields: `position`, `arm`, `attempt`, `reason`,
+  `trigger_log_id`, `subject_user_id`, `redacted_at`.
+- Added: triggers without a table: `group_joined`, `group_left`, `user_registered`, `user_inactive`, `time`, configured in
+  `actions.trigger_config` and checked when the action is saved; `user_inactive` and `time` run from two recurring core jobs
+  (`CoreRecurringJobs`). The schedule type `from_record_field` dates a job from a date of the record (offset, before or
+  after, time of day); a missing date plans nothing for that job and opens a `missing_record_date` item.
+- Added: stop rules (`form_finished`, `group_left`, `date`) and pause and resume (`actions.paused_at`): a paused action plans
+  nothing and its queued jobs are not claimed; a resume with overdue jobs asks `send` or `skip`
+  (`409 overdue_decision_required`). `POST /admin/actions/{id}/dry-run` shows what a trigger would plan and writes nothing.
+- Added: seeded randomization (C9): `actions.random_seed`, `action_random_sequences` (sequences `real` and `test`, draw
+  `hmac-sha256-v1`), `action_randomization_counts` (counts under a row lock) and `action_assignments` (sticky or
+  per-trigger). A change of the allocation after real participants were assigned answers `409 randomization_locked` until
+  `randomization_change: "confirm"`; the version is labelled `Allocation change confirmed (N assigned)`. The detail of a
+  randomized action holds `randomization_summary` and `random_seed`.
+- Added: blinding (C10): the permission `admin.action.arms.read`. Without it a randomized action's detail, history and
+  comparison answer `403 arms_hidden`, jobs show no arm, block or texts (`Hidden (randomized)`), the trigger log shows only
+  `planned` and the action-level reason, and the attention items have no detail. The permission guards no route and opens no
+  screen: rule 4.14 now names such response-shaping permissions (today only this one, decided 2026-11-28), and `app:access:export
+  --check` and `AccessCatalogueFreshnessTest` accept exactly that list and report an entry that guards a route or screen as stale.
+- Added: editing or deleting an action that has queued jobs asks what to do with them (`409
+  queued_jobs_decision_required`; `keep`, `cancel`, or for an edit `apply_text`, `400 apply_text_not_possible` when more than
+  text changed). Deleting an action marks it (C3); `restore` brings it back.
+- Added: access per action (resource type `action`: view, update, delete). `POST /admin/actions` now needs the new permission
+  `admin.action.create` (every role that holds `admin.action.update` got it); the creator's roles get the grant on the new
+  action; the list shows only the actions the caller may view, with `can_update` and `can_delete`; a save needs the read
+  right on the table, the update right on a group a task job names and the view right on an attachment.
+- Added: delivery that can be unknown (C18). A sending job is claimed (committed), sent outside the transaction and then
+  recorded; one that is left running past the limit, or whose process hit the timeout, ends `delivery_unknown` (new status)
+  and is never resent by itself; any other type ends `failed` with the reason `stale`. `POST
+  /admin/scheduled-jobs/{id}/resolve-delivery` (`sent` or `resend`, with a note; `409 job_redacted` after an erasure). New
+  status `skipped` (condition false, stop date, resume with `skip`).
+- Added: the needs-attention list (C13): `attention_items`, `GET /admin/attention` and `POST /admin/attention/{id}/resolve`,
+  with kinds `planning_failed`, `delivery_failed`, `delivery_unknown`, `condition_error`, `paused_overdue` and
+  `missing_record_date`; one open item per cause, closed by itself when the cause is gone or by hand with a note; a
+  change notice tells the open screens.
+- Added: test participants run on their own clock (C11): `UserClock` is the one clock the planner, the runner and the
+  triggers read; `POST /admin/users/{id}/test-clock` (`advance` `1h`, `1d`, `1w` or `reset`, never more than a year; `400
+  not_a_test_user`). They draw from their own randomization sequence and are not counted; their attention items are left
+  out of the list unless `include_test=true`.
+- Changed (C4, C20): erasing a participant's data redacts the jobs about them that belong to somebody else or to nobody, and
+  erasing the content of a data table redacts the jobs its rows planned: the job keeps its row (recipient, type, status,
+  dates, `action_ref`, `position`, `arm`) and loses its rendered texts and values, attachments, description and record
+  reference; `scheduled_jobs.redacted_at` is set; a queued job is cancelled with the reason `subject_erased` or
+  `table_erased`. The trigger logs of an erased table lose the record reference and the values their conditions were
+  judged on. A job the erased user owns goes with the user, as before.
+- Changed: `ScheduledJobProcessPool` ends a child that ran into the timeout through `JobSchedulerService::endTimedOutJob`:
+  a sending job becomes `delivery_unknown` (the message may have left), any other `failed`; before, every such job was marked
+  `failed`.
+- Removed: `impersonate_user_code` (a form value can no longer replace the recipient of a job) and the editable
+  `randomization_count` of an action (the server keeps the counts).
+- Added: eleven `api_routes` rows with their permissions, request and response schemas, contract and permission-matrix
+  tests, the invariant test `ActionSchedulingInvariantTest` (200 random setups and histories, every case reached) and the
+  extended golden chain test; `docs/reference/access/` is regenerated. See `docs/developer/11-scheduled-jobs.md` and
+  `docs/reference/api/13-admin-scheduled-jobs.md`, `14-admin-actions.md`.
+
+## On behalf, managed users, the participant timeline and the plugin journal API (December rework, part 4)
+
+- Added (C6): forms can be filled in on behalf of a participant. The form setting `allow_on_behalf` (checkbox, off by
+  default) on `entry-form-list`, `form-record` and `form-log`; the permission `form.on_behalf` (only the superuser role
+  holds it until an administrator gives it to the roles of interviewers); the route `GET /users/managed` (`search`,
+  `group_ids`, `page`, `page_size`): the participants the signed-in person manages (update on a group of the user, the
+  superuser everyone) as `{id, label}`; and `on_behalf_of_user_id` on `POST /forms/submit`, `PUT /forms/update` and
+  `DELETE /forms/delete`, as a JSON number or as multipart text. The form must allow it, the person must hold the right
+  and manage the participant, otherwise `403 user_not_managed` with `data.reason` (`on_behalf_not_allowed`,
+  `on_behalf_not_permitted`, `not_managed`): it is audited and comes before anything is uploaded, written or scheduled; a
+  malformed value is `400 invalid_on_behalf_of_user_id`. The participant owns the record and the files; the revision has
+  `actor_kind` `on_behalf` (actor = the caller, owner = the participant); the actions run with the participant as trigger
+  user. `id_users` and every other owner key in `form_data` is still refused (`400 protected_field`).
+- Added (C7): the participant timeline `GET /admin/users/{userId}/timeline` (migration `Version20261128172300`; permission
+  `admin.user.read`, and read on a group of the user, else `404`). One newest-first list that merges the record revisions
+  the participant owns, the record revisions they entered on behalf of others, the membership versions, the trigger skips
+  and the jobs of the actions (planned, sent, failed, skipped, cancelled, texts converted), with the filters `from`, `to`,
+  `kinds`, a `limit` of 1 to 200 and a cursor that never repeats or skips an event of the same second. Every event has a
+  stable id and `links` (`caused_by`, `causes`) to the events it comes from and leads to; a record event shows its
+  `content_ref` and `page_ref` (C15), the analysis marks `record_excluded` and `record_included` (C12) are lines, and the
+  header says whether the participant is a test participant and how far the clock is moved (C11). A line the caller may not
+  read stays a neutral line (`visible: false`): a record needs the read grant on its table, an automation line needs
+  `admin.scheduled_job.read`, and a caller who may not see arms never sees the arm, the block or the texts of a
+  randomized action (C10). One request costs 19 queries whether the page holds 8 or 200 events.
+- Added: the index `idx_transactions_table_entry` on `transactions (table_name, id_table_name)`: the timeline reads when a
+  job was cancelled or its texts were converted from the journal of the job.
+- Added (C8): plugin API `0.3.0` (additive): `PluginRevisionJournalInterface` (`recordVersion`, `currentVersion`,
+  `stateAt`, `history`, `markDeleted`, `restore`): a plugin records the versions of its items in the one revision journal
+  (kind `res:<type>`, a version is `res:<type>:<id>@v<n>`) and keeps no version table of its own; the host fills the
+  writer, the door and the actor kind (F317). `PluginResourceServiceInterface::pinnedVersion()` reads the journal (a
+  version the item never reached is no pin, F314); a type no enabled plugin registers gives `null`, never an error.
+- Added (C14): `PluginRandomSeedInterface::seedFor()` (a deterministic, secret seed per instance, item, participant and
+  attempt), the `randomSeed` argument of `PluginRecordWriterInterface::saveFor()` (stored as `random_seed` on the revision),
+  the export column `_random_seed`, and `section.plugin.seed` in the render hook of a signed-in participant.
+- Added (C15): `saveFor()` takes the `PublicSectionScope` of a public plugin endpoint and the host stores the page version
+  that was served as `page_ref` of the record and its revision.
+- Changed (F317, C6): a write through `saveFor()` by a signed-in person for another owner they manage has the revision
+  actor kind `on_behalf` (it was `user`), the same word a core form entered on behalf has; a person who writes for
+  themselves stays `user`. The host decides it; a plugin passes nothing new.
+- Changed (F332, F363): the rule "a bare `pluginApiVersion` is a minimum within the same major, the patch included" is
+  tested in both directions (host `0.3.0` accepts `0.3.0`, `0.2.0`, `0.2.9`; it refuses `0.3.1`, `0.4.0`, `1.0.0`; host
+  `0.3.1` accepts `0.3.0` and `0.3.1`).
+- Changed: the core version is `0.2.0` and the plugin API version `0.3.0` (`config/services.yaml`,
+  `release-manifest.json` `pluginApiVersion`); `supports.frontend` is `>=0.2.0 <0.3.0`. A plugin whose
+  `compatibility.selfhelp` is closed at `<0.2.0` is refused by core `0.2.0` until its repository widens the range.
+- Added: two `api_routes` rows (`users_managed`, `admin_users_timeline`) with their permissions, response schemas, contract,
+  permission-matrix, query-count and security tests; `docs/reference/access/` is regenerated. See
+  `docs/reference/api/07-admin-users.md`, `17-form-submissions.md`, `docs/reference/styles/forms.md`,
+  `docs/developer/record-history.md`, `docs/plugins/developer-guide.md` and `docs/developer/cross-repo-compatibility-matrix.md`.
+
+## Timeline action filter and blinded-walk fixtures (December rework, fix 1)
+
+- Added (C7, decision of 2026-11-29): `GET /admin/users/{userId}/timeline` accepts `action_id` (an action number). With it
+  the page holds only the events that name that action, any version: its jobs and the skips of its triggers. `limit` and
+  `next_cursor` follow the filtered stream (each source filters before its own `LIMIT`); the filter is sent again with every
+  page. A value that is not an action number is `400` with `data.field` `action_id`. A caller who may not view the action
+  or may not read scheduled jobs gets an empty page, not an error and not neutral lines. No route, permission or storage
+  changes; `docs/reference/access/` stays as it is.
+- Changed (QA fixtures): the seeded randomized action `qa_blind_walk` now has a job, a trigger log and a participant record
+  to show. It listens to its own table `qa_blind_walk_table` (it was `qa_events_table`, whose row count other specs pin);
+  both blocks add the participant to the group `qa-blind-walk-secret-group` and send a mail (due in 30 days) with a secret
+  subject; `qa.participant` has a record in that table, so the action drew an arm and planned its jobs; the task job has
+  run. The read persona of the actions (`qa_read_action`) may read and update that table, which the dry run with a record
+  asks for, and the blinded coordinator (`qa_blinded`) may view the action (no route right), so the timeline filter on it
+  has jobs to show. `QA_FIXTURE_VERSION` is `2026_11_29_002`; `tests/Smoke/QaBlindWalkFixtureSmokeTest.php` proves the
+  rows and what each persona sees. See `docs/developer/15-testing-guidelines.md`.
+
 # v0.1.52
 
 ## Plugin host hooks (resources, live sync, render, cache, jobs, settings)

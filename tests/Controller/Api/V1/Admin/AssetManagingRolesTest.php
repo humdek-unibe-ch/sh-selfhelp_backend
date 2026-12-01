@@ -294,11 +294,11 @@ final class AssetManagingRolesTest extends QaWebTestCase
         $this->postEdit($this->token(self::PEER_EMAIL), $id, ['role_ids' => (string) $this->roleId(self::PEER_ROLE)]);
         self::assertSame(['delete' => 1], $this->newLogEntries($before));
 
-        // Deleting the asset removes the last grant, logged as well.
+        // Deleting the asset only marks it (rule 5.6c): its grants stay for the restore, so nothing is logged for them.
         $before = $this->grantLog();
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->bearer($this->token(self::PEER_EMAIL)));
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
-        self::assertSame(['delete' => 1], $this->newLogEntries($before));
+        self::assertSame([], $this->newLogEntries($before));
     }
 
     public function testBulkDeleteIsAllOrNothingAndTheRefusalIsAudited(): void
@@ -319,12 +319,15 @@ final class AssetManagingRolesTest extends QaWebTestCase
         $this->assertEnvelope404($this->jsonRequest('POST', '/cms-api/v1/admin/assets/bulk-delete', ['asset_ids' => [$ownId, 2147483600]], $multi));
         self::assertTrue($this->exists($ownId));
 
-        // Only what the caller may delete: it goes, file included.
+        // Only what the caller may delete: it is marked deleted (rule 5.6c), nothing is removed, the file stays.
         $envelope = $this->jsonRequest('POST', '/cms-api/v1/admin/assets/bulk-delete', ['asset_ids' => [$ownId]], $multi);
         self::assertSame(['deleted' => 1], $this->assertEnvelopeSuccess($envelope));
         $this->assertMatchesSchema($envelope, 'responses/admin/assets/assets_bulk_delete_envelope');
         self::assertFalse($this->exists($ownId));
-        self::assertNull($this->service(AssetStorageService::class)->resolveForDelivery($this->asString($own['uuid'])), 'The file goes with the row');
+        $marked = $this->entityManager()->getRepository(Asset::class)->find($ownId);
+        self::assertInstanceOf(Asset::class, $marked, 'The row stays');
+        self::assertTrue($marked->isDeleted(), 'It is marked deleted');
+        self::assertNotNull($this->service(AssetStorageService::class)->resolveAsset($marked), 'Its file stays with the row');
         self::assertTrue($this->exists($foreignId), 'The other role\'s asset is untouched');
     }
 
@@ -451,8 +454,12 @@ final class AssetManagingRolesTest extends QaWebTestCase
     private function exists(int $id): bool
     {
         $envelope = $this->jsonRequest('GET', '/cms-api/v1/admin/assets/' . $id, null, $this->loginAsQaAdmin());
+        if (($envelope['status'] ?? null) !== 200) {
+            return false;
+        }
 
-        return ($envelope['status'] ?? null) === 200;
+        // A marked asset can still be read: it answers with `deleted_at`, and for the callers of this helper it is gone.
+        return ($this->asArray($envelope['data'] ?? null)['deleted_at'] ?? null) === null;
     }
 
     /**

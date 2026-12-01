@@ -214,39 +214,19 @@ final class ResourceReadIndex
         }
         $connection = $this->entityManager->getConnection();
 
-        /** @var array<int, int> $versionByPage */
-        $versionByPage = [];
-        foreach ($connection->fetchAllAssociative('SELECT id, id_published_page_versions FROM pages WHERE id_published_page_versions IS NOT NULL') as $row) {
-            if (is_numeric($row['id'] ?? null) && is_numeric($row['id_published_page_versions'] ?? null)) {
-                $versionByPage[(int) $row['id']] = (int) $row['id_published_page_versions'];
-            }
-        }
-        if ($versionByPage === []) {
-            return [];
-        }
-
-        $rows = $connection->fetchAllAssociative(
-            'SELECT id, page_json FROM page_versions WHERE id IN (?)',
-            [array_values($versionByPage)],
-            [ArrayParameterType::INTEGER],
-        );
-        $jsonByVersion = [];
-        foreach ($rows as $row) {
-            if (is_numeric($row['id'] ?? null) && is_string($row['page_json'] ?? null)) {
-                $decoded = json_decode($row['page_json'], true);
-                if (is_array($decoded)) {
-                    $jsonByVersion[(int) $row['id']] = $decoded;
-                }
-            }
-        }
-
+        // The live copy of every page that is published and not deleted, read from the page row itself
         /** @var array<string, array<int, array<int, int>>> $pages */
         $pages = [];
-        foreach ($versionByPage as $pageId => $versionId) {
-            if (!isset($jsonByVersion[$versionId])) {
+        foreach ($connection->fetchAllAssociative('SELECT id, published_version, published_json FROM pages WHERE published_json IS NOT NULL AND published_version IS NOT NULL AND deleted_at IS NULL') as $row) {
+            if (!is_numeric($row['id'] ?? null) || !is_numeric($row['published_version'] ?? null) || !is_string($row['published_json'] ?? null)) {
                 continue;
             }
-            foreach ($this->scanner->scan($this->publishedPage($pageId, $versionId, $jsonByVersion[$versionId])) as $resource) {
+            $decoded = json_decode($row['published_json'], true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+            $pageId = (int) $row['id'];
+            foreach ($this->scanner->scan($this->publishedPage($pageId, (int) $row['published_version'], $decoded)) as $resource) {
                 $pages[$resource['type']][$resource['id']][$pageId] = $pageId;
             }
         }
@@ -255,15 +235,15 @@ final class ResourceReadIndex
     }
 
     /**
-     * @param array<array-key, mixed> $json the stored JSON of a published version
+     * @param array<array-key, mixed> $json the live copy of a published page (`pages.published_json`)
      */
-    private function publishedPage(int $pageId, int $versionId, array $json): EffectivePage
+    private function publishedPage(int $pageId, int $publishedVersion, array $json): EffectivePage
     {
         $pageNode = $json['page'] ?? null;
         $sections = is_array($pageNode) && is_array($pageNode['sections'] ?? null) ? array_values($pageNode['sections']) : [];
         /** @var list<array<string, mixed>> $sections */
 
-        return EffectivePage::published($pageId, $versionId, $sections);
+        return EffectivePage::published($pageId, $publishedVersion, $sections);
     }
 
     /**

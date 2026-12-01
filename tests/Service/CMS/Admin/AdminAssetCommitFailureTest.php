@@ -13,12 +13,18 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
 use App\Entity\User;
 use App\Repository\AssetRepository;
+use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Sync\ChangeNoticeService;
 use App\Tests\Support\FailingCommitEntityManager;
 use App\Tests\Support\QaKernelTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -27,18 +33,17 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
  * The commit is the last step of an upload or an edit, and the only one that
- * comes after the file is already in place. When the database refuses it, the
- * file must be put back exactly as it was: the old bytes for an edit, nothing
- * at all for an upload, and no staged or backup file either way.
+ * comes after the bytes are already in place. When the database refuses it,
+ * nothing may change for the asset: its row, its bytes and its history stay as
+ * they were, and no staged temporary file stays behind (F97). A file named after
+ * the SHA-256 of its bytes that nobody refers to is harmless and may stay: stored
+ * bytes never change and may be shared with another asset.
  */
 final class AdminAssetCommitFailureTest extends QaKernelTestCase
 {
     private FailingCommitEntityManager $failing;
     private AdminAssetService $assets;
     private AssetStorageService $storage;
-
-    /** @var list<string> */
-    private array $createdFiles = [];
 
     protected function setUp(): void
     {
@@ -61,42 +66,44 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             $this->service(CacheService::class),
             $this->service(AssetAccessService::class),
             $this->storage,
-            $this->service(\App\Service\Sync\ChangeNoticeService::class),
+            $this->service(ChangeNoticeService::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(AssetRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
+            $this->service(DeletedMarker::class),
+            $this->service(UserContextService::class),
         );
     }
 
-    protected function tearDown(): void
-    {
-        foreach ($this->createdFiles as $uuid) {
-            @unlink($this->storage->absolutePath($uuid));
-        }
-        parent::tearDown();
-    }
 
-    public function testAnUploadWhoseCommitFailsLeavesNoFileAndNoRow(): void
+    public function testAnUploadWhoseCommitFailsLeavesNoRowAndNoTemporaryFile(): void
     {
-        $before = $this->filesInStorage();
+        $temporaryBefore = $this->temporaryFilesInStorage();
+        $revisionsBefore = $this->assetRevisionCount();
         $this->failing->failNextCommit();
 
         try {
-            $this->assets->createAsset($this->upload('bytes', 'qa-commit-create.txt'), ['name' => 'qa commit create']);
+            $this->assets->createAsset($this->upload('bytes of a failed upload', 'qa-commit-create.txt'), ['name' => 'qa commit create']);
             self::fail('The failed commit must reach the caller');
         } catch (\RuntimeException $e) {
             self::assertSame(FailingCommitEntityManager::MESSAGE, $e->getMessage());
         }
 
-        self::assertSame($before, $this->filesInStorage(), 'The file went again and nothing temporary is left');
+
+        self::assertSame($temporaryBefore, $this->temporaryFilesInStorage(), 'Nothing temporary is left');
         $this->em->clear();
         self::assertNull($this->em->getRepository(Asset::class)->findOneBy(['name' => 'qa commit create']), 'No row was kept either');
+        self::assertSame($revisionsBefore, $this->assetRevisionCount(), 'No version of the asset survived the rollback');
     }
 
-    public function testAnEditWhoseCommitFailsPutsTheOldBytesAndTheOldRowBack(): void
+    public function testAnEditWhoseCommitFailsKeepsTheOldBytesAndTheOldRow(): void
     {
         $created = $this->assets->createAsset($this->upload('old bytes', 'qa-commit-edit.txt'), ['name' => 'qa commit edit', 'alt' => 'old alt']);
         $uuid = $this->asString($created['uuid']);
-        $this->createdFiles[] = $uuid;
         $id = $this->asInt($created['id']);
-        $before = $this->filesInStorage();
+        $oldHash = hash('sha256', 'old bytes');
+        $temporaryBefore = $this->temporaryFilesInStorage();
+        $versionBefore = $this->currentVersionOf($id);
 
         $this->failing->failNextCommit();
         try {
@@ -106,22 +113,27 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             self::assertSame(FailingCommitEntityManager::MESSAGE, $e->getMessage());
         }
 
-        self::assertSame('old bytes', file_get_contents($this->storage->absolutePath($uuid)), 'The old bytes are back');
-        self::assertSame($before, $this->filesInStorage(), 'No staged or backup file is left');
+        self::assertSame($temporaryBefore, $this->temporaryFilesInStorage(), 'No staged or backup file is left');
 
         $this->em->clear();
         $row = $this->em->getRepository(Asset::class)->find($id);
         self::assertInstanceOf(Asset::class, $row);
         self::assertSame('old alt', $row->getAlt(), 'The row is as it was');
         self::assertSame(strlen('old bytes'), $row->getSize());
+        self::assertSame($oldHash, $row->getContentHash(), 'The row still points at the old bytes');
+        $path = $this->storage->resolveForDelivery($uuid, $row->getContentHash());
+        self::assertNotNull($path, 'The old bytes are still served');
+        self::assertSame('old bytes', file_get_contents($path));
+        self::assertSame($versionBefore, $this->currentVersionOf($id), 'The failed edit left no version');
     }
 
-    public function testADeleteWhoseCommitFailsKeepsTheFile(): void
+    public function testADeleteWhoseCommitFailsLeavesTheAssetLive(): void
     {
         $created = $this->assets->createAsset($this->upload('kept bytes', 'qa-commit-delete.txt'), ['name' => 'qa commit delete']);
         $uuid = $this->asString($created['uuid']);
-        $this->createdFiles[] = $uuid;
         $id = $this->asInt($created['id']);
+        $hash = hash('sha256', 'kept bytes');
+        $versionBefore = $this->currentVersionOf($id);
         // The delete is a request of its own, with a fresh entity manager.
         $this->em->clear();
 
@@ -133,9 +145,37 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             self::assertSame(FailingCommitEntityManager::MESSAGE, $e->getMessage());
         }
 
-        self::assertSame('kept bytes', file_get_contents($this->storage->absolutePath($uuid)), 'The row is still there, so is its file');
         $this->em->clear();
-        self::assertInstanceOf(Asset::class, $this->em->getRepository(Asset::class)->find($id));
+        $row = $this->em->getRepository(Asset::class)->find($id);
+        self::assertInstanceOf(Asset::class, $row);
+        self::assertFalse($row->isDeleted(), 'The mark was rolled back with the rest');
+        $path = $this->storage->resolveForDelivery($uuid, $hash);
+        self::assertNotNull($path);
+        self::assertSame('kept bytes', file_get_contents($path), 'The file is still there');
+        self::assertSame($versionBefore, $this->currentVersionOf($id), 'The failed delete left no version');
+    }
+
+    public function testAStagedFileThatAKilledProcessLeftIsRemovedAtTheNextUpload(): void
+    {
+        $root = $this->storage->storageRoot();
+        if (!is_dir($root)) {
+            mkdir($root, 0755, true);
+        }
+        $stale = $root . '/.qa-killed-' . bin2hex(random_bytes(4)) . '.part';
+        $running = $root . '/.qa-running-' . bin2hex(random_bytes(4)) . '.part';
+        file_put_contents($stale, 'left behind by a killed process');
+        file_put_contents($running, 'staged by an upload that is still running');
+        touch($stale, time() - 2 * 3600);
+
+        try {
+            $this->assets->createAsset($this->upload('bytes of the next upload', 'qa-stale-part.txt'), ['name' => 'qa stale part']);
+
+            self::assertFileDoesNotExist($stale, 'A staged file older than an hour is removed by the next upload (F97).');
+            self::assertFileExists($running, 'A staged file of an upload that may still run is left alone.');
+        } finally {
+            @unlink($stale);
+            @unlink($running);
+        }
     }
 
     private function upload(string $bytes, string $name): UploadedFile
@@ -147,16 +187,36 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
     }
 
     /**
-     * Everything in the asset storage, hidden files included, so a staged or
-     * backup file that stayed behind shows up.
+     * Files in the asset storage that are not stored bytes: a staged upload (`.part`) or a backup that a step that
+     * failed or a killed process would leave. Stored bytes are named after their hash or, before the layout by
+     * hash, after the uuid of the asset.
      *
      * @return list<string>
      */
-    private function filesInStorage(): array
+    private function temporaryFilesInStorage(): array
     {
-        $files = array_values(array_diff(scandir($this->storage->storageRoot()) ?: [], ['.', '..']));
+        $root = $this->storage->storageRoot();
+        $files = [];
+        foreach (array_diff(scandir($root) ?: [], ['.', '..']) as $file) {
+            if (!$this->storage->isHash($file) && !$this->storage->isUuid($file)) {
+                $files[] = $file;
+            }
+        }
         sort($files);
 
         return $files;
+    }
+
+    private function currentVersionOf(int $assetId): int
+    {
+        return $this->asInt($this->em->getConnection()->fetchOne(
+            "SELECT COALESCE(MAX(version), 0) FROM revisions WHERE kind = 'asset' AND item_id = :id",
+            ['id' => $assetId],
+        ));
+    }
+
+    private function assetRevisionCount(): int
+    {
+        return $this->asInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'asset'"));
     }
 }

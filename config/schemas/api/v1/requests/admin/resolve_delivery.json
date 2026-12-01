@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Resolve Delivery Request",
+  "description": "Says what became of a scheduled job whose delivery is unknown (status delivery_unknown). Nothing resends such a job by itself: `sent` means somebody checked and the message was delivered (the job becomes done); `resend` queues it again as the next attempt (409 job_redacted when its content was removed by an erasure).",
+  "additionalProperties": false,
+  "required": ["outcome", "note"],
+  "properties": {
+    "outcome": { "type": "string", "enum": ["sent", "resend"] },
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why the administrator decided so; kept in the audit row of the job."
+    }
+  }
+}

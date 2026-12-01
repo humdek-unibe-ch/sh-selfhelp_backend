@@ -1,102 +1,41 @@
 # Plugin Feature Flags
 
-Audience: Plugin authors and backend developers.
-Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
-Source of truth: Plugin layer code and the schemas under this folder.
+- **Audience:** plugin authors and backend developers.
+- **Status:** active.
+- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Last verified:** 2026-11-30 (rewritten: the manifest key is `key`, not `code`; there is no `metadata_json`, no server-side scope evaluation service and no `useFlag` hook).
+- **Source of truth:** `src/Entity/Plugin/PluginFeatureFlag.php`, `src/Repository/Plugin/PluginFeatureFlagRepository.php`, `src/Plugin/Service/PluginAdminService.php` (`listFeatureFlags`, `setFeatureFlag`), `docs/plugins/plugin-manifest.schema.json` (`featureFlags`).
 
-Plugins ship feature flags that the host can flip at runtime without
-re-installing the plugin. Stored in `plugin_feature_flags`:
+A plugin can declare sub-features that an admin switches on or off without reinstalling it.
 
-| Column            | Notes                                                |
-|-------------------|------------------------------------------------------|
-| `id_plugins`      | Owning plugin.                                       |
-| `code`            | Per-plugin unique flag code (`tiptap_editor`, …).    |
-| `enabled`         | Effective value (boolean).                            |
-| `scope`           | `global` / `role` / `user` / `group`.                 |
-| `scope_value`     | When `scope != global`, the id (role / user / group). |
-| `metadata_json`   | Optional payload (e.g. a percentage rollout).         |
-
-Flags are **runtime** — no migration, no operation row, no version
-bump. The doctor exposes them under each plugin's "Feature flags"
-tab.
-
-## Declaring flags in `plugin.json`
+## Declaring flags
 
 ```jsonc
 {
   "featureFlags": [
-    {
-      "code": "tiptap_editor",
-      "defaultEnabled": false,
-      "description": "Use the Tiptap rich-text editor in SurveyJS question descriptions.",
-      "scopes": ["global", "role"]
-    }
+    { "key": "rich-text", "description": "Rich-text question type.", "defaultEnabled": true, "capability": "frontendStyles" }
   ]
 }
 ```
 
-The host inserts a `(plugin, code, scope='global')` row at install
-with `enabled = defaultEnabled`. Plugins can add more flags in
-later updates — new flags are simply inserted at update time.
+`key`, `description` and `defaultEnabled` are required; `capability` is optional. The manifest default applies until an admin stores a value.
 
-## Checking a flag
+## Storage
 
-In PHP:
+Table `plugin_feature_flags`, one row per plugin, `flag_key`, `scope` and `scope_value` (composite key): `scope` is `global`, `role`, `user` or `group` (`PluginFeatureFlag::SCOPE_*`), `scope_value` the id for a non-global scope, plus `enabled`, `updated_at` and `id_updated_by_users`. Rows are written only when an admin sets a flag. The rows go with the plugin (foreign key on `id_plugins`); there is no history of earlier values.
 
-```php
-if ($this->featureFlags->isEnabled($plugin, 'tiptap_editor', $user)) {
-    // …
-}
-```
+## Admin API
 
-The service walks the precedence:
+| Route | Permission | What |
+| --- | --- | --- |
+| `GET /admin/plugins/{pluginId}/feature-flags` | `admin.plugins.manage` | The stored rows of the plugin |
+| `POST /admin/plugins/{pluginId}/feature-flags` | `admin.plugins.execute` | Body `{ flagKey, scope?, scopeValue?, enabled }`; creates or updates the row of that key and scope |
 
-1. `scope='user'` row matching `$user->getId()`.
-2. `scope='group'` rows for any group the user is in.
-3. `scope='role'` rows for the user's role.
-4. `scope='global'` row.
+The admin plugin detail page shows the flags. A flag change publishes **no** Mercure event today (the plugin state topic carries lifecycle and operation events only), so other open screens see it on their next fetch.
 
-The first match wins.
+## Reading a flag
 
-In TS (frontend & mobile):
+- Web: the plugin runtime exposes the flags of its snapshot through `usePluginFeatureFlags()` (frontend `PluginsProvider`).
+- Backend: there is no host service that resolves a flag for a user by scope today; a plugin reads the rows through its own code. Resolving `user` → `group` → `role` → `global` on the server is not built.
 
-```ts
-const enabled = host.featureFlags.useFlag('sh2-shp-survey-js', 'tiptap_editor');
-```
-
-The hook subscribes to `plugin/feature-flag/{flagId}` Mercure events
-so flips are reflected in the UI instantly.
-
-## Editing a flag
-
-The admin UI's plugin detail page → **Feature flags tab** allows in-
-place edit of `enabled` and `metadata_json`. Each edit:
-
-1. Updates the row.
-2. Bumps `updated_at` and `id_updated_by_users`.
-3. Publishes `plugin/feature-flag/{flagId}` Mercure event.
-4. Invalidates the per-plugin feature-flag cache category.
-
-There is **no audit table** for flag changes — the `updated_at` and
-`id_updated_by_users` columns capture the "who and when" but not the
-"what was the previous value". If you need the latter, ship a
-`plugin.audit-log` capability and write your own append-only table.
-
-## Uninstall behaviour
-
-All flag rows for the plugin are deleted on uninstall. The doctor
-warns if a plugin row exists without any flag rows (might indicate a
-partial uninstall).
-
-## Doctor checks
-
-- Per-plugin flag count → informational row.
-- Orphaned flag rows (`id_plugins` references missing plugin) →
-  `error`.
-
-## Related docs
-
-- [Capabilities](./capabilities.md) (`plugin.feature-flags.contribute`)
-- [Realtime & no polling](./realtime-and-no-polling.md)
+Related: [capabilities.md](./capabilities.md), [developer-guide.md](./developer-guide.md).

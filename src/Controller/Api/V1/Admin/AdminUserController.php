@@ -10,7 +10,9 @@ namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\ServiceException;
+use App\Service\Action\ActionBlinding;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\Admin\AdminTestClockService;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -37,7 +39,30 @@ class AdminUserController extends AbstractController
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly UserContextService $userContextService,
+        private readonly AdminTestClockService $testClock,
+        private readonly ActionBlinding $actionBlinding,
     ) {
+    }
+
+    /**
+     * Move the clock of a test participant forward (`{"advance": "1d" | "1w" | "<n>h"}`) or back to the real time
+     * (`{"reset": true}`); jobs that become due run on the next scheduler tick (C11)
+     *
+     * @route /admin/users/{userId}/test-clock
+     * @method POST
+     */
+    public function setTestClock(Request $request, int $userId): JsonResponse
+    {
+        $data = $this->validateRequest($request, 'requests/admin/test_clock', $this->jsonSchemaValidationService);
+
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->testClock->set($userId, $this->asStringOrNullField($data, 'advance'), $this->asBoolField($data, 'reset')),
+                'responses/admin/users/test_clock'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
     }
 
     /**
@@ -593,6 +618,39 @@ class AdminUserController extends AbstractController
 
             $groups = $this->adminUserService->getUserGroups($userId);
             return $this->responseFormatter->formatSuccess(['groups' => $groups]);
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The history of a user's groups and roles: one revision per change (newest first), with the door and the actor
+     *
+     * @route /admin/users/{userId}/memberships/history
+     * @method GET
+     */
+    public function getMembershipHistory(Request $request, int $userId): JsonResponse
+    {
+        try {
+            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+
+            if ($currentUserId === null) {
+                return $this->responseFormatter->formatError(
+                    'User not authenticated',
+                    Response::HTTP_UNAUTHORIZED
+                );
+            }
+
+            if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+            }
+
+            // A change made by a job of a randomized action shows the neutral text to a caller who may not see arms (C19).
+            return $this->responseFormatter->formatSuccess($this->actionBlinding->blindMembershipHistory($this->adminUserService->getMembershipHistory(
+                $userId,
+                max(1, (int) $request->query->get('page', 1)),
+                max(1, (int) $request->query->get('page_size', 20)),
+            )), 'responses/admin/revision_history');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
         }

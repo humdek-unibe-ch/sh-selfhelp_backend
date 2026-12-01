@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Tests\Service\Core;
 
 use App\DataFixtures\Test\QaBaselineFixture;
-use App\Entity\Action;
 use App\Entity\User;
 use App\Repository\PageRepository;
 use App\Service\Action\ActionConfig;
@@ -23,7 +22,6 @@ use App\Service\CMS\GlobalVariableService;
 use App\Service\Core\InterpolationService;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -113,12 +111,9 @@ final class VisitorFileLinkImitationMailActionTest extends TestCase
 
     public function testActionRuntimeConfigEscapesVisitorImitationInJobText(): void
     {
-        $service = new ActionConfigRuntimeService(
-            new InterpolationService(),
-            $this->createStub(EntityManagerInterface::class),
-        );
+        $service = new ActionConfigRuntimeService(new InterpolationService());
 
-        $action = (new Action())->setConfig((string) json_encode([
+        $config = [
             ActionConfig::OVERWRITE_VARIABLES => false,
             ActionConfig::BLOCKS => [[
                 ActionConfig::JOBS => [[
@@ -126,9 +121,9 @@ final class VisitorFileLinkImitationMailActionTest extends TestCase
                     'body' => '<p>{{title}}</p><img src="{{payload}}">',
                 ]],
             ]],
-        ], JSON_THROW_ON_ERROR));
+        ];
 
-        $runtime = $service->buildRuntimeConfig($action, [
+        $runtime = $service->buildRuntimeConfig($config, [
             'title' => self::XSS_HTML,
             'payload' => self::XSS_URL,
         ]);

@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Erase Data Table Request",
+  "description": "Erase the content of a data table for good (contract C4): its records, their history, their files and the jobs of those records. The caller types the table's name to confirm.",
+  "required": ["confirm_name"],
+  "properties": {
+    "confirm_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "The name the table is shown under: its display name, or its name when it has no display name. Anything else is refused (400 confirm_name_mismatch) and nothing is erased."
+    }
+  },
+  "additionalProperties": false
+}

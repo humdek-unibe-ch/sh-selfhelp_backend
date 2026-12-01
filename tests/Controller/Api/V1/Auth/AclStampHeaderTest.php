@@ -58,9 +58,8 @@ final class AclStampHeaderTest extends QaWebTestCase
         $groups = $this->joined($connection->fetchFirstColumn("SELECT CONCAT(g.id, ':', COALESCE(g.acl_version, '')) FROM rel_groups_users ug JOIN `groups` g ON g.id = ug.id_groups WHERE ug.id_users = ? ORDER BY g.id", [$user->getId()]));
         $roles = $this->joined($connection->fetchFirstColumn("SELECT CONCAT(r.id, ':', COALESCE(r.acl_version, '')) FROM rel_roles_users ru JOIN roles r ON r.id = ru.id_roles WHERE ru.id_users = ? ORDER BY r.id", [$user->getId()]));
 
-        $expected = substr(hash('sha256', ($user->getAclVersion() ?? '') . "
-" . $groups . "
-" . $roles), 0, 16);
+        // Explicit "\n": a literal line break here holds "\r\n" on a CRLF checkout and changes the hash (F389).
+        $expected = substr(hash('sha256', ($user->getAclVersion() ?? '') . "\n" . $groups . "\n" . $roles), 0, 16);
 
         self::assertSame($expected, $this->stampHeader());
     }

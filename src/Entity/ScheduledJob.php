@@ -17,6 +17,13 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * Reminder-specific lineage and validity metadata lives in the associated
  * `ScheduledJobReminder` entity so the base job table stays focused on common fields.
+ *
+ * A job is execution history. Its links to what it was made for (`id_actions`, `id_data_tables`,
+ * `id_data_rows`) and to its job type and status (`id_job_types`, `id_job_status`) are RESTRICT:
+ * deleting a record, a table, an action or a lookup entry never erases its jobs as a side effect
+ * (F284, F341). Whoever removes one of those on purpose removes the jobs explicitly, inside its own
+ * transaction ({@see \App\Service\Core\ScheduledJobEraser}). `id_users` stays CASCADE: a job belongs to
+ * the user it was made for and goes with them.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'scheduled_jobs')]
@@ -30,6 +37,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_scheduled_jobs_id_users_date_to_be_executed', columns: ['id_users', 'date_to_be_executed'])]
 #[ORM\Index(name: 'idx_scheduled_jobs_id_job_types_id_job_status', columns: ['id_job_types', 'id_job_status'])]
 #[ORM\Index(name: 'idx_scheduled_jobs_id_data_tables_id_users', columns: ['id_data_tables', 'id_users'])]
+#[ORM\Index(name: 'idx_scheduled_jobs_action_ref', columns: ['action_ref'])]
+#[ORM\Index(name: 'idx_scheduled_jobs_id_action_trigger_logs', columns: ['id_action_trigger_logs'])]
+#[ORM\Index(name: 'idx_scheduled_jobs_id_subject_users', columns: ['id_subject_users'])]
 class ScheduledJob
 {
     #[ORM\Id]
@@ -50,27 +60,29 @@ class ScheduledJob
      * The source action that generated the scheduled job, when applicable.
      */
     #[ORM\ManyToOne(targetEntity: Action::class)]
-    #[ORM\JoinColumn(name: 'id_actions', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_actions', nullable: true, onDelete: 'RESTRICT')]
     private ?Action $action = null;
 
     /**
      * The source data table associated with the job trigger.
      */
     #[ORM\ManyToOne(targetEntity: DataTable::class)]
-    #[ORM\JoinColumn(name: 'id_data_tables', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_data_tables', nullable: true, onDelete: 'RESTRICT')]
     private ?DataTable $dataTable = null;
 
     /**
      * The source data row associated with the job trigger.
      */
     #[ORM\ManyToOne(targetEntity: DataRow::class)]
-    #[ORM\JoinColumn(name: 'id_data_rows', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_data_rows', nullable: true, onDelete: 'RESTRICT')]
     private ?DataRow $dataRow = null;
 
     /**
      * Which version of that record triggered the job (`record:<id>@v<n>`, C26).
-     * Null for jobs without a record (reminders, queueNow, recurring). No FK: it
-     * stays when history is erased and then points at nothing.
+     * Null for jobs without a record (queueNow, recurring); a reminder carries the
+     * `record_ref` of the save that planned its parent job (F339). No FK: it
+     * stays when history is erased and then points at nothing (the redaction of
+     * C4 and C20 clears it).
      */
     #[ORM\Column(name: 'record_ref', type: 'string', length: 191, nullable: true)]
     private ?string $recordRef = null;
@@ -94,14 +106,14 @@ class ScheduledJob
      * Lookup describing the persisted job type.
      */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_job_types', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_job_types', nullable: false, onDelete: 'RESTRICT')]
     private Lookup $jobType;
 
     /**
      * Lookup describing the current execution status.
      */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_job_status', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_job_status', nullable: false, onDelete: 'RESTRICT')]
     private Lookup $status;
 
 
@@ -135,10 +147,151 @@ class ScheduledJob
     #[ORM\Column(name: 'config', type: 'json', nullable: true)]
     private ?array $config = null;
 
+    /**
+     * The version of the action the job was planned from (`action:<id>@v<n>`, C1, C16). Null for a job no action
+     * planned. No FK: the version stays readable in the journal.
+     */
+    #[ORM\Column(name: 'action_ref', type: 'string', length: 191, nullable: true)]
+    private ?string $actionRef = null;
+
+    /**
+     * Where in the action the job comes from (C5, C17): the keys identify, the indexes are for display only.
+     *
+     * @var array{block_key: string, job_key: string, reminder_key: string|null, block: int, job: int, reminder: int|null, iteration: int}|null
+     */
+    #[ORM\Column(name: 'position', type: 'json', nullable: true)]
+    private ?array $position = null;
+
+    /**
+     * The block keys a randomized action picked for the job's participant (C5, C17); null: no randomization.
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(name: 'arm', type: 'json', nullable: true)]
+    private ?array $arm = null;
+
+    /** The trigger log row of the trigger that planned the job (C5). Set to NULL when that row is erased with its subject. */
+    #[ORM\ManyToOne(targetEntity: ActionTriggerLog::class)]
+    #[ORM\JoinColumn(name: 'id_action_trigger_logs', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?ActionTriggerLog $triggerLog = null;
+
+    /** Why the job ended as it did when its status says it did not run (`condition_false`, `stopped`, ...; C5). */
+    #[ORM\Column(name: 'reason', type: 'string', length: 64, nullable: true)]
+    private ?string $reason = null;
+
+    /** Which attempt of delivering this job it is; a resend after `delivery_unknown` makes it 2 (C18). */
+    #[ORM\Column(name: 'attempt', type: 'integer', options: ['default' => 1])]
+    private int $attempt = 1;
+
+    /**
+     * The person the job is about: the trigger user of a record, group, registration or inactivity trigger, the
+     * member of a time trigger (C20). It stays when the recipient is somebody else, so the erasure of the subject
+     * finds the jobs sent to others about them.
+     */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'id_subject_users', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $subjectUser = null;
+
+    /** When the content of the job was removed because its subject or its record was erased (C4, C20). */
+    #[ORM\Column(name: 'redacted_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $redactedAt = null;
+
     public function __construct()
     {
         $this->dateCreate = new \DateTime('now', new \DateTimeZone('UTC'));
         $this->recipients = new ArrayCollection();
+    }
+
+    public function getActionRef(): ?string
+    {
+        return $this->actionRef;
+    }
+
+    public function setActionRef(?string $actionRef): self
+    {
+        $this->actionRef = $actionRef;
+        return $this;
+    }
+
+    /** @return array{block_key: string, job_key: string, reminder_key: string|null, block: int, job: int, reminder: int|null, iteration: int}|null */
+    public function getPosition(): ?array
+    {
+        return $this->position;
+    }
+
+    /** @param array{block_key: string, job_key: string, reminder_key: string|null, block: int, job: int, reminder: int|null, iteration: int}|null $position */
+    public function setPosition(?array $position): self
+    {
+        $this->position = $position;
+        return $this;
+    }
+
+    /** @return list<string>|null */
+    public function getArm(): ?array
+    {
+        return $this->arm;
+    }
+
+    /** @param list<string>|null $arm */
+    public function setArm(?array $arm): self
+    {
+        $this->arm = $arm;
+        return $this;
+    }
+
+    public function getTriggerLog(): ?ActionTriggerLog
+    {
+        return $this->triggerLog;
+    }
+
+    public function setTriggerLog(?ActionTriggerLog $triggerLog): self
+    {
+        $this->triggerLog = $triggerLog;
+        return $this;
+    }
+
+    public function getReason(): ?string
+    {
+        return $this->reason;
+    }
+
+    public function setReason(?string $reason): self
+    {
+        $this->reason = $reason;
+        return $this;
+    }
+
+    public function getAttempt(): int
+    {
+        return $this->attempt;
+    }
+
+    public function setAttempt(int $attempt): self
+    {
+        $this->attempt = $attempt;
+        return $this;
+    }
+
+    public function getSubjectUser(): ?User
+    {
+        return $this->subjectUser;
+    }
+
+    public function setSubjectUser(?User $subjectUser): self
+    {
+        $this->subjectUser = $subjectUser;
+        return $this;
+    }
+
+    public function getRedactedAt(): ?\DateTimeImmutable
+    {
+        return $this->redactedAt;
+    }
+
+    public function setRedactedAt(?\DateTimeImmutable $redactedAt): self
+    {
+        $this->redactedAt = $redactedAt;
+        return $this;
     }
 
     public function getId(): ?int

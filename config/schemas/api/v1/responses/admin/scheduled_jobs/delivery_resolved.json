@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Delivery Resolved Response",
+  "description": "The job after a person decided what became of its unknown delivery (sent: done; resend: queued as the next attempt), with its transactions. The job part is the payload of GET /admin/scheduled-jobs/{jobId}; this schema names the fields the decision changes.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "integer", "description": "Job ID" },
+            "status": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "integer" },
+                "value": { "type": "string" },
+                "code": { "type": "string", "enum": ["done", "queued"] }
+              },
+              "required": ["id", "value", "code"]
+            },
+            "reason": { "type": "string", "enum": ["delivery_confirmed", "resend"], "description": "delivery_confirmed after sent; resend after resend" },
+            "attempt": { "type": "integer", "minimum": 1, "description": "A resend is the next attempt" },
+            "redacted_at": { "type": ["string", "null"] },
+            "transactions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "transaction_id": { "type": "integer" },
+                  "transaction_type": { "type": "string" },
+                  "transaction_verbal_log": { "type": "string", "description": "The last entry reads: Delivery resolved: <outcome> (attempt <n>). Note: <note>" }
+                },
+                "required": ["transaction_id", "transaction_type", "transaction_verbal_log"]
+              }
+            }
+          },
+          "required": ["id", "status", "reason", "attempt", "transactions"]
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

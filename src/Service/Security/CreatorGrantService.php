@@ -80,6 +80,7 @@ final class CreatorGrantService
             ->innerJoin('r.permissions', 'p')
             ->where('u.id = :userId')
             ->andWhere('p.name = :permission')
+            ->andWhere('r.deletedAt IS NULL')
             ->setParameter('userId', (int) $user->getId())
             ->setParameter('permission', $permissionName)
             ->getQuery()

@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors (non-technical).  
 Status: active.  
 Applies to: the **Entry List with Form** (`entry-form-list`) and **Data View** (`data-view`) styles on web and in the mobile app.  
-Last verified: 2026-11-17.  
+Last verified: 2026-11-28.  
 Source of truth: the section inspector of these two styles and the backend rules in [../developer/form-lists.md](../developer/form-lists.md).
 
 An **entry list** shows the records people saved (journal entries, to-dos, team
@@ -55,6 +55,23 @@ and can delete.
 3. Set up columns and a quick action (for example **Approve** sets `status` to
    `approved`) from the row editors — they offer A's columns by name. Do not add
    inputs under B.
+
+## Enter records for someone else (interviews, paper diaries)
+
+Sometimes an interviewer, a coach or a teacher types the answers in for a participant. The record then belongs to the
+participant, and the history shows who entered it.
+
+1. On the **Entry List with Form** (or on a **Form record** or **Form log**), switch on **Allow entry on behalf**. It is
+   off by default.
+2. In the role of the interviewers, switch on the permission **form.on_behalf**. At first only the superuser role has it.
+3. Make sure the interviewers manage their participants: put them in the participants' group with a role that may
+   *change* that group. Being allowed to only *read* a group is not enough.
+4. The interviewer opens the page, **picks the participant** above the form (the picker lists only the participants they
+   manage; it needs the web version 0.2 or newer) and saves.
+
+What to expect: the participant sees the record as their own, the record history says who entered it, and the
+participant's reminders and e-mails run for the participant. If the form does not allow it, or the person does not manage
+the participant, the save is refused and nothing is stored.
 
 ## Why not the same form name as in SelfHelp 1?
 

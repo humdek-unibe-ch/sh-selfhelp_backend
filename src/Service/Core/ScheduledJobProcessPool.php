@@ -134,8 +134,9 @@ class ScheduledJobProcessPool
     /**
      * A child ended on its own. Exit code 0: the job ran (its status says how it went); 1: the claim
      * was lost or the job could not be executed; any other code: the process died (a fatal error).
-     * The job is left as `executeJob` left it; a dead process rolled its claim back, so the job is
-     * queued again for the next tick, exactly as when a job kills an in-process runner.
+     * The job is left as `executeJob` left it. The claim is committed before a job sends, so a process that
+     * died after it leaves the job `running`: the tick ends it later (`delivery_unknown` for a job that sends,
+     * `failed` for any other), and one that died before the claim leaves it queued for the next tick.
      */
     private function finished(int $jobId, Process $process): string
     {
@@ -152,7 +153,8 @@ class ScheduledJobProcessPool
     }
 
     /**
-     * A child ran over the timeout of its job type: stop it, then end the job.
+     * A child ran over the timeout of its job type: stop it, then end the job (`failed`, or `delivery_unknown` when the
+     * job sends and had been claimed: it may have gone out).
      *
      * @param array{process: Process, type: string, started: float, timeout: int} $entry
      */
@@ -165,7 +167,7 @@ class ScheduledJobProcessPool
             'jobType' => $entry['type'],
             'timeoutSeconds' => $entry['timeout'],
         ]);
-        $this->jobScheduler->failJob($jobId, 'timeout', $transactionBy);
+        $this->jobScheduler->endTimedOutJob($jobId, $transactionBy);
 
         return $this->statusOf($jobId);
     }

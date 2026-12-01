@@ -20,24 +20,27 @@ class ActionContextBuilderService
 {
     /**
      * @param array<string, mixed> $submittedValues
-     *   The submitted or extracted values associated with the trigger event.
+     *   The values of the record version that triggered the action (or what a trigger without a record knows).
      * @param string|null $recordRef
      *   Which version of the record triggered this (`record:<id>@v<n>`, C26).
+     * @param array<string, mixed> $extra
+     *   What a trigger without a record adds (`group_id`, `period_key`).
      *
      * @return ActionTriggerContext
-     *   The normalized action trigger context used by the orchestrator.
+     *   The normalized action trigger context used by the planner.
      */
     public function build(
-        DataTable $dataTable,
-        DataRow $dataRow,
+        ?DataTable $dataTable,
+        ?DataRow $dataRow,
         array $submittedValues,
         string $triggerType,
         ?int $userId,
         string $transactionBy,
         ?string $recordRef = null,
+        array $extra = [],
     ): ActionTriggerContext {
         $normalizedValues = $submittedValues;
-        $normalizedValues['record_id'] = $dataRow->getId();
+        $normalizedValues['record_id'] = $dataRow?->getId();
         $normalizedValues['id_users'] = $userId;
         $normalizedValues['trigger_type'] = $triggerType;
 
@@ -49,6 +52,7 @@ class ActionContextBuilderService
             $userId,
             $transactionBy,
             $recordRef,
+            $extra,
         );
     }
 }

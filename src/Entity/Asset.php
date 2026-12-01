@@ -19,11 +19,14 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: \App\Repository\AssetRepository::class)]
 #[ORM\Table(name: 'assets')]
+#[ORM\Index(name: 'idx_assets_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\UniqueConstraint(name: 'uq_assets_uuid', columns: ['uuid'])]
 #[ORM\Index(name: 'idx_assets_id_asset_types', columns: ['id_asset_types'])]
 #[ORM\Index(name: 'idx_assets_content_hash', columns: ['content_hash'])]
 class Asset
 {
+    use DeletedMarkerTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'id', type: 'integer')]

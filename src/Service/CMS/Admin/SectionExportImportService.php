@@ -12,7 +12,6 @@ use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\PagesFieldsTranslation;
 use App\Entity\PagesSection;
-use App\Entity\PageVersion;
 use App\Entity\SectionsHierarchy;
 use App\Entity\SectionsFieldsTranslation;
 use App\Entity\Field;
@@ -52,6 +51,7 @@ class SectionExportImportService extends BaseService
         private readonly SectionTableBindingGuard $tableBindingGuard,
         private readonly FormListConfigValidator $listConfigValidator,
         private readonly FormListPortability $listPortability,
+        private readonly PageVersionService $pageVersions,
     ) {
     }
 
@@ -665,9 +665,12 @@ class SectionExportImportService extends BaseService
      * This method takes sections from a published version and replaces all current
      * sections on the page with those sections, preserving the original section IDs
      * to maintain referential integrity with data_tables and other relationships.
+     * It writes the DRAFT only: the live copy a visitor is served (`pages.published_json`)
+     * is not touched, so visitors stay on what is published until the editor publishes
+     * again. The version is read from the page's journal (the version id is its number).
      *
      * @param int $pageId The ID of the page to restore sections to
-     * @param int $versionId The ID of the published version to restore from
+     * @param int $versionId The version (journal version number) to restore from
      * @return array<string, mixed> Result of the restoration operation
      * @throws ServiceException If page/version not found, version not published, or access denied
      */
@@ -682,24 +685,11 @@ class SectionExportImportService extends BaseService
             $this->throwNotFound('Page not found');
         }
 
-        // Get the version
-        $version = $this->entityManager->getRepository(\App\Entity\PageVersion::class)->find($versionId);
-        if (!$version) {
-            $this->throwNotFound('Version not found');
-        }
-
-        // Verify the version belongs to this page
-        if ($version->getPage()?->getId() !== $pageId) {
-            $this->throwBadRequest("Version {$versionId} does not belong to page {$pageId}");
-        }
-
-        // Verify the version is published
-        if (!$version->isPublished()) {
-            $this->throwBadRequest("Version {$versionId} is not published. Can only restore from published versions.");
-        }
+        // The version of this page (a version that is not a publish is not found: only published versions are restored)
+        $version = $this->pageVersions->getVersion($pageId, $versionId);
 
         // Get the sections from the published version
-        $pageJson = $version->getPageJson();
+        $pageJson = $this->pageVersions->getVersionSnapshot($pageId, $versionId);
         $pageData = $pageJson['page'] ?? null;
         if (!is_array($pageData) || !isset($pageData['sections']) || !is_array($pageData['sections']) || empty($pageData['sections'])) {
             $this->throwBadRequest('No sections found in the published version');
@@ -734,13 +724,13 @@ class SectionExportImportService extends BaseService
                     'id' => $page->getId(),
                     'keyword' => $page->getKeyword(),
                     'url' => $page->getUrl(),
-                    'version_restored' => $version->getVersionNumber(),
-                    'version_name' => $version->getVersionName(),
+                    'version_restored' => $version->version,
+                    'version_name' => $version->name,
                     'sections_updated' => $restorationResult['sections_updated'],
                     'sections_created' => $restorationResult['sections_created'],
                     'sections_deleted' => $restorationResult['sections_deleted']
                 ],
-                "Restored sections from published version {$version->getVersionNumber()} for page '{$page->getKeyword()}' (preserved IDs)"
+                "Restored sections from published version {$version->version} for page '{$page->getKeyword()}' (preserved IDs)"
             );
 
             // Commit transaction
@@ -750,10 +740,10 @@ class SectionExportImportService extends BaseService
                 'message' => 'Sections successfully restored from published version (IDs preserved)',
                 'page_id' => $pageId,
                 'version_restored_from' => [
-                    'id' => $version->getId(),
-                    'version_number' => $version->getVersionNumber(),
-                    'version_name' => $version->getVersionName(),
-                    'published_at' => $version->getPublishedAt()
+                    'id' => $version->id(),
+                    'version_number' => $version->version,
+                    'version_name' => $version->name,
+                    'published_at' => $version->publishedAt
                 ],
                 'sections_updated' => $restorationResult['sections_updated'],
                 'sections_created' => $restorationResult['sections_created'],
@@ -785,11 +775,11 @@ class SectionExportImportService extends BaseService
             ->where('pft.page = :page')
             ->andWhere('pft.field IN (SELECT f.id FROM ' . Field::class . ' f WHERE f.name IN (:names))')
             ->setParameter('page', $page)
-            ->setParameter('names', PageVersion::VERSIONED_PAGE_FIELDS)
+            ->setParameter('names', PageSnapshotBuilder::VERSIONED_PAGE_FIELDS)
             ->getQuery()
             ->execute();
 
-        foreach (PageVersion::VERSIONED_PAGE_FIELDS as $name) {
+        foreach (PageSnapshotBuilder::VERSIONED_PAGE_FIELDS as $name) {
             $byLanguage = $fields[$name] ?? null;
             $field = is_array($byLanguage) ? $this->entityManager->getRepository(Field::class)->findOneBy(['name' => $name]) : null;
             if ($field === null) {
@@ -922,13 +912,10 @@ class SectionExportImportService extends BaseService
         // Step 1: Flatten published sections for processing
         $flatPublishedSections = $this->flattenPublishedSections($publishedSections);
 
-        // Step 2: Ensure auto-increment is set high enough for manual ID inserts
-        $this->ensureAutoIncrementForManualIds($flatPublishedSections);
-
-        // Step 3: Get current sections on the page for comparison
+        // Step 2: Get current sections on the page for comparison
         $currentSectionIds = $this->sectionRepository->getSectionIdsForPage((int) $page->getId());
 
-        // Step 4: Process each section from published version
+        // Step 3: Process each section from published version
         $restoredSections = [];
         $sectionsCreated = 0;
         $sectionsUpdated = 0;
@@ -959,10 +946,10 @@ class SectionExportImportService extends BaseService
             ];
         }
 
-        // Step 5: Remove sections that exist in current page but not in published version
+        // Step 4: Remove sections that exist in current page but not in published version
         $sectionsDeleted = $this->removeOrphanedSectionsByIds($currentSectionIds);
 
-        // Step 6: Rebuild section relationships (PagesSection and SectionsHierarchy)
+        // Step 5: Rebuild section relationships (PagesSection and SectionsHierarchy)
         // Do this last to ensure all sections exist first
         $this->rebuildSectionRelationships($page, $publishedSections);
 
@@ -1397,40 +1384,6 @@ class SectionExportImportService extends BaseService
         }
 
         $this->entityManager->flush();
-    }
-
-    /**
-     * Ensure auto-increment value is set high enough to avoid conflicts with manual ID inserts
-     *
-     * @param list<array<string, mixed>> $sectionDataArray Array of section data
-     */
-    private function ensureAutoIncrementForManualIds(array $sectionDataArray): void
-    {
-        if (empty($sectionDataArray)) {
-            return;
-        }
-
-        // Find the highest ID we need to insert
-        $ids = array_map(fn (mixed $id): int => $this->asInt($id), array_column($sectionDataArray, 'id'));
-        if (empty($ids)) {
-            return;
-        }
-        $maxId = max($ids);
-
-        // Get current auto-increment value
-        $conn = $this->entityManager->getConnection();
-        $result = $conn->executeQuery("SHOW TABLE STATUS LIKE 'sections'");
-        $tableStatus = $result->fetchAssociative();
-
-        $currentAutoIncrement = $tableStatus['Auto_increment'] ?? 1;
-
-        // If our max ID is higher than current auto-increment, update it
-        if ($maxId >= $currentAutoIncrement) {
-            // DDL cannot use bound parameters; $newAutoIncrement is a computed
-            // integer (max section id + 1), so concatenating it is injection-safe.
-            $newAutoIncrement = $maxId + 1;
-            $conn->executeStatement('ALTER TABLE sections AUTO_INCREMENT = ' . $newAutoIncrement);
-        }
     }
 
     /**

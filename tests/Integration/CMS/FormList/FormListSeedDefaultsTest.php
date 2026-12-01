@@ -60,13 +60,14 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
     public function testTheStyleOffersNoFieldTheCodeIgnores(string $style): void
     {
         // Form authoring fields on entry-form-list are read by the ordinary form
-        // path (EffectiveFormFactory / FormStyle), not by FormListConfig.
+        // path (EffectiveFormFactory / FormStyle), not by FormListConfig. So is
+        // `allow_on_behalf` (C6): FormValidationService reads it from the list a form sits in.
         $formFields = $style === StyleNames::STYLE_ENTRY_FORM_LIST ? [
             'name', 'btn_save_label', 'btn_save_color', 'btn_update_label', 'btn_update_color',
             'btn_cancel_label', 'btn_cancel_color', 'alert_success', 'alert_success_title',
             'alert_error', 'alert_error_title', 'confirm_submit', 'confirm_message',
             'buttons_size', 'buttons_radius', 'buttons_variant', 'buttons_position',
-            'buttons_order', 'redirect_at_end',
+            'buttons_order', 'redirect_at_end', 'allow_on_behalf',
         ] : [];
         $known = array_merge(array_keys(FormListConfig::defaultsFor($style)), ['title', 'spacing', 'data_table'], $formFields);
 

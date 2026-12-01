@@ -12,6 +12,7 @@ use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AssetExportImportService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\Security\DeletedListAccess;
 use App\Controller\Api\V1\Frontend\FormFileController;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
@@ -34,7 +35,8 @@ class AdminAssetController extends AbstractController
         private readonly AdminAssetService $adminAssetService,
         private readonly AssetExportImportService $assetExportImportService,
         private readonly ApiResponseFormatter $responseFormatter,
-        private readonly JsonSchemaValidationService $jsonSchemaValidationService
+        private readonly JsonSchemaValidationService $jsonSchemaValidationService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
@@ -58,7 +60,8 @@ class AdminAssetController extends AbstractController
                 $pageSize,
                 is_string($search) && $search !== '' ? $search : null,
                 is_string($groupId) && ctype_digit($groupId) ? (int) $groupId : null,
-                is_string($folderId) && ctype_digit($folderId) ? (int) $folderId : null
+                is_string($folderId) && ctype_digit($folderId) ? (int) $folderId : null,
+                $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.asset.delete')
             );
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/assets/assets_envelope');
         } catch (\Exception $e) {
@@ -234,10 +237,13 @@ class AdminAssetController extends AbstractController
      * @route /admin/asset-folders
      * @method GET
      */
-    public function getAssetFolders(): JsonResponse
+    public function getAssetFolders(Request $request): JsonResponse
     {
         try {
-            return $this->responseFormatter->formatSuccess($this->adminAssetService->getFolders(), 'responses/admin/assets/asset_folders_envelope');
+            return $this->responseFormatter->formatSuccess(
+                $this->adminAssetService->getFolders($this->deletedLists->filterFor($request->query->get('deleted'), 'admin.asset.delete')),
+                'responses/admin/assets/asset_folders_envelope'
+            );
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
         }
@@ -304,7 +310,56 @@ class AdminAssetController extends AbstractController
     }
 
     /**
-     * Delete asset
+     * Bring a folder marked deleted back.
+     *
+     * @route /admin/asset-folders/{folderId}/restore
+     * @method POST
+     */
+    public function restoreAssetFolder(int $folderId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess($this->adminAssetService->restoreFolder($folderId), 'responses/admin/assets/asset_folders_envelope');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Bring an asset marked deleted back (needs the delete right on it).
+     *
+     * @route /admin/assets/{assetId}/restore
+     * @method POST
+     */
+    public function restoreAsset(int $assetId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess($this->adminAssetService->restoreAsset($assetId), 'responses/admin/assets/asset_envelope');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The history of an asset: its file, name, folder and groups, one version per change (newest first).
+     *
+     * @route /admin/assets/{assetId}/history
+     * @method GET
+     */
+    public function getAssetHistory(Request $request, int $assetId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess($this->adminAssetService->getAssetHistory(
+                $assetId,
+                max(1, (int) $request->query->get('page', 1)),
+                max(1, (int) $request->query->get('page_size', 20)),
+            ), 'responses/admin/revision_history');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Delete asset: it is marked deleted, not removed (restore brings it back)
      *
      * @route /admin/assets/{assetId}
      * @method DELETE

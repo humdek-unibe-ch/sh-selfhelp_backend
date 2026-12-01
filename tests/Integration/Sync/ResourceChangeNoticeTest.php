@@ -184,8 +184,7 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
         // of the draft: the published version still holds it, and visitors are served that.
         $versions = $this->service(PageVersionService::class);
         foreach ([$closed, $open, $blind] as $page) {
-            $version = $versions->createVersion((int) $page->getId());
-            $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+            $versions->createAndPublishVersion((int) $page->getId());
             $this->em->getConnection()->executeStatement(
                 'UPDATE sections_fields_translation t JOIN fields f ON f.id = t.id_fields SET t.content = \'\''
                 . ' WHERE f.name = ? AND t.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)',
@@ -307,8 +306,7 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
         $this->actAs(QaBaselineFixture::QA_ADMIN_EMAIL);
         $open = $this->itemPage('qa_res_deleted_open', self::ITEM, true);
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion((int) $open->getId());
-        $versions->publishVersion((int) $open->getId(), (int) $version->getId());
+        $versions->createAndPublishVersion((int) $open->getId());
 
         $first = $this->roles->createRole('qa_res_deleted_first');
         $second = $this->roles->createRole('qa_res_deleted_second');

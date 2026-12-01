@@ -35,6 +35,11 @@
       "default": false,
       "description": "Whether the user is blocked"
     },
+    "is_test": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether the user is a test participant (C11): left out of the data browser, exports and randomization counts by default"
+    },
     "receives_notifications": {
       "type": "boolean",
       "default": true,

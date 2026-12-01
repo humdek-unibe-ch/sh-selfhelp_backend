@@ -8,9 +8,7 @@
 namespace App\Service\Security;
 
 use App\Entity\DataAccessAudit;
-use App\Entity\Group;
 use App\Entity\User;
-use App\Entity\UsersGroup;
 use App\Repository\RoleDataAccessRepository;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
@@ -26,6 +24,12 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * Implements role-based data access control with audit logging
  * Security-first approach with deny-by-default model
  * Advanced caching with CacheService integration
+ *
+ * The audit (F26) records refusals only. An allowed decision writes nothing: a page list
+ * asks this service once per page, so a row per allowed decision (200 pages = 200 rows)
+ * drowned the refusals that matter. What a user really changed is in the transaction log
+ * and, for records, in the revision journal. A refusal that names a record version
+ * (`record:<id>@v<n>`) keeps it in `record_ref`.
  */
 class DataAccessSecurityService
 {
@@ -61,17 +65,17 @@ class DataAccessSecurityService
      * @param string $resourceType Resource type (group, data_table, pages)
      * @param int $resourceId Specific resource ID
      * @param int $requiredPermission Required permission bit flag
+     * @param string|null $recordRef The record version the request names (`record:<id>@v<n>`), kept on the audit row of a refusal
      * @return bool True if permission granted, false otherwise
      */
-    public function hasPermission(int $userId, string $resourceType, int $resourceId, int $requiredPermission): bool
+    public function hasPermission(int $userId, string $resourceType, int $resourceId, int $requiredPermission, ?string $recordRef = null): bool
     {
-        // Admin role has all permissions
+        // Admin role has all permissions. An allowed decision writes no audit row (F26).
         if ($this->userHasAdminRole($userId)) {
-            $this->auditLog($userId, $resourceType, $resourceId, $this->getActionName($requiredPermission), LookupService::PERMISSION_RESULTS_GRANTED, $requiredPermission, 'Admin role override');
             return true;
         }
 
-        return $this->hasStoredPermission($userId, $resourceType, $resourceId, $requiredPermission);
+        return $this->hasStoredPermission($userId, $resourceType, $resourceId, $requiredPermission, $recordRef);
     }
 
     /**
@@ -115,14 +119,18 @@ class DataAccessSecurityService
 
     /**
      * Check permissions only through role_data_access, without role-name overrides.
+     *
+     * A refusal writes one audit row (F26); an allowed decision writes none.
+     *
+     * @param string|null $recordRef The record version the request names (`record:<id>@v<n>`), kept on the audit row of a refusal
      */
-    public function hasStoredPermission(int $userId, string $resourceType, int $resourceId, int $requiredPermission): bool
+    public function hasStoredPermission(int $userId, string $resourceType, int $resourceId, int $requiredPermission, ?string $recordRef = null): bool
     {
         // Get resource type ID
         $resourceTypeId = $this->lookupService->getLookupIdByCode(LookupService::RESOURCE_TYPES, $resourceType);
 
         if (!$resourceTypeId) {
-            $this->auditLog($userId, $resourceType, $resourceId, $this->getActionName($requiredPermission), LookupService::PERMISSION_RESULTS_DENIED, $requiredPermission, 'Invalid resource type');
+            $this->auditRefusal($userId, $resourceType, $resourceId, $requiredPermission, 'Invalid resource type', $recordRef);
             return false;
         }
 
@@ -132,15 +140,9 @@ class DataAccessSecurityService
         // Check if user has the required permission (bitwise AND)
         $hasPermission = $permissions !== null && ($permissions & $requiredPermission) === $requiredPermission;
 
-        $this->auditLog(
-            $userId,
-            $resourceType,
-            $resourceId,
-            $this->getActionName($requiredPermission),
-            $hasPermission ? LookupService::PERMISSION_RESULTS_GRANTED : LookupService::PERMISSION_RESULTS_DENIED,
-            $requiredPermission,
-            $hasPermission ? 'Permission granted' : 'Insufficient permissions'
-        );
+        if (!$hasPermission) {
+            $this->auditRefusal($userId, $resourceType, $resourceId, $requiredPermission, 'Insufficient permissions', $recordRef);
+        }
 
         return $hasPermission;
     }
@@ -149,11 +151,28 @@ class DataAccessSecurityService
 
 
     /**
-     * Log permission check to audit table
+     * Write the audit row of a refusal that another service decided (F26: refusals only), for example a form write on
+     * behalf of a participant the signed-in person does not manage: the rule is not a grant on one resource, so the
+     * caller names the resource the request was aimed at and says why in `$notes`. Same row, same separate
+     * transaction as the refusals this service decides itself; nothing is written for a visitor.
+     *
+     * @param int $requiredPermission the permission bit of the refused operation (create 1, read 2, update 4, delete 8)
+     * @param string|null $recordRef the record version the request names (`record:<id>@v<n>`)
+     */
+    public function auditRefusedRequest(int $userId, string $resourceType, int $resourceId, int $requiredPermission, string $notes, ?string $recordRef = null): void
+    {
+        $this->auditRefusal($userId, $resourceType, $resourceId, $requiredPermission, $notes, $recordRef);
+    }
+
+    /**
+     * Log a refused permission check to the audit table (F26: refusals only).
      * Uses its own transaction to ensure audit logs are committed even if main operations fail
      */
-    private function auditLog(?int $userId, string $resourceType, int $resourceId, string $action, string $result, ?int $permission, ?string $notes = null): void
+    private function auditRefusal(?int $userId, string $resourceType, int $resourceId, int $permission, string $notes, ?string $recordRef): void
     {
+        $action = $this->getActionName($permission);
+        $result = LookupService::PERMISSION_RESULTS_DENIED;
+
         // Skip audit logging when there is no real user. Anonymous callers are
         // represented as the guest sentinel (id 0) in permission checks; that
         // id is not a `users` row, so persisting an audit FK to it closes the
@@ -202,6 +221,7 @@ class DataAccessSecurityService
             $audit->setAction($actionLookup);
             $audit->setPermissionResult($resultLookup);
             $audit->setCrudPermission($permission);
+            $audit->setRecordRef($recordRef);
             $audit->setHttpMethod($this->getHttpMethod());
             $audit->setRequestBodyHash($this->getRequestBodyHash());
             $audit->setIpAddress($this->getClientIp());

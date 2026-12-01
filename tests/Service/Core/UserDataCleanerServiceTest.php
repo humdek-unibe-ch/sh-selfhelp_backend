@@ -12,22 +12,30 @@ namespace App\Tests\Service\Core;
 use App\Entity\ApiRequestLog;
 use App\Entity\DataAccessAudit;
 use App\Entity\DataRow;
-use App\Entity\DataTable;
+use App\Entity\Lookup;
+use App\Entity\Page;
 use App\Entity\RefreshToken;
 use App\Entity\ScheduledJob;
 use App\Entity\ScheduledJobRecipient;
 use App\Entity\Transaction;
 use App\Entity\User;
+use App\Entity\UserNavigationState;
 use App\Plugin\Event\UserDataCleanupEvent;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFileUploadService;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\CMS\DataRevision\DataRevisionErasureService;
+use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\UserDataCleanerService;
 use App\Service\Core\UserDataRemoval;
+use App\Service\Membership\MembershipRecorder;
+use App\Service\Revision\Kind\MembershipRevisionAdapter;
+use App\Service\Revision\RevisionJournal;
 use App\Tests\Support\Factories\DataTableFactory;
+use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -135,6 +143,52 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         foreach ($result->removed as $kind => $count) {
             self::assertSame(0, $count, $kind);
         }
+    }
+
+    public function testRemoveDataAlsoRemovesTheLastPageAndTheMembershipHistoryOfThatUserOnly(): void
+    {
+        $target = $this->users->createUser('qa.cleaner.history.target@selfhelp.test', 'qa_cleaner_history_target');
+        $control = $this->users->createUser('qa.cleaner.history.control@selfhelp.test', 'qa_cleaner_history_control');
+        $group = (new GroupFactory($this->em))->createGroup('qa_cleaner_history_group');
+        $platform = $this->em->getReference(Lookup::class, $this->coerceInt($this->em->getConnection()->fetchOne(
+            'SELECT id FROM lookups WHERE type_code = :type ORDER BY id LIMIT 1',
+            ['type' => LookupService::NAVIGATION_PLATFORMS],
+        )));
+        $page = $this->em->getRepository(Page::class)->findOneBy(['keyword' => 'login']);
+        self::assertInstanceOf(Page::class, $page);
+
+        foreach ([$target, $control] as $user) {
+            // The membership goes through the recorder, as on every real path, so the journal keeps its history.
+            $this->service(MembershipRecorder::class)->around(
+                (int) $user->getId(),
+                LookupService::DATA_REVISION_SOURCES_ADMIN,
+                fn () => $this->users->addToGroup($user, $group),
+            );
+            // The last page the user visited (F137).
+            $state = (new UserNavigationState())
+                ->setUser($user)
+                ->setPlatform($platform)
+                ->setPage($page)
+                ->setUrlSnapshot('/login')
+                ->setKeywordSnapshot('login');
+            $this->em->persist($state);
+        }
+        $this->em->flush();
+        $targetId = (int) $target->getId();
+        $controlId = (int) $control->getId();
+        self::assertSame(1, $this->membershipRevisions($targetId));
+        self::assertSame(1, $this->membershipRevisions($controlId));
+
+        $result = $this->cleaner->removeData($targetId);
+        $this->em->clear();
+
+        self::assertSame(1, $result->removed['user_navigation_state'], 'The last page of the user is theirs and goes with the clean-up.');
+        self::assertSame(1, $result->removed['data_revisions'], 'So does their membership history (the user owned no record).');
+        self::assertSame(0, $this->navigationStates($targetId));
+        self::assertSame(0, $this->membershipRevisions($targetId));
+        self::assertSame(1, $this->navigationStates($controlId), 'Another user keeps their last page ...');
+        self::assertSame(1, $this->membershipRevisions($controlId), '... and their membership history.');
+        self::assertInstanceOf(User::class, $this->em->getRepository(User::class)->find($targetId), 'The account itself stays.');
     }
 
     public function testRequestLogRowsOfAUserAreFoundThroughAnIndex(): void
@@ -271,6 +325,10 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             $this->service(EventDispatcherInterface::class),
             $logger,
             $this->service(DataRevisionErasureService::class),
+            $this->service(ScheduledJobEraser::class),
+            $this->service(DeletedMarker::class),
+            $this->service(RevisionJournal::class),
+            $this->service(MembershipRevisionAdapter::class),
         );
 
         $removal = $cleaner->removeData($targetId);
@@ -435,6 +493,16 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             ->createQuery('SELECT COUNT(e) FROM ' . $entityClass . ' e WHERE e.' . $field . ' = :userId')
             ->setParameter('userId', $userId)
             ->getSingleScalarResult();
+    }
+
+    private function navigationStates(int $userId): int
+    {
+        return $this->coerceInt($this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM user_navigation_state WHERE id_users = :id', ['id' => $userId]));
+    }
+
+    private function membershipRevisions(int $userId): int
+    {
+        return $this->coerceInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'membership' AND item_id = :id", ['id' => $userId]));
     }
 
     private function countByLog(string $marker): int

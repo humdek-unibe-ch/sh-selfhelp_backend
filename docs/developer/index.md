@@ -3,14 +3,14 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-30 (added missing docs, marked the outdated overview).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Technical documentation for the SelfHelp Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
 
 ## Overviews
 
-- [architecture-overview.md](architecture-overview.md) - End-to-end backend architecture reference.
+- [architecture-overview.md](architecture-overview.md) - Outdated 2025 design notes, kept for reference; start with 01 instead.
 - [development-guide.md](development-guide.md) - Core patterns and day-to-day development practices.
 - [01-system-architecture.md](01-system-architecture.md) - High-level system design and components.
 
@@ -18,8 +18,8 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 
 - [02-dynamic-routing.md](02-dynamic-routing.md) - Database-driven API routes loaded by `ApiRouteLoader`.
 - [27-db-driven-public-routing.md](27-db-driven-public-routing.md) - DB-driven public page URLs (`page_routes`), `{{route.*}}` params, page surfaces, the list/detail wizard, and page export/import.
-- [28-navigation-pages-and-page-icons.md](28-navigation-pages-and-page-icons.md) - Navigation pages (pages-as-navigation), the configurable web/mobile navigation rendering model, auto-created public routes on page create, and the web/mobile page-icon fields.
-- [29-navigation-menu-builder.md](29-navigation-menu-builder.md) - Menu builder architecture: menus, exclusions, presets, search, startup, last visited, and page tree vs menu tree.
+- [28-navigation-pages-and-page-icons.md](28-navigation-pages-and-page-icons.md) - Pages vs menus after the navigation refactor, the public and admin navigation API, and the web/mobile page-icon fields.
+- [29-navigation-menu-builder.md](29-navigation-menu-builder.md) - Menu builder architecture: menus, items, presets, root-item limits, search, startup, last visited, and page tree vs menu tree.
 - [03-authentication-authorization.md](03-authentication-authorization.md) - JWT authentication and the permission model.
 - [04-database-design.md](04-database-design.md) - Schema and entity relationships.
 - [api-security-architecture.md](api-security-architecture.md) - Request security pipeline and route permission enforcement.
@@ -55,7 +55,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [12-transaction-logging.md](12-transaction-logging.md) - Audit trail and change tracking.
 - [13-acl-system.md](13-acl-system.md) - Fine-grained ACL permission system.
 - [19-data-access-management.md](19-data-access-management.md) - Role-based data access control with auditing.
-- [permission-system-guide.md](permission-system-guide.md) - Permission model implementation guide.
+- [permission-system-guide.md](permission-system-guide.md) - How to add a route or a permission.
 - [17-global-cache-system.md](17-global-cache-system.md) - Redis-backed cache categories and invalidation.
 - [25-instance-scoped-system-layer.md](25-instance-scoped-system-layer.md) - Instance-scoped maintenance/update layer and the SelfHelp Manager loop.
 
@@ -75,11 +75,13 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [23-ci-quality-gate.md](23-ci-quality-gate.md) - The `plugin-host-check` workflow.
 - [24-core-phpstan-gate.md](24-core-phpstan-gate.md) - The strict, no-baseline `core-backend-check` PHPStan gate.
 - [cross-repo-compatibility-matrix.md](cross-repo-compatibility-matrix.md) - How `@selfhelp/shared` semver anchors cross-repo compatibility.
+- [branch-merge-order.md](branch-merge-order.md) - Merge order for coordinated cross-repo branches.
+- [26-plugin-compatibility-rules.md](26-plugin-compatibility-rules.md) - Core and plugin-API compatibility rules.
 
 ## Key principles
 
 1. Database-driven configuration: API routes and their permissions live in the database (`api_routes`, `rel_api_routes_permissions`), loaded at runtime by `ApiRouteLoader`.
-2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; `db/legacy/*.sql` is deprecated reference only.
+2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; `db/legacy/new_create_db.sql` is only the source the seed migrations read (`LegacySeedTrait`).
 3. Comprehensive validation: requests validate against JSON schemas; response-envelope validation is opt-in via `VALIDATE_RESPONSE_SCHEMA`.
 4. Transaction integrity: multi-step create/update/delete operations are wrapped in transactions and logged through `TransactionService`.
 5. Consistent responses: all endpoints return the `ApiResponseFormatter` envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`).
@@ -89,7 +91,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - Framework: Symfony 7.4, PHP >= 8.4.
 - ORM: Doctrine ORM 3 / DBAL 4 with Doctrine Migrations.
 - Authentication: Lexik JWT Authentication.
-- Database: MySQL 8; stored procedure `get_user_acl` for ACL checks; Redis for caching.
+- Database: MySQL 8 (the stored procedure `get_user_acl` still serves page ACL reads); Redis for caching; Mercure for push.
 
 ## Related references
 

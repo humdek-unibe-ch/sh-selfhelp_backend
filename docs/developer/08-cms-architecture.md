@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -75,7 +75,6 @@ namespace App\Entity;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'pages')]
-#[ORM\Index(name: 'idx_pages_id_published_page_versions', columns: ['id_published_page_versions'])]
 class Page
 {
     #[ORM\Id]
@@ -110,37 +109,23 @@ class Page
     #[ORM\Column(name: 'is_system', type: 'boolean', options: ['default' => 0], nullable: true)]
     private ?bool $is_system = false;
 
-    /**
-     * Reference to the currently published version of this page
-     */
-    #[ORM\ManyToOne(targetEntity: PageVersion::class)]
-    #[ORM\JoinColumn(name: 'id_published_page_versions', referencedColumnName: 'id', nullable: true)]
-    private ?PageVersion $publishedVersion = null;
+    /** The live copy: the snapshot visitors are served, and the journal version it copies (both null: not published) */
+    #[ORM\Column(name: 'published_json', type: 'text', nullable: true)]
+    private ?string $publishedJson = null;
 
+    #[ORM\Column(name: 'published_version', type: 'integer', nullable: true)]
+    private ?int $publishedVersion = null;
+
+    // Also: keyword_live (unique among live pages), draft_version (X-Page-Version),
+    // id_page_surface (public | cms), id_cms_app + cms_app_role, and the deleted
+    // marker deleted_at / id_deleted_by_users. Full list: 04-database-design.md.
     // ... getters and setters ...
 }
 // ENTITY RULE
 ```
 
 ### Page Types
-Pages are categorized by types stored in the `page_types` table:
-
-```sql
-CREATE TABLE `page_types` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `name` varchar(100) NOT NULL,
-  `description` varchar(255) DEFAULT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT '1',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
-
--- Common page types
-INSERT INTO `page_types` (`name`, `description`) VALUES
-('standard', 'Standard content page'),
-('landing', 'Landing page with special layout'),
-('system', 'System-generated page'),
-('redirect', 'Redirect to another URL');
-```
+A page type decides which page-level fields a page has (`rel_fields_page_types`). `page_types` holds only `id` and a unique `name`; code resolves a type by name, never by id. The seeded names include `core`, `experiment`, `emails`, `maintenance`, `global_values` and `cms_preferences` (the settings pages use their own types). `PageType::PUBLIC_NAVIGABLE_PAGE_TYPES` lists the types a public menu may link to.
 
 ### Page Features
 - **Hierarchical Structure**: Pages can have parent-child relationships
@@ -150,12 +135,10 @@ INSERT INTO `page_types` (`name`, `description`) VALUES
 - **Headless Support**: API-only pages without header and footer rendering (content only)
 - **System Pages**: Special pages managed by the system
 
-#### Page Types and Rendering
-- **Standard Pages**: Full page with header, footer, and navigation
-- **Headless Pages**: Content-only rendering without header/footer (for modals, embedded content)
-- **Landing Pages**: Special layout pages with custom styling
-- **System Pages**: Auto-generated pages (login, error pages)
-- **Redirect Pages**: Pages that redirect to other URLs
+#### Rendering flags
+- **Headless Pages** (`is_headless`): content-only rendering without header/footer (for modals, embedded content)
+- **System Pages** (`is_system`): pages the platform seeds and publishes (login, profile, settings pages)
+- **Surface** (`id_page_surface`): `public` pages are served on the site; `cms` pages (CMS apps) answer 404 at their own public path
 
 ## Section Management
 
@@ -180,12 +163,10 @@ class Section
     #[ORM\JoinColumn(name: 'id_styles', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Style $style = null;
 
-    #[ORM\ManyToOne(targetEntity: Section::class)]
-    #[ORM\JoinColumn(name: 'parent', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
-    private ?Section $parent = null;
-
-    #[ORM\Column(name: 'position', type: 'integer', nullable: true)]
-    private ?int $position = null;
+    // Also: debug, condition (JSON Logic), data_config, css, css_mobile.
+    // A section has no parent or position column: its place in the tree is
+    // stored in rel_pages_sections (top level of a page) and
+    // rel_sections_hierarchy (id_parent_section, id_child_section, position).
 }
 // ENTITY RULE
 ```
@@ -335,238 +316,22 @@ This logic is implemented in:
 
 ## Style System
 
-### Style Entity
-```php
-<?php
-namespace App\Entity;
-
-#[ORM\Entity]
-#[ORM\Table(name: 'styles')]
-class Style
-{
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
-    private ?int $id = null;
-
-    #[ORM\Column(name: 'name', type: 'string', length: 100)]
-    private ?string $name = null;
-
-    #[ORM\Column(name: 'description', type: 'string', length: 255, nullable: true)]
-    private ?string $description = null;
-
-    #[ORM\Column(name: 'css_class', type: 'string', length: 255, nullable: true)]
-    private ?string $cssClass = null;
-
-    #[ORM\Column(name: 'template', type: 'string', length: 255, nullable: true)]
-    private ?string $template = null;
-
-    #[ORM\Column(name: 'is_active', type: 'boolean', options: ['default' => 1])]
-    private bool $isActive = true;
-}
-// ENTITY RULE
-```
-
-### Style Features
-- **CSS Integration**: Styles define CSS classes for frontend rendering
-- **Template Association**: Link to specific templates for complex layouts
-- **Reusability**: Styles can be applied to multiple sections
-- **Active State**: Enable/disable styles system-wide
+A style is the component type of a section (`button`, `form-record`, `entry-form-list`, `login`). Columns of `styles`: `id`, `name` (kebab-case, unique), `description`, `can_have_children`, `id_style_groups` (palette group in `style_groups`), `id_render_target` (lookup: which platform renders it) and `id_plugins` (set for plugin styles). `rel_styles_allowed_relationships` (`id_parent_style`, `id_child_style`) restricts which styles may nest. The same catalogue exists in `@selfhelp/shared` (`STYLE_REGISTRY`), so web and mobile fail to compile when a renderer is missing; plugins add styles through their manifest. The editor reads the whole catalogue from `GET /admin/styles/schema` ([style-schema-endpoint.md](./style-schema-endpoint.md)); every core style is documented in [../reference/styles/index.md](../reference/styles/index.md).
 
 ## Field Management
 
-### Field Entity Structure
-```php
-<?php
-namespace App\Entity;
+A field is a named property of a style or a page (`fields`: `id`, `name` in snake_case, `display` = translatable content or a property, `config` JSON, `id_field_types`, `id_plugins`). Its field type (`field_types`: `id`, kebab-case `name`, `position`, `id_plugins`) picks the editor widget, for example `text`, `textarea`, `markdown-inline`, `json`, `code`, `select`, `checkbox`, `color-picker`, `select-group`. Prefixes `web_` and `mobile_` mark platform-specific fields.
 
-#[ORM\Entity]
-#[ORM\Table(name: 'fields')]
-class Field
-{
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
-    private ?int $id = null;
-
-    #[ORM\Column(name: 'name', type: 'string', length: 100)]
-    private ?string $name = null;
-
-    #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_type', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    private ?Lookup $fieldType = null;
-
-    #[ORM\Column(name: 'default_value', type: 'text', nullable: true)]
-    private ?string $defaultValue = null;
-
-    #[ORM\Column(name: 'help', type: 'string', length: 1000, nullable: true)]
-    private ?string $help = null;
-
-    #[ORM\Column(name: 'disabled', type: 'boolean', options: ['default' => 0])]
-    private bool $disabled = false;
-
-    #[ORM\Column(name: 'hidden', type: 'boolean', options: ['default' => 0])]
-    private bool $hidden = false;
-}
-// ENTITY RULE
-```
-
-### Field Types
-Field types are managed through the dedicated `field_types` table:
-
-```sql
-CREATE TABLE `field_types` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `name` varchar(100) NOT NULL,
-  `description` varchar(255) DEFAULT NULL,
-  `input_type` varchar(50) NOT NULL,
-  `validation_rules` json DEFAULT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT '1',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `UNIQ_FIELD_TYPE_NAME` (`name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- Field types for CMS content management
-INSERT INTO `field_types` (`name`, `description`, `input_type`) VALUES
-('TEXT', 'Single line text input', 'text'),
-('TEXTAREA', 'Multi-line text area', 'textarea'),
-('HTML', 'Rich text HTML editor', 'html'),
-('SELECT', 'Dropdown selection', 'select'),
-('CHECKBOX', 'Checkbox input', 'checkbox'),
-('RADIO', 'Radio button group', 'radio'),
-('IMAGE', 'Image upload field', 'file'),
-('FILE', 'File upload field', 'file'),
-('DATE', 'Date picker', 'date'),
-('NUMBER', 'Numeric input', 'number');
-```
-
-### Sections-Fields Relationship (Translation-driven)
-```php
-<?php
-namespace App\Entity;
-
-#[ORM\Entity]
-#[ORM\Table(name: 'sections_fields_translation')]
-class SectionsFieldsTranslation
-{
-    #[ORM\Column(name: 'content', type: 'text')]
-    private string $content;
-
-    #[ORM\Column(name: 'meta', type: 'string', length: 10000, nullable: true)]
-    private ?string $meta = null;
-
-    #[ORM\Id]
-    #[ORM\ManyToOne(targetEntity: Section::class)]
-    #[ORM\JoinColumn(name: 'id_sections', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    private ?Section $section = null;
-
-    #[ORM\Id]
-    #[ORM\ManyToOne(targetEntity: Field::class)]
-    #[ORM\JoinColumn(name: 'id_fields', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    private ?Field $field = null;
-
-    #[ORM\Id]
-    #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    private ?Language $language = null;
-}
-// ENTITY RULE
-```
-
-> The canonical schema no longer has a separate `sections_fields` link table. Field values per section are stored directly in `sections_fields_translation` (composite PK `id_sections`, `id_fields`, `id_languages`). Section-level display flags moved to `sections` / `rel_sections_hierarchy` row metadata.
+- **Which fields a style has:** `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `help`, `title`, `disabled`, `hidden`).
+- **Which fields a page type has:** `rel_fields_page_types`; a page can add its own through `rel_fields_pages`.
+- **Values of a section:** `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`, `meta`), one row per section, field and language. There is no `sections_fields` link table.
+- **Values of a page:** `pages_fields_translation` (`id_pages`, `id_fields`, `id_languages`, `content`), for example the page title and description.
 
 ## Multi-language Support
 
-### Translation System
-```php
-<?php
-namespace App\Entity;
-
-#[ORM\Entity]
-#[ORM\Table(name: 'fieldsTranslations')]
-class FieldsTranslation
-{
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
-    private ?int $id = null;
-
-    #[ORM\ManyToOne(targetEntity: Field::class)]
-    #[ORM\JoinColumn(name: 'id_fields', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    private ?Field $field = null;
-
-    #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    private ?Language $language = null;
-
-    #[ORM\Column(name: 'content', type: 'text', nullable: true)]
-    private ?string $content = null;
-
-    #[ORM\Column(name: 'meta', type: 'text', nullable: true)]
-    private ?string $meta = null;
-}
-// ENTITY RULE
-```
-
-### Language Management
-```php
-<?php
-namespace App\Entity;
-
-#[ORM\Entity]
-#[ORM\Table(name: 'languages')]
-class Language
-{
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
-    private ?int $id = null;
-
-    #[ORM\Column(name: 'language', type: 'string', length: 100)]
-    private ?string $language = null;
-
-    #[ORM\Column(name: 'locale', type: 'string', length: 10, unique: true)]
-    private ?string $locale = null;
-
-    #[ORM\Column(name: 'is_active', type: 'boolean', options: ['default' => 1])]
-    private bool $isActive = true;
-
-    #[ORM\Column(name: 'is_default', type: 'boolean', options: ['default' => 0])]
-    private bool $isDefault = false;
-}
-// ENTITY RULE
-```
-
-### Page Title Translations
-```php
-<?php
-namespace App\Entity;
-
-#[ORM\Entity]
-#[ORM\Table(name: 'pagesFieldsTranslations')]
-class PagesFieldsTranslation
-{
-    #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
-    private ?int $id = null;
-
-    #[ORM\ManyToOne(targetEntity: Page::class)]
-    #[ORM\JoinColumn(name: 'id_pages', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    private ?Page $page = null;
-
-    #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    private ?Language $language = null;
-
-    #[ORM\Column(name: 'title', type: 'string', length: 255, nullable: true)]
-    private ?string $title = null;
-
-    #[ORM\Column(name: 'meta_description', type: 'text', nullable: true)]
-    private ?string $metaDescription = null;
-}
-// ENTITY RULE
-```
+- `languages` (`id`, `locale`, `language`, `csv_separator`). Id `1` is the language-independent row (`locale = all`): properties (a colour, a switch) are stored under it; it is never a real language and is named in code only as `Language::INDEPENDENT_ID`.
+- Translatable content is stored once per real language. A missing translation falls back to the CMS default language (`default_language_id`; `CmsPreferenceService::getEffectiveDefaultLanguageId()` resolves the effective default, the real language with the lowest id when unset).
+- Languages are managed under `/admin/languages` (`admin.language.read`, `admin.language.update`); see [../reference/api/05-admin-languages.md](../reference/api/05-admin-languages.md) and [cms-translation.md](./cms-translation.md).
 
 ## CMS Services
 
@@ -585,25 +350,29 @@ class AdminPageService extends BaseService
     public function createPage(
         string $keyword,
         string $pageAccessTypeCode,
-        bool $headless = false,
-        bool $openAccess = false,
+        bool $isHeadless = false,
+        bool $isOpenAccess = false,
         ?string $url = null,
-        ?int $parent = null,
+        ?int $parentId = null,
+        string $surfaceCode = LookupService::PAGE_SURFACE_PUBLIC,
+        array $accessGroups = [],
         ?array $navigationAssignments = null,
+        // ...
     ): Page {
-        // Creates the page, syncs page_routes, and optionally assigns navigation menu items.
+        // Creates the page, syncs page_routes, grants the creator's roles (F14),
+        // gives `select` to the default-audience groups, optionally assigns menu items.
     }
 
-    public function updatePage(int $pageId, array $pageData, array $fields): void
+    public function updatePage(int $pageId, array $pageData, array $fields): Page
     {
         // Implementation handles page and field updates with versioning support
         // Includes ACL checks and transaction logging
     }
 
-    public function addSectionToPage(int $pageId, int $sectionId, ?int $position = null, ?int $oldParentSectionId = null): PagesSection
+    public function addSectionToPage(int $pageId, array $sections): array
     {
-        // Implementation manages section positioning and hierarchy
-        // Includes position normalization and cache invalidation
+        // Delegates to SectionRelationshipService::addSectionToPage(), then clears
+        // the page scope, every touched section scope and the lists
     }
 }
 ```
@@ -615,21 +384,15 @@ namespace App\Service\CMS\Admin;
 
 class PageVersionService extends BaseService
 {
-    public function createVersion(int $pageId, ?string $versionName = null, ?array $metadata = null, ?int $languageId = null): PageVersion
+    public function createAndPublishVersion(int $pageId, ?string $versionName = null, ?array $metadata = null): PageVersionInfo
     {
-        // Creates a new version from current page state
-        // Stores complete page JSON with all languages and configurations
+        // One transaction: the next `page` revision of the journal (snapshot per language + settings)
+        // and the live copy pages.published_json / published_version
     }
 
-    public function publishVersion(int $pageId, int $versionId): PageVersion
+    public function publishVersion(int $pageId, int $versionId): PageVersionInfo
     {
-        // Publishes a specific version, unpublishing any currently published version
-        // Updates page.id_published_page_versions reference
-    }
-
-    public function createAndPublishVersion(int $pageId, ?string $versionName = null, ?array $metadata = null): PageVersion
-    {
-        // Atomic operation: create version and publish it in one transaction
+        // Puts an older version live: its snapshot becomes the live copy (the version id is the journal version number)
     }
 
     public function hasUnpublishedChanges(int $pageId): bool
@@ -638,7 +401,7 @@ class PageVersionService extends BaseService
         // Compares normalized JSON structures of draft vs published version
     }
 
-    public function compareVersions(int $version1Id, int $version2Id, string $format = 'unified'): array
+    public function compareVersions(int $pageId, int $version1Id, int $version2Id, string $format = 'unified'): array
     {
         // Supports multiple diff formats: unified, side-by-side, json_patch, summary
         // Uses Jfcherng\Diff\DiffHelper for high-quality comparisons
@@ -653,11 +416,12 @@ namespace App\Service\CMS\Admin;
 
 class SectionCreationService extends BaseService
 {
-    public function createPageSection(string $pageKeyword, int $styleId, ?int $position): array
+    // Abridged; the real method also handles the name, the draft version and the edit lock.
+    public function createPageSection(int $pageId, int $styleId, ?int $position, ?string $name): array
     {
-        // Permission check
-       $this->userContextAwareService->checkAccess($pageKeyword, 'update');
-        $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
+        // Permission check (route permission + update grant on the page)
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+        $page = $this->pageRepository->find($pageId);
         
         $this->entityManager->beginTransaction();
         try {
@@ -706,9 +470,9 @@ sequenceDiagram
     participant PageService
     participant Database
     
-    Client->>Controller: GET /pages/{keyword}
-    Controller->>PageService: getPageWithContent(keyword, locale)
-    PageService->>Database: Load page by keyword
+    Client->>Controller: GET /pages/resolve?path=... (or /pages/by-keyword/{keyword})
+    Controller->>PageService: resolve page, check page ACL, platform and preview right
+    PageService->>Database: Load the live copy (pages.published_json) or, for an editor's preview, the draft
     PageService->>Database: Load page sections (ordered)
     PageService->>Database: Load section fields (ordered)
     PageService->>Database: Load field translations
@@ -815,70 +579,28 @@ Returns all field IDs, values, and translations for editing:
 
 ## Section Export/Import System
 
-### Export Functionality
-```php
-<?php
-namespace App\Service\CMS\Admin;
+`AdminSectionService` exposes export, import and restore and delegates each one to
+`SectionExportImportService` (`src/Service/CMS/Admin/`). Pages are addressed by id, not by keyword.
+Routes, permissions, the bundle format and the lock and version checks are in
+[section-export-import.md](./section-export-import.md).
 
-class AdminSectionService extends BaseService
-{
-    public function exportPageSections(string $pageKeyword): array
-    {
-        $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-        $sections = $this->getSectionsWithFieldsAndTranslations($page->getId());
-        
-        return $this->buildExportStructure($sections);
-    }
-    
-    private function buildExportStructure(array $sections): array
-    {
-        $exportData = [];
-        
-        foreach ($sections as $section) {
-            $sectionData = [
-                'name' => $section->getName(),
-                'style_name' => $section->getStyle()->getName(),
-                'fields' => $this->exportSectionFields($section),
-                'children' => $this->exportChildSections($section)
-            ];
-            
-            $exportData[] = $sectionData;
-        }
-        
-        return $exportData;
-    }
-}
-```
+### Export Functionality
+
+- `exportPageSections(int $page_id)`: every section of the page with its children, fields and translations.
+- `exportSection(int $page_id, int $section_id)`: one section and all of its nested children.
 
 ### Import Functionality
-```php
-public function importSectionsToPage(string $pageKeyword, array $sectionsData, ?int $position = null): array
-{
-    $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-    
-    $this->entityManager->beginTransaction();
-    try {
-        $importedSections = [];
-        
-        foreach ($sectionsData as $sectionData) {
-            $section = $this->createSectionFromImportData($sectionData);
-            $this->addSectionToPage($page, $section, $position);
-            $importedSections[] = $section;
-        }
-        
-        $this->entityManager->commit();
-        return $importedSections;
-        
-    } catch (\Exception $e) {
-        $this->entityManager->rollback();
-        throw $e;
-    }
-}
-```
+
+- `importSectionsToPage(int $page_id, array $sectionsData, ?int $position = null)`
+- `importSectionsToSection(int $page_id, int $parent_section_id, array $sectionsData, ?int $position = null)`
+
+Both run in one transaction, create new sections (names get a unique suffix), and clear the page scope plus the
+section and condition lists (`invalidateImportCaches()`).
 
 ### Section Restoration from Published Versions
 
-The CMS supports restoring page sections from published versions, allowing users to revert their current draft to any previously published state. This is particularly useful for iterative development and content versioning.
+The draft of a page can be set back to any published version. The live copy (`pages.published_json`) is not touched:
+visitors keep what they were served until somebody publishes.
 
 #### API Endpoint
 ```http
@@ -886,76 +608,18 @@ POST /cms-api/v1/admin/pages/{page_id}/sections/restore-from-version/{version_id
 ```
 
 #### Restoration Process
-1. **Version Validation**: Ensures the specified version exists and is published
-2. **Structure Conversion**: Transforms complex published version JSON into import-compatible format
-3. **Content Clearing**: Removes all existing sections from the target page
-4. **Data Import**: Imports sections, fields, and translations from the published version
-5. **Position Normalization**: Ensures proper section ordering
-6. **Cache Invalidation**: Updates relevant caches after restoration
+`SectionExportImportService::restoreSectionsFromVersion()`:
 
-#### Key Implementation Details
+1. Checks `update` on the page (`checkAdminAccessById`) and loads the version from the page journal
+   (`PageVersionService::getVersion` / `getVersionSnapshot`; only a publish revision is found).
+2. In one transaction, `performSmartSectionRestoration()` keeps section ids: it updates the sections that still
+   exist, inserts missing ones with their original id, deletes sections that are not in the version, and rebuilds
+   `rel_pages_sections` and `rel_sections_hierarchy`. It runs no DDL (no `AUTO_INCREMENT` change, F82).
+3. Restores the versioned page fields, flushes, clears the same caches as an import (`invalidateImportCaches()`),
+   and logs an `update` transaction with the counts.
+4. Answers with `version_restored_from`, `sections_updated`, `sections_created`, `sections_deleted` and `sections`.
 
-**Structure Conversion Logic:**
-- Published versions store data in a complex format with translations organized by language ID
-- Restoration converts this to the simpler export format expected by import logic
-- Preserves all multilingual content, conditions, data configurations, and styling
-
-**Data Preservation:**
-- ✅ Multilingual field translations
-- ✅ Section conditions and data configurations
-- ✅ CSS styling (both regular and mobile)
-- ✅ Debug settings and global section properties
-- ✅ Hierarchical section relationships
-
-#### Usage Example
-```javascript
-// Restore page 88 sections from published version 115
-const response = await fetch('/cms-api/v1/admin/pages/88/sections/restore-from-version/115', {
-  method: 'POST',
-  headers: {
-    'Authorization': 'Bearer your-jwt-token'
-  }
-});
-
-const result = await response.json();
-// Returns restoration confirmation with section details
-```
-
-#### Service Implementation
-```php
-<?php
-namespace App\Service\CMS\Admin;
-
-class SectionExportImportService extends BaseService
-{
-    /**
-     * Restoration is *ID-preserving*. We do NOT route through the regular
-     * import path (which auto-suffixes section names with `-{timestamp}` to
-     * avoid collisions). Instead `performSmartSectionRestoration()`:
-     *  1. Flattens the published-version tree.
-     *  2. Bumps the `sections.AUTO_INCREMENT` to cover any preserved IDs.
-     *  3. UPDATEs sections that already exist with the published payload.
-     *  4. INSERTs missing sections via raw SQL with the original IDs.
-     *  5. Deletes orphans (sections present on draft but not in the version).
-     *  6. Rebuilds `rel_pages_sections` + `rel_sections_hierarchy` from the version.
-     */
-    public function restoreSectionsFromVersion(int $pageId, int $versionId): array
-    {
-        // ...validation + transaction...
-        $result = $this->performSmartSectionRestoration($page, $publishedSections);
-
-        // Restored sections can change `condition`/`data_config`/`css`, so
-        // the PAGE, SECTIONS, and CONDITIONS categories all get invalidated.
-        $this->cache->withCategory(CacheService::CATEGORY_PAGES)
-                    ->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
-        $this->cache->withCategory(CacheService::CATEGORY_SECTIONS)
-                    ->invalidateAllListsInCategory();
-        $this->cache->withCategory(CacheService::CATEGORY_CONDITIONS)
-                    ->invalidateAllListsInCategory();
-        return $result;
-    }
-}
-```
+Restored content keeps translations, conditions, data configuration, CSS (web and mobile) and the hierarchy.
 
 > The legacy `convertPublishedSectionsToExportFormat()` /
 > `clearPageSections()` helpers were removed — they were leftover from an
@@ -999,7 +663,7 @@ class SomeService extends BaseService
 
     public function doSomething(): void
     {
-        $defaultLanguage = $this->cmsPreferences->getDefaultLanguageId();
+        $defaultLanguage = $this->cmsPreferences->getEffectiveDefaultLanguageId();
         $timezone = $this->cmsPreferences->getDefaultTimezone();
         $anonymousAllowed = $this->cmsPreferences->getAnonymousUsers() > 0;
         // Use preferences in business logic
@@ -1015,22 +679,11 @@ For detailed information about CMS preferences and timezone management, see: **[
 ## Access Control Integration
 
 ### Page-Level ACL
-- Users and groups can have specific permissions for each page
-- Permissions include: select (view), insert (create), update (modify), delete (remove)
-- ACL rules are checked using stored procedures for performance
+- Groups decide who **sees** a page (`page_acl_groups`, one right: `select`); the superuser role sees every page. A page the caller may not see answers 404.
+- Rows come from the stored procedure `get_user_acl` and are cached; `ACLService::hasAccess()` computes the answer on every call.
 
 ### Permission Checking in Services
-```php
-protected function checkAccess(string $pageKeyword, string $accessType): void
-{
-    $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-    $userId = $this->userContextService->getCurrentUser()->getId();
-
-    if (!$this->aclService->hasAccess($userId, $page->getId(), $accessType)) {
-        throw new AccessDeniedException('Insufficient permissions for page: ' . $pageKeyword);
-    }
-}
-```
+Editing a page needs the route permission and the matching data-access grant on that page. Admin services call `UserContextAwareService::checkAdminAccessById($pageId, 'update')` (or `'select'`, `'delete'`), which throws a 403 when the caller's roles lack the grant; the superuser passes. See [19-data-access-management.md](./19-data-access-management.md).
 
 ## Best Practices
 

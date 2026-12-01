@@ -1,91 +1,23 @@
-# Trust Levels
+# Plugin Trust Levels
 
-Audience: Plugin authors and backend developers.
-Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
-Source of truth: Plugin layer code and the schemas under this folder.
+- **Audience:** plugin authors, operators and backend developers.
+- **Status:** active.
+- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Last verified:** 2026-11-30 (rewritten from the code: there is no `config/keys/plugin-signing/` folder, no `SELFHELP_PLUGIN_SIGNATURE_MODE` and no "confirm" level in the matrix).
+- **Source of truth:** `src/Plugin/Manifest/PluginManifest.php` (`getTrustLevel`), `src/Plugin/Security/CapabilityCatalog.php`, `src/Plugin/Security/PluginCapabilityValidator.php`, `src/Plugin/Security/PluginSignatureVerifier.php`, `config/services.yaml`.
 
-Every plugin carries a single trust level that controls:
+## Today: the manifest declares the level
 
-- Which signature mode applies to its installs.
-- Which capabilities the admin can grant it without an explicit
-  "I understand" confirmation.
-- Whether the doctor flags a host upgrade as "blocking" or only
-  "warning".
-- Whether the plugin is allowed to ship its own static admin routes.
+A plugin states `security.trustLevel` in `plugin.json`: `official`, `reviewed` or `untrusted`. The installer copies it onto the plugin row (`plugins.trust_level`); a plugin source (`plugin_sources.trust_level`) carries a level too. The level decides:
 
-## The three levels
+1. **Which capabilities the plugin may hold** (`CapabilityCatalog::matrix()`, see [capabilities.md](./capabilities.md)): `official` all; `reviewed` all except reading, writing and deleting users; `untrusted` only `frontendStyles`, `mobileStyles`, `realtimePublish` and `lookupExtend`. A capability outside the set refuses the operation.
+2. **Whether a signature is required** (`PluginSignatureVerifier`): `official` and `reviewed` plugins must be signed with a key the host trusts (`SELFHELP_PLUGIN_TRUSTED_KEYS`, see [trusted-keys.md](./trusted-keys.md)); a missing signature, an unknown `keyId` or a payload mismatch is a blocking error. The key id `dev` is refused for them outside `APP_ENV=dev`. `untrusted` plugins may skip signing only when `SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false` (default `true`).
+3. **Where the web runtime may come from**: `frontend.runtime.entrypoint` must be HTTPS for `official` and `reviewed` plugins from registry or URL sources (`PluginCapabilityValidator`; archives, host-relative paths, paste, untrusted plugins and `APP_ENV=dev` are exempt).
 
-| Trust level | Verification at install                        | Default channel | Storage in DB |
-|-------------|------------------------------------------------|-----------------|---------------|
-| `official`  | Signature **must** match a key in `config/keys/plugin-signing/official/`. | `stable`        | `plugins.trust_level='official'` |
-| `reviewed`  | Signature **must** match a key in `…/reviewed/`. | `stable`        | `'reviewed'`  |
-| `untrusted` | Signature checked if present; **not** required. | Any             | `'untrusted'` |
+There is no UI to change a plugin's level; a new level arrives with a new release of the plugin.
 
-The trust level is **set by the source**, not by the plugin itself.
-A plugin published to two sources may carry two trust levels — one
-per source. The admin chooses which source to install from.
+## Decided, not built: trust from the signature
 
-## Capability matrix
+Decided on 2026-11-12 (rule 7.4a, F110): a plugin is **verified** when its signature matches a key the instance trusts, otherwise **unverified**; there is no self-declared level. An unverified plugin installs in production only when the operator allows it in the instance environment and the admin confirms a warning. Plugins are trusted code either way: they run with the host's full rights (F08).
 
-| Capability                                  | `official` | `reviewed` | `untrusted` |
-|---------------------------------------------|------------|------------|-------------|
-| `plugin.styles.contribute`                  | ✅         | ✅         | ✅          |
-| `plugin.api-routes.contribute`              | ✅         | ✅         | ✅          |
-| `plugin.lookups.contribute`                 | ✅         | ✅         | ✅          |
-| `plugin.feature-flags.contribute`           | ✅         | ✅         | ✅          |
-| `plugin.realtime.publish:<topic-prefix>`    | ✅         | ✅         | ✅ (own prefix only) |
-| `plugin.data-tables.read-own`               | ✅         | ✅         | ✅          |
-| `plugin.data-tables.write-own`              | ✅         | ✅         | ✅          |
-| `plugin.data-tables.read-foreign`           | ✅         | ⚠️ confirm | ❌          |
-| `plugin.data-tables.write-foreign`          | ⚠️ confirm | ❌         | ❌          |
-| `plugin.users.read`                         | ✅         | ⚠️ confirm | ❌          |
-| `plugin.users.write`                        | ⚠️ confirm | ❌         | ❌          |
-| `plugin.host.exec` (shell, fs)              | ⚠️ confirm | ❌         | ❌          |
-| `plugin.host.secrets.read`                  | ❌         | ❌         | ❌          |
-
-Legend:
-- ✅ — allowed without confirmation.
-- ⚠️ confirm — allowed but the admin UI shows an "I understand"
-  modal listing the risk.
-- ❌ — not allowed even with confirmation. The capability is
-  silently dropped from the install request.
-
-## Signature modes
-
-The `SELFHELP_PLUGIN_SIGNATURE_MODE` env var sets the global default:
-
-| Env value   | Behaviour for `official` / `reviewed`        | Behaviour for `untrusted` |
-|-------------|----------------------------------------------|---------------------------|
-| `strict`    | Hard-fail on missing or invalid signature.   | Warn on missing; hard-fail on **invalid**. |
-| `lenient`   | Warn on missing; hard-fail on **invalid**.    | Warn on either.            |
-
-Production defaults to `strict`. Dev defaults to `lenient`. Single
-plugins can be force-installed past a signature failure only by
-flipping the env var and re-running the operation — the orchestrator
-re-reads the env on every request.
-
-## Promoting a plugin to a higher trust level
-
-There is **no UI** to flip trust. Promotion is a manual three-step
-process:
-
-1. Add the publisher's public key to
-   `config/keys/plugin-signing/<level>/`.
-2. Re-publish the source row with the new `trust_level`.
-3. Re-install the plugin from the upgraded source.
-
-This guarantees a trust change is auditable in git history.
-
-## Demoting a plugin
-
-A demotion uses the same flow in reverse, plus an immediate
-`safe-mode on` for the plugin if the new trust level would no longer
-allow the currently-granted capabilities.
-
-## Related docs
-
-- [Security model](./security-model.md)
-- [Capabilities](./capabilities.md)
-- [Registry & channels](./registry-and-channels.md)
+Related: [security-model.md](./security-model.md), [signing.md](./signing.md), [registry-and-channels.md](./registry-and-channels.md).

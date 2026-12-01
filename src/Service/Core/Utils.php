@@ -44,8 +44,13 @@ class Utils
                 return method_exists($object, 'getId') ? ['id' => $object->getId()] : null;
             },
             ObjectNormalizer::CIRCULAR_REFERENCE_LIMIT => 1,
-            // Ignore Doctrine proxy properties
-            ObjectNormalizer::IGNORED_ATTRIBUTES => ['__initializer__', '__cloner__', '__isInitialized__']
+            // Ignore Doctrine proxy properties, the deleted marker (it points at a user, and from there at the whole
+            // permission graph) and the live copy of a published page (a whole snapshot; the admin API shows it elsewhere)
+            ObjectNormalizer::IGNORED_ATTRIBUTES => [
+                '__initializer__', '__cloner__', '__isInitialized__',
+                'deleted', 'deletedAt', 'deletedBy',
+                'publishedJson', 'publishedSnapshot', 'published',
+            ],
         ]);
 
         $serializer = new Serializer([$dateTimeNormalizer, $objectNormalizer], [new JsonEncoder()]);

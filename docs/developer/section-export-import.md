@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -14,22 +14,28 @@ and the backend import pre-validation pipeline.
 
 Four admin endpoints power the round-trip:
 
-1. **`GET /cms-api/v1/admin/pages/{page_keyword}/sections/export`** — export every
+1. **`GET /cms-api/v1/admin/pages/{page_id}/sections/export`** — export every
    section (and nested child) of a page.
-2. **`GET /cms-api/v1/admin/pages/{page_keyword}/sections/{section_id}/export`** —
+2. **`GET /cms-api/v1/admin/pages/{page_id}/sections/{section_id}/export`** —
    export a single section with its entire subtree.
-3. **`POST /cms-api/v1/admin/pages/{page_keyword}/sections/import`** — import
+3. **`POST /cms-api/v1/admin/pages/{page_id}/sections/import`** — import
    sections as root-level children of the page.
-4. **`POST /cms-api/v1/admin/pages/{page_keyword}/sections/{parent_section_id}/import`**
+4. **`POST /cms-api/v1/admin/pages/{page_id}/sections/{parent_section_id}/import`**
    — import sections as children of an existing section.
 
-All four require the `admin.page.export` permission.
+Export needs `admin.page.export`; import needs `admin.page.update` plus the
+update grant on the page (F237). Imports are draft writes: they carry
+`X-Page-Version` and respect the page edit lock
+([31-live-sync-change-notices.md](31-live-sync-change-notices.md)). A value in
+a plugin `resourceFields` field is refused with `403 resource_not_bindable`
+unless the editor may view the item (rule 4.6i), and a bound data table needs
+read on the table (rule 2.9).
 
 Two supporting endpoints power AI-assisted authoring:
 
 - **`GET /cms-api/v1/admin/styles/schema`** (`admin.access`) — full style /
   field / default / relationship catalog. Consumed by the import
-  pre-validation pass, the FE codegen script (`npm run gen:styles`), and the
+  pre-validation pass and the
   prompt-template generator (`bin/console app:prompt-template:build`).
 - **`GET /cms-api/v1/admin/ai/section-prompt-template`** (`admin.page.export`)
   — serves the static markdown the admin UI copies to the user's clipboard
@@ -230,16 +236,16 @@ The optional console command:
 bin/console app:prompt-template:build
 ```
 
-writes a snapshot to `<ai_prompt_template_dir>/ai_section_generation_prompt.md`
-**only for offline review / diffing**. That file is gitignored, never
-served, and goes stale the moment any style or field changes — do not
+writes a snapshot to `<ai_prompt_template_dir>/prompt_template.md`
+**only for offline review / diffing**. That file is never
+served and goes stale the moment any style or field changes — do not
 rely on it. The path is still controlled by the `AI_PROMPT_TEMPLATE_DIR`
 env var; see `docs/developer/style-schema-endpoint.md` for the full
 path-resolution rules.
 
-The frontend codegen (`npm run gen:styles`) regenerates
-`src/types/common/styles.types.generated.ts` from the same schema endpoint
-that feeds the prompt — keep them refreshed together.
+The style types in `@selfhelp/shared` (`src/types/styles/`,
+`src/registry/styles.registry.ts`) are kept by hand and must match the same
+schema endpoint that feeds the prompt.
 
 ## Permissions summary
 

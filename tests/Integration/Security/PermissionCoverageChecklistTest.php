@@ -12,7 +12,6 @@ namespace App\Tests\Integration\Security;
 use App\Repository\ApiRouteRepository;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
 
 /**
  * Permission-coverage checklist guardrail (plan "permission coverage checklist").
@@ -60,6 +59,7 @@ final class PermissionCoverageChecklistTest extends QaKernelTestCase
         'admin api-routes' => ['prefix' => '/admin/api-routes', 'test' => \App\Tests\Controller\Api\V1\Admin\AdminApiRoutePermissionTest::class],
         'admin assets' => ['prefix' => '/admin/assets', 'test' => \App\Tests\Controller\Api\V1\Admin\AdminAssetPermissionTest::class],
         'admin asset-folders' => ['prefix' => '/admin/asset-folders', 'test' => \App\Tests\Controller\Api\V1\Admin\AdminAssetPermissionTest::class],
+        'admin attention' => ['prefix' => '/admin/attention', 'test' => \App\Tests\Controller\Api\V1\Admin\ActionLifecycleRoutesTest::class],
         'admin audit' => ['prefix' => '/admin/audit', 'test' => \App\Tests\Controller\Api\V1\Admin\AdminAuditControllerTest::class],
         'admin analytics' => ['prefix' => '/admin/analytics', 'test' => \App\Tests\Integration\CMS\Admin\AdminAnalyticsTest::class],
         'admin cms-apps' => ['prefix' => '/admin/cms-apps', 'test' => \App\Tests\Controller\Api\V1\Admin\CmsAppEndpointsPermissionTest::class],

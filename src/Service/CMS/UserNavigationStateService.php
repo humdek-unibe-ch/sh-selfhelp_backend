@@ -63,7 +63,21 @@ class UserNavigationStateService extends BaseService
         $accessible = $this->pageService->getAllAccessiblePagesForUser($mode, false);
         $accessibleIds = $this->collectIds($accessible);
         if (!isset($accessibleIds[(int) $page->getId()])) {
-            $this->throwForbidden('Page is not accessible');
+            // A page the caller may open but that is not a navigable content page (login, profile and the
+            // other system page types) is not a place to resume: nothing is stored, and the answer says so.
+            // Clients report every page they render and cannot tell the page type (decided 2026-12-01).
+            $visible = $this->collectIds($this->pageService->getAllAccessiblePagesForUser($mode, true));
+            if (!isset($visible[(int) $page->getId()])) {
+                $this->throwForbidden('Page is not accessible');
+            }
+
+            return [
+                'page_id' => (int) $page->getId(),
+                'keyword' => $page->getKeyword(),
+                'url' => $page->getUrl(),
+                'platform' => $platformCode,
+                'recorded' => false,
+            ];
         }
 
         $userId = (int) $user->getId();
@@ -94,6 +108,7 @@ class UserNavigationStateService extends BaseService
             'keyword' => $state->getKeywordSnapshot(),
             'url' => $state->getUrlSnapshot(),
             'platform' => $platformCode,
+            'recorded' => true,
         ];
     }
 

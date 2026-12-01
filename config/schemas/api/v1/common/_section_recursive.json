@@ -148,6 +148,12 @@
         "plugin": {
             "type": "object",
             "description": "Plugin-resolved data for this section (contract C6). Present only when an enabled plugin's style resolver ran successfully for this section after the page cache. Never overwrites a core key.",
+            "properties": {
+                "seed": {
+                    "type": "string",
+                    "description": "The seed of the signed-in participant's random draw for the plugin item this section shows (contract C14, attempt 1), added by the host so the web and mobile plugin runtime draw like the server. Absent for a guest and for a section without an item; a resolver that counts attempts may set its own."
+                }
+            },
             "additionalProperties": true
         },
         "plugin_error": {

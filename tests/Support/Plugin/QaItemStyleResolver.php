@@ -39,12 +39,16 @@ final class QaItemStyleResolver implements PluginStyleResolverInterface
      */
     public static ?int $tableDependsOn = null;
 
+    /** When set, every resolve returns this value as `seed`, like a plugin that counts attempts (C14). */
+    public static ?string $seedOverride = null;
+
     public static function reset(): void
     {
         self::$calls = 0;
         self::$throwNext = false;
         self::$throwForItemId = null;
         self::$tableDependsOn = null;
+        self::$seedOverride = null;
     }
 
     public function styleName(): string
@@ -74,18 +78,20 @@ final class QaItemStyleResolver implements PluginStyleResolverInterface
             $dependsOn[] = SyncTag::resource(QaItemPluginFixture::TYPE_CODE, $itemId);
         }
 
-        return new PluginResolvedSection(
-            [
-                'item_id' => $itemId,
-                'user_id' => $context->userId,
-                'page_id' => $context->pageId,
-                'language_id' => $context->languageId,
-                'serves_published' => $context->servesPublished,
-                'preview' => $context->preview,
-                'platform' => $context->platform,
-            ],
-            $dependsOn,
-        );
+        $data = [
+            'item_id' => $itemId,
+            'user_id' => $context->userId,
+            'page_id' => $context->pageId,
+            'language_id' => $context->languageId,
+            'serves_published' => $context->servesPublished,
+            'preview' => $context->preview,
+            'platform' => $context->platform,
+        ];
+        if (self::$seedOverride !== null) {
+            $data['seed'] = self::$seedOverride;
+        }
+
+        return new PluginResolvedSection($data, $dependsOn);
     }
 
     /**

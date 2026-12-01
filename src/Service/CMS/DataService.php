@@ -11,15 +11,14 @@ use App\Entity\DataTable;
 use App\Entity\DataRow;
 use App\Entity\DataCell;
 use App\Entity\Language;
-use App\Entity\Lookup;
+use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
 use App\Plugin\Event\Domain\RecordSavedEvent;
 use App\Plugin\Resource\RegisteredResourceTypes;
 use App\Repository\DataTableRepository;
-use App\Service\Action\ActionContextBuilderService;
-use App\Service\Action\ActionOrchestratorService;
+use App\Service\Action\ActionPlanQueue;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\BaseService;
@@ -29,6 +28,7 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\UserContextAwareService;
 use App\Repository\SectionRepository;
 use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataRevision\ContentRef;
 use App\Service\CMS\DataRevision\DataRestoreService;
@@ -66,8 +66,7 @@ class DataService extends BaseService
         private readonly CacheService $cache,
         private readonly SectionRepository $sectionRepository,
         private readonly CmsPreferenceService $cmsPreferenceService,
-        private readonly ActionContextBuilderService $actionContextBuilderService,
-        private readonly ActionOrchestratorService $actionOrchestratorService,
+        private readonly ActionPlanQueue $actionPlanQueue,
         private readonly DataColumnService $dataColumnService,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
         private readonly LoggerInterface $logger,
@@ -141,6 +140,10 @@ class DataService extends BaseService
 
         $this->entityManager->beginTransaction();
         $currentUser = $this->userContextAwareService->getCurrentUser();
+        // A person who writes for a participant (contract C6) works inside the participant's own records and nowhere
+        // else: the participant owns what is created, and every "own record" check below is made for the participant.
+        $scopeOwnerId = $this->ownerScopeOf($currentUser, $context);
+        $ownEntriesOnly = $ownEntriesOnly || $context->onBehalfOfUserId !== null;
 
         try {
             // Ensure user ID is set. Anonymous submissions store NULL (the
@@ -153,7 +156,7 @@ class DataService extends BaseService
             // acting on behalf of a user) may.
             $reassignOwnerOnUpdate = !$context->interactive && isset($data['id_users']);
             if (!$reassignOwnerOnUpdate) {
-                $data['id_users'] = $currentUser ? $currentUser->getId() : null;
+                $data['id_users'] = $scopeOwnerId;
             }
 
             // Get or create data table
@@ -163,9 +166,7 @@ class DataService extends BaseService
                 $data['trigger_type'] = LookupService::ACTION_TRIGGER_TYPES_UPDATED;
             }
 
-            $actionPayload = $data;
             $actionTriggerType = $this->asString($data['trigger_type'] ?? LookupService::ACTION_TRIGGER_TYPES_FINISHED);
-            $payloadUserId = $this->asIntOrNull($actionPayload['id_users'] ?? null);
             $savedTriggerCode = $this->triggerCodeOf($data);
 
             // Check for existing record to update
@@ -180,29 +181,22 @@ class DataService extends BaseService
                     if ($dataRow) {
                         // Check ownership if required
                         if ($ownEntriesOnly) {
-                            if (!$currentUser || $dataRow->getIdUsers() !== $currentUser->getId()) {
+                            if ($scopeOwnerId === null || $dataRow->getIdUsers() !== $scopeOwnerId) {
                                 throw new ServiceException('Access denied to this record', Response::HTTP_FORBIDDEN);
                             }
                         }
 
                         // Update the existing record
                         $updatedRecordId = $this->updateExistingRecord($dataRow, $data, $transactionBy, $fieldLabels, $reassignOwnerOnUpdate, $context, $ownEntriesOnly);
+                        // Rule 6.2d: the planning job of the actions this save triggers is queued in the SAME transaction.
+                        $recordRef = VersionRef::record($updatedRecordId, $dataRow->getVersion());
+                        $planJobId = $this->actionPlanQueue->queueForRecord($dataTable, $dataRow, $actionTriggerType, $recordRef, $dataRow->getIdUsers(), $transactionBy);
                         $this->entityManager->commit();
 
                         // Invalidate data table cache after updating record
                         $this->invalidateDataTableCache($dataTable, $currentUser ? $currentUser->getId() : null, $dataRow->getIdUsers());
-                        $recordRef = VersionRef::record($updatedRecordId, $dataRow->getVersion());
                         $this->announceRecordSaved($dataTable, $updatedRecordId, $dataRow->getIdUsers(), $savedTriggerCode, $context->contentRef, $recordRef);
-
-                        $this->runActionOrchestration(
-                            $dataTable,
-                            $updatedRecordId,
-                            $actionPayload,
-                            $actionTriggerType,
-                            $currentUser ? $currentUser->getId() : $payloadUserId,
-                            $transactionBy,
-                            $recordRef,
-                        );
+                        $this->actionPlanQueue->runNow($planJobId, $transactionBy);
 
                         return $updatedRecordId;
                     } else {
@@ -230,29 +224,21 @@ class DataService extends BaseService
                         throw new ServiceException('The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
                     }
 
-                    $existingRecord = $this->getData((int) $dataTable->getId(), $filter, $ownEntriesOnly, $currentUser?->getId(), true);
+                    $existingRecord = $this->getData((int) $dataTable->getId(), $filter, $ownEntriesOnly, $scopeOwnerId, true);
                     $existingRow = $existingRecord
                         ? $this->findRecordInTable((int) $dataTable->getId(), $this->asInt($existingRecord['record_id']))
                         : null;
 
                     if ($existingRow) {
                         $recordId = $this->updateExistingRecord($existingRow, $data, $transactionBy, $fieldLabels, $reassignOwnerOnUpdate, $context, $ownEntriesOnly);
+                        $recordRef = VersionRef::record($recordId, $existingRow->getVersion());
+                        $planJobId = $this->actionPlanQueue->queueForRecord($dataTable, $existingRow, $actionTriggerType, $recordRef, $existingRow->getIdUsers(), $transactionBy);
                         $this->entityManager->commit();
 
                         // Invalidate data table cache after updating record
                         $this->invalidateDataTableCache($dataTable, $currentUser ? $currentUser->getId() : null, $existingRow->getIdUsers());
-                        $recordRef = VersionRef::record($recordId, $existingRow->getVersion());
                         $this->announceRecordSaved($dataTable, $recordId, $existingRow->getIdUsers(), $savedTriggerCode, $context->contentRef, $recordRef);
-
-                        $this->runActionOrchestration(
-                            $dataTable,
-                            $recordId,
-                            $actionPayload,
-                            $actionTriggerType,
-                            $currentUser ? $currentUser->getId() : $payloadUserId,
-                            $transactionBy,
-                            $recordRef,
-                        );
+                        $this->actionPlanQueue->runNow($planJobId, $transactionBy);
 
                         return $recordId;
                     } elseif (count($updateBasedOn) > 0) {
@@ -265,24 +251,18 @@ class DataService extends BaseService
 
             // Create new record
             $recordId = $this->createNewRecord($dataTable, $data, $transactionBy, $fieldLabels, $context);
+            $createdRow = $this->entityManager->find(DataRow::class, $recordId);
+            $recordRef = VersionRef::record($recordId, $createdRow instanceof DataRow ? $createdRow->getVersion() : 1);
+            $planJobId = $createdRow instanceof DataRow
+                ? $this->actionPlanQueue->queueForRecord($dataTable, $createdRow, $actionTriggerType, $recordRef, $createdRow->getIdUsers(), $transactionBy)
+                : null;
 
             $this->entityManager->commit();
 
             // Invalidate data table cache after creating new record
             $this->invalidateDataTableCache($dataTable, $currentUser ? $currentUser->getId() : null, $this->asIntOrNull($data['id_users'] ?? null));
-            $createdRow = $this->entityManager->find(DataRow::class, $recordId);
-            $recordRef = VersionRef::record($recordId, $createdRow instanceof DataRow ? $createdRow->getVersion() : 1);
             $this->announceRecordSaved($dataTable, $recordId, $this->asIntOrNull($data['id_users'] ?? null), $savedTriggerCode, $context->contentRef, $recordRef);
-
-            $this->runActionOrchestration(
-                $dataTable,
-                $recordId,
-                $actionPayload,
-                $actionTriggerType,
-                $currentUser ? $currentUser->getId() : $payloadUserId,
-                $transactionBy,
-                $recordRef,
-            );
+            $this->actionPlanQueue->runNow($planJobId, $transactionBy);
 
             return $recordId;
 
@@ -402,6 +382,9 @@ class DataService extends BaseService
         $this->assertContentRefAllowed($context);
         $this->entityManager->beginTransaction();
         $currentUser = $this->userContextService->getCurrentUser();
+        // Writing for a participant (contract C6) reaches the participant's own records only.
+        $scopeOwnerId = $this->ownerScopeOf($currentUser, $context);
+        $ownEntriesOnly = $ownEntriesOnly || $context->onBehalfOfUserId !== null;
 
         try {
             $dataRow = $this->findRecordInTable($dataTableId, $recordId);
@@ -411,7 +394,7 @@ class DataService extends BaseService
 
             // Check ownership if required
             if ($ownEntriesOnly) {
-                if (!$currentUser || $dataRow->getIdUsers() !== $currentUser->getId()) {
+                if ($scopeOwnerId === null || $dataRow->getIdUsers() !== $scopeOwnerId) {
                     $this->throwForbidden('Access denied to this record');
                 }
             }
@@ -425,12 +408,15 @@ class DataService extends BaseService
             $currentVersion = $this->lockAndGuard($dataRow, $context, $ownEntriesOnly)->version;
             $stateBefore = $this->dataRevisionService->liveState($recordId);
 
-            // Mark as deleted instead of physical deletion. The history and the
-            // uploaded files stay: they are removed only by explicit erasure.
+            // Mark as deleted instead of physical deletion (contract C3: `deleted_at` is THE marker every
+            // reader checks, `id_deleted_by_users` names who). The history and the uploaded files stay: they
+            // are removed only by explicit erasure. The row also keeps recording the event in its trigger
+            // type (`deleted`), as it always did; nothing reads that to decide whether the row is gone.
+            $dataRow->markDeleted($this->userReference($currentUser));
             $deletedTriggerType = $this->lookupService->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
             $dataRow->setIdActionTriggerTypes($deletedTriggerType);
             $this->stampContentRef($dataRow, $context->contentRef);
-            $deletedValues = $this->extractRecordValues($dataRow);
+            $this->stampPageRef($dataRow, $context->pageRef);
 
             // Log transaction
             $transaction = $this->transactionService->logTransaction(
@@ -443,31 +429,32 @@ class DataService extends BaseService
             $this->entityManager->flush();
             $newVersion = $this->dataRevisionService->recordChange(
                 $recordId,
-                (int) $dataTable->getId(),
                 $currentVersion,
                 $stateBefore,
                 $stateBefore,
                 $context,
                 $transaction->getId(),
                 LookupService::DATA_REVISION_OPERATIONS_DELETE,
+                $dataRow->getIdUsers(),
             );
             $dataRow->setVersion($newVersion ?? $currentVersion);
+            // Rule 6.2d: the planning job of the actions of the `deleted` trigger is queued in the same transaction; the
+            // queued jobs of earlier triggers of this record go in it too (F335).
+            $recordRef = VersionRef::record((int) $dataRow->getId(), $dataRow->getVersion());
+            $planJobId = $this->actionPlanQueue->queueForRecord(
+                $dataTable,
+                $dataRow,
+                LookupService::ACTION_TRIGGER_TYPES_DELETED,
+                $recordRef,
+                $dataRow->getIdUsers(),
+                LookupService::TRANSACTION_BY_BY_USER,
+            );
             $this->entityManager->commit();
 
             // Invalidate data table cache after deleting record
             $this->invalidateDataTableCache($dataTable, $currentUser ? $currentUser->getId() : null, $dataRow->getIdUsers());
-            $recordRef = VersionRef::record((int) $dataRow->getId(), $dataRow->getVersion());
             $this->announce(new RecordDeletedEvent((int) $dataTable->getId(), (int) $dataRow->getId(), $dataRow->getIdUsers(), $recordRef));
-
-            $this->runActionOrchestration(
-                $dataTable,
-                (int) $dataRow->getId(),
-                $deletedValues,
-                LookupService::ACTION_TRIGGER_TYPES_DELETED,
-                $currentUser ? $currentUser->getId() : $dataRow->getIdUsers(),
-                LookupService::TRANSACTION_BY_BY_USER,
-                $recordRef,
-            );
+            $this->actionPlanQueue->runNow($planJobId, LookupService::TRANSACTION_BY_BY_USER);
 
             return true;
 
@@ -479,6 +466,90 @@ class DataService extends BaseService
             $this->rollbackQuietly();
             throw new ServiceException(
                 'Failed to delete record: ' . $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                ['previous' => $e, 'recordId' => $recordId]
+            );
+        }
+    }
+
+    /**
+     * Mark a record as excluded from analysis, or include it again (contract C12).
+     *
+     * The mark is an analysis mark, not a deletion: the record stays visible to its owner and on pages; the data
+     * browser and the exports leave it out unless asked for it. It changes no value, but it is a change of the
+     * record: it moves the version by one and writes a record revision (operation `exclude` or `include`, the reason
+     * as the label of the revision), inside one transaction with the audit row.
+     *
+     * @param string|null $reason required for an exclusion (the caller validates it); for an inclusion an optional note
+     * @return array{version: int, excluded: bool, excluded_at: ?string, excluded_reason: ?string}
+     * @throws ServiceException 404 unknown record, 409 `already_excluded` / `not_excluded` when the record is already in that state
+     */
+    public function setRecordExcluded(int $dataTableId, int $recordId, bool $excluded, ?string $reason, ?RecordWriteContext $context = null): array
+    {
+        $context ??= new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_ADMIN);
+        $this->entityManager->beginTransaction();
+        $currentUser = $this->userContextService->getCurrentUser();
+
+        try {
+            $dataRow = $this->findRecordInTable($dataTableId, $recordId);
+            if (!$dataRow) {
+                $this->throwNotFound('Record not found');
+            }
+            $dataTable = $dataRow->getDataTable();
+            if (!$dataTable) {
+                $this->throwNotFound('Data table not found for record');
+            }
+
+            // The record lock first, then the decision on what the record is under it.
+            $locked = $this->lockAndGuard($dataRow, $context, false);
+            $isExcluded = (bool) $this->entityManager->getConnection()->fetchOne('SELECT excluded_at IS NOT NULL FROM data_rows WHERE id = :id', ['id' => $recordId]);
+            if ($excluded === $isExcluded) {
+                throw new ServiceException(
+                    $excluded ? 'Record is already excluded' : 'Record is not excluded',
+                    Response::HTTP_CONFLICT,
+                    ['code' => $excluded ? 'already_excluded' : 'not_excluded', 'record_id' => $recordId],
+                );
+            }
+
+            $transaction = $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'data_rows',
+                $recordId,
+                false,
+                json_encode(['excluded' => $excluded, 'reason' => $reason], JSON_THROW_ON_ERROR),
+            );
+
+            $newVersion = $this->dataRevisionService->recordExclusion(
+                $recordId,
+                $locked->version,
+                $excluded,
+                $reason,
+                $currentUser?->getId(),
+                $this->dataRevisionService->liveState($recordId),
+                $context,
+                $transaction->getId(),
+                $dataRow->getIdUsers(),
+            );
+            $this->entityManager->commit();
+
+            // The row was written by statement: bring the entity in step and clear what showed the record.
+            $this->entityManager->refresh($dataRow);
+            $this->invalidateDataTableCache($dataTable, $currentUser?->getId(), $dataRow->getIdUsers());
+
+            return [
+                'version' => $newVersion,
+                'excluded' => $dataRow->isExcluded(),
+                'excluded_at' => $dataRow->getExcludedAt()?->format(\DateTimeInterface::ATOM),
+                'excluded_reason' => $dataRow->getExcludedReason(),
+            ];
+        } catch (ServiceException $e) {
+            $this->rollbackQuietly();
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->rollbackQuietly();
+            throw new ServiceException(
+                'Failed to ' . ($excluded ? 'exclude' : 'include') . ' record: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'recordId' => $recordId]
             );
@@ -545,7 +616,11 @@ class DataService extends BaseService
         }
         // Bringing an earlier state back carries the content reference that state was written with (C19);
         // it is not checked against the registered types: the plugin may be gone, the history is not.
-        $context = $context->restoringFrom($fromVersion, $this->dataRevisionService->contentRefOf($recordId, $fromVersion));
+        $context = $context->restoringFrom(
+            $fromVersion,
+            $this->dataRevisionService->contentRefOf($recordId, $fromVersion),
+            $this->dataRevisionService->pageRefOf($recordId, $fromVersion),
+        );
 
         $this->entityManager->beginTransaction();
         $currentUser = $this->userContextService->getCurrentUser();
@@ -591,6 +666,7 @@ class DataService extends BaseService
             $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             $dataRow->setIdActionTriggerTypes($this->getTriggerTypeId(['trigger_type' => LookupService::ACTION_TRIGGER_TYPES_UPDATED]));
             $this->stampContentRef($dataRow, $context->contentRef);
+            $this->stampPageRef($dataRow, $context->pageRef);
 
             $transaction = $this->transactionService->logTransaction(
                 'update',
@@ -603,40 +679,30 @@ class DataService extends BaseService
             $stateAfter = $this->dataRevisionService->liveState($recordId);
             $newVersion = $this->dataRevisionService->recordChange(
                 $recordId,
-                (int) $dataTable->getId(),
                 $currentVersion,
                 $stateBefore,
                 $stateAfter,
                 $context,
                 $transaction->getId(),
                 LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                $dataRow->getIdUsers(),
             );
             $dataRow->setVersion($newVersion ?? $currentVersion);
+            // Actions see the record as it is after the restore (the version the plan reads), like after any update.
+            $recordRef = VersionRef::record($recordId, $dataRow->getVersion());
+            $planJobId = $this->actionPlanQueue->queueForRecord(
+                $dataTable,
+                $dataRow,
+                LookupService::ACTION_TRIGGER_TYPES_UPDATED,
+                $recordRef,
+                $dataRow->getIdUsers(),
+                LookupService::TRANSACTION_BY_BY_USER,
+            );
             $this->entityManager->commit();
 
             $this->invalidateDataTableCache($dataTable, $currentUser ? $currentUser->getId() : null, $dataRow->getIdUsers());
-            $recordRef = VersionRef::record($recordId, $dataRow->getVersion());
             $this->announceRecordSaved($dataTable, $recordId, $dataRow->getIdUsers(), LookupService::ACTION_TRIGGER_TYPES_UPDATED, $context->contentRef, $recordRef);
-
-            // Actions see the record as it is after the restore, like after any update.
-            $values = ['record_id' => $recordId, 'id_users' => $dataRow->getIdUsers()];
-            foreach ($stateAfter as $field) {
-                if ($field->languageId === Language::INDEPENDENT_ID) {
-                    $values[$field->key] = $field->value;
-                    continue;
-                }
-                $existing = $values[$field->key] ?? [];
-                $values[$field->key] = [...(is_array($existing) ? $existing : []), ['language_id' => $field->languageId, 'value' => $field->value]];
-            }
-            $this->runActionOrchestration(
-                $dataTable,
-                $recordId,
-                $values,
-                LookupService::ACTION_TRIGGER_TYPES_UPDATED,
-                $currentUser ? $currentUser->getId() : $dataRow->getIdUsers(),
-                LookupService::TRANSACTION_BY_BY_USER,
-                $recordRef,
-            );
+            $this->actionPlanQueue->runNow($planJobId, LookupService::TRANSACTION_BY_BY_USER);
 
             return $newVersion ?? $currentVersion;
         } catch (ServiceException $e) {
@@ -653,8 +719,10 @@ class DataService extends BaseService
     }
 
     /**
-     * A person's request is untrusted: the owner of a record, its trigger type and the other row metadata are
+     * A person's request is untrusted: the owner of a record and the other row metadata are
      * derived by the server, and the record an update changes is named by its number, nothing else.
+     * `trigger_type` may be present only as a server pin (the form endpoint sets `finished` on every
+     * explicit Save); {@see \App\Service\CMS\Effective\FormInputValidator} already refuses a client value.
      *
      * @param array<string, mixed> $data
      * @param array<string, mixed>|null $updateBasedOn
@@ -664,6 +732,10 @@ class DataService extends BaseService
     {
         foreach (array_keys($data) as $key) {
             $key = (string) $key;
+            // The form controller may pin the derived trigger after the payload was accepted.
+            if ($key === 'trigger_type') {
+                continue;
+            }
             if ($this->dataColumnService->isReservedKey($key) || in_array($key, ['timestamp', 'version'], true)) {
                 throw new ServiceException(
                     sprintf('The field "%s" is not a value a person can set.', $key),
@@ -725,12 +797,12 @@ class DataService extends BaseService
         $locked = $this->dataRevisionService->lockRecord($recordId);
 
         if ($context->interactive) {
-            if ($locked->tableId !== (int) $dataRow->getDataTable()?->getId() || $this->isDeletedTrigger($locked->triggerTypeId)) {
+            if ($locked->tableId !== (int) $dataRow->getDataTable()?->getId() || $locked->deleted) {
                 $this->throwNotFound('Record not found');
             }
             if ($ownEntriesOnly) {
-                $currentUser = $this->userContextService->getCurrentUser();
-                if (!$currentUser || $locked->ownerId !== $currentUser->getId()) {
+                $scopeOwnerId = $this->ownerScopeOf($this->userContextService->getCurrentUser(), $context);
+                if ($scopeOwnerId === null || $locked->ownerId !== $scopeOwnerId) {
                     $this->throwForbidden('Access denied to this record');
                 }
             }
@@ -745,11 +817,14 @@ class DataService extends BaseService
         return $locked;
     }
 
-    private function isDeletedTrigger(?int $triggerTypeId): bool
+    /**
+     * The user whose records a write may touch when the access is own-entries-only, and the owner of what it creates:
+     * the participant when the signed-in person writes for them (contract C6), otherwise the signed-in person.
+     * Null for a visitor.
+     */
+    private function ownerScopeOf(?User $currentUser, RecordWriteContext $context): ?int
     {
-        $deletedId = $this->lookupService->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
-
-        return $deletedId !== null && $triggerTypeId === $deletedId;
+        return $context->onBehalfOfUserId ?? $currentUser?->getId();
     }
 
     /**
@@ -767,84 +842,6 @@ class DataService extends BaseService
     }
 
     /**
-     * @return array<string, mixed>
-     *   Flattened record values used to build a delete-trigger action context.
-     */
-    private function extractRecordValues(DataRow $dataRow): array
-    {
-        $values = [
-            'record_id' => $dataRow->getId(),
-            'id_users' => $dataRow->getIdUsers(),
-        ];
-
-        $dataCells = $this->entityManager->getRepository(DataCell::class)->findBy([
-            'dataRow' => $dataRow,
-        ]);
-
-        foreach ($dataCells as $dataCell) {
-            $fieldName = $this->asString($dataCell->getDataCol()?->getFieldKey());
-            $language = $dataCell->getLanguage()?->getId();
-
-            if ($language && $language !== Language::INDEPENDENT_ID) {
-                if (!isset($values[$fieldName]) || !is_array($values[$fieldName])) {
-                    $values[$fieldName] = [];
-                }
-                $values[$fieldName][] = [
-                    'language_id' => $language,
-                    'value' => $dataCell->getValue(),
-                ];
-                continue;
-            }
-
-            $values[$fieldName] = $dataCell->getValue();
-        }
-
-        return $values;
-    }
-
-    /**
-     * @param array<string, mixed> $submittedValues
-     *   The values that should be exposed to the action runtime.
-     *
-     * Runs after the data transaction commits so scheduled jobs are created from
-     * persisted rows and cannot roll back the original user data save.
-     */
-    private function runActionOrchestration(
-        DataTable $dataTable,
-        int $recordId,
-        array $submittedValues,
-        string $triggerType,
-        ?int $userId,
-        string $transactionBy,
-        ?string $recordRef = null,
-    ): void {
-        try {
-            $dataRow = $this->entityManager->getRepository(DataRow::class)->find($recordId);
-            if (!$dataRow) {
-                return;
-            }
-
-            $context = $this->actionContextBuilderService->build(
-                $dataTable,
-                $dataRow,
-                $submittedValues,
-                $triggerType,
-                $userId ? (int) $userId : null,
-                $transactionBy,
-                $recordRef,
-            );
-            $this->actionOrchestratorService->handle($context);
-        } catch (\Throwable $e) {
-            $this->logger->error('Post-commit action orchestration failed', [
-                'dataTableId' => $dataTable->getId(),
-                'recordId' => $recordId,
-                'triggerType' => $triggerType,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    /**
      * Get or create a data table by name
      * 
      * @param string $tableName The name of the table
@@ -852,7 +849,9 @@ class DataService extends BaseService
      */
     private function getOrCreateDataTable(string $tableName): DataTable
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        // A table marked deleted takes no writes: a submission to its name creates a new table (names are unique
+        // among live tables).
+        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName, 'deletedAt' => null]);
 
         if (!$dataTable) {
             $dataTable = new DataTable();
@@ -882,13 +881,11 @@ class DataService extends BaseService
     }
 
     /**
-     * Whether a row carries the `deleted` action trigger type (soft delete).
+     * Whether a row carries the deletion marker (contract C3: `deleted_at`, soft delete).
      */
     private function isDeletedRow(DataRow $dataRow): bool
     {
-        $deletedId = $this->lookupService->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
-
-        return $deletedId !== null && $dataRow->getIdActionTriggerTypes() === $deletedId;
+        return $dataRow->isDeleted();
     }
 
     /**
@@ -927,7 +924,9 @@ class DataService extends BaseService
 
         $triggerTypeId = $this->getTriggerTypeId($data);
         $dataRow->setIdActionTriggerTypes($triggerTypeId);
+        $this->markDeletedForDeletedTrigger($dataRow, $data);
         $this->stampContentRef($dataRow, $context->contentRef);
+        $this->stampPageRef($dataRow, $context->pageRef);
 
         // Strip reserved/row-metadata keys (id_users, trigger_type, ...) so they
         // never become dynamic data columns, then resolve columns by immutable key.
@@ -998,7 +997,6 @@ class DataService extends BaseService
         // History: one revision, and the version moves forward by one, only when a value really changed.
         $newVersion = $this->dataRevisionService->recordChange(
             $recordId,
-            (int) $dataTable->getId(),
             $currentVersion,
             $stateBefore,
             $this->dataRevisionService->liveState($recordId),
@@ -1007,6 +1005,7 @@ class DataService extends BaseService
             $context->restoredFromVersion !== null
                 ? LookupService::DATA_REVISION_OPERATIONS_RESTORE
                 : LookupService::DATA_REVISION_OPERATIONS_UPDATE,
+            $dataRow->getIdUsers(),
         );
         $dataRow->setVersion($newVersion ?? $currentVersion);
 
@@ -1033,7 +1032,9 @@ class DataService extends BaseService
 
         $triggerTypeId = $this->getTriggerTypeId($data);
         $dataRow->setIdActionTriggerTypes($triggerTypeId);
+        $this->markDeletedForDeletedTrigger($dataRow, $data);
         $dataRow->setContentRef($context->contentRef);
+        $dataRow->setPageRef($context->pageRef);
 
         $this->entityManager->persist($dataRow);
         $this->entityManager->flush(); // Flush to get the ID
@@ -1095,10 +1096,10 @@ class DataService extends BaseService
         $recordId = (int) $dataRow->getId();
         $this->dataRevisionService->recordCreated(
             $recordId,
-            (int) $dataTable->getId(),
             $this->dataRevisionService->liveState($recordId),
             $context,
             $transaction->getId(),
+            $dataRow->getIdUsers(),
         );
 
         return $recordId;
@@ -1113,6 +1114,31 @@ class DataService extends BaseService
     private function getTriggerTypeId(array $data): int
     {
         return $this->asInt($this->lookupService->getLookupIdByValue('actionTriggerTypes', $this->triggerCodeOf($data)));
+    }
+
+    /**
+     * A trusted writer that stores the trigger type `deleted` on a record deletes it: the deletion marker
+     * (contract C3) follows the event the row records, so such a record is hidden exactly as one that went
+     * through {@see deleteData()}. A person's request cannot name a trigger type.
+     *
+     * @param array<string, mixed> $data the data of the save
+     */
+    private function markDeletedForDeletedTrigger(DataRow $dataRow, array $data): void
+    {
+        if ($this->triggerCodeOf($data) === LookupService::ACTION_TRIGGER_TYPES_DELETED) {
+            $dataRow->markDeleted($this->userReference($this->userContextService->getCurrentUser()));
+        }
+    }
+
+    /**
+     * The person as a reference this entity manager knows, so storing it on a record is never read as a new entity
+     * (the signed-in user of a request can be an instance this entity manager does not manage).
+     */
+    private function userReference(?User $user): ?User
+    {
+        $id = $user?->getId();
+
+        return $id === null ? null : $this->entityManager->getReference(User::class, $id);
     }
 
     /**
@@ -1142,6 +1168,9 @@ class DataService extends BaseService
      */
     private function assertContentRefAllowed(RecordWriteContext $context): void
     {
+        if ($context->pageRef !== null && !ContentRef::isPageRef($context->pageRef)) {
+            throw new \InvalidArgumentException(sprintf('"%s" is not a page reference: use page:<id>@v<n> or page:<id>@draft.', $context->pageRef));
+        }
         if ($context->contentRef === null) {
             return;
         }
@@ -1161,6 +1190,18 @@ class DataService extends BaseService
     {
         if ($contentRef !== null) {
             $dataRow->setContentRef($contentRef);
+        }
+    }
+
+    /**
+     * The record now carries the page version of its latest write that named one (contract C15). Like the content
+     * reference, a write that names none (a job, an import, a plugin) never clears it: a record keeps the page it
+     * was collected on.
+     */
+    private function stampPageRef(DataRow $dataRow, ?string $pageRef): void
+    {
+        if ($pageRef !== null) {
+            $dataRow->setPageRef($pageRef);
         }
     }
 
@@ -1198,7 +1239,20 @@ class DataService extends BaseService
      */
     public function getDataTableByName(string $tableName): ?DataTable
     {
-        return $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        return $this->dataTableRepository->findOneBy(['name' => $tableName, 'deletedAt' => null]);
+    }
+
+    /**
+     * The table with this name for reading its history: the live table, else the newest one marked deleted of that
+     * name (a marked table is read only through the admin history).
+     *
+     * @param string $tableName Table name
+     * @return DataTable|null
+     */
+    public function getDataTableByNameForHistory(string $tableName): ?DataTable
+    {
+        return $this->getDataTableByName($tableName)
+            ?? $this->dataTableRepository->findOneBy(['name' => $tableName], ['id' => 'DESC']);
     }
 
     /**
@@ -1217,7 +1271,7 @@ class DataService extends BaseService
      */
     public function getDataTableByDisplayName(string $displayName): ?DataTable
     {
-        return $this->dataTableRepository->findOneBy(['displayName' => $displayName]);
+        return $this->dataTableRepository->findOneBy(['displayName' => $displayName, 'deletedAt' => null]);
     }
 
     /**
@@ -1346,7 +1400,7 @@ class DataService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $dataTableId)
             ->getList("column_display_labels_{$dataTableId}", function () use ($dataTableId) {
                 $rows = $this->entityManager->getConnection()->executeQuery(
-                    'SELECT field_key, display_name FROM data_cols WHERE id_data_tables = :id ORDER BY field_key',
+                    'SELECT field_key, display_name FROM data_cols WHERE id_data_tables = :id AND deleted_at IS NULL ORDER BY field_key',
                     ['id' => $dataTableId],
                     ['id' => \Doctrine\DBAL\ParameterType::INTEGER]
                 )->fetchAllAssociative();
@@ -1373,7 +1427,7 @@ class DataService extends BaseService
      */
     public function getFormRecordData(string $dataTableName): array
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName]);
+        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName, 'deletedAt' => null]);
         if (!$dataTable) {
             return [];
         }
@@ -1390,7 +1444,7 @@ class DataService extends BaseService
      */
     public function getFormRecordDataWithAllLanguages(string $dataTableName): array
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName]);
+        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName, 'deletedAt' => null]);
         if (!$dataTable) {
             return [];
         }
@@ -1440,7 +1494,7 @@ class DataService extends BaseService
      */
     public function getFormRecordDataForRecord(string $dataTableName, int $recordId, bool $ownEntriesOnly, bool $withVersion = true): array
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName]);
+        $dataTable = $this->dataTableRepository->findOneBy(['name' => $dataTableName, 'deletedAt' => null]);
         if (!$dataTable || $recordId <= 0) {
             return [];
         }
@@ -1513,6 +1567,7 @@ class DataService extends BaseService
         bool $excludeDeleted = true,
         int $languageId = Language::INDEPENDENT_ID,
         string $selectedColumns = '',
+        ?AnalysisScope $analysis = null,
     ): array {
         try {
             $rawFilter = $filter;
@@ -1556,6 +1611,7 @@ class DataService extends BaseService
                 $languageId,
                 $this->cmsPreferenceService->getDefaultTimezoneCode(),
                 $selectedColumns,
+                $analysis,
             );
 
             if ($dbFirst) {
@@ -1594,7 +1650,8 @@ class DataService extends BaseService
         int $currentUserId,
         string $filter = '',
         bool $excludeDeleted = true,
-        int $languageId = Language::INDEPENDENT_ID
+        int $languageId = Language::INDEPENDENT_ID,
+        ?AnalysisScope $analysis = null,
     ): array {
         try {
             $rawFilter = $filter;
@@ -1618,7 +1675,8 @@ class DataService extends BaseService
                 $filter,
                 $excludeDeleted,
                 $languageId,
-                $this->cmsPreferenceService->getDefaultTimezoneCode()
+                $this->cmsPreferenceService->getDefaultTimezoneCode(),
+                $analysis,
             );
 
             return $rows;
@@ -1651,6 +1709,7 @@ class DataService extends BaseService
         bool $excludeDeleted = true,
         int $languageId = Language::INDEPENDENT_ID,
         int $batchSize = 500,
+        ?AnalysisScope $analysis = null,
     ): \Generator {
         try {
             yield from $this->dataTableRepository->batchesWithFilter(
@@ -1662,6 +1721,7 @@ class DataService extends BaseService
                 $this->cmsPreferenceService->getDefaultTimezoneCode(),
                 '',
                 $batchSize,
+                $analysis,
             );
         } catch (DataQueryException $e) {
             $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
@@ -1719,6 +1779,7 @@ class DataService extends BaseService
         bool $excludeDeleted = true,
         int $languageId = Language::INDEPENDENT_ID,
         int $batchSize = 500,
+        ?AnalysisScope $analysis = null,
     ): \Generator {
         try {
             yield from $this->dataTableRepository->batchesWithUserGroupFilter(
@@ -1729,6 +1790,7 @@ class DataService extends BaseService
                 $languageId,
                 $this->cmsPreferenceService->getDefaultTimezoneCode(),
                 $batchSize,
+                $analysis,
             );
         } catch (DataQueryException $e) {
             $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);

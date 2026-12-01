@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
@@ -159,17 +159,17 @@ class ApiResponseFormatter
 
 ### Examples
 - `GET /cms-api/v1/admin/pages` - List pages
-- `GET /cms-api/v1/admin/pages/123` - Get specific page
+- `GET /cms-api/v1/admin/pages/{page_id}` - Get specific page
 - `POST /cms-api/v1/admin/pages` - Create page
-- `PUT /cms-api/v1/admin/pages/123` - Update page
-- `DELETE /cms-api/v1/admin/pages/123` - Delete page
-- `POST /cms-api/v1/admin/pages/123/publish` - Custom action
+- `PUT /cms-api/v1/admin/pages/{page_id}` - Update page
+- `DELETE /cms-api/v1/admin/pages/{page_id}` - Delete page (marks it deleted)
+- `POST /cms-api/v1/admin/pages/{page_id}/versions/publish` - Custom action
 
 ### Naming Conventions
 - **Resources**: Plural nouns (`pages`, `users`, `assets`)
 - **Actions**: Verbs for custom operations (`publish`, `activate`, `export`)
-- **Parameters**: Snake_case in URLs, camelCase in JSON
-- **Versions**: Simple version numbers (`v1`, `v2`)
+- **Parameters and JSON keys**: snake_case for new fields; a few older list responses keep camelCase keys (for example the `pagination` block: `pageSize`, `totalCount`)
+- **Versions**: only `v1` exists today; the version is a column of `api_routes` (`version`, default `v1`)
 
 ## HTTP Methods & Status Codes
 
@@ -294,425 +294,120 @@ if (canReadPages) {
 
 ## Pagination Pattern
 
-### Request Parameters
-```
-GET /cms-api/v1/admin/pages?page=2&per_page=20&sort=created_at&order=desc
-```
+There is no global pagination layer. Lists that page do it in their service and return a `pagination` block next
+to the items in `data`; `meta` holds only `version` and `timestamp`. Example: `GET /admin/users?page=2&pageSize=20`
+(`AdminUserController::getUsers`, `AdminUserService::getFilteredUsers`):
 
-### Response Format
 ```json
 {
     "status": 200,
     "message": "OK",
     "error": null,
     "logged_in": true,
-    "meta": {
-        "version": "v1",
-        "timestamp": "2025-01-23T10:30:00Z",
+    "meta": { "version": "v1", "timestamp": "2026-12-01T10:30:00+00:00" },
+    "data": {
+        "users": [ /* ... */ ],
         "pagination": {
-            "current_page": 2,
-            "per_page": 20,
-            "total_items": 150,
-            "total_pages": 8,
-            "has_next": true,
-            "has_previous": true,
-            "next_page": 3,
-            "previous_page": 1
+            "page": 2, "pageSize": 20, "totalCount": 150, "totalPages": 8,
+            "hasNext": true, "hasPrevious": true
         }
-    },
-    "data": [
-        // Array of resources
-    ]
+    }
 }
 ```
 
-### Pagination Implementation
-```php
-<?php
-public function getPages(Request $request): JsonResponse
-{
-    $page = (int)$request->query->get('page', 1);
-    $perPage = min((int)$request->query->get('per_page', 20), 100);
-    $sort = $request->query->get('sort', 'id');
-    $order = $request->query->get('order', 'asc');
-    
-    $result = $this->adminPageService->getPaginatedPages($page, $perPage, $sort, $order);
-    
-    return $this->responseFormatter->formatSuccess(
-        $result['data'],
-        'responses/admin/pages/page',
-        Response::HTTP_OK
-    );
-}
-```
+The same block is used by groups, roles, assets, actions, registration codes and page versions (see their response
+schemas under `config/schemas/api/v1/responses/`). Query parameter names differ per endpoint (`pageSize`,
+`page_size`); the request schema or the controller is the source. The admin page list (`GET /admin/pages`) is not
+paged: `AdminPageService::getFilteredPages()` returns every page the caller may see.
 
 ## Filtering & Searching
 
-### Query Parameter Patterns
-```
-GET /cms-api/v1/admin/pages?search=welcome&status=active&created_after=2024-01-01
-```
-
-### Filter Implementation
-```php
-<?php
-public function buildFilters(Request $request): array
-{
-    $filters = [];
-    
-    // Text search
-    if ($search = $request->query->get('search')) {
-        $filters['search'] = $search;
-    }
-    
-    // Status filter
-    if ($status = $request->query->get('status')) {
-        $filters['status'] = $status;
-    }
-    
-    // Date range filters
-    if ($createdAfter = $request->query->get('created_after')) {
-        $filters['created_after'] = new \DateTime($createdAfter);
-    }
-    
-    return $filters;
-}
-```
+Filters are plain query parameters read by the controller and passed to the service, for example
+`GET /admin/users?search=anna&status=active&id_groups=3&sort=email&sortDirection=desc`. A list that can show items
+marked deleted takes `deleted=only|include`, checked against the area's delete right (`DeletedListAccess::filterFor()`). There is
+no generic filter builder.
 
 ## Request Validation Pattern
 
 ### JSON Schema Validation
-All requests are validated against JSON schemas stored in `/config/schemas/api/v1/requests/`:
-
-```php
-<?php
-use App\Controller\Trait\RequestValidatorTrait;
-
-class AdminPageController extends AbstractController
-{
-    use RequestValidatorTrait;
-    
-    public function createPage(Request $request): JsonResponse
-    {
-        try {
-            // Validate request against schema
-            $validatedData = $this->validateRequest(
-                $request,
-                'requests/admin/create_page',
-                $this->jsonSchemaValidationService
-            );
-            
-            // Process validated data
-            $page = $this->adminPageService->createPage($validatedData);
-            
-            return $this->responseFormatter->formatSuccess(
-                $page,
-                'responses/admin/pages/page',
-                Response::HTTP_CREATED
-            );
-            
-        } catch (RequestValidationException $e) {
-            return $this->responseFormatter->formatError(
-                'Validation failed',
-                Response::HTTP_BAD_REQUEST,
-                $e->getValidationErrors()
-            );
-        }
-    }
-}
-```
-
-### Schema Example
-```json
-{
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "required": ["keyword", "pageType"],
-    "properties": {
-        "keyword": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "^[a-zA-Z0-9_-]+$"
-        },
-        "pageType": {
-            "type": "integer",
-            "minimum": 1
-        },
-        "url": {
-            "type": "string",
-            "maxLength": 255
-        },
-        "isHeadless": {
-            "type": "boolean",
-            "default": false
-        }
-    }
-}
-```
+Request bodies are validated against schemas in `config/schemas/api/v1/requests/` through
+`RequestValidatorTrait::validateRequest($request, '<schema>', $this->jsonSchemaValidationService)`. A failure throws
+`RequestValidationException`; `ApiExceptionListener` turns it into a 400 with the field errors in `validation`
+(`schema`, `errors`, `missing_fields`, and `request_data` with secrets masked outside prod). See
+[06-json-schema-validation.md](./06-json-schema-validation.md).
 
 ## Error Handling Pattern
 
 ### Error Response Structure
 ```json
 {
-    "status": 400,
-    "message": "Bad Request",
-    "error": "Validation failed",
+    "status": 404,
+    "message": "Not Found",
+    "error": "Page not found",
     "logged_in": true,
-    "meta": {
-        "version": "v1",
-        "timestamp": "2025-01-23T10:30:00Z"
-    },
-    "data": null,
-    "validation": [
-        "Field 'keyword': This field is required",
-        "Field 'pageType': Must be a positive integer"
-    ]
+    "meta": { "version": "v1", "timestamp": "2026-12-01T10:30:00+00:00" },
+    "data": null
 }
 ```
+
+`data` may carry a domain payload (for example a `reason` such as `arms_hidden`); `validation` is added only for
+request validation errors.
 
 ### Exception Handling
-```php
-<?php
-namespace App\EventListener;
+Services throw `ServiceException` with the HTTP status as its code (`throwNotFound`, `throwForbidden`,
+`throwBadRequest`, ...). A controller either catches it and returns `formatException($e)`, or lets it bubble to
+`ApiExceptionListener::onKernelException()` (only for paths under `/cms-api/`), which handles, in order:
 
-class ApiExceptionListener
-{
-    public function onKernelException(ExceptionEvent $event): void
-    {
-        $exception = $event->getThrowable();
-        $request = $event->getRequest();
-        
-        // Only handle API requests
-        if (!str_starts_with($request->getPathInfo(), '/cms-api/')) {
-            return;
-        }
-        
-        $response = match (true) {
-            $exception instanceof RequestValidationException => $this->handleValidationException($exception),
-            $exception instanceof AccessDeniedException => $this->handleAccessDeniedException($exception),
-            $exception instanceof NotFoundHttpException => $this->handleNotFoundException($exception),
-            default => $this->handleGenericException($exception)
-        };
-        
-        $event->setResponse($response);
-    }
-}
-```
+1. `RequestValidationException`: 400 with `validation`.
+2. `\InvalidArgumentException` (often a JSON parse error): 400.
+3. `PluginRateLimitedException`: 429 `rate_limited` with `meta.retry_after` and a `Retry-After` header.
+4. `ServiceException`: its code as the status, its data as `data`.
+5. Anything else: the `HttpExceptionInterface` status or 500. Outside debug a 5xx message becomes the generic
+   `ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR`, so internals do not leak.
+
+### Status codes in use
+200 and 201 (create), 202 (plugin operations), 204 (a few deletes), 400, 401, 403, 404 (also for a page the caller
+may not see), 409 (conflict, stale version, edit lock), 422, 429 (rate limits), 500.
 
 ## Versioning Pattern
 
-### URL Versioning
-```
-/cms-api/v1/admin/pages  # Version 1
-/cms-api/v2/admin/pages  # Version 2
-```
-
-### Controller Versioning
-```php
-<?php
-// Version 1
-namespace App\Controller\Api\V1\Admin;
-class AdminPageController { }
-
-// Version 2
-namespace App\Controller\Api\V2\Admin;
-class AdminPageController { }
-```
-
-### Database Route Versioning
-```sql
-INSERT INTO `api_routes` (`route_name`, `version`, `path`, `controller`) VALUES
-('admin_get_pages', 'v1', '/admin/pages', 'App\\Controller\\AdminPageController::getPages'),
-('admin_get_pages', 'v2', '/admin/pages', 'App\\Controller\\AdminPageController::getPages');
-```
+Routes live in `api_routes` with a `version` column (default `v1`, unique with `path` and `methods`) and are loaded
+by `ApiRouteLoader` under `/cms-api/{version}`. Only `v1` exists; controllers live in `App\Controller\Api\V1`.
+Plugin routes follow `/cms-api/{version}/plugins/{pluginId}/...`. A route is added or changed by a generated
+Doctrine migration that writes `api_routes` and `rel_api_routes_permissions` (see
+[02-dynamic-routing.md](./02-dynamic-routing.md)).
 
 ## Resource Representation
 
-### Single Resource
-```json
-{
-    "status": 200,
-    "message": "OK",
-    "error": null,
-    "logged_in": true,
-    "meta": {
-        "version": "v1",
-        "timestamp": "2025-01-23T10:30:00Z"
-    },
-    "data": {
-        "id": 123,
-        "keyword": "welcome",
-        "url": "/welcome",
-        "isHeadless": false,
-        "navigationMembership": ["web_header"],
-        "createdAt": "2024-01-15T10:30:00Z",
-        "updatedAt": "2024-01-20T14:45:00Z"
-    }
-}
-```
+A resource is returned as `data` of the envelope; its shape is the response schema named in `formatSuccess()`.
+Doctrine entities are normalized by the Symfony serializer unless the caller passes `skipNormalization`. There are
+no hypermedia links (`_links`) and no content negotiation: requests and responses are `application/json`.
 
-### Collection Resource
-```json
-{
-    "status": 200,
-    "message": "OK",
-    "error": null,
-    "logged_in": true,
-    "meta": {
-        "version": "v1",
-        "timestamp": "2025-01-23T10:30:00Z",
-        "pagination": {
-            "current_page": 1,
-            "per_page": 20,
-            "total_items": 50,
-            "total_pages": 3
-        }
-    },
-    "data": [
-        {
-            "id": 123,
-            "keyword": "welcome",
-            "url": "/welcome"
-        },
-        {
-            "id": 124,
-            "keyword": "about",
-            "url": "/about"
-        }
-    ]
-}
-```
+## Headers
 
-## HATEOAS (Hypermedia)
-
-### Resource Links
-```json
-{
-    "data": {
-        "id": 123,
-        "keyword": "welcome",
-        "_links": {
-            "self": "/cms-api/v1/admin/pages/123",
-            "sections": "/cms-api/v1/admin/pages/123/sections",
-            "publish": "/cms-api/v1/admin/pages/123/publish",
-            "preview": "/cms-api/v1/pages/welcome?preview=true"
-        }
-    }
-}
-```
-
-## Content Negotiation
-
-### Accept Header Support
-```
-Accept: application/json                    # Default JSON response
-Accept: application/vnd.selfhelp.v1+json   # Versioned JSON response
-Accept: application/xml                     # XML response (if supported)
-```
-
-### Content-Type Requirements
-```
-Content-Type: application/json  # For POST/PUT/PATCH requests
-```
-
-## Security Headers
-
-### Required Headers
-```
-Authorization: Bearer {jwt_token}    # JWT authentication
-Content-Type: application/json       # Request content type
-Accept: application/json             # Response content type
-```
-
-### Response Security Headers
-```
-X-Content-Type-Options: nosniff
-X-Frame-Options: DENY
-X-XSS-Protection: 1; mode=block
-Strict-Transport-Security: max-age=31536000
-```
+- Requests: `Authorization: Bearer <jwt>` (when signed in) and `Content-Type: application/json` for bodies.
+- File and export responses set `X-Content-Type-Options: nosniff` themselves (assets, form files, data exports).
+  Other security headers are the web server's job; the API does not add them.
 
 ## Testing Patterns
 
-### Controller Testing
+Controller tests extend `tests/Support/QaWebTestCase`, sign in as a QA persona and assert the envelope:
+
 ```php
-<?php
-public function testCreatePage(): void
+public function testEditorCannotDeleteUser(): void
 {
-    $pageData = [
-        'keyword' => 'test-page',
-        'pageType' => 1,
-        'url' => '/test-page',
-        'isHeadless' => false
-    ];
-    
-    $response = $this->client->request('POST', '/cms-api/v1/admin/pages', [
-        'json' => $pageData,
-        'headers' => ['Authorization' => 'Bearer ' . $this->getAuthToken()]
-    ]);
-    
-    $this->assertResponseStatusCodeSame(201);
-    $data = json_decode($response->getContent(), true);
-    $this->assertEquals('test-page', $data['data']['keyword']);
+    $token = $this->loginAsQaEditor();
+    $envelope = $this->jsonRequest('DELETE', '/cms-api/v1/admin/users/' . $userId, null, $token);
+    $this->assertEnvelope403($envelope);
 }
 ```
 
-### Schema Validation Testing
-```php
-<?php
-public function testRequestValidation(): void
-{
-    $invalidData = [
-        'keyword' => '', // Invalid: empty string
-        'pageType' => -1  // Invalid: negative number
-    ];
-    
-    $response = $this->client->request('POST', '/cms-api/v1/admin/pages', [
-        'json' => $invalidData,
-        'headers' => ['Authorization' => 'Bearer ' . $this->getAuthToken()]
-    ]);
-    
-    $this->assertResponseStatusCodeSame(400);
-    $data = json_decode($response->getContent(), true);
-    $this->assertArrayHasKey('error_details', $data);
-}
-```
+Permission-sensitive routes use `PermissionMatrixProvider` (`assertAdminOnlyMatrix()`, `assertForbiddenForNonAdmins()`)
+and `#[Group('security')]`. See [15-testing-guidelines.md](./15-testing-guidelines.md).
 
 ## Performance Patterns
 
-### Caching Strategy
-```php
-<?php
-public function getPages(Request $request): JsonResponse
-{
-    $cacheKey = 'pages_' . md5($request->getQueryString());
-    
-    $data = $this->cache->get($cacheKey, function (ItemInterface $item) use ($request) {
-        $item->expiresAfter(300); // 5 minutes
-        return $this->adminPageService->getPages($this->buildFilters($request));
-    });
-    
-    return $this->responseFormatter->formatSuccess($data, 'responses/admin/pages/page');
-}
-```
-
-### Eager Loading
-```php
-<?php
-// Repository method with eager loading
-public function findPagesWithSections(): array
-{
-    return $this->createQueryBuilder('p')
-        ->leftJoin('p.pageSections', 'ps')
-        ->leftJoin('ps.section', 's')
-        ->addSelect('ps', 's')
-        ->getQuery()
-        ->getResult();
-}
-```
-
----
-
-**Next**: [JSON Schema Validation](./06-json-schema-validation.md)
+- Cache reads through `CacheService` with a category and the entity scopes the result depends on; never a raw
+  `cache->get()` in a controller. See [17-global-cache-system.md](./17-global-cache-system.md).
+- Batch-load in repositories (joins with `addSelect`) instead of loading relations per row; see
+  [performance-n1-queries.md](./performance-n1-queries.md).

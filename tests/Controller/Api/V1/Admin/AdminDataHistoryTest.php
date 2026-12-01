@@ -9,15 +9,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Admin;
 
+use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataTable;
-use App\Entity\Group;
-use App\Entity\Page;
-use App\Entity\Section;
 use App\Entity\User;
-use App\Service\CMS\Common\StyleNames;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\RoleDataAccessFactory;
+use App\Tests\Support\Factories\RoleFactory;
 use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
@@ -126,6 +124,57 @@ final class AdminDataHistoryTest extends QaWebTestCase
         );
     }
 
+    /**
+     * F26 (P1-A6): the audit keeps the refusals. A refusal of a read of one version names that version
+     * (`record:<id>@v<n>`), and an allowed read, however many, writes nothing.
+     */
+    public function testARefusedVersionReadIsAuditedWithTheVersionAskedForAndAnAllowedOneWritesNothing(): void
+    {
+        $w = $this->world('qa_adh_audit');
+        $base = sprintf('/cms-api/v1/admin/data/tables/%s/records/%d', $w['tableName'], $w['record']);
+
+        // A role that may use the data routes but holds no grant on this table.
+        $role = $this->grants->createRole('qa_adh_audit_role');
+        (new RoleFactory($this->em))->grantPermission($role, 'admin.data.read');
+        $reader = $this->users->createUser('qa.adh.audit@selfhelp.test', 'Audit Reader', roles: [$role]);
+        $this->grants->assignRoleToUser($reader, $role);
+        $readerToken = $this->loginAs('qa.adh.audit@selfhelp.test');
+        $readerId = (int) $reader->getId();
+
+        $refusedBefore = $this->auditRecordRefs($readerId);
+        foreach ([
+            ['/versions/1', 'record:' . $w['record'] . '@v1'],
+            ['/compare?from=1&to=2', 'record:' . $w['record'] . '@v2'],
+            ['/history', null],
+        ] as [$path, $expectedRef]) {
+            $refused = $this->jsonRequest('GET', $base . $path, null, $readerToken);
+            self::assertSame(Response::HTTP_FORBIDDEN, $refused['status'] ?? null, $path . ': ' . (json_encode($refused) ?: ''));
+        }
+        self::assertSame(
+            [
+                'record:' . $w['record'] . '@v1',
+                'record:' . $w['record'] . '@v2',
+                null,
+            ],
+            array_slice($this->auditRecordRefs($readerId), count($refusedBefore)),
+            'Each refusal wrote one row; a refusal that names a version keeps it, the history list names none.',
+        );
+
+        // The administrator reads the same record in every way: nothing is written.
+        $admin = $this->loginAsQaAdmin();
+        $adminUser = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
+        self::assertInstanceOf(User::class, $adminUser);
+        $adminId = (int) $adminUser->getId();
+        $allowedBefore = $this->auditRecordRefs($adminId);
+        foreach (['/history', '/versions/1', '/compare?from=1&to=2'] as $path) {
+            $allowed = $this->jsonRequest('GET', $base . $path, null, $admin);
+            self::assertSame(200, $allowed['status'] ?? null, $path . ': ' . (json_encode($allowed) ?: ''));
+        }
+        $dry = $this->jsonRequest('POST', $base . '/restore', ['version' => 1, 'dry_run' => true], $admin);
+        self::assertSame(200, $dry['status'] ?? null, json_encode($dry) ?: '');
+        self::assertSame($allowedBefore, $this->auditRecordRefs($adminId), 'An allowed read, compare or restore preview is not audited.');
+    }
+
     public function testGuestIsUnauthorized(): void
     {
         $w = $this->world('qa_adh_guest');
@@ -148,6 +197,21 @@ final class AdminDataHistoryTest extends QaWebTestCase
             $user,
         );
         self::assertSame(Response::HTTP_FORBIDDEN, $envelope['status'] ?? null, json_encode($envelope) ?: '');
+    }
+
+    /**
+     * The `record_ref` of every audit row of one user, oldest first.
+     *
+     * @return list<string|null>
+     */
+    private function auditRecordRefs(int $userId): array
+    {
+        $refs = [];
+        foreach ($this->em->getConnection()->fetchFirstColumn('SELECT record_ref FROM data_access_audits WHERE id_users = :user ORDER BY id', ['user' => $userId]) as $ref) {
+            $refs[] = is_string($ref) ? $ref : null;
+        }
+
+        return $refs;
     }
 
     /**

@@ -64,4 +64,17 @@ final class AccessCatalogueFreshnessTest extends QaKernelTestCase
             'These permissions guard no route and open no screen (rule 4.14): remove them or give them a route or screen.'
         );
     }
+
+    public function testTheResponseShapingExceptionsAreRealAndStillGuardNothing(): void
+    {
+        $exporter = $this->exporter();
+        $table = $exporter->readRouteTable();
+        $screens = $exporter->loadScreens($exporter->resolveFrontendDir());
+
+        self::assertSame(
+            [],
+            $exporter->findStaleResponseShapingEntries($table, $screens),
+            'These response-shaping permissions are no core permission or guard a route or screen after all: take them off AccessCatalogueRenderer::RESPONSE_SHAPING_PERMISSIONS (rule 4.14).'
+        );
+    }
 }

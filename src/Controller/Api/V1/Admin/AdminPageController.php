@@ -15,6 +15,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminPageService;
 use App\Service\CMS\Admin\PageDraftVersionService;
 use App\Service\Core\ApiResponseFormatter;
+use App\Service\Security\DeletedListAccess;
 use App\Service\Core\LookupService;
 use App\Service\JSON\JsonSchemaValidationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -41,6 +42,7 @@ class AdminPageController extends AbstractController
         private readonly UserContextService $userContextService,
         private readonly \App\Service\CMS\Admin\PageExportImportService $pageExportImportService,
         private readonly PageDraftVersionService $draftVersions,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
@@ -51,8 +53,10 @@ class AdminPageController extends AbstractController
      * @route /admin/pages
      * @route /admin/pages/{language_id}
      * @method GET
+     *
+     * `?deleted=only|include` also answers the pages marked deleted (callers with `admin.page.delete`).
      */
-    public function getPages(): JsonResponse
+    public function getPages(Request $request): JsonResponse
     {
         try {
             $userId = $this->userContextService->getCurrentUser()?->getId();
@@ -64,14 +68,18 @@ class AdminPageController extends AbstractController
                 );
             }
 
+            $deleted = $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.page.delete');
+
             // Use SQL-based filtering for pages (no dataFetcher needed)
-            $pages = $this->adminPageService->getFilteredPages($userId);
+            $pages = $this->adminPageService->getFilteredPages($userId, ['deleted' => $deleted]);
 
             return $this->responseFormatter->formatSuccess(
                 $pages,
                 'responses/common/_admin_page_definition',
                 Response::HTTP_OK // Explicitly pass the status code
             );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
             // Attempt to get a valid HTTP status code from the exception, default to 500
             $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) ? $e->getCode() : Response::HTTP_INTERNAL_SERVER_ERROR;
@@ -219,6 +227,57 @@ class AdminPageController extends AbstractController
             return $this->responseFormatter->formatSuccess(
                 $page,
                 'responses/admin/pages/page'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatError(
+                $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * Restore a page that was marked deleted
+     *
+     * @route /admin/pages/{page_id}/restore
+     * @method POST
+     */
+    public function restorePage(int $page_id): JsonResponse
+    {
+        try {
+            $page = $this->adminPageService->restorePage($page_id);
+
+            return $this->responseFormatter->formatSuccess(
+                $page,
+                'responses/admin/pages/page'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatError(
+                $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * The history of who may reach the page: its groups, its routes and whether it is open to everybody
+     *
+     * @route /admin/pages/{page_id}/access-history
+     * @method GET
+     */
+    public function getAccessHistory(Request $request, int $page_id): JsonResponse
+    {
+        try {
+            $page = max(1, (int) $request->query->get('page', 1));
+            $pageSize = max(1, (int) $request->query->get('page_size', 20));
+
+            return $this->responseFormatter->formatSuccess(
+                $this->adminPageService->getAccessHistory($page_id, $page, $pageSize),
+                'responses/admin/revision_history'
             );
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);

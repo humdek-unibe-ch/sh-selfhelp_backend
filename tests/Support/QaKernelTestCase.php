@@ -28,6 +28,13 @@ abstract class QaKernelTestCase extends KernelTestCase
 
     protected EntityManagerInterface $em;
 
+    /**
+     * The highest `scheduled_jobs.id` when the test began. The QA fixtures leave jobs behind (the planning job, the task job
+     * and the mail of the blinded walk's action, fix 1 of the December rework); every row a test makes is newer, so a test
+     * that reads "the planning jobs" reads its own ({@see InteractsWithActionPlanning::planningJobRows()}).
+     */
+    protected int $jobsAtStart = 0;
+
     protected function setUp(): void
     {
         self::bootKernel();
@@ -35,6 +42,7 @@ abstract class QaKernelTestCase extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $em);
         $this->em = $em;
         $this->assertQaBaselineLoaded($this->em);
+        $this->jobsAtStart = self::coerceInt($this->em->getConnection()->fetchOne('SELECT COALESCE(MAX(id), 0) FROM scheduled_jobs'));
     }
 
     /**

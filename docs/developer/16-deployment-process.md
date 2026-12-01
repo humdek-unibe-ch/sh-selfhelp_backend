@@ -1,24 +1,32 @@
 # Deployment Process
 
 Audience: Developers and technical operators.
-Status: active.
+Status: outdated. Kept until a decision to archive it; see the banner.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
-> ⚠️ **Document status.** The SQL-script-based "update_scripts" examples
-> further down in this file describe the legacy bootstrap and are kept
-> only for historical context. As of the pre-release DB cutover, fresh
-> installs run **Doctrine migrations only** — no `db/legacy/` SQL is
-> applied. The authoritative deploy steps are:
+> **Outdated (checked 2026-11-30).** Most of this page describes a manual
+> SelfHelp 1 style deployment: a `version` table, `db/update_scripts/*.sql`,
+> `api_routes.sql`, a hand-written deploy and rollback shell script and an
+> invented `user_profiles` feature. None of that exists. Production instances
+> are installed and updated by the manager from signed registry releases
+> (Docker images; backup, maintenance mode, migrations, plugin reinstall,
+> health check): see
+> [../operations/platform-and-plugin-ecosystem.md](../operations/platform-and-plugin-ecosystem.md),
+> [../operations/ecosystem-release-and-update-runbook.md](../operations/ecosystem-release-and-update-runbook.md)
+> and [../operations/docker-release-pipeline.md](../operations/docker-release-pipeline.md).
+> For a non-manager install the database steps are:
 >
 > ```bash
 > php bin/console doctrine:migrations:status
 > php bin/console doctrine:migrations:migrate --no-interaction
 > php bin/console doctrine:schema:validate
 > php bin/console cache:clear --env=prod
-> php bin/console cache:clear-api-routes
 > ```
+>
+> (A successful migration run clears the API route and permission caches
+> itself.)
 >
 > See `README.md → Database Bootstrap (migrations-only)` and
 > `docs/developer/14-development-workflow.md` for the canonical workflow.

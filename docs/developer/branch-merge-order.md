@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 ecosystem repositories (backend, shared, frontend, mobile, manager, plugin registry, plugin repos).
-Last verified: 2026-06-10.
+Last verified: 2026-11-30 (workflow inventory: release workflows, `e2e-access.yml`, the frontend checkout of `backend-tests.yml`).
 Source of truth: the workflow files under each repo's `.github/workflows/` plus this document; when they disagree, the workflows win and this document must be updated.
 
 ## The problem this design solves
@@ -121,8 +121,10 @@ offline); its cross-repo needs only appear in the nightly/dispatch
 |------|----------|----------|-----------------|----------------|
 | backend | `core-backend-check.yml` | yes | none | PHPStan level max, zero baseline |
 | backend | `plugin-host-check.yml` | yes | none | composer validate, headers, lint, JSON schemas compile, unit suite, container lint, migrations + schema validate, plugin CLI/DI/doctor |
-| backend | `backend-tests.yml` | yes | none | reset-db + unit + smoke + security matrix + golden + certification suites |
+| backend | `backend-tests.yml` | yes | frontend `docs/reference/admin-screens.json` (same-branch-or-main) | reset-db + unit + smoke + security matrix (incl. access catalogue freshness) + golden + certification suites + Integration shards |
 | backend | `migration-test.yml` | yes (migration paths) | none | migration up()+down() round-trips |
+| backend | `docker-release.yml` | no (`v*` tags + dispatch) | none | builds and pushes the backend images (boot smoke) |
+| backend | `post-deploy-smoke.yml` | no (after deploy) | none | health, login, page, job, Mercure against a deployed instance |
 | backend | `ecosystem-compat.yml` | no (nightly + dispatch) | shared, frontend, mobile (same-branch-or-main) | shared build + schema parity, backend smoke/golden, frontend+mobile vs locally built shared |
 | shared | `shared-tests.yml` | yes | backend (same-branch-or-main) | typecheck, Vitest + coverage gate, schema parity vs backend |
 | shared | `plugin-sdk-check.yml` | yes | backend (same-branch-or-main) | headers, typecheck, tsup build, SDK exports, schema parity, unit tests |
@@ -130,9 +132,13 @@ offline); its cross-repo needs only appear in the nightly/dispatch
 | frontend | `frontend-tests.yml` | yes | none | headers, Vitest (MSW, no real outbound) |
 | frontend | `plugin-runtime-check.yml` | yes | none | tsc, plugins-sync dry-run, host-singleton check, Next build |
 | frontend | `e2e-golden.yml` | yes (e2e paths) | backend (same-branch-or-main) | Playwright golden flows against the real stack |
+| frontend | `e2e-access.yml` | yes (admin/access paths) | backend (same-branch-or-main) | least-privilege walk as the restricted QA personas (`npm run test:access`) |
+| frontend | `publish-verify.yml` | no (`v*` tags, releases, dispatch) | none | build/publish verification |
+| frontend | `frontend-release.yml` | no (`v*` tags + dispatch) | none | builds and publishes the frontend image |
 | frontend | `visual-snapshots.yml` | label/dispatch | backend (same-branch-or-main) | visual regression baselines |
 | frontend | `lighthouse.yml` | dispatch | backend (same-branch-or-main) | performance budgets |
 | mobile | `plugin-mobile-check.yml` | yes | shared (same-branch-or-main) | headers, typecheck, renderer + style-registry parity, plugins-sync dry-run, web export |
+| mobile | `web-preview-release.yml` | no (release) | none | builds and publishes the mobile web preview image |
 | manager | `ci.yml` | yes | none | typecheck, lint, tests, schema+signature validation, license report, build, offline smoke |
 | manager | `e2e-docker.yml` | no (nightly + dispatch) | backend, frontend (input > same-branch > main) | real-Docker install/update/backup/restore/rollback journey |
 | registry | `build-registry.yml` | yes | backend raw file (same-branch-or-main) | registry.json + manifests validate, signed releases verify, trust guard, schema-sync check; publishes Pages on main |

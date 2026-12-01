@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (trusted-keys format).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin install — whether it arrives via a public registry, a
@@ -22,8 +22,7 @@ checksums + compatibility) was approved by the publisher's CI.
 
 - **Algorithm**: Ed25519 (libsodium `crypto_sign_detached`).
 - **Key storage**: every host environment lists trusted publisher
-  public keys in `SELFHELP_PLUGIN_TRUSTED_KEYS` as a comma-separated
-  list of `<keyId>;<base64-public-key>` entries.
+  public keys in `SELFHELP_PLUGIN_TRUSTED_KEYS` as `<keyId>=<base64-public-key>` pairs separated by `;`.
 - **Key rotation**: the registry-entry schema includes `keyId`. Hosts
   may trust multiple key ids simultaneously, so rotation is a matter
   of adding the new key to `SELFHELP_PLUGIN_TRUSTED_KEYS`, switching

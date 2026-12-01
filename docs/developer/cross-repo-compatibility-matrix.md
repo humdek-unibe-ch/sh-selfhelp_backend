@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-28.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -95,10 +95,30 @@ the same change wave:
 - raise `sh-selfhelp_backend` → `supports.frontend` to the first frontend version that
   adopts it.
 
-> **Current floor (2026-11-26):** **frontend `>=0.1.79` ⇄ core `>=0.1.52`** (plugin host hooks:
+> **Current floor (2026-11-28):** **frontend `>=0.2.0 <0.3.0` ⇄ core `>=0.2.0`** (the December 2026 revision
+> rework, core 0.2.0: one revision journal with the deleted marker and restore, versioned actions with trigger logs,
+> pause, dry run and the needs-attention list, the participant timeline `GET /admin/users/{userId}/timeline`, and forms
+> filled in on behalf of a managed participant: `allow_on_behalf`, the permission `form.on_behalf`,
+> `GET /users/managed`, `on_behalf_of_user_id`; pluginApiVersion `0.3.0`). The backend `supports.frontend` is raised
+> here from `>=0.1.79 <0.2.0` to `>=0.2.0 <0.3.0` (every pre-1.0 minor is breaking, so it is closed at `<0.3.0`);
+> frontend 0.2.0, the same wave, raises its `supports.core` to the core minor `0.2`. Until frontend 0.2.0 is tagged
+> (2026-11-28: the frontend repository still declares `>=0.1.52 <0.2.0`), the registry resolver refuses to pair this
+> core with frontend 0.1.79 in either direction; that is the coordinated-wave behaviour described above, not a defect.
+> **Plugin API `0.3.0`** is additive (`PluginRevisionJournalInterface`, `PluginRandomSeedInterface`, the seed and the
+> page version of `PluginRecordWriterInterface::saveFor()`): a plugin that declares `pluginApiVersion` `0.2.0` or
+> `0.1.0` keeps loading, because a bare version is a minimum within the same major (host `0.3.0` accepts `0.3.0`,
+> `0.2.0`, `0.2.9`; it refuses `0.3.1`, `0.4.0`, `1.0.0`). What does **not** survive the minor is a plugin, or a
+> registry release record, whose declared range is closed, such as `compatibility.selfhelp` `>=0.1.0 <0.2.0` or
+> `compatibility.pluginApi` `>=0.1.0 <0.2.0`: core `0.2.0` and plugin API `0.3.0` are outside it, so install and update
+> preflight refuse it until the plugin repository publishes an open floor (see "Recommended compatibility ranges" in
+> the plugin developer guide). The SurveyJS plugin 0.3.4 declares `selfhelp` `>=0.1.0` and `pluginApiVersion` `0.1.0`
+> in its manifest, which core `0.2.0` accepts; its registry release record carries `pluginApi` `>=0.1.0 <0.2.0` (the
+> registry script closes a bare version at the next minor), which the release resolver refuses on plugin API `0.2.0`
+> and `0.3.0` alike.
+> The floor before it (2026-11-26) was **frontend `>=0.1.79` ⇄ core `>=0.1.52`** (plugin host hooks:
 > resource tags and where-used, plugin settings and action-plannable jobs, sync maps, `content_ref` /
-> `record_ref`, pluginApiVersion `0.2.0`). The backend `supports.frontend` is raised here; frontend 0.1.79
-> raises its `supports.core` to `>=0.1.52`.
+> `record_ref`, pluginApiVersion `0.2.0`). Frontend 0.1.79
+> raised its `supports.core` to `>=0.1.52`.
 > The floor before it was frontend `>=0.1.77` ⇄ core `>=0.1.50` (live-sync follow-ups:
 > `409 lock_idle_ended` after the idle end; delete/publish callers read the lock and respect another's lock;
 > frontend 0.1.77 handles both).
@@ -671,13 +691,13 @@ the same change wave:
 
 | Component | Version | Anchored to |
 |-----------|---------|-------------|
-| Host CMS (`selfhelp.cms_version`) | `0.1.50` | — |
-| Host plugin API (`selfhelp.plugin_api_version`) | `0.1.0` | consumed by plugin `compatibility.pluginApi` |
+| Host CMS (`selfhelp.cms_version`) | `0.2.0` | December 2026 revision rework (core 0.2.0) |
+| Host plugin API (`selfhelp.plugin_api_version`) | `0.3.0` | consumed by plugin `compatibility.pluginApi`; 0.3.0 adds the journal API and the plugin seed (additive) |
 | `@selfhelp/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
 | `sh-selfhelp_frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
 | `sh-selfhelp_frontend` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
 | `sh-selfhelp_frontend` → core (`release-manifest.json` `supports.core`) | `>=0.1.48 <0.2.0` | core 0.1.48 wave (role-scope) |
-| `sh-selfhelp_backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.1.77 <0.2.0` | frontend 0.1.77 handles `lock_idle_ended` and lock status for delete/publish callers (core 0.1.50) |
+| `sh-selfhelp_backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.2.0 <0.3.0` | frontend 0.2.0 adopts the December 2026 rework screens and routes (timeline, on-behalf picker, versioned actions; core 0.2.0) |
 | `sh-selfhelp_backend` → manager (`release-manifest.json` `supports.manager`) | `>=1.7.0` | manager that backs up form_files/assets/plugin volumes (registry `requiresManager` raised at publish) |
 | `selfhelp-mobile-preview` image (`sh-selfhelp_mobile`) | `0.1.35` | entry lists on the phone; floor-neutral for manager |
 | `selfhelp-mobile-preview` → core (`release-manifest.json` `supports.core`) | `>=0.1.45 <0.2.0` | list is the form; pair via `supports.core` |
@@ -685,8 +705,8 @@ the same change wave:
 | `sh-selfhelp_mobile` | `0.1.35` | `entry-form-list` / `data-view` renderer, participant create/edit/delete, history and conflict handling, uploads |
 | `sh-selfhelp_mobile` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-table style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
 | `sh-manager` (tool) | `1.6.6` | installs/routes/updates the mobile-preview service; **provisions it by default on every install** (auxiliary — a registry with no compatible preview does not fail the install) and bootstraps it via `update-mobile-preview`; runs the dual-axis plugin mobile gate (RN/Expo read from the descriptor's top-level `reactNativeVersion`/`expoSdkVersion`) |
-| `sh2-shp-survey-js` (`compatibility.selfhelp`) | `>=0.1.0 <0.2.0` | host CMS minor `0.1` |
-| `sh2-shp-survey-js` (`pluginApiVersion`) | `0.1.0` | host plugin API `0.1.0` |
+| `sh2-shp-survey-js` (`compatibility.selfhelp`) | `>=0.1.0` | open floor (manifest 0.3.4): accepted by core `0.2.0`. Its registry release record says `compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range the release resolver refuses on plugin API `0.2.0` and `0.3.0` (plugin repository and registry, not changed from the backend) |
+| `sh2-shp-survey-js` (`pluginApiVersion`) | `0.1.0` | host plugin API `0.1.0`; still accepted by host `0.3.0` (a bare version is a minimum within the same major) |
 | `sh2-shp-survey-js` (`compatibility.mobile`) | `^0.1.0` | mobile renderer contract axis (gated vs the preview image's `mobileRendererVersion`) |
 | `sh2-shp-survey-js` runtime targets | `react ^19`, `node ^22`, `reactNative ^0.83`, `expoSdk ^55` | client runtimes |
 
@@ -699,7 +719,7 @@ the same change wave:
 > **Mobile ⇄ core coupling (one-directional `supports.core`).** The registry
 > resolver's bidirectional `release-manifest.json` gate pairs **frontend ⇄
 > core**. The mobile-preview image also ships `release-manifest.json` with
-> `supports.core` (currently `>=0.1.36 <0.2.0`); that range is emitted into
+> `supports.core` (on 2026-11-30 `>=0.2.0 <0.3.0`, mobile 0.2.0); that range is emitted into
 > `mobile-preview-release.json` as `requiredCoreRange` and is the authoritative
 > pairing signal — **not** equality between the mobile package SemVer (may stay
 > `0.1.33`) and the core version. Core intentionally does **not** declare

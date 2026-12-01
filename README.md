@@ -194,8 +194,9 @@ JWT_PUBLIC_KEY=%kernel.project_dir%/config/jwt/public.pem
 > `db/new_create_db.sql` or any other SQL dump. The full schema, all stored
 > procedures, and every seed row (lookups, languages, fields, styles, API
 > routes, system pages, default groups, …) are built end-to-end by Doctrine
-> migrations. The legacy SQL bootstrap files have been archived under
-> `[db/legacy/](db/legacy/README.md)` for historical reference only.
+> migrations. The seed migrations read their rows from the SelfHelp 1 dump
+> `db/legacy/new_create_db.sql` (through `migrations/LegacySeedTrait.php`); it is
+> never loaded directly.
 
 ```bash
 # 1) Create an empty database (see "Database Setup" above for grants).

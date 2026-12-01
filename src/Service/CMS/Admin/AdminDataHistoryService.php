@@ -17,6 +17,7 @@ use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Versioning\VersionRef;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -34,11 +35,12 @@ class AdminDataHistoryService extends BaseService
     }
 
     /**
+     * @param int|null $version The record version the request names; a refusal keeps it as `record_ref` in the audit (F26)
      * @return array{table_id: int, record_id: int}
      */
-    public function assertCanRead(string $tableName, int $recordId, int $userId): array
+    public function assertCanRead(string $tableName, int $recordId, int $userId, ?int $version = null): array
     {
-        return $this->assertAccess($tableName, $recordId, $userId, DataAccessSecurityService::PERMISSION_UPDATE);
+        return $this->assertAccess($tableName, $recordId, $userId, DataAccessSecurityService::PERMISSION_UPDATE, $version);
     }
 
     /**
@@ -63,7 +65,7 @@ class AdminDataHistoryService extends BaseService
      */
     public function version(string $tableName, int $recordId, int $userId, int $version): array
     {
-        $this->assertCanRead($tableName, $recordId, $userId);
+        $this->assertCanRead($tableName, $recordId, $userId, $version);
         $payload = [
             'revision' => $this->history->revision($recordId, $version),
             'state' => $this->history->state($recordId, $version),
@@ -77,7 +79,7 @@ class AdminDataHistoryService extends BaseService
      */
     public function compare(string $tableName, int $recordId, int $userId, int $from, int $to): array
     {
-        $this->assertCanRead($tableName, $recordId, $userId);
+        $this->assertCanRead($tableName, $recordId, $userId, $to);
 
         return $this->withFileUrls($this->history->compare($recordId, $from, $to), $tableName, $recordId);
     }
@@ -95,7 +97,8 @@ class AdminDataHistoryService extends BaseService
         ?int $expectedVersion,
         bool $dryRun,
     ): array {
-        $access = $this->assertCanRead($tableName, $recordId, $userId);
+        // A restore writes: it needs the live table, a table marked deleted takes no writes.
+        $access = $this->assertAccess($tableName, $recordId, $userId, DataAccessSecurityService::PERMISSION_UPDATE, $version, true);
         if (!$dryRun && ($expectedVersion === null || $expectedVersion < 1)) {
             throw new ServiceException(
                 'The version of the entry you are changing is required (expected_version).',
@@ -142,7 +145,7 @@ class AdminDataHistoryService extends BaseService
         int $languageId,
         int $index,
     ): array {
-        $this->assertCanRead($tableName, $recordId, $userId);
+        $this->assertCanRead($tableName, $recordId, $userId, $version);
         $file = $this->history->historicalFile($recordId, $version, $fieldKey, $languageId, $index);
         if ($file === null) {
             throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
@@ -154,14 +157,17 @@ class AdminDataHistoryService extends BaseService
     /**
      * @return array{table_id: int, record_id: int}
      */
-    private function assertAccess(string $tableName, int $recordId, int $userId, int $permission): array
+    private function assertAccess(string $tableName, int $recordId, int $userId, int $permission, ?int $version = null, bool $writes = false): array
     {
-        $table = $this->dataService->getDataTableByName($tableName);
+        // History reads also reach a table marked deleted (it is read only through the admin history); a write
+        // (a restore) needs the live table.
+        $table = $writes ? $this->dataService->getDataTableByName($tableName) : $this->dataService->getDataTableByNameForHistory($tableName);
         if ($table === null) {
             throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
         }
         $tableId = (int) $table->getId();
-        if (!$this->security->hasPermission($userId, 'data_table', $tableId, $permission)) {
+        $recordRef = $version === null ? null : VersionRef::record($recordId, $version);
+        if (!$this->security->hasPermission($userId, 'data_table', $tableId, $permission, $recordRef)) {
             throw new ServiceException('Forbidden', Response::HTTP_FORBIDDEN);
         }
         $row = $this->dataService->findRecordInTable($tableId, $recordId);

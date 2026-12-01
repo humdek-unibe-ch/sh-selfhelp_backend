@@ -12,9 +12,12 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'data_tables')]
+#[ORM\Index(name: 'idx_data_tables_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\Index(name: 'idx_data_tables_id_plugins', columns: ['id_plugins'])]
 class DataTable
 {
+    use DeletedMarkerTrait;
+
     /**
      * Auto-curated label provenance: the table display name tracks the form
      * section's `displayName` field on every save.

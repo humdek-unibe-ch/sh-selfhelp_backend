@@ -138,6 +138,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(name: 'is_system', type: 'boolean', options: ['default' => 0])]
     private bool $is_system = false;
 
+    /**
+     * A test participant (contract C11): draws from the `test` sequence, never counts in randomization counts, and its
+     * records are left out of the data browser and exports unless the reader asks for them (`include_test=1`).
+     * Set on create and edit by `admin.user.update`.
+     */
+    #[ORM\Column(name: 'is_test', type: 'boolean', options: ['default' => 0])]
+    private bool $isTest = false;
+
+    /**
+     * The clock skew of a test user in seconds (contract C11): every clock decision for the user uses `now + offset`.
+     * 0 for everyone else; only a test user's offset is ever read.
+     */
+    #[ORM\Column(name: 'test_clock_offset_seconds', type: 'integer', options: ['default' => 0])]
+    private int $testClockOffsetSeconds = 0;
+
     #[ORM\Column(type: 'integer', nullable: true, options: ['default' => 1])]
     private ?int $id_status = 1;
 
@@ -300,6 +315,30 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    public function isTest(): bool
+    {
+        return $this->isTest;
+    }
+
+    public function setIsTest(bool $isTest): static
+    {
+        $this->isTest = $isTest;
+
+        return $this;
+    }
+
+    public function getTestClockOffsetSeconds(): int
+    {
+        return $this->testClockOffsetSeconds;
+    }
+
+    public function setTestClockOffsetSeconds(int $seconds): static
+    {
+        $this->testClockOffsetSeconds = $seconds;
+
+        return $this;
+    }
+
     public function getIdStatus(): ?int
     {
         return $this->id_status;
@@ -415,7 +454,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     public function getRoles(): array
     {
-        $roleNames = $this->getUserRoles()
+        $roleNames = $this->getActiveRoles()
             ->map(function (Role $role) {
                 return 'ROLE_' . strtoupper($role->getName());
             })
@@ -432,6 +471,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getUserRoles(): Collection
     {
         return $this->roles;
+    }
+
+    /**
+     * The roles that count for access: a role marked deleted grants nothing (contract C3), while the membership stays
+     * in {@see getUserRoles()} so it is back when the role is restored.
+     *
+     * @return Collection<int, Role>
+     */
+    public function getActiveRoles(): Collection
+    {
+        return $this->roles->filter(static fn (Role $role): bool => !$role->isDeleted());
     }
 
     /**
@@ -603,7 +653,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     {
         /** @var ArrayCollection<int, Permission> $perms */
         $perms = new ArrayCollection();
-        foreach ($this->getUserRoles() as $role) {
+        foreach ($this->getActiveRoles() as $role) {
             foreach ($role->getPermissions() as $p) {
                 if (! $perms->contains($p)) {
                     $perms->add($p);

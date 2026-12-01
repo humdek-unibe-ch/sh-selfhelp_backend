@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (env format: `keyId=base64` pairs separated by `;`).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 The host validates every plugin installation against a set of
@@ -17,11 +17,11 @@ read at boot, cached, and re-read when the host process restarts.
 
 ## Format
 
-`SELFHELP_PLUGIN_TRUSTED_KEYS` is a comma-separated list of
-`<keyId>;<base64-public-key>` pairs:
+`SELFHELP_PLUGIN_TRUSTED_KEYS` is a list of `<keyId>=<base64-public-key>`
+pairs separated by `;` or a new line (`PluginSignatureVerifier::parseTrustedKeys()`):
 
 ```
-SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026;MCowBQYDK2VwAyEAYg…==,humdek-staging;MCowBQYDK2VwAyEAGv…==
+SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=MCowBQYDK2VwAyEAYg…==;humdek-staging=MCowBQYDK2VwAyEAGv…==
 ```
 
 - `<keyId>` matches the `keyId` field on every registry entry,
@@ -54,7 +54,7 @@ Operators may rotate this key by:
 Hosts that publish their own private plugins seed an additional key:
 
 ```
-SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026;<base64>,my-org-prod;<base64>
+SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=<base64>;my-org-prod=<base64>
 ```
 
 The corresponding plugins set

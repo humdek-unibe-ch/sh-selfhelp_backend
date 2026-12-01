@@ -24,7 +24,8 @@ use App\Tests\Support\QaKernelTestCase;
  * on timezone change + runner sends newly-due in execution order").
  *
  * Asserts the two behaviours the unit test cannot: (1) EVERY queued future job
- * is re-anchored (wall-clock and relative alike), and (2) when moving the
+ * planned for a local wall-clock time is re-anchored (a relative one keeps its
+ * instant, F104: see TimezoneMoveKindTest), and (2) when moving the
  * timezone forward pulls jobs into the past, the runner's due-job query returns
  * exactly the newly-due ones in execution order (`date_to_be_executed ASC,
  * id ASC`) while the still-future job is excluded. DAMA rolls the rows back.
@@ -54,7 +55,7 @@ final class QueuedJobTimezoneRecalculationTest extends QaKernelTestCase
 
         $adjusted = $service->adjustForUser($userId, 'Asia/Tokyo');
 
-        self::assertSame(3, $adjusted, 'Every queued future job (wall-clock and relative) must be re-anchored.');
+        self::assertSame(3, $adjusted, 'Every queued future wall-clock job must be re-anchored.');
 
         foreach ([$job1, $job2, $job3] as $job) {
             $this->em->refresh($job);

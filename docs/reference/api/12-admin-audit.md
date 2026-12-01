@@ -3,12 +3,14 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-28 (refusals only, `recordRef`).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
 
 The Admin Audit & Data Access APIs provide comprehensive security monitoring and audit trail functionality for the SelfHelp CMS. These endpoints allow administrators to track all data access operations, monitor security events, and analyze system usage patterns.
+
+> **Only refusals are audited (F26).** A permission check that is allowed writes no row: a page list asks for every entry and the administrator role asks for every request, and what an allowed write changed is already in the transaction log and the revision journal. A row therefore has `permission_result` = `denied`; `granted` appears only on rows written by an earlier version. A refusal of a request that names one version of a record (a history version, a comparison, a restore, a historical file) keeps it in `recordRef` (`record:<id>@v<n>`); `recordRef` is `null` for every other refusal.
 
 ## Core Concepts
 
@@ -124,11 +126,14 @@ Retrieve detailed information about a single audit log entry.
       "ip_address": "192.168.1.100",
       "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
       "notes": "Page content updated",
+      "recordRef": null,
       "created_at": "2025-01-23T10:25:00Z"
     }
   }
 }
 ```
+
+`recordRef` (string or null): the record version the refused request named, e.g. `record:41@v3`.
 
 **Permissions:** `admin.audit.read`
 
@@ -576,8 +581,8 @@ const SecurityDashboard = () => {
 - `delete` - Resource removal
 
 ### Permission Results
-- `granted` - Access was allowed
-- `denied` - Access was blocked
+- `granted` - Access was allowed (not written any more; only rows of an earlier version carry it)
+- `denied` - Access was blocked (the only value written now)
 
 ### CRUD Permissions (Bit Flags)
 - `1` - Create

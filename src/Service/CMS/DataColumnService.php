@@ -206,6 +206,7 @@ class DataColumnService extends BaseService
             ->createQueryBuilder('c')
             ->where('c.dataTable = :table')
             ->andWhere('c.fieldKey IN (:keys)')
+            ->andWhere('c.deletedAt IS NULL')
             ->setParameter('table', $dataTable)
             ->setParameter('keys', $keys)
             ->getQuery()
@@ -354,7 +355,7 @@ class DataColumnService extends BaseService
         $wanted = FormFieldKeyResolver::valueTypeFor($section->getStyle()?->getName(), $typeInput, $pickerType);
 
         /** @var list<DataCol> $columns */
-        $columns = $this->entityManager->getRepository(DataCol::class)->findBy(['fieldKey' => $fieldKey]);
+        $columns = $this->entityManager->getRepository(DataCol::class)->findBy(['fieldKey' => $fieldKey, 'deletedAt' => null]);
         $affected = [];
         foreach ($columns as $column) {
             if ($column->getValueTypeCode() === $wanted) {
@@ -442,7 +443,7 @@ class DataColumnService extends BaseService
 
         /** @var list<DataCol> $columns */
         $columns = $this->entityManager->getRepository(DataCol::class)
-            ->findBy(['fieldKey' => $fieldKey]);
+            ->findBy(['fieldKey' => $fieldKey, 'deletedAt' => null]);
 
         $affected = [];
         foreach ($columns as $column) {

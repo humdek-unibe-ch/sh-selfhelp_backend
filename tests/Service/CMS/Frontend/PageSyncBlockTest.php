@@ -89,8 +89,7 @@ final class PageSyncBlockTest extends QaWebTestCase
         $this->textSection($page, 'published_text', 'Hello', 10);
         $this->actAsAdmin();
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion((int) $page->getId());
-        $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+        $versions->createAndPublishVersion((int) $page->getId());
         $this->pages->invalidatePageScopedCaches();
 
         $sync = $this->syncOf($page);

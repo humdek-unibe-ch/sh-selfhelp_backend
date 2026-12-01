@@ -13,6 +13,10 @@ use App\Entity\Plugin\Plugin;
 use App\Plugin\Lookup\LookupExtensionPolicy;
 use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\RoleRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -46,7 +50,9 @@ use Doctrine\DBAL\Connection;
  *   - `renamedFrom` renames this plugin's style or field in place, so
  *     sections keep their style and their field values.
  *   - Permissions and lookup entries the plugin no longer declares are
- *     removed; so are field links a style no longer lists. Styles,
+ *     removed (a lookup entry that a scheduled job or an action still
+ *     points at is kept until a purge); so are field links a style no
+ *     longer lists. Styles,
  *     fields, field types and style groups are never removed on update,
  *     because sections may still use them.
  */
@@ -56,6 +62,8 @@ final class PluginCatalogueSynchronizer
         private readonly Connection $connection,
         private readonly LookupPolicyRegistry $lookupPolicies,
         private readonly PluginCatalogueOwnership $ownership,
+        private readonly RevisionRecorder $recorder,
+        private readonly RoleRevisionAdapter $roleAdapter,
     ) {
     }
 
@@ -299,12 +307,7 @@ final class PluginCatalogueSynchronizer
             // created; later changes on the role screen are the admin's.
             $roles = self::stringList($permission, 'defaultRoles');
             if ($roles !== []) {
-                $this->connection->executeStatement(
-                    'INSERT IGNORE INTO rel_permissions_roles (id_permissions, id_roles) '
-                    . 'SELECT :permission, r.id FROM roles r WHERE r.name IN (:roles)',
-                    ['permission' => $permissionId, 'roles' => $roles],
-                    ['roles' => \Doctrine\DBAL\ArrayParameterType::STRING]
-                );
+                $this->grantToRoles($context, $permissionId, $roles);
             }
         }
 
@@ -312,11 +315,78 @@ final class PluginCatalogueSynchronizer
         if ($stale !== []) {
             $ids = ['ids' => $stale];
             $types = ['ids' => \Doctrine\DBAL\ArrayParameterType::INTEGER];
+            $this->revokeFromRoles($context, $stale);
+            // Whatever is left (no role holds it any more) goes with the permission.
             $this->connection->executeStatement('DELETE FROM rel_permissions_roles WHERE id_permissions IN (:ids)', $ids, $types);
             $this->connection->executeStatement('DELETE FROM rel_api_routes_permissions WHERE id_permissions IN (:ids)', $ids, $types);
             $this->connection->executeStatement('DELETE FROM permissions WHERE id IN (:ids)', $ids, $types);
         }
         return count($permissions);
+    }
+
+    /**
+     * Grant a permission the plugin declared to its default roles. What a role holds is part of its history
+     * (contract C2, kind `role`), so every role that gains the permission gets a revision.
+     *
+     * @param list<string> $roleNames
+     */
+    private function grantToRoles(PluginCatalogueContext $context, int $permissionId, array $roleNames): void
+    {
+        $roleIds = $this->connection->fetchFirstColumn(
+            'SELECT id FROM roles WHERE name IN (:names)',
+            ['names' => $roleNames],
+            ['names' => \Doctrine\DBAL\ArrayParameterType::STRING]
+        );
+        foreach ($roleIds as $value) {
+            if (!is_numeric($value)) {
+                continue;
+            }
+            $roleId = (int) $value;
+            $this->recorder->around($this->roleAdapter, $roleId, $this->roleWrite($context), function () use ($permissionId, $roleId): void {
+                $this->connection->executeStatement(
+                    'INSERT IGNORE INTO rel_permissions_roles (id_permissions, id_roles) VALUES (:permission, :role)',
+                    ['permission' => $permissionId, 'role' => $roleId]
+                );
+            });
+        }
+    }
+
+    /**
+     * Take permissions the plugin no longer declares away from the roles that hold them, one `role` revision per role.
+     *
+     * @param list<int> $permissionIds
+     */
+    private function revokeFromRoles(PluginCatalogueContext $context, array $permissionIds): void
+    {
+        $types = ['ids' => \Doctrine\DBAL\ArrayParameterType::INTEGER];
+        $roleIds = $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT id_roles FROM rel_permissions_roles WHERE id_permissions IN (:ids)',
+            ['ids' => $permissionIds],
+            $types
+        );
+        foreach ($roleIds as $value) {
+            if (!is_numeric($value)) {
+                continue;
+            }
+            $roleId = (int) $value;
+            $this->recorder->around($this->roleAdapter, $roleId, $this->roleWrite($context), function () use ($permissionIds, $roleId, $types): void {
+                $this->connection->executeStatement(
+                    'DELETE FROM rel_permissions_roles WHERE id_roles = :role AND id_permissions IN (:ids)',
+                    ['role' => $roleId, 'ids' => $permissionIds],
+                    $types
+                );
+            });
+        }
+    }
+
+    /** The header of a role revision the catalogue sync writes: the platform's own change, named after the plugin. */
+    private function roleWrite(PluginCatalogueContext $context): RevisionWrite
+    {
+        return new RevisionWrite(
+            source: LookupService::DATA_REVISION_SOURCES_SYSTEM,
+            interactive: false,
+            label: 'Plugin ' . $context->pluginId,
+        );
     }
 
     /** @param array<int, array<string,mixed>> $blocks */
@@ -393,7 +463,11 @@ final class PluginCatalogueSynchronizer
             }
         }
 
-        $sql = 'DELETE FROM lookups WHERE id_plugins = :plugin';
+        // An entry a job or an action still points at stays (inert) until a purge: those foreign keys are RESTRICT, because
+        // an update must never erase the history of what ran on it (F284, F341).
+        $sql = 'DELETE FROM lookups WHERE id_plugins = :plugin'
+            . ' AND NOT EXISTS (SELECT 1 FROM scheduled_jobs sj WHERE sj.id_job_types = lookups.id OR sj.id_job_status = lookups.id)'
+            . ' AND NOT EXISTS (SELECT 1 FROM actions ac WHERE ac.id_action_trigger_types = lookups.id)';
         $params = ['plugin' => $context->pluginRowId];
         $types = [];
         if ($keptIds !== []) {

@@ -12,7 +12,6 @@ use App\Entity\User;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\RouterInterface;
-use Psr\Log\LoggerInterface;
 
 /**
  * Service for caching user permissions during request lifecycle
@@ -109,6 +108,7 @@ class UserPermissionService
             FROM permissions p
             INNER JOIN rel_permissions_roles rp ON p.id = rp.id_permissions
             INNER JOIN rel_roles_users ur ON rp.id_roles = ur.id_roles
+            INNER JOIN roles r ON r.id = ur.id_roles AND r.deleted_at IS NULL
             WHERE ur.id_users = :userId
             ORDER BY p.name
         ';

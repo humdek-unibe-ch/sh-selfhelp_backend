@@ -111,6 +111,14 @@ final class RoleDataAccessFactory
     }
 
     /**
+     * Grant a role CRUD permissions on a specific action (rule 4.6b: who may see, edit or delete one action).
+     */
+    public function grantActionAccess(Role $role, int $actionId, int $crud = DataAccessSecurityService::PERMISSION_READ): RoleDataAccess
+    {
+        return $this->grant($role, LookupService::RESOURCE_TYPES_ACTION, $actionId, $crud);
+    }
+
+    /**
      * Grant a role CRUD permissions on one item of a plugin resource type (the
      * type must be registered by an enabled plugin, e.g. {@see \App\Tests\Support\Plugin\QaItemPluginFixture}).
      */
@@ -121,7 +129,13 @@ final class RoleDataAccessFactory
 
     private function grant(Role $role, string $resourceTypeCode, int $resourceId, int $crud): RoleDataAccess
     {
-        $resourceType = $this->lookupService->findByTypeAndCode(LookupService::RESOURCE_TYPES, $resourceTypeCode);
+        // The lookup is read through THIS entity manager, not through the one inside LookupService (F160). After a
+        // request through the test client the kernel is rebooted: the service of the new container holds a second
+        // entity manager, and the Lookup it returns is unknown to the unit of work of the manager that flushes the
+        // grant ("A new entity was found through the relationship RoleDataAccess#resourceType"). Only the cached id
+        // is taken from the service; it is a plain number, so it is safe across containers.
+        $resourceTypeId = $this->lookupService->getLookupIdByCode(LookupService::RESOURCE_TYPES, $resourceTypeCode);
+        $resourceType = $resourceTypeId !== null ? $this->em->find(Lookup::class, $resourceTypeId) : null;
         if (!$resourceType instanceof Lookup) {
             throw new \RuntimeException(sprintf(
                 'Missing resourceTypes lookup "%s". Run: composer test:reset-db',

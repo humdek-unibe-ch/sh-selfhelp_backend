@@ -11,11 +11,15 @@ namespace App\Service\CMS\Admin;
 
 use App\Entity\CmsApp;
 use App\Entity\Page;
+use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Repository\CmsAppRepository;
 use App\Repository\PageRepository;
+use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
+use App\Service\Core\DeletedFilter;
+use App\Service\Core\DeletedMarker;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -33,16 +37,22 @@ final class CmsAppService extends BaseService
         private readonly PageRepository $pageRepository,
         private readonly CmsAppHubSyncService $hubSyncService,
         private readonly CacheService $cache,
+        private readonly DeletedMarker $deletedMarker,
+        private readonly UserContextService $userContext,
     ) {
     }
 
     /**
+     * The apps, the live ones unless `$deleted` asks for the marked ones too (only callers with the delete right may).
+     *
      * @return list<array<string, mixed>>
      */
-    public function listApps(): array
+    public function listApps(DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
+        $qb = $this->cmsAppRepository->createQueryBuilder('a')->orderBy('a.name', 'ASC');
+        $deleted->applyTo($qb, 'a');
         /** @var list<CmsApp> $apps */
-        $apps = $this->cmsAppRepository->findBy([], ['name' => 'ASC']);
+        $apps = $qb->getQuery()->getResult();
         $result = [];
         foreach ($apps as $app) {
             $result[] = $this->summarize($app);
@@ -143,29 +153,62 @@ final class CmsAppService extends BaseService
     }
 
     /**
-     * Delete the app shell only: unassign pages, clear hubs, remove the row.
-     * Pages, form sections, data tables and content records are retained.
+     * Delete the app shell: it is marked deleted, nothing is removed (rule 5.6c, contract C3). The assigned pages
+     * stay assigned and its hubs stay as they are, so {@see restoreApp()} brings back exactly what it was; the app is
+     * hidden from the lists and takes no changes. Pages, form sections, data tables and content records are
+     * retained as before.
      */
     public function deleteApp(int $id): void
     {
         $app = $this->requireApp($id);
 
+        $this->deletedMarker->mark('cms_apps', (int) $app->getId(), $this->userContext->getCurrentUser()?->getId());
+        $this->entityManager->refresh($app);
+        $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+    }
+
+    /**
+     * Bring an app marked deleted back, with its pages and hubs. A live app that holds the slug blocks it
+     * (`409 name_taken`).
+     *
+     * @return array<string, mixed>
+     * @throws ServiceException 404 when the app does not exist or is not deleted
+     * @throws NameTakenException when a live app holds the slug
+     */
+    public function restoreApp(int $id): array
+    {
+        $app = $this->cmsAppRepository->find($id);
+        if (!$app instanceof CmsApp || !$app->isDeleted()) {
+            $this->throwNotFound(sprintf('CMS app %d not found.', $id));
+        }
+
+        $slug = (string) $app->getSlug();
+        if ($this->cmsAppRepository->findOneBySlug($slug) instanceof CmsApp) {
+            throw new NameTakenException('cms app', $slug);
+        }
+
+        $this->deletedMarker->restore('cms_apps', $id);
+        $this->entityManager->refresh($app);
+        $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+
+        return $this->detail($app);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function assignedPageIds(CmsApp $app): array
+    {
         /** @var list<Page> $pages */
         $pages = $this->pageRepository->findBy(['cmsApp' => $app]);
-        $affectedPageIds = [];
+        $ids = [];
         foreach ($pages as $page) {
             if ($page->getId() !== null) {
-                $affectedPageIds[] = (int) $page->getId();
+                $ids[] = (int) $page->getId();
             }
-            $page->setCmsApp(null);
-            $page->setCmsAppRole(null);
         }
-        $this->entityManager->flush();
 
-        $this->hubSyncService->clearHubs($app);
-        $this->entityManager->remove($app);
-        $this->entityManager->flush();
-        $this->invalidatePageListCachesForMembershipChange($affectedPageIds);
+        return $ids;
     }
 
     /**
@@ -257,7 +300,8 @@ final class CmsAppService extends BaseService
     public function requireApp(int $id): CmsApp
     {
         $app = $this->cmsAppRepository->find($id);
-        if (!$app instanceof CmsApp) {
+        // An app marked deleted is hidden and takes no change: restore it first.
+        if (!$app instanceof CmsApp || $app->isDeleted()) {
             $this->throwNotFound(sprintf('CMS app %d not found.', $id));
         }
 
@@ -335,7 +379,7 @@ final class CmsAppService extends BaseService
             'id_public_detail_page' => $app->getPublicDetailPage()?->getId(),
             'created_at' => $app->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updated_at' => $app->getUpdatedAt()?->format(\DateTimeInterface::ATOM),
-        ];
+        ] + ($app->isDeleted() ? ['deleted_at' => $app->getDeletedAt()?->format(\DateTimeInterface::ATOM)] : []);
     }
 
     /**

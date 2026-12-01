@@ -25,11 +25,21 @@ final class UserNotManagedException extends ServiceException
     /** The error text (and so the machine code) of the 403 answer. */
     public const ERROR = 'user_not_managed';
 
+    /**
+     * @param string|null $reason why the write was refused, for the `data.reason` of the answer (a form write on behalf
+     *        names `on_behalf_not_allowed`, `on_behalf_not_permitted` or `not_managed`); null: the answer carries no data
+     */
     public function __construct(
         private readonly int $actorUserId,
         private readonly int $ownerUserId,
+        private readonly ?string $reason = null,
     ) {
-        parent::__construct(self::ERROR, Response::HTTP_FORBIDDEN);
+        parent::__construct(self::ERROR, Response::HTTP_FORBIDDEN, $reason !== null ? ['reason' => $reason] : null);
+    }
+
+    public function getReason(): ?string
+    {
+        return $this->reason;
     }
 
     public function getActorUserId(): int

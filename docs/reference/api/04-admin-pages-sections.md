@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-30 (route coverage checked; frontend samples removed; pointers for versions and page bundles).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -33,6 +33,7 @@ Retrieve a list of all pages accessible to the current user based on their permi
 - `search`: Search term for filtering pages
 - `sort`: Sort field (default: 'id')
 - `sortDirection`: Sort direction ('asc' or 'desc', default: 'asc')
+- `deleted`: `only` lists the pages marked deleted, `include` lists them with the live ones (default: only live pages). Needs `admin.page.delete`; `403` without it
 
 **Response:**
 ```json
@@ -272,7 +273,10 @@ Update an existing page's properties and field translations.
 
 ### Delete Page
 
-Delete a page and all its associated sections.
+Mark a page deleted. Nothing is removed (rule 5.6c): the page leaves lists, menus and search, answers `404` and serves
+nothing, while its sections, translations, routes, groups, grants and history stay so that
+[Restore Page](#restore-page) brings it back exactly as it was. A system page (`is_system`) cannot be deleted
+(`403`), and neither can a page that still has live child pages (`400`).
 
 **Endpoint:** `DELETE /cms-api/v1/admin/pages/{page_id}`
 
@@ -301,6 +305,38 @@ Delete a page and all its associated sections.
 ```
 
 **Permissions:** `admin.page.delete`
+
+### Restore Page
+
+Bring a page marked deleted back, with everything it had.
+
+**Endpoint:** `POST /cms-api/v1/admin/pages/{page_id}/restore`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Response:** the restored page, in the shape of [Get Single Page](#get-single-page).
+
+**Errors:** `404` when the page does not exist or is not deleted; `403` without the delete right on the page;
+`409` with `data.code` = `name_taken` when a live page took the keyword meanwhile.
+
+**Permissions:** `admin.page.delete`
+
+### Page Access History
+
+Who could reach a page, and how that changed: the groups that may see it, its routes and open access, one entry per
+change (revision journal kind `page_access`, see [record history](../../developer/record-history.md)).
+
+**Endpoint:** `GET /cms-api/v1/admin/pages/{page_id}/access-history`
+
+**Authentication:** Required (JWT Bearer token)
+
+**Query Parameters:** `page` (default 1) and `pageSize` (default 20)
+
+**Response:** `{ "items": [...], "total": 3, "page": 1, "page_size": 20, "current_version": 3 }`. An item carries
+`version`, `created_at`, `operation`, `source`, `actor_kind`, `actor` (`id`, `name`), `impersonated_by`, `job_id`,
+`changed_fields` and `is_checkpoint`; newest first. The history of a page nobody has changed yet is empty.
+
+**Permissions:** `admin.page.read`
 
 ### Draft Version (`X-Page-Version`)
 
@@ -818,7 +854,9 @@ Import sections as children of an existing section.
 
 ### Restore from Version
 
-Restore sections from a specific page version.
+Restore sections from a specific page version. `version_id` is the version number of the page's journal
+(`page:<id>@v<n>`). The restore writes the **draft** only: visitors keep the version they are served until somebody
+publishes, and it never changes the database structure.
 
 **Endpoint:** `POST /cms-api/v1/admin/pages/{page_id}/sections/restore-from-version/{version_id}`
 
@@ -878,134 +916,13 @@ Clean up all unused sections in the system.
 
 **Permissions:** `admin.section.delete`
 
-## Frontend Integration Examples
+## Routes documented elsewhere
 
-### Page Builder Component
-
-```javascript
-const PageBuilder = ({ pageId }) => {
-  const [page, setPage] = useState(null);
-  const [sections, setSections] = useState([]);
-
-  useEffect(() => {
-    loadPageData();
-  }, [pageId]);
-
-  const loadPageData = async () => {
-    try {
-      const [pageResponse, sectionsResponse] = await Promise.all([
-        apiRequest(`/admin/pages/${pageId}`),
-        apiRequest(`/admin/pages/${pageId}/sections`)
-      ]);
-
-      setPage(pageResponse.data);
-      setSections(sectionsResponse.data.sections);
-    } catch (error) {
-      console.error('Failed to load page data:', error);
-    }
-  };
-
-  const addSection = async (styleId, position) => {
-    try {
-      await apiRequest(`/admin/pages/${pageId}/sections/create`, {
-        method: 'POST',
-        body: JSON.stringify({ styleId, position })
-      });
-      loadPageData(); // Refresh data
-    } catch (error) {
-      console.error('Failed to add section:', error);
-    }
-  };
-
-  const deleteSection = async (sectionId) => {
-    try {
-      await apiRequest(`/admin/pages/${pageId}/sections/${sectionId}`, {
-        method: 'DELETE'
-      });
-      loadPageData(); // Refresh data
-    } catch (error) {
-      console.error('Failed to delete section:', error);
-    }
-  };
-
-  return (
-    <div className="page-builder">
-      <h2>{page?.keyword}</h2>
-
-      <div className="sections-list">
-        {sections.map(section => (
-          <SectionItem
-            key={section.id}
-            section={section}
-            onDelete={() => deleteSection(section.id)}
-          />
-        ))}
-      </div>
-
-      <button onClick={() => addSection(1, sections.length + 1)}>
-        Add Section
-      </button>
-    </div>
-  );
-};
-```
-
-### Section Drag & Drop
-
-```javascript
-const SectionList = ({ sections, onReorder }) => {
-  const [draggedSection, setDraggedSection] = useState(null);
-
-  const handleDragStart = (section) => {
-    setDraggedSection(section);
-  };
-
-  const handleDragOver = (e) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = async (targetSection) => {
-    if (!draggedSection || draggedSection.id === targetSection.id) return;
-
-    try {
-      // Calculate new position
-      const newPosition = targetSection.position;
-
-      // Update section position via API
-      await apiRequest(`/admin/pages/${pageId}/sections`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          sectionId: draggedSection.id,
-          position: newPosition
-        })
-      });
-
-      onReorder(); // Refresh the list
-    } catch (error) {
-      console.error('Failed to reorder sections:', error);
-    }
-
-    setDraggedSection(null);
-  };
-
-  return (
-    <div className="sections-container">
-      {sections.map(section => (
-        <div
-          key={section.id}
-          draggable
-          onDragStart={() => handleDragStart(section)}
-          onDragOver={handleDragOver}
-          onDrop={() => handleDrop(section)}
-          className="section-item"
-        >
-          <SectionContent section={section} />
-        </div>
-      ))}
-    </div>
-  );
-};
-```
+| Routes | Permissions | Guide |
+| --- | --- | --- |
+| `GET /admin/pages/{page_id}/versions`, `GET .../versions/{version_id}`, `GET .../versions/has-changes`, `GET .../versions/compare/{version1_id}/{version2_id}`, `GET .../versions/compare-draft/{version_id}`, `POST .../versions/publish`, `POST .../versions/unpublish`, `POST .../versions/{version_id}/publish`, `DELETE .../versions/{version_id}` | `admin.page_version.read`, `.compare`, `.publish`, `.delete` | [18-page-versioning-publishing.md](../../developer/18-page-versioning-publishing.md) |
+| `POST /admin/pages/export`, `GET /admin/pages/{page_id}/export/suggest`, `GET /admin/pages/examples`, `POST /admin/pages/import/validate`, `POST /admin/pages/import` | `admin.page.export`, `admin.page.create` | [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md#page-export--import-portable-cms-in-cms-bundles) |
+| `GET /admin/sections/pages` | `admin.page.update` | Pages a section may be moved or copied to |
 
 ## Error Handling
 
@@ -1072,4 +989,4 @@ const handlePageOperation = async (operation, ...args) => {
 
 ---
 
-**Next:** [Admin Languages](./05-admin-languages.md) | **Previous:** [User Validation APIs](./03-user-validation.md) | **Back to:** [API Overview](../../README.md)
+**Next:** [Admin Languages](./05-admin-languages.md) | **Previous:** [User Validation APIs](./03-user-validation.md) | **Back to:** [API Overview](./index.md)

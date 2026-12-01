@@ -27,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Mutating section relationships (add child / idempotent re-link / move) is
  * covered against freshly created qa_ pages in
- * {@see \App\Tests\Controller\Api\V1\Admin\SectionWorkflowTest} so no seeded
+ * {@see \App\Tests\Controller\Api\V1\AdminSectionControllerTest} so no seeded
  * business row is ever modified (QA test-data policy).
  */
 class AdminSectionServiceTest extends QaWebTestCase

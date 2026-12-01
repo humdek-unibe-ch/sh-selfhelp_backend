@@ -288,4 +288,4 @@ fallback — same bar as any new style.
 - [`style-platform-matrix.md`](./style-platform-matrix.md)
 - [`style-field-audit.md`](./style-field-audit.md)
 - [`style-refactoring-recommendations.md`](./style-refactoring-recommendations.md)
-- `mobile.md` (repo root) — full mobile rendering plan.
+- `mobile.md`: the mobile rendering plan of mid 2026 that the `mobile.md §` references on this page point to; it is no longer in any repository (checked 2026-11-30).

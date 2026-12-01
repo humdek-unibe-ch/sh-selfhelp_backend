@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Page reference",
+  "description": "The page version a record was collected on (contract C15): `page:<page id>@v<version number>` (a published page version) or `page:<page id>@draft` (an editor's preview, or a page that was never published). Core forms fill it with the same value as `content_ref`. Null: the write named none (a job, an import, a plugin) or predates the reference.",
+  "type": [
+    "string",
+    "null"
+  ],
+  "maxLength": 191,
+  "pattern": "^page:\\d+@(v\\d+|draft)$"
+}

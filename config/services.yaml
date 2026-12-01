@@ -86,12 +86,12 @@ parameters:
     # admin manifest endpoint. Override with `SELFHELP_CMS_VERSION` to
     # match the deployed application version.
     selfhelp.cms_version: '%env(default:selfhelp_cms_version_default:SELFHELP_CMS_VERSION)%'
-    selfhelp_cms_version_default: '0.1.52'
+    selfhelp_cms_version_default: '0.2.0'
 
     # Plugin SDK contract version exposed to plugin compatibility
     # checks. Mirrors `PLUGIN_API_VERSION` in @selfhelp/shared/plugin-sdk.
     selfhelp.plugin_api_version: '%env(default:selfhelp_plugin_api_version_default:SELFHELP_PLUGIN_API_VERSION)%'
-    selfhelp_plugin_api_version_default: '0.2.0'
+    selfhelp_plugin_api_version_default: '0.3.0'
     # Default official plugin registry URL. Plugin sources remain
     # DB-backed via `plugin_sources`; this env var only overrides the
     # seeded system source `humdek-public` so an operator can point the
@@ -565,8 +565,12 @@ when@test:
     parameters:
         # Tests write uploads to their own folders, never into the developer's
         # var/assets / var/form-files (the test DB rolls back, files do not).
-        selfhelp.asset_storage_dir: '%kernel.project_dir%/var/test/assets'
-        selfhelp.form_file_storage_dir: '%kernel.project_dir%/var/test/form-files'
+        # One folder per test database (TEST_TOKEN, like the database name
+        # suffix): a fresh database reuses section and user ids, so a shared
+        # folder would show another run's files under the same ids (F425).
+        # app:test:reset-db empties them together with the database.
+        selfhelp.asset_storage_dir: '%kernel.project_dir%/var/test/assets%env(default::TEST_TOKEN)%'
+        selfhelp.form_file_storage_dir: '%kernel.project_dir%/var/test/form-files%env(default::TEST_TOKEN)%'
         # Tests never talk to the real public registry (Testing Rule 14: no
         # external internet). Pin the registry base URL to a closed local port
         # so every registry read fails fast and the system endpoints

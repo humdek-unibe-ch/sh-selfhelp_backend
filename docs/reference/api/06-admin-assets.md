@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-11-12.
+Last verified: 2026-11-30 (route list checked against `api-routes.json`).
 Source of truth: `AdminAssetController`, `AssetController`, `AdminAssetService`, `AssetAccessService`, `AssetFileTypes`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/` (`*asset*`), and migrations `Version20261103112133` and `Version20261112103337`.
 
 ## Core concepts
@@ -75,7 +75,9 @@ every request.
 Query parameters: `page` (default 1), `pageSize` (default 100, max 1000),
 `search` (matches name, uuid, alt, MIME type and asset type), `group_id`,
 `folder_id` (the assets directly in that folder; `0` = only assets in no
-folder; omitted = every folder).
+folder; omitted = every folder), `deleted` (`only` lists the assets marked
+deleted, `include` lists them with the live ones; needs `admin.asset.delete`,
+`403` without it; a marked asset carries `deleted_at`).
 
 Only assets the caller may manage are listed. Response `data`:
 `{ assets: Asset[], pagination: { page, pageSize, total, totalPages } }`.
@@ -84,7 +86,9 @@ Only assets the caller may manage are listed. Response `data`:
 
 `GET /cms-api/v1/admin/assets/{assetId}` - permission `admin.asset.read`
 
-`404` when the asset does not exist, `403` when the caller may not manage it.
+`404` when the asset does not exist, `403` when the caller may not manage it. An
+asset marked deleted can still be read (it carries `deleted_at`) but not changed
+or deleted again: restore it first.
 
 ## Upload
 
@@ -183,10 +187,25 @@ if the caller may not delete one of them (then nothing is deleted).
 
 `DELETE /cms-api/v1/admin/assets/{assetId}` - permission `admin.asset.delete`
 
-Removes the row, its grants and the stored file. The rows, grants and log
-entries go in one transaction and the files are removed after it committed, so a
-failed commit leaves the asset exactly as it was. Pages still referencing the
-URL get `404`.
+Marks the asset deleted; nothing is removed (rule 5.6c): the row, the stored
+bytes, the grants and the history stay. The asset leaves the lists and the
+pickers, and its URL answers `404` to visitors unless a published page still shows
+it (the people who manage it and the admin still read it). A queued mail keeps
+sending the version it was queued with.
+
+`POST /cms-api/v1/admin/assets/{assetId}/restore` - permission
+`admin.asset.delete` (and the delete right on the asset). Brings a marked asset
+back with its groups and grants. `404` when the asset does not exist or is not
+deleted, `409` with `data.code` = `name_taken` when a live asset took the name
+meanwhile.
+
+`GET /cms-api/v1/admin/assets/{assetId}/history` - permission
+`admin.asset.read`. The revisions of the asset (kind `asset`: bytes hash, name,
+extension, folder, groups; one for each upload, edit, replace, delete and
+restore), newest first, with `page` and `pageSize` parameters. Response
+`{ items, total, page, page_size, current_version }`; an item carries `version`,
+`created_at`, `operation`, `source`, `actor_kind`, `actor`, `impersonated_by`,
+`job_id`, `changed_fields` and `is_checkpoint`.
 
 ## Folders
 
@@ -198,7 +217,8 @@ Organisation only; returned as a flat list, clients build the tree from
 | `GET /cms-api/v1/admin/asset-folders` | `admin.asset.read` | - |
 | `POST /cms-api/v1/admin/asset-folders` | `admin.asset.create` | `{ "name": "Team", "parent_id": null }` |
 | `PUT /cms-api/v1/admin/asset-folders/{folderId}` | `admin.asset.update` | same (rename and/or move) |
-| `DELETE /cms-api/v1/admin/asset-folders/{folderId}` | `admin.asset.delete` | - |
+| `DELETE /cms-api/v1/admin/asset-folders/{folderId}` | `admin.asset.delete` | - (marks the folder deleted) |
+| `POST /cms-api/v1/admin/asset-folders/{folderId}/restore` | `admin.asset.delete` | - (brings it back under its parent) |
 | `POST /cms-api/v1/admin/asset-folders/{folderId}/access` | `admin.asset.update` | `{ "group_ids"?: int[], "role_ids"?: int[] }` |
 
 Response `data`: `[{ id, name, parent_id, asset_count, subtree_asset_count }]`;
@@ -216,7 +236,10 @@ Rules:
   under another parent is fine.
 - Only an **empty** folder is deleted: `409 The folder is not empty` when it has
   a subfolder or any asset, including assets the caller cannot see. Nothing
-  changes then.
+  changes then. The folder is marked deleted, not removed; `GET` takes
+  `deleted=only|include` like the asset list, and a restore is refused (`409`
+  `name_taken`) when a live sibling took the name, and with `409` when its
+  parent is marked deleted itself (restore the parent first).
 
 ### Set access on a folder
 

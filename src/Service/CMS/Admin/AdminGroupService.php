@@ -13,18 +13,25 @@ use App\Entity\PageAclGroup;
 use App\Entity\Page;
 use App\Entity\UsersGroup;
 use App\Repository\RoleDataAccessRepository;
+use App\Exception\NameTakenException;
+use App\Service\Core\DeletedFilter;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
 use App\Service\Core\TransactionService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Revision\Kind\GroupRevisionAdapter;
+use App\Service\Revision\Kind\PageAccessRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionScope;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
-use App\Service\Security\ResourceGrantService;
 use App\Service\Sync\ChangeNoticeService;
 use App\Exception\ServiceException;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\HttpFoundation\Response;
 
 class AdminGroupService extends BaseService
@@ -42,7 +49,11 @@ class AdminGroupService extends BaseService
         private readonly CreatorGrantService $creatorGrants,
         private readonly CallerHoldingsService $callerHoldings,
         private readonly ChangeNoticeService $notices,
-        private readonly ResourceGrantService $resourceGrants,
+        private readonly RevisionRecorder $recorder,
+        private readonly GroupRevisionAdapter $groupAdapter,
+        private readonly PageAccessRevisionAdapter $pageAccessAdapter,
+        private readonly DeletedMarker $deletedMarker,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -54,21 +65,21 @@ class AdminGroupService extends BaseService
      *
      * @return array<string, mixed>
      */
-    public function getFilteredGroups(int $userId, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc'): array
+    public function getFilteredGroups(int $userId, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         if ($page < 1) $page = 1;
         if ($pageSize < 1 || $pageSize > 100) $pageSize = 20;
         if (!in_array($sortDirection, ['asc', 'desc'])) $sortDirection = 'asc';
 
         // Create cache key based on user and parameters
-        $cacheKey = "filtered_groups_{$userId}_{$page}_{$pageSize}_" . md5(($search ?? '') . ($sort ?? '') . $sortDirection);
+        $cacheKey = "filtered_groups_{$userId}_{$page}_{$pageSize}_" . md5(($search ?? '') . ($sort ?? '') . $sortDirection . $deleted->value);
 
         $result = $this->cache
             ->withCategory(CacheService::CATEGORY_GROUPS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getList(
                 $cacheKey,
-                fn() => $this->fetchFilteredGroupsFromRepository($userId, $page, $pageSize, $search, $sort, $sortDirection)
+                fn() => $this->fetchFilteredGroupsFromRepository($userId, $page, $pageSize, $search, $sort, $sortDirection, $deleted)
             );
 
         return $this->withCallerGroupFlags($this->asAssocArray($result), $userId);
@@ -137,7 +148,7 @@ class AdminGroupService extends BaseService
      *
      * @return array<string, mixed>
      */
-    private function fetchFilteredGroupsFromRepository(int $userId, int $page, int $pageSize, ?string $search, ?string $sort, string $sortDirection): array
+    private function fetchFilteredGroupsFromRepository(int $userId, int $page, int $pageSize, ?string $search, ?string $sort, string $sortDirection, DeletedFilter $deleted): array
     {
         // Get resource type ID for groups
         $resourceTypeId = $this->lookupService->getLookupIdByCode(
@@ -163,7 +174,7 @@ class AdminGroupService extends BaseService
         $isAdmin = $this->dataAccessSecurityService->userHasAdminRole($userId);
 
         // Use repository method for accessible groups (admin or filtered)
-        return $this->roleDataAccessRepository->getAccessibleGroupsForUser($userId, $resourceTypeId, $page, $pageSize, $search, $sort, $sortDirection, $isAdmin);
+        return $this->roleDataAccessRepository->getAccessibleGroupsForUser($userId, $resourceTypeId, $page, $pageSize, $search, $sort, $sortDirection, $isAdmin, $deleted);
     }
 
     /**
@@ -180,7 +191,7 @@ class AdminGroupService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_GROUP, $groupId)
             ->getItem($cacheKey, function () use ($groupId) {
                 $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-                if (!$group) {
+                if (!$group || $group->isDeleted()) {
                     throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
                 }
                 return $this->formatGroupForDetail($group);
@@ -196,6 +207,7 @@ class AdminGroupService extends BaseService
     public function createGroup(array $groupData): array
     {
         $changedPageIds = [];
+        $groupScope = null;
         $this->entityManager->beginTransaction();
 
         try {
@@ -210,6 +222,9 @@ class AdminGroupService extends BaseService
             $this->entityManager->persist($group);
             $this->entityManager->flush();
 
+            // The group's first state (settings and the pages it sees) is its first `group` revision.
+            $groupScope = $this->recorder->begin($this->groupAdapter, (int) $group->getId(), []);
+
             // Create initial ACLs if provided
             if (isset($groupData['acls']) && is_array($groupData['acls'])) {
                 $changedPageIds = $this->updateGroupAclsInternal($group, $groupData['acls']);
@@ -223,6 +238,8 @@ class AdminGroupService extends BaseService
                 LookupService::RESOURCE_TYPES_GROUP,
                 (int) $group->getId(),
             );
+
+            $this->recorder->finish($groupScope, new RevisionWrite());
 
             // Log transaction
             $this->transactionService->logTransaction(
@@ -249,7 +266,10 @@ class AdminGroupService extends BaseService
             }
 
             return $this->formatGroupForDetail($group);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($groupScope !== null) {
+                $this->recorder->abandon($groupScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -269,13 +289,16 @@ class AdminGroupService extends BaseService
         }
 
         $changedPageIds = [];
+        $groupScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-            if (!$group) {
+            if (!$group || $group->isDeleted()) {
                 throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
             }
+
+            $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
 
             if (isset($groupData['description'])) {
                 $group->setDescription($this->asString($groupData['description']));
@@ -293,6 +316,8 @@ class AdminGroupService extends BaseService
             if (isset($groupData['acls']) && is_array($groupData['acls'])) {
                 $changedPageIds = $this->updateGroupAclsInternal($group, $groupData['acls']);
             }
+
+            $this->recorder->finish($groupScope, new RevisionWrite());
 
             // Log transaction
             $this->transactionService->logTransaction(
@@ -324,14 +349,23 @@ class AdminGroupService extends BaseService
             }
 
             return $this->formatGroupForDetail($group);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($groupScope !== null) {
+                $this->recorder->abandon($groupScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
     }
 
     /**
-     * Delete group
+     * Delete a group: it is marked deleted, nothing is removed (rule 5.6c, contract C3).
+     *
+     * A marked group sees nothing (its page access is not read) and grants nothing; its members keep their
+     * membership and the grants on the group stay, so {@see restoreGroup()} brings back exactly what it was. A group
+     * with members can be deleted: the memberships are history, not a reason to refuse.
+     *
+     * @throws ServiceException 403 without the delete grant, 404 when the group does not exist or is marked already
      */
     public function deleteGroup(int $userId, int $groupId): void
     {
@@ -340,51 +374,153 @@ class AdminGroupService extends BaseService
             throw new ServiceException('Insufficient permissions to delete group', Response::HTTP_FORBIDDEN);
         }
 
+        $groupScope = null;
         $this->entityManager->beginTransaction();
 
         try {
             $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-            if (!$group) {
+            if (!$group || $group->isDeleted()) {
                 throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
             }
 
-            // Check if group has users
-            if (!$group->getUsersGroups()->isEmpty()) {
-                throw new ServiceException('Cannot delete group with assigned users', Response::HTTP_CONFLICT);
-            }
+            $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
+            $seenPageIds = $this->currentSelectPageIds($group);
+            $name = (string) $group->getName();
 
-            // Log transaction before deletion
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'groups',
-                $group->getId(),
-                $group,
-                'Group deleted: ' . $group->getName()
+                $groupId,
+                false,
+                'Group marked deleted: ' . $name
             );
 
-            $this->entityManager->remove($group);
-            $this->entityManager->flush();
-
-            // The grant rows have no foreign key to the group (F280): they go with it.
-            $revokedRoleIds = $this->resourceGrants->revokeAll(LookupService::RESOURCE_TYPES_GROUP, $groupId);
+            $this->deletedMarker->mark('groups', $groupId, $userId);
+            $this->recorder->finish($groupScope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                transactionId: $transaction->getId(),
+                force: true,
+            ));
+            $this->entityManager->refresh($group);
 
             $this->entityManager->commit();
 
-            // The roles that held a grant on the group: their rights, access stamp and open clients.
-            foreach ($revokedRoleIds as $roleId) {
-                $this->dataAccessSecurityService->invalidateRolePermissions($roleId);
+            $this->invalidateAfterDeletedChange($group, $seenPageIds);
+        } catch (\Throwable $e) {
+            if ($groupScope !== null) {
+                $this->recorder->abandon($groupScope);
             }
-
-            // Invalidate entity-scoped cache for this specific group
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_GROUP, $groupId);
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_GROUPS)
-                ->invalidateAllListsInCategory();
-        } catch (\Exception $e) {
             $this->entityManager->rollback();
             throw $e;
         }
+    }
+
+    /**
+     * Restore a group that was marked deleted: it sees and grants again, with its members.
+     *
+     * Needs the delete grant on the group (the grants stayed while it was marked). A live group that holds the
+     * name blocks it: `409 name_taken`.
+     *
+     * @throws ServiceException 403 without the delete grant, 404 when the group does not exist or is not deleted
+     * @throws NameTakenException when a live group holds the name
+     */
+    public function restoreGroup(int $userId, int $groupId): void
+    {
+        if (!$this->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_DELETE)) {
+            throw new ServiceException('Insufficient permissions to restore group', Response::HTTP_FORBIDDEN);
+        }
+
+        $groupScope = null;
+        $this->entityManager->beginTransaction();
+
+        try {
+            $group = $this->entityManager->getRepository(Group::class)->find($groupId);
+            if (!$group || !$group->isDeleted()) {
+                throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+            }
+
+            $name = (string) $group->getName();
+            if ($this->liveGroupIdByName($name, $groupId) !== null) {
+                throw new NameTakenException('group', $name);
+            }
+
+            $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
+            $transaction = $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'groups',
+                $groupId,
+                false,
+                'Group restored: ' . $name
+            );
+
+            $this->deletedMarker->restore('groups', $groupId);
+            $this->recorder->finish($groupScope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                transactionId: $transaction->getId(),
+                force: true,
+            ));
+            $this->entityManager->refresh($group);
+
+            $this->entityManager->commit();
+
+            $this->invalidateAfterDeletedChange($group, $this->currentSelectPageIds($group));
+        } catch (\Throwable $e) {
+            if ($groupScope !== null) {
+                $this->recorder->abandon($groupScope);
+            }
+            $this->entityManager->rollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * The history of a group (kind `group`: name, description, flags and the pages it sees), newest first. A group
+     * marked deleted keeps its history.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 404 when the group does not exist
+     */
+    public function getGroupHistory(int $groupId, int $page = 1, int $pageSize = 20): array
+    {
+        if (!$this->entityManager->getRepository(Group::class)->find($groupId)) {
+            throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->revisionHistory->page(GroupRevisionAdapter::KIND, $groupId, $page, $pageSize);
+    }
+
+    /**
+     * The id of the live group with this name (other than `$exceptId`), null when the name is free.
+     */
+    private function liveGroupIdByName(string $name, ?int $exceptId = null): ?int
+    {
+        $id = $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM `groups` WHERE name = :name AND deleted_at IS NULL AND id <> :except LIMIT 1',
+            ['name' => $name, 'except' => $exceptId ?? 0],
+        );
+
+        return $id === false ? null : $this->asInt($id);
+    }
+
+    /**
+     * What a group that is marked deleted or restored changes for everyone: the entity cache, the lists, the
+     * permission lists, the members' access and the live-sync clients.
+     *
+     * @param list<int> $pageIds the pages the group sees
+     */
+    private function invalidateAfterDeletedChange(Group $group, array $pageIds): void
+    {
+        $groupId = (int) $group->getId();
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_GROUP, $groupId);
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_GROUPS)
+            ->invalidateAllListsInCategory();
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
+            ->invalidateAllListsInCategory();
+        $this->invalidateGroupAclCaches($group, $pageIds);
     }
 
     /**
@@ -401,7 +537,7 @@ class AdminGroupService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_GROUP, $groupId)
             ->getItem($cacheKey, function () use ($groupId) {
                 $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-                if (!$group) {
+                if (!$group || $group->isDeleted()) {
                     throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
                 }
 
@@ -433,16 +569,19 @@ class AdminGroupService extends BaseService
     public function updateGroupAcls(int $callerUserId, int $groupId, array $aclsData): array
     {
         $group = $this->entityManager->getRepository(Group::class)->find($groupId);
-        if (!$group) {
+        if (!$group || $group->isDeleted()) {
             throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
         }
 
         $this->assertMayChangeGroupPageVisibility($callerUserId, $group, $aclsData);
 
+        $groupScope = null;
         $this->entityManager->beginTransaction();
 
         try {
+            $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
             $changedPageIds = $this->updateGroupAclsInternal($group, $aclsData);
+            $this->recorder->finish($groupScope, new RevisionWrite());
 
             // Log transaction
             $this->transactionService->logTransaction(
@@ -472,7 +611,10 @@ class AdminGroupService extends BaseService
             $this->invalidateGroupAclCaches($group, $changedPageIds);
 
             return $this->getGroupAcls($groupId);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($groupScope !== null) {
+                $this->recorder->abandon($groupScope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
@@ -533,10 +675,8 @@ class AdminGroupService extends BaseService
             throw new ServiceException('Group name is required', Response::HTTP_BAD_REQUEST);
         }
 
-        // Check for duplicate name
-        $existingGroup = $this->entityManager->getRepository(Group::class)
-            ->findOneBy(['name' => $data['name']]);
-        if ($existingGroup) {
+        // Check for duplicate name: a group marked deleted does not hold its name
+        if ($this->liveGroupIdByName($this->asString($data['name'])) !== null) {
             throw new ServiceException('Group name already exists', Response::HTTP_CONFLICT);
         }
     }
@@ -635,13 +775,17 @@ class AdminGroupService extends BaseService
     /**
      * Page ids the request would leave visible (acl_select true; false omitted).
      *
-     * @param list<array<string, mixed>> $aclsData
+     * @param array<array-key, mixed> $aclsData
      * @return list<int>
      */
     private function desiredSelectPageIds(array $aclsData): array
     {
         $ids = [];
         foreach ($aclsData as $aclData) {
+            if (!is_array($aclData)) {
+                // validateAclData has already refused such a row; nothing to count here.
+                continue;
+            }
             // Same rule as updateGroupAclsInternal: false means omit.
             if (!(bool) ($aclData['acl_select'] ?? true)) {
                 continue;
@@ -663,6 +807,48 @@ class AdminGroupService extends BaseService
      * @return list<int> the pages whose visibility for the group was added or removed
      */
     private function updateGroupAclsInternal(Group $group, array $aclsData): array
+    {
+        foreach ($aclsData as $aclData) {
+            $this->validateAclData($aclData);
+        }
+
+        // Every page whose visibility for the group changes is one `page_access` revision of that page (F43); the
+        // scopes open before the first row changes and close after the last one.
+        $currentSelectIds = $this->currentSelectPageIds($group);
+        $desiredSelectIds = $this->desiredSelectPageIds($aclsData);
+        $touchedPageIds = array_values(array_unique(array_merge(
+            array_diff($desiredSelectIds, $currentSelectIds),
+            array_diff($currentSelectIds, $desiredSelectIds),
+        )));
+        sort($touchedPageIds);
+
+        /** @var array<int, RevisionScope> $pageScopes */
+        $pageScopes = [];
+        try {
+            foreach ($touchedPageIds as $touchedPageId) {
+                $pageScopes[$touchedPageId] = $this->recorder->begin($this->pageAccessAdapter, $touchedPageId);
+            }
+
+            $changed = $this->applyGroupAcls($group, $aclsData);
+
+            foreach ($pageScopes as $pageScope) {
+                $this->recorder->finish($pageScope, new RevisionWrite());
+            }
+        } catch (\Throwable $e) {
+            foreach ($pageScopes as $pageScope) {
+                $this->recorder->abandon($pageScope);
+            }
+            throw $e;
+        }
+
+        return $changed;
+    }
+
+    /**
+     * @param array<array-key, mixed> $aclsData
+     * @return list<int> the pages whose visibility for the group was added or removed
+     */
+    private function applyGroupAcls(Group $group, array $aclsData): array
     {
         // First, remove all existing ACL permissions for this group
         $existingAcls = $this->entityManager->getRepository(PageAclGroup::class)

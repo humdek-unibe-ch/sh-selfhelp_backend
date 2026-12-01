@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\DataRevision;
 
 use App\Service\CMS\FormFileUploadService;
+use App\Service\Revision\RevisionPart;
 
 /**
  * The history of a record as it leaves the server: the shapes the history,
@@ -90,14 +91,14 @@ final class DataRecordHistoryService
         $allowed = $allowedFieldKeys === null ? null : array_flip($allowedFieldKeys);
         $fields = [];
         foreach ($this->revisions->stateAt($recordId, $version) as $field) {
-            if ($allowed !== null && !isset($allowed[$field->key])) {
+            if ($allowed !== null && !isset($allowed[$field->path])) {
                 continue;
             }
             $files = $this->describeFiles($field->value);
             $fields[] = [
-                'field_key' => $field->key,
+                'field_key' => $field->path,
                 'field_label' => $field->label,
-                'language_id' => $field->languageId,
+                'language_id' => $field->languageId ?? 0,
                 'kind' => $files !== [] ? 'file' : 'value',
                 'value' => $files !== [] ? null : $this->cut($field->value),
                 'files' => $files,
@@ -124,7 +125,7 @@ final class DataRecordHistoryService
             return null;
         }
 
-        $field = $this->revisions->stateAt($recordId, $version)[RevisionField::identityOf($fieldKey, $languageId)] ?? null;
+        $field = $this->revisions->stateAt($recordId, $version)[RevisionPart::identityOf($fieldKey, $languageId)] ?? null;
         $key = $field === null ? null : (FormFileUploadService::keysIn($field->value)[$index] ?? null);
         $absolutePath = $key === null ? null : $this->files->resolveKey($key);
         if ($key === null || $absolutePath === null) {

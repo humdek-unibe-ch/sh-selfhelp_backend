@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-16.
+Last verified: 2026-11-30 (advisories, frontend-only and mobile-preview-only update routes added; requester column name).
 Source of truth: `src/Entity/System/`, `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, and `config/schemas/api/v1`.
 
 The **system layer** lets a CMS admin view this instance's version and health,
@@ -46,7 +46,7 @@ work. Two hard rules follow and are enforced in code:
 `system_update_operations` is the audit trail. Key fields: server-derived
 `instance_id`, unique `operation_id`, `target_version`, `status`,
 `progress_percent`, `steps_json`, `message`, `accepted_migration_risk`,
-`requested_by`, `requested_at`, `updated_at` (all UTC).
+`id_requested_by_users` (`ON DELETE SET NULL`), `requested_at`, `updated_at` (all UTC).
 
 The status enum separates **who may write what**:
 
@@ -89,6 +89,11 @@ Thin controller `Api\V1\Admin\SystemController`; all responses use the standard
 | `GET /admin/system/update/preflight?target=<v>` | `admin.system.read` | Compatibility preflight for a target version. | `responses/admin/update_preflight` |
 | `POST /admin/system/update/request` | `admin.system.update` | Request an update for THIS instance. Returns **202 Accepted**. | `requests/admin/update_request` → `responses/admin/update_request` |
 | `GET /admin/system/update/status` | `admin.system.read` | Latest operation status for THIS instance. | `responses/admin/update_status` |
+| `GET /admin/system/advisories` | `admin.system.read` | Security advisories from the signed registry that affect what is installed (`SystemAdvisoryService`). | `responses/admin/system_advisories` |
+| `GET /admin/system/update/frontend/releases`, `GET .../frontend/preflight` | `admin.system.read` | Frontend-only update: releases and preflight. | |
+| `POST /admin/system/update/frontend/request` | `admin.system.update` | Request a frontend-only update (no backup, seconds of downtime). Returns **202**. | |
+| `GET /admin/system/update/mobile-preview/releases`, `GET .../mobile-preview/preflight` | `admin.system.read` | Mobile-preview-only update: releases and preflight. | |
+| `POST /admin/system/update/mobile-preview/request` | `admin.system.update` | Request a mobile-preview-only update. Returns **202**. | |
 | `GET /admin/system/maintenance` | `admin.system.read` | Maintenance state (+ read-only `safe_mode`). | `responses/admin/system_maintenance` |
 | `PUT /admin/system/maintenance` | `admin.system.maintenance` | Enable/disable maintenance for THIS instance. | `requests/admin/maintenance_set` → `responses/admin/system_maintenance` |
 
@@ -134,7 +139,7 @@ manager web UI runs a background poller that drains all inventory instances on
 an interval (default 15s), so on a managed host no extra scheduling is needed.
 For headless setups, a supervised trigger (systemd timer + cron recipe + a
 `--watch` long-running loop) is documented in the `sh-manager` repository's
-`docs/operator/process-operations-scheduling.md`. Without either, a
+`docs/operator/operations-runbook.md` (and its `deploy/` folder). Without either, a
 CMS-requested update stays in `requested` forever. The backend deliberately does
 not run it — the CMS never controls Docker.
 
@@ -206,8 +211,9 @@ their rows when changing these routes (see
 ## Testing
 
 - Service logic with stubbed persistence:
-  `tests/Unit/Service/System/SystemUpdateServiceManagerLoopTest.php` and
-  `SystemUpdateServiceRollbackPolicyTest.php`.
+  `tests/Unit/Service/System/SystemUpdateServiceManagerLoopTest.php`,
+  `SystemUpdateServiceRollbackPolicyTest.php`, `SystemUpdateServicePreflightTest.php`,
+  `SystemUpdateServiceFrontendTest.php` and `SystemUpdateServiceMobilePreviewTest.php`.
 - DB-backed manager-loop round-trip (`requested` → claim → status → `succeeded` /
   `failed`, instance-scoped, terminal guard), tagged `#[Group('security')]`:
   `tests/Integration/Service/System/SystemUpdateManagerLoopRoundTripTest.php`.

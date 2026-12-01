@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-18.
+Last verified: 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## `GET /cms-api/v1/admin/styles/schema`
@@ -77,10 +77,9 @@ section endpoint (`responses/admin/sections/section.json`).
 2. **Prompt-template generator** (`bin/console app:prompt-template:build`) —
    renders the style / field catalog appendix that gets concatenated with
    the hand-maintained base template.
-3. **Frontend codegen** (`npm run gen:styles`) — regenerates
-   `src/types/common/styles.types.generated.ts` with a `TStyleNameFromDb`
-   union, per-style field shapes, a runtime default-value map, and
-   relationship maps — all derived from the schema.
+3. **Shared style types** — `@selfhelp/shared` keeps the style types
+   (`src/types/styles/`) and `STYLE_REGISTRY` (`src/registry/styles.registry.ts`)
+   by hand; they must match this schema (there is no codegen step today).
 
 ### Caching
 
@@ -129,7 +128,7 @@ The directory MUST contain:
 | File                                | Role                                                                                                                                                                   |
 |-------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `prompt_template_base.md`           | **Committed, hand-authored.** Loaded on every request. Should include `<!-- CATALOG:BEGIN -->` / `<!-- CATALOG:END -->` markers; if missing, the catalog is appended.  |
-| `ai_section_generation_prompt.md`   | **Optional, gitignored, never read at runtime.** Only written by `bin/console app:prompt-template:build` for offline review / diffing. Goes stale the moment the schema changes. |
+| `prompt_template.md`                | **Optional snapshot, never read at runtime.** Written by `bin/console app:prompt-template:build` for offline review / diffing. Goes stale the moment the schema changes. It is **not** gitignored today and a stale copy is committed (only the older name `ai_section_generation_prompt.md` is in `.gitignore`). |
 
 If `prompt_template_base.md` is missing, the endpoint returns HTTP 500 with
 the path it expected — make sure it ships in every deploy.
@@ -143,9 +142,8 @@ bin/console app:prompt-template:build [--output=<path>]
 This is **not** part of the runtime path. It exists only so an editor can
 dump the currently-rendered prompt to disk for offline review or to diff
 two snapshots after a schema change. The default output is
-`<ai_prompt_template_dir>/ai_section_generation_prompt.md`, which is
-gitignored on purpose. Do **not** commit the output and do **not** rely on
-it for the API contract.
+`<ai_prompt_template_dir>/prompt_template.md` (`BuildPromptTemplateCommand`).
+Do **not** commit the output and do **not** rely on it for the API contract.
 
 ## `GET /cms-api/v1/admin/ai/section-prompt-template`
 
@@ -170,7 +168,6 @@ Used by the admin UI's *Copy AI prompt* button in `AddSectionModal`.
 | `src/Controller/Api/V1/Admin/AdminStyleController.php`                 | Hosts the two endpoints                                          |
 | `src/Command/BuildPromptTemplateCommand.php`                           | Optional offline snapshot dumper (NOT used at runtime)           |
 | `config/schemas/api/v1/responses/style/stylesSchema.json`              | Response JSON schema                                             |
-| `migrations/Version20260601000300.php` (`seedMissingRoutes()`)         | Registers the two new `api_routes` rows                          |
+| `migrations/Version20260501000300.php` (`seedMissingRoutes()`)         | Registers the two new `api_routes` rows                          |
 | `<ai_prompt_template_dir>/prompt_template_base.md`                     | **Committed, hand-authored, loaded per request** (default `docs/ai/...`) |
-| `<ai_prompt_template_dir>/ai_section_generation_prompt.md`             | Gitignored offline snapshot — never read at runtime              |
-| `../sh-selfhelp_frontend/scripts/gen-styles-types.mjs`                 | FE codegen script (consumes the schema endpoint)                 |
+| `<ai_prompt_template_dir>/prompt_template.md`                          | Offline snapshot — never read at runtime                         |

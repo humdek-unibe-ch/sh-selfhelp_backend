@@ -34,6 +34,18 @@ final class AccessCatalogueRenderer
     public const ROUTES_GENERATED_BY = 'php bin/console app:access:export';
 
     /**
+     * Core permissions that guard no route and open no screen on purpose (rule 4.14, decided 2026-11-28): they decide
+     * what the routes of their area show, not whether a route opens. Name => what the permission shapes, in the words
+     * of the catalogue. Every other core permission must guard a route or a screen, and an entry that does guard one
+     * (or is no core permission) is reported as stale, so this list stays the exact set of exceptions.
+     *
+     * @var array<string, string>
+     */
+    public const RESPONSE_SHAPING_PERMISSIONS = [
+        'admin.action.arms.read' => 'What the action, job, trigger-log, timeline and membership-history routes show of a randomized action: the arm of a participant, the texts of its blocks, its summary and seed, and the group changes its blocks make (`403 arms_hidden` on its detail, history and compare without it).',
+    ];
+
+    /**
      * Normalise and sort raw rows into the route table structure.
      *
      * @param list<AccessRoute> $routes
@@ -137,13 +149,64 @@ final class AccessCatalogueRenderer
     }
 
     /**
-     * Core permissions that guard no route and open no screen (rule 4.14).
+     * Core permissions that guard no route and open no screen (rule 4.14), except the response-shaping ones that
+     * {@see self::RESPONSE_SHAPING_PERMISSIONS} names.
      *
      * @param AccessRouteTable $table
      * @param list<AdminScreen> $screens
      * @return list<string> permission names, sorted
      */
     public function findUnguardedPermissions(array $table, array $screens): array
+    {
+        $used = $this->guardedNames($table, $screens);
+
+        $unguarded = [];
+        foreach ($table['permissions'] as $permission) {
+            $name = $permission['name'];
+            if (!isset($used[$name]) && !array_key_exists($name, self::RESPONSE_SHAPING_PERMISSIONS)) {
+                $unguarded[] = $name;
+            }
+        }
+        sort($unguarded, SORT_STRING);
+
+        return $unguarded;
+    }
+
+    /**
+     * Entries of {@see self::RESPONSE_SHAPING_PERMISSIONS} that do not belong there: no such core permission exists, or it
+     * guards a route or a screen after all. The list holds exactly the permissions that decide what routes show.
+     *
+     * @param AccessRouteTable $table
+     * @param list<AdminScreen> $screens
+     * @return list<string> permission names, sorted
+     */
+    public function findStaleResponseShapingEntries(array $table, array $screens): array
+    {
+        $used = $this->guardedNames($table, $screens);
+        $existing = [];
+        foreach ($table['permissions'] as $permission) {
+            $existing[$permission['name']] = true;
+        }
+
+        $stale = [];
+        foreach (array_keys(self::RESPONSE_SHAPING_PERMISSIONS) as $name) {
+            if (!isset($existing[$name]) || isset($used[$name])) {
+                $stale[] = $name;
+            }
+        }
+        sort($stale, SORT_STRING);
+
+        return $stale;
+    }
+
+    /**
+     * The names of the permissions that some route requires or some screen reads.
+     *
+     * @param AccessRouteTable $table
+     * @param list<AdminScreen> $screens
+     * @return array<string, true>
+     */
+    private function guardedNames(array $table, array $screens): array
     {
         $used = [];
         foreach ($table['routes'] as $route) {
@@ -155,15 +218,7 @@ final class AccessCatalogueRenderer
             $used[$screen['read_permission']] = true;
         }
 
-        $unguarded = [];
-        foreach ($table['permissions'] as $permission) {
-            if (!isset($used[$permission['name']])) {
-                $unguarded[] = $permission['name'];
-            }
-        }
-        sort($unguarded, SORT_STRING);
-
-        return $unguarded;
+        return $used;
     }
 
     /**
@@ -197,7 +252,8 @@ final class AccessCatalogueRenderer
             'Every core permission, what it is for, the API routes it unlocks and the admin screens it opens.',
             'A route accepts any one of its permissions. Public routes need none; they are listed in',
             '[access/api-routes.json](access/api-routes.json). Every permission guards at least one route or',
-            'screen (rule 4.14); CI fails otherwise.',
+            'screen (rule 4.14); CI fails otherwise. The one exception are the response-shaping permissions: they open',
+            'nothing, they decide what routes of their area show, and their section says what.',
         ];
 
         foreach ($table['permissions'] as $permission) {
@@ -217,6 +273,12 @@ final class AccessCatalogueRenderer
             $lines[] = '';
             foreach ($screensByPermission[$name] ?? ['none'] as $screenLine) {
                 $lines[] = '- ' . $screenLine;
+            }
+            if (isset(self::RESPONSE_SHAPING_PERMISSIONS[$name])) {
+                $lines[] = '';
+                $lines[] = 'Shapes (response-shaping permission, rule 4.14):';
+                $lines[] = '';
+                $lines[] = '- ' . self::RESPONSE_SHAPING_PERMISSIONS[$name];
             }
         }
 

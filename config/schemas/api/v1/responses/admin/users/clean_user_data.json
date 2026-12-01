@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Clean User Data Result Schema",
-    "description": "Result of POST /admin/users/{userId}/clean-data: what the user produced is erased, the account stays. `removed` counts the rows per kind. For `transactions`, `data_access_audits` and `data_revision_actor_links` the rows are KEPT as the audit / history trail and only lose the link to the user, so the count is rows detached, not deleted. History of the user's own records is erased (`data_revisions`, `data_revision_changes`, `data_revision_values`). `form_files` is the number of uploaded files deleted from disk.",
+    "description": "Result of POST /admin/users/{userId}/clean-data: what the user produced is erased, the account stays. `removed` counts the rows per kind. For `transactions`, `data_access_audits` and `data_revision_actor_links` the rows are KEPT as the audit / history trail and only lose the link to the user, so the count is rows detached, not deleted. History of the user's own records and the user's own membership history is erased (`data_revisions`, `data_revision_changes`, `data_revision_values`). `form_files` is the number of uploaded files deleted from disk.",
     "type": "object",
     "allOf": [
         { "$ref": "../../common/_response_envelope.json" }
@@ -26,6 +26,31 @@
                             "type": "integer",
                             "minimum": 0,
                             "description": "Scheduled jobs owned by the user (deleted)"
+                        },
+                        "scheduled_jobs_redacted": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Jobs about the user that belong to somebody else or to nobody (a mail to a coordinator or to an external address): the rows are KEPT as the trail (recipient, type, status, dates, action version) and lose their texts, values, attachments and record reference"
+                        },
+                        "scheduled_jobs_cancelled": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Of the redacted jobs, those still queued: cancelled (marked deleted, reason subject_erased)"
+                        },
+                        "action_trigger_logs": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Trigger logs of the user: what their triggers planned, with the values the conditions were judged on (deleted)"
+                        },
+                        "action_assignments": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Randomization assignments of the user (deleted); the counts and the sequence positions of the action stay"
+                        },
+                        "attention_items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Needs-attention items about the user (deleted); an open delivery decision about a job that stays is kept without the user's name"
                         },
                         "data_revisions": {
                             "type": "integer",
@@ -57,6 +82,11 @@
                             "minimum": 0,
                             "description": "Data rows owned by the user (deleted)"
                         },
+                        "user_navigation_state": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Rows of the last page the user visited (deleted)"
+                        },
                         "transactions": {
                             "type": "integer",
                             "minimum": 0,
@@ -81,12 +111,18 @@
                     "required": [
                         "scheduled_job_recipients",
                         "scheduled_jobs",
+                        "scheduled_jobs_redacted",
+                        "scheduled_jobs_cancelled",
+                        "action_trigger_logs",
+                        "action_assignments",
+                        "attention_items",
                         "data_revisions",
                         "data_revision_changes",
                         "data_revision_values",
                         "data_revision_actor_links",
                         "data_cells",
                         "data_rows",
+                        "user_navigation_state",
                         "transactions",
                         "data_access_audits",
                         "api_request_logs",

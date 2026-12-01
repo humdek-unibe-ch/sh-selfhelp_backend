@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-09.
+Last verified: 2026-11-30 (capability names).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Single source of truth for what is **actually installed**. Written
@@ -46,7 +46,7 @@ The canonical JSON Schema lives at
         "keyId": "humdek-2026-01",
         "signature": "base64-ed25519-detached-signature"
       },
-      "capabilities": ["plugin.styles.contribute", "plugin.api-routes.contribute"],
+      "capabilities": ["backendBundle", "frontendStyles", "realtimePublish"],
       "migrations": [
         {
           "file": "Version20260522063620.php",

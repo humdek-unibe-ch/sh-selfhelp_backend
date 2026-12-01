@@ -520,7 +520,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
                 static fn (mixed $version): string => self::coerceString($version),
                 $this->db->fetchFirstColumn('SELECT version FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             )),
-            'revisions' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revisions rv JOIN data_rows r ON r.id = rv.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs WHERE id_actions IN (' . implode(',', $ids) . ')')),
             'cells' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_cells c JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
         ];

@@ -7,23 +7,20 @@
 
 namespace App\Service\Action;
 
-use App\Entity\Action;
 use App\Service\Core\BaseService;
 use App\Service\Core\InterpolationService;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Builds runtime-ready action configuration from persisted admin JSON.
+ * Builds runtime-ready action configuration from the stored admin JSON of one version of an action.
  *
- * This includes config decoding, overwrite-variable application, interpolation,
- * repeat counting, randomized block selection, and persistence of randomization
- * counters for even-presentation behavior.
+ * This includes overwrite-variable application, interpolation and repeat counting. Which blocks a participant gets is
+ * decided by {@see ActionRandomizer}, never here, and nothing in this class writes: a dry run builds the same
+ * runtime config as a real plan.
  */
 class ActionConfigRuntimeService extends BaseService
 {
     public function __construct(
         private readonly InterpolationService $interpolationService,
-        private readonly EntityManagerInterface $entityManager
     ) {
     }
 
@@ -47,17 +44,18 @@ class ActionConfigRuntimeService extends BaseService
     }
 
     /**
-     * Decode and prepare an action config for a specific trigger event.
+     * Prepare the stored config of an action version for one trigger event.
      *
+     * @param array<string, mixed> $config
+     *   The decoded `config` of the pinned version of the action.
      * @param array<string, mixed> $submittedValues
-     *   Submitted values used for overwrite-variable application and interpolation.
+     *   The values of the triggering record, used for overwrite-variable application and interpolation.
      *
      * @return array<string, mixed>
-     *   The runtime-ready config, or an empty array when no valid config exists.
+     *   The runtime-ready config, or an empty array when the action has no config.
      */
-    public function buildRuntimeConfig(Action $action, array $submittedValues): array
+    public function buildRuntimeConfig(array $config, array $submittedValues): array
     {
-        $config = $this->decodeConfig($action->getConfig());
         if ($config === []) {
             return [];
         }
@@ -125,6 +123,7 @@ class ActionConfigRuntimeService extends BaseService
 
         if (($config[ActionConfig::REPEAT] ?? false) === true) {
             $repeater = $this->asArray($config[ActionConfig::REPEATER] ?? null);
+
             return max(1, $this->asInt($repeater[ActionConfig::OCCURRENCES] ?? 1));
         }
 
@@ -132,73 +131,12 @@ class ActionConfigRuntimeService extends BaseService
     }
 
     /**
-     * Select the blocks that should execute for the current iteration.
-     *
-     * @param array<string, mixed> $runtimeConfig
-     *   The runtime action config.
-     *
-     * @return array<int, array<string, mixed>>
-     *   The selected block definitions for this iteration.
-     */
-    public function selectBlocksForIteration(Action $action, array $runtimeConfig): array
-    {
-        $blocks = array_values($this->asArray($runtimeConfig[ActionConfig::BLOCKS] ?? null));
-        if ($blocks === []) {
-            return [];
-        }
-
-        $normalizedBlocks = [];
-        foreach ($blocks as $index => $block) {
-            $blockArray = $this->toConfigArray($block);
-            $blockArray['index'] = $index;
-            $normalizedBlocks[] = $blockArray;
-        }
-
-        if (($runtimeConfig[ActionConfig::RANDOMIZE] ?? false) !== true) {
-            return $normalizedBlocks;
-        }
-
-        $randomizer = $this->asArray($runtimeConfig[ActionConfig::RANDOMIZER] ?? null);
-        $selectedBlocks = $normalizedBlocks;
-        if (($randomizer[ActionConfig::RANDOMIZER_EVEN_PRESENTATION] ?? false) === true) {
-            $selectedBlocks = $this->filterBlocksWithLowestRandomizationCount($selectedBlocks);
-        }
-
-        shuffle($selectedBlocks);
-
-        $limit = max(1, $this->asInt($randomizer[ActionConfig::RANDOMIZER_RANDOM_ELEMENTS] ?? 1));
-        $selectedBlocks = array_slice($selectedBlocks, 0, $limit);
-
-        $this->incrementRandomizationCounters($action, $selectedBlocks);
-
-        return $selectedBlocks;
-    }
-
-    /**
-     * Decode a stored action config, including double-encoded JSON payloads.
-     *
-     * @param string|null $config
-     *   The raw JSON config stored on the action entity.
-     *
-     * @return array<string, mixed>
-     *   The decoded config array, or an empty array when decoding fails.
-     */
-    private function decodeConfig(?string $config): array
-    {
-        if ($config === null || trim($config) === '') {
-            return [];
-        }
-
-        $decoded = json_decode($config, true);
-        while (is_string($decoded)) {
-            $decoded = json_decode($decoded, true);
-        }
-
-        return is_array($decoded) ? $this->toConfigArray($decoded) : [];
-    }
-
-    /**
      * Apply configured overwrite variables to job schedule settings.
+     *
+     * The submitter's own schedule choice: when the action enables `overwrite_variables`, a value of the submitted
+     * record with the name of a selected schedule field (`send_after`, `send_after_type`, `send_on_day_at`,
+     * `custom_time`) replaces that field of every job. It chooses when the participant's own reminders arrive; it
+     * never chooses who receives anything (F344).
      *
      * @param array<string, mixed> $config
      *   The decoded action config.
@@ -251,72 +189,5 @@ class ActionConfigRuntimeService extends BaseService
         $config[ActionConfig::BLOCKS] = $blocks;
 
         return $config;
-    }
-
-    /**
-     * Keep only the blocks with the lowest randomization counter.
-     *
-     * @param array<int, array<string, mixed>> $blocks
-     *   Candidate blocks for random selection.
-     *
-     * @return array<int, array<string, mixed>>
-     *   The subset of blocks that share the minimum randomization count.
-     */
-    private function filterBlocksWithLowestRandomizationCount(array $blocks): array
-    {
-        $minimumCount = null;
-        $selectedBlocks = [];
-
-        foreach ($blocks as $block) {
-            $count = $this->asInt($block[ActionConfig::RANDOMIZATION_COUNT] ?? 0);
-            if ($minimumCount === null || $count < $minimumCount) {
-                $minimumCount = $count;
-                $selectedBlocks = [$block];
-                continue;
-            }
-
-            if ($count === $minimumCount) {
-                $selectedBlocks[] = $block;
-            }
-        }
-
-        return $selectedBlocks;
-    }
-
-    /**
-     * Persist randomization counter increments for the selected blocks.
-     *
-     * @param array<int, array<string, mixed>> $selectedBlocks
-     *   The blocks chosen for the current randomized iteration.
-     */
-    private function incrementRandomizationCounters(Action $action, array $selectedBlocks): void
-    {
-        if ($selectedBlocks === []) {
-            return;
-        }
-
-        $config = $this->decodeConfig($action->getConfig());
-        $blocks = $config[ActionConfig::BLOCKS] ?? null;
-        if (!is_array($blocks)) {
-            return;
-        }
-
-        foreach ($selectedBlocks as $block) {
-            $index = $this->asInt($block['index'] ?? -1);
-            if ($index < 0 || !isset($blocks[$index]) || !is_array($blocks[$index])) {
-                continue;
-            }
-
-            $blocks[$index][ActionConfig::RANDOMIZATION_COUNT] =
-                $this->asInt($blocks[$index][ActionConfig::RANDOMIZATION_COUNT] ?? 0) + 1;
-        }
-
-        $config[ActionConfig::BLOCKS] = $blocks;
-
-        $encoded = json_encode($config, JSON_UNESCAPED_UNICODE);
-        if ($encoded !== false) {
-            $action->setConfig($encoded);
-            $this->entityManager->flush();
-        }
     }
 }

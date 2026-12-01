@@ -12,8 +12,11 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: '`groups`')]
+#[ORM\Index(name: 'idx_groups_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 class Group
 {
+    use DeletedMarkerTrait;
+
     /** @var \Doctrine\Common\Collections\Collection<int, UsersGroup> */
     #[ORM\OneToMany(mappedBy: 'group', targetEntity: UsersGroup::class, orphanRemoval: true)]
     private \Doctrine\Common\Collections\Collection $usersGroups;

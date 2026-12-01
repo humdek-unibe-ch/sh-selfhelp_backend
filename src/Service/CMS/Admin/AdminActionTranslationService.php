@@ -19,6 +19,9 @@ use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\ActionRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use App\Exception\ServiceException;
@@ -39,7 +42,63 @@ class AdminActionTranslationService extends BaseService
         private readonly CacheService $cache,
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly ActionTemplateContextBuilder $templateContextBuilder,
+        private readonly RevisionRecorder $recorder,
+        private readonly ActionRevisionAdapter $actionAdapter,
     ) {
+    }
+
+    /**
+     * The texts of an action follow the stable keys of its blocks, jobs and reminders (contract C17): a text that was
+     * stored under an index based key moves to the key based name; when one old key became several (a copied block) the
+     * other names get a copy. An old key that the config still refers to (the original of a copied block) keeps its row
+     * and every new name gets a copy. Rows are only moved or added, never deleted (rule 5.6c), and a name that holds a
+     * text already keeps it.
+     *
+     * @param array<string, list<string>> $renames old text key => the key based names that took its place
+     * @param list<string> $kept the text keys the new config still refers to
+     */
+    public function followKeys(int $actionId, array $renames, array $kept = []): void
+    {
+        if ($renames === []) {
+            return;
+        }
+
+        $connection = $this->entityManager->getConnection();
+        foreach ($renames as $oldKey => $newKeys) {
+            $rows = $connection->fetchAllAssociative(
+                'SELECT id, id_languages, content FROM action_translations WHERE id_actions = :action AND translation_key = :key',
+                ['action' => $actionId, 'key' => $oldKey],
+            );
+            foreach ($rows as $row) {
+                foreach (array_values(array_unique($newKeys)) as $index => $newKey) {
+                    $taken = $connection->fetchOne(
+                        'SELECT id FROM action_translations WHERE id_actions = :action AND translation_key = :key AND id_languages = :language',
+                        ['action' => $actionId, 'key' => $newKey, 'language' => $row['id_languages']],
+                    );
+                    if ($taken !== false) {
+                        continue;
+                    }
+                    if ($index === 0 && !in_array($oldKey, $kept, true)) {
+                        $connection->executeStatement(
+                            'UPDATE action_translations SET translation_key = :new WHERE id = :id',
+                            ['new' => $newKey, 'id' => $row['id']],
+                        );
+                        continue;
+                    }
+                    $connection->executeStatement(
+                        'INSERT INTO action_translations (id_actions, id_languages, translation_key, content, created_at, updated_at)
+                         VALUES (:action, :language, :key, :content, :now, :now)',
+                        [
+                            'action' => $actionId,
+                            'language' => $row['id_languages'],
+                            'key' => $newKey,
+                            'content' => $row['content'],
+                            'now' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                        ],
+                    );
+                }
+            }
+        }
     }
 
     /**
@@ -91,13 +150,18 @@ class AdminActionTranslationService extends BaseService
      */
     public function bulkCreateTranslations(int $actionId, array $translations): array
     {
+        $scope = null;
         $this->entityManager->beginTransaction();
         try {
             // Verify action exists
             $action = $this->entityManager->find(Action::class, $actionId);
-            if (!$action instanceof Action) {
+            if (!$action instanceof Action || $action->isDeleted()) {
                 throw new ServiceException('Action not found', Response::HTTP_NOT_FOUND);
             }
+
+            // The texts are part of the action: a change of them is a version of the action (kind `action`, C2). Inside
+            // the save of the action itself this scope is nested and records nothing of its own.
+            $scope = $this->recorder->begin($this->actionAdapter, $actionId);
 
             $createdTranslations = [];
             $updatedTranslations = [];
@@ -154,7 +218,7 @@ class AdminActionTranslationService extends BaseService
 
             $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'action_translations',
@@ -166,6 +230,8 @@ class AdminActionTranslationService extends BaseService
                 'Bulk action translations operation for action ID: ' . $actionId
             );
 
+            $this->recorder->finish($scope, new RevisionWrite(transactionId: $transaction->getId()));
+
             $this->entityManager->commit();
             $this->invalidateTranslationCache($actionId);
 
@@ -174,6 +240,9 @@ class AdminActionTranslationService extends BaseService
                 'updated' => $updatedTranslations
             ];
         } catch (\Throwable $e) {
+            if ($scope !== null) {
+                $this->recorder->abandon($scope);
+            }
             $this->entityManager->rollback();
             throw $e instanceof ServiceException ? $e : new ServiceException(
                 'Failed to bulk create translations: ' . $e->getMessage(),

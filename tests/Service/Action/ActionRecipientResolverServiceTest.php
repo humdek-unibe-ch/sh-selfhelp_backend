@@ -13,7 +13,8 @@ use App\Service\Action\ActionRecipientResolverService;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Covers recipient resolution for source-user and overwrite-variable scenarios.
+ * Covers recipient resolution: the triggering user, or the members of the selected groups, and nothing a submission
+ * can change (contract C6, F344: the impersonation by validation code is gone).
  */
 class ActionRecipientResolverServiceTest extends TestCase
 {
@@ -31,47 +32,50 @@ class ActionRecipientResolverServiceTest extends TestCase
     }
 
     /**
-     * Ensure impersonation codes override the source user when overwrite variables are enabled.
+     * A value of the record named like the removed impersonation variable changes nothing: not the recipient, and no
+     * lookup of a user by code happens.
      */
-    public function testResolveUsesImpersonationCodeWhenConfigured(): void
+    public function testResolveIgnoresAValueThatUsedToImpersonateAUser(): void
     {
         $userRepository = $this->createMock(UserRepository::class);
-        $userRepository
-            ->expects($this->once())
-            ->method('findIdByValidationCode')
-            ->with('abc123')
-            ->willReturn(55);
+        $userRepository->expects($this->never())->method('findIdsByGroupNames');
+        $userRepository->expects($this->never())->method('findIdByValidationCode');
 
         $service = new ActionRecipientResolverService($userRepository);
         $recipients = $service->resolve(
             [
                 ActionConfig::OVERWRITE_VARIABLES => true,
-                ActionConfig::SELECTED_OVERWRITE_VARIABLES => [ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE],
+                ActionConfig::SELECTED_OVERWRITE_VARIABLES => ['impersonate_user_code'],
             ],
-            [ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE => 'abc123'],
-            42
-        );
-
-        $this->assertSame([55], $recipients);
-    }
-
-    /**
-     * Ensure impersonation is ignored when the overwrite-variables feature flag is disabled.
-     */
-    public function testResolveIgnoresImpersonationCodeWhenOverwriteVariablesDisabled(): void
-    {
-        $userRepository = $this->createMock(UserRepository::class);
-        $userRepository
-            ->expects($this->never())
-            ->method('findIdByValidationCode');
-
-        $service = new ActionRecipientResolverService($userRepository);
-        $recipients = $service->resolve(
-            [ActionConfig::SELECTED_OVERWRITE_VARIABLES => [ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE]],
-            [ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE => 'abc123'],
+            ['impersonate_user_code' => 'abc123'],
             42
         );
 
         $this->assertSame([42], $recipients);
+    }
+
+    /**
+     * Target groups replace the source user by the members of the groups, each once.
+     */
+    public function testResolveReturnsTheMembersOfTheSelectedGroups(): void
+    {
+        $userRepository = $this->createMock(UserRepository::class);
+        $userRepository
+            ->expects($this->once())
+            ->method('findIdsByGroupNames')
+            ->with(['qa_group_a', 'qa_group_b'])
+            ->willReturn([7, 8, 7, 0]);
+
+        $service = new ActionRecipientResolverService($userRepository);
+        $recipients = $service->resolve(
+            [
+                ActionConfig::TARGET_GROUPS => true,
+                ActionConfig::SELECTED_TARGET_GROUPS => ['qa_group_a', '', 'qa_group_b'],
+            ],
+            [],
+            42
+        );
+
+        $this->assertSame([7, 8], $recipients);
     }
 }

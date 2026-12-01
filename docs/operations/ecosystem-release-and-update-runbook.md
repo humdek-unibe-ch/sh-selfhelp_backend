@@ -276,7 +276,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 
 (Use `v0.1.3` or newer — the `v0.1.1`/`v0.1.2` images crash at startup; see
 the manager CHANGELOG. The image ships the official production trusted key
-as its default trust anchor, so no `SELFHELP_TRUSTED_KEYS` is needed against
+as its default trust anchor, so no extra trusted-key setting is needed against
 the official registry. On a fresh server run `server init` first; `instance
 list` now says so instead of printing a raw ENOENT. The state mount
 `-v /opt/selfhelp:/opt/selfhelp` must be identical on every invocation.)

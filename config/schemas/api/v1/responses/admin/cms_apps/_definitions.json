@@ -43,7 +43,8 @@
                 "public_list_url": { "type": ["string", "null"] },
                 "id_public_detail_page": { "type": ["integer", "null"] },
                 "created_at": { "type": "string", "format": "date-time" },
-                "updated_at": { "type": ["string", "null"], "format": "date-time" }
+                "updated_at": { "type": ["string", "null"], "format": "date-time" },
+                "deleted_at": { "type": ["string", "null"], "format": "date-time", "description": "Only on an app marked deleted (listed with ?deleted=only|include): when it was marked" }
             },
             "required": [
                 "id", "name", "slug", "description", "page_count",

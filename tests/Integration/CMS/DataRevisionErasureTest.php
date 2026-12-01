@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Entity\User;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\DataRevision\DataRevisionErasureService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
@@ -18,6 +19,7 @@ use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserDataCleanerService;
+use App\Service\Revision\RevisionJournal;
 use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -133,7 +135,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         // ... and the third person's record keeps its content and history, only the name is detached.
         self::assertSame(2, $this->revisionCount($otherRecord));
         self::assertSame(2, $this->versionOf($otherRecord));
-        $edit = $this->db->fetchAssociative('SELECT id_users, id_impersonating_users FROM data_revisions WHERE id_data_rows = :id AND version = 2', ['id' => $otherRecord]);
+        $edit = $this->db->fetchAssociative("SELECT id_users, id_impersonating_users FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 2", ['id' => $otherRecord]);
         self::assertIsArray($edit);
         self::assertNull($edit['id_users'], 'The erased person is no longer named on the history of somebody else\'s record.');
         self::assertSame('other, edited by the owner', $this->revisions->stateAt($otherRecord, 2)['title|1']->value, 'What they wrote stays: it belongs to the other record.');
@@ -162,7 +164,9 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertFileExists($this->absolute($shared));
         self::assertSame($shared, $this->currentValue($copyRecord, 'doc'));
 
-        // Once nothing names it any more, the same removal deletes it.
+        // Once nothing names it any more, the same removal deletes it. The journal has no foreign key to the
+        // record: the record's history goes by its scope (what the erasure services do), then the record.
+        $this->service(RevisionJournal::class)->eraseScope('record:' . $copyRecord);
         $this->db->executeStatement('DELETE FROM data_rows WHERE id = :id', ['id' => $copyRecord]);
         self::assertSame(1, $this->files->deleteUnreferencedFiles([$shared]));
         self::assertFileDoesNotExist($this->absolute($shared));
@@ -219,7 +223,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertSame('by owner', $this->revisions->stateAt($recordId, 1)['title|1']->value);
     }
 
-    public function testDeletingATableErasesItsHistoryAndFilesAndNothingOfOtherTables(): void
+    public function testDeletingATableKeepsItsHistoryAndFilesAndErasingItRemovesThemAndNothingOfOtherTables(): void
     {
         [$owner, $ownerEmail] = $this->newUser('table_owner');
         $this->actAs($ownerEmail);
@@ -230,19 +234,32 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         $this->save('qa_er_table_gone', ['doc' => $a2], $record);
         $second = $this->save('qa_er_table_gone', ['doc' => $a1]);
         $survivor = $this->save('qa_er_table_stays', ['doc' => $b1]);
-        $goneId = $this->tableId('qa_er_table_gone');
         self::assertGreaterThan(0, $this->valueCount($record) + $this->valueCount($second));
+        $tableId = $this->tableId('qa_er_table_gone');
 
+        // Deleting a table marks it (rule 5.6c): its records, their history and their files all stay.
         self::assertTrue($this->tables->deleteDataTable('qa_er_table_gone'));
         $this->em->clear();
+        self::assertSame(3, $this->revisionCount($record) + $this->revisionCount($second), 'A marked table keeps the history of its records.');
+        self::assertGreaterThan(0, $this->valueCount($record) + $this->valueCount($second));
+        self::assertFileExists($this->absolute($a1));
+        self::assertFileExists($this->absolute($a2));
 
-        self::assertSame(0, $this->scalarCount('SELECT COUNT(*) FROM data_revisions WHERE id_data_tables = :id', ['id' => $goneId]));
+        // Erasing it (contract C4) removes the records, their history and the files, and nothing of another table.
+        $erased = $this->tables->eraseDataTable($tableId, $this->shownNameOf($tableId));
+        $this->em->clear();
+
+        self::assertSame(2, $erased['records']);
+        self::assertSame(3, $erased['history_revisions']);
+        self::assertSame(2, $erased['files']);
+        self::assertSame(0, $this->revisionCount($record) + $this->revisionCount($second), 'No revision of the erased table\'s records is left.');
         self::assertSame(0, $this->valueCount($record) + $this->valueCount($second));
         self::assertFileDoesNotExist($this->absolute($a1));
         self::assertFileDoesNotExist($this->absolute($a2));
         self::assertFileExists($this->absolute($b1), 'Another table\'s file is untouched.');
         self::assertSame(1, $this->revisionCount($survivor));
         self::assertSame($b1, $this->currentValue($survivor, 'doc'));
+        self::assertSame(1, $this->scalarCount('SELECT COUNT(*) FROM data_tables WHERE id = :id AND deleted_at IS NOT NULL', ['id' => $tableId]), 'The table row stays, marked deleted.');
     }
 
     public function testErasingATableReportsWhatItRemovedWithoutRelyingOnTheCascade(): void
@@ -268,59 +285,32 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertSame(0, $this->valueCount($record));
     }
 
-    public function testDeletingAColumnErasesThatFieldsHistoryAndFilesButKeepsTheOtherFields(): void
+    public function testDeletingAColumnOnlyMarksItAndKeepsItsHistoryAndFiles(): void
     {
-        [$owner, $ownerEmail] = $this->newUser('col_owner');
+        [$owner, $ownerEmail] = $this->newUser('col_marked');
         $this->actAs($ownerEmail);
-
-        // 25 versions: a checkpoint exists at version 20, holding BOTH fields by reference.
-        $keys = [];
-        for ($i = 0; $i <= 24; $i++) {
-            $keys[$i] = $this->putFile($owner, "doc$i.txt");
-        }
-        $recordId = $this->save('qa_er_cols', ['title' => 'T0', 'doc' => $keys[0]]);
-        for ($i = 1; $i <= 24; $i++) {
-            $this->save('qa_er_cols', $i % 2 === 0 ? ['doc' => $keys[$i], 'title' => "T$i"] : ['doc' => $keys[$i]], $recordId);
-        }
-        self::assertSame(25, $this->versionOf($recordId));
-        self::assertSame(1, $this->scalarCount('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id AND is_checkpoint = 1', ['id' => $recordId]));
-        self::assertGreaterThan(0, $this->changeCountOfField($recordId, 'doc'));
-        $titleChanges = $this->changeCountOfField($recordId, 'title');
+        $file = $this->putFile($owner, 'kept-column.txt');
+        $recordId = $this->save('qa_er_cols_marked', ['title' => 'T0', 'doc' => $file]);
+        $this->save('qa_er_cols_marked', ['title' => 'T1'], $recordId);
+        $changes = $this->changeCountOfField($recordId, 'doc');
+        self::assertGreaterThan(0, $changes);
 
         $this->em->clear();
-        self::assertSame(1, $this->tables->deleteColumns('qa_er_cols', ['doc']));
+        self::assertSame(1, $this->tables->deleteColumns('qa_er_cols_marked', ['doc']));
         $this->em->clear();
 
-        // Deleting a column deletes that column's values - not the records that had one.
-        self::assertSame(1, $this->scalarCount('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId]));
-        self::assertSame('T24', $this->currentValue($recordId, 'title'));
-        self::assertNull($this->currentValue($recordId, 'doc'));
-        self::assertSame(0, $this->scalarCount(
-            "SELECT COUNT(*) FROM data_cols WHERE id_data_tables = :t AND field_key = 'doc'",
-            ['t' => $this->tableId('qa_er_cols')],
-        ));
-
-        self::assertSame(0, $this->changeCountOfField($recordId, 'doc'), 'No change, checkpoint entry included, names the deleted field.');
-        self::assertSame($titleChanges, $this->changeCountOfField($recordId, 'title'), 'The other field\'s history is whole.');
-        self::assertSame(25, $this->revisionCount($recordId), 'The revision headers stay as non-content audit metadata.');
-        // Every value left belongs to the title.
-        $left = $this->db->fetchFirstColumn('SELECT content FROM data_revision_values WHERE id_data_rows = :id', ['id' => $recordId]);
-        self::assertNotSame([], $left);
-        foreach ($left as $content) {
-            self::assertIsString($content);
-            self::assertMatchesRegularExpression('/^T\d+$/', $content, 'Only title values remain; no file key survives in the history.');
-        }
-        foreach ($keys as $key) {
-            self::assertFileDoesNotExist($this->absolute($key));
-        }
-
-        // The history still reads: before and after the checkpoint.
-        $atCheckpoint = $this->revisions->stateAt($recordId, 20);
-        self::assertSame('T18', $atCheckpoint['title|1']->value, 'Version 20 holds the title set at version 19.');
-        self::assertArrayNotHasKey('doc|1', $atCheckpoint);
-        $latest = $this->revisions->stateAt($recordId, 25);
-        self::assertSame('T24', $latest['title|1']->value);
-        self::assertArrayNotHasKey('doc|1', $latest);
+        // Nothing is erased (rule 5.6c): the column row is marked, its cells, its history and its file stay.
+        self::assertSame(
+            1,
+            $this->scalarCount(
+                "SELECT COUNT(*) FROM data_cols WHERE id_data_tables = :t AND field_key = 'doc' AND deleted_at IS NOT NULL",
+                ['t' => $this->tableId('qa_er_cols_marked')],
+            ),
+        );
+        self::assertSame($file, $this->currentValue($recordId, 'doc'));
+        self::assertSame($changes, $this->changeCountOfField($recordId, 'doc'));
+        self::assertSame(2, $this->revisionCount($recordId));
+        self::assertFileExists($this->absolute($file));
     }
 
     // -- helpers ------------------------------------------------------------
@@ -409,6 +399,14 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         return $this->asInt($this->db->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => $name]));
     }
 
+    /** The name a table is shown under (its display name, else its name): what an erase has to be confirmed with. */
+    private function shownNameOf(int $tableId): string
+    {
+        $name = $this->db->fetchOne("SELECT COALESCE(NULLIF(display_name, ''), name) FROM data_tables WHERE id = :id", ['id' => $tableId]);
+
+        return is_string($name) ? $name : '';
+    }
+
     private function versionOf(int $recordId): int
     {
         return $this->asInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId]));
@@ -416,13 +414,13 @@ final class DataRevisionErasureTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->scalarCount('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $recordId]);
+        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
     }
 
     private function changeCount(int $recordId): int
     {
         return $this->scalarCount(
-            'SELECT COUNT(*) FROM data_revision_changes ch JOIN data_revisions rv ON rv.id = ch.id_data_revisions WHERE rv.id_data_rows = :id',
+            "SELECT COUNT(*) FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions WHERE rv.kind = 'record' AND rv.item_id = :id",
             ['id' => $recordId],
         );
     }
@@ -430,20 +428,20 @@ final class DataRevisionErasureTest extends QaKernelTestCase
     private function changeCountOfField(int $recordId, string $fieldKey): int
     {
         return $this->scalarCount(
-            'SELECT COUNT(*) FROM data_revision_changes ch JOIN data_revisions rv ON rv.id = ch.id_data_revisions'
-            . ' WHERE rv.id_data_rows = :id AND ch.field_key = :key',
+            'SELECT COUNT(*) FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions'
+            . " WHERE rv.kind = 'record' AND rv.item_id = :id AND ch.path = :key",
             ['id' => $recordId, 'key' => $fieldKey],
         );
     }
 
     private function valueCount(int $recordId): int
     {
-        return $this->scalarCount('SELECT COUNT(*) FROM data_revision_values WHERE id_data_rows = :id', ['id' => $recordId]);
+        return $this->scalarCount('SELECT COUNT(*) FROM revision_values WHERE scope_key = :scope', ['scope' => 'record:' . $recordId]);
     }
 
     private function revisionActor(int $recordId, int $version): ?int
     {
-        $actor = $this->db->fetchOne('SELECT id_users FROM data_revisions WHERE id_data_rows = :id AND version = :v', ['id' => $recordId, 'v' => $version]);
+        $actor = $this->db->fetchOne("SELECT id_users FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :v", ['id' => $recordId, 'v' => $version]);
 
         return $actor === null || $actor === false ? null : $this->asInt($actor);
     }

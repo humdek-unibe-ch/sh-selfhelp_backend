@@ -13,7 +13,6 @@ use App\Entity\Field;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PagesFieldsTranslation;
-use App\Entity\PageVersion;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -90,16 +89,15 @@ final class PageSettingsPublishTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
         $page = $this->createPageWithSection();
         $this->setPageField($page, 'title', 'qa title v1');
-        $versionId = $this->publish($page, $admin);
+        $this->publish($page, $admin);
 
-        // A version written before settings were versioned has no page.fields.
-        $version = $this->em->getRepository(PageVersion::class)->find($versionId);
-        self::assertInstanceOf(PageVersion::class, $version);
-        $json = $version->getPageJson();
-        self::assertIsArray($json['page'] ?? null);
-        unset($json['page']['fields']);
-        $version->setPageJson($json);
-        $this->em->flush();
+        // A live copy written before settings were versioned has no page.fields.
+        $this->em->getConnection()->executeStatement(
+            "UPDATE pages SET published_json = JSON_REMOVE(published_json, '$.page.fields') WHERE id = :id",
+            ['id' => (int) $page->getId()],
+        );
+        $this->em->clear();
+        $this->pages->invalidatePageScopedCaches();
 
         $this->setPageField($page, 'title', 'qa live title');
 

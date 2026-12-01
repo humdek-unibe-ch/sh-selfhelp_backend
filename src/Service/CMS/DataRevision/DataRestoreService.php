@@ -12,6 +12,7 @@ namespace App\Service\CMS\DataRevision;
 use App\Service\CMS\DataQuery\DataColValueType;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\BaseService;
+use App\Service\Revision\RevisionPart;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -66,7 +67,7 @@ final class DataRestoreService extends BaseService
         $changes = [];
         $blockers = [];
         foreach ($source as $identity => $field) {
-            if ($selected !== null && !isset($selected[$field->key])) {
+            if ($selected !== null && !isset($selected[$field->path])) {
                 continue;
             }
             $current = $live[$identity] ?? null;
@@ -74,16 +75,16 @@ final class DataRestoreService extends BaseService
                 continue;
             }
 
-            $blocker = $this->blockerFor($field, $columns[$field->key] ?? null, $languages);
+            $blocker = $this->blockerFor($field, $columns[$field->path] ?? null, $languages);
             if ($blocker !== null) {
                 $blockers[] = $blocker;
                 continue;
             }
 
             $changes[] = [
-                'column_id' => $columns[$field->key]['id'],
-                'language_id' => $field->languageId,
-                'field_key' => $field->key,
+                'column_id' => $columns[$field->path]['id'],
+                'language_id' => $field->languageId ?? 0,
+                'field_key' => $field->path,
                 'field_label' => $field->label,
                 'action' => 'set',
                 'before' => $current?->value,
@@ -93,17 +94,17 @@ final class DataRestoreService extends BaseService
 
         // What the record has now but that version did not have goes away.
         foreach ($live as $identity => $field) {
-            if (isset($source[$identity]) || ($selected !== null && !isset($selected[$field->key]))) {
+            if (isset($source[$identity]) || ($selected !== null && !isset($selected[$field->path]))) {
                 continue;
             }
-            $column = $columns[$field->key] ?? null;
+            $column = $columns[$field->path] ?? null;
             if ($column === null) {
                 continue; // a cell without a column cannot exist
             }
             $changes[] = [
                 'column_id' => $column['id'],
-                'language_id' => $field->languageId,
-                'field_key' => $field->key,
+                'language_id' => $field->languageId ?? 0,
+                'field_key' => $field->path,
                 'field_label' => $field->label,
                 'action' => 'remove',
                 'before' => $field->value,
@@ -151,12 +152,12 @@ final class DataRestoreService extends BaseService
      * @param array<int, true> $languages
      * @return array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: ?string}|null
      */
-    private function blockerFor(RevisionField $field, ?array $column, array $languages): ?array
+    private function blockerFor(RevisionPart $field, ?array $column, array $languages): ?array
     {
         $blocker = static fn (string $reason, ?string $detail = null): array => [
-            'field_key' => $field->key,
+            'field_key' => $field->path,
             'field_label' => $field->label,
-            'language_id' => $field->languageId,
+            'language_id' => $field->languageId ?? 0,
             'reason' => $reason,
             'detail' => $detail,
         ];
@@ -164,7 +165,7 @@ final class DataRestoreService extends BaseService
         if ($column === null) {
             return $blocker(RestorePlan::REASON_FIELD_MISSING);
         }
-        if (!isset($languages[$field->languageId])) {
+        if (!isset($languages[$field->languageId ?? 0])) {
             return $blocker(RestorePlan::REASON_LANGUAGE_MISSING);
         }
         if (!DataColValueType::reads($column['type'], $field->value)) {

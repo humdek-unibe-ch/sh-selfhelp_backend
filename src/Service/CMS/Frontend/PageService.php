@@ -90,7 +90,6 @@ class PageService extends BaseService
         private readonly DataService $dataService,
         private readonly InterpolationService $interpolationService,
         private readonly ConditionService $conditionService,
-        private readonly \App\Repository\PageVersionRepository $pageVersionRepository,
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly \App\Routing\PageRouteResolverService $pageRouteResolver,
         private readonly OptionLabelHydrator $optionLabelHydrator,
@@ -218,7 +217,7 @@ class PageService extends BaseService
 
                 // Published pages show their published title and description
                 // in menus, not unpublished edits.
-                $publishedFields = $admin ? [] : $this->pageVersionRepository->fetchPublishedPageFields($pageIds);
+                $publishedFields = $admin ? [] : $this->pageRepository->fetchPublishedPageFields($pageIds);
                 foreach ($publishedFields as $publishedPageId => $fields) {
                     $settings = $this->publishedPageSettings($fields, $languageId);
                     $pageTitleTranslations[$publishedPageId] = array_filter(
@@ -734,7 +733,7 @@ class PageService extends BaseService
      * Serve published version with refreshed dynamic elements
      * 
      * Hybrid approach:
-     * - Load stored JSON structure from page_versions table
+     * - Load the stored JSON snapshot from the page's live copy (`pages.published_json`), never from the journal
      * - Re-run dynamic elements (data retrieval, condition evaluation)
      * - Apply fresh interpolation
      * 
@@ -750,21 +749,17 @@ class PageService extends BaseService
         array $routeParams = [],
         array $routeRequirements = []
     ): array {
-        // Get the published version from database
+        // The live copy is a column of the page: no other table is read to serve it (rule 5.6b)
         $page = $this->pageRepository->find($page_id);
         if (!$page) {
             $this->throwNotFound('Page not found');
         }
-        $versionId = $page->getPublishedVersionId();
-        
-        $publishedVersion = $this->pageVersionRepository->find($versionId);
-        if (!$publishedVersion) {
-            // Fallback to draft if published version not found
+
+        $storedPageData = $page->getPublishedSnapshot();
+        if ($storedPageData === null) {
+            // No usable live copy: the draft is served
             return $this->serveDraftVersion($page_id, $languageId, $page);
         }
-
-        // Get the stored page JSON
-        $storedPageData = $publishedVersion->getPageJson();
 
         // Hydrate the published page with fresh dynamic elements
         $hydrated = $this->hydratePublishedPage($page_id, $storedPageData, $languageId, $routeParams, $routeRequirements);

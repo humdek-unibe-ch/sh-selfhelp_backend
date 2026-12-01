@@ -28,6 +28,14 @@
     "exclude_deleted": {
       "type": "boolean",
       "description": "Whether to exclude soft-deleted rows; defaults to true"
+    },
+    "include_test": {
+      "type": "boolean",
+      "description": "Include the records of test users (C11); they are left out by default"
+    },
+    "include_excluded": {
+      "type": "boolean",
+      "description": "Include the records marked as excluded from analysis (C12); they are left out by default"
     }
   },
   "additionalProperties": false

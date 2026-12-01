@@ -23,8 +23,12 @@ class CmsAppRepository extends ServiceEntityRepository
         parent::__construct($registry, CmsApp::class);
     }
 
+    /**
+     * The live app with this slug: slugs are unique among live apps only (contract C3), an app marked deleted
+     * keeps its slug but does not hold it.
+     */
     public function findOneBySlug(string $slug): ?CmsApp
     {
-        return $this->findOneBy(['slug' => $slug]);
+        return $this->findOneBy(['slug' => $slug, 'deletedAt' => null]);
     }
 }

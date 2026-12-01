@@ -73,4 +73,64 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
         ], null);
         $this->assertEnvelope401($envelope);
     }
+
+    /**
+     * The web client reports every page it renders. A page the caller may open that is not a navigable content page
+     * (here `qa-feedback`, a configuration page type, F276) is not a place to resume: the call succeeds with
+     * `recorded: false` and the stored last-visited page is unchanged (decided 2026-12-01; the 403 it used to answer
+     * failed the least-privilege walk).
+     */
+    public function testAPageTheCallerMayOpenButNotNavigateIsAcceptedButNotRecorded(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $pageId = $this->createPage(self::KEYWORD, $admin);
+        $first = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $pageId], $admin, ['HTTP_X-Client-Type' => 'web']);
+        self::assertTrue($this->assertEnvelopeSuccess($first)['recorded'] ?? null);
+
+        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $this->pageId('qa-feedback'), 'keyword' => 'qa-feedback'], $admin, ['HTTP_X-Client-Type' => 'web']);
+
+        $answer = $this->assertEnvelopeSuccess($put);
+        self::assertFalse($answer['recorded'] ?? null, 'a configuration page is not stored as last visited');
+        $navigation = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/navigation?language_id=1', null, $admin));
+        $startup = $navigation['startup'] ?? null;
+        self::assertIsArray($startup);
+        $lastVisited = $startup['web_user_last_visited_page'] ?? null;
+        self::assertIsArray($lastVisited);
+        self::assertSame($pageId, $lastVisited['id'] ?? null, 'the content page stays the last visited page');
+    }
+
+    /** A page the caller may not see (the CMS preferences page, for a participant) is still refused. */
+    public function testAPageTheCallerMayNotSeeIsRefused(): void
+    {
+        $user = $this->loginAsQaUser();
+
+        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $this->pageId('sh-cms-preferences')], $user, ['HTTP_X-Client-Type' => 'web']);
+
+        $this->assertEnvelope403($put);
+    }
+
+    private function pageId(string $keyword): int
+    {
+        /** @var PageRepository $pageRepo */
+        $pageRepo = self::getContainer()->get(PageRepository::class);
+        $page = $pageRepo->findOneBy(['keyword' => $keyword]);
+        self::assertInstanceOf(Page::class, $page, "the seeded page $keyword exists");
+
+        return (int) $page->getId();
+    }
+
+    private function createPage(string $keyword, string $adminToken): int
+    {
+        $created = $this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
+            'keyword' => $keyword,
+            'pageAccessTypeCode' => LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB,
+            'headless' => false,
+            'openAccess' => true,
+            'url' => '/' . $keyword,
+        ], $adminToken);
+        $pageId = $this->assertEnvelopeSuccess($created, Response::HTTP_CREATED)['id'] ?? null;
+        self::assertIsInt($pageId);
+
+        return $pageId;
+    }
 }

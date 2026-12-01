@@ -15,9 +15,12 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * Small helpers to drive the asset and asset-folder API from a `QaWebTestCase`.
  *
- * Stored files are outside the database transaction the tests roll back, so
- * every uploaded uuid is remembered and `removeUploadedAssetFiles()` (call it
- * from `tearDown()`) deletes the files again.
+ * Stored files are outside the database transaction the tests roll back. They
+ * are named after the SHA-256 of their bytes and may be shared by assets (and
+ * by tests that run side by side in one storage folder), so a test never deletes
+ * them: the folder (`var/test/assets`) is disposable. `removeUploadedAssetFiles()`
+ * (call it from `tearDown()`) removes the uuid-named files of the layout before
+ * the hash names, which a test may create to stand in for an older asset.
  */
 trait InteractsWithAssetApi
 {

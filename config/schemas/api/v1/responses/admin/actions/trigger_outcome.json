@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Trigger Outcome",
+  "description": "What one trigger of an action did, or would do in a dry run: planned or not and why, the blocks the participant got and the jobs they produced. A caller who may not see arms gets only `planned` and the action-level `reason` of a randomized action (blocks empty).",
+  "required": ["planned", "blocks"],
+  "properties": {
+    "planned": { "type": "boolean", "description": "Whether at least one job was planned." },
+    "reason": {
+      "type": "string",
+      "description": "Why nothing was planned (paused, error, condition_false, condition_error, no_recipient, arm_removed, plugin_missing, missing_record_date, invalid_record_date, ...)."
+    },
+    "arm": {
+      "type": ["array", "null"],
+      "items": { "type": "string" },
+      "description": "The block keys the participant got in a randomized action; absent for a caller who may not see arms."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "The values the action's own condition was judged on."
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "picked"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "picked": { "type": "boolean" },
+          "reason": { "type": "string" },
+          "inputs": { "type": "object" },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["index", "recipient_user_id", "job_ids"],
+              "properties": {
+                "index": { "type": "integer", "minimum": 0 },
+                "recipient_user_id": { "type": "integer" },
+                "job_ids": { "type": "array", "items": { "type": "integer" } },
+                "reason": { "type": "string" },
+                "inputs": { "type": "object" },
+                "reminders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["index", "reason"],
+                    "properties": {
+                      "index": { "type": "integer", "minimum": 0 },
+                      "reason": { "type": "string" },
+                      "inputs": { "type": "object" }
+                    }
+                  }
+                },
+                "preview": {
+                  "type": "array",
+                  "description": "What a dry run says a job would be: type, time, recipient and texts.",
+                  "items": { "type": "object" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

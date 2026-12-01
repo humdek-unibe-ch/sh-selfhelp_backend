@@ -14,6 +14,7 @@ use App\Entity\Page;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
+use App\Plugin\Revision\PluginRandomSeedInterface;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\PageVersionService;
@@ -30,7 +31,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
- * Contract C6: plugin style resolvers run after the page cache; depends_on
+ * Contract C6 (and C14 for the seed): plugin style resolvers run after the page cache; depends_on
  * gains `res:` tags from resourceFields and filtered resolver tags.
  */
 #[PhpUnitGroup('security')]
@@ -100,6 +101,44 @@ final class PluginStyleResolverTest extends QaWebTestCase
         // A third guest hit: the section tree is cached, but the resolver still runs.
         $this->pageOf($page);
         self::assertSame(3, QaItemStyleResolver::$calls, 'a cache hit still resolves plugin sections');
+    }
+
+    public function testTheHostAddsTheSeedOfTheSignedInParticipantToThePluginData(): void
+    {
+        $page = $this->itemPage('prh3_seed', self::ITEM);
+        $seeds = self::getContainer()->get('test.plugin_random_seed');
+        self::assertInstanceOf(PluginRandomSeedInterface::class, $seeds);
+
+        // A guest has no draw of their own: no seed.
+        self::assertArrayNotHasKey('seed', $this->pluginOf($this->pageOf($page)));
+
+        $token = $this->loginAsQaUser();
+        $plugin = $this->pluginOf($this->pageOf($page, $token));
+        $userId = $plugin['user_id'] ?? null;
+        self::assertIsInt($userId);
+        self::assertGreaterThan(0, $userId);
+        self::assertSame($seeds->seedFor(QaItemPluginFixture::TYPE_CODE, self::ITEM, $userId), $plugin['seed'] ?? null, 'the seed of attempt 1 for this participant and this item');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $plugin['seed']);
+
+        // Deterministic across requests, and the same participant gets another seed for another item.
+        self::assertSame($plugin['seed'], $this->pluginOf($this->pageOf($page, $token))['seed'] ?? null);
+        $other = $this->itemPage('prh3_seed_other', self::OTHER_ITEM);
+        self::assertNotSame($plugin['seed'], $this->pluginOf($this->pageOf($other, $token))['seed'] ?? null);
+    }
+
+    public function testAResolverThatCountsAttemptsKeepsItsOwnSeedAndASectionWithoutAnItemGetsNone(): void
+    {
+        $token = $this->loginAsQaUser();
+
+        QaItemStyleResolver::$seedOverride = 'attempt-2-of-the-plugin';
+        $own = $this->itemPage('prh3_seed_own', self::ITEM);
+        self::assertSame('attempt-2-of-the-plugin', $this->pluginOf($this->pageOf($own, $token))['seed'] ?? null, 'the resolver decides when it sets one');
+
+        QaItemStyleResolver::$seedOverride = null;
+        $empty = $this->itemPage('prh3_seed_empty', 0);
+        $plugin = $this->pluginOf($this->pageOf($empty, $token));
+        self::assertSame(0, $plugin['item_id'] ?? null, 'the section names no item');
+        self::assertArrayNotHasKey('seed', $plugin, 'no item, no draw');
     }
 
     public function testASectionRemovedByItsConditionIsNotResolved(): void
@@ -179,8 +218,7 @@ final class PluginStyleResolverTest extends QaWebTestCase
         $page = $this->itemPage('prh3_versions', self::ITEM);
         $this->actAsAdmin();
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion((int) $page->getId());
-        $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+        $versions->createAndPublishVersion((int) $page->getId());
 
         // Change the draft to another item after publishing.
         $em = $this->service(\Doctrine\ORM\EntityManagerInterface::class);

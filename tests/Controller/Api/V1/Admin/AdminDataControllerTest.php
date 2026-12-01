@@ -13,10 +13,13 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataTable;
 use App\Entity\User;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\DataTableFactory;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -189,6 +192,46 @@ final class AdminDataControllerTest extends QaWebTestCase
         // Header row is the union of column names; the seeded value appears in a data row.
         self::assertStringContainsString('qa_field', $body, 'CSV header must include the table column.');
         self::assertStringContainsString('csv answer', $body, 'CSV body must include the seeded cell value.');
+    }
+
+    /**
+     * An export that fails unexpectedly answers the generic 500 and logs the cause: the
+     * answer alone hides it, also in the CI log (F432).
+     */
+    public function testAnExportThatFailsLogsItsException(): void
+    {
+        $table = $this->dataTables->createTableWithRow('qa_data_export_fail', $this->qaUserId(), 'fail answer')[0];
+        $token = $this->loginAsQaAdmin();
+        // A fresh container (the database transaction stays), so the double replaces a service
+        // no earlier request has built; no reboot afterwards, so the double serves the export.
+        $kernel = $this->client->getKernel();
+        $kernel->shutdown();
+        $kernel->boot();
+        $this->client->disableReboot();
+
+        $double = $this->getMockBuilder(DataTableService::class)->disableOriginalConstructor()->onlyMethods(['canAccessDataTable'])->getMock();
+        // once(): the export really reached the double, not an earlier caller.
+        $double->expects(self::once())->method('canAccessDataTable')->willThrowException(new \RuntimeException('qa export broke'));
+        self::getContainer()->set(DataTableService::class, $double);
+
+        $logger = self::getContainer()->get('logger');
+        self::assertInstanceOf(Logger::class, $logger);
+        $records = new TestHandler();
+        $logger->pushHandler($records);
+
+        $response = $this->rawRequest('GET', self::BASE . '/tables/' . $table->getName() . '/export?format=csv', $token);
+
+        self::assertSame(500, $response->getStatusCode());
+        $envelope = json_decode((string) $response->getContent(), true);
+        self::assertIsArray($envelope);
+        self::assertSame('Export failed', $envelope['error'] ?? $envelope['message'] ?? null);
+        $logged = array_filter(
+            $records->getRecords(),
+            static fn ($record): bool => $record->message === 'Data table export failed'
+                && ($record->context['exception'] ?? null) instanceof \RuntimeException
+                && $record->context['exception']->getMessage() === 'qa export broke',
+        );
+        self::assertCount(1, $logged, 'the export logs the exception it turns into the generic 500');
     }
 
     public function testExportTableAsJsonReturnsRawArrayNotEnvelope(): void
@@ -524,7 +567,7 @@ final class AdminDataControllerTest extends QaWebTestCase
         self::fail('Data table "' . $name . '" not found in the admin tables list.');
     }
 
-    public function testDeleteDataTableRemovesTable(): void
+    public function testDeleteDataTableMarksTheTableAndRemovesNothing(): void
     {
         $table = $this->dataTables->createTable('qa_data_drop_table');
         $token = $this->loginAsQaAdmin();
@@ -533,12 +576,12 @@ final class AdminDataControllerTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess($envelope);
         self::assertTrue((bool) ($data['deleted'] ?? false));
 
-        // DB side effect: the table no longer exists.
+        // DB side effect (contract C3): the table is marked deleted and stays; only erasing its content removes data.
         $this->em->clear();
-        self::assertNull(
-            $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_data_drop_table']),
-            'Dropped data table must be gone from the DB.'
-        );
+        $marked = $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_data_drop_table']);
+        self::assertInstanceOf(DataTable::class, $marked, 'A deleted data table stays in the DB.');
+        self::assertTrue($marked->isDeleted(), 'It is marked deleted.');
+        self::assertNotNull($marked->getDeletedAt());
     }
 
     public function testDeleteRecordMissingTableNameReturns400(): void

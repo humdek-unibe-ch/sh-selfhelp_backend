@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-11-20.
+Last verified: 2026-11-30 (tag `attention` added).
 Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
@@ -28,6 +28,7 @@ A message carries names and ids only, never content. A client ignores tags it do
 | `acl` | The caller's groups, roles or grants changed: refresh user data (this runs the existing ACL cascade). |
 | `navigation` | A menu or the pages in a menu changed. |
 | `global_values` | Global values were saved. |
+| `attention` | The needs-attention list changed: refetch `GET /admin/attention`. |
 | `page:<id>` | The published page changed (publish, unpublish, version published, its ACL). |
 | `page_draft:<id>` | A draft write on the page, or a section of it was saved. |
 | `page_lock:<id>` | The edit lock of the page changed (sent by the page-lock service). |
@@ -54,6 +55,7 @@ Groups see, roles edit. `ChangeNoticeService` is the one place that decides who 
 | Data record saved, deleted, restored, quick action | `table:<id>` | the record's owner; roles with a grant on the table; superuser roles; groups with `select` on a published page that reads the table for all users; `public` when such a page is open access |
 | Navigation of any kind | `navigation` | `public` |
 | Global values saved | `global_values` | `public` |
+| Needs-attention item opened or closed (`attentionChanged`) | `attention` | roles with a grant on the action; superuser roles (an item of no action: superuser roles only) |
 | Section saved in the admin | `section:<id>`, `page_draft:<page id>` (per page) | roles with a grant on the page; superuser roles |
 | Asset changed | `asset:<id>` | roles with a grant on the asset; superuser roles |
 | Plugin item changed (`resourceChanged($type, $id, $published)`) | `res:<type>:<id>` | roles with a grant on the item; superuser roles; the same roles of every page whose **draft** holds the item (a reference in a section field the plugin lists in `styles[].resourceFields`); with `$published`, also groups with `select` and `public` (open page) for every page whose **published** version holds it |
@@ -88,7 +90,7 @@ Every API response to a signed-in caller carries `X-Acl-Stamp` (exposed through 
 <users.acl_version> "\n" <groups: sorted "id:acl_version", joined by ","> "\n" <roles: same>
 ```
 
-`GET /auth/user-data` returns the same value as `acl_stamp`; it is computed fresh and is not part of the cached user-data payload, so it always equals the header of the same reply. A client that sees a different stamp from the one in its user data refreshes its user data, even if the push notice was lost. The header is added late (`KernelEvents::RESPONSE`, priority -20), so it reflects the writes of the request itself.
+`GET /auth/user-data` returns the same value as `acl_stamp`; it is computed fresh and is not part of the cached user-data payload, so it always equals the header of the same reply. A client that sees a different stamp from the one in its user data refreshes its user data, even if the push notice was lost. The header is added late (`KernelEvents::RESPONSE`, priority -20), so it reflects the writes of the request itself. Only live groups and roles are counted: a group or role that is marked deleted grants and sees nothing, so it is left out of both lists, and marking or restoring one changes the stamp of each of its members (the membership itself stays).
 
 ## The page sync block
 

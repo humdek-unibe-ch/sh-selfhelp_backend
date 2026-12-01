@@ -69,14 +69,24 @@ final class LookupService
     /** The cells name uploaded files (form file keys), for a column no `file-input` section feeds. */
     public const DATA_COL_VALUE_TYPES_FILE = 'file';
 
-    // dataRevisionOperations (data_revisions.id_operations: what happened to the record)
+    // dataRevisionOperations (revisions.id_operations: what happened to the item)
     public const DATA_REVISION_OPERATIONS_CREATE = 'create';
     public const DATA_REVISION_OPERATIONS_UPDATE = 'update';
     public const DATA_REVISION_OPERATIONS_DELETE = 'delete';
     public const DATA_REVISION_OPERATIONS_RESTORE = 'restore';
     public const DATA_REVISION_OPERATIONS_BASELINE = 'baseline';
+    /** A version went live (pages, plugin resources); never written for records. */
+    public const DATA_REVISION_OPERATIONS_PUBLISH = 'publish';
+    /** A live version was taken down again. */
+    public const DATA_REVISION_OPERATIONS_UNPUBLISH = 'unpublish';
+    /** The item was marked deleted (contract C3); the marker, not the history, is what is removed. */
+    public const DATA_REVISION_OPERATIONS_MARK_DELETED = 'mark_deleted';
+    /** A record was marked as excluded from analysis (contract C12). */
+    public const DATA_REVISION_OPERATIONS_EXCLUDE = 'exclude';
+    /** An excluded record was included in analysis again (contract C12). */
+    public const DATA_REVISION_OPERATIONS_INCLUDE = 'include';
 
-    // dataRevisionSources (data_revisions.id_sources: through which door it was written)
+    // dataRevisionSources (revisions.id_sources: through which door it was written)
     public const DATA_REVISION_SOURCES_FORM = 'form';
     public const DATA_REVISION_SOURCES_ADMIN = 'admin';
     public const DATA_REVISION_SOURCES_QUICK_ACTION = 'quick_action';
@@ -90,12 +100,19 @@ final class LookupService
     public const ACTION_SCHEDULE_TYPES_ON_FIXED_DATETIME = 'on_fixed_datetime';
     public const ACTION_SCHEDULE_TYPES_AFTER_PERIOD = 'after_period';
     public const ACTION_SCHEDULE_TYPES_AFTER_PERIOD_ON_DAY_AT_TIME = 'after_period_on_day_at_time';
+    public const ACTION_SCHEDULE_TYPES_FROM_RECORD_FIELD = 'from_record_field';
 
     // actionTriggerTypes
     public const ACTION_TRIGGER_TYPES_STARTED = 'started';
     public const ACTION_TRIGGER_TYPES_FINISHED = 'finished';
     public const ACTION_TRIGGER_TYPES_DELETED = 'deleted';
     public const ACTION_TRIGGER_TYPES_UPDATED = 'updated';
+    // The triggers that are not about a record (C5): they carry what they need in `actions.trigger_config`.
+    public const ACTION_TRIGGER_TYPES_GROUP_JOINED = 'group_joined';
+    public const ACTION_TRIGGER_TYPES_GROUP_LEFT = 'group_left';
+    public const ACTION_TRIGGER_TYPES_USER_REGISTERED = 'user_registered';
+    public const ACTION_TRIGGER_TYPES_USER_INACTIVE = 'user_inactive';
+    public const ACTION_TRIGGER_TYPES_TIME = 'time';
 
     // timePeriod
     public const TIME_PERIOD_SECONDS = 'seconds';
@@ -123,6 +140,10 @@ final class LookupService
     public const SCHEDULED_JOBS_STATUS_DELETED = 'deleted';
     public const SCHEDULED_JOBS_STATUS_SKIPPED_USER_DISABLED_NOTIFICATIONS = 'skipped_user_disabled_notifications';
     public const SCHEDULED_JOBS_STATUS_SKIPPED_USER_DISABLED_EMAILS = 'skipped_user_disabled_emails';
+    // A job that did not run on purpose: a false execution condition or a stop rule (C5).
+    public const SCHEDULED_JOBS_STATUS_SKIPPED = 'skipped';
+    // A send job that stayed `running` too long: nobody knows whether the message left (C18).
+    public const SCHEDULED_JOBS_STATUS_DELIVERY_UNKNOWN = 'delivery_unknown';
 
     // scheduledJobDeliveryPolicies
     public const SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES = 'respect_user_preferences';
@@ -160,6 +181,10 @@ final class LookupService
     public const JOB_TYPES_EMAIL = 'email';
     public const JOB_TYPES_NOTIFICATION = 'notification';
     public const JOB_TYPES_TASK = 'task';
+    // Core job types of the planner (rule 6.1: deferred work is a scheduled job, there is no second queue).
+    public const JOB_TYPES_ACTION_PLAN = 'action_plan';
+    public const JOB_TYPES_USER_INACTIVE_SCAN = 'user_inactive_scan';
+    public const JOB_TYPES_TIME_TRIGGER = 'time_trigger';
 
     // pageAccessTypes
     public const PAGE_ACCESS_TYPES_MOBILE = 'mobile';
@@ -279,6 +304,7 @@ final class LookupService
     public const RESOURCE_TYPES_DATA_TABLE = 'data_table';
     public const RESOURCE_TYPES_PAGES = 'pages';
     public const RESOURCE_TYPES_ASSET = 'asset';
+    public const RESOURCE_TYPES_ACTION = 'action';
 
     // auditActions
     public const AUDIT_ACTIONS = 'auditActions';

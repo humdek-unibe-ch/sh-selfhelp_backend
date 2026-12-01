@@ -16,7 +16,6 @@ use App\Service\CMS\Effective\EffectiveFormFactory;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\Effective\EffectivePageResolver;
 use App\Service\CMS\Effective\FormWriteScope;
-use App\Service\CMS\FormList\FormListConfig;
 use App\Service\CMS\FormList\FormListConfigReader;
 use App\Service\CMS\FormList\FormListGuard;
 use App\Service\CMS\FormList\FormListLayout;
@@ -57,60 +56,6 @@ class FormValidationService extends BaseService
         private readonly EffectiveFormFactory $formFactory,
         private readonly PageService $pageService,
     ) {
-    }
-
-    /**
-     * Validate form submission request
-     *
-     * @param int $pageId The page ID where form is submitted from
-     * @param int $sectionId The section ID (form ID)
-     * @param array<string, mixed> $formData The form data being submitted
-     * @param bool $hasFiles Uploaded files travel outside $formData; they count as content
-     * @param bool $preview a signed-in user acting on the draft of the page
-     * @return array<string, mixed> Validation result with page and section info
-     * @throws ServiceException If validation fails
-     */
-    public function validateFormSubmission(int $pageId, int $sectionId, array $formData, bool $hasFiles = false, bool $preview = false): array
-    {
-        $scope = $this->authorize(FormListGuard::OP_CREATE, $pageId, $sectionId, $preview);
-        $this->assertPayloadShape($formData, $hasFiles);
-
-        return $this->resultOf($scope);
-    }
-
-    /**
-     * Validate a form update request: the same checks as a submission plus the
-     * section's `own_entries_only` flag (default on when the field is unset),
-     * which FormController::updateForm needs for the record edit mode rule
-     * (issue #30) — updating another user's record requires the section to opt
-     * out of own_entries_only AND table UPDATE permission.
-     *
-     * @param array<string, mixed> $formData
-     * @return array<string, mixed>
-     */
-    public function validateFormUpdate(int $pageId, int $sectionId, array $formData, bool $hasFiles = false, bool $preview = false): array
-    {
-        $scope = $this->authorize(FormListGuard::OP_UPDATE, $pageId, $sectionId, $preview);
-        $this->assertPayloadShape($formData, $hasFiles);
-
-        return $this->resultOf($scope) + ['own_entries_only' => $scope->ownEntriesOnly];
-    }
-
-    /**
-     * Validate delete request: the page is visible, the section is on it, and it is of a delete-capable type.
-     *
-     * @return array<string, mixed>
-     */
-    public function validateFormDeletion(int $pageId, int $sectionId, bool $preview = false): array
-    {
-        $scope = $this->authorize(FormListGuard::OP_DELETE, $pageId, $sectionId, $preview);
-
-        return $this->resultOf($scope) + [
-            'own_entries_only' => $scope->ownEntriesOnly,
-            // The table this delete action is bound to (F127): the record to
-            // delete must belong to it. Null = the action names no table.
-            'data_table_id' => $scope->dataTableId,
-        ];
     }
 
     /**
@@ -194,6 +139,7 @@ class FormValidationService extends BaseService
             dataTableId: $dataTableId,
             authenticated: $authenticated,
             preview: $preview,
+            allowOnBehalf: $this->allowOnBehalfOf($effective, $listId ?? $sectionId),
         );
     }
 
@@ -415,6 +361,19 @@ class FormValidationService extends BaseService
     }
 
     /**
+     * The `allow_on_behalf` setting of a form, or of the list it sits in (contract C6): off unless the section says
+     * otherwise, so a page that was published before the setting existed never offers it. The setting of the
+     * enclosing list counts for a form inside a list; the form's own setting is not read there.
+     */
+    private function allowOnBehalfOf(EffectivePage $effective, int $sectionId): bool
+    {
+        $stored = $effective->rawFields($sectionId)['allow_on_behalf'] ?? [];
+        $content = $stored === [] ? null : ($stored[1] ?? $stored[array_key_first($stored)]);
+
+        return ($content ?? '0') === '1';
+    }
+
+    /**
      * The data table a section acts on: its own `data_table` property, otherwise
      * the nearest ancestor that names one (an `entry-record-delete` inside an
      * `entry-list` acts on the list's table). Occurrences are the section's
@@ -459,19 +418,6 @@ class FormValidationService extends BaseService
     }
 
     // -- value shapes -------------------------------------------------------------------------
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function resultOf(FormWriteScope $scope): array
-    {
-        return [
-            'page' => $scope->page,
-            'section' => $scope->section,
-            'validated' => true,
-            'scope' => $scope,
-        ];
-    }
 
     private function isScalarList(mixed $value): bool
     {

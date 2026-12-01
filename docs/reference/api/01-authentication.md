@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-16.
+Last verified: 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
@@ -107,7 +107,7 @@ Authenticate a user and receive JWT tokens.
       "id": 123,
       "email": "user@example.com",
       "name": "John Doe",
-      "language_id": 1,
+      "language_id": 2,
       "language_locale": "en"
     }
   }
@@ -173,7 +173,7 @@ Complete the login process when 2FA is enabled.
       "id": 123,
       "email": "user@example.com",
       "name": "John Doe",
-      "language_id": 1,
+      "language_id": 2,
       "language_locale": "en"
     }
   }
@@ -388,71 +388,7 @@ Consume the one-time recovery token from the reset email and set a new password.
 
 ### Get Current User Data
 
-Retrieve comprehensive user information including roles and permissions.
-
-**Endpoint:** `GET /cms-api/v1/auth/user-data`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "user": {
-      "id": 123,
-      "email": "user@example.com",
-      "name": "John Doe",
-      "user_name": "johndoe",
-      "user_type_id": 1,
-      "blocked": false,
-      "id_languages": 1,
-      "language_locale": "en",
-      "timezone": "Europe/Berlin",
-      "last_login": "2025-01-23T09:15:00Z",
-      "created_at": "2024-01-15T10:30:00Z",
-      "updated_at": "2025-01-20T14:45:00Z"
-    },
-    "roles": [
-      {
-        "id": 1,
-        "name": "admin",
-        "description": "Administrator role",
-        "is_superuser": true
-      }
-    ],
-    "permissions": [
-      {
-        "name": "admin.access",
-        "description": "Can view and enter the admin/backend area"
-      },
-      {
-        "name": "admin.page.read",
-        "description": "Can read existing pages"
-      }
-    ],
-    "groups": [
-      {
-        "id": 1,
-        "name": "admin",
-        "description": "Admin group"
-      }
-    ]
-  }
-}
-```
-
-**Permissions:** None (requires valid JWT token)
+`GET /cms-api/v1/auth/user-data` returns the signed-in user with roles, permissions, groups, language, timezone and the access stamp. Shape and fields: [02-user-profile.md](./02-user-profile.md#get-current-user-data).
 
 ### Real-time ACL Events Stream (Mercure subscriber bootstrap)
 
@@ -547,8 +483,8 @@ browser's `EventSource` handles transparently.
 - The hub holds the long-lived SSE connection — PHP only ever does
   short publish POSTs. Subscribers can stay connected indefinitely
   (no 5-minute self-termination, no PHP-FPM worker held open).
-- If the user is unauthenticated, the endpoint returns `401
-  Unauthorized` with the standard error envelope (no token is issued).
+- A guest gets `200` with `syncTopics: [public]` and a token for the public
+  topic only; `topic`, `impersonationTopic` and `systemUpdateTopic` are `null`.
 - If `MERCURE_JWT_SECRET` is not configured, the endpoint returns
   `500 Internal Server Error` so the misconfiguration is obvious.
 
@@ -557,7 +493,8 @@ browser's `EventSource` handles transparently.
 `App\EventListener\AclVersionMercurePublisher` publishes the Mercure
 update on `postFlush`. As of v8.0.0 those code paths are
 `AdminGroupService`, `AdminRoleService`, `AdminUserService`,
-`ProfileService`, and `TaskJobExecutorService` (async job grants).
+`ProfileService` and the task job executor (group changes by a job).
+Group and role changes also send the `acl` change notice to the group or role topic.
 New ACL-mutating code only needs to bump `acl_version` and flush the
 entity — no Mercure wiring required.
 
@@ -570,273 +507,19 @@ write-back the SelfHelp Manager makes while draining it, so any code that
 persists the operation row gets live progress for free — no per-caller
 Mercure wiring required.
 
-**Permissions:** None (requires valid JWT token).
+**Permissions:** None (public; a guest gets the public topic only).
 
 **Configuration / setup:** see the README "Real-time push (Mercure)"
 section for the hub Docker Compose setup, JWT secret coordination,
 API/browser CORS notes, and production-deployment guidance.
 
-### Update User Name
+### Profile, language and account
 
-Update the current user's display name.
-
-**Endpoint:** `PUT /cms-api/v1/auth/user/name`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Request Body:**
-```json
-{
-  "name": "John Smith"
-}
-```
-
-**Success Response:**
-Returns updated user data (same format as GET /auth/user-data)
-
-**Permissions:** None (requires valid JWT token)
-
-### Update User Timezone
-
-Update the current user's timezone preference.
-
-**Endpoint:** `PUT /cms-api/v1/auth/user/timezone`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Request Body:**
-```json
-{
-  "timezone": "America/New_York"
-}
-```
-
-**Success Response:**
-Returns updated user data (same format as GET /auth/user-data)
-
-**Permissions:** None (requires valid JWT token)
-
-### Update User Password
-
-Change the current user's password.
-
-**Endpoint:** `PUT /cms-api/v1/auth/user/password`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Request Body:**
-```json
-{
-  "current_password": "oldpassword123",
-  "new_password": "newpassword456",
-  "confirm_password": "newpassword456"
-}
-```
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "message": "Password updated successfully"
-  }
-}
-```
-
-**Error Responses:**
-- `400 Bad Request`: Current password incorrect, passwords don't match
-- `422 Unprocessable Entity`: Password validation failed
-
-**Permissions:** None (requires valid JWT token)
-
-### Delete User Account
-
-Permanently delete the current user's account.
-
-**Endpoint:** `DELETE /cms-api/v1/auth/user/account`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Request Body:**
-```json
-{
-  "password": "userpassword",
-  "confirmation": "DELETE_MY_ACCOUNT"
-}
-```
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": false,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "message": "Account deleted successfully"
-  }
-}
-```
-
-**Permissions:** None (requires valid JWT token)
-
-## User Language Settings
-
-### Set User Language
-
-Update the user's preferred language.
-
-**Endpoint:** `POST /cms-api/v1/auth/set-language`
-
-**Headers:**
-```
-Authorization: Bearer your_jwt_token
-```
-
-**Request Body:**
-```json
-{
-  "language_id": 2
-}
-```
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "language_id": 2,
-    "language_locale": "de",
-    "language_name": "German"
-  }
-}
-```
-
-**Permissions:** None (requires valid JWT token)
+Name, timezone, password, communication preferences, language and account deletion (`PUT /auth/user/name`, `PUT /auth/user/timezone`, `PUT /auth/user/password`, `PUT /auth/user/communication-preferences`, `POST /auth/set-language`, `DELETE /auth/user/account`): [02-user-profile.md](./02-user-profile.md).
 
 ## User Validation (Account Activation)
 
-### Validate Token
-
-Check if a user validation token is valid before account activation.
-
-**Endpoint:** `GET /cms-api/v1/validate/{user_id}/{token}`
-
-**Path Parameters:**
-- `user_id`: User ID (numeric)
-- `token`: Validation token (32-character hex string)
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": false,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "user_id": 123,
-    "email": "user@example.com",
-    "name": "John Doe",
-    "token_valid": true,
-    "message": "Token is valid. You can proceed with account setup."
-  }
-}
-```
-
-**Error Responses:**
-- `400 Bad Request`: Invalid route parameters or token
-- `404 Not Found`: User not found
-
-**Permissions:** None (public endpoint)
-
-### Complete Validation
-
-Complete the user account validation process.
-
-**Endpoint:** `POST /cms-api/v1/validate/{user_id}/{token}/complete`
-
-**Path Parameters:**
-- `user_id`: User ID (numeric)
-- `token`: Validation token (32-character hex string)
-
-**Request Body:**
-```json
-{
-  "name": "John Doe",
-  "user_name": "johndoe",
-  "password": "securepassword123",
-  "confirm_password": "securepassword123",
-  "language_id": 1
-}
-```
-
-**Success Response:**
-```json
-{
-  "status": 200,
-  "message": "OK",
-  "error": null,
-  "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
-  },
-  "data": {
-    "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...",
-    "refresh_token": "abc123def456...",
-    "user": {
-      "id": 123,
-      "email": "user@example.com",
-      "name": "John Doe",
-      "user_name": "johndoe",
-      "language_id": 1,
-      "language_locale": "en"
-    },
-    "message": "Account validated successfully"
-  }
-}
-```
-
-**Error Responses:**
-- `400 Bad Request`: Invalid token, validation errors
-- `404 Not Found`: User not found
-- `409 Conflict`: Account already validated
-
-**Permissions:** None (public endpoint)
+`GET /validate/{user_id}/{token}` and `POST /validate/{user_id}/{token}/complete`: [03-user-validation.md](./03-user-validation.md).
 
 ## API Discovery
 
@@ -914,160 +597,7 @@ Authorization: Bearer your_jwt_token
 }
 ```
 
-**Permissions:** `admin.access`
-
-## Usage Examples
-
-### JavaScript (Frontend Integration)
-
-```javascript
-// Login
-const login = async (email, password) => {
-  const response = await fetch('/cms-api/v1/auth/login', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ email, password })
-  });
-
-  const data = await response.json();
-
-  if (data.data.requires_2fa) {
-    // Handle 2FA flow
-    return handleTwoFactor(data.data.id_users);
-  }
-
-  // Store tokens
-  localStorage.setItem('access_token', data.data.access_token);
-  localStorage.setItem('refresh_token', data.data.refresh_token);
-
-  return data.data.user;
-};
-
-// Make authenticated requests
-const apiRequest = async (endpoint, options = {}) => {
-  const token = localStorage.getItem('access_token');
-
-  const response = await fetch(`/cms-api/v1${endpoint}`, {
-    ...options,
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...options.headers
-    }
-  });
-
-  // Handle token refresh if needed
-  if (response.status === 401) {
-    await refreshToken();
-    return apiRequest(endpoint, options);
-  }
-
-  return response.json();
-};
-
-// Refresh token
-const refreshToken = async () => {
-  const refreshToken = localStorage.getItem('refresh_token');
-
-  const response = await fetch('/cms-api/v1/auth/refresh-token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ refresh_token: refreshToken })
-  });
-
-  const data = await response.json();
-
-  localStorage.setItem('access_token', data.data.access_token);
-  localStorage.setItem('refresh_token', data.data.refresh_token);
-};
-```
-
-### PHP (Backend Integration)
-
-```php
-<?php
-class ApiClient
-{
-    private $baseUrl;
-    private $accessToken;
-    private $refreshToken;
-
-    public function __construct($baseUrl)
-    {
-        $this->baseUrl = $baseUrl;
-    }
-
-    public function login($email, $password)
-    {
-        $response = $this->makeRequest('POST', '/auth/login', [
-            'email' => $email,
-            'password' => $password
-        ]);
-
-        if (isset($response['data']['requires_2fa'])) {
-            // Handle 2FA
-            return $this->verifyTwoFactor($response['data']['id_users'], $code);
-        }
-
-        $this->accessToken = $response['data']['access_token'];
-        $this->refreshToken = $response['data']['refresh_token'];
-
-        return $response['data']['user'];
-    }
-
-    public function makeAuthenticatedRequest($method, $endpoint, $data = null)
-    {
-        $response = $this->makeRequest($method, $endpoint, $data, true);
-
-        // Handle token refresh
-        if ($response['status'] === 401) {
-            $this->refreshTokens();
-            return $this->makeAuthenticatedRequest($method, $endpoint, $data);
-        }
-
-        return $response;
-    }
-
-    private function refreshTokens()
-    {
-        $response = $this->makeRequest('POST', '/auth/refresh-token', [
-            'refresh_token' => $this->refreshToken
-        ]);
-
-        $this->accessToken = $response['data']['access_token'];
-        $this->refreshToken = $response['data']['refresh_token'];
-    }
-
-    private function makeRequest($method, $endpoint, $data = null, $authenticated = false)
-    {
-        $url = $this->baseUrl . '/cms-api/v1' . $endpoint;
-
-        $headers = ['Content-Type: application/json'];
-
-        if ($authenticated) {
-            $headers[] = 'Authorization: Bearer ' . $this->accessToken;
-        }
-
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-
-        if ($data) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-        }
-
-        $response = curl_exec($ch);
-        curl_close($ch);
-
-        return json_decode($response, true);
-    }
-}
-```
+**Permissions:** `admin.permission.read`
 
 ## Security Considerations
 
@@ -1090,4 +620,4 @@ All authentication endpoints follow the standard API error format. Common error 
 
 ---
 
-**Next:** [User Profile Management](./02-user-profile.md) | **Back to:** [API Overview](../../README.md)
+**Next:** [User Profile Management](./02-user-profile.md) | **Back to:** [API Overview](./index.md)

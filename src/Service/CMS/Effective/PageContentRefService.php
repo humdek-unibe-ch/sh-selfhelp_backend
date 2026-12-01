@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Service\CMS\Effective;
 
 use App\Repository\PageRepository;
-use App\Repository\PageVersionRepository;
 use App\Service\CMS\DataRevision\ContentRef;
 
 /**
@@ -20,15 +19,14 @@ use App\Service\CMS\DataRevision\ContentRef;
  *  - published version: `page:<page id>@v<version number>`;
  *  - the draft (an editor's preview, or a page that was never published): `page:<page id>@draft`.
  *
- * Only the number of the version is read, never its content, and only on a write:
- * a read costs nothing extra. A page version is immutable, so the number alone
- * says what the participant saw ({@see \App\Entity\PageVersion}).
+ * The number comes from the page that was served (`pages.published_version`), no query: a read costs nothing
+ * extra and the journal is not touched (rule 5.6b). A page version is immutable, so the number alone says what
+ * the participant saw: `stateAt('page', id, n)` of the journal gives the content.
  */
 class PageContentRefService
 {
     public function __construct(
         private readonly PageRepository $pages,
-        private readonly PageVersionRepository $versions,
     ) {
     }
 
@@ -37,11 +35,7 @@ class PageContentRefService
      */
     public function forEffective(EffectivePage $effective): string
     {
-        $version = $effective->isPublished() && $effective->versionId !== null
-            ? $this->versions->find($effective->versionId)
-            : null;
-
-        return ContentRef::page($effective->pageId, $version?->getVersionNumber());
+        return ContentRef::page($effective->pageId, $effective->isPublished() ? $effective->publishedVersion : null);
     }
 
     /**
@@ -54,6 +48,6 @@ class PageContentRefService
             return ContentRef::page($pageId, null);
         }
 
-        return ContentRef::page($pageId, $this->pages->find($pageId)?->getPublishedVersion()?->getVersionNumber());
+        return ContentRef::page($pageId, $this->pages->find($pageId)?->getPublishedVersion());
     }
 }

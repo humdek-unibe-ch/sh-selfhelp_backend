@@ -453,13 +453,16 @@ final class RecordContentRefTest extends QaWebTestCase
         $without = $this->save('qa_cref_reader', ['title' => 'B']);
         $reader = new RecordContentRefReader($this->em);
 
-        self::assertSame([$withRef => 'res:qa_item:5@v1'], $reader->refsOf([$withRef, $without, $withRef, 0, -4]));
-        self::assertSame([], $reader->refsOf([]));
+        self::assertSame([], $reader->attach([], 'content_ref', true));
 
-        // More ids than one query takes: the record that has a reference is in the second chunk.
-        $ids = range(900_000_000, 900_000_999);
-        $ids[] = $withRef;
-        self::assertSame([$withRef => 'res:qa_item:5@v1'], $reader->refsOf($ids));
+        // More records than one query takes: the record that has a reference is in the second chunk.
+        $many = array_map(static fn (int $id): array => ['record_id' => $id], range(900_000_000, 900_000_999));
+        $many[] = ['record_id' => $withRef];
+        $attached = array_values(array_filter(
+            $reader->attach($many, 'content_ref', false),
+            static fn (array $row): bool => array_key_exists('content_ref', $row),
+        ));
+        self::assertSame([['record_id' => $withRef, 'content_ref' => 'res:qa_item:5@v1']], $attached);
 
         $rows = [
             ['record_id' => $withRef, 'title' => 'A'],
@@ -586,7 +589,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private function revisionRef(int $recordId, int $version): ?string
     {
         $ref = $this->db->fetchOne(
-            'SELECT content_ref FROM data_revisions WHERE id_data_rows = :id AND version = :version',
+            "SELECT content_ref FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :version",
             ['id' => $recordId, 'version' => $version],
         );
 
@@ -596,7 +599,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private function restoredFromVersion(int $recordId, int $version): ?int
     {
         $from = $this->db->fetchOne(
-            'SELECT restored_from_version FROM data_revisions WHERE id_data_rows = :id AND version = :version',
+            "SELECT restored_from_version FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :version",
             ['id' => $recordId, 'version' => $version],
         );
 
@@ -610,7 +613,7 @@ final class RecordContentRefTest extends QaWebTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->intOf('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $recordId]);
+        return $this->intOf("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
     }
 
     /**
@@ -621,7 +624,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private function storeCounts(): array
     {
         $counts = [];
-        foreach (['data_tables', 'data_rows', 'data_cols', 'data_cells', 'data_revisions', 'transactions'] as $table) {
+        foreach (['data_tables', 'data_rows', 'data_cols', 'data_cells', 'revisions', 'transactions'] as $table) {
             $counts[$table] = $this->intOf('SELECT COUNT(*) FROM ' . $table);
         }
 

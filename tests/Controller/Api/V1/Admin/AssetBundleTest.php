@@ -13,6 +13,7 @@ use App\Service\CMS\Admin\AssetExportImportService;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Tests\Support\AssetFixtures;
 use App\Tests\Support\QaWebTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -43,6 +44,8 @@ final class AssetBundleTest extends QaWebTestCase
         foreach ($this->uuids as $uuid) {
             @unlink($storage->absolutePath($uuid));
         }
+        // Every file here holds the same bytes, which are stored once under their hash.
+        @unlink($storage->contentPath(hash('sha256', AssetFixtures::png('qa-bytes'))));
         foreach ($this->tempFiles as $path) {
             @unlink($path);
         }
@@ -63,11 +66,8 @@ final class AssetBundleTest extends QaWebTestCase
             'Folders travel as names from the top down, not as instance-specific ids'
         );
 
-        // A different instance has no such folders: the asset and both folders go.
-        $this->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']));
-        // (only an empty folder can be deleted: the child first, then its parent)
-        $this->request('DELETE', '/cms-api/v1/admin/asset-folders/' . $child);
-        $this->request('DELETE', '/cms-api/v1/admin/asset-folders/' . $parent);
+        // A different instance has no such folders: the asset and both folders are not there (the child first).
+        $this->forget($this->asInt($asset['id']), $child, $parent);
         self::assertNull($this->assetByUuid($uuid));
         self::assertSame([], $this->foldersNamed('qa-bundle-parent'));
 
@@ -90,8 +90,8 @@ final class AssetBundleTest extends QaWebTestCase
         $uuid = $this->asString($asset['uuid']);
         $zip = $this->export([$this->asInt($asset['id'])]);
 
-        // Only the asset goes: the folders stay and must be used again.
-        $this->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']));
+        // Only the asset is not there: the folders stay and must be used again.
+        $this->forget($this->asInt($asset['id']));
         self::assertSame(1, $this->importOk($zip)['imported']);
 
         $restored = $this->assetByUuid($uuid);
@@ -99,6 +99,17 @@ final class AssetBundleTest extends QaWebTestCase
         self::assertSame($child, $restored['folder_id'], 'The asset is back in the folder it was in');
         self::assertCount(1, $this->foldersNamed('qa-bundle-reuse-parent'));
         self::assertCount(1, $this->foldersNamed('qa-bundle-reuse-child'));
+    }
+
+    public function testImportSkipsAnAssetThatIsOnlyMarkedDeleted(): void
+    {
+        $asset = $this->upload('qa-bundle-marked.png');
+        $zip = $this->export([$this->asInt($asset['id'])]);
+        $this->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']));
+
+        // Deleting marks (rule 5.6c), so the uuid still exists: the import never overwrites it, restoring is the way back.
+        self::assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importOk($zip));
+        self::assertNull($this->assetByUuid($this->asString($asset['uuid'])), 'It stays out of the list');
     }
 
     public function testABundleMadeBeforeFoldersTravelledStillImportsIntoTheTopLevel(): void
@@ -133,7 +144,7 @@ final class AssetBundleTest extends QaWebTestCase
         self::assertNotFalse($archive->locateName('files/qa-bundle-named-' . $uuid . '.png'), 'The archive entry has the download name');
         $archive->close();
 
-        $this->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']));
+        $this->forget($this->asInt($asset['id']));
         self::assertSame(1, $this->importOk($zip)['imported']);
         $restored = $this->assetByUuid($uuid);
         self::assertNotNull($restored);
@@ -218,7 +229,9 @@ final class AssetBundleTest extends QaWebTestCase
 
         self::assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importOk($zip));
 
-        self::assertSame($this->sorted(array_merge($storageBefore, [$uuid])), $this->storageFiles(), 'Only the file the manifest names reached the storage');
+        // The stored file is named after its bytes: only the one the manifest names reached the storage.
+        $named = hash('sha256', AssetFixtures::png('qa-bytes'));
+        self::assertSame($this->sorted(array_values(array_unique(array_merge($storageBefore, [$named])))), $this->storageFiles(), 'Only the file the manifest names reached the storage');
         self::assertFileDoesNotExist(dirname(sys_get_temp_dir()) . '/escape.txt');
         self::assertFileDoesNotExist(sys_get_temp_dir() . '/escape.txt');
         self::assertSame($temporaryBefore, $this->importWorkDirs(), 'The import work directory is removed again');
@@ -312,6 +325,20 @@ final class AssetBundleTest extends QaWebTestCase
     {
         $this->client->request($method, $uri, [], [], $this->headers());
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+    }
+
+    /**
+     * What an instance that never had the asset looks like: its row (and the folders named, the child first) is
+     * removed outright, which no endpoint does (deleting marks, rule 5.6c) and the import needs, because it skips
+     * a uuid that exists, marked or not.
+     */
+    private function forget(int $assetId, int ...$folderIds): void
+    {
+        $connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement('DELETE FROM assets WHERE id = :id', ['id' => $assetId]);
+        foreach ($folderIds as $folderId) {
+            $connection->executeStatement('DELETE FROM assets_folders WHERE id = :id', ['id' => $folderId]);
+        }
     }
 
     private function newUuid(): string

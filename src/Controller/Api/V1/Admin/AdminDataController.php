@@ -26,7 +26,10 @@ use App\Service\Core\LookupService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\TransactionService;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Security\DeletedListAccess;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -52,7 +55,9 @@ class AdminDataController extends AbstractController
         private readonly OptionLabelHydrator $optionLabelHydrator,
         private readonly FormFileUploadService $formFileUploadService,
         private readonly DataTableExportService $exports,
+        private readonly DeletedListAccess $deletedLists,
         private readonly RecordContentRefReader $contentRefs,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -82,7 +87,7 @@ class AdminDataController extends AbstractController
      * Get all data tables
      * Filtered by table access permissions with caching
      */
-    public function getDataTables(): JsonResponse
+    public function getDataTables(Request $request): JsonResponse
     {
         try {
             $userId = $this->userContextService->getCurrentUser()?->getId();
@@ -95,7 +100,12 @@ class AdminDataController extends AbstractController
             }
 
             // Use service-level filtering with caching
-            $dataTables = $this->dataTableService->getFilteredDataTables($userId);
+            // Tables marked deleted are listed only on request, and only to callers with the delete right (C3).
+            $dataTables = $this->dataTableService->getFilteredDataTables(
+                $userId,
+                [],
+                $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.data.delete')
+            );
 
             // Format the timestamp for each dataTable to match expected format
             $result = array_map(function (array $table): array {
@@ -109,7 +119,7 @@ class AdminDataController extends AbstractController
                     'locked' => (bool) ($table['locked'] ?? false),
                     'created' => $created instanceof \DateTimeInterface ? $created->format(DATE_ATOM) : $created,
                     'crud' => $table['crud'] ?? null
-                ];
+                ] + (array_key_exists('deleted_at', $table) ? ['deleted_at' => $table['deleted_at']] : []);
             }, $dataTables);
 
             return $this->responseFormatter->formatSuccess(['dataTables' => $result]);
@@ -157,8 +167,12 @@ class AdminDataController extends AbstractController
                 DataAccessSecurityService::PERMISSION_DELETE
             );
 
+            // The data browser is an analysis read: records of test users (`include_test=1`) and excluded records
+            // (`include_excluded=1`) are left out unless asked for, and every row carries the marks (C11, C12).
+            $analysis = AnalysisScope::fromFlags($request->query->get('include_test'), $request->query->get('include_excluded'));
+
             if ($hasFullTableAccess) {
-                $rows = $this->dataService->getData((int) $dataTable->getId(), '', false, $userId, false, $excludeDeleted, $languageId);
+                $rows = $this->dataService->getData((int) $dataTable->getId(), '', false, $userId, false, $excludeDeleted, $languageId, '', $analysis);
             } else {
                 // Non-admin users: use group-based filtering where permissions are calculated server-side
                 $rows = $this->dataService->getDataWithUserGroupFilter(
@@ -166,7 +180,8 @@ class AdminDataController extends AbstractController
                     $currentUserId,
                     '', // filter
                     $excludeDeleted,
-                    $languageId
+                    $languageId,
+                    $analysis,
                 );
 
                 // Log the filtering for audit purposes
@@ -261,7 +276,183 @@ class AdminDataController extends AbstractController
     }
 
     /**
-     * Delete an entire data table and all associated rows/columns/cells
+     * Bring a data table marked deleted back, with its records and columns
+     * Needs the DELETE permission on the data table; 409 `name_taken` when a live table holds the name
+     *
+     * @route /admin/data/tables/{tableId}/restore
+     * @method POST
+     */
+    public function restoreDataTable(int $tableId): JsonResponse
+    {
+        try {
+            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            if ($currentUserId === null) {
+                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            }
+
+            if (!$this->dataTableService->canAccessDataTable($currentUserId, $tableId, DataAccessSecurityService::PERMISSION_DELETE)) {
+                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+            }
+
+            $this->dataTableService->restoreDataTable($tableId);
+
+            return $this->responseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError(
+                'Failed to restore data table',
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * Erase the content of a data table for good: its records, their history, the files and the jobs of those records
+     * Body: { "confirm_name": "<the table's display name>" } (its name when it has no display name)
+     * Needs `admin.data.delete` and the DELETE permission on the table; the table row stays, marked deleted
+     *
+     * @route /admin/data/tables/{tableId}/erase
+     * @method POST
+     */
+    public function eraseDataTable(Request $request, int $tableId): JsonResponse
+    {
+        try {
+            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            if ($currentUserId === null) {
+                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            }
+
+            if (!$this->dataTableService->canAccessDataTable($currentUserId, $tableId, DataAccessSecurityService::PERMISSION_DELETE)) {
+                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+            }
+
+            $data = $this->validateRequest($request, 'requests/admin/erase_data_table', $this->jsonSchemaValidationService);
+            $confirmName = is_string($data['confirm_name'] ?? null) ? $data['confirm_name'] : '';
+
+            return $this->responseFormatter->formatSuccess(
+                $this->dataTableService->eraseDataTable($tableId, $confirmName),
+                'responses/admin/data/table_erased'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (RequestValidationException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError(
+                'Failed to erase data table',
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * Bring a column marked deleted back, with its cells
+     * Needs the UPDATE permission on the data table; 409 `name_taken` when a live column holds the key
+     *
+     * @route /admin/data/tables/{tableId}/columns/{columnId}/restore
+     * @method POST
+     */
+    public function restoreColumn(int $tableId, int $columnId): JsonResponse
+    {
+        try {
+            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            if ($currentUserId === null) {
+                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            }
+
+            if (!$this->dataTableService->canAccessDataTable($currentUserId, $tableId, DataAccessSecurityService::PERMISSION_UPDATE)) {
+                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+            }
+
+            $this->dataTableService->restoreColumn($tableId, $columnId);
+
+            return $this->responseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError(
+                'Failed to restore column',
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * Mark a record as excluded from analysis (contract C12). The record stays visible to its owner and on pages; the
+     * data browser and the exports leave it out unless asked for it. Needs the UPDATE permission on the table.
+     * Body: { "reason": "..." } (required). Writes a record revision (operation `exclude`).
+     *
+     * @route /admin/data/tables/{tableId}/records/{recordId}/exclude
+     * @method POST
+     */
+    public function recordExclude(Request $request, int $tableId, int $recordId): JsonResponse
+    {
+        return $this->markRecord($request, $tableId, $recordId, true);
+    }
+
+    /**
+     * Include a record in analysis again (contract C12); the reverse of {@see recordExclude()}. Body: { "reason": "..." }
+     * (optional note). Writes a record revision (operation `include`).
+     *
+     * @route /admin/data/tables/{tableId}/records/{recordId}/include
+     * @method POST
+     */
+    public function recordInclude(Request $request, int $tableId, int $recordId): JsonResponse
+    {
+        return $this->markRecord($request, $tableId, $recordId, false);
+    }
+
+    private function markRecord(Request $request, int $tableId, int $recordId, bool $exclude): JsonResponse
+    {
+        try {
+            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            if ($currentUserId === null) {
+                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            }
+
+            if (!$this->dataTableService->canAccessDataTable($currentUserId, $tableId, DataAccessSecurityService::PERMISSION_UPDATE)) {
+                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+            }
+
+            // An inclusion may come without a body; an exclusion always names its reason.
+            $body = ($exclude || trim($request->getContent()) !== '')
+                ? $this->validateRequest(
+                    $request,
+                    $exclude ? 'requests/admin/exclude_data_record' : 'requests/admin/include_data_record',
+                    $this->jsonSchemaValidationService,
+                )
+                : [];
+            $reason = isset($body['reason']) && is_string($body['reason']) ? trim($body['reason']) : null;
+            if ($exclude && ($reason === null || $reason === '')) {
+                return $this->responseFormatter->formatError('A reason is required to exclude a record', Response::HTTP_BAD_REQUEST);
+            }
+            if ($reason === '') {
+                $reason = null;
+            }
+
+            $result = $this->dataService->setRecordExcluded($tableId, $recordId, $exclude, $reason);
+
+            return $this->responseFormatter->formatSuccess(
+                ['table_id' => $tableId, 'record_id' => $recordId] + $result,
+                'responses/admin/data/record_exclusion'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (RequestValidationException $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError(
+                $exclude ? 'Failed to exclude record' : 'Failed to include record',
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
+    /**
+     * Delete a data table: it is marked deleted, nothing is removed (restore brings it back)
      * Checks if user has DELETE permission for the data table
      */
     public function deleteDataTable(string $tableName): JsonResponse
@@ -341,8 +532,9 @@ class AdminDataController extends AbstractController
     /**
      * Get columns for a given data table
      * Filtered by data table access permissions
+     * Query: deleted=only|include lists the columns marked deleted too (needs `admin.data.delete_columns`; contract C3)
      */
-    public function getColumns(string $tableName): JsonResponse
+    public function getColumns(Request $request, string $tableName): JsonResponse
     {
         try {
             $dataTable = $this->dataService->getDataTableByName($tableName);
@@ -360,7 +552,11 @@ class AdminDataController extends AbstractController
                 return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
             }
 
-            $columns = $this->dataTableService->getColumns($tableName);
+            // Columns marked deleted are listed only on request, and only to callers with the delete right (C3).
+            $columns = $this->dataTableService->getColumns(
+                $tableName,
+                $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.data.delete_columns')
+            );
             if ($columns === false) {
                 return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
             }
@@ -507,7 +703,10 @@ class AdminDataController extends AbstractController
             // The rows are read in batches and written as they arrive; the column
             // header is the current human input name, not the immutable
             // section_<id> key (issue #56).
-            $batches = $this->exports->batches($dataTable, $currentUserId, $hasFullAccess, $userId, $excludeDeleted, $languageId);
+            // Records of test users (`include_test=1`) and excluded records (`include_excluded=1`) are left out
+            // unless asked for; the export carries the marks as columns (C11, C12).
+            $analysis = AnalysisScope::fromFlags($request->query->get('include_test'), $request->query->get('include_excluded'));
+            $batches = $this->exports->batches($dataTable, $currentUserId, $hasFullAccess, $userId, $excludeDeleted, $languageId, 500, $analysis);
 
             $label = $dataTable->getDisplayName() ?? $dataTable->getName() ?? $tableName;
             $filename = preg_replace('/[^a-zA-Z0-9_\-]/', '_', (string) $label) . '.' . $format;
@@ -546,6 +745,8 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
+            // Log the cause: the generic answer alone hides it, also in CI (F432).
+            $this->logger->error('Data table export failed', ['table' => $tableName, 'exception' => $e]);
             return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
@@ -599,7 +800,7 @@ class AdminDataController extends AbstractController
 
     /**
      * Export multiple data tables as a ZIP archive containing one file per table.
-     * Body: { table_names, format, user_id?, language_id?, exclude_deleted? }
+     * Body: { table_names, format, user_id?, language_id?, exclude_deleted?, include_test?, include_excluded? }
      * Returns 403 if the user cannot read any of the requested tables.
      */
     public function exportTables(Request $request): Response
@@ -617,6 +818,11 @@ class AdminDataController extends AbstractController
             $userId = isset($data['user_id']) && is_int($data['user_id']) ? $data['user_id'] : null;
             $languageId = isset($data['language_id']) && is_int($data['language_id']) ? $data['language_id'] : Language::INDEPENDENT_ID;
             $excludeDeleted = $this->asBoolField($data, 'exclude_deleted', true);
+            // Records of test users and excluded records are left out unless asked for (C11, C12).
+            $analysis = new AnalysisScope(
+                $this->asBoolField($data, 'include_test', false),
+                $this->asBoolField($data, 'include_excluded', false),
+            );
 
             // Authorise all tables up-front; 403 on first unauthorised table
             $tables = [];
@@ -646,7 +852,7 @@ class AdminDataController extends AbstractController
             foreach ($tables as $dataTable) {
                 $hasFullAccess = $this->dataTableService->canAccessDataTable($currentUserId, (int) $dataTable->getId(), DataAccessSecurityService::PERMISSION_DELETE);
                 // Batched read; the column header is the current human input name (issue #56).
-                $batches = $this->exports->batches($dataTable, $currentUserId, $hasFullAccess, $userId, $excludeDeleted, $languageId);
+                $batches = $this->exports->batches($dataTable, $currentUserId, $hasFullAccess, $userId, $excludeDeleted, $languageId, 500, $analysis);
 
                 $label = $dataTable->getDisplayName() ?? $dataTable->getName() ?? '';
                 $entryName = preg_replace('/[^a-zA-Z0-9_\-]/', '_', (string) $label) . '.' . $format;
@@ -680,6 +886,8 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
+            // Log the cause: the generic answer alone hides it, also in CI (F432).
+            $this->logger->error('Data tables export failed', ['exception' => $e]);
             return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }

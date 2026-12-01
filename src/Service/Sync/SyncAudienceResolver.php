@@ -110,8 +110,9 @@ final class SyncAudienceResolver
         }
 
         return $this->intColumn($this->entityManager->getConnection()->fetchFirstColumn(
-            'SELECT DISTINCT id_roles FROM role_data_access'
-            . ' WHERE id_resource_types = :type AND resource_id = :resource AND crud_permissions > 0',
+            'SELECT DISTINCT rda.id_roles FROM role_data_access rda'
+            . ' INNER JOIN roles r ON r.id = rda.id_roles AND r.deleted_at IS NULL'
+            . ' WHERE rda.id_resource_types = :type AND rda.resource_id = :resource AND rda.crud_permissions > 0',
             ['type' => $typeId, 'resource' => $resourceId],
             ['type' => ParameterType::INTEGER, 'resource' => ParameterType::INTEGER],
         ));
@@ -123,7 +124,9 @@ final class SyncAudienceResolver
     public function groupIdsWithSelect(int $pageId): array
     {
         return $this->intColumn($this->entityManager->getConnection()->fetchFirstColumn(
-            'SELECT id_groups FROM page_acl_groups WHERE id_pages = :page AND acl_select = 1',
+            'SELECT pag.id_groups FROM page_acl_groups pag'
+            . ' INNER JOIN `groups` g ON g.id = pag.id_groups AND g.deleted_at IS NULL'
+            . ' WHERE pag.id_pages = :page AND pag.acl_select = 1',
             ['page' => $pageId],
             ['page' => ParameterType::INTEGER],
         ));

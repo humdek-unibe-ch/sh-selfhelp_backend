@@ -15,6 +15,9 @@ use App\Repository\PageRouteRepository;
 use App\Routing\PageRouteResolverService;
 use App\Routing\RouteConflictValidator;
 use App\Service\Core\BaseService;
+use App\Service\Revision\Kind\PageAccessRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,6 +40,8 @@ class PageRouteService extends BaseService
         private readonly PageRouteRepository $pageRouteRepository,
         private readonly RouteConflictValidator $conflictValidator,
         private readonly PageRouteResolverService $routeResolver,
+        private readonly RevisionRecorder $recorder,
+        private readonly PageAccessRevisionAdapter $pageAccess,
     ) {
     }
 
@@ -154,9 +159,22 @@ class PageRouteService extends BaseService
      * before calling this) is flushed too. Order is therefore intentional: the
      * caller mutates the page first, then delegates routes here.
      *
+     * The change is one `page_access` revision of the page (F43); inside the page's own create or update the outer
+     * writer records the whole change once.
+     *
      * @param list<array<string, mixed>> $desired Each item: {id?, path_pattern, requirements?, is_canonical?, is_active?, priority?}
      */
     public function syncRoutes(int $pageId, array $desired): void
+    {
+        $this->recorder->around($this->pageAccess, $pageId, new RevisionWrite(), function () use ($pageId, $desired): void {
+            $this->applyRoutes($pageId, $desired);
+        });
+    }
+
+    /**
+     * @param list<array<string, mixed>> $desired
+     */
+    private function applyRoutes(int $pageId, array $desired): void
     {
         $page = $this->pageRepository->find($pageId);
         if (!$page) {

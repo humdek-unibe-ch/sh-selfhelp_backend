@@ -13,12 +13,17 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
 use App\Entity\User;
 use App\Repository\AssetRepository;
+use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
 use App\Service\Sync\ChangeNoticeService;
 use App\Service\Sync\ChangeNotifier;
 use App\Tests\Support\FailingCommitEntityManager;
@@ -202,6 +207,11 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $this->service(AssetAccessService::class),
             $this->service(AssetStorageService::class),
             $this->service(ChangeNoticeService::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(AssetRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
+            $this->service(DeletedMarker::class),
+            $this->service(UserContextService::class),
         );
     }
 

@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Managed Users Response",
+  "description": "One page of the participants the signed-in person manages (update on one of their groups; the superuser manages everyone): the picker of a form that may be filled in on behalf of a participant (contract C6). Labels only: the display name of the user, never an e-mail address or a code.",
+  "allOf": [
+    { "$ref": "../common/_response_envelope.json" },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "description": "The users of this page, ordered by label then id.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The user id to send as `on_behalf_of_user_id`."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "The display name of the user: the name, else the user name, else `User <id>`."
+                  }
+                },
+                "required": ["id", "label"],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many users match (all pages)."
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The page number that was served."
+            },
+            "page_size": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "The page size that was used: the one asked for, at most 50."
+            }
+          },
+          "required": ["items", "total", "page", "page_size"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

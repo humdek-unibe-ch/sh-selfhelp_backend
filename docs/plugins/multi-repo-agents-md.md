@@ -63,7 +63,7 @@ Run through this list on every PR that touches more than one repo:
 
 A task to add a CMS style to the SurveyJS v2 plugin's frontend bundle requires editing:
 
-- `plugins/sh2-shp-survey-js/frontend/src/styles/Surveyjs.tsx` — read the plugin repo's `AGENTS.md`.
+- `plugins/sh2-shp-survey-js/frontend/src/styles/SurveyJsStyle.tsx` — read the plugin repo's `AGENTS.md`.
 - `sh-selfhelp_shared/src/registry/styles.registry.ts` — re-read the shared package `AGENTS.md` before editing.
 - `sh-selfhelp_frontend/src/app/components/frontend/styles/BasicStyle.tsx` (only if the host dispatcher signature changes) — re-read the frontend `AGENTS.md`.
 

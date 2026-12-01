@@ -16,6 +16,9 @@ namespace App\Service\CMS\DataRevision;
  * The guards of an interactive write ({@see RecordWriteContext::$targetGuard}) get
  * this, not the entity the request resolved before the transaction began: the
  * entity may be older than the lock.
+ *
+ * `deleted` is the deletion marker (contract C3): the record carries a `deleted_at`. It is read under
+ * the lock, so a delete that committed a moment ago is seen.
  */
 final readonly class LockedRecord
 {
@@ -25,6 +28,7 @@ final readonly class LockedRecord
         public int $version,
         public ?int $ownerId,
         public ?int $triggerTypeId,
+        public bool $deleted = false,
     ) {
     }
 }

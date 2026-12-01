@@ -1,0 +1,107 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin User Timeline Response",
+  "description": "One page of the timeline of a participant, newest first: their records (also the ones entered for them on behalf), the jobs and the skipped triggers of the actions, and the groups and roles they joined and left. An event the caller may not read in full is still a line (visible: false): it keeps its place, its time and its kind, its title is neutral and it carries no detail. links name the events a line comes from and leads to by event id; the id may belong to an event on another page. subject says whether the participant is a test participant and how far their clock is moved.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["subject", "events", "next_cursor"],
+          "properties": {
+            "subject": {
+              "type": "object",
+              "required": ["user_id", "label", "is_test", "test_clock_offset_seconds"],
+              "properties": {
+                "user_id": { "type": "integer", "minimum": 1 },
+                "label": { "type": "string", "minLength": 1, "description": "The display name, else the user name; never the e-mail address." },
+                "is_test": { "type": "boolean" },
+                "test_clock_offset_seconds": { "type": "integer", "description": "How far the clock of a test participant is moved forward; 0 for a real participant." }
+              },
+              "additionalProperties": false
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "at", "kind", "actor", "refs", "title", "detail", "links", "visible"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1, "description": "Stable id of the event, e.g. record:12@v3, job:5:planned, trigger_log:7:skipped, membership:4@v2:group_joined:9." },
+                  "at": { "type": "string", "format": "date-time", "description": "When it happened, ISO 8601 UTC." },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "record_saved", "record_deleted", "record_restored", "record_excluded", "record_included",
+                      "job_planned", "job_sent", "job_failed", "job_skipped", "job_cancelled", "job_converted",
+                      "trigger_skipped",
+                      "group_joined", "group_left", "role_added", "role_removed"
+                    ]
+                  },
+                  "actor": {
+                    "type": "object",
+                    "required": ["user_id", "label", "kind"],
+                    "properties": {
+                      "user_id": { "type": ["integer", "null"], "minimum": 1 },
+                      "label": { "type": ["string", "null"] },
+                      "kind": { "type": "string", "enum": ["user", "visitor", "system", "job", "on_behalf"] }
+                    },
+                    "additionalProperties": false
+                  },
+                  "refs": {
+                    "type": "object",
+                    "description": "The things the event is about; empty on a line the caller may not read.",
+                    "properties": {
+                      "record_ref": { "type": "string", "pattern": "^record:\\d+@v\\d+$" },
+                      "action_ref": { "type": "string", "pattern": "^action:\\d+@v\\d+$" },
+                      "action_id": { "type": "integer", "minimum": 1 },
+                      "job_id": { "type": "integer", "minimum": 1 },
+                      "trigger_log_id": { "type": "integer", "minimum": 1 },
+                      "membership_ref": { "type": "string" },
+                      "table_id": { "type": "integer", "minimum": 1 },
+                      "group_id": { "type": "integer", "minimum": 1 },
+                      "role_id": { "type": "integer", "minimum": 1 }
+                    },
+                    "additionalProperties": false
+                  },
+                  "title": { "type": "string", "minLength": 1 },
+                  "detail": {
+                    "type": ["object", "null"],
+                    "description": "The facts of the event; null on a line the caller may not read. A record event states the table, the version, the operation, the owner, content_ref, page_ref and whether it was entered on behalf; a job event the job, the action, the recipient and its place in the action; a skip the action, the reason and the blocks.",
+                    "properties": {
+                      "content_ref": {
+                        "anyOf": [{ "type": "null" }, { "$ref": "../../common/_content_ref.json" }]
+                      },
+                      "page_ref": {
+                        "anyOf": [{ "type": "null" }, { "$ref": "../../common/_page_ref.json" }]
+                      }
+                    }
+                  },
+                  "links": {
+                    "type": "object",
+                    "properties": {
+                      "caused_by": { "type": "string", "minLength": 1, "description": "The id of the event this one comes from (the record version that triggered a job, the planning of a job that ended, the parent of a reminder)." },
+                      "causes": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "The ids of the events this one led to (the jobs a record planned, the reminders of a job)." }
+                    },
+                    "additionalProperties": false
+                  },
+                  "visible": { "type": "boolean", "description": "False when the caller may not read what the line is about; the line is then neutral." }
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {
+              "type": ["string", "null"],
+              "description": "Pass it as ?cursor= to get the next (older) page; null when there is none."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

@@ -45,6 +45,8 @@ class PageRouteRepository extends ServiceEntityRepository
             )
             ->innerJoin('r.page', 'p')
             ->where('r.isActive = true')
+            // A page that is marked deleted does not resolve (its routes stay for the restore)
+            ->andWhere('p.deletedAt IS NULL')
             ->getQuery()
             ->getResult();
 
@@ -94,50 +96,6 @@ class PageRouteRepository extends ServiceEntityRepository
     }
 
     /**
-     * The canonical active route for a page, if any.
-     */
-    public function findCanonicalForPage(int $pageId): ?PageRoute
-    {
-        $result = $this->createQueryBuilder('r')
-            ->where('r.page = :pageId')
-            ->andWhere('r.isCanonical = true')
-            ->andWhere('r.isActive = true')
-            ->setParameter('pageId', $pageId)
-            ->orderBy('r.priority', 'DESC')
-            ->addOrderBy('r.id', 'ASC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $result instanceof PageRoute ? $result : null;
-    }
-
-    /**
-     * Active routes whose exact `path_pattern` equals the given value, optionally
-     * excluding one page. Drives the global duplicate check in
-     * {@see \App\Routing\RouteConflictValidator}.
-     *
-     * @return list<PageRoute>
-     */
-    public function findActiveByExactPattern(string $pathPattern, ?int $excludePageId = null): array
-    {
-        $qb = $this->createQueryBuilder('r')
-            ->where('r.pathPattern = :pattern')
-            ->andWhere('r.isActive = true')
-            ->setParameter('pattern', $pathPattern);
-
-        if ($excludePageId !== null) {
-            $qb->andWhere('r.page <> :excludePageId')
-                ->setParameter('excludePageId', $excludePageId);
-        }
-
-        /** @var list<PageRoute> $result */
-        $result = $qb->getQuery()->getResult();
-
-        return $result;
-    }
-
-    /**
      * Every active pattern (path + the owning page keyword), for ambiguity
      * detection in {@see \App\Routing\RouteConflictValidator}.
      *
@@ -155,7 +113,9 @@ class PageRouteRepository extends ServiceEntityRepository
                 'r.priority AS priority'
             )
             ->innerJoin('r.page', 'p')
-            ->where('r.isActive = true');
+            ->where('r.isActive = true')
+            // A marked page frees its patterns; a restore re-checks the conflict
+            ->andWhere('p.deletedAt IS NULL');
 
         if ($excludePageId !== null) {
             $qb->andWhere('r.page <> :excludePageId')

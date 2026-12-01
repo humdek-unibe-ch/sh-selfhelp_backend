@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Tests\Support\Cli\ChildProcessEnv;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -146,7 +147,7 @@ final class DataRevisionRaceTest extends QaKernelTestCase
             'title',
             $value,
         ];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ChildProcessEnv::forTestKernel());
         self::assertIsResource($process, 'The writer process must start.');
 
         return ['process' => $process, 'pipes' => $pipes];
@@ -205,6 +206,6 @@ final class DataRevisionRaceTest extends QaKernelTestCase
 
     private function revisionCount(): int
     {
-        return $this->asInt($this->committed->fetchOne('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $this->recordId]));
+        return $this->asInt($this->committed->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $this->recordId]));
     }
 }

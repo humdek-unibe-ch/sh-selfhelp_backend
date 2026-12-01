@@ -128,6 +128,8 @@ final class AppTestResetDbSafetyTest extends TestCase
             $cacheClearing,
             $appEnv,
             sys_get_temp_dir(),
+            sys_get_temp_dir() . '/var/test/form-files',
+            sys_get_temp_dir() . '/var/test/assets',
         );
 
         return new CommandTester($command);

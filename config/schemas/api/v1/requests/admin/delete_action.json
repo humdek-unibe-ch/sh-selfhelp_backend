@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Delete Action Request",
+  "description": "The body is optional. An action with queued jobs answers 409 queued_jobs_decision_required until it says what happens to them.",
+  "additionalProperties": false,
+  "properties": {
+    "queued_jobs": {
+      "type": "string",
+      "enum": ["keep", "cancel"],
+      "description": "keep: the queued jobs of the deleted action still run. cancel: they are cancelled (marked deleted with the reason action_changed)."
+    }
+  }
+}

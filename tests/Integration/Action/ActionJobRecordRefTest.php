@@ -11,8 +11,8 @@ namespace App\Tests\Integration\Action;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Action;
-use App\Entity\DataRevision;
 use App\Entity\DataRow;
+use App\Entity\Revision;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
@@ -20,6 +20,7 @@ use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\ScheduledJob\PluginJobQueueInterface;
 use App\Service\Action\ActionConfig;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\DataRevision\RecordRevisionAdapter;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
@@ -32,7 +33,7 @@ use App\Tests\Support\QaKernelTestCase;
  * C26: a job planned from a record save keeps `record_ref` = `record:<id>@v<n>` of the
  * version written by that save. Editing the record later leaves the job's reference and
  * resolved text alone. A plugin job carries the same value in its config. A `queueNow` job
- * and a reminder have it null.
+ * has it null; a reminder carries the `record_ref` of the save like its parent job (F339).
  */
 final class ActionJobRecordRefTest extends QaKernelTestCase
 {
@@ -78,8 +79,8 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
         $row = $this->em->getRepository(DataRow::class)->find($recordId);
         self::assertInstanceOf(DataRow::class, $row);
         self::assertNotNull(
-            $this->em->getRepository(DataRevision::class)->findOneBy(['dataRow' => $row, 'version' => 1]),
-            'The matching data_revisions row exists.',
+            $this->em->getRepository(Revision::class)->findOneBy(['kind' => RecordRevisionAdapter::KIND, 'itemId' => $recordId, 'version' => 1]),
+            'The matching revisions row exists.',
         );
 
         $resolved = $this->emailTexts($job);
@@ -130,7 +131,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
         self::assertSame($recordId, $job->getConfig()['record_id'] ?? null);
     }
 
-    public function testQueueNowAndReminderJobsHaveNullRecordRef(): void
+    public function testQueueNowHasNoRecordRefAndReminderJobsCarryTheRecordRefOfTheSave(): void
     {
         $queueId = $this->service(PluginJobQueueInterface::class)->queueNow(
             QaPlatformPluginFixture::PLUGIN_ID,
@@ -143,7 +144,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
         self::assertNull($queued->getRecordRef(), 'queueNow has no record.');
 
         $action = $this->emailActionWithReminder();
-        $this->save('rem');
+        $recordId = $this->save('rem');
         $jobs = $this->em->getRepository(ScheduledJob::class)->findBy(['action' => $action->getId()]);
         self::assertGreaterThanOrEqual(2, count($jobs), 'Parent email and at least one reminder.');
 
@@ -153,7 +154,11 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
         ));
         self::assertNotSame([], $reminders, 'A reminder job was planned.');
         foreach ($reminders as $reminder) {
-            self::assertNull($reminder->getRecordRef(), 'A reminder leaves record_ref null.');
+            self::assertSame(
+                VersionRef::record($recordId, 1),
+                $reminder->getRecordRef(),
+                'A reminder is planned from the record of the save like its parent job: it carries the record_ref too (C5, F339).',
+            );
         }
     }
 

@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace App\Plugin\Resource;
 
+use App\Plugin\Revision\PluginRevisionJournal;
 use App\Service\CMS\DataRevision\ContentRef;
 use App\Service\Core\LookupService;
+use App\Service\Revision\RevisionJournal;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
@@ -24,6 +26,11 @@ use Doctrine\DBAL\Connection;
  * `res:<type>:<id>@v<n>`), so nothing is stored for the pin. The lookup is one
  * query on `idx_data_rows_table_user_timestamp` (table and user, newest first,
  * trigger type in the index); a participant has few records per table.
+ *
+ * When a pin is found it is checked against the history of the item in the plugin journal (F314): a version
+ * newer than the newest the journal holds for the item is not a version the plugin has, so it is no pin. This
+ * is one indexed read of the newest version, made only when a pin exists. An item with no history in the journal
+ * (a plugin that does not record its versions there yet) keeps the reference the record carries.
  */
 final class ContentVersionPins
 {
@@ -33,6 +40,7 @@ final class ContentVersionPins
     public function __construct(
         private readonly Connection $connection,
         private readonly LookupService $lookups,
+        private readonly RevisionJournal $journal,
     ) {
     }
 
@@ -77,8 +85,17 @@ final class ContentVersionPins
         }
 
         $parsed = ContentRef::resource($ref);
+        if ($parsed === null || $parsed['type'] !== $type || $parsed['id'] !== $id) {
+            return null;
+        }
 
-        return $parsed !== null && $parsed['type'] === $type && $parsed['id'] === $id ? $parsed['version'] : null;
+        // The history of the item says which versions exist; a version above its newest one is gone from the plugin (F314).
+        $newest = $this->journal->currentVersion(PluginRevisionJournal::kindOf($type), $id);
+        if ($newest > 0 && $parsed['version'] > $newest) {
+            return null;
+        }
+
+        return $parsed['version'];
     }
 
     /** `$prefix` as a LIKE pattern for "starts with": the underscores of a type code are not wildcards. */

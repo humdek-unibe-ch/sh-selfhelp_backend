@@ -18,7 +18,8 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * The stamp is a short fingerprint of everything that decides what a signed-in
  * caller may see and do: the user's own `acl_version`, and the `acl_version` of
- * each group and role the user belongs to. Any change to the user's groups or
+ * each live group and role the user belongs to (one that is marked deleted
+ * grants nothing and is left out). Any change to the user's groups or
  * roles, to a group's page ACL, or to a role's permissions or grants moves one of
  * these values, so the stamp changes. Every API response carries it
  * (`X-Acl-Stamp`), so a client whose open screen missed a push notices on its
@@ -86,10 +87,10 @@ final class AclStampService
             'SELECT \'u\' AS kind, u.id AS id, u.acl_version AS version FROM users u WHERE u.id = :user'
             . ' UNION ALL'
             . ' SELECT \'g\' AS kind, g.id AS id, g.acl_version AS version'
-            . ' FROM rel_groups_users ug INNER JOIN `groups` g ON g.id = ug.id_groups WHERE ug.id_users = :user'
+            . ' FROM rel_groups_users ug INNER JOIN `groups` g ON g.id = ug.id_groups AND g.deleted_at IS NULL WHERE ug.id_users = :user'
             . ' UNION ALL'
             . ' SELECT \'r\' AS kind, r.id AS id, r.acl_version AS version'
-            . ' FROM rel_roles_users ru INNER JOIN roles r ON r.id = ru.id_roles WHERE ru.id_users = :user',
+            . ' FROM rel_roles_users ru INNER JOIN roles r ON r.id = ru.id_roles AND r.deleted_at IS NULL WHERE ru.id_users = :user',
             ['user' => $userId],
             ['user' => ParameterType::INTEGER],
         );

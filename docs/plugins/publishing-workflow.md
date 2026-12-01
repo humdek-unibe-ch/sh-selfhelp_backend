@@ -372,8 +372,8 @@ Required GitHub Actions secrets on the plugin repo:
 
 Per-plugin step-by-step (Ed25519 generation, GitHub UI navigation,
 host `SELFHELP_PLUGIN_TRUSTED_KEYS` wiring) is documented in each
-plugin's `docs/secrets-setup.md`. See
-[`sh2-shp-survey-js/docs/secrets-setup.md`](https://github.com/humdek-unibe-ch/sh2-shp-survey-js/blob/main/docs/secrets-setup.md)
+plugin's `docs/operations/secrets-setup.md`. See
+[`sh2-shp-survey-js/docs/operations/secrets-setup.md`](https://github.com/humdek-unibe-ch/sh2-shp-survey-js/blob/main/docs/operations/secrets-setup.md)
 for the reference walkthrough — every other plugin should copy it
 verbatim and tweak the keyId.
 
@@ -509,7 +509,7 @@ Notes:
 | `rel_api_routes_permissions` | Permission links for plugin routes. Deleted on uninstall.                                                                  |
 | `lookups`                 | Plugin-extendable or plugin-owned lookup rows tagged with `id_plugins`. Deleted on purge.                                     |
 | `styles` / `styles_fields`| Plugin-contributed CMS styles tagged with `id_plugins`. Deleted on uninstall (styles) or purge (full).                        |
-| Plugin-owned tables       | Created by the plugin's own migrations. `survey_runs`, `survey_responses`, `survey_response_meta` for SurveyJS. Deleted on purge only. |
+| Plugin-owned tables       | Created by the plugin's own migrations. `surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`, `survey_response_drafts`, `survey_files` for SurveyJS (0.3.4). Deleted on purge only. |
 
 ### 7.4 Mercure topics published
 

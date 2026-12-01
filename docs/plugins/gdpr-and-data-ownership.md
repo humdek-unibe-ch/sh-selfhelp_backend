@@ -49,7 +49,7 @@ public function onUserDataCleanup(UserDataCleanupEvent $event): void
 }
 ```
 
-Core tables `transactions` and `data_access_audit` keep their rows and clear
+Core tables `transactions` and `data_access_audits` keep their rows and clear
 the user link (`ON DELETE SET NULL`). Explicit table-content erase and plugin
 purge are the other removal paths (concepts "Removing data").
 
@@ -63,4 +63,4 @@ purge are the other removal paths (concepts "Removing data").
 
 - [host-hooks.md](./host-hooks.md) (C14 settings, C20 writes for managed users)
 - [developer-guide.md](./developer-guide.md)
-- Workspace `concepts/plugins.md` section 4 and `rules.md` 7.6
+- Workspace `concepts/plugins.md` section 4 and `concepts/rules.md` 7.6

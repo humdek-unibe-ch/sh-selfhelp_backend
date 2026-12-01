@@ -12,19 +12,24 @@ use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Section;
 use App\Entity\SectionsFieldsTranslation;
+use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
+use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
+use App\Plugin\Event\Domain\RecordDeletedEvent;
+use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\DataRevision\DataRevisionErasureService;
-use App\Service\CMS\DataRevision\ErasedHistory;
 use App\Repository\DataTableRepository;
 use App\Repository\RoleDataAccessRepository;
+use App\Service\Core\DeletedFilter;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\TransactionService;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Security\DataAccessSecurityService;
-use App\Service\Security\ResourceGrantService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -70,7 +75,10 @@ class DataTableService extends BaseService
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
         private readonly DataRevisionErasureService $historyErasure,
         private readonly FormFileUploadService $formFileUploadService,
-        private readonly ResourceGrantService $resourceGrants,
+        private readonly ScheduledJobEraser $scheduledJobs,
+        private readonly DeletedMarker $deletedMarker,
+        private readonly UserContextService $userContext,
+        private readonly PluginDomainEventDispatcher $domainEvents,
     ) {
     }
 
@@ -86,8 +94,8 @@ class DataTableService extends BaseService
         $formName = $section->getId();
 
 
-        // Check if dataTable already exists
-        $existingDataTable = $this->dataTableRepository->findOneBy(['name' => $formName]);
+        // Check if a live dataTable already exists (a deleted one of the name does not count)
+        $existingDataTable = $this->findLiveByName((string) $formName);
         if ($existingDataTable) {
             return $existingDataTable;
         }
@@ -151,11 +159,11 @@ class DataTableService extends BaseService
             return false;
         }
 
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $formName]);
+        $dataTable = $this->findLiveByName((string) $formName);
         if (!$dataTable) {
             // Create dataTable for form section if it doesn't exist
             $this->createDataTableForFormSection($section);
-            $dataTable = $this->dataTableRepository->findOneBy(['name' => $formName]);
+            $dataTable = $this->findLiveByName((string) $formName);
         }
 
         if (!$dataTable) {
@@ -315,71 +323,46 @@ class DataTableService extends BaseService
      */
     public function getFormDataTables(): array
     {
-        // For now, return all data tables
+        // For now, return all live data tables
         // In the future, we could add a flag or naming convention to identify form data tables
-        return $this->dataTableRepository->findAll();
+        return $this->dataTableRepository->findBy(['deletedAt' => null]);
     }
 
     /**
-     * Delete data table and all associated data
-     * 
-     * @param string $tableName The name of the table to delete
-     * @return bool Success status
+     * Delete a data table: it is marked deleted, nothing is removed (rule 5.6c, contract C3, F293).
+     *
+     * Its records, columns, history, files, jobs, actions and grants all stay. A marked table is hidden from the lists,
+     * accepts no writes and is read only through the admin history; a submission to its name creates a new table
+     * (names are unique among live tables). {@see restoreDataTable()} brings it back, {@see eraseDataTable()} removes
+     * its content for good.
+     *
+     * @param string $tableName The name of the live table to delete
+     * @return bool false when no live table has that name
      * @throws ServiceException
      */
     public function deleteDataTable(string $tableName): bool
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
 
-        $deletedDataTableId = $dataTable->getId();
-        $history = new ErasedHistory();
+        $tableId = (int) $dataTable->getId();
 
         $this->entityManager->beginTransaction();
 
         try {
-            // Log transaction before deletion
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
-                LookupService::TRANSACTION_BY_BY_SYSTEM,
+                LookupService::TRANSACTION_BY_BY_USER,
                 'data_tables',
-                $dataTable->getId()
+                $tableId,
+                false,
+                'Data table marked deleted: ' . $tableName
             );
-
-            // Deleting a table is an explicit erasure: the history of its records goes
-            // with them, and the files that history kept are named for deletion below.
-            $history = $this->historyErasure->eraseTable((int) $deletedDataTableId);
-
-            // Doctrine will cascade delete all related rows, columns, and cells
-            $this->entityManager->remove($dataTable);
-            $this->entityManager->flush();
-
-            // The grant rows have no foreign key to the table (F280): they go with it.
-            $revokedRoleIds = $this->resourceGrants->revokeAll(LookupService::RESOURCE_TYPES_DATA_TABLE, (int) $deletedDataTableId);
+            $this->deletedMarker->mark('data_tables', $tableId, $this->userContext->getCurrentUser()?->getId());
 
             $this->entityManager->commit();
-
-            // The roles that held a grant on the table: their rights, access stamp and open clients.
-            foreach ($revokedRoleIds as $roleId) {
-                $this->dataAccessSecurityService->invalidateRolePermissions($roleId);
-            }
-
-            // A file cannot roll back, so it goes only once the data is gone for good.
-            $this->formFileUploadService->deleteUnreferencedFiles($history->fileKeys);
-            
-            // Invalidate cache after deleting data table
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                ->invalidateAllListsInCategory();
-
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, (int) $deletedDataTableId);
-
-            return true;
-            
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw new ServiceException(
@@ -387,6 +370,206 @@ class DataTableService extends BaseService
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
             );
+        }
+        $this->entityManager->refresh($dataTable);
+        $this->invalidateTable($tableId, true);
+
+        return true;
+    }
+
+    /**
+     * Bring a data table marked deleted back, with its records, columns, history and grants. A live table that
+     * holds the name blocks it (`409 name_taken`).
+     *
+     * @throws ServiceException 404 when the table does not exist or is not deleted
+     * @throws NameTakenException when a live table holds the name
+     */
+    public function restoreDataTable(int $tableId): void
+    {
+        $dataTable = $this->dataTableRepository->find($tableId);
+        if (!$dataTable instanceof DataTable || !$dataTable->isDeleted()) {
+            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $name = (string) $dataTable->getName();
+        $namesake = $this->findLiveByName($name);
+        if ($namesake instanceof DataTable) {
+            throw new NameTakenException('data table', $name);
+        }
+
+        $this->entityManager->beginTransaction();
+
+        try {
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'data_tables',
+                $tableId,
+                false,
+                'Data table restored: ' . $name
+            );
+            $this->deletedMarker->restore('data_tables', $tableId);
+
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw new ServiceException(
+                'Failed to restore dataTable: ' . $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                ['previous' => $e, 'tableId' => $tableId]
+            );
+        }
+        $this->entityManager->refresh($dataTable);
+        $this->invalidateTable($tableId, true);
+    }
+
+    /**
+     * Erase the content of a data table for good (contract C4): its records and their cells, the history of those
+     * records, the files they hold. The jobs that point at one of the records are redacted first, whoever their
+     * recipient is (they keep recipient, type, status, dates and action version, lose texts, values, attachments and
+     * the record reference; a queued one is cancelled), and the trigger logs of those records lose the record
+     * reference and the values their conditions were judged on. The table row, its columns, its actions and its
+     * grants stay, and the table stays (or becomes) marked deleted. The only way to remove table content besides
+     * erasing a user's data and a plugin purge.
+     *
+     * Needs the exact name the table is shown under (its display name, else its name) as `$confirmName`, and writes
+     * an audit row naming what went. The stored files go once the data is gone for good (a file cannot roll back).
+     * The enabled plugins that listen to `record.deleted` hear it for each erased record that was still live
+     * (F249); marking a table deleted sends nothing.
+     *
+     * @return array{erased: true, records: int, history_revisions: int, jobs: int, files: int}
+     * @throws ServiceException 404 when the table does not exist, 400 `confirm_name_mismatch` when the name differs
+     */
+    public function eraseDataTable(int $tableId, string $confirmName): array
+    {
+        $dataTable = $this->dataTableRepository->find($tableId);
+        if (!$dataTable instanceof DataTable) {
+            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $shownName = $dataTable->getDisplayName();
+        $shownName = is_string($shownName) && $shownName !== '' ? $shownName : (string) $dataTable->getName();
+        if ($confirmName === '' || $confirmName !== $shownName) {
+            throw new ServiceException('confirm_name_mismatch', Response::HTTP_BAD_REQUEST, ['code' => 'confirm_name_mismatch']);
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $liveRecords = $connection->fetchAllAssociative(
+            'SELECT id, id_users FROM data_rows WHERE id_data_tables = :tbl AND deleted_at IS NULL',
+            ['tbl' => $tableId],
+        );
+        $counted = $connection->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id_data_tables = :tbl', ['tbl' => $tableId]);
+        $recordCount = is_numeric($counted) ? (int) $counted : 0;
+
+        $this->entityManager->beginTransaction();
+
+        try {
+            if (!$dataTable->isDeleted()) {
+                $this->deletedMarker->mark('data_tables', $tableId, $this->userContext->getCurrentUser()?->getId());
+            }
+
+            // The jobs that point at a record are redacted first, whoever their recipient is: a job holds a
+            // restricting reference to its record, and its texts and values quote the record. The fact that the job
+            // existed stays; a queued one is cancelled. The trigger logs of those records lose the record reference
+            // and the values their conditions were judged on (C4).
+            $redaction = $this->scheduledJobs->redactForRecordsOfTable($tableId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            $jobs = $redaction['redacted'];
+            $this->scheduledJobs->redactTriggerLogsOfTable($tableId);
+            $history = $this->historyErasure->eraseTable($tableId);
+
+            $connection->executeStatement(
+                'DELETE c FROM data_cells c JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :tbl',
+                ['tbl' => $tableId],
+            );
+            $connection->executeStatement('DELETE FROM data_rows WHERE id_data_tables = :tbl', ['tbl' => $tableId]);
+
+            // The audit row: who erased what, and how much went.
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_DELETE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'data_tables',
+                $tableId,
+                false,
+                sprintf(
+                    'Data table content erased: %s (%d records, %d history revisions, %d jobs redacted, %d of them cancelled, %d files)',
+                    $shownName,
+                    $recordCount,
+                    $history->revisions,
+                    $jobs,
+                    $redaction['cancelled'],
+                    count($history->fileKeys),
+                )
+            );
+
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw new ServiceException(
+                'Failed to erase dataTable: ' . $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                ['previous' => $e, 'tableId' => $tableId]
+            );
+        }
+        // The rows are gone behind the entity manager's back.
+        $this->entityManager->clear();
+
+        // A file cannot roll back, so it goes only once the data is gone for good.
+        $this->formFileUploadService->deleteUnreferencedFiles($history->fileKeys);
+
+        // The plugins that listen hear of the records that went (F249).
+        foreach ($liveRecords as $record) {
+            if (!is_numeric($record['id'] ?? null)) {
+                continue;
+            }
+            $ownerId = is_numeric($record['id_users'] ?? null) ? (int) $record['id_users'] : null;
+            $this->domainEvents->dispatchAfterCommit(new RecordDeletedEvent($tableId, (int) $record['id'], $ownerId));
+        }
+
+        $this->invalidateTable($tableId, true);
+        // Redacted and cancelled jobs show in the cached job lists, details and transactions (rule 3, C4).
+        $this->cache->withCategory(CacheService::CATEGORY_SCHEDULED_JOBS)->invalidateCategory();
+
+        return [
+            'erased' => true,
+            'records' => $recordCount,
+            'history_revisions' => $history->revisions,
+            'jobs' => $jobs,
+            'files' => count($history->fileKeys),
+        ];
+    }
+
+    private function deletedAtText(mixed $deletedAt): ?string
+    {
+        return $deletedAt instanceof \DateTimeInterface ? $deletedAt->format(\DateTimeInterface::ATOM) : null;
+    }
+
+    /**
+     * The live table with this name (names are unique among live tables), null when none.
+     */
+    private function findLiveByName(string $tableName): ?DataTable
+    {
+        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName, 'deletedAt' => null]);
+
+        return $dataTable instanceof DataTable ? $dataTable : null;
+    }
+
+    /**
+     * Cached reads of a table and of the tables list, and of the actions that hang on it, are stale after a mark,
+     * a restore or an erase.
+     */
+    private function invalidateTable(int $tableId, bool $withActions): void
+    {
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_DATA_TABLES)
+            ->invalidateAllListsInCategory();
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_DATA_TABLES)
+            ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $tableId);
+
+        if ($withActions) {
+            $this->cache
+                ->withCategory(CacheService::CATEGORY_ACTIONS)
+                ->invalidateAllListsInCategory();
         }
     }
 
@@ -398,23 +581,23 @@ class DataTableService extends BaseService
      */
     public function getDataTableStats(string $tableName): array
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return [];
         }
 
         $qb = $this->entityManager->createQueryBuilder();
         
-        // Count total rows
-        $totalRows = $qb->select('COUNT(dr.id)')
+        // Count total rows (a deleted record is not a row of the table any more, contract C3)
+        $qb->select('COUNT(dr.id)')
             ->from(DataRow::class, 'dr')
             ->where('dr.dataTable = :dataTable')
-            ->setParameter('dataTable', $dataTable)
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('dataTable', $dataTable);
+        DeletedFilter::Exclude->applyTo($qb, 'dr');
+        $totalRows = $qb->getQuery()->getSingleScalarResult();
 
-        // Count columns
-        $totalColumns = count($dataTable->getDataCols());
+        // Count the live columns
+        $totalColumns = count($dataTable->getDataCols()->filter(static fn (DataCol $col): bool => !$col->isDeleted()));
 
         return [
             'tableName' => $tableName,
@@ -436,7 +619,7 @@ class DataTableService extends BaseService
      */
     public function getFormSectionTableInfo(int $sectionId): ?array
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => (string) $sectionId]);
+        $dataTable = $this->findLiveByName((string) $sectionId);
         if (!$dataTable) {
             return null;
         }
@@ -450,14 +633,18 @@ class DataTableService extends BaseService
     }
 
     /**
-     * Delete selected columns from a data table, addressed by immutable field key.
-     * Returns number of deleted columns, false if table not found
+     * Delete selected columns from a data table, addressed by immutable field key: the columns are marked deleted,
+     * nothing is removed (rule 5.6c, F293). The cells, the history and the files of a marked column stay; the column
+     * is hidden from the table's columns and reads, and a later submission of the same key creates a new column
+     * (keys are unique among live columns). {@see restoreColumn()} brings it back.
+     *
+     * Returns the number of columns marked, false if the live table is not found.
      *
      * @param list<string> $fieldKeys Immutable column keys (data_cols.field_key)
      */
     public function deleteColumns(string $tableName, array $fieldKeys): int|false
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
@@ -469,9 +656,7 @@ class DataTableService extends BaseService
         $this->entityManager->beginTransaction();
 
         try {
-            $deletedCount = 0;
-
-            // Fetch columns by immutable field key
+            // The live columns with these immutable field keys.
             $qb = $this->entityManager->createQueryBuilder();
             $qb->select('dc')
                 ->from(DataCol::class, 'dc')
@@ -479,66 +664,29 @@ class DataTableService extends BaseService
                 ->andWhere($qb->expr()->in('dc.fieldKey', ':fieldKeys'))
                 ->setParameter('dataTable', $dataTable)
                 ->setParameter('fieldKeys', $fieldKeys);
+            DeletedFilter::Exclude->applyTo($qb, 'dc');
 
             /** @var array<int, \App\Entity\DataCol> $columns */
             $columns = $qb->getQuery()->getResult();
 
-            // Deleting a column is an explicit erasure of that field's data: what the
-            // history kept of it goes too (the revision headers stay), and so do the
-            // files that history named.
-            $erasedKeys = [];
+            $userId = $this->userContext->getCurrentUser()?->getId();
             foreach ($columns as $column) {
-                $erasedKeys[] = (string) $column->getFieldKey();
+                $this->deletedMarker->mark('data_cols', (int) $column->getId(), $userId);
             }
-            $history = $this->historyErasure->eraseColumns((int) $dataTable->getId(), $erasedKeys);
-
-            // Bulk statements, not `$em->remove($column)`: `DataCell::$dataRow` cascades
-            // REMOVE, so removing a column through the ORM cascades from each of its cells
-            // to the ROW the cell belongs to, and deletes every record that has a value in
-            // the column. The cells go first, explicitly (as the user-data cleaner does,
-            // rather than leaning on the foreign-key cascade), then the columns.
-            $columnIds = [];
-            foreach ($columns as $column) {
-                $columnIds[] = (int) $column->getId();
-            }
-            if ($columnIds !== []) {
-                $this->entityManager
-                    ->createQuery('DELETE FROM App\Entity\DataCell c WHERE c.dataCol IN (:ids)')
-                    ->setParameter('ids', $columnIds)
-                    ->execute();
-                $this->entityManager
-                    ->createQuery('DELETE FROM App\Entity\DataCol dc WHERE dc.id IN (:ids)')
-                    ->setParameter('ids', $columnIds)
-                    ->execute();
-                $deletedCount = count($columnIds);
-            }
+            $deletedCount = count($columns);
 
             if ($deletedCount > 0) {
                 $this->transactionService->logTransaction(
                     LookupService::TRANSACTION_TYPES_DELETE,
-                    LookupService::TRANSACTION_BY_BY_SYSTEM,
+                    LookupService::TRANSACTION_BY_BY_USER,
                     'data_tables',
-                    $dataTable->getId()
+                    $dataTable->getId(),
+                    false,
+                    sprintf('Data table columns marked deleted: %s', implode(', ', $fieldKeys))
                 );
             }
 
-            $this->entityManager->flush();
             $this->entityManager->commit();
-
-            // A file cannot roll back, so it goes only once the data is gone for good.
-            $this->formFileUploadService->deleteUnreferencedFiles($history->fileKeys);
-
-            if ($deletedCount > 0) {
-                // Every read of the table is cached under its scope: the columns it shows changed.
-                $this->cache
-                    ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                    ->invalidateAllListsInCategory();
-                $this->cache
-                    ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                    ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, (int) $dataTable->getId());
-            }
-
-            return $deletedCount;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw new ServiceException(
@@ -547,6 +695,64 @@ class DataTableService extends BaseService
                 ['previous' => $e, 'tableName' => $tableName]
             );
         }
+
+        if ($deletedCount > 0) {
+            foreach ($columns as $column) {
+                $this->entityManager->refresh($column);
+            }
+            // Every read of the table is cached under its scope: the columns it shows changed.
+            $this->invalidateTable((int) $dataTable->getId(), false);
+        }
+
+        return $deletedCount;
+    }
+
+    /**
+     * Bring a column marked deleted back, with its cells. A live column of the same key in the table blocks it
+     * (`409 name_taken`).
+     *
+     * @throws ServiceException 404 when the table or the column does not exist, or the column is not deleted
+     * @throws NameTakenException when a live column holds the key
+     */
+    public function restoreColumn(int $tableId, int $columnId): void
+    {
+        $column = $this->entityManager->getRepository(DataCol::class)->find($columnId);
+        $table = $column?->getDataTable();
+        if (!$column instanceof DataCol || !$column->isDeleted() || $table === null || (int) $table->getId() !== $tableId || $table->isDeleted()) {
+            throw new ServiceException('Data column not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $fieldKey = (string) $column->getFieldKey();
+        $namesake = $this->entityManager->getRepository(DataCol::class)
+            ->findOneBy(['dataTable' => $table, 'fieldKey' => $fieldKey, 'deletedAt' => null]);
+        if ($namesake instanceof DataCol) {
+            throw new NameTakenException('data column', $fieldKey);
+        }
+
+        $this->entityManager->beginTransaction();
+
+        try {
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'data_tables',
+                $tableId,
+                false,
+                'Data table column restored: ' . $fieldKey
+            );
+            $this->deletedMarker->restore('data_cols', $columnId);
+
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw new ServiceException(
+                'Failed to restore column: ' . $e->getMessage(),
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                ['previous' => $e, 'tableId' => $tableId, 'columnId' => $columnId]
+            );
+        }
+        $this->entityManager->refresh($column);
+        $this->invalidateTable($tableId, false);
     }
 
     /**
@@ -560,29 +766,38 @@ class DataTableService extends BaseService
      * Data browser which columns hold uploaded files: a column of a core form
      * that belongs to a `file-input` section, or one declared with the value
      * type `file` (a plugin's upload column), so the client never guesses it
-     * from a cell's value. Returns false if the table is not found.
+     * from a cell's value. Columns marked deleted are left out unless `$deleted` asks for them (`only`, `include`):
+     * they keep their id and carry `deleted_at`, so an administrator can find one to restore (contract C3). Returns
+     * false if the table is not found.
      *
      * @return list<array<string, mixed>>|false
      */
-    public function getColumns(string $tableName): array|false
+    public function getColumns(string $tableName, DeletedFilter $deleted = DeletedFilter::Exclude): array|false
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
 
         $result = [];
-        foreach (self::STANDARD_COLUMNS as $fieldKey => $label) {
-            $result[] = [
-                'id' => null,
-                'fieldKey' => $fieldKey,
-                'displayName' => $label,
-                'locked' => true,
-                'standard' => true,
-                'isFile' => false,
-            ];
+        // The standard columns belong to every live table; the list of marked columns has only the marked ones.
+        if ($deleted !== DeletedFilter::Only) {
+            foreach (self::STANDARD_COLUMNS as $fieldKey => $label) {
+                $result[] = [
+                    'id' => null,
+                    'fieldKey' => $fieldKey,
+                    'displayName' => $label,
+                    'locked' => true,
+                    'standard' => true,
+                    'isFile' => false,
+                ];
+            }
         }
         foreach ($dataTable->getDataCols() as $col) {
+            $marked = $col->isDeleted();
+            if (($marked && $deleted === DeletedFilter::Exclude) || (!$marked && $deleted === DeletedFilter::Only)) {
+                continue;
+            }
             $fieldKey = $col->getFieldKey();
             $result[] = [
                 'id' => $col->getId(),
@@ -594,7 +809,7 @@ class DataTableService extends BaseService
                     $col->getValueTypeCode() === LookupService::DATA_COL_VALUE_TYPES_FILE
                     || $this->formFieldKeyResolver->isFileInput($tableName, $fieldKey)
                 ),
-            ];
+            ] + ($marked ? ['deleted_at' => $this->deletedAtText($col->getDeletedAt())] : []);
         }
         return $result;
     }
@@ -607,13 +822,16 @@ class DataTableService extends BaseService
      */
     public function getColumnsNames(string $tableName): array|false
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
 
         $result = array_keys(self::STANDARD_COLUMNS);
         foreach ($dataTable->getDataCols() as $col) {
+            if ($col->isDeleted()) {
+                continue;
+            }
             $result[] = $col->getFieldKey();
         }
         return $result;
@@ -630,13 +848,13 @@ class DataTableService extends BaseService
      */
     public function updateColumnDisplayName(string $tableName, string $fieldKey, ?string $displayName): bool
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
 
         $column = $this->entityManager->getRepository(DataCol::class)
-            ->findOneBy(['dataTable' => $dataTable, 'fieldKey' => $fieldKey]);
+            ->findOneBy(['dataTable' => $dataTable, 'fieldKey' => $fieldKey, 'deletedAt' => null]);
         if (!$column) {
             return false;
         }
@@ -709,7 +927,7 @@ class DataTableService extends BaseService
      */
     public function setDataTableDisplayNameCurated(string $tableName, ?string $displayName): bool
     {
-        $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName]);
+        $dataTable = $this->findLiveByName($tableName);
         if (!$dataTable) {
             return false;
         }
@@ -784,19 +1002,20 @@ class DataTableService extends BaseService
      * Uses RoleDataAccessRepository optimized methods
      *
      * @param array<string, mixed> $filters
+     * @param DeletedFilter $deleted live tables (default), only the marked ones, or both (C3)
      * @return list<array<string, mixed>>
      */
-    public function getFilteredDataTables(int $userId, array $filters = []): array
+    public function getFilteredDataTables(int $userId, array $filters = [], DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Create cache key based on user and filters
-        $cacheKey = "filtered_data_tables_{$userId}_" . md5(serialize($filters));
+        $cacheKey = "filtered_data_tables_{$userId}_" . md5(serialize($filters)) . '_' . $deleted->value;
 
         return $this->cache
             ->withCategory(CacheService::CATEGORY_DATA_TABLES)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getList(
                 $cacheKey,
-                fn() => $this->fetchFilteredDataTablesFromRepository($userId, $filters)
+                fn() => $this->fetchFilteredDataTablesFromRepository($userId, $filters, $deleted)
             );
     }
 
@@ -820,7 +1039,7 @@ class DataTableService extends BaseService
      * @param array<string, mixed> $filters
      * @return list<array<string, mixed>>
      */
-    private function fetchFilteredDataTablesFromRepository(int $userId, array $filters): array
+    private function fetchFilteredDataTablesFromRepository(int $userId, array $filters, DeletedFilter $deleted): array
     {
         // Get resource type ID
         $resourceTypeId = $this->lookupService->getLookupIdByCode(
@@ -832,7 +1051,7 @@ class DataTableService extends BaseService
             return [];
         }
 
-        $dataTables = $this->roleDataAccessRepository->getAccessibleDataTablesForUser($userId, $resourceTypeId);
+        $dataTables = $this->roleDataAccessRepository->getAccessibleDataTablesForUser($userId, $resourceTypeId, $deleted);
 
         // Apply additional filters if provided (name)
         if (!empty($filters) && isset($filters['name']) && $filters['name']) {
@@ -858,7 +1077,7 @@ class DataTableService extends BaseService
                 'locked' => ($table['displayNameSourceId'] ?? null) !== null,
                 'created' => $created,
                 'crud' => $table['crud']
-            ];
+            ] + (array_key_exists('deleted_at', $table) ? ['deleted_at' => $this->deletedAtText($table['deleted_at'])] : []);
         }, $dataTables);
 
         return array_values($dataTables);

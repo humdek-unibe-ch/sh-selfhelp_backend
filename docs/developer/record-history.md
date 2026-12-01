@@ -2,9 +2,9 @@
 
 Audience: Backend developers and operators.
 Status: active.
-Applies to: SelfHelp2 backend, generic data store (`data_rows`, `data_revisions*`; migrations `Version20261113120906` and, for the content reference, `Version20261126124832`).
-Last verified: 2026-11-26.
-Source of truth: `DataService`, `App\Service\CMS\DataRevision\*` (`DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`.
+Applies to: SelfHelp2 backend, generic data store (`data_rows` and the revision journal `revisions`, `revision_changes`, `revision_values`; migrations `Version20261113120906` (the first history tables), `Version20261126124832` (content reference), `Version20261128000042` (the journal, the deleted marker, the trace columns) and `Version20261128172300` (on-behalf entry, the participant timeline, the index `idx_transactions_table_entry`)).
+Last verified: 2026-11-28.
+Source of truth: `DataService`, `App\Service\Revision\*` (`RevisionJournal`, `RevisionKindAdapter`, `RevisionTraceResolver`, `RevisionOrigin`, `ActorKind`), `App\Service\CMS\DataRevision\*` (`RecordRevisionAdapter`, `DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `DeletedMarker`, `DeletedFilter`, `ScheduledJobEraser`, `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `ScheduledJobHistoryTest`, `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`; for part 4 `OnBehalfGuard`, `ManagedUsersService`, `AdminUserTimelineService` with `App\Service\CMS\Admin\Timeline\*`, `PluginRevisionJournal`, `PluginRandomSeed` and the tests `FormOnBehalfTest`, `ManagedUsersTest`, `AdminUserTimelineTest`, `AdminUserTimelineQueryCountTest`, `ParticipantTimelineRealFlowsTest`, `ParticipantTimelineBlindingTest`, `PluginRevisionJournalTest`, `PluginRandomSeedTest`.
 
 Every change to a record of the generic data store is a **revision**, and every
 record has a **version**. Together they give two things the platform did not have:
@@ -18,7 +18,7 @@ existing access rules.
 `DataService` is the only writer of the store. Inside **the same database
 transaction** as the change it:
 
-1. takes the record lock and reads `data_rows.version` (`DataRevisionService::lockVersion`);
+1. takes the record lock and reads `data_rows.version` (`DataRevisionService::lockRecord`);
 2. refuses a stale save: an interactive caller must send `expected_version` (a missing or malformed one is `400 expected_version_required` / `invalid_expected_version`, before anything is written), and when it is not the stored one nothing is written and the API answers `409 stale_version` with `data {reason, record_id, expected_version, current_version}` (`assertExpectedVersion`);
 3. changes the cells;
 4. records the change (`recordChange`): the version moves forward by exactly one with **one conditional statement**, and one revision with its field changes is stored. A save that changes nothing stores nothing and does not advance the version.
@@ -41,12 +41,30 @@ styles read it from the page (`section_data[]._version`, `entries[]._version`,
 | Table | Holds |
 | --- | --- |
 | `data_rows.version` | the record's version: 1 when created, +1 per persisted change |
-| `data_rows.content_ref` | the content the record's latest write that named one was made for (see [Content reference](#content-reference)); NULL when none did |
-| `data_revisions` | one event per persisted change: `version`, `created_at`, `id_users` (actor), `id_impersonating_users`, `id_operations`, `id_sources`, `id_transactions` (the audit event of the same write), `restored_from_version`, `is_checkpoint`, `schema_version`, `content_ref` (the content that write was made for); unique `(id_data_rows, version)` |
-| `data_revision_changes` | per field and language: the stable `field_key`, the `field_label` it had, `id_before_values`, `id_after_values`; for a checkpoint, `is_snapshot` rows listing what each field held afterwards |
-| `data_revision_values` | the immutable values, stored **once per record** (`content_hash`, `byte_length`, `content`) |
+| `data_rows.content_ref`, `data_rows.page_ref` | the content (and the page version) the record's latest write that named one was made for (see [Content reference](#content-reference)); NULL when none did |
+| `data_rows.deleted_at`, `data_rows.id_deleted_by_users` | the deleted marker (see [Deleted records](#deleted-records)); NULL: the record is live |
+| `revisions` | the **header** of one persisted change of one item: `kind` (`record`), `item_id`, `version`, `scope_key` (`record:<id>`), `created_at`, `id_operations`, `id_sources`, the trace (`actor_kind`, `id_users`, `id_impersonating_users`, `id_scheduled_jobs`, `writer`), `id_transactions` (the audit event of the same write), `restored_from_version`, `is_checkpoint`, `content_ref`, `page_ref`, `random_seed`; unique `(kind, item_id, version)`. `id_owner_users` is the person the record belonged to when it was written (NULL for a record of nobody); the columns `membership_ref`, `label`, `published_at` and `hidden_at` are for the kinds and parts that follow (a record leaves them NULL) |
+| `revision_changes` | per part and language: the stable `path` (for a record the column's `field_key`), the `label` it had, `id_before_values`, `id_after_values`; for a checkpoint, `is_snapshot` rows listing what each part held afterwards |
+| `revision_values` | the immutable values, stored **once per scope** (`scope_key`, `content_hash`, `byte_length`, `content`) |
 
-Lookups: `dataRevisionOperations` = `create`, `update`, `delete`, `restore`, `baseline`; `dataRevisionSources` = `form`, `admin`, `quick_action`, `job`, `import`, `system`. The **source is decided by the server** (`RecordWriteContext`), never by a client: people saving through a form are `form`, a list quick action is `quick_action`, everything else defaults to `system`.
+The journal is generic: it is the one history of every versioned item (contract C2). A kind of item adds no table; it supplies a `RevisionKindAdapter` (`kind()`, `scopeKey()`, `liveState()`, `fileMarker()`, `fileKeysIn()`) that names its erasure scope and how its files are recognised. Records are the first kind (`RecordRevisionAdapter`, scope `record:<id>`). No foreign key points from the header to the versioned item: the item's own deletion must go through the journal's erase methods ([Explicit erasure](#explicit-erasure)), so a raw `DELETE` of a `data_rows` row leaves its scope behind by design.
+
+Lookups: `dataRevisionOperations` = `create`, `update`, `delete`, `restore`, `baseline` (and `publish`, `unpublish`, `mark_deleted` for the kinds that follow); `dataRevisionSources` = `form`, `admin`, `quick_action`, `job`, `import`, `system`. The **source is decided by the server** (`RecordWriteContext`), never by a client: people saving through a form are `form`, a list quick action is `quick_action`, everything else defaults to `system`.
+
+### The trace: who, through which door, with which software
+
+Every revision names its writer from facts only the host knows (`RevisionTraceResolver`); a client or a plugin never states who it is:
+
+| Header field | Value |
+| --- | --- |
+| `actor_kind` | `user` (somebody is signed in), `visitor` (nobody is, on a person's request or a web request: a person without an account on a public page), `job` (a scheduled job is running or the source is `job`), `system` (a command, an import, the baseline), `on_behalf` (named by the context; the flows that write for another person set it) |
+| `id_users` | the effective actor; while an administrator impersonates a user this is the **impersonated** user |
+| `id_impersonating_users` | the administrator behind it; shown as `impersonated_by` in the history |
+| `id_scheduled_jobs` | the job that wrote it (shown as `job_id`); `JobSchedulerService` opens a `RevisionOrigin` for the job it executes, so every write inside the job handler, core or plugin, names it. NULL when the job row is deleted later |
+| `writer` | `core@<selfhelp.cms_version>` for the host itself, `plugin:<id>@<semver>` for a plugin (`PluginRecordWriter::saveFor`, or a job handler of a plugin job type, resolved from the plugin registry) |
+| `random_seed` | `RecordWriteContext::withRandomSeed()` (1 to 191 characters): the seed a writer used for a random choice, so a randomised outcome can be reproduced; NULL otherwise |
+
+Erasing a user detaches them from `id_users`, `id_impersonating_users` and `id_owner_users` of the revisions in scopes that stay; the revision stays.
 
 How the storage stays small and fast:
 
@@ -62,7 +80,7 @@ An uploaded file is referenced by a logical key (`uploads/form-files/...`) in th
 
 ## Reading history
 
-`DataRevisionService` exposes `history()` (newest first, paged), `revisionHeader()`, `revisionChanges()`, `stateAt()` and `compare()`. Access is **not** decided there: the list layer (`FormListHistoryService`, see [form-lists.md](./form-lists.md)) checks the page, the list, the dataset, the caller's right to update the record and `show_history`, and passes only the field keys the caller may see. Events that touch only hidden fields are hidden from restricted readers; creates, deletes and baselines are always shown. Long values are cut in comparisons (`VALUE_PREVIEW_BYTES`).
+`DataRevisionService` (the record facade of `RevisionJournal`) exposes `history()` (newest first, paged), `revisionHeader()`, `revisionChanges()`, `stateAt()` and `compare()`; the journal itself also answers `versionAt()` (the version in force at a time). A history item carries `version`, `created_at`, `operation`, `source`, `actor_kind`, `actor`, `impersonated_by`, `job_id`, `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref`, `page_ref`. Access is **not** decided there: the list layer (`FormListHistoryService`, see [form-lists.md](./form-lists.md)) checks the page, the list, the dataset, the caller's right to update the record and `show_history`, and passes only the field keys the caller may see. Events that touch only hidden fields are hidden from restricted readers; creates, deletes and baselines are always shown. Long values are cut in comparisons (`VALUE_PREVIEW_BYTES`).
 
 ## Restore
 
@@ -76,7 +94,9 @@ An uploaded file is referenced by a logical key (`uploads/form-files/...`) in th
 
 ## Content reference
 
-A record also remembers **which content it was written for** (`content_ref`, contract C19), so research can always establish what a participant was shown and a plugin can keep an unfinished record on the version it began with. Two nullable `VARCHAR(191)` columns hold it: `data_rows.content_ref` (the latest write that named one) and `data_revisions.content_ref` (that write). `ContentRef` defines the three shapes; nothing else is stored.
+A record also remembers **which content it was written for** (`content_ref`, contract C19), so research can always establish what a participant was shown and a plugin can keep an unfinished record on the version it began with. Two nullable `VARCHAR(191)` columns hold it: `data_rows.content_ref` (the latest write that named one) and `revisions.content_ref` (that write). `ContentRef` defines the three shapes; nothing else is stored.
+
+A second pair of columns, `data_rows.page_ref` and `revisions.page_ref` (contract C15), names the **page version served** to the person who wrote. Core form writes fill it with the same value as `content_ref`; a plugin write that names a resource (`res:...`) can name the page as well through `RecordWriteContext::withPageRef('page:<id>@v<n>')` (or `forPage()`); a malformed reference is refused. The CSV, Excel and JSON exports add the column `_page_ref` like `_content_ref` (only when at least one exported record has one), and history headers return it.
 
 | Reference | Written by |
 | --- | --- |
@@ -95,17 +115,113 @@ Rules:
 
 ## Record events for plugins
 
-After the commit of every record save (create, update, restore, quick action) and delete, `DataService` hands a `RecordSavedEvent` or `RecordDeletedEvent` to the plugin domain event dispatcher (contract C24, `record.saved` and `record.deleted`). The dispatcher waits for the outermost transaction to commit, drops the event when it rolls back, and delivers only to listeners of enabled plugins whose manifest `listens` names the event. The saved event carries the reference of the write that raised it (null when the write named none). A write that was refused (a stale version, a malformed or unregistered reference) announces nothing. The event is information only: a listener plans work, it never changes the record.
+After the commit of every record save (create, update, restore, quick action) and delete, `DataService` hands a `RecordSavedEvent` or `RecordDeletedEvent` to the plugin domain event dispatcher (contract C24, `record.saved` and `record.deleted`). The dispatcher waits for the outermost transaction to commit, drops the event when it rolls back, and delivers only to listeners of enabled plugins whose manifest `listens` names the event. The saved event carries the reference of the write that raised it (null when the write named none). A write that was refused (a stale version, a malformed or unregistered reference) announces nothing. The event is information only: a listener plans work, it never changes the record. Erasing the content of a table (`DataTableService::eraseDataTable`) and purging a plugin (`PluginPurger`) announce a `RecordDeletedEvent` for each record that was still live (F249); marking a table deleted announces nothing.
+
+## Deleted records
+
+Deleting a record **marks** it: `data_rows.deleted_at` (UTC) and `data_rows.id_deleted_by_users` (contract C3), the same marker the other deletable kinds carry (`actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `cms_apps`). Nothing is removed: the cells, the history and the files stay, and the record can be restored. `DataService::deleteData` marks the row, still sets the trigger type `deleted` (the **event**, read by actions and the analytics) and writes the `delete` revision, all in one transaction.
+
+- **Readers.** Every reader of records leaves a marked record out unless it asks for it: the data query engine (`DataQuery::$excludeDeleted`, default true), the data browser and its exports, the form list and its quick actions, the file readers and downloads, the table statistics and the analytics. A marked record cannot be written again (`saveData` finds no record, a second delete and a restore answer 404), but its history stays readable.
+- **Code.** Readers use `DeletedFilter` (`Exclude`, `Only`, `Include`; `sql($alias)`, `applyTo($queryBuilder, $alias)`, `fromRequestValue()` for an API parameter), writers use `DeletedMarker` (`mark`, `restore`, `isDeleted`, `detachUser`; only the listed tables). The first mark is kept when an item is marked twice.
+- **Erasing a user** sets `id_deleted_by_users` to NULL on what they deleted; the record stays deleted.
+
+## The other kinds of the journal (December 2026 rework, part 2)
+
+The same three tables hold the history of what decides what a person sees and may do. A kind is an adapter
+(`App\Service\Revision\Kind\*`) that cuts the item into stable parts; no kind adds a table. A restore of any of them
+writes a new revision, never rewinds (and a page version is restored into the DRAFT only).
+
+| Kind | Scope | A version is | Written by | Read through |
+| --- | --- | --- | --- | --- |
+| `page` | `page:<id>` | the snapshot of a page when it was published: settings, every section in every language, what it was bound to (`bound_items`, `bound_assets`) | `PageVersionService` (publish, publish version, unpublish; the version list, compare and restore read it) | the version routes of a page; `page:<id>@v<n>` on record revisions |
+| `page_access` | `page_access:<id>` | who may reach the page: its groups, its routes, open access | `AdminPageService`, `PageRouteService`, `AdminGroupService` | `GET /admin/pages/{id}/access-history` |
+| `asset` | `asset:<id>` | what an uploaded file is: hash of its bytes, name, extension, folder, groups that view it | `AdminAssetService` | `GET /admin/assets/{id}/history`; `asset:<id>@v<n>` pinned by a queued mail |
+| `group` | `group:<id>` | name, description, flags and page-access list of a group | `AdminGroupService` | `GET /admin/groups/{id}/history` |
+| `role` | `role:<id>` | name, description, superuser flag, permissions and data-access grants | `AdminRoleService`, `AdminDataAccessService`, `ResourceGrantService` | `GET /admin/roles/{id}/history`; `RevisionJournal::versionAt()` |
+| `membership` | `membership:<userId>` | the groups and the roles one user holds | `MembershipRecorder`, on **every** path that changes them | `GET /admin/users/{id}/memberships/history`; `membership_ref` on revisions |
+
+- **Live reads never read the journal** (rule 5.6b). What is decided or served comes from the live rows; for a page, a
+  copy on the page itself (`pages.published_json`, `pages.published_version`) that only publish writes. The journal is
+  read for history, compare, restore and for the code that needs an old version by name.
+- **A page version id is the journal version number** (`page:<id>@v<n>`). An unpublish is a revision too, so the
+  numbers are increasing and not gapless. Deleting a version only hides it (`revisions.hidden_at`); the revision stays
+  and every reference to it keeps resolving.
+- **Deleting marks** a page, asset, asset folder, group, role, CMS app, data table or column (contract C3, rule 5.6c):
+  the item leaves the lists and every live reader, keeps its row and history, and a restore route brings it back
+  (`POST .../{id}/restore`, the delete permission). A name a live item took meanwhile answers `409 name_taken`. A
+  list takes `?deleted=only|include` for callers who may delete.
+- **The membership door and the hook.** `MembershipRecorder::around()` is the one way to change the groups or roles of
+  a user (one user, bulk, CSV import, task jobs, registration, the command line). In one transaction it writes the
+  change, the `membership` revision with its **door** (`admin`, `job`, `import`, `system`, ...) and actor, and calls the
+  `MembershipChangeHook` services (tag `selfhelp.membership_change_hook`): `onChanged(MembershipChanged)` and, when a
+  registration finishes, `onRegistered(RegistrationCompleted)`. A hook that throws rolls the change and its revision
+  back together. The core ships no hook; a trigger feature implements the interface. A record revision carries
+  `membership_ref` (`membership:<userId>@v<n>`), the membership its owner had when it was written.
+- **Erasure.** Cleaning a user (`UserDataCleanerService`) erases the user's membership scope with the rest of their
+  history; the revisions a user only authored elsewhere lose the link to the person and stay.
+
+## Plugin items, entry on behalf and the participant timeline (December 2026 rework, part 4)
+
+**Plugin items (`res:<type>`).** A plugin that versions its own items (a survey, a script) writes them to the same
+journal and keeps no version table of its own. The only door is `PluginRevisionJournalInterface`
+([plugin developer guide](../plugins/developer-guide.md#versioning-your-items-the-revision-journal-plugin-api-030)):
+kind `res:<type>` (`<type>` is a `resourceTypes` code an enabled plugin registers), scope `res:<type>:<id>`, and a
+version is named `res:<type>:<id>@v<n>`. The plugin supplies a snapshot (one part per top-level key) and an optional
+label; the host fills the door (`plugin`), the writer (`plugin:<id>@<semver>`) and the actor kind of the request (F317).
+A snapshot equal to the newest state stores nothing; `mark_deleted` and `restore` are versions like the others; every
+20th version is a checkpoint. Recording refuses a type no enabled plugin registers; reading never does, so the history
+of a disabled or gone plugin stays readable (F314). `PluginResourceServiceInterface::pinnedVersion()` checks a pin
+against this history: a version the item never reached is no pin.
+
+**Entry on behalf (`actor_kind` `on_behalf`).** A core form with `allow_on_behalf` accepts `on_behalf_of_user_id`
+([17-form-submissions.md](../reference/api/17-form-submissions.md#entering-a-record-on-behalf-of-a-participant-c6)).
+`OnBehalfGuard` decides (the form allows it, the person holds `form.on_behalf` and manages the participant) before
+anything is uploaded or written. The write then runs with `RecordWriteContext::withOnBehalfOf()`: the revision header
+gets `actor_kind` `on_behalf`, `id_users` stays the person who typed it and `id_owner_users` is the participant, who also
+owns the row and the files and is the trigger user of the actions that run. A plugin write through
+`PluginRecordWriterInterface::saveFor()` is a plugin write (door `plugin`, writer `plugin:<id>@<semver>`) and gets the
+same word when a signed-in person writes for another owner they manage: the host sets `on_behalf` after its management
+check, a plugin cannot state or withhold it. A person writing for themselves is `user`.
+
+**The participant timeline** is a reader of the journals, not a store of its own.
+`GET /admin/users/{userId}/timeline` ([07-admin-users.md](../reference/api/07-admin-users.md#get-the-participant-timeline))
+is served by `AdminUserTimelineService`, which merges the streams of `App\Service\CMS\Admin\Timeline\*` by one position
+(`TimelinePosition`: second, rank, key; the cursor is that position, so events of the same second never repeat or get
+skipped): the record revisions the participant owns, the record revisions they entered on behalf of others, the
+membership versions, the trigger skips (`action_trigger_logs`) and the job events (`scheduled_jobs`: planned, ended,
+cancelled, texts converted). Each source reads one bounded page (limit + 1) with its joins in one query, so a request
+costs the same however many events a page holds (19 queries for a page of 8 and for a page of 200 events,
+`AdminUserTimelineQueryCountTest`).
+
+- The moment a job was cancelled, or its texts were brought to a newer version, is read from the audit journal of the job
+  (`transactions`, found by table and row through `idx_transactions_table_entry`, migration `Version20261128172300`) by
+  the sentence the writer logs (`JobSchedulerService`, `ActionCleanupService`, `ActionQueuedJobService`).
+  `ParticipantTimelineRealFlowsTest` ends a job through every one of those paths, so a changed sentence fails a test
+  instead of silently dropping a line.
+- Access is three steps: the caller needs *read* on a group of the participant (else `404`, the same as an unknown user);
+  a record line is clear only with the read grant on its table and an automation line only with
+  `admin.scheduled_job.read`; a caller who may not see arms never gets the arm, the block or the texts of a randomized
+  action (`ActionBlinding`, `ParticipantTimelineBlindingTest`). A line the caller may not read is a neutral line
+  (`visible: false`) with its time and kind, never a gap.
+- `?action_id=` narrows the timeline to one action (decision of 2026-11-29): the trigger and job sources add
+  `id_actions = :id` to each query before its `LIMIT` (`TimelineSql::action()`), the record and membership sources are not
+  read (they name no action), and a caller without the view grant on the action, or without `admin.scheduled_job.read`,
+  gets an empty page. The server filters because a client that filtered a page would show a shorter page than `limit` and
+  a wrong "end of the timeline".
+- Event ids are stable (`record:<id>@v<n>`, `job:<id>:planned`, `trigger_log:<id>:skipped`, ...); `links` carry the
+  causes (the record version that planned a job, the job a reminder belongs to), and a record event shows its
+  `content_ref` and `page_ref`.
 
 ## Explicit erasure
 
-History is kept until someone erases data on purpose. `DataRevisionErasureService` is the one place that removes revisions, changes and values, and it names the files they referenced:
+History is kept until someone erases data on purpose. `DataRevisionErasureService` is the one place that removes the journal rows of records, and it names the files they referenced:
 
 - `eraseOwnedBy($userId)`: a user's data (`UserDataCleanerService`);
-- `eraseTable($tableId)`: a whole data table (`DataTableService`);
-- `eraseColumns($tableId, $fieldKeys)`: columns an administrator deletes (`DataTableService`).
+- `eraseTable($tableId)`: a whole data table (`DataTableService::eraseDataTable`, behind `POST /admin/data/tables/{id}/erase`, and `PluginPurger`). The endpoint is the only way a user removes the content of a table (contract C4): it needs `admin.data.delete` and the delete grant on the table, the body repeats the name the table is shown under (`confirm_name`, else `400 confirm_name_mismatch`), and it removes the records with their cells, their history and their files, redacts the jobs that point at them first (counted; see below), writes an audit row and tells the plugins that listen to `record.deleted` about each live record that went (F249). The table row stays, marked deleted. Deleting a table without the endpoint only marks it, and so does deleting a column: no path erases one column's history.
 
-Each runs **inside the caller's transaction**, deletes explicitly in foreign-key order (it must keep working if a cascade is ever relaxed) and counts what it removed. The caller passes the returned file keys to `deleteUnreferencedFiles()` **after the commit**. Content only ever lives in the record it belongs to, so erasing one record's revisions cannot damage another's history. Removing a user who merely **edited** someone else's record keeps that record's history and only detaches the actor link (the person goes, the content stays), the same policy as the audit rows. The foreign keys from `data_rows` cascade as a second line of defence.
+They call `RevisionJournal::eraseScope()` and `eraseItemScopes()`, run **inside the caller's transaction**, delete explicitly in foreign-key order and count what they removed (`ErasedHistory`: revisions, changes, values, detached actor links, file keys). The caller passes the returned file keys to `deleteUnreferencedFiles()` **after the commit**. Content only ever lives in the scope it belongs to (values are shared by hash only within one `scope_key`), so erasing one record's revisions cannot damage another's history. Removing a user who merely **edited** someone else's record keeps that record's history and only detaches the actor links (`RevisionJournal::detachUser()`: the person goes, the content stays), the same policy as the audit rows.
+
+**The jobs a record or a table made.** A scheduled job is execution history too, so the foreign keys from `scheduled_jobs` to its action, table, record, job type and status (`id_actions`, `id_data_tables`, `id_data_rows`, `id_job_types`, `id_job_status`) and from `actions` to its table and trigger type (`id_data_tables`, `id_action_trigger_types`) are `RESTRICT`: removing the thing a job was made for can no longer erase it by accident. Only `scheduled_jobs.id_users` still cascades (a user's own jobs are their data). Where erasure is meant, it is explicit and counted (`ScheduledJobEraser`), and it never leaves a person's text behind: erasing a user removes the jobs they own (counted as `scheduled_jobs`) and **redacts** the jobs made for their records that belong to somebody else or to nobody (a mail to a coordinator or to an external address; found through the record or through `id_subject_users`): the row stays as the trail with recipient, type, status, dates and `action_ref`, loses its texts, values, attachments, record reference and the link to the record, gets `redacted_at`, and a queued one is cancelled (reason `subject_erased`; counted as `scheduled_jobs_redacted` and `scheduled_jobs_cancelled`). The user's trigger logs, randomization assignments and needs-attention items are deleted. Erasing the content of a table redacts the jobs of its records the same way (reason `table_erased`) and strips `record_ref` and the condition `inputs` from their trigger logs. Deleting an action only marks it deleted (its queued jobs follow the decision of the caller: `keep` or `cancel`); purging a plugin removes the jobs made for what it removes. A plugin update keeps a lookup entry (job type, status, trigger type) that a job or an action still points at, inert, until a purge.
 
 ## Known limits (kept on purpose)
 
@@ -120,3 +236,6 @@ Each runs **inside the caller's transaction**, deletes explicitly in foreign-key
 - [form-lists.md](./form-lists.md) - the list layer that exposes history.
 - [../reference/api/22-form-lists.md](../reference/api/22-form-lists.md) - history and restore endpoints.
 - [12-transaction-logging.md](./12-transaction-logging.md) - the audit trail each revision links to.
+- [11-scheduled-jobs.md](./11-scheduled-jobs.md) - the action runtime whose jobs and trigger logs the participant timeline shows.
+- [../reference/api/07-admin-users.md](../reference/api/07-admin-users.md#get-the-participant-timeline) - the timeline endpoint.
+- [../plugins/developer-guide.md](../plugins/developer-guide.md) - the plugin journal API, the picker and the plugin seed.

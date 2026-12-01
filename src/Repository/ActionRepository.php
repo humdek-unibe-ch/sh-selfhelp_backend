@@ -10,6 +10,8 @@ namespace App\Repository;
 
 use App\Entity\Action;
 use App\Entity\DataTable;
+use App\Service\Action\ActionConfig;
+use App\Service\Core\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -36,6 +38,10 @@ class ActionRepository extends ServiceEntityRepository
      *   Optional sort key.
      * @param string $sortDirection
      *   Requested sort direction.
+     * @param list<int>|null $viewableIds
+     *   The actions the caller may read (per-action grants, F343); null for no restriction (the superuser).
+     * @param DeletedFilter $deleted
+     *   Live actions, marked ones or both (contract C3).
      *
      * @return array{actions: array<int, array<string, mixed>>, pagination: array<string, mixed>}
      *   Formatted action rows plus pagination metadata for admin listing.
@@ -47,13 +53,24 @@ class ActionRepository extends ServiceEntityRepository
         ?string $sort = null,
         string $sortDirection = 'asc',
         ?int $triggerTypeId = null,
-        ?int $dataTableId = null
+        ?int $dataTableId = null,
+        ?array $viewableIds = null,
+        DeletedFilter $deleted = DeletedFilter::Exclude,
     ): array {
         $qb = $this->createQueryBuilder('a')
             ->leftJoin('a.actionTriggerType', 'att')
             ->addSelect('att')
             ->leftJoin('a.dataTable', 'dt')
             ->addSelect('dt');
+
+        $deleted->applyTo($qb, 'a');
+        if ($viewableIds !== null) {
+            if ($viewableIds === []) {
+                $qb->andWhere('1 = 0');
+            } else {
+                $qb->andWhere('a.id IN (:viewableIds)')->setParameter('viewableIds', $viewableIds);
+            }
+        }
 
         if ($search) {
             $qb->andWhere('a.name LIKE :search OR att.lookupValue LIKE :search OR att.lookupCode LIKE :search')
@@ -99,20 +116,29 @@ class ActionRepository extends ServiceEntityRepository
         $actions = array_map(static function (Action $action): array {
             $trigger = $action->getActionTriggerType();
             $dataTable = $action->getDataTable();
+            $configJson = $action->getConfig();
+            $config = is_string($configJson) ? json_decode($configJson, true) : null;
+            $randomized = is_array($config) && ($config[ActionConfig::RANDOMIZE] ?? false) === true;
             return [
                 'id' => $action->getId(),
                 'name' => $action->getName(),
+                'trigger' => $trigger?->getLookupCode(),
                 'action_trigger_type' => $trigger ? [
                     'id' => $trigger->getId(),
                     'type_code' => $trigger->getTypeCode(),
                     'lookup_code' => $trigger->getLookupCode(),
                     'lookup_value' => $trigger->getLookupValue(),
                 ] : null,
+                'id_data_tables' => $dataTable?->getId(),
                 'data_table' => $dataTable ? [
                     'id' => $dataTable->getId(),
                     'name' => $dataTable->getName(),
                     'displayName' => $dataTable->getDisplayName(),
                 ] : null,
+                // C10: the list still shows the name; the web draws "Hidden (randomized)" from this flag.
+                'randomized' => $randomized,
+                'paused_at' => $action->getPausedAt()?->format(\DateTimeInterface::ATOM),
+                'deleted_at' => $action->getDeletedAt()?->format(\DateTimeInterface::ATOM),
             ];
         }, $records);
 
@@ -150,8 +176,51 @@ class ActionRepository extends ServiceEntityRepository
             ->addSelect('dt')
             ->andWhere('a.dataTable = :dataTable')
             ->andWhere('att.lookupCode = :triggerTypeCode')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('dataTable', $dataTable)
             ->setParameter('triggerTypeCode', $triggerTypeCode)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * Find the live actions of one trigger type that belong to no table (`group_joined`, `group_left`,
+     * `user_registered`, `user_inactive`, `time`). An action marked deleted plans nothing (contract C3).
+     *
+     * @return Action[]
+     *   Matching actions ordered by id.
+     */
+    public function findLiveByTrigger(string $triggerTypeCode): array
+    {
+        /** @var list<Action> $result */
+        $result = $this->createQueryBuilder('a')
+            ->leftJoin('a.actionTriggerType', 'att')
+            ->addSelect('att')
+            ->andWhere('att.lookupCode = :triggerTypeCode')
+            ->andWhere('a.deletedAt IS NULL')
+            ->setParameter('triggerTypeCode', $triggerTypeCode)
+            ->orderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * Every live action whose stored config mentions stop rules (contract C5); the caller reads the rules.
+     *
+     * @return Action[]
+     */
+    public function findLiveWithStopRules(): array
+    {
+        /** @var list<Action> $result */
+        $result = $this->createQueryBuilder('a')
+            ->andWhere('a.deletedAt IS NULL')
+            ->andWhere('a.config LIKE :needle')
+            ->setParameter('needle', '%"stop_rules"%')
             ->orderBy('a.id', 'ASC')
             ->getQuery()
             ->getResult();

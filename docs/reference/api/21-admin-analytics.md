@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`.
-Last verified: 2026-07-07.
+Last verified: 2026-11-30.
 Source of truth: `src/Controller/Api/V1/Admin/AdminAnalyticsController.php`, `src/Service/CMS/Admin/AdminAnalyticsService.php`, `src/Service/CMS/Frontend/PageViewTrackerService.php`, schemas under `config/schemas/api/v1/responses/admin/analytics/`, and migrations `Version20260710092337` / `Version20260710093046`.
 
 Read-only aggregates that power the `/admin` dashboard: anonymous page-view

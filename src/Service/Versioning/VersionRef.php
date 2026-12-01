@@ -14,7 +14,7 @@ namespace App\Service\Versioning;
  * later reader belongs to (contract C26, concepts "Versions", rule 6b).
  *
  * Shape: `<kind>:<id>@v<n>`, where `<kind>` is `record`, `page`, `action`,
- * `asset`, or `res:<type>` for a plugin item. Never a copy of the content.
+ * `asset`, `membership`, or `res:<type>` for a plugin item. Never a copy of the content.
  *
  * Distinct from {@see \App\Service\CMS\DataRevision\ContentRef}: that names
  * which content a record write was based on (`page:…@draft` included); this
@@ -27,11 +27,11 @@ final class VersionRef
 
     /**
      * Every accepted reference. `D`: no trailing line break.
-     * Kinds: record, page, action, asset, and res:&lt;type&gt; (type as in C1).
+     * Kinds: record, page, action, asset, membership, and res:&lt;type&gt; (type as in C1).
      */
-    public const PATTERN = '/^(?:(?:record|page|action|asset):[1-9]\d*|res:[a-z][a-z0-9_]{1,63}:[1-9]\d*)@v[1-9]\d*$/D';
+    public const PATTERN = '/^(?:(?:record|page|action|asset|membership):[1-9]\d*|res:[a-z][a-z0-9_]{1,63}:[1-9]\d*)@v[1-9]\d*$/D';
 
-    private const PARSE_PATTERN = '/^(?P<kind>(?:record|page|action|asset)|res:[a-z][a-z0-9_]{1,63}):(?P<id>[1-9]\d*)@v(?P<version>[1-9]\d*)$/D';
+    private const PARSE_PATTERN = '/^(?P<kind>(?:record|page|action|asset|membership)|res:[a-z][a-z0-9_]{1,63}):(?P<id>[1-9]\d*)@v(?P<version>[1-9]\d*)$/D';
 
     private const TYPE_PATTERN = '/^[a-z][a-z0-9_]{1,63}$/D';
 
@@ -68,14 +68,25 @@ final class VersionRef
     }
 
     /**
-     * The reference of an asset version (`asset:<id>@v<n>`). Assets have no
-     * versions yet (F285); the builder is here so callers share one shape.
+     * The reference of an asset version (`asset:<id>@v<n>`): the bytes the asset held at that version (F285). A
+     * job that sends an attachment stores it, so replacing the asset later does not change what is sent.
      *
      * @throws \InvalidArgumentException when the id or version is not a positive integer
      */
     public static function asset(int $assetId, int $version): string
     {
         return self::of('asset', $assetId, $version);
+    }
+
+    /**
+     * The reference of a membership version (`membership:<userId>@v<n>`): the groups and roles a user held at that
+     * version. A record revision names the one that was current when the record was written (`membership_ref`).
+     *
+     * @throws \InvalidArgumentException when the id or version is not a positive integer
+     */
+    public static function membership(int $userId, int $version): string
+    {
+        return self::of('membership', $userId, $version);
     }
 
     /**

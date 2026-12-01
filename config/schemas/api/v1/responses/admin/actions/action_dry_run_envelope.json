@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Action Dry Run Response",
+  "description": "The outcome the current version of an action would have for the given user and/or record version. Nothing was written: no job, no trigger log, no draw.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["outcome"],
+          "properties": {
+            "outcome": { "$ref": "trigger_outcome.json" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

@@ -16,6 +16,7 @@ use App\Entity\Role;
 use App\Entity\RoleDataAccess;
 use App\Entity\User;
 use App\Entity\UsersGroup;
+use App\Service\Core\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -45,7 +46,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
         // Get all role data access records for the specific resource
         $qb = $this->createQueryBuilder('rda')
             ->select('rda.crudPermissions')
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->where('u.id = :userId')
             ->andWhere('rda.idResourceTypes = :resourceTypeId')
@@ -132,6 +133,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             ->leftJoin(RoleDataAccess::class, 'rda', 'WITH', 'rda.role = r')
             ->leftJoin(Lookup::class, 'rt', 'WITH', 'rt.id = rda.idResourceTypes AND rt.typeCode = :resourceTypes')
             ->setParameter('resourceTypes', 'resourceTypes')
+            ->where('r.deletedAt IS NULL')
             ->orderBy('r.name', 'ASC')
             ->addOrderBy('rda.idResourceTypes', 'ASC')
             ->addOrderBy('rda.resourceId', 'ASC');
@@ -164,9 +166,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * @param int $userId User ID
      * @param int $resourceTypeId Resource type ID for pages
+     * @param DeletedFilter $deleted live pages (default), the marked ones, or both; a role that is marked deleted grants nothing
      * @return list<array<string, mixed>> Array of pages with crud permissions in the expected format
      */
-    public function getAccessiblePagesForUser(int $userId, int $resourceTypeId): array
+    public function getAccessiblePagesForUser(int $userId, int $resourceTypeId, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Join pages with role_data_access - permission filtering done in service layer
         $qb = $this->createQueryBuilder('rda')
@@ -183,7 +186,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 "COALESCE(psurf.lookupCode, 'public') as page_surface",
                 'rda.crudPermissions as crud'
             ])
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->innerJoin(Page::class, 'p', 'WITH', 'p.id = rda.resourceId')
             ->leftJoin('p.pageAccessType', 'pat')
@@ -192,9 +195,14 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             ->where('u.id = :userId')
             ->andWhere('rda.idResourceTypes = :resourceTypeId')
             ->andWhere('rda.crudPermissions > 0')
+            ->andWhere('r.deletedAt IS NULL')
             ->setParameter('userId', $userId)
             ->setParameter('resourceTypeId', $resourceTypeId)
             ->orderBy('p.id', 'ASC');
+        $deleted->applyTo($qb, 'p');
+        if ($deleted !== DeletedFilter::Exclude) {
+            $qb->addSelect('p.deletedAt as deleted_at');
+        }
 
         /** @var list<array<string, mixed>> $result */
         $result = $qb->getQuery()->getResult();
@@ -208,9 +216,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * @param int $userId User ID
      * @param int $resourceTypeId Resource type ID for dataTables
+     * @param DeletedFilter $deleted live tables (default), the marked ones, or both
      * @return list<array<string, mixed>> Array of dataTables with crud permissions in the expected format
      */
-    public function getAccessibleDataTablesForUser(int $userId, int $resourceTypeId): array
+    public function getAccessibleDataTablesForUser(int $userId, int $resourceTypeId, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Join data_tables with role_data_access - permission filtering done in service layer
         $qb = $this->createQueryBuilder('rda')
@@ -224,7 +233,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'dt.timestamp as created',
                 'rda.crudPermissions as crud'
             ])
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->innerJoin(DataTable::class, 'dt', 'WITH', 'dt.id = rda.resourceId')
             ->where('u.id = :userId')
@@ -233,6 +242,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             ->setParameter('userId', $userId)
             ->setParameter('resourceTypeId', $resourceTypeId)
             ->orderBy('dt.id', 'ASC');
+        $deleted->applyTo($qb, 'dt');
+        if ($deleted !== DeletedFilter::Exclude) {
+            $qb->addSelect('dt.deletedAt as deleted_at');
+        }
 
         /** @var list<array<string, mixed>> $result */
         $result = $qb->getQuery()->getResult();
@@ -244,9 +257,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      * Get all pages with full permissions for admin users
      * Admin users get access to all pages with full CRUD permissions
      *
+     * @param DeletedFilter $deleted live pages (default), the marked ones, or both
      * @return list<array<string, mixed>> Array of all pages with full permissions (crud=15)
      */
-    public function getAllPagesWithFullPermissions(): array
+    public function getAllPagesWithFullPermissions(DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Get all pages with full permissions for admin (no permission filtering)
         $qb = $this->getEntityManager()->createQueryBuilder()
@@ -266,6 +280,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             ->from(Page::class, 'p')
             ->leftJoin('p.pageSurface', 'psurf')
             ->orderBy('p.id', 'ASC');
+        $deleted->applyTo($qb, 'p');
+        if ($deleted !== DeletedFilter::Exclude) {
+            $qb->addSelect('p.deletedAt as deleted_at');
+        }
 
         /** @var list<array<string, mixed>> $result */
         $result = $qb->getQuery()->getResult();
@@ -277,9 +295,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      * Get all dataTables with full permissions for admin users
      * Admin users get access to all dataTables with full CRUD permissions
      *
+     * @param DeletedFilter $deleted live tables (default), the marked ones, or both
      * @return list<array<string, mixed>> Array of all dataTables with full permissions (crud=15)
      */
-    public function getAllDataTablesWithFullPermissions(): array
+    public function getAllDataTablesWithFullPermissions(DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Get all dataTables with full permissions for admin (no permission filtering)
         $qb = $this->getEntityManager()->createQueryBuilder()
@@ -292,6 +311,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             ])
             ->from(DataTable::class, 'dt')
             ->orderBy('dt.id', 'ASC');
+        $deleted->applyTo($qb, 'dt');
 
         /** @var list<array<string, mixed>> $result */
         $result = $qb->getQuery()->getResult();
@@ -308,7 +328,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
     {
         $ids = $this->createQueryBuilder('rda')
             ->select('rda.resourceId')
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->where('u.id = :userId')
             ->andWhere('rda.idResourceTypes = :resourceTypeId')
@@ -674,9 +694,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      * @param string|null $sort Sort field
      * @param string $sortDirection Sort direction ('asc' or 'desc')
      * @param bool $isAdmin Whether the user is an admin (has access to all groups)
+     * @param DeletedFilter $deleted live groups (default), the marked ones (`deleted_at` is added to each row), or both
      * @return array{groups: list<array<string, mixed>>, pagination: array<string, mixed>} Groups with pagination info
      */
-    public function getAccessibleGroupsForUser(int $userId, int $resourceTypeId, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', bool $isAdmin = false): array
+    public function getAccessibleGroupsForUser(int $userId, int $resourceTypeId, int $page = 1, int $pageSize = 20, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', bool $isAdmin = false, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // Admin users get all groups
         if ($isAdmin) {
@@ -685,7 +706,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             // Get all groups that the user can access
             $accessibleGroupIds = $this->createQueryBuilder('rda')
                 ->select('rda.resourceId')
-                ->innerJoin('rda.role', 'r')
+                ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
                 ->innerJoin('r.users', 'u')
                 ->where('u.id = :userId')
                 ->andWhere('rda.idResourceTypes = :resourceTypeId')
@@ -716,6 +737,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             $qb->where('g.id IN (:groupIds)')
                 ->setParameter('groupIds', $accessibleGroupIds);
         }
+        $deleted->applyTo($qb, 'g');
 
         // Add user count subquery
         $userCountSubQuery = $this->getEntityManager()->createQueryBuilder()
@@ -754,6 +776,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             $countQb->where('g.id IN (:groupIds)')
                 ->setParameter('groupIds', $accessibleGroupIds);
         }
+        $deleted->applyTo($countQb, 'g');
 
         // Apply search filter
         if ($search) {
@@ -776,7 +799,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             $group = $row[0];
             $userCount = $row['users_count'];
 
-            $formattedGroups[] = [
+            $formatted = [
                 'id' => $group->getId(),
                 'name' => $group->getName(),
                 'description' => $group->getDescription(),
@@ -785,6 +808,10 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'users_count' => (int) $userCount,
                 'crud' => 15 // Full permissions for accessible groups
             ];
+            if ($deleted !== DeletedFilter::Exclude) {
+                $formatted['deleted_at'] = $group->getDeletedAt()?->format(\DateTimeInterface::ATOM);
+            }
+            $formattedGroups[] = $formatted;
         }
 
         // Return paginated response
@@ -809,7 +836,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
         // getUserPermissionsForResource() does.
         $qb = $this->createQueryBuilder('rda')
             ->select('rda.resourceId, rda.crudPermissions as permissions')
-            ->innerJoin('rda.role', 'r')
+            ->innerJoin('rda.role', 'r', 'WITH', 'r.deletedAt IS NULL')
             ->innerJoin('r.users', 'u')
             ->where('u.id = :userId')
             ->andWhere('rda.idResourceTypes = :resourceTypeId')
@@ -934,6 +961,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             'last_login' => $lastLoginFormatted,
             'status' => $user->getStatus()?->getLookupValue(),
             'blocked' => $user->isBlocked(),
+            'is_test' => $user->isTest(),
+            'test_clock_offset_seconds' => $user->getTestClockOffsetSeconds(),
             'receives_notifications' => $user->receivesNotifications(),
             'receives_emails' => $user->receivesEmails(),
             'code' => $validationCode,

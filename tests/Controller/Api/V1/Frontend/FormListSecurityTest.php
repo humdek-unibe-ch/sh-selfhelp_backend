@@ -239,6 +239,7 @@ final class FormListSecurityTest extends QaWebTestCase
     {
         yield 'the owner' => ['id_users', '1'];
         yield 'the trigger type id' => ['id_action_trigger_types', '1'];
+        yield 'the trigger type code' => ['trigger_type', 'updated'];
         yield 'the trigger type name' => ['triggerType', 'deleted'];
         yield 'the table' => ['id_data_tables', '1'];
         yield 'the record number' => ['record_id', '1'];

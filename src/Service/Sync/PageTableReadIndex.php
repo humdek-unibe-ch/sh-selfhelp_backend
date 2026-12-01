@@ -12,7 +12,6 @@ namespace App\Service\Sync;
 use App\Repository\SectionRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Effective\EffectivePage;
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -86,37 +85,19 @@ final class PageTableReadIndex
             }
         }
 
-        /** @var array<int, int|null> $versionByPage */
-        $versionByPage = [];
-        foreach ($connection->fetchAllAssociative('SELECT id, id_published_page_versions FROM pages') as $row) {
-            if (is_numeric($row['id'] ?? null)) {
-                $versionByPage[(int) $row['id']] = is_numeric($row['id_published_page_versions'] ?? null) ? (int) $row['id_published_page_versions'] : null;
-            }
-        }
-
-        $jsonByVersion = [];
-        $versionIds = array_values(array_filter($versionByPage, static fn (?int $v): bool => $v !== null));
-        if ($versionIds !== []) {
-            $rows = $connection->fetchAllAssociative(
-                'SELECT id, page_json FROM page_versions WHERE id IN (?)',
-                [$versionIds],
-                [ArrayParameterType::INTEGER],
-            );
-            foreach ($rows as $row) {
-                if (is_numeric($row['id'] ?? null) && is_string($row['page_json'] ?? null)) {
-                    $decoded = json_decode($row['page_json'], true);
-                    if (is_array($decoded)) {
-                        $jsonByVersion[(int) $row['id']] = $decoded;
-                    }
-                }
-            }
-        }
-
+        // Every page that is not deleted: its live copy when it has one (read from the page row itself), else its draft
         /** @var array<int, array<int, true>> $readers */
         $readers = [];
-        foreach ($versionByPage as $pageId => $versionId) {
-            $effective = $versionId !== null && isset($jsonByVersion[$versionId])
-                ? $this->publishedPage($pageId, $versionId, $jsonByVersion[$versionId])
+        foreach ($connection->fetchAllAssociative('SELECT id, published_version, published_json FROM pages WHERE deleted_at IS NULL') as $row) {
+            if (!is_numeric($row['id'] ?? null)) {
+                continue;
+            }
+            $pageId = (int) $row['id'];
+            $decoded = is_string($row['published_json'] ?? null) && is_numeric($row['published_version'] ?? null)
+                ? json_decode($row['published_json'], true)
+                : null;
+            $effective = is_array($decoded)
+                ? $this->publishedPage($pageId, (int) $row['published_version'], $decoded)
                 : $this->draftPage($pageId);
             foreach ($this->scanner->scan($effective)['all_users'] as $tableId) {
                 $readers[$tableId][$pageId] = true;
@@ -136,13 +117,13 @@ final class PageTableReadIndex
     /**
      * @param array<array-key, mixed> $json
      */
-    private function publishedPage(int $pageId, int $versionId, array $json): EffectivePage
+    private function publishedPage(int $pageId, int $publishedVersion, array $json): EffectivePage
     {
         $pageNode = $json['page'] ?? null;
         $sections = is_array($pageNode) && is_array($pageNode['sections'] ?? null) ? array_values($pageNode['sections']) : [];
         /** @var list<array<string, mixed>> $sections */
 
-        return EffectivePage::published($pageId, $versionId, $sections);
+        return EffectivePage::published($pageId, $publishedVersion, $sections);
     }
 
     private function draftPage(int $pageId): EffectivePage

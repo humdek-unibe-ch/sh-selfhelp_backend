@@ -28,7 +28,8 @@
 
         - Smoke        fast deploy/boot verification (tests/Smoke)
         - Unit         pure unit + DB-free plugin-host tests
-        - Integration  kernel/HTTP tests that hit the test DB
+        - Integration  kernel/HTTP tests that hit the test DB (tests/Support holds
+                       the harness's own tests; F374)
         - Golden       end-to-end business-workflow tests (slow, @group golden)
         - unit         LEGACY alias kept for .github/workflows/plugin-host-check.yml
                        which selects the unit testsuite (DB-free plugin-host tests)
@@ -45,12 +46,14 @@
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
             <directory>tests/Plugin</directory>
+            <directory>tests/EventListener</directory>
         </testsuite>
         <testsuite name="Integration">
             <directory>tests/Integration</directory>
             <directory>tests/Controller</directory>
             <directory>tests/Service</directory>
             <directory>tests/Api</directory>
+            <directory>tests/Support</directory>
         </testsuite>
         <testsuite name="Golden">
             <directory>tests/Golden</directory>

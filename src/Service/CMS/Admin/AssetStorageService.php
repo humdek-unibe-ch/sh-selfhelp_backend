@@ -16,11 +16,18 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * Single source of truth for where asset bytes live on disk and how they are
  * addressed over HTTP.
  *
- * Every asset is stored as `<storage dir>/<uuid>` (`var/assets/` by default,
- * parameter `selfhelp.asset_storage_dir`), OUTSIDE the document root, so
- * the web server cannot serve it directly. Delivery goes through
- * {@see \App\Controller\Api\V1\AssetController}, which applies
- * {@see AssetAccessService} on every request.
+ * Every file is stored once under the SHA-256 of its bytes,
+ * `<storage dir>/<sha256>` (`var/assets/` by default, parameter
+ * `selfhelp.asset_storage_dir`), OUTSIDE the document root, so the web server
+ * cannot serve it directly. A file is never changed or removed once it is
+ * there: replacing an asset's file stores the new bytes under their own hash and
+ * the row points at it, so the bytes of every earlier version stay (F285) and a
+ * killed process leaves nothing half done (F97). Assets stored before this
+ * layout have their bytes under `<storage dir>/<uuid>`; they are read from
+ * there until the file is replaced, when the old bytes get their hash name.
+ *
+ * Delivery goes through {@see \App\Controller\Api\V1\AssetController}, which
+ * applies {@see AssetAccessService} on every request.
  */
 class AssetStorageService
 {
@@ -33,8 +40,14 @@ class AssetStorageService
     /** Any uuid version. */
     private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
+    /** The hash a file is stored under: SHA-256, lower-case hex. */
+    private const HASH_PATTERN = '/^[0-9a-f]{64}$/';
+
     /** Longest asset name kept in a download name, in characters. */
     private const DOWNLOAD_NAME_LENGTH = 100;
+
+    /** A staged upload older than this (seconds) was left by a process that died; the next upload removes it. */
+    private const STALE_TEMP_SECONDS = 3600;
 
     public function __construct(
         private readonly string $storageDir,
@@ -51,7 +64,8 @@ class AssetStorageService
     }
 
     /**
-     * Absolute location on disk of the asset stored under `$uuid`.
+     * Absolute location on disk of the bytes an asset had before the layout by
+     * hash (`<storage dir>/<uuid>`). New bytes never go here.
      */
     public function absolutePath(string $uuid): string
     {
@@ -59,10 +73,21 @@ class AssetStorageService
     }
 
     /**
+     * Absolute location on disk of the bytes with this SHA-256.
+     */
+    public function contentPath(string $hash): string
+    {
+        return $this->storageRoot() . '/' . $hash;
+    }
+
+    /**
      * Move an upload next to its final place under a temporary name. Nothing
-     * the delivery route can see changes yet: {@see swapIn()} makes it the
-     * asset's file with one atomic rename once the database side is ready.
+     * the delivery route can see changes yet: {@see store()} gives the bytes
+     * their place with one atomic rename once the database side is ready.
      * Returns the staged file's absolute path.
+     *
+     * A staged file that a killed process left behind (a `.part` file older
+     * than an hour) is removed here, so none survives for good (F97).
      */
     public function stage(UploadedFile $file, string $uuid): string
     {
@@ -70,6 +95,7 @@ class AssetStorageService
         if (!is_dir($root)) {
             @mkdir($root, 0755, true);
         }
+        $this->removeStaleTemporaryFiles($root);
 
         $name = '.' . $uuid . '.' . bin2hex(random_bytes(6)) . '.part';
         $file->move($root, $name);
@@ -78,39 +104,52 @@ class AssetStorageService
     }
 
     /**
-     * Make a staged file the asset's file. The rename replaces the old bytes in
-     * one step, so a reader sees the old file or the new one, never a half
-     * written one; the old bytes are kept under a second name until the caller
-     * decides ({@see AssetFileSwap::keep()} or {@see AssetFileSwap::undo()}).
+     * Give the staged bytes their place: the file named after its SHA-256. The
+     * rename is atomic, so a reader sees the whole file or none. When the same
+     * bytes are stored already (another asset, an earlier version) the staged
+     * copy is dropped and the stored one is used: a stored file never changes.
      *
-     * @throws \RuntimeException when the file cannot be put in place; the old bytes are untouched then
+     * @throws \RuntimeException when the file cannot be put in place
      */
-    public function swapIn(string $stagedPath, string $uuid): AssetFileSwap
+    public function store(string $stagedPath, string $hash): void
     {
-        $target = $this->absolutePath($uuid);
+        if (!$this->isHash($hash)) {
+            $this->discardStaged($stagedPath);
+            throw new \RuntimeException('The hash of the asset file is not a SHA-256');
+        }
 
-        $backup = null;
+        $target = $this->contentPath($hash);
         if (is_file($target)) {
-            $backup = $this->storageRoot() . '/.' . $uuid . '.' . bin2hex(random_bytes(6)) . '.bak';
-            // A hard link keeps the old bytes reachable without copying them;
-            // copy is the fallback for file systems without links.
-            if (!@link($target, $backup) && !@copy($target, $backup)) {
-                $this->discardStaged($stagedPath);
+            $this->discardStaged($stagedPath);
 
-                throw new \RuntimeException('Unable to keep the current file of the asset');
-            }
+            return;
         }
 
         if (!@rename($stagedPath, $target)) {
-            if ($backup !== null) {
-                @unlink($backup);
-            }
             $this->discardStaged($stagedPath);
 
             throw new \RuntimeException('Unable to store the file of the asset');
         }
+    }
 
-        return new AssetFileSwap($target, $backup);
+    /**
+     * Give bytes that sit under the old name (`<uuid>`) their hash name, as a hard link (a copy where the file
+     * system has none), before a replace moves the asset to other bytes. The old bytes then stay reachable by the
+     * hash of the version that holds them. Nothing happens for bytes that have their hash name already.
+     */
+    public function keepLegacyBytes(string $uuid, ?string $hash): void
+    {
+        if ($hash === null || !$this->isHash($hash)) {
+            return;
+        }
+        $legacy = $this->absolutePath($uuid);
+        $target = $this->contentPath($hash);
+        if (is_file($target) || !is_file($legacy)) {
+            return;
+        }
+        if (!@link($legacy, $target) && !@copy($legacy, $target)) {
+            throw new \RuntimeException('Unable to keep the current file of the asset');
+        }
     }
 
     /**
@@ -124,19 +163,6 @@ class AssetStorageService
     }
 
     /**
-     * Remove the file of an asset whose row is already gone. A file that
-     * cannot be removed is only an orphan nobody can reach (no row, so the
-     * delivery route answers 404): it is logged, not raised.
-     */
-    public function delete(string $uuid): void
-    {
-        $path = $this->absolutePath($uuid);
-        if (is_file($path) && !@unlink($path)) {
-            $this->logger->warning('Asset file could not be removed', ['uuid' => $uuid, 'path' => $path]);
-        }
-    }
-
-    /**
      * The canonical, ACL-enforced delivery URL of an asset.
      */
     public function publicUrl(string $uuid): string
@@ -145,25 +171,32 @@ class AssetStorageService
     }
 
     /**
-     * Resolve the asset stored under `$uuid` to an existing file inside the
-     * storage root, refusing anything that is not a uuid or escapes the root
-     * (symlinks). Returns null when the file is missing or unsafe.
+     * The file of an asset as it is now, inside the storage root; null when it is missing or unsafe.
      */
-    public function resolveForDelivery(string $uuid): ?string
+    public function resolveAsset(Asset $asset): ?string
     {
+        return $this->resolveForDelivery($asset->getUuid(), $asset->getContentHash());
+    }
+
+    /**
+     * Resolve bytes to an existing file inside the storage root, refusing anything that is not a uuid or escapes
+     * the root (symlinks). The file named after the hash is the bytes; an asset stored before the layout by hash
+     * has them under its uuid. Returns null when the file is missing or unsafe.
+     */
+    public function resolveForDelivery(string $uuid, ?string $contentHash = null): ?string
+    {
+        if ($contentHash !== null && $this->isHash($contentHash)) {
+            $byHash = $this->safeFile($this->contentPath($contentHash));
+            if ($byHash !== null) {
+                return $byHash;
+            }
+        }
+
         if (!$this->isUuid($uuid)) {
             return null;
         }
 
-        $real = realpath($this->absolutePath($uuid));
-        $root = realpath($this->storageRoot());
-        if ($real === false || $root === false || !is_file($real)
-            || !str_starts_with($real, $root . DIRECTORY_SEPARATOR)
-        ) {
-            return null;
-        }
-
-        return $real;
+        return $this->safeFile($this->absolutePath($uuid));
     }
 
     /**
@@ -203,7 +236,7 @@ class AssetStorageService
 
     /**
      * The name a downloaded or attached file gets, `<name>-<uuid>.<extension>`
-     * (see {@see fileName()}). The stored file itself is only the uuid.
+     * (see {@see fileName()}). The stored file itself is only the hash.
      */
     public function downloadName(Asset $asset): string
     {
@@ -246,6 +279,11 @@ class AssetStorageService
         return preg_match(self::UUID_PATTERN, $value) === 1;
     }
 
+    public function isHash(string $value): bool
+    {
+        return preg_match(self::HASH_PATTERN, $value) === 1;
+    }
+
     /**
      * A random RFC 4122 version-4 uuid.
      */
@@ -264,5 +302,35 @@ class AssetStorageService
             substr($hex, 16, 4),
             substr($hex, 20, 12)
         );
+    }
+
+    /**
+     * The real path of a stored file when it is a regular file inside the storage root; null otherwise.
+     */
+    private function safeFile(string $path): ?string
+    {
+        $real = realpath($path);
+        $root = realpath($this->storageRoot());
+        if ($real === false || $root === false || !is_file($real)
+            || !str_starts_with($real, $root . DIRECTORY_SEPARATOR)
+        ) {
+            return null;
+        }
+
+        return $real;
+    }
+
+    /**
+     * Remove staged uploads (`.<uuid>.<random>.part`) that a killed process left behind.
+     */
+    private function removeStaleTemporaryFiles(string $root): void
+    {
+        $limit = time() - self::STALE_TEMP_SECONDS;
+        foreach (glob($root . '/.*.part') ?: [] as $path) {
+            $modified = @filemtime($path);
+            if (is_file($path) && $modified !== false && $modified < $limit && !@unlink($path)) {
+                $this->logger->warning('A stale staged asset file could not be removed', ['path' => $path]);
+            }
+        }
     }
 }

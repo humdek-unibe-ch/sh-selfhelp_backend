@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (signature env var name).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin operation (install, update, uninstall, repair) runs in one
@@ -92,7 +92,7 @@ The active mode for an operation is resolved by
 |-----------------------------------|------------------------------------------|
 | `SELFHELP_PLUGIN_INSTALL_MODE`    | Explicit mode override                   |
 | `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL` | Required to allow `development`/`trusted` web-side composer/npm |
-| `SELFHELP_PLUGIN_SIGNATURE_MODE`  | `strict` / `lenient`                     |
+| `SELFHELP_PLUGIN_REQUIRE_SIGNATURE` | `true` (default) / `false`: whether unsigned `untrusted` plugins are refused |
 
 ## Related code
 

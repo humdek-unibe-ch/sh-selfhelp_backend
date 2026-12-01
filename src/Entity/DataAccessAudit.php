@@ -77,6 +77,14 @@ class DataAccessAudit
     #[ORM\Column(name: 'notes', type: Types::TEXT, nullable: true)]
     private ?string $notes = null;
 
+    /**
+     * The version of the record the request named (`record:<id>@v<n>`, contract C26) when a refused
+     * record read or export asked for one; NULL for every other row. No foreign key: the row is an
+     * audit trail and stays when the record's history is erased.
+     */
+    #[ORM\Column(name: 'record_ref', type: Types::STRING, length: 191, nullable: true)]
+    private ?string $recordRef = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE, options: ['default' => 'CURRENT_TIMESTAMP'])]
     private \DateTimeImmutable $createdAt;
 
@@ -194,6 +202,17 @@ class DataAccessAudit
     public function setNotes(?string $notes): self
     {
         $this->notes = $notes;
+        return $this;
+    }
+
+    public function getRecordRef(): ?string
+    {
+        return $this->recordRef;
+    }
+
+    public function setRecordRef(?string $recordRef): self
+    {
+        $this->recordRef = $recordRef;
         return $this;
     }
 

@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Applies to: SelfHelp2 Symfony backend 0.2.0.
+Last verified: 2026-11-30 (seed helper name, page ACL is `select` only, cache clearing and publishing after migrations).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -17,7 +17,7 @@ A system page is a CMS-managed page that
 - ships with every install (it is created by a Doctrine migration, not by a
   human in the admin UI),
 - has the `pages.is_system = 1` flag, which makes
-  `AdminPageService::deletePage()` reject any attempt to delete it
+  `AdminPageService::deletePage()` reject any attempt to delete (or mark deleted) it
   (admins can still **edit** the content and translations — they just cannot
   remove the row),
 - carries one or more sections that hold the actual content,
@@ -45,11 +45,11 @@ The shipped catalogue is:
 | `privacy`                   | GDPR privacy notice             | open access; full GDPR-compliant content |
 
 As of the pre-release DB cutover, system pages are seeded entirely by
-`migrations/Version20260601000400.php` — the page rows, the page-level
+`migrations/Version20260501000400.php` — the page rows, the page-level
 field translations (privacy notice URL, title, headless flag, …), the
 sections, the per-locale section translations, and the page ACL rows are
 all inserted by that single seed migration via the
-`LegacySeedTrait::reinsertLegacyInsertsAs()` helper, which reads
+`LegacySeedTrait::seedFromLegacy()` helper (`migrations/LegacySeedTrait.php`), which reads
 `db/legacy/new_create_db.sql` and applies the canonical rename map. The
 older statement that "page rows come from `new_create_db.sql` and only
 content comes from migrations" no longer applies — there is no
@@ -167,7 +167,7 @@ the headless flag.
 
 ## 3. Anatomy of a seeding migration
 
-The canonical reference is `migrations/Version20260601000500.php` (the
+The canonical reference is `migrations/Version20260501000500.php` (the
 privacy migration). Every other system-page migration follows the exact
 same skeleton.
 
@@ -189,9 +189,12 @@ A single migration touches up to four tables:
 3. **`page_acl_groups`** — one row per group that should see the page.
    The convention is:
 
-   | group | select | insert | update | delete |
-   |---|---|---|---|---|
-   | `subject`    | 1 | 0 | 0 | 0 |
+   | group | `acl_select` |
+   |---|---|
+   | `subject`    | 1 |
+
+   Page ACL is one right, `select` (rule 4.6): the insert, update and delete
+   columns are gone, and a write that sends them is refused.
 
    Admins need no row: the admin role bypasses page ACLs. Since core 0.1.43
    `subject` is the one built-in group on a fresh install, and it is flagged
@@ -309,7 +312,7 @@ locale.
 For pages like `privacy`, `missing`, or `home` you assemble a tree out of
 the generic styles. The convention used in this codebase is a flat list
 of section descriptors that the migration walks once — see
-`Version20260601000500::SECTIONS`. Each entry is either a top-level
+`Version20260501000500::SECTIONS`. Each entry is either a top-level
 section (`rel_pages_sections` row) or a nested child (`rel_sections_hierarchy`
 row keyed by its parent's `key`).
 
@@ -341,7 +344,7 @@ A typical "rich content" pattern (privacy, agb, …):
 ### Step 3 — Create the migration file
 
 Filename: `migrations/Version<timestamp>.php`. Copy the structure of
-`Version20260601000500.php`:
+`Version20260501000500.php`:
 
 1. Constants for the page keyword, URL, footer position, and the page meta
    per locale.
@@ -376,16 +379,18 @@ with a hardcoded React form that talks directly to the auth API.
 php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
-Then **clear the APCu cache pools** that hold permissions and frontend nav:
+Nothing has to be cleared by hand. After every successful run the backend
+clears the API route lists and the permissions cache category
+(`MigrationsCacheInvalidationListener`, F216), and once the database is at
+the latest version `PublishSystemPagesAfterMigrationsListener` publishes
+system pages that were never published, or that the platform itself
+published and whose draft changed. Visitors only ever see the live copy
+(`pages.published_json`), so a seeded page that is not published is
+invisible to them. A system page an editor published is left alone and
+logged as a warning (F140).
 
-```bash
-php bin/console cache:pool:clear cache.permissions cache.user_frontend cache.global cache.admin
-```
-
-This step is essential — the navigation API caches the list of pages a
-user can see, and a freshly seeded page is only revealed after the cache
-is invalidated. The `dev_log.md` entry for the privacy migration records
-this gotcha in detail.
+If a cached result still looks stale during development, use the admin
+cache screen or `POST /admin/cache/clear/all` (permission `admin.cache.clear`).
 
 ### Step 6 — Verify
 
@@ -399,37 +404,25 @@ php bin/console doctrine:query:sql \
   "SELECT COUNT(*) FROM rel_pages_sections ps JOIN pages p ON p.id=ps.id_pages WHERE p.keyword='<keyword>'"
 
 # 3. Frontend nav exposes the page
-curl -s "http://localhost:8000/cms-api/v1/frontend/pages?language_id=3" | jq '.data[] | select(.keyword=="<keyword>")'
+curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.data.page.keyword'
 ```
 
 ## 5. Catalogue of shipped seeding migrations
 
 | Migration | Pages seeded | Why one migration vs many |
 |---|---|---|
-| `Version20260601000500` | `privacy` | First migration in this family; demonstrates the pattern in isolation. |
-| `Version20260601000600` | `login`, `two-factor-authentication`, `reset_password`, `validate`, `profile`, `home`, `missing`, `no_access`, `no_access_guest`, `agb`, `impressum`, `disclaimer` | All grouped because they ship together as the "out-of-the-box system surface". Splitting into 12 migrations would multiply the cache-clear step and add nothing testable. |
-| `Version20260601000700` | privacy CSS polish | Layers a `sections_fields_translation` `css` field on top of the privacy sections. Kept distinct so cosmetic tweaks can be reverted without touching the GDPR copy. |
-| `Version20260601000800` | publishing flags + cleanup + section CSS polish | Publishes the auth / status pages by setting `is_open_access = 1`; flags `missing` / `no_access` / `no_access_guest` as `is_headless = 1`; physically deletes `profile-link` and `logout` (pure-action pages with no body content); writes Tailwind utility classes onto `sections.css` for every system page so the rendered layout is centred, padded, and visually grouped. |
+| `Version20260501000500` | `privacy` | First migration in this family; demonstrates the pattern in isolation. |
+| `Version20260501000600` | `login`, `two-factor-authentication`, `reset_password`, `validate`, `profile`, `home`, `missing`, `no_access`, `no_access_guest`, `agb`, `impressum`, `disclaimer` | All grouped because they ship together as the "out-of-the-box system surface". Splitting into 12 migrations would multiply the cache-clear step and add nothing testable. |
+| `Version20260501000700` | privacy CSS polish | Layers a `sections_fields_translation` `css` field on top of the privacy sections. Kept distinct so cosmetic tweaks can be reverted without touching the GDPR copy. |
+| `Version20260501000800` | publishing flags + cleanup + section CSS polish | Publishes the auth / status pages by setting `is_open_access = 1`; flags `missing` / `no_access` / `no_access_guest` as `is_headless = 1`; physically deletes `profile-link` and `logout` (pure-action pages with no body content); writes Tailwind utility classes onto `sections.css` for every system page so the rendered layout is centred, padded, and visually grouped. |
 
 ## 6. Common pitfalls
 
-1. **Stale APCu cache.** The most common "the page does not appear in
-   navigation" symptom. Always clear the four cache pools after a
-   seeding migration: `cache.permissions`, `cache.user_frontend`,
-   `cache.global`, `cache.admin`. The frontend will rebuild them on the
-   next request.
-
-   **Stale Redis cache.** `cache:pool:clear` only clears the in-memory
-   distributed lock, not the actual Redis data store. If a permissions
-   change still does not take effect after running the cache:pool:clear
-   commands, run:
-
-   ```bash
-   docker exec redis redis-cli FLUSHALL
-   ```
-
-   This was the root cause of the "login still 403s after publishing"
-   bug fixed in `Version20260601000800`.
+1. **Page not published.** A seeded page is a draft until it is published.
+   The migration listener publishes system pages after the run (Step 5); a
+   non-system page seeded by a migration must be published by an editor.
+   The cache is Redis (`CacheService`); migrations clear the route and
+   permission caches themselves, so there are no APCu pools to clear.
 
 2. **Forgetting the `page_acl_groups` rows.** Without them only the admin
    role sees the page (it bypasses ACL). `subject` users will get a 404
@@ -439,9 +432,9 @@ curl -s "http://localhost:8000/cms-api/v1/frontend/pages?language_id=3" | jq '.d
    2FA, reset-password, validate, no-access-guest, privacy, agb,
    impressum, disclaimer, and missing are reachable without a session,
    so they MUST set `is_open_access = 1`. The
-   `get_user_acl` stored procedure has a `UNION ALL` branch that exposes
-   open-access pages to anonymous visitors; without the flag the page
-   is invisible to logged-out users.
+   `get_user_acl` stored procedure (called by `AclRepository`) has a
+   `UNION ALL` branch that exposes open-access pages to anonymous visitors;
+   without the flag the page is invisible to logged-out users.
 
 4. **Mixing translatable and property fields.** Property fields
    (booleans, sizes, options) live under `id_languages = 1` (`all`) and
@@ -457,17 +450,18 @@ curl -s "http://localhost:8000/cms-api/v1/frontend/pages?language_id=3" | jq '.d
 
 6. **Editing an applied migration.** Don't. Add a follow-up migration
    that does an `UPDATE` (or a `DELETE` + `INSERT` pair) instead. The
-   `Version20260601000700` privacy-polish migration is an example of a
+   `Version20260501000700` privacy-polish migration is an example of a
    non-destructive follow-up that adds CSS classes to existing sections
    rather than rewriting them.
 
 ## 7. Reference
 
-- `migrations/Version20260601000500.php` — the privacy seeding migration
-- `migrations/Version20260601000600.php` — the system-page bulk seeding
-- `migrations/Version20260601000700.php` — privacy CSS polish (non-destructive follow-up)
-- `migrations/Version20260601000800.php` — publishing flags + cleanup + section CSS polish
-- `src/Service/CMS/Admin/AdminPageService::deletePage()` — `is_system` enforcement
+- `migrations/Version20260501000500.php` — the privacy seeding migration
+- `migrations/Version20260501000600.php` — the system-page bulk seeding
+- `migrations/Version20260501000700.php` — privacy CSS polish (non-destructive follow-up)
+- `migrations/Version20260501000800.php` — publishing flags + cleanup + section CSS polish
+- `AdminPageService::deletePage()` (`src/Service/CMS/Admin/AdminPageService.php`) — `is_system` enforcement
+- `src/EventListener/PublishSystemPagesAfterMigrationsListener.php` — publishes system pages after a migration run
 - `src/app/[[...slug]]/page.tsx` (frontend) — slug catch-all + fallback redirect + URL aliasing
 - `src/app/components/cms/admin-shell/admin-navbar/AdminNavbar.tsx` (frontend) — sidebar grouping for footer + system pages
 - `src/app/components/shared/auth/AuthButton.tsx` (frontend) — fallback profile dropdown when `profile-link` is absent

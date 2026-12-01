@@ -8,7 +8,6 @@
 
 namespace App\Entity;
 
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
@@ -16,6 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_transactions_id_transaction_types', columns: ['id_transaction_types'])]
 #[ORM\Index(name: 'idx_transactions_id_transaction_by', columns: ['id_transaction_by'])]
 #[ORM\Index(name: 'idx_transactions_id_users', columns: ['id_users'])]
+#[ORM\Index(name: 'idx_transactions_table_entry', columns: ['table_name', 'id_table_name'])]
 class Transaction
 {
     #[ORM\Id]

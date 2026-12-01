@@ -24,8 +24,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * - `docs/reference/permissions.md`, from the same rows plus the frontend's
  *   `docs/reference/admin-screens.json`.
  *
- * Fails when a core permission guards no route and opens no screen, and when
- * the screens file is missing. Usage:
+ * Fails when a core permission guards no route and opens no screen (the response-shaping
+ * permissions that `AccessCatalogueRenderer::RESPONSE_SHAPING_PERMISSIONS` names are the only
+ * exception), and when the screens file is missing. Usage:
  *
  *   php bin/console app:access:export [--check] [--frontend-dir=<path>]
  */
@@ -80,6 +81,9 @@ final class AccessExportCommand extends Command
 
             foreach ($this->exporter->findUnguardedPermissions($table, $screens) as $name) {
                 $problems[] = sprintf('Permission %s guards no route and opens no screen (rule 4.14).', $name);
+            }
+            foreach ($this->exporter->findStaleResponseShapingEntries($table, $screens) as $name) {
+                $problems[] = sprintf('%s is on the list of response-shaping permissions but is not a core permission, or it guards a route or screen: take it off the list (rule 4.14).', $name);
             }
         }
 

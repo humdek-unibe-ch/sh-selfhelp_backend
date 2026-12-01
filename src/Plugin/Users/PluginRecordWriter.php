@@ -10,12 +10,17 @@ declare(strict_types=1);
 namespace App\Plugin\Users;
 
 use App\Exception\ServiceException;
+use App\Entity\Plugin\Plugin;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\Effective\PageContentRefService;
+use App\Service\CMS\Effective\PublicSectionScope;
 use App\Service\Core\LookupService;
+use App\Service\Revision\ActorKind;
+use App\Service\Revision\RevisionTraceResolver;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,6 +49,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         private readonly DataService $dataService,
         private readonly Connection $connection,
         private readonly UserContextService $userContext,
+        private readonly PageContentRefService $pageRefs,
     ) {
     }
 
@@ -56,6 +62,8 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         ?string $contentRef = null,
         ?int $recordId = null,
         ?int $expectedVersion = null,
+        ?string $randomSeed = null,
+        ?PublicSectionScope $section = null,
     ): int {
         if ($ownerUserId < 1) {
             throw new \InvalidArgumentException('The owner of a record is a user (id 1 or more).');
@@ -72,17 +80,33 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         if (array_key_exists('id_users', $data) && $data['id_users'] !== $ownerUserId) {
             throw new \InvalidArgumentException('The owner of the record is the ownerUserId argument; leave id_users out of the data.');
         }
-        $this->assertTableOwnedBy($pluginId, $tableName);
+        $plugin = $this->assertTableOwnedBy($pluginId, $tableName);
         $this->assertActorIsSignedIn($actorUserId);
 
-        // The door is the plugin's. A malformed content reference is a programming error: it is refused here, before the audited check below.
-        $context = new RecordWriteContext(source: LookupService::DATA_REVISION_SOURCES_PLUGIN, expectedVersion: $expectedVersion);
+        // The door is the plugin's, and so is the writer (F289): the host resolves `plugin:<id>@<semver>` from the registry, the plugin never states it.
+        // A malformed content reference is a programming error: it is refused here, before the audited check below.
+        $context = (new RecordWriteContext(source: LookupService::DATA_REVISION_SOURCES_PLUGIN, expectedVersion: $expectedVersion))
+            ->withWriter(RevisionTraceResolver::pluginWriter($plugin->getPluginId(), $plugin->getVersion()));
         if ($contentRef !== null) {
             $context = $context->withContentRef($contentRef);
         }
+        // The seed of the draw the write came out of (C14) and the page version the section was served at (C15): the host stores both on the record and its revision.
+        if ($randomSeed !== null) {
+            $context = $context->withRandomSeed($randomSeed);
+        }
+        if ($section !== null) {
+            $context = $context->withPageRef($this->pageRefs->forEffective($section->effective));
+        }
 
-        if ($actorUserId !== self::SYSTEM_ACTOR && $actorUserId !== $ownerUserId && !$this->scope->mayManage($actorUserId, $ownerUserId)) {
+        $forSomebodyElse = $actorUserId !== self::SYSTEM_ACTOR && $actorUserId !== $ownerUserId;
+        if ($forSomebodyElse && !$this->scope->mayManage($actorUserId, $ownerUserId)) {
             throw new UserNotManagedException($actorUserId, $ownerUserId);
+        }
+        // A signed-in person who writes for somebody they manage (checked above) enters the record on that person's
+        // behalf: the history says so with the word the core forms use. The host decides it, a plugin cannot state or
+        // withhold it (decided 2026-11-28, part 4 of the December 2026 rework).
+        if ($forSomebodyElse) {
+            $context = $context->withActorKind(ActorKind::OnBehalf);
         }
 
         if ($this->connection->fetchOne('SELECT 1 FROM users WHERE id = :id', ['id' => $ownerUserId]) === false) {
@@ -138,7 +162,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
     /**
      * The table must belong to the plugin: it starts with the prefix the enabled plugin's manifest owns, and continues after it.
      */
-    private function assertTableOwnedBy(string $pluginId, string $tableName): void
+    private function assertTableOwnedBy(string $pluginId, string $tableName): Plugin
     {
         $plugin = $this->registry->findByPluginId($pluginId);
         if ($plugin === null || !$plugin->isEnabled()) {
@@ -152,5 +176,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         if (!str_starts_with($tableName, $prefix) || $tableName === $prefix) {
             throw new \InvalidArgumentException(sprintf('Table "%s" is not a table of plugin "%s": it must start with "%s" and continue after it.', $tableName, $pluginId, $prefix));
         }
+
+        return $plugin;
     }
 }

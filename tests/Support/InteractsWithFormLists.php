@@ -86,24 +86,42 @@ trait InteractsWithFormLists
         return $found;
     }
 
+    /**
+     * Like {@see self::uploadsOf()}, for a form the test is about to upload to and then counts the files of. Section
+     * numbers start again after a database reset while the stored files stay, so a folder of an earlier database can
+     * carry the number of this form; it is emptied first, so the count is the count of this test.
+     */
+    private function freshUploadsOf(int $formId): string
+    {
+        $pattern = $this->uploadsOf($formId);
+        $this->removeUploadFolders($pattern);
+
+        return $pattern;
+    }
+
     #[After]
     protected function removeStoredUploads(): void
     {
         foreach ($this->uploadPatterns as $pattern) {
-            foreach (glob($pattern) ?: [] as $directory) {
-                $items = new \RecursiveIteratorIterator(
-                    new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
-                    \RecursiveIteratorIterator::CHILD_FIRST,
-                );
-                foreach ($items as $item) {
-                    if ($item instanceof \SplFileInfo) {
-                        $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
-                    }
-                }
-                @rmdir($directory);
-            }
+            $this->removeUploadFolders($pattern);
         }
         $this->uploadPatterns = [];
+    }
+
+    private function removeUploadFolders(string $pattern): void
+    {
+        foreach (glob($pattern) ?: [] as $directory) {
+            $items = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST,
+            );
+            foreach ($items as $item) {
+                if ($item instanceof \SplFileInfo) {
+                    $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+                }
+            }
+            @rmdir($directory);
+        }
     }
 
     // -- fixtures ---------------------------------------------------------------
@@ -395,7 +413,7 @@ trait InteractsWithFormLists
         return [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revisions rv JOIN data_rows r ON r.id = rv.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => $this->scheduledJobs($watchers),
         ];
     }

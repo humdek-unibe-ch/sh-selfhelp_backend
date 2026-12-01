@@ -15,6 +15,9 @@ use App\Service\Core\ConditionService;
  * This service keeps legacy condition payloads compatible with the Symfony
  * scheduler by accepting empty strings, raw JSON strings, direct JsonLogic
  * arrays, and wrapped `jsonLogic` payloads.
+ *
+ * {@see evaluate()} answers with the values the expression was judged on and tells "not met" from "could not be
+ * evaluated" (F330, F342); {@see passes()} is the boolean shortcut for callers that need neither.
  */
 class ActionConditionEvaluatorService
 {
@@ -38,41 +41,74 @@ class ActionConditionEvaluatorService
      */
     public function passes(array|string|null $condition, ?int $userId, string $section): bool
     {
+        return $this->evaluate($condition, $userId, $section)->passed;
+    }
+
+    /**
+     * Evaluate a configured condition and report what it was judged on.
+     *
+     * @param array<string, mixed>|string|null $condition
+     *   The condition payload read from action configuration or scheduled-job metadata.
+     */
+    public function evaluate(array|string|null $condition, ?int $userId, string $section): ConditionOutcome
+    {
         if ($condition === null) {
-            return true;
+            return ConditionOutcome::ok();
         }
 
         if (is_string($condition)) {
             $condition = trim($condition);
             if ($condition === '') {
-                return true;
+                return ConditionOutcome::ok();
             }
 
             $decoded = json_decode($condition, true);
             if (json_last_error() === JSON_ERROR_NONE) {
                 $condition = $decoded;
             } else {
-                return (bool) ($this->conditionService->evaluateCondition($condition, $userId, $section)['result'] ?? false);
+                return $this->outcomeOf($this->conditionService->evaluateCondition($condition, $userId, $section));
             }
         }
 
         if (!is_array($condition)) {
             $scalarCondition = is_string($condition) ? $condition : null;
-            return (bool) ($this->conditionService->evaluateCondition($scalarCondition, $userId, $section)['result'] ?? false);
+
+            return $this->outcomeOf($this->conditionService->evaluateCondition($scalarCondition, $userId, $section));
         }
 
         if ($condition === []) {
-            return true;
+            return ConditionOutcome::ok();
         }
 
         $jsonLogic = $condition[ActionConfig::JSON_LOGIC] ?? $condition;
         if ($jsonLogic === null || $jsonLogic === '' || $jsonLogic === []) {
-            return true;
+            return ConditionOutcome::ok();
         }
         if (!is_array($jsonLogic) && !is_string($jsonLogic)) {
-            return true;
+            return ConditionOutcome::ok();
         }
 
-        return (bool) ($this->conditionService->evaluateCondition($jsonLogic, $userId, $section)['result'] ?? false);
+        return $this->outcomeOf($this->conditionService->evaluateCondition($jsonLogic, $userId, $section));
+    }
+
+    /**
+     * @param array<string, mixed> $answer what {@see ConditionService::evaluateCondition()} returned
+     */
+    private function outcomeOf(array $answer): ConditionOutcome
+    {
+        $inputs = [];
+        if (is_array($answer['inputs'] ?? null)) {
+            foreach ($answer['inputs'] as $name => $value) {
+                $inputs[(string) $name] = $value;
+            }
+        }
+
+        if (($answer['error'] ?? false) === true) {
+            $detail = $answer['fields'] ?? null;
+
+            return ConditionOutcome::failed(is_string($detail) && $detail !== '' ? $detail : 'The condition could not be evaluated.', $inputs);
+        }
+
+        return new ConditionOutcome((bool) ($answer['result'] ?? false), null, $inputs);
     }
 }

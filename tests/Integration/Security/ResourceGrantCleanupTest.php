@@ -14,6 +14,7 @@ use App\Entity\Plugin\Plugin;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
+use App\Plugin\Lifecycle\PluginPurger;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetService;
@@ -37,11 +38,16 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
  * F280 (decided): `role_data_access` has no foreign key to the resource it
- * points at, so a grant on a page, group, data table, asset or plugin item
- * used to outlive it, and rule 4.6f kept counting it as something the role
- * holds. Every delete path now removes the grants of what it deletes
- * (`ResourceGrantService::revokeAll()`), then drops the cached rights of each
- * affected role (new `acl_version`, `acl` notice to the role topic, F250).
+ * points at, so a grant on a resource that is removed for good (a plugin item)
+ * would outlive it, and rule 4.6f would keep counting it as something the role
+ * holds. `ResourceGrantService::revokeAll()` removes the grants of what goes,
+ * and the caller then drops the cached rights of each affected role (new
+ * `acl_version`, `acl` notice to the role topic, F250).
+ *
+ * A page, group, data table or asset that is deleted is only marked (rule
+ * 5.6c): it is inactive meanwhile, its grants stay and a restore brings it back
+ * as it was, so those four delete paths remove no grant and tell no role. A plugin purge removes the data tables of the
+ * plugin for good, so it revokes the grants on them and tells the roles.
  */
 #[PhpUnitGroup('security')]
 final class ResourceGrantCleanupTest extends QaKernelTestCase
@@ -80,7 +86,7 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
         parent::tearDown();
     }
 
-    public function testDeletingAPageRemovesItsGrantsAndTellsTheRoles(): void
+    public function testDeletingAPageOnlyMarksItSoItsGrantsStay(): void
     {
         $this->actAsAdmin();
         $page = $this->pages->createPage('qa_cleanup_page', false);
@@ -94,12 +100,12 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
 
         $this->service(AdminPageService::class)->deletePage((int) $page->getId());
 
-        self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_PAGES, (int) $page->getId()), 'no grant is left on the deleted page');
+        self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_PAGES, (int) $page->getId()), 'the grant on the marked page stays');
         self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_PAGES, (int) $neighbour->getId()), 'the grant on another page stays');
-        $this->assertRoleWasTold($roleId, $before);
+        $this->assertRoleWasNotTold($roleId, $before);
     }
 
-    public function testDeletingAGroupRemovesItsGrantsAndTellsTheRoles(): void
+    public function testDeletingAGroupOnlyMarksItSoItsGrantsStay(): void
     {
         $admin = $this->actAsAdmin();
         $group = $this->groups->createGroup('qa_cleanup_group');
@@ -113,12 +119,12 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
 
         $this->service(AdminGroupService::class)->deleteGroup((int) $admin->getId(), (int) $group->getId());
 
-        self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_GROUP, (int) $group->getId()), 'no grant is left on the deleted group');
+        self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_GROUP, (int) $group->getId()), 'the grant on the marked group stays');
         self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_GROUP, (int) $neighbour->getId()), 'the grant on another group stays');
-        $this->assertRoleWasTold($roleId, $before);
+        $this->assertRoleWasNotTold($roleId, $before);
     }
 
-    public function testDeletingADataTableRemovesItsGrantsAndTellsTheRoles(): void
+    public function testDeletingADataTableOnlyMarksItSoItsGrantsStay(): void
     {
         $tableId = $this->grid->table('qa_cleanup_table', ['title' => 'text']);
         $neighbourId = $this->grid->table('qa_cleanup_table_neighbour', ['title' => 'text']);
@@ -131,12 +137,12 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
 
         self::assertTrue($this->service(DataTableService::class)->deleteDataTable('qa_cleanup_table'));
 
-        self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId), 'no grant is left on the deleted table');
+        self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId), 'the grant on the marked table stays');
         self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $neighbourId), 'the grant on another table stays');
-        $this->assertRoleWasTold($roleId, $before);
+        $this->assertRoleWasNotTold($roleId, $before);
     }
 
-    public function testDeletingAnAssetRemovesItsGrantsAndTellsTheRoles(): void
+    public function testDeletingAnAssetOnlyMarksItSoItsGrantsStay(): void
     {
         $this->actAsAdmin();
         $connection = $this->em->getConnection();
@@ -156,9 +162,34 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
 
         $this->service(AdminAssetService::class)->deleteAsset($assetId);
 
-        self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_ASSET, $assetId), 'no grant is left on the deleted asset');
+        self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_ASSET, $assetId), 'the grant on the marked asset stays');
         self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_ASSET, $neighbourId), 'the grant on another asset stays');
-        $this->assertRoleWasTold($roleId, $before);
+        $this->assertRoleWasNotTold($roleId, $before);
+    }
+
+    public function testPurgingAPluginRevokesTheGrantsOnItsDataTablesAndTellsTheRoles(): void
+    {
+        $plugin = $this->installQaPlugin();
+        $ownTable = $this->grid->table('qa_cleanup_plugin_table', ['title' => 'text']);
+        $coreTable = $this->grid->table('qa_cleanup_core_table', ['title' => 'text']);
+        $this->em->getConnection()->executeStatement('UPDATE data_tables SET id_plugins = :plugin WHERE id = :id', ['plugin' => $plugin->getId(), 'id' => $ownTable]);
+        $role = $this->grants->createRole('qa_cleanup_purge_role');
+        $roleId = (int) $role->getId();
+        $this->grants->grantDataTableAccess($role, $ownTable, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
+        $this->grants->grantDataTableAccess($role, $coreTable, DataAccessSecurityService::PERMISSION_READ);
+        $before = $this->aclVersion($roleId);
+        $this->notifier->reset();
+
+        // The data work of a purge: the table of the plugin is removed for good, the table of the core is not touched.
+        $purger = $this->service(PluginPurger::class);
+        (new \ReflectionMethod($purger, 'deletePluginTaggedRows'))->invoke($purger, (int) $plugin->getId());
+
+        self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $ownTable), 'the grant on a table of the plugin ends with the table');
+        self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $coreTable), 'the grant on a table of the core stays');
+        $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'role' AND item_id = :id AND version > 1", ['id' => $roleId]);
+        self::assertSame(1, self::coerceInt($changes), 'the role has a revision of the lost grant');
+        self::assertNotSame($before, $this->aclVersion($roleId), 'the role drops its cached rights');
+        self::assertContains('acl', $this->notifier->pending()[$this->topics->syncRoleTopic($roleId)] ?? [], 'the role topic is told to refresh');
     }
 
     public function testRevokeAllWorksForAPluginTypeAndReturnsEachRoleOnce(): void
@@ -178,6 +209,10 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
         self::assertSame($expected, $roles, 'every role that lost a grant, once, sorted');
         self::assertSame(0, $this->grantCount(QaItemPluginFixture::TYPE_CODE, 55));
         self::assertSame(1, $this->grantCount(QaItemPluginFixture::TYPE_CODE, 56), 'the grant on another item stays');
+        foreach ([$first, $second] as $role) {
+            $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'role' AND item_id = :id AND version > 1", ['id' => $role->getId()]);
+            self::assertSame(1, self::coerceInt($changes), 'each role that lost a grant has a revision of it, with no transaction of the caller');
+        }
         self::assertSame([], $service->revokeAll(QaItemPluginFixture::TYPE_CODE, 55), 'nothing left to remove');
     }
 
@@ -243,12 +278,12 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
     }
 
     /**
-     * The role's rights are dropped: a new `acl_version` and an `acl` notice on its topic.
+     * The role holds what it held: no new `acl_version` and no `acl` notice on its topic.
      */
-    private function assertRoleWasTold(int $roleId, string $versionBefore): void
+    private function assertRoleWasNotTold(int $roleId, string $versionBefore): void
     {
-        self::assertNotSame($versionBefore, $this->aclVersion($roleId), 'the role has a new acl_version');
+        self::assertSame($versionBefore, $this->aclVersion($roleId), 'the role keeps its acl_version');
         $pending = $this->notifier->pending();
-        self::assertContains('acl', $pending[$this->topics->syncRoleTopic($roleId)] ?? [], 'the role topic is told to refresh');
+        self::assertNotContains('acl', $pending[$this->topics->syncRoleTopic($roleId)] ?? [], 'the role topic is not told to refresh');
     }
 }
