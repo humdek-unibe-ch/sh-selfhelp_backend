@@ -3,7 +3,7 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-11-30 (command name `app:examples:seed-hero-home`; menu item history is a target only).
+Last verified: 2026-12-01 (command name `app:examples:seed-hero-home`; menu item history is a target only).
 Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
@@ -244,7 +244,7 @@ refetches on open so newly uploaded assets appear without a page reload.
 - `fixed_page` — always use configured start page
 - `last_visited_then_fixed_page` — resume last visited when still accessible, else fall back
 
-Authenticated clients record visits via `PUT /navigation/last-visited` (`page_id`, optional `url`/`keyword`, `X-Client-Type: web|mobile`). Denied, deleted, headless, or inaccessible pages are rejected and omitted from startup payloads.
+Authenticated clients record visits via `PUT /navigation/last-visited` (`page_id`, optional `url`/`keyword`, `X-Client-Type: web|mobile`); the answer carries `recorded: true|false`. Clients report every page they render, so a page the caller may open that is not a navigable content page (a system or configuration page type, outside `PageType::PUBLIC_NAVIGABLE_PAGE_TYPES`) answers 200 with `recorded: false` and changes nothing (decided 2026-12-01). A page the caller may not see answers 403, a headless page 400, an unknown page 404; deleted or no longer accessible pages are omitted from startup payloads (`UserNavigationStateService`).
 
 Per-user state lives in `user_navigation_state` (one row per user + platform).
 
