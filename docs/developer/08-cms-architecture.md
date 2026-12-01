@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -579,70 +579,28 @@ Returns all field IDs, values, and translations for editing:
 
 ## Section Export/Import System
 
-### Export Functionality
-```php
-<?php
-namespace App\Service\CMS\Admin;
+`AdminSectionService` exposes export, import and restore and delegates each one to
+`SectionExportImportService` (`src/Service/CMS/Admin/`). Pages are addressed by id, not by keyword.
+Routes, permissions, the bundle format and the lock and version checks are in
+[section-export-import.md](./section-export-import.md).
 
-class AdminSectionService extends BaseService
-{
-    public function exportPageSections(string $pageKeyword): array
-    {
-        $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-        $sections = $this->getSectionsWithFieldsAndTranslations($page->getId());
-        
-        return $this->buildExportStructure($sections);
-    }
-    
-    private function buildExportStructure(array $sections): array
-    {
-        $exportData = [];
-        
-        foreach ($sections as $section) {
-            $sectionData = [
-                'name' => $section->getName(),
-                'style_name' => $section->getStyle()->getName(),
-                'fields' => $this->exportSectionFields($section),
-                'children' => $this->exportChildSections($section)
-            ];
-            
-            $exportData[] = $sectionData;
-        }
-        
-        return $exportData;
-    }
-}
-```
+### Export Functionality
+
+- `exportPageSections(int $page_id)`: every section of the page with its children, fields and translations.
+- `exportSection(int $page_id, int $section_id)`: one section and all of its nested children.
 
 ### Import Functionality
-```php
-public function importSectionsToPage(string $pageKeyword, array $sectionsData, ?int $position = null): array
-{
-    $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
-    
-    $this->entityManager->beginTransaction();
-    try {
-        $importedSections = [];
-        
-        foreach ($sectionsData as $sectionData) {
-            $section = $this->createSectionFromImportData($sectionData);
-            $this->addSectionToPage($page, $section, $position);
-            $importedSections[] = $section;
-        }
-        
-        $this->entityManager->commit();
-        return $importedSections;
-        
-    } catch (\Exception $e) {
-        $this->entityManager->rollback();
-        throw $e;
-    }
-}
-```
+
+- `importSectionsToPage(int $page_id, array $sectionsData, ?int $position = null)`
+- `importSectionsToSection(int $page_id, int $parent_section_id, array $sectionsData, ?int $position = null)`
+
+Both run in one transaction, create new sections (names get a unique suffix), and clear the page scope plus the
+section and condition lists (`invalidateImportCaches()`).
 
 ### Section Restoration from Published Versions
 
-The CMS supports restoring page sections from published versions, allowing users to revert their current draft to any previously published state. This is particularly useful for iterative development and content versioning.
+The draft of a page can be set back to any published version. The live copy (`pages.published_json`) is not touched:
+visitors keep what they were served until somebody publishes.
 
 #### API Endpoint
 ```http
@@ -650,76 +608,18 @@ POST /cms-api/v1/admin/pages/{page_id}/sections/restore-from-version/{version_id
 ```
 
 #### Restoration Process
-1. **Version Validation**: Ensures the specified version exists and is published
-2. **Structure Conversion**: Transforms complex published version JSON into import-compatible format
-3. **Content Clearing**: Removes all existing sections from the target page
-4. **Data Import**: Imports sections, fields, and translations from the published version
-5. **Position Normalization**: Ensures proper section ordering
-6. **Cache Invalidation**: Updates relevant caches after restoration
+`SectionExportImportService::restoreSectionsFromVersion()`:
 
-#### Key Implementation Details
+1. Checks `update` on the page (`checkAdminAccessById`) and loads the version from the page journal
+   (`PageVersionService::getVersion` / `getVersionSnapshot`; only a publish revision is found).
+2. In one transaction, `performSmartSectionRestoration()` keeps section ids: it updates the sections that still
+   exist, inserts missing ones with their original id, deletes sections that are not in the version, and rebuilds
+   `rel_pages_sections` and `rel_sections_hierarchy`. It runs no DDL (no `AUTO_INCREMENT` change, F82).
+3. Restores the versioned page fields, flushes, clears the same caches as an import (`invalidateImportCaches()`),
+   and logs an `update` transaction with the counts.
+4. Answers with `version_restored_from`, `sections_updated`, `sections_created`, `sections_deleted` and `sections`.
 
-**Structure Conversion Logic:**
-- Published versions store data in a complex format with translations organized by language ID
-- Restoration converts this to the simpler export format expected by import logic
-- Preserves all multilingual content, conditions, data configurations, and styling
-
-**Data Preservation:**
-- ✅ Multilingual field translations
-- ✅ Section conditions and data configurations
-- ✅ CSS styling (both regular and mobile)
-- ✅ Debug settings and global section properties
-- ✅ Hierarchical section relationships
-
-#### Usage Example
-```javascript
-// Restore page 88 sections from published version 115
-const response = await fetch('/cms-api/v1/admin/pages/88/sections/restore-from-version/115', {
-  method: 'POST',
-  headers: {
-    'Authorization': 'Bearer your-jwt-token'
-  }
-});
-
-const result = await response.json();
-// Returns restoration confirmation with section details
-```
-
-#### Service Implementation
-```php
-<?php
-namespace App\Service\CMS\Admin;
-
-class SectionExportImportService extends BaseService
-{
-    /**
-     * Restoration is *ID-preserving*. We do NOT route through the regular
-     * import path (which auto-suffixes section names with `-{timestamp}` to
-     * avoid collisions). Instead `performSmartSectionRestoration()`:
-     *  1. Flattens the published-version tree.
-     *  2. Bumps the `sections.AUTO_INCREMENT` to cover any preserved IDs.
-     *  3. UPDATEs sections that already exist with the published payload.
-     *  4. INSERTs missing sections via raw SQL with the original IDs.
-     *  5. Deletes orphans (sections present on draft but not in the version).
-     *  6. Rebuilds `rel_pages_sections` + `rel_sections_hierarchy` from the version.
-     */
-    public function restoreSectionsFromVersion(int $pageId, int $versionId): array
-    {
-        // ...validation + transaction...
-        $result = $this->performSmartSectionRestoration($page, $publishedSections);
-
-        // Restored sections can change `condition`/`data_config`/`css`, so
-        // the PAGE, SECTIONS, and CONDITIONS categories all get invalidated.
-        $this->cache->withCategory(CacheService::CATEGORY_PAGES)
-                    ->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
-        $this->cache->withCategory(CacheService::CATEGORY_SECTIONS)
-                    ->invalidateAllListsInCategory();
-        $this->cache->withCategory(CacheService::CATEGORY_CONDITIONS)
-                    ->invalidateAllListsInCategory();
-        return $result;
-    }
-}
-```
+Restored content keeps translations, conditions, data configuration, CSS (web and mobile) and the hierarchy.
 
 > The legacy `convertPublishedSectionsToExportFormat()` /
 > `clearPageSections()` helpers were removed — they were leftover from an
