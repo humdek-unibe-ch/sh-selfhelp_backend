@@ -67,7 +67,7 @@ if (api.isFeatureEnabled('gpx')) {
 A switch takes effect when the page loads the manifest again; there is
 no live push.
 
-Not supported yet (open, sh2-concepts `findings.md` F340):
+Not supported yet (open, sh2-concepts `findings.md` F410):
 
 - rows with scope `role`, `user` or `group` are stored, but nothing reads
   them: the manifest is public and the same for every visitor;
