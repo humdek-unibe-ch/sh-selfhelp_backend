@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -172,11 +172,12 @@ graph TD
 // SectionExportImportService::restoreSectionsFromVersion()
 public function restoreSectionsFromVersion(int $pageId, int $versionId): array
 {
-    // 1. Permission and validation checks
-    $this->userContextAwareService->checkAccessById($pageId, 'update');
+    // 1. Permission check, then the page and the published version from the journal
+    $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+    $version = $this->pageVersions->getVersion($pageId, $versionId); // only a publish revision is found
 
-    // 2. Get published sections with original IDs
-    $pageJson = $version->getPageJson();
+    // 2. Get published sections with original IDs from the version's snapshot
+    $pageJson = $this->pageVersions->getVersionSnapshot($pageId, $versionId);
     $publishedSections = $pageJson['page']['sections'];
 
     // 3. Perform smart restoration that preserves section IDs
@@ -184,8 +185,10 @@ public function restoreSectionsFromVersion(int $pageId, int $versionId): array
     try {
         $restorationResult = $this->performSmartSectionRestoration($page, $publishedSections);
 
-        // 4. Cache invalidation and logging
-        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $page->getId());
+        // 4. Restore the versioned page fields, flush, clear the same caches as an import, log
+        $this->entityManager->flush();
+        $this->invalidateImportCaches((int) $page->getId());
+        $this->transactionService->logTransaction(/* update, by_user, 'pages', $pageId, counts */);
 
         $this->entityManager->commit();
 
@@ -705,11 +708,15 @@ The system implements **separate caching layers** for different types of data to
 #### Draft Page Caching (Complex Multi-Entity Scoping)
 ```php
 // PageService::serveDraftVersion()
-private function serveDraftVersion(int $page_id, int $languageId, Page $page): array
+private function serveDraftVersion(int $page_id, int $languageId, Page $page, array $routeParams = [], array $routeRequirements = []): array
 {
-    $cacheKey = "page_draft_{$page_id}_{$languageId}";
+    $user = $this->userContextAwareService->getCurrentUser();
+    $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
+    // one entry per route-param set, so /team/7 and /team/8 never collide
+    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}" . $this->routeCacheSuffix($routeParams);
 
     // Extract data table dependencies for cache scoping
+    $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($page_id);
     $dataTableConfigs = $this->extractDataTableDependencies($flatSections, $page_id);
 
     // Build cache service with multiple entity scopes
@@ -731,15 +738,18 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page): a
         }
     }
 
-    // Cache the fully interpolated page
-    return $cacheService->getItem($cacheKey, function () use ($page_id, $languageId, $page) {
-        return $this->buildFullPageData($page_id, $languageId, $page);
+    // Cache the page payload (page meta, SEO fields, sections); the entry is
+    // dropped when the test clock changes
+    $pageData = $this->rememberUntilClockChanges($cacheService, $cacheKey, function () use (/* ... */) {
+        return ['page' => [/* id, keyword, url, title, description, sections, ... */]];
     });
+    // asset default alts are added when served, never cached in the payload
+    return $this->withAssetDefaultAltsOnPage($this->asAssocArray($pageData));
 }
 ```
 
 **Draft Caching Characteristics:**
-- **Cache Key**: `page_draft_{page_id}_{languageId}`
+- **Cache Key**: `page_draft_v2_{page_id}_{languageId}` plus a suffix per route-param set
 - **Entity Scopes**: Page, User, Language, Data Tables
 - **Content**: Fully interpolated page with dynamic data
 - **Invalidation**: When page structure, user data, or dependent data tables change
