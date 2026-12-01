@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -30,7 +30,7 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 | Golden workflow (CMS page create → publish → compare → delete) | Implemented | `tests/Golden/PageVersioningWorkflowTest.php` |
 | `PermissionMatrixProvider` (admin-only matrix trait) | Implemented | `tests/Support/Security/PermissionMatrixProvider.php` |
 | QA test-data convention guard (ratchet) | Implemented | `scripts/check-test-data-prefix.php`, `composer test:check-data` |
-| Backend CI (reset + unit + smoke + security + golden) | Implemented | `.github/workflows/backend-tests.yml` |
+| Backend CI (reset + unit + smoke + security + golden + certification + Integration shards) | Implemented | `.github/workflows/backend-tests.yml` |
 | `MigrationRoundTripTestCase` + chain/per-migration round-trip tests | Implemented | `tests/Support/MigrationRoundTripTestCase.php`, `tests/Integration/Migrations/` |
 | Plugin CLI integration tests (beyond `--help`) | Implemented | `tests/Integration/Command/Plugin/PluginCliCommandsTest.php` |
 | Dedicated `/cms-api/v1/forms/*` route migration | Implemented | `migrations/Version20260602081706.php` |
@@ -47,7 +47,7 @@ Anything marked *Planned* is a convention in `AGENTS.md` that becomes enforceabl
 
 ## PHPUnit configuration (real)
 
-`phpunit.dist.xml` (not `phpunit.xml.dist`) defines four test suites and enables DAMA:
+`phpunit.dist.xml` (not `phpunit.xml.dist`) defines five test suites and enables DAMA:
 
 - `Smoke` → `tests/Smoke` — fast deployment/seed verification.
 - `Unit` → `tests/Unit` and the DB-free plugin-host tests (`tests/Plugin`).
@@ -55,7 +55,7 @@ Anything marked *Planned* is a convention in `AGENTS.md` that becomes enforceabl
 - `Golden` → `tests/Golden` — end-to-end business workflows.
 - `Certification` → `tests/Certification` — plugin certification suite (Slice 8).
 
-The `security` PHPUnit group (`#[Group('security')]`) tags the negative-permission matrix tests. CI runs `--testsuite=Integration --group=security` so the hardened permission tests gate every PR without pulling in the not-yet-migrated legacy Integration tests.
+The `security` PHPUnit group (`#[Group('security')]`) tags the negative-permission matrix tests and the access catalogue checks; CI runs it as its own step (`--testsuite=Integration --group=security`). Since F321 CI also runs the whole Integration suite in three parallel shards (`tests/Integration`, `tests/Controller`, `tests/Service tests/Api tests/Support`), each with `--exclude-group migration`; the migration round-trips run in `migration-test.yml`.
 
 Key facts:
 
@@ -295,7 +295,7 @@ final class Version20260602081706RoundTripTest extends MigrationRoundTripTestCas
 
 ## CI
 
-- `.github/workflows/backend-tests.yml` — PR gate: spins up MySQL/Redis with health checks, runs the `composer test:check-data` static guard, prepares `.env` + JWT keys, then runs reset-db → unit → smoke → security (`--group=security`) → golden, uploading PHPUnit JUnit XML + app logs on failure.
+- `.github/workflows/backend-tests.yml` — PR gate: spins up MySQL 8.0/Redis with health checks, runs the `composer test:check-data` static guard, prepares `.env` + JWT keys, then runs reset-db → unit → smoke → security (`--group=security`) → golden → certification in one job, and the rest of the Integration suite in three parallel shards (`integration-dirs`, `controller`, `service-api`; `--exclude-group migration`, F321), uploading PHPUnit JUnit XML + app logs on failure.
 - `.github/workflows/plugin-host-check.yml` — static analysis + schema + migration + plugin-host gate.
 - `.github/workflows/migration-test.yml` — migration round-trip gate (release-tier / when migrations change): runs `composer test:migration` against an isolated throwaway DB.
 - `.github/workflows/post-deploy-smoke.yml` — **post-deploy tier** (plan §18.3). Reuses the backend-tests service/env setup, resets the DB (migrate + seed), and runs `composer test:smoke` — now including `HealthSmokeTest`, which hits the public `/cms-api/v1/health` probe, performs a real qa.admin login, round-trips a throwaway qa page (create → delete), executes a due scheduled job to `done`, and asserts one `acl-changed` Mercure publish, all under the 60s budget. Invoke it from the deployment pipeline (`workflow_dispatch` with the deployed `ref`) right after a release is promoted; roll back on failure.
