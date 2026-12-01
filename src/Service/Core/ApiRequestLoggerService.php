@@ -124,8 +124,18 @@ class ApiRequestLoggerService
         if (is_array($decoded)) {
             $responseContent = (string) json_encode(self::maskSecrets($decoded));
         }
+        // A file download (zip, xlsx, an image) is not text: store what it was, not its bytes. A utf8mb4 column in a
+        // strict MySQL refuses invalid UTF-8, and the failed write turned every binary export into a 500 (F432).
+        if (!mb_check_encoding($responseContent, 'UTF-8')) {
+            $responseContent = sprintf(
+                '[binary %s, %d bytes]',
+                (string) ($response->headers->get('Content-Type') ?? 'application/octet-stream'),
+                strlen($responseContent)
+            );
+        }
         if (strlen($responseContent) > 10000) {
-            $responseContent = substr($responseContent, 0, 10000) . '... [truncated]';
+            // Cut on a character boundary, so the stored text stays valid UTF-8.
+            $responseContent = mb_strcut($responseContent, 0, 10000, 'UTF-8') . '... [truncated]';
         }
 
         $routeName = $request->attributes->get('_route');
