@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Getting Started
@@ -61,9 +61,8 @@ Before starting any development work:
 Database changes are made by adding a new Doctrine migration **after** the
 canonical baseline (`migrations/Version20260501000000.php` + the
 `Version20260501000100..000900` seeds). Do **not** edit the baseline / seed
-migrations once they have been applied, and do **not** add SQL to
-`db/legacy/update_scripts/` — that folder is deprecated reference history,
-not consumed by install or upgrade.
+migrations once they have been applied, and do **not** edit
+`db/legacy/new_create_db.sql`: the seed migrations read it, nothing else does.
 
 1. **Create a new migration** (generated, never hand-named)
 
@@ -453,8 +452,7 @@ No migration. The core version is bumped per release, not per change; see
 1. **Update API Routes List**
    - Add a new Doctrine migration that inserts the route into `api_routes`
      and links it in `rel_api_routes_permissions` (see "Adding API routes"
-     above). Do **not** rely on `db/legacy/update_scripts/api_routes.sql` —
-     that file is no longer wired into install/upgrade.
+     above).
    - Document route parameters and responses.
 
 2. **Update Entity Documentation**

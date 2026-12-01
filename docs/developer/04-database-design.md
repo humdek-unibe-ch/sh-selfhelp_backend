@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -11,7 +11,7 @@ This page holds the **column-level detail** of the backend schema. For the big p
 ## Where the schema comes from
 
 - A fresh install runs the baseline `migrations/Version20260501000000.php`, the seed and system-page migrations `Version20260501000100` to `Version20260501000900`, then every later migration in `migrations/`. Nothing else creates tables.
-- `db/legacy/` (`new_create_db.sql`, `structure_db.sql`, `update_scripts/`) is history from SelfHelp 1. It is not loaded at runtime and its mixed-case names (`dataTables`, `users_groups`, `acl_groups`, ...) do not exist in a SelfHelp 2 database. The seed migrations read a few legacy rows through `migrations/LegacySeedTrait.php` and rename them on the way in.
+- `db/legacy/new_create_db.sql` is a SelfHelp 1 dump. Its mixed-case names (`dataTables`, `users_groups`, `acl_groups`, ...) do not exist in a SelfHelp 2 database. It is not loaded directly: the seed migrations read their rows from it through `migrations/LegacySeedTrait.php` and rename them on the way in, so the file must stay (a missing file makes the seeds insert nothing). The rest of the SelfHelp 1 SQL was removed on 2026-12-01.
 - A schema change is a generated Doctrine migration (`php bin/console make:migration`), never a hand-named one. Before 1.0 no data is migrated: a change drops and recreates what it changes.
 - Plugin tables are created by the plugin's own migrations and are not listed here.
 

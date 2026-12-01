@@ -26,7 +26,8 @@ namespace DoctrineMigrations;
  * After this migration is applied:
  *   - All seed rows are in the canonical schema.
  *   - The legacy file is never read again at runtime.
- *   - `db/legacy/` is purely reference / history.
+ *   - Every fresh install runs the seeds again, so `db/legacy/new_create_db.sql`
+ *     must stay: without it legacyDump() returns '' and the seeds insert nothing.
  */
 trait LegacySeedTrait
 {

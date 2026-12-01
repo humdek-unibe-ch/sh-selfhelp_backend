@@ -210,9 +210,9 @@ When making changes, explain:
 ## Database Rules
 
 - The canonical schema lives in the Doctrine migrations under `migrations/`. Fresh installs run the `Version20260501000000` baseline, the `Version20260501000100..000900` seed/system-page migrations, and every later follow-up migration. They do not load `db/legacy/new_create_db.sql` or any other SQL dump.
-- `db/legacy/` is deprecated reference / history (`new_create_db.sql`, `structure_db.sql`, `update_scripts/*.sql`). Do not treat it as authoritative; do not edit it for new features. See `db/legacy/README.md`.
+- `db/legacy/new_create_db.sql` is the SelfHelp 1 dump the seed migrations read through `migrations/LegacySeedTrait.php` on every fresh install (and every test database reset): they copy its rows into the canonical tables, renamed on the way in. Keep the file; never edit it for new features, and never load it directly. The other SelfHelp 1 files (`structure_db.sql`, `update_scripts/`) were removed on 2026-12-01.
 - Symfony/Doctrine migration classes in `migrations` are the primary and only migration mechanism. Schema changes require a new Doctrine migration generated after the canonical baseline. Never modify baseline or seed migrations for new work.
-- For new API routes, add a generated follow-up migration that inserts into `api_routes` and `rel_api_routes_permissions`. Do not edit the baseline/seed migrations or rely on `db/legacy/update_scripts/api_routes.sql`.
+- For new API routes, add a generated follow-up migration that inserts into `api_routes` and `rel_api_routes_permissions`. Do not edit the baseline/seed migrations.
 - Existing editor rules say not to run Doctrine migrations automatically; generate migration files and let the team execute them manually.
 - Store datetimes in UTC. Convert output times to the CMS preference timezone where the existing API does this.
 - Be careful with legacy table naming and casing.
@@ -314,9 +314,9 @@ mobile renderers, so a rename must land in every repo at once.
 - Before the first official release, breaking schema/API/structure changes are allowed when they simplify the system or match the requested work, but they must still be deliberate, documented, and covered by the correct migrations/scripts.
 - Once the project reaches an official release version (`1.0.0` or higher), backward compatibility becomes required for schema, API, and data changes unless the team approves a breaking change.
 - Prefer additive schema changes only when compatibility, staged rollout, or data safety requires it.
-- Check existing SQL update scripts, baseline SQL, Doctrine migrations, and route SQL before changing schema behavior.
+- Check the baseline and seed migrations and the later Doctrine migrations before changing schema behavior.
 - Do not edit an already-applied migration for a follow-up behavior change; add a new migration unless the team explicitly decides otherwise.
-- For API route changes, add/modify rows via a new Doctrine migration that inserts into `api_routes` and `rel_api_routes_permissions`. Do **not** depend on `db/legacy/update_scripts/api_routes.sql` — that file is no longer wired into install/upgrade.
+- For API route changes, add/modify rows via a new Doctrine migration that inserts into `api_routes` and `rel_api_routes_permissions`.
 
 ## Testing Rules
 - **Run only the tests related to your change — never the whole suite.** The full suite is very slow, so scope every run to the touched code: a single file (`php bin/phpunit tests/path/to/Test.php`), a `--filter`, or `composer test:changed`. Run the broad/DB-dependent suite only when explicitly asked or right before a release/push.
