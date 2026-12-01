@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -298,22 +298,25 @@ namespace App\Service\Core;
 class ApiResponseFormatter
 {
     public function formatSuccess(
-        $data = null, 
-        ?string $schemaName = null, 
-        int $status = Response::HTTP_OK
+        $data = null,
+        ?string $responseSchemaName = null,
+        int $status = Response::HTTP_OK,
+        bool $isLoggedIn = false,
+        bool $skipNormalization = false
     ): JsonResponse {
         $responseData = [
             'status' => $status,
             'message' => Response::$statusTexts[$status] ?? 'OK',
             'error' => null,
-            'logged_in' => $this->isUserLoggedIn(),
-            'meta' => $this->buildMeta(),
-            'data' => $data
+            'logged_in' => $isLoggedIn || $this->security->getUser() !== null,
+            'meta' => ['version' => 'v1', 'timestamp' => /* ATOM now */],
+            'data' => $normalizedData // Doctrine entities normalized unless $skipNormalization
         ];
 
-        // Validate response in debug mode
-        if ($this->kernel->getEnvironment() !== 'prod' && $schemaName) {
-            $this->validateResponse($responseData, $schemaName);
+        // Opt-in: only when VALIDATE_RESPONSE_SCHEMA is true (container parameter
+        // validate_response_schema, default false; off in prod, on in CI/local debugging)
+        if ($this->validateResponseSchema && $responseSchemaName !== null) {
+            // validate; on errors log them and add `_debug.validation_errors`
         }
 
         return new JsonResponse($responseData, $status);
@@ -729,42 +732,24 @@ class JsonSchemaValidationServiceTest extends KernelTestCase
 <?php
 public function testCreatePageValidation(): void
 {
-    $invalidData = [
-        'keyword' => '',
-        'pageType' => 'invalid'
-    ];
+    // QaWebTestCase: sign in as a QA persona, send JSON, decode the envelope
+    $token = $this->loginAsQaAdmin();
+    $envelope = $this->jsonRequest('POST', '/cms-api/v1/admin/pages', ['keyword' => ''], $token);
 
-    $response = $this->client->request('POST', '/cms-api/v1/admin/pages', [
-        'json' => $invalidData,
-        'headers' => ['Authorization' => 'Bearer ' . $this->getAuthToken()]
-    ]);
-
-    $this->assertResponseStatusCodeSame(400);
-    $data = json_decode($response->getContent(), true);
-    $this->assertEquals('Validation failed', $data['error']);
-    $this->assertArrayHasKey('error_details', $data);
-    $this->assertArrayHasKey('validation_errors', $data['error_details']);
+    $this->assertEnvelope400($envelope);
+    $this->assertSame('Request validation failed', $envelope['error']);
+    // ApiExceptionListener puts the details under `validation`
+    $this->assertArrayHasKey('errors', $envelope['validation']);
+    $this->assertArrayHasKey('missing_fields', $envelope['validation']);
 }
 ```
 
 ## Schema Versioning
 
 ### Version Management
-- Schemas are organized by API version (`v1`, `v2`)
-- New API versions get new schema directories
-- Backward compatibility maintained through versioned schemas
-- Migration guides provided for schema changes
-
-### Schema Evolution
-```
-config/schemas/api/
-├── v1/
-│   ├── requests/admin/create_page.json    # Original schema
-│   └── responses/admin/pages/page.json
-└── v2/
-    ├── requests/admin/create_page.json    # Updated schema
-    └── responses/admin/pages/page.json
-```
+Only `config/schemas/api/v1/` exists. Before 1.0 a schema changes in place, together with the shared
+`@selfhelp/shared` type and the web and mobile users of the field (backend `AGENTS.md`, testing rule 28). A second
+directory (`v2/`) would only come with a second API version, which does not exist.
 
 ---
 
