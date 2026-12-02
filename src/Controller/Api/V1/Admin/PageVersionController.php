@@ -234,6 +234,9 @@ class PageVersionController extends AbstractController
      * Compare two versions
      * 
      * GET /cms-api/v1/admin/pages/{page_id}/versions/compare/{version1_id}/{version2_id}
+     *
+     * `include_page_json=true` (optional, default false) also returns both page
+     * structures and the styles' `field_info`, for the admin's readable comparison.
      */
     public function compareVersions(
         Request $request, 
@@ -253,12 +256,16 @@ class PageVersionController extends AbstractController
                 );
             }
 
-            $comparison = $this->pageVersionService->compareVersions($version1_id, $version2_id, $format);
+            $includePageJson = $request->query->getBoolean('include_page_json', false);
+            $comparison = $this->pageVersionService->compareVersions($version1_id, $version2_id, $format, $includePageJson);
 
+            // field_info is a map; an empty one must stay a JSON object.
             return $this->responseFormatter->formatSuccess(
                 $comparison,
                 'responses/admin/page_versions_comparison',
-                Response::HTTP_OK
+                Response::HTTP_OK,
+                false,
+                $includePageJson
             );
         } catch (\Throwable $e) {
             $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
@@ -301,6 +308,9 @@ class PageVersionController extends AbstractController
      * Useful for showing real-time changes before creating a new version.
      * 
      * GET /cms-api/v1/admin/pages/{page_id}/versions/compare-draft/{version_id}
+     *
+     * `include_page_json=true` (optional, default false) also returns both page
+     * structures and the styles' `field_info`, for the admin's readable comparison.
      * 
      * @param Request $request
      * @param int $page_id The page ID
@@ -321,12 +331,16 @@ class PageVersionController extends AbstractController
                 );
             }
 
-            $comparison = $this->pageVersionService->compareDraftWithVersion($page_id, $version_id, $format);
+            $includePageJson = $request->query->getBoolean('include_page_json', false);
+            $comparison = $this->pageVersionService->compareDraftWithVersion($page_id, $version_id, $format, $includePageJson);
 
+            // field_info is a map; an empty one must stay a JSON object.
             return $this->responseFormatter->formatSuccess(
                 $comparison,
                 'responses/admin/page_draft_comparison',
-                Response::HTTP_OK
+                Response::HTTP_OK,
+                false,
+                $includePageJson
             );
         } catch (\Throwable $e) {
             $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 

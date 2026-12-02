@@ -17,6 +17,7 @@ use App\Repository\PagesFieldsTranslationRepository;
 use App\Repository\PageVersionRepository;
 use App\Repository\SectionRepository;
 use App\Repository\SectionsFieldsTranslationRepository;
+use App\Repository\StylesFieldRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\NavigationCacheInvalidator;
@@ -66,6 +67,7 @@ class PageVersionService extends BaseService
         private readonly UserContextAwareService $userContextAwareService,
         private readonly ChangeNoticeService $notices,
         private readonly PluginDomainEventDispatcher $pluginEvents,
+        private readonly StylesFieldRepository $stylesFieldRepository,
     ) {
     }
 
@@ -479,10 +481,11 @@ class PageVersionService extends BaseService
      * @param int $versionId1 First version ID
      * @param int $versionId2 Second version ID
      * @param string $format Diff format (unified, side_by_side, json_patch, summary)
+     * @param bool $includePageJson Also return both page structures and the styles' field info (see addComparisonStructures)
      * @return array<string, mixed> Comparison result
      * @throws \App\Exception\ServiceException If versions not found
      */
-    public function compareVersions(int $versionId1, int $versionId2, string $format = 'unified'): array
+    public function compareVersions(int $versionId1, int $versionId2, string $format = 'unified', bool $includePageJson = false): array
     {
         // Get both versions
         $version1 = $this->getVersionById($versionId1);
@@ -546,6 +549,10 @@ class PageVersionService extends BaseService
                 break;
         }
 
+        if ($includePageJson) {
+            $this->addComparisonStructures($result, 'version1', $json1, 'version2', $json2);
+        }
+
         return $result;
     }
 
@@ -558,10 +565,11 @@ class PageVersionService extends BaseService
      * @param int $pageId The page ID
      * @param int $versionId The version ID to compare against
      * @param string $format Diff format (unified, side_by_side, json_patch, summary)
+     * @param bool $includePageJson Also return both page structures and the styles' field info (see addComparisonStructures)
      * @return array<string, mixed> Comparison result with draft and version data
      * @throws \App\Exception\ServiceException If page or version not found
      */
-    public function compareDraftWithVersion(int $pageId, int $versionId, string $format = 'side_by_side'): array
+    public function compareDraftWithVersion(int $pageId, int $versionId, string $format = 'side_by_side', bool $includePageJson = false): array
     {
         // Get the current draft page structure
         $draftJson = $this->getRawPageStructure($pageId);
@@ -626,7 +634,52 @@ class PageVersionService extends BaseService
                 break;
         }
 
+        if ($includePageJson) {
+            $this->addComparisonStructures($result, 'published_version', $versionJson, 'draft', $draftJson);
+        }
+
         return $result;
+    }
+
+    /**
+     * Adds both page structures (the format a version stores) and, under
+     * `field_info`, the editor title and field type of every field of the
+     * styles they use, so the admin can describe a change in the words of the
+     * section inspector instead of showing a text diff.
+     *
+     * @param array<string, mixed> $result Comparison result, extended in place
+     * @param array<string, mixed> $olderJson
+     * @param array<string, mixed> $newerJson
+     */
+    private function addComparisonStructures(array &$result, string $olderKey, array $olderJson, string $newerKey, array $newerJson): void
+    {
+        foreach ([$olderKey => $olderJson, $newerKey => $newerJson] as $key => $json) {
+            $entry = is_array($result[$key] ?? null) ? $result[$key] : [];
+            $entry['page_json'] = $json;
+            $result[$key] = $entry;
+        }
+
+        $styleNames = [];
+        $collect = function (mixed $sections) use (&$collect, &$styleNames): void {
+            if (!is_array($sections)) {
+                return;
+            }
+            foreach ($sections as $section) {
+                if (!is_array($section)) {
+                    continue;
+                }
+                if (is_string($section['style_name'] ?? null)) {
+                    $styleNames[$section['style_name']] = true;
+                }
+                $collect($section['children'] ?? null);
+            }
+        };
+        foreach ([$olderJson, $newerJson] as $json) {
+            $page = is_array($json['page'] ?? null) ? $json['page'] : [];
+            $collect($page['sections'] ?? null);
+        }
+
+        $result['field_info'] = (object) $this->stylesFieldRepository->findFieldInfoByStyleNames(array_keys($styleNames));
     }
 
     /**

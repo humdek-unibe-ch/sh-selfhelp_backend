@@ -17,7 +17,8 @@ use PHPUnit\Framework\Attributes\Group;
  * Golden CMS workflow (Slice 3 / plan §"golden workflow"):
  *
  *   create page -> publish (creates version) -> list versions ->
- *   compare draft against the published version -> unpublish ->
+ *   compare draft against the published version (also with the page
+ *   structures for the readable comparison) -> unpublish ->
  *   delete page -> verify it is gone.
  *
  * This proves the page versioning/publishing chain end to end through the
@@ -100,6 +101,23 @@ final class PageVersioningWorkflowTest extends QaWebTestCase
         self::assertArrayHasKey('published_version', $comparisonData);
         self::assertArrayHasKey('diff', $comparisonData);
         self::assertSame($versionId, $this->asArray($comparisonData['published_version'])['id'] ?? null, 'Comparison must reference the published version');
+
+        // 4b. With include_page_json the comparison also carries both page structures and the
+        // styles' field titles/types, which the admin uses to describe changes in plain words.
+        $readable = $this->jsonRequest(
+            'GET',
+            sprintf('/cms-api/v1/admin/pages/%d/versions/compare-draft/%d?include_page_json=true', $pageId, $versionId),
+            null,
+            $admin
+        );
+        $readableData = $this->assertEnvelopeSuccess($readable);
+        $this->assertLastResponseMatchesSchema('responses/admin/page_draft_comparison');
+        foreach (['draft', 'published_version'] as $side) {
+            $pageJson = $this->asArray($this->asArray($readableData[$side] ?? null)['page_json'] ?? null);
+            self::assertSame(self::KEYWORD, $this->asArray($pageJson['page'] ?? null)['keyword'] ?? null, "$side page_json must hold the page structure");
+        }
+        self::assertArrayHasKey('field_info', $readableData, 'include_page_json must add the field info of the styles');
+        self::assertArrayNotHasKey('page_json', $this->asArray($comparisonData['draft'] ?? null), 'Without the flag the response keeps its old shape');
 
         // 5. Unpublish -> revert to draft mode.
         $unpublished = $this->jsonRequest(

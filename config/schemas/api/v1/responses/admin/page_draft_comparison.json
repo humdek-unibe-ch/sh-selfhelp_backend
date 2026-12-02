@@ -28,6 +28,10 @@
                         "updated_at": {
                             "type": "string",
                             "description": "Timestamp when the draft was last updated."
+                        },
+                        "page_json": {
+                            "type": "object",
+                            "description": "Only with include_page_json=true: the page structure as a version stores it (page fields, sections, per-language translations)."
                         }
                     },
                     "required": ["id_pages", "keyword", "url", "updated_at"]
@@ -52,9 +56,29 @@
                         "published_at": {
                             "type": "string",
                             "description": "Timestamp when this version was published."
+                        },
+                        "page_json": {
+                            "type": "object",
+                            "description": "Only with include_page_json=true: the page structure as a version stores it (page fields, sections, per-language translations)."
                         }
                     },
                     "required": ["id", "version_number", "version_name", "published_at"]
+                },
+                "field_info": {
+                    "type": "object",
+                    "description": "Only with include_page_json=true: for every style used by either side, its fields' editor title, field type and whether the field holds one value per language (style name => field name => info).",
+                    "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "title": { "type": ["string", "null"], "description": "The field's title in the section inspector; null when the style gives none." },
+                                "type": { "type": ["string", "null"], "description": "The field type name, e.g. checkbox, markdown, select-css." },
+                                "translatable": { "type": "boolean", "description": "True for a content field (one value per language), false for a property (one value for all languages)." }
+                            },
+                            "required": ["title", "type", "translatable"]
+                        }
+                    }
                 },
                 "format": {
                     "type": "string",
