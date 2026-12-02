@@ -5,6 +5,12 @@ trigger logs and the needs-attention list, forms written on behalf of a managed 
 the plugin revision journal. The plugin API is `0.3.0` (additive; it also carries the plugin data doors C31 to C35). Before 1.0 the schema is reset: nothing of the old
 tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
+## Timezone move on the user clock
+
+- Fixed: moving a user's queued jobs to a new timezone picked the "future" jobs with the real clock, not the one
+  clock of the scheduling paths (`UserClock`, contract C11). A test participant's job that was already due on
+  their clock moved, and `ActionSchedulingInvariantTest` failed from 2026-12-02 on (F447).
+
 ## Readable page version comparison
 
 - Added: `include_page_json=true` on `GET /admin/pages/{page_id}/versions/compare/{v1}/{v2}` and

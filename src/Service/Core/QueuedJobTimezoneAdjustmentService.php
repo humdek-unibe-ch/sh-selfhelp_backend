@@ -35,6 +35,7 @@ class QueuedJobTimezoneAdjustmentService
         private readonly TransactionService $transactionService,
         private readonly CacheService $cache,
         private readonly LoggerInterface $logger,
+        private readonly UserClock $clock,
     ) {
     }
 
@@ -58,8 +59,8 @@ class QueuedJobTimezoneAdjustmentService
         }
 
         $utc = new \DateTimeZone('UTC');
-        $now = new \DateTime('now', $utc);
-        $jobs = $this->scheduledJobRepository->findQueuedFutureJobsForUser($userId, $now);
+        // "Future" on the person's own clock (contract C11): a test participant's offset counts, as for the runner.
+        $jobs = $this->scheduledJobRepository->findQueuedFutureJobsForUser($userId, $this->clock->now($userId));
 
         $adjusted = 0;
         foreach ($jobs as $job) {
