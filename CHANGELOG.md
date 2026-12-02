@@ -1,5 +1,13 @@
 # Unreleased
 
+## Readable page version comparison
+
+- Added: `include_page_json=true` on `GET /admin/pages/{page_id}/versions/compare/{v1}/{v2}` and
+  `GET /admin/pages/{page_id}/versions/compare-draft/{version_id}` also returns both page structures
+  (`page_json` on each side) and `field_info` (each field's section-inspector title, field type and
+  whether it is translated, for the styles the page uses). The admin uses it to describe a change in plain words. Additive: without
+  the flag the response is unchanged; schemas `page_versions_comparison` and `page_draft_comparison`.
+
 ## Plugin data doors (plugin API 0.3.0)
 
 - Added: host service C34, `App\Plugin\Users\PluginUserDirectoryInterface::describe(list<int> $userIds)`.

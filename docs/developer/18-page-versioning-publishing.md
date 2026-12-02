@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-06.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -422,6 +422,21 @@ Supported formats:
 - `side_by_side`: Side-by-side HTML comparison
 - `json_patch`: JSON Patch (RFC 6902) format
 - `summary`: High-level summary of changes
+
+Optional `include_page_json=true` (both compare endpoints; default `false`, so the
+response keeps its old shape without it) adds the data the admin's readable
+comparison needs:
+
+- `page_json` on each side (`version1`/`version2`, or `published_version`/`draft`):
+  the page structure in the format a version stores.
+- `field_info`: for every style either side uses, each field's section-inspector
+  title (`null` when the style gives none), field type and whether it is translated
+  (one value per language), as
+  `{ "<style>": { "<field>": { "title": "Path / external URL", "type": "text", "translatable": false } } }`.
+  It is always a JSON object, `{}` for a page without sections.
+
+The admin reads the older side as Before and the newer side as After and builds
+its summary, section and language groups from these two structures in the browser.
 
 #### Delete Version
 ```http
