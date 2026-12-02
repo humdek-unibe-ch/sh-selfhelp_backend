@@ -218,7 +218,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         self::assertNull($this->tables->findId(self::PLUGIN, self::TABLE), 'the plugin no longer finds it');
         $db = $this->em->getConnection();
         self::assertNotNull($db->fetchOne('SELECT deleted_at FROM data_tables WHERE id = :id', ['id' => $tableId]), 'it is marked deleted');
-        self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId]), 'its record stays');
+        self::assertSame(1, self::coerceInt($db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId])), 'its record stays');
         $this->tables->delete(self::PLUGIN, self::TABLE);
     }
 
