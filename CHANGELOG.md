@@ -18,11 +18,11 @@
 
 - Fixed: deleting a data table right after a write to it in the same request
   kept the table (its loaded columns persisted it again at flush) while
-  answering success (F436).
+  answering success (F437).
 
 - Fixed: a plugin feature flag switched in the admin changed nothing: the public
   manifest sent only the manifest `defaultEnabled`. It now sends the global admin
-  switch over the default (F440). `docs/plugins/feature-flags.md` rewritten to
+  switch over the default (F441). `docs/plugins/feature-flags.md` rewritten to
   match the code (no install-time rows, no precedence service, no live push).
 
 - Added: `PluginRecordWriterInterface::saveWithoutOwner` (a visitor's record, no

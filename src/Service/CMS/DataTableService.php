@@ -324,7 +324,7 @@ class DataTableService extends BaseService
     /**
      * Removes the cells, rows and columns of the table that are still loaded in this request (after a write
      * to it). They cascade `persist` up to the table, so left managed they would persist the removed table
-     * again at flush and the delete would keep it (F436).
+     * again at flush and the delete would keep it (F437).
      */
     private function removeLoadedContentOf(DataTable $dataTable): void
     {
