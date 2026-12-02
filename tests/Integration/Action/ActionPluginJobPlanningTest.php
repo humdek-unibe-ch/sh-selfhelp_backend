@@ -11,7 +11,6 @@ namespace App\Tests\Integration\Action;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Action;
-use App\Entity\DataTable;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
@@ -173,7 +172,8 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
         $result = $this->scheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
-        self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_FAILED, $result->getStatus()->getLookupCode(), 'As for a core job: the condition is not met.');
+        self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_SKIPPED, $result->getStatus()->getLookupCode(), 'As for a core job: the condition is not met, so the job is skipped (C5), not failed.');
+        self::assertSame('condition_false', $result->getReason());
         self::assertSame([], QaPlatformJobHandler::$calls, 'The handler is not called.');
     }
 
@@ -206,7 +206,14 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
         $this->save('x');
 
         self::assertSame([], $this->jobsOf($action), 'The plugin was disabled after the action was saved: nothing is planned.');
-        self::assertSame(0, $this->wake->length());
+        self::assertSame(
+            0,
+            $this->coerceInt($this->em->getConnection()->fetchOne(
+                'SELECT COUNT(*) FROM scheduled_jobs j JOIN lookups l ON l.id = j.id_job_types WHERE l.lookup_code = :code',
+                ['code' => QaPlatformPluginFixture::NOTE_JOB],
+            )),
+            'No job of the plugin type exists (the planning job of the save rings the scheduler, but plans nothing).',
+        );
     }
 
     public function testATypeThePluginDoesNotOfferToActionsIsNotPlanned(): void

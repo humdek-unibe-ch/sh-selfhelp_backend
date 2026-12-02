@@ -68,19 +68,22 @@ final class DataGridFactory
      *
      * @param array<string, string|array<int, string>> $cells field_key => value in the default language, or language id => value
      * @param string|null $timestamp UTC `Y-m-d H:i:s`; now when null
-     * @param string $trigger `actionTriggerTypes` lookup code of the record (`finished`, `deleted`, ...); NULL when empty
+     * @param string $trigger `actionTriggerTypes` lookup code of the record (`finished`, `deleted`, ...); NULL when empty.
+     *                        A `deleted` record also carries the deleted marker (`deleted_at`, contract C3), as a real delete writes both.
      */
     public function row(int $tableId, ?int $userId, array $cells, ?string $timestamp = null, string $trigger = 'finished'): int
     {
         $triggerId = $trigger === '' ? null : $this->lookupId('actionTriggerTypes', $trigger);
         $this->db->executeStatement(
-            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types) VALUES (:t, COALESCE(:ts, UTC_TIMESTAMP()), :u, :a)',
-            ['t' => $tableId, 'ts' => $timestamp, 'u' => $userId, 'a' => $triggerId],
+            'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, deleted_at)'
+            . ' VALUES (:t, COALESCE(:ts, UTC_TIMESTAMP()), :u, :a, IF(:d = 1, UTC_TIMESTAMP(), NULL))',
+            ['t' => $tableId, 'ts' => $timestamp, 'u' => $userId, 'a' => $triggerId, 'd' => $trigger === 'deleted' ? 1 : 0],
             [
                 't' => ParameterType::INTEGER,
                 'ts' => $timestamp === null ? ParameterType::NULL : ParameterType::STRING,
                 'u' => $userId === null ? ParameterType::NULL : ParameterType::INTEGER,
                 'a' => $triggerId === null ? ParameterType::NULL : ParameterType::INTEGER,
+                'd' => ParameterType::INTEGER,
             ]
         );
         $rowId = (int) $this->db->lastInsertId();

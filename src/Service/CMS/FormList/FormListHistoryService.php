@@ -20,6 +20,7 @@ use App\Service\CMS\Effective\FormInputValidator;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Versioning\VersionRef;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -60,7 +61,7 @@ class FormListHistoryService extends BaseService
      */
     public function version(FormListContext $ctx, int $recordId, int $version): array
     {
-        $access = $this->access($ctx, $recordId);
+        $access = $this->access($ctx, $recordId, $version);
 
         return $this->withHistoricalFileUrls($ctx, $recordId, [
             'revision' => $this->history->revision($recordId, $version, $access['fields']),
@@ -73,7 +74,7 @@ class FormListHistoryService extends BaseService
      */
     public function compare(FormListContext $ctx, int $recordId, int $from, int $to): array
     {
-        $access = $this->access($ctx, $recordId);
+        $access = $this->access($ctx, $recordId, $to);
 
         return $this->withHistoricalFileUrls(
             $ctx,
@@ -92,7 +93,7 @@ class FormListHistoryService extends BaseService
      */
     public function restore(FormListContext $ctx, int $recordId, int $version, ?array $fieldKeys, ?int $expectedVersion, bool $dryRun): array
     {
-        $access = $this->access($ctx, $recordId);
+        $access = $this->access($ctx, $recordId, $version);
         if (!$access['can_update']) {
             throw new ServiceException('You may not restore this entry.', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
         }
@@ -302,7 +303,7 @@ class FormListHistoryService extends BaseService
      */
     public function file(FormListContext $ctx, int $recordId, int $version, string $fieldKey, int $languageId, int $index): array
     {
-        $access = $this->access($ctx, $recordId);
+        $access = $this->access($ctx, $recordId, $version);
         $file = $this->history->historicalFile($recordId, $version, $fieldKey, $languageId, $index, $access['fields']);
         if ($file === null) {
             throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
@@ -316,9 +317,10 @@ class FormListHistoryService extends BaseService
      * caller is signed in, the record is in the list's dataset, and the caller
      * may see its history.
      *
+     * @param int|null $version The record version the request names; a refusal keeps it as `record_ref` in the audit (F26)
      * @return array{fields: list<string>, is_own: bool, can_update: bool}
      */
-    private function access(FormListContext $ctx, int $recordId): array
+    private function access(FormListContext $ctx, int $recordId, ?int $version = null): array
     {
         $config = $ctx->config;
         if (!$config->isEditable() || !$config->showHistory) {
@@ -340,7 +342,13 @@ class FormListHistoryService extends BaseService
         $isOwn = $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
         // Foreign history still needs Allow edit; quick actions do not (see FormListStateService).
         $mayUpdateForeign = !$config->ownEntriesOnly && !$isOwn && $config->allowUpdate
-            && $this->security->hasPermission($ctx->userId, 'data_table', $ctx->tableId, DataAccessSecurityService::PERMISSION_UPDATE);
+            && $this->security->hasPermission(
+                $ctx->userId,
+                'data_table',
+                $ctx->tableId,
+                DataAccessSecurityService::PERMISSION_UPDATE,
+                $version === null ? null : VersionRef::record($recordId, $version),
+            );
         if (!($config->ownEntriesOnly || $isOwn || $mayUpdateForeign)) {
             throw new ServiceException('You do not have permission to see the history of this entry.', Response::HTTP_FORBIDDEN);
         }

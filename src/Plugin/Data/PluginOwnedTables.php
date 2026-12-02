@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Data;
 
+use App\Entity\Plugin\Plugin;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
 
@@ -25,33 +26,41 @@ final class PluginOwnedTables
     {
     }
 
-    /** Refuses a table that is not the enabled plugin's. */
-    public function assertOwned(string $pluginId, string $tableName): void
+    /** Refuses a table that is not the enabled plugin's; hands back that plugin. */
+    public function assertOwned(string $pluginId, string $tableName): Plugin
     {
-        $prefix = $this->prefixOf($pluginId);
+        $plugin = $this->enabledPlugin($pluginId);
+        $prefix = $this->prefixOf($plugin);
         if (!str_starts_with($tableName, $prefix) || $tableName === $prefix) {
             throw new \InvalidArgumentException(sprintf('Table "%s" is not a table of plugin "%s": it must start with "%s" and continue after it.', $tableName, $pluginId, $prefix));
         }
+
+        return $plugin;
     }
 
     /** Whether the table name is one of the enabled plugin's tables; never throws for the name. */
     public function owns(string $pluginId, string $tableName): bool
     {
-        $prefix = $this->prefixOf($pluginId);
+        $prefix = $this->prefixOf($this->enabledPlugin($pluginId));
 
         return str_starts_with($tableName, $prefix) && $tableName !== $prefix;
     }
 
-    private function prefixOf(string $pluginId): string
+    private function enabledPlugin(string $pluginId): Plugin
     {
         $plugin = $this->registry->findByPluginId($pluginId);
         if ($plugin === null || !$plugin->isEnabled()) {
             throw new \InvalidArgumentException(sprintf('Plugin "%s" is not installed and enabled, so it cannot use data tables.', $pluginId));
         }
 
+        return $plugin;
+    }
+
+    private function prefixOf(Plugin $plugin): string
+    {
         $prefix = (new PluginManifest($plugin->getManifestJson()))->getOwnedDataTablePrefix();
         if ($prefix === null) {
-            throw new \InvalidArgumentException(sprintf('Plugin "%s" owns no data table prefix (dataAccess.ownedDataTablePrefix), so it cannot use data tables.', $pluginId));
+            throw new \InvalidArgumentException(sprintf('Plugin "%s" owns no data table prefix (dataAccess.ownedDataTablePrefix), so it cannot use data tables.', $plugin->getPluginId()));
         }
 
         return $prefix;

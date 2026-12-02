@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-19.
+Last verified: 2026-11-30.
 Source of truth: Controllers, JSON schemas, and `api_routes` migrations in this repository.
 
 Exact contracts and lookups for the backend.

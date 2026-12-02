@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (removed an env variable no code reads).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 SelfHelp v2 plugins ship their frontend code as **runtime-loaded ESM
@@ -159,9 +159,9 @@ host's own `/plugin-artifacts/` path. The admin CMS automatically
 appends an origin when a new source is enabled; admins do **not**
 need to hand-edit CSP rules.
 
-For local dev with a plugin Vite dev server, set
-`SELFHELP_PLUGIN_DEV_ORIGINS=http://localhost:5174,http://localhost:5175`
-to extend the CSP for the development build.
+For local dev with a plugin Vite dev server the development build must allow
+the dev server's origin in its CSP. (An earlier version of this page named a
+`SELFHELP_PLUGIN_DEV_ORIGINS` variable; no code reads it, checked 2026-11-30.)
 
 ## Dev workflow
 

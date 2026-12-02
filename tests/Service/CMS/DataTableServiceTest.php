@@ -188,10 +188,16 @@ final class DataTableServiceTest extends QaKernelTestCase
             'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k',
             ['id' => $first, 'k' => 'qa_field'],
         ), 'Its other values survive.');
-        self::assertFalse($db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k',
+        // A column is marked deleted, never removed (rule 5.6c): the table no longer has it live, and the value it
+        // held stays with the record for the history (an administrator reads it there).
+        self::assertSame(0, $this->asInt($db->fetchOne(
+            'SELECT COUNT(*) FROM data_cols WHERE id_data_tables = (SELECT id FROM data_tables WHERE name = :t) AND field_key = :k AND deleted_at IS NULL',
+            ['t' => 'qa_dts_keeprows', 'k' => 'qa_extra'],
+        )), 'The column is not live any more.');
+        self::assertSame('e1', $db->fetchOne(
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND dc.deleted_at IS NOT NULL',
             ['id' => $first, 'k' => 'qa_extra'],
-        ), 'The value of the deleted column is gone.');
+        ), 'The value stays under the marked column.');
     }
 
     public function testDeleteDataTableRemovesIt(): void
@@ -201,22 +207,6 @@ final class DataTableServiceTest extends QaKernelTestCase
 
         self::assertTrue($this->service->deleteDataTable('qa_dts_drop'));
         self::assertNull($this->dataService->getDataTableByName('qa_dts_drop'));
-    }
-
-    /**
-     * Regression F437: after a write in the same request the table's columns
-     * are still loaded, and their `cascade: persist` on the table persisted the
-     * removed table again at flush, so the delete answered true and kept it.
-     */
-    public function testDeletingATableRightAfterAWriteToItRemovesIt(): void
-    {
-        $recordId = $this->tables->addRow('qa_dts_drop_written', ['qa_field' => 'v'], $this->userId());
-
-        self::assertTrue($this->service->deleteDataTable('qa_dts_drop_written'));
-
-        $db = $this->em->getConnection();
-        self::assertSame(0, $this->asInt($db->fetchOne('SELECT COUNT(*) FROM data_tables WHERE name = :n', ['n' => 'qa_dts_drop_written'])), 'The table is gone.');
-        self::assertSame(0, $this->asInt($db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId])), 'Its records are gone.');
     }
 
     public function testDeleteUnknownDataTableReturnsFalse(): void

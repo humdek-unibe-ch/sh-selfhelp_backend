@@ -28,7 +28,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * A plugin stores uploads as core form files without a form: a file for one
  * cell of an existing record (also for a guest), a column declared with the
  * value type `file`, and a cell that keeps the key inside a richer answer. The
- * core then delivers, lists and erases these files like a form's.
+ * core then delivers, lists and erases these files like a form's (a file goes
+ * when the table content is erased, not when the table is only marked deleted).
  */
 #[Group('form-files')]
 final class PluginFileColumnTest extends QaKernelTestCase
@@ -83,9 +84,14 @@ final class PluginFileColumnTest extends QaKernelTestCase
         self::assertCount(1, $this->files->findTableFiles(self::TABLE, [$recordId]), 'the zip download includes it');
         $path = $found['absolutePaths'][0];
 
+        // Deleting the table only marks it (rule 5.6c): the file stays, so a restore brings everything back.
         $this->service(DataTableService::class)->deleteDataTable(self::TABLE);
+        self::assertFileExists($path, 'marking the table deleted keeps the file');
 
-        self::assertFileDoesNotExist($path, 'deleting the table erases the file');
+        // Erasing its content (C4) removes the file with the records and their history.
+        $erased = $this->service(DataTableService::class)->eraseDataTable($tableId, self::TABLE);
+        self::assertSame(1, $erased['files'], 'the erase counted the file');
+        self::assertFileDoesNotExist($path, 'erasing the table content erases the file');
     }
 
     public function testTheDataScreenSortsAndFiltersAFileColumnAsText(): void

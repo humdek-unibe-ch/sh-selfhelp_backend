@@ -5,63 +5,61 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
+declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Page;
-use App\Entity\PageVersion;
-use App\Entity\User;
+use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\PagePublishedEvent;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
-use App\Repository\PagesFieldsTranslationRepository;
-use App\Repository\PageVersionRepository;
-use App\Repository\SectionRepository;
-use App\Repository\SectionsFieldsTranslationRepository;
+use App\Repository\PageRepository;
 use App\Repository\StylesFieldRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\NavigationCacheInvalidator;
-use App\Service\Sync\ChangeNoticeService;
-use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\Core\BaseService;
+use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
-use App\Service\Core\LookupService;
-use App\Service\Auth\UserContextService;
+use App\Service\Revision\ActorKind;
+use App\Service\Revision\Kind\PageRevisionAdapter;
+use App\Service\Revision\RevisionDraft;
+use App\Service\Revision\RevisionJournal;
+use App\Service\Revision\RevisionTraceResolver;
+use App\Service\Sync\ChangeNoticeService;
 use App\Util\JsonNormalizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Jfcherng\Diff\DiffHelper;
-use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
- * PageVersionService
- * 
- * Service for managing page versions and publishing workflow.
- * Handles creating, retrieving, comparing, and managing page versions.
- * 
- * Features:
- * - Create new versions from current page state
- * - Publish/unpublish versions
- * - Version comparison with multiple diff formats
- * - Version history management
- * - Retention policies
- * 
- * @package App\Service\CMS\Admin
+ * Publishing a page, and the versions that come of it.
+ *
+ * A page has a DRAFT (the rows the editor changes) and, once published, a live COPY: `pages.published_json` (the
+ * snapshot, contract C15 `bound_items` included) and `pages.published_version` (the journal version the copy was
+ * taken from). Visitors, menus, forms and search read only those two columns, never the journal (rule 5.6b).
+ *
+ * The versions are revisions of kind `page` in the journal ({@see RevisionJournal}): publishing writes one (the
+ * whole snapshot, a name, the publish time) and the copy in the same transaction. The version id of this service
+ * and of the admin API is that revision's version number, so `page:<id>@v<n>` (contract C19) and the version id
+ * are the same number. Everything that lists, compares, publishes again or deletes a version reads the journal:
+ *  - publishing an older version copies its snapshot into the live copy (no new revision, the transaction log
+ *    records who and when);
+ *  - unpublishing empties the copy, so the page serves its draft again, and writes an `unpublish` revision;
+ *  - restoring a version into the draft is not done here: it writes the draft only ({@see SectionExportImportService});
+ *  - "deleting" a version takes it out of the list (`hidden_at`); the revision and every record that names it stay.
  */
 class PageVersionService extends BaseService
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly PageVersionRepository $pageVersionRepository,
+        private readonly PageRepository $pageRepository,
         private readonly TransactionService $transactionService,
-        private readonly UserContextService $userContextService,
-        private readonly SectionRepository $sectionRepository,
-        private readonly SectionsFieldsTranslationRepository $translationRepository,
-        private readonly SectionUtilityService $sectionUtilityService,
+        private readonly RevisionJournal $journal,
+        private readonly RevisionTraceResolver $traces,
+        private readonly PageSnapshotBuilder $snapshots,
         private readonly CmsPreferenceService $cmsPreferenceService,
-        private readonly LoggerInterface $logger,
-        private readonly PagePublishedVersionRepairService $pagePublishedVersionRepairService,
-        private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
         private readonly CacheService $cache,
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly UserContextAwareService $userContextAwareService,
@@ -72,92 +70,127 @@ class PageVersionService extends BaseService
     }
 
     /**
-     * Create a new version from the current page state
-     * 
-     * Saves the RAW page structure with ALL languages, conditions, and data_config.
-     * Dynamic elements (retrieved_data, condition_debug) are NOT saved.
-     * These will be re-run when serving the published version.
-     * 
-     * @param int $pageId The page ID
-     * @param string|null $versionName Optional user-defined name for the version
-     * @param array<string, mixed>|null $metadata Optional metadata (change summary, tags, etc.)
-     * @param int|null $languageId DEPRECATED - not used, all languages are saved
-     * @return PageVersion The created version
-     * @throws \App\Exception\ServiceException If page not found or version creation fails
+     * Publish the page as its draft is now: write the next `page` revision and the live copy in one transaction.
+     *
+     * @param array<string, mixed>|null $metadata what the publisher adds to the version (stored with it)
+     * @param int|null $languageId not used any more (a version always holds every language); kept for the callers
+     * @throws ServiceException 403 without the update grant on the page, 404 when the page does not exist or is deleted
      */
-    public function createVersion(
+    public function createAndPublishVersion(
         int $pageId,
         ?string $versionName = null,
         ?array $metadata = null,
-        ?int $languageId = null
-    ): PageVersion {
-        try {
-            $this->entityManager->beginTransaction();
+        ?int $languageId = null,
+    ): PageVersionInfo {
+        // Publishing needs the update grant on this page, besides the route permission.
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
 
-            // Get the page entity
-            $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
-            if (!$page) {
-                $this->throwNotFound("Page with ID {$pageId} not found");
-            }
-
-            // Get the RAW page structure with ALL languages (not served with dynamic elements)
-            $pageJson = $this->getRawPageStructure($pageId);
-
-            // Get the next version number for this page
-            $nextVersionNumber = $this->pageVersionRepository->getLatestVersionNumber($pageId) + 1;
-
-            // Get current user - fetch fresh from database to ensure it's managed by EntityManager
-            $currentUser = $this->userContextService->getCurrentUser();
-            if ($currentUser) {
-                // Re-fetch from database to ensure the User is managed by the current EntityManager
-                $currentUser = $this->entityManager->find(User::class, $currentUser->getId());
-            }
-
-            // Create the PageVersion entity
-            $pageVersion = new PageVersion();
-            $pageVersion->setPage($page);
-            $pageVersion->setVersionNumber($nextVersionNumber);
-            $pageVersion->setVersionName($versionName);
-            $pageVersion->setPageJson($pageJson);
-            $pageVersion->setCreatedBy($currentUser);
-            $pageVersion->setMetadata($metadata);
-
-            // Persist the version
-            $this->entityManager->persist($pageVersion);
-            $this->entityManager->flush();
-
-            // Log the transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_INSERT,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'page_versions',
-                $pageVersion->getId(),
-                $pageVersion,
-                "Created page version {$nextVersionNumber} for page '{$page->getKeyword()}'"
-            );
-
-            $this->entityManager->commit();
-
-            return $pageVersion;
-        } catch (\Exception $e) {
-            $this->entityManager->rollback();
-            throw new \App\Exception\ServiceException(
-                "Failed to create page version: " . $e->getMessage(),
-                500
-            );
-        }
+        return $this->publishDraft($pageId, $versionName, $metadata, LookupService::DATA_REVISION_SOURCES_ADMIN, true, null);
     }
 
     /**
-     * Publish a specific version
-     * Sets the version as the currently published version for the page
-     * 
-     * @param int $pageId The page ID
-     * @param int $versionId The version ID to publish
-     * @return PageVersion The published version
-     * @throws \App\Exception\ServiceException If page or version not found
+     * Publish a page as the platform itself: a system page after a migration run (F140). Nobody is signed in, so no
+     * grant is checked; the revision names the platform (`system`) as its actor and the door `system`.
+     *
+     * @throws ServiceException 404 when the page does not exist or is deleted
      */
-    public function publishVersion(int $pageId, int $versionId): PageVersion
+    public function publishAsSystem(int $pageId, string $versionName): PageVersionInfo
+    {
+        return $this->publishDraft($pageId, $versionName, null, LookupService::DATA_REVISION_SOURCES_SYSTEM, false, ActorKind::System);
+    }
+
+    /**
+     * Write the next `page` revision from the draft as it is now and the live copy, in one transaction.
+     *
+     * @param array<string, mixed>|null $metadata
+     */
+    private function publishDraft(
+        int $pageId,
+        ?string $versionName,
+        ?array $metadata,
+        string $source,
+        bool $interactive,
+        ?ActorKind $actorKind,
+    ): PageVersionInfo {
+        try {
+            $this->entityManager->beginTransaction();
+
+            $page = $this->lockedPage($pageId);
+
+            // The RAW page structure with ALL languages (dynamic elements are re-run when it is served) and what it is bound to
+            $snapshot = $this->snapshots->build($pageId);
+            $json = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+
+            $transaction = $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                $source === LookupService::DATA_REVISION_SOURCES_SYSTEM
+                    ? LookupService::TRANSACTION_BY_BY_SYSTEM
+                    : LookupService::TRANSACTION_BY_BY_USER,
+                'pages',
+                $pageId,
+                false,
+                "Published page '{$page->getKeyword()}'"
+            );
+
+            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $adapter = new PageRevisionAdapter($this->snapshots);
+            $trace = $this->traces->forWrite($source, $interactive, $actorKind);
+            $version = $this->journal->currentVersion(PageRevisionAdapter::KIND, $pageId) + 1;
+            $this->journal->appendSnapshot(
+                new RevisionDraft(
+                    PageRevisionAdapter::KIND,
+                    $pageId,
+                    $adapter->scopeKey($pageId),
+                    $version,
+                    LookupService::DATA_REVISION_OPERATIONS_PUBLISH,
+                    $source,
+                    $trace,
+                    null,
+                    $transaction->getId(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    $versionName,
+                    $now,
+                ),
+                PageSnapshotParts::forSnapshot($snapshot, $metadata),
+            );
+
+            $page->setPublishedCopy($json, $version);
+            $this->entityManager->persist($page);
+            $this->entityManager->flush();
+
+            $this->entityManager->commit();
+        } catch (ServiceException $e) {
+            $this->rollbackQuietly();
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->rollbackQuietly();
+            throw new ServiceException('Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $this->afterPublishedChange($pageId, $version);
+
+        return new PageVersionInfo(
+            $pageId,
+            $version,
+            $versionName,
+            $now,
+            $now,
+            $trace->userId === null ? null : ['id' => $trace->userId, 'name' => null],
+            $metadata,
+        );
+    }
+
+    /**
+     * Publish an older version again: its snapshot becomes the live copy. No new revision is written (the version
+     * already exists); the transaction log records who moved the copy and when.
+     *
+     * @throws ServiceException 403 without the update grant, 404 when the page or the version does not exist, 400 when it is hidden
+     */
+    public function publishVersion(int $pageId, int $versionId): PageVersionInfo
     {
         // Publishing needs the update grant on this page, besides the route permission.
         $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
@@ -165,94 +198,46 @@ class PageVersionService extends BaseService
         try {
             $this->entityManager->beginTransaction();
 
-            // Get the page entity
-            $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
-            if (!$page) {
-                $this->throwNotFound("Page with ID {$pageId} not found");
-            }
+            $page = $this->lockedPage($pageId);
+            $info = $this->getVersion($pageId, $versionId);
+            $snapshot = $this->versionSnapshot($pageId, $versionId);
 
-            // Get the version entity
-            $version = $this->pageVersionRepository->find($versionId);
-            if (!$version) {
-                $this->throwNotFound("Version with ID {$versionId} not found");
-            }
-
-            // Verify the version belongs to this page
-            if ($version->getPage()?->getId() !== $pageId) {
-                $this->throwBadRequest("Version {$versionId} does not belong to page {$pageId}");
-            }
-
-            // Update the version's published_at timestamp
-            $version->setPublishedAt(new \DateTime());
-
-            // Update the page's published version
-            $page->setPublishedVersion($version);
-
-            $this->entityManager->persist($version);
+            $page->setPublishedCopy(
+                json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+                $versionId,
+            );
             $this->entityManager->persist($page);
             $this->entityManager->flush();
 
-            // Log the transaction
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'pages',
                 $pageId,
-                $page,
-                "Published version {$version->getVersionNumber()} for page '{$page->getKeyword()}'"
+                false,
+                "Published version {$versionId} for page '{$page->getKeyword()}'"
             );
 
             $this->entityManager->commit();
-            $this->invalidatePublishedSettingsCaches($pageId);
-
-            // Plugin listeners hear about the published page once it is committed
-            // and the caches are fresh, never when a surrounding transaction rolls
-            // back (C24). This is the only door that publishes a version, so the
-            // dispatch is not repeated in createAndPublishVersion(); unpublishing
-            // sends nothing.
-            $this->pluginEvents->dispatchAfterCommit(new PagePublishedEvent($pageId, $version->getVersionNumber()));
-
-            return $version;
-        } catch (\Exception $e) {
-            $this->entityManager->rollback();
-            throw new \App\Exception\ServiceException(
-                "Failed to publish version: " . $e->getMessage(),
-                500
-            );
+        } catch (ServiceException $e) {
+            $this->rollbackQuietly();
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->rollbackQuietly();
+            throw new ServiceException('Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+
+        $this->afterPublishedChange($pageId, $versionId);
+
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
+        return new PageVersionInfo($info->pageId, $info->version, $info->name, $info->createdAt, $now, $info->createdBy, $info->metadata);
     }
 
     /**
-     * Create and publish a new version in one operation
-     * 
-     * @param int $pageId The page ID
-     * @param string|null $versionName Optional user-defined name for the version
-     * @param array<string, mixed>|null $metadata Optional metadata
-     * @param int|null $languageId Language ID for page data retrieval
-     * @return PageVersion The created and published version
-     */
-    public function createAndPublishVersion(
-        int $pageId,
-        ?string $versionName = null,
-        ?array $metadata = null,
-        ?int $languageId = null
-    ): PageVersion {
-        // Publishing needs the update grant on this page, besides the route permission.
-        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
-
-        // Create the version
-        $version = $this->createVersion($pageId, $versionName, $metadata, $languageId);
-
-        // Publish it
-        return $this->publishVersion($pageId, (int) $version->getId());
-    }
-
-    /**
-     * Unpublish the current version (revert to draft mode)
-     * 
-     * @param int $pageId The page ID
-     * @return void
-     * @throws \App\Exception\ServiceException If page not found
+     * Unpublish: empty the live copy, so the page serves its draft again, and write an `unpublish` revision.
+     *
+     * @throws ServiceException 403 without the update grant, 404 when the page does not exist or is deleted
      */
     public function unpublishPage(int $pageId): void
     {
@@ -262,292 +247,204 @@ class PageVersionService extends BaseService
         try {
             $this->entityManager->beginTransaction();
 
-            // Get the page entity
-            $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
-            if (!$page) {
-                $this->throwNotFound("Page with ID {$pageId} not found");
-            }
+            $page = $this->lockedPage($pageId);
+            $wasPublished = $page->isPublished();
+            $publishedVersion = $page->getPublishedVersion();
 
-            // Remove the published version reference
-            $page->setPublishedVersion(null);
-
+            $page->setPublishedCopy(null, null);
             $this->entityManager->persist($page);
             $this->entityManager->flush();
 
-            // Log the transaction
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'pages',
                 $pageId,
-                $page,
+                false,
                 "Unpublished page '{$page->getKeyword()}' - reverted to draft mode"
             );
 
+            if ($wasPublished && $publishedVersion !== null) {
+                $this->writeUnpublishRevision($pageId, $publishedVersion, $transaction->getId());
+            }
+
             $this->entityManager->commit();
-            $this->invalidatePublishedSettingsCaches($pageId);
-        } catch (\Exception $e) {
-            $this->entityManager->rollback();
-            throw new \App\Exception\ServiceException(
-                "Failed to unpublish page: " . $e->getMessage(),
-                500
-            );
+        } catch (ServiceException $e) {
+            $this->rollbackQuietly();
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->rollbackQuietly();
+            throw new ServiceException('Failed to unpublish page: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+
+        $this->invalidatePublishedSettingsCaches($pageId);
     }
 
     /**
-     * Get the currently published version for a page
-     * 
-     * @param int $pageId The page ID
-     * @return PageVersion|null The published version or null if no version is published
+     * The version number the page serves now (the live copy), null when it serves its draft.
+     *
+     * @throws ServiceException 404 when the page does not exist or is deleted
      */
-    public function getPublishedVersion(int $pageId): ?PageVersion
+    public function getPublishedVersionNumber(int $pageId): ?int
     {
-        $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
+        $page = $this->pageRepository->find($pageId);
         if (!$page) {
             $this->throwNotFound("Page with ID {$pageId} not found");
         }
 
-        $publishedVersionId = $page->getPublishedVersionId();
-        if (!$publishedVersionId) {
-            return null;
-        }
-
-        return $this->pageVersionRepository->find($publishedVersionId);
+        return $page->getPublishedVersion();
     }
 
     /**
-     * Get a specific version by ID
-     * 
-     * @param int $versionId The version ID
-     * @return PageVersion The version
-     * @throws \App\Exception\ServiceException If version not found
+     * The version the page serves now, null when it serves its draft.
+     *
+     * @throws ServiceException 404 when the page does not exist or is deleted
      */
-    public function getVersionById(int $versionId): PageVersion
+    public function getPublishedVersion(int $pageId): ?PageVersionInfo
     {
-        $version = $this->pageVersionRepository->find($versionId);
-        if (!$version) {
+        $number = $this->getPublishedVersionNumber($pageId);
+
+        return $number === null ? null : $this->getVersion($pageId, $number);
+    }
+
+    /**
+     * One published version of the page.
+     *
+     * @throws ServiceException 404 when the page has no such version (or it is not a publish)
+     */
+    public function getVersion(int $pageId, int $versionId): PageVersionInfo
+    {
+        $header = $this->journal->header(PageRevisionAdapter::KIND, $pageId, $versionId);
+        if (($header['operation'] ?? null) !== LookupService::DATA_REVISION_OPERATIONS_PUBLISH) {
             $this->throwNotFound("Version with ID {$versionId} not found");
         }
 
-        return $version;
+        return PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $versionId));
     }
 
     /**
-     * Get all versions for a page
-     * 
-     * @param int $pageId The page ID
-     * @return PageVersion[] Array of versions
+     * The snapshot a version holds (`page`, `bound_items`, `bound_assets`).
+     *
+     * @return array<string, mixed>
+     * @throws ServiceException 404 when the page has no such version
      */
-    public function getPageVersions(int $pageId): array
+    public function getVersionSnapshot(int $pageId, int $versionId): array
     {
-        return $this->pageVersionRepository->findByPage($pageId);
+        $this->getVersion($pageId, $versionId);
+
+        return $this->versionSnapshot($pageId, $versionId);
     }
 
     /**
-     * Get version history with pagination
-     * 
-     * Includes a fast check to detect if the current draft has unpublished changes
-     * compared to the published version using MD5 hash comparison.
-     * 
-     * @param int $pageId The page ID
-     * @param int $limit Maximum number of versions to return
-     * @param int $offset Offset for pagination
-     * @return array<string, mixed> Array containing versions, total count, and unpublished changes flag
+     * The page's versions, newest first (the hidden ones are left out), with the paging the API shows.
+     *
+     * @return array{versions: list<array<string, mixed>>, total_count: int, limit: int, offset: int, has_unpublished_changes: bool}
      */
     public function getVersionHistory(int $pageId, int $limit = 10, int $offset = 0): array
     {
-        // Get entities normally with Doctrine - ensure we get objects, not arrays
-        $versions = $this->pageVersionRepository->getVersionHistory($pageId, $limit, $offset);
-        $totalCount = $this->pageVersionRepository->countVersionsByPage($pageId);
+        if (!$this->pageRepository->find($pageId)) {
+            $this->throwNotFound("Page with ID {$pageId} not found");
+        }
 
-        // Convert timezone for output WITHOUT modifying managed entities
+        $limit = max(1, $limit);
+        $offset = max(0, $offset);
+        $found = $this->journal->headers(
+            PageRevisionAdapter::KIND,
+            $pageId,
+            [LookupService::DATA_REVISION_OPERATIONS_PUBLISH],
+            false,
+            $limit,
+            $offset,
+        );
+
+        // Convert to the CMS timezone for display
         $cmsTimezone = new \DateTimeZone($this->cmsPreferenceService->getDefaultTimezoneCode());
-        $formattedVersions = array_map(function (PageVersion $version) use ($cmsTimezone) {
-            // Convert to CMS timezone for display (don't modify the entity)
-            $createdAt = $version->getCreatedAt()->setTimezone($cmsTimezone);
-            $publishedAt = $version->getPublishedAt();
-            if ($publishedAt) {
-                $publishedAt = $publishedAt->setTimezone($cmsTimezone);
-            }
-
-            return [
-                'id' => $version->getId(),
-                'page_id' => $version->getPage()?->getId(),
-                'version_number' => $version->getVersionNumber(),
-                'version_name' => $version->getVersionName(),
-                'created_at' => $createdAt->format('Y-m-d H:i:s'),
-                'published_at' => $publishedAt?->format('Y-m-d H:i:s'),
-                'created_by' => $version->getCreatedBy()?->getId(),
-                'is_published' => $version->isPublished(),
-                'metadata' => $version->getMetadata(),
+        $versions = [];
+        foreach ($found['items'] as $header) {
+            $info = PageVersionInfo::fromHeader($pageId, $header, $this->metadataOf($pageId, $this->asInt($header['version'] ?? 0)));
+            $versions[] = [
+                'id' => $info->id(),
+                'page_id' => $pageId,
+                'version_number' => $info->version,
+                'version_name' => $info->name,
+                'created_at' => $info->createdAt->setTimezone($cmsTimezone)->format('Y-m-d H:i:s'),
+                'published_at' => $info->publishedAt?->setTimezone($cmsTimezone)->format('Y-m-d H:i:s'),
+                'created_by' => $info->createdBy['id'] ?? null,
+                'is_published' => $info->isPublished(),
+                'metadata' => $info->metadata,
             ];
-        }, $versions);
-
-        // Fast check: Does the draft have unpublished changes?
-        $hasUnpublishedChanges = $this->hasUnpublishedChanges($pageId);
+        }
 
         return [
-            'versions' => $formattedVersions,
-            'total_count' => $totalCount,
+            'versions' => $versions,
+            'total_count' => $found['total'],
             'limit' => $limit,
             'offset' => $offset,
-            'has_unpublished_changes' => $hasUnpublishedChanges
+            'has_unpublished_changes' => $this->hasUnpublishedChanges($pageId),
         ];
     }
 
     /**
-     * Fast check to determine if current draft has unpublished changes
-     * 
-     * Uses MD5 hash comparison of normalized JSON structures for speed.
-     * This is much faster than full diff comparison (typically < 50ms).
-     * 
-     * @param int $pageId The page ID
-     * @return bool True if draft differs from published version, false otherwise
+     * Does the draft differ from what the page serves? Read from the live copy and the draft rows, never the journal.
+     * A page that is not published always has unpublished changes.
      */
     public function hasUnpublishedChanges(int $pageId): bool
     {
         try {
-            // Get the published version
-            $publishedVersion = $this->getPublishedVersion($pageId);
-            
-            // If no published version exists, there are always "unpublished changes"
-            if (!$publishedVersion) {
+            $page = $this->pageRepository->find($pageId);
+            if (!$page) {
+                $this->throwNotFound("Page with ID {$pageId} not found");
+            }
+
+            $published = $page->getPublishedSnapshot();
+            if ($published === null) {
                 return true;
             }
 
-            // Get current draft structure
-            $draftJson = $this->getRawPageStructure($pageId);
-            
-            // Get published version structure
-            $publishedJson = $publishedVersion->getPageJson();
-            
-            // Generate normalized hashes for comparison
-            $draftHash = $this->generateStructureHash($draftJson);
-            $publishedHash = $this->generateStructureHash($publishedJson);
-            
-            // If hashes differ, there are unpublished changes
-            return $draftHash !== $publishedHash;
+            return $this->generateStructureHash($this->snapshots->buildPage($pageId))
+                !== $this->generateStructureHash(['page' => is_array($published['page'] ?? null) ? $published['page'] : []]);
         } catch (\Exception $e) {
-            // If any error occurs, assume there are changes (fail-safe)
+            // Whatever goes wrong, assume there are changes (fail-safe)
             return true;
         }
     }
 
     /**
-     * Published page settings feed the public page list and menus, so a
-     * publish or unpublish must refresh those caches.
-     */
-    private function invalidatePublishedSettingsCaches(int $pageId): void
-    {
-        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
-        $this->cache->withCategory(CacheService::CATEGORY_PAGES)->invalidateAllListsInCategory();
-        $this->navigationCacheInvalidator->invalidateForPage($pageId);
-
-        // Live sync: the published page and the menu changed for everyone who may see the page.
-        $this->notices->pagePublishedChanged($pageId);
-    }
-
-    /**
-     * Generate a fast hash of page structure for comparison
+     * Compare two versions of a page.
      *
-     * Normalizes the JSON structure to ensure consistent hashing:
-     * - Sorts arrays by keys recursively (handles property order differences)
-     * - Consistent formatting without whitespace
-     * - Uses MD5 for speed (we only need equality check, not security)
-     *
-     * @param array<string, mixed> $pageStructure The page JSON structure
-     * @return string MD5 hash of normalized structure
+     * @param string $format unified, side_by_side, json_patch or summary
+     * @param bool $includePageJson also return both page structures and the styles' field info (see addComparisonStructures)
+     * @return array<string, mixed>
+     * @throws ServiceException 404 when the page lacks one of the versions
      */
-    private function generateStructureHash(array $pageStructure): string
+    public function compareVersions(int $pageId, int $versionId1, int $versionId2, string $format = 'unified', bool $includePageJson = false): array
     {
-        // Use JsonNormalizer to sort keys consistently before hashing
-        // This ensures identical content with different property orders hash the same
-        $normalizedJson = JsonNormalizer::normalize($pageStructure, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $version1 = $this->getVersion($pageId, $versionId1);
+        $version2 = $this->getVersion($pageId, $versionId2);
 
-        // Use MD5 for speed (collision resistance not needed for this use case)
-        return md5($normalizedJson);
-    }
+        $json1 = $this->pageStructureOf($pageId, $versionId1);
+        $json2 = $this->pageStructureOf($pageId, $versionId2);
 
-    /**
-     * Compare two versions using php-diff library
-     * 
-     * Supports multiple diff formats:
-     * - unified: Unified diff format (default)
-     * - side_by_side: Side-by-side HTML comparison
-     * - json_patch: JSON Patch (RFC 6902) format
-     * - summary: High-level summary of changes
-     * 
-     * @param int $versionId1 First version ID
-     * @param int $versionId2 Second version ID
-     * @param string $format Diff format (unified, side_by_side, json_patch, summary)
-     * @param bool $includePageJson Also return both page structures and the styles' field info (see addComparisonStructures)
-     * @return array<string, mixed> Comparison result
-     * @throws \App\Exception\ServiceException If versions not found
-     */
-    public function compareVersions(int $versionId1, int $versionId2, string $format = 'unified', bool $includePageJson = false): array
-    {
-        // Get both versions
-        $version1 = $this->getVersionById($versionId1);
-        $version2 = $this->getVersionById($versionId2);
-
-        // Verify both versions belong to the same page
-        if ($version1->getPage()?->getId() !== $version2->getPage()?->getId()) {
-            $this->throwBadRequest("Versions must belong to the same page");
-        }
-
-        // Get the JSON data for both versions
-        $json1 = $version1->getPageJson();
-        $json2 = $version2->getPageJson();
-
-        // Normalize the JSON structures
         $normalized1 = JsonNormalizer::normalize($json1);
         $normalized2 = JsonNormalizer::normalize($json2);
 
         $result = [
             'version1' => [
-                'id' => $version1->getId(),
-                'version_number' => $version1->getVersionNumber(),
-                'version_name' => $version1->getVersionName(),
-                'created_at' => $version1->getCreatedAt()->format('Y-m-d H:i:s')
+                'id' => $version1->id(),
+                'version_number' => $version1->version,
+                'version_name' => $version1->name,
+                'created_at' => $version1->createdAt->format('Y-m-d H:i:s'),
             ],
             'version2' => [
-                'id' => $version2->getId(),
-                'version_number' => $version2->getVersionNumber(),
-                'version_name' => $version2->getVersionName(),
-                'created_at' => $version2->getCreatedAt()->format('Y-m-d H:i:s')
+                'id' => $version2->id(),
+                'version_number' => $version2->version,
+                'version_name' => $version2->name,
+                'created_at' => $version2->createdAt->format('Y-m-d H:i:s'),
             ],
-            'format' => $format
+            'format' => $format,
         ];
 
-        switch ($format) {
-            case 'side_by_side':
-                $result['diff'] = DiffHelper::calculate(
-                    $normalized1,
-                    $normalized2,
-                    'SideBySide',
-                    ['detailLevel' => 'word']
-                );
-                break;
-
-            case 'json_patch':
-                $result['diff'] = $this->createJsonPatch($json1, $json2);
-                break;
-
-            case 'summary':
-                $result['diff'] = JsonNormalizer::getDifferenceSummary($json1, $json2);
-                break;
-
-            case 'unified':
-            default:
-                $result['diff'] = DiffHelper::calculate(
-                    $normalized1,
-                    $normalized2,
-                    'Unified',
-                    ['detailLevel' => 'line']
-                );
-                break;
-        }
+        $result['diff'] = $this->diff($format, $normalized1, $normalized2, $json1, $json2);
 
         if ($includePageJson) {
             $this->addComparisonStructures($result, 'version1', $json1, 'version2', $json2);
@@ -557,34 +454,20 @@ class PageVersionService extends BaseService
     }
 
     /**
-     * Compare current draft page with a specific version
-     * 
-     * This allows comparing the current unsaved draft state with a published version
-     * to show what changes have been made since the last publish.
-     * 
-     * @param int $pageId The page ID
-     * @param int $versionId The version ID to compare against
-     * @param string $format Diff format (unified, side_by_side, json_patch, summary)
-     * @param bool $includePageJson Also return both page structures and the styles' field info (see addComparisonStructures)
-     * @return array<string, mixed> Comparison result with draft and version data
-     * @throws \App\Exception\ServiceException If page or version not found
+     * Compare the page's draft with one of its versions (what changed since that version was published).
+     *
+     * @param string $format unified, side_by_side, json_patch or summary
+     * @param bool $includePageJson also return both page structures and the styles' field info (see addComparisonStructures)
+     * @return array<string, mixed>
+     * @throws ServiceException 404 when the page or the version does not exist
      */
     public function compareDraftWithVersion(int $pageId, int $versionId, string $format = 'side_by_side', bool $includePageJson = false): array
     {
-        // Get the current draft page structure
-        $draftJson = $this->getRawPageStructure($pageId);
+        $draftJson = $this->snapshots->buildPage($pageId);
+        $version = $this->getVersion($pageId, $versionId);
+        $versionJson = $this->pageStructureOf($pageId, $versionId);
 
-        // Get the version to compare against
-        $version = $this->getVersionById($versionId);
-
-        // Verify the version belongs to this page
-        if ($version->getPage()?->getId() !== $pageId) {
-            $this->throwBadRequest("Version {$versionId} does not belong to page {$pageId}");
-        }
-
-        $versionJson = $version->getPageJson();
-
-        // Normalize the JSON structures for comparison (sort keys to handle property order differences)
+        // Keys are sorted so a different property order does not show as a change
         $normalizedDraft = JsonNormalizer::normalize($draftJson, JSON_PRETTY_PRINT);
         $normalizedVersion = JsonNormalizer::normalize($versionJson, JSON_PRETTY_PRINT);
 
@@ -593,46 +476,18 @@ class PageVersionService extends BaseService
                 'id_pages' => $pageId,
                 'keyword' => $draftJson['page']['keyword'] ?? null,
                 'url' => $draftJson['page']['url'] ?? null,
-                'updated_at' => (new \DateTime())->format('Y-m-d H:i:s')
+                'updated_at' => (new \DateTime())->format('Y-m-d H:i:s'),
             ],
             'published_version' => [
-                'id' => $version->getId(),
-                'version_number' => $version->getVersionNumber(),
-                'version_name' => $version->getVersionName(),
-                'published_at' => $version->getPublishedAt() ? $version->getPublishedAt()->format('Y-m-d H:i:s') : null
+                'id' => $version->id(),
+                'version_number' => $version->version,
+                'version_name' => $version->name,
+                'published_at' => $version->publishedAt?->format('Y-m-d H:i:s'),
             ],
-            'format' => $format
+            'format' => $format,
         ];
 
-        // Generate diff based on format
-        switch ($format) {
-            case 'side_by_side':
-                $result['diff'] = DiffHelper::calculate(
-                    $normalizedVersion,
-                    $normalizedDraft,
-                    'SideBySide',
-                    ['detailLevel' => 'word']
-                );
-                break;
-
-            case 'json_patch':
-                $result['diff'] = $this->createJsonPatch($versionJson, $draftJson);
-                break;
-
-            case 'summary':
-                $result['diff'] = JsonNormalizer::getDifferenceSummary($versionJson, $draftJson);
-                break;
-
-            case 'unified':
-            default:
-                $result['diff'] = DiffHelper::calculate(
-                    $normalizedVersion,
-                    $normalizedDraft,
-                    'Unified',
-                    ['detailLevel' => 'line']
-                );
-                break;
-        }
+        $result['diff'] = $this->diff($format, $normalizedVersion, $normalizedDraft, $versionJson, $draftJson);
 
         if ($includePageJson) {
             $this->addComparisonStructures($result, 'published_version', $versionJson, 'draft', $draftJson);
@@ -683,11 +538,181 @@ class PageVersionService extends BaseService
     }
 
     /**
-     * Create JSON Patch (RFC 6902) from two JSON structures
-     * 
-     * @param array<string, mixed> $json1 First JSON structure
-     * @param array<string, mixed> $json2 Second JSON structure
-     * @return list<array<string, mixed>> JSON Patch operations
+     * "Delete" a version: take it out of the list. The revision, its values and every record that names it
+     * (`content_ref page:<id>@v<n>`) stay, so the reference still resolves. The version the page serves cannot be
+     * deleted.
+     *
+     * @throws ServiceException 403 without the update grant, 404 when the version does not exist, 400 when it is the live one
+     */
+    public function deleteVersion(int $pageId, int $versionId): void
+    {
+        // Deleting a version changes the page's history: it needs the update grant on the page.
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+
+        try {
+            $this->entityManager->beginTransaction();
+
+            $page = $this->lockedPage($pageId);
+            $info = $this->getVersion($pageId, $versionId);
+
+            if ($page->getPublishedVersion() === $versionId) {
+                $this->throwBadRequest('Cannot delete the currently published version. Unpublish it first.');
+            }
+
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_DELETE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'pages',
+                $pageId,
+                false,
+                "Deleted version {$info->version} for page '{$page->getKeyword()}'"
+            );
+
+            if (!$this->journal->hide(PageRevisionAdapter::KIND, $pageId, $versionId)) {
+                $this->throwNotFound("Version with ID {$versionId} not found");
+            }
+
+            $this->entityManager->commit();
+        } catch (ServiceException $e) {
+            $this->rollbackQuietly();
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->rollbackQuietly();
+            throw new ServiceException('Failed to delete version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Drop every cache that holds published page content, the menu and the live-sync notice (after a publish or an unpublish).
+     */
+    public function invalidatePublishedSettingsCaches(int $pageId): void
+    {
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
+        $this->cache->withCategory(CacheService::CATEGORY_PAGES)->invalidateAllListsInCategory();
+        $this->navigationCacheInvalidator->invalidateForPage($pageId);
+
+        // Live sync: the published page and the menu changed for everyone who may see the page.
+        $this->notices->pagePublishedChanged($pageId);
+    }
+
+    /**
+     * Caches, live sync and plugin listeners hear about a published page once it is committed (C24).
+     */
+    private function afterPublishedChange(int $pageId, int $version): void
+    {
+        $this->invalidatePublishedSettingsCaches($pageId);
+
+        // Never when a surrounding transaction rolls back; unpublishing sends nothing.
+        $this->pluginEvents->dispatchAfterCommit(new PagePublishedEvent($pageId, $version));
+    }
+
+    /**
+     * The page, locked for the rest of the transaction (two publishers of one page queue up).
+     */
+    private function lockedPage(int $pageId): Page
+    {
+        $page = $this->pageRepository->find($pageId);
+        if (!$page) {
+            $this->throwNotFound("Page with ID {$pageId} not found");
+        }
+        $this->entityManager->getConnection()->executeQuery('SELECT id FROM pages WHERE id = :id FOR UPDATE', ['id' => $pageId])->fetchAllAssociative();
+        $this->entityManager->refresh($page);
+
+        return $page;
+    }
+
+    /**
+     * The `unpublish` revision: the content does not change, so it holds no part (at a checkpoint number it
+     * holds the state, which is the one of the version that was live).
+     */
+    private function writeUnpublishRevision(int $pageId, int $liveVersion, ?int $transactionId): void
+    {
+        $adapter = new PageRevisionAdapter($this->snapshots);
+        $version = $this->journal->currentVersion(PageRevisionAdapter::KIND, $pageId) + 1;
+        $state = $version % RevisionJournal::CHECKPOINT_EVERY === 0
+            ? $this->journal->stateAt(PageRevisionAdapter::KIND, $pageId, $version - 1)
+            : null;
+
+        $this->journal->append(
+            new RevisionDraft(
+                PageRevisionAdapter::KIND,
+                $pageId,
+                $adapter->scopeKey($pageId),
+                $version,
+                LookupService::DATA_REVISION_OPERATIONS_UNPUBLISH,
+                LookupService::DATA_REVISION_SOURCES_ADMIN,
+                $this->traces->forWrite(LookupService::DATA_REVISION_SOURCES_ADMIN, true),
+                null,
+                $transactionId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "Unpublished version {$liveVersion}",
+            ),
+            [],
+            $state,
+        );
+    }
+
+    /**
+     * @return array<string, mixed> the snapshot a version holds
+     */
+    private function versionSnapshot(int $pageId, int $versionId): array
+    {
+        return PageSnapshotParts::join($this->journal->snapshotParts(PageRevisionAdapter::KIND, $pageId, $versionId));
+    }
+
+    /**
+     * @return array{page: array<string, mixed>} the page part of a version (what the comparisons work on)
+     */
+    private function pageStructureOf(int $pageId, int $versionId): array
+    {
+        $snapshot = $this->versionSnapshot($pageId, $versionId);
+
+        return ['page' => is_array($snapshot['page'] ?? null) ? PageSnapshotParts::asMap($snapshot['page']) : []];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function metadataOf(int $pageId, int $versionId): ?array
+    {
+        return PageSnapshotParts::metadataOf(
+            $this->journal->snapshotParts(PageRevisionAdapter::KIND, $pageId, $versionId, [PageSnapshotParts::PATH_METADATA]),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $left
+     * @param array<string, mixed> $right
+     * @return mixed the diff in the requested format
+     */
+    private function diff(string $format, string $normalizedLeft, string $normalizedRight, array $left, array $right): mixed
+    {
+        switch ($format) {
+            case 'side_by_side':
+                return DiffHelper::calculate($normalizedLeft, $normalizedRight, 'SideBySide', ['detailLevel' => 'word']);
+
+            case 'json_patch':
+                return $this->createJsonPatch($left, $right);
+
+            case 'summary':
+                return JsonNormalizer::getDifferenceSummary($left, $right);
+
+            case 'unified':
+            default:
+                return DiffHelper::calculate($normalizedLeft, $normalizedRight, 'Unified', ['detailLevel' => 'line']);
+        }
+    }
+
+    /**
+     * Create JSON Patch (RFC 6902) from two JSON structures.
+     *
+     * @param array<string, mixed> $json1
+     * @param array<string, mixed> $json2
+     * @return list<array<string, mixed>>
      */
     private function createJsonPatch(array $json1, array $json2): array
     {
@@ -700,26 +725,15 @@ class PageVersionService extends BaseService
 
             switch ($this->asString($change['type'] ?? '')) {
                 case 'addition':
-                    $operations[] = [
-                        'op' => 'add',
-                        'path' => $path,
-                        'value' => $change['value'] ?? null
-                    ];
+                    $operations[] = ['op' => 'add', 'path' => $path, 'value' => $change['value'] ?? null];
                     break;
 
                 case 'removal':
-                    $operations[] = [
-                        'op' => 'remove',
-                        'path' => $path
-                    ];
+                    $operations[] = ['op' => 'remove', 'path' => $path];
                     break;
 
                 case 'value_change':
-                    $operations[] = [
-                        'op' => 'replace',
-                        'path' => $path,
-                        'value' => $change['new_value'] ?? null
-                    ];
+                    $operations[] = ['op' => 'replace', 'path' => $path, 'value' => $change['new_value'] ?? null];
                     break;
             }
         }
@@ -728,263 +742,22 @@ class PageVersionService extends BaseService
     }
 
     /**
-     * Delete a version (hard delete)
-     * Note: Cannot delete a currently published version
-     * 
-     * @param int $versionId The version ID
-     * @return void
-     * @throws \App\Exception\ServiceException If version not found or is currently published
+     * @param array<string, mixed> $pageStructure
      */
-    public function deleteVersion(int $versionId): void
+    private function generateStructureHash(array $pageStructure): string
     {
-        // Deleting a version changes the page's history: it needs the update grant
-        // on the version's own page (not the page named in the URL), checked before
-        // the transaction so a refusal stays a 403.
-        $versionPageId = $this->getVersionById($versionId)->getPage()?->getId();
-        if ($versionPageId === null) {
-            $this->throwNotFound("Page not found for version {$versionId}");
-        }
-        $this->userContextAwareService->checkAdminAccessById($versionPageId, 'update');
+        // Keys are sorted first so identical content with another property order hashes the same
+        $normalizedJson = JsonNormalizer::normalize($pageStructure, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        try {
-            $this->entityManager->beginTransaction();
+        // MD5 for speed (collision resistance is not needed here)
+        return md5($normalizedJson);
+    }
 
-            $version = $this->getVersionById($versionId);
-
-            // Check if this is the currently published version
-            $page = $version->getPage();
-            if (!$page) {
-                $this->throwNotFound("Page not found for version {$versionId}");
-            }
-            if ($page->getPublishedVersionId() === $versionId) {
-                $this->throwBadRequest("Cannot delete the currently published version. Unpublish it first.");
-            }
-
-            // Log the transaction before deleting
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_DELETE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'page_versions',
-                $versionId,
-                $version,
-                "Deleted version {$version->getVersionNumber()} for page '{$page->getKeyword()}'"
-            );
-
-            $this->entityManager->remove($version);
-            $this->entityManager->flush();
-
-            $this->entityManager->commit();
-        } catch (\Exception $e) {
+    private function rollbackQuietly(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        if ($connection->isTransactionActive()) {
             $this->entityManager->rollback();
-            throw new \App\Exception\ServiceException(
-                "Failed to delete version: " . $e->getMessage(),
-                500
-            );
         }
     }
-
-    /**
-     * Apply retention policy: keep only the last N versions for a page
-     * 
-     * @param int $pageId The page ID
-     * @param int $keepCount Number of recent versions to keep
-     * @return int Number of versions deleted
-     */
-    public function applyRetentionPolicy(int $pageId, int $keepCount = 10): int
-    {
-        // Get the currently published version to protect it
-        $publishedVersion = $this->getPublishedVersion($pageId);
-        $publishedVersionId = $publishedVersion ? $publishedVersion->getId() : null;
-
-        // Get all versions for this page
-        $versions = $this->pageVersionRepository->findByPage($pageId);
-
-        // If we have fewer versions than the keep count, nothing to delete
-        if (count($versions) <= $keepCount) {
-            return 0;
-        }
-
-        // Sort versions by version number descending (most recent first)
-        usort($versions, function ($a, $b) {
-            return $b->getVersionNumber() <=> $a->getVersionNumber();
-        });
-
-        // Keep the most recent N versions and the published version
-        $versionsToKeep = array_slice($versions, 0, $keepCount);
-        $versionsToDelete = array_slice($versions, $keepCount);
-
-        $deletedCount = 0;
-
-        foreach ($versionsToDelete as $version) {
-            // Don't delete the published version
-            if ($version->getId() === $publishedVersionId) {
-                continue;
-            }
-
-            try {
-                $this->deleteVersion((int) $version->getId());
-                $deletedCount++;
-            } catch (\Exception $e) {
-                // Log error but continue
-                $this->logger->error(
-                    "Failed to delete version {$version->getId()}: " . $e->getMessage(),
-                    ['exception' => $e]
-                );
-            }
-        }
-
-        return $deletedCount;
-    }
-
-    /**
-     * Get raw page structure with ALL languages
-     *
-     * This returns the raw page structure including:
-     * - Page metadata
-     * - Sections with ALL language translations (not just one)
-     * - Conditions and data_config
-     * - NO retrieved_data or condition_debug (dynamic elements)
-     *
-     * @param int $pageId The page ID
-     * @return array{page: array<string, mixed>} Raw page structure with all languages
-     * @throws \App\Exception\ServiceException If page not found
-     */
-    private function getRawPageStructure(int $pageId): array
-    {
-        // Get the page entity
-        $page = $this->pagePublishedVersionRepairService->loadPageRepairingDanglingPublishedVersion($pageId);
-        if (!$page) {
-            $this->throwNotFound("Page with ID {$pageId} not found");
-        }
-
-        // Get all sections for this page (flat structure from DB)
-        $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
-
-        // Build nested hierarchical structure (without applying data) - use language ID 1 for property translations
-        $sections = $this->sectionUtilityService->buildNestedSections($flatSections, false, 1);
-
-        // Extract all section IDs
-        $sectionIds = $this->sectionUtilityService->extractSectionIds($sections);
-
-        // Get default language ID for fallback translations
-        $defaultLanguageId = null;
-        try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        } catch (\Exception $e) {
-            // If there's an error getting the default language, continue without fallback
-        }
-
-        // Fetch property translations (language ID 1) for fields of type 1
-        $propertyTranslations = $this->translationRepository->fetchTranslationsForSections($sectionIds, 1);
-
-        // Fetch default language translations for fallback
-        $defaultTranslations = [];
-        if ($defaultLanguageId) {
-            $defaultTranslations = $this->translationRepository->fetchTranslationsForSections($sectionIds, $defaultLanguageId);
-        }
-
-        // Apply property translations and default values (but NOT regular translations yet)
-        $this->sectionUtilityService->applySectionTranslations($sections, [], $defaultTranslations, $propertyTranslations);
-
-        // Now fetch ALL language translations for these sections
-        $allTranslations = $this->fetchAllLanguageTranslations($sectionIds);
-
-        // Apply ALL language translations to sections (this adds the 'translations' field for multi-language support)
-        $this->applyAllLanguageTranslations($sections, $allTranslations);
-
-        // Build the page structure
-        $pageData = [
-            'page' => [
-                'id' => $page->getId(),
-                'keyword' => $page->getKeyword(),
-                'url' => $page->getUrl(),
-                'parent_page_id' => $page->getParentPage()?->getId(),
-                'is_headless' => $page->isHeadless(),
-                'fields' => $this->pagesFieldsTranslationRepository->fetchFieldsByLanguageForPage($pageId, PageVersion::VERSIONED_PAGE_FIELDS),
-                'sections' => $sections
-            ]
-        ];
-
-        return $pageData;
-    }
-
-    /**
-     * Fetch translations for ALL languages for given section IDs
-     * 
-     * @param array<int, int> $sectionIds Array of section IDs
-     * @return array<int, array<int, array<string, array{content: mixed, meta: mixed}>>> Associative array [section_id => [language_id => [field_name => content]]]
-     */
-    private function fetchAllLanguageTranslations(array $sectionIds): array
-    {
-        if (empty($sectionIds)) {
-            return [];
-        }
-
-        // Query to get ALL translations for these sections across ALL languages
-        $qb = $this->translationRepository->createQueryBuilder('sft')
-            ->select('s.id AS section_id, f.id AS field_id, f.name AS field_name, l.id AS language_id, l.locale AS locale, sft.content, sft.meta')
-            ->leftJoin('sft.section', 's')
-            ->leftJoin('sft.field', 'f')
-            ->leftJoin('sft.language', 'l')
-            ->where('s.id IN (:sectionIds)')
-            ->setParameter('sectionIds', $sectionIds);
-
-        /** @var list<array<string, mixed>> $results */
-        $results = $qb->getQuery()->getResult();
-
-        // Organize results by section_id -> language_id -> field_name
-        $translations = [];
-        foreach ($results as $result) {
-            $sectionId = $this->asInt($result['section_id'] ?? 0);
-            $languageId = $this->asInt($result['language_id'] ?? 0);
-            $fieldName = $this->asString($result['field_name'] ?? '');
-
-            if (!isset($translations[$sectionId])) {
-                $translations[$sectionId] = [];
-            }
-            if (!isset($translations[$sectionId][$languageId])) {
-                $translations[$sectionId][$languageId] = [];
-            }
-
-            $translations[$sectionId][$languageId][$fieldName] = [
-                'content' => $result['content'] ?? null,
-                'meta' => $result['meta'] ?? null
-            ];
-        }
-
-        return $translations;
-    }
-
-    /**
-     * Apply ALL language translations to sections recursively
-     * 
-     * Preserves all existing section fields and adds multi-language translations
-     * 
-     * @param array<array-key, mixed> &$sections Sections array (passed by reference)
-     * @param array<int, mixed> $translations All language translations [section_id => [language_id => [field_name => content]]]
-     */
-    private function applyAllLanguageTranslations(array &$sections, array $translations): void
-    {
-        foreach ($sections as &$section) {
-            if (!is_array($section)) {
-                continue;
-            }
-
-            $sectionId = $this->asInt($section['id'] ?? 0);
-
-            if (isset($translations[$sectionId])) {
-                // Store all language translations in a special field
-                // This preserves all the original section fields from the database
-                $section['translations'] = $translations[$sectionId];
-            }
-
-            // Recursively process children
-            if (isset($section['children']) && is_array($section['children'])) {
-                $this->applyAllLanguageTranslations($section['children'], $translations);
-            }
-        }
-        unset($section);
-    }
-
 }
-

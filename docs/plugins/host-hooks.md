@@ -1,14 +1,14 @@
-# Host hooks for plugins (plugin API 0.3.0)
+# Host hooks for plugins (plugin API 0.2.0 and 0.3.0)
 
 Audience: Plugin authors.
 Status: active.
-Applies to: SelfHelp2 core >= 0.1.52 (C31 to C34 and the C20 additions: the core after 0.1.52), `@selfhelp/shared` plugin SDK `PLUGIN_API_VERSION` 0.3.0, mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
-Last verified: 2026-11-30.
+Applies to: SelfHelp2 core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (C31 to C35, the C20 additions, the journal API, the plugin seed and the `page_ref` of a plugin write); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30, C35).
+Last verified: 2026-12-02.
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
 A plugin extends only through its manifest and these host services. It must not add its own cache, queue, settings store or rate limiter. Results of deferred work go through `DataService::saveData` with the revision door `job` so `table:` change notices fire. A public plugin endpoint decides like a core form (page + section, page ACL, settings from the stored section).
 
-Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the doors added in 0.3.0 (C31 to C34, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record) need `0.3.0`. A bare version means at least this version within the same major: on host `0.2.0`, `0.1.0` is accepted, `0.3.0` is refused, `^0.1.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
+Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the 0.3.0 additions (C31 to C34, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record, and the December additions at the end) need `>=0.3.0`. A bare version means at least this version within the same major, the patch included: on host `0.3.0`, `0.3.0`, `0.2.0` and `0.2.9` are accepted, `0.3.1`, `0.4.0` and `1.0.0` are refused, and `^0.2.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
 
 ## Rules for web and mobile renderers
 
@@ -215,6 +215,10 @@ Only that user's `/auth/events` token includes the topic.
 - Jobs/imports leave `content_ref` null unless the caller sets it.
 - Use `pinnedVersion()` in the resolver (C6) so a started participant keeps their version.
 
+### Who wrote it (C2)
+
+Every revision of a record names its writer from facts only the host knows; a plugin never states who it is. `writer` is `plugin:<id>@<semver>` for a write through `PluginRecordWriterInterface::saveFor` and for a write inside the handler of a plugin job type (`core@<version>` for the host itself), `id_scheduled_jobs` names the job the host is running (shown as `job_id` in the history), and `actor_kind` is `user`, `visitor`, `job` or `system` from who is signed in or running. An administrator's impersonation shows as `impersonated_by`. `RecordWriteContext::withRandomSeed()` stores the seed of a random draw on the revision. Keep the writer's link to a job in mind when a job row is erased: the revision stays, the job link becomes empty.
+
 ## C20 — Managed users and writes for them
 
 ```php
@@ -277,6 +281,8 @@ Implement `PluginDomainEventListenerInterface`, declare `listens` in the manifes
 
 Delivered after commit. A throwing listener is logged and does not roll back the write. Listeners may queue jobs (C13), call C3 `changed()`, or send notices — not write data directly.
 
+`record.deleted` is also sent when records go for good without a delete of the record itself (F249): erasing the content of a data table (`POST /admin/data/tables/{id}/erase`) and purging a plugin each send one event per record that was still live (the purge sends them while the plugin and its tables still exist, so the plugin's own listener can remove what it kept for those records). Marking a table deleted sends nothing: its records stay.
+
 ## C25 — Recurring plugin jobs
 
 Manifest `recurringJobs: [{ name, type, cron, description }]`. Host keeps one queued future job per entry (`config.recurring = name`) and requeues after every run. Disable/uninstall removes them.
@@ -308,13 +314,14 @@ $tables->columnNames($pluginId, $tableName);     // field keys of the data colum
 $tables->markFileColumns($pluginId, $tableName, ['photo']);
 $tables->isReservedColumnKey('id_users');        // true: the data store keeps it
 $tables->rightsOn($pluginId, $tableName, $userId); // ['can_view' => …, 'can_update' => …, 'can_delete' => …]
-$tables->delete($pluginId, $tableName);          // records, history, files and grants go with it
+$tables->delete($pluginId, $tableName);          // marked deleted like in the data browser; nothing is removed
 ```
 
 Only tables under the plugin's `ownedDataTablePrefix`. `rightsOn` is the user's grant on the table (a
 superuser holds all; no table, no rights): a plugin checks it before showing or changing the records of
 other users, as the core does for its own data screens. Read records with `DataQueryEngine` (the table id from
-`findId`); write them with C20. A table can be deleted right after a write to it in the same request.
+`findId`); write them with C20. A deleted table keeps its records, history, files and grants until an admin erases
+it; a later `ensure` of the name creates a new table.
 
 ## C32 — Files of records in a plugin's tables
 
@@ -431,6 +438,18 @@ if (ui) {
 ```
 
 `ui` is the app's active adapter set (`IMobileUiAdapters` from `@selfhelp/shared/plugin-sdk`: `MobileButton`, `MobileText`, `MobileCard`, `MobileContainer`, the form controls, `MobileModal`), the same components the core styles render with. They are HeroUI Native and follow the app's theme and light/dark mode, so a plugin draws its native chrome (a loading line, an error box, a notice, a button) in the app's look instead of hard-coded colours. Use their semantic props (`emphasis`, `variant`, `size`), not raw colours. Not for content inside a plugin's WebView, which keeps its own CSS. Optional like C27 to C29: feature-detect and keep a plain fallback for an older app.
+
+## Plugin API 0.3.0 additions (December 2026 revision rework)
+
+The numbers `C6`, `C8`, `C14` and `C15` here are the contracts of the December 2026 revision rework; they are not the
+`C1` to `C30` above. The guide with the examples is [developer-guide.md](./developer-guide.md), section 9.
+
+| Service | What it gives a plugin | Notes |
+| --- | --- | --- |
+| `App\Plugin\Revision\PluginRevisionJournalInterface` (C8) | `recordVersion($type, $id, $snapshot, $label)`, `currentVersion`, `stateAt`, `history`, `markDeleted`, `restore` for the items of a type the plugin registers in `resourceTypes` | The versions live in the one revision journal as `res:<type>:<id>@v<n>`; the host fills writer, door and actor kind. Recording refuses an unregistered type; reading never does. `pinnedVersion()` (section "C19 — Content reference and pinning") reads it; an unregistered type gives `null`. |
+| `App\Plugin\Revision\PluginRandomSeedInterface` (C14) | `seedFor($type, $itemId, $userId, $attempt = 1)`: 64 lower-case hex characters, deterministic per instance, item, participant and attempt | Pass it as `randomSeed:` to `saveFor()` (stored as `random_seed` on the revision, exported as `_random_seed`). The render hook (section "C6 — Render hook") adds `section.plugin.seed` (attempt 1) for a signed-in participant. |
+| `PluginRecordWriterInterface::saveFor(..., randomSeed:, section:)` and `saveWithoutOwner(..., randomSeed:, section:)` (C14, C15) | `section:` is the scope from `PublicSectionAccessService::forSection()`; the host stores the page version that was served as `page_ref` | A plugin never builds a page reference itself. A write without a section leaves `page_ref` as it was. |
+| `GET /cms-api/v1/users/managed` (C6) | The picker of the participants the caller manages, `{items: [{id, label}], total, page, page_size}` | Permission `form.on_behalf`. The revision actor kind `on_behalf` is written by the core forms with `allow_on_behalf` and by `saveFor()` when a person writes for a participant they manage (the host decides it). |
 
 ## Lifecycle codes (dependencies)
 

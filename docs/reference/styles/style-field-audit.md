@@ -1,10 +1,19 @@
 # Style field audit (DB vs code)
 
 Audience: Developers and maintainers.
-Status: active (living audit — regenerate the data after catalog/renderer changes).
+Status: outdated (historical snapshot; see the banner).
 Applies to: the 90 core CMS styles and their 473 distinct in-use fields.
 Last verified: 2026-06-22.
 Source of truth: the live DB catalog (`admin/styles/schema`), `@selfhelp/shared` (registry + types + mapper), the web + mobile dispatch maps. Machine-readable companion: [`style-field-audit.generated.json`](./style-field-audit.generated.json), produced by `scripts/build-style-audit.php`.
+
+
+> **Historical snapshot (checked 2026-11-30).** This is the style field audit of 2026-06-22. Many of its
+> findings were since applied (for example the `shared_` prefix was dropped from 47
+> fields by `Version20260622165615`, and `web_px`/`web_py` were removed), and the
+> `mobile.md` plan it cites no longer exists in any repository. Do not use it as the
+> current field list: the style pages of this folder, the `GET /admin/styles/schema`
+> endpoint and the `@selfhelp/shared` style types are. To refresh the numbers run
+> `php scripts/build-style-audit.php` against a migrated database.
 
 > A deep, evidence-based comparison of what exists in the **database** (the truth)
 > against what the **shared types, web renderer, and mobile renderer** expect. It

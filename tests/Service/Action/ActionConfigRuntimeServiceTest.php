@@ -7,12 +7,10 @@
 
 namespace App\Tests\Service\Action;
 
-use App\Entity\Action;
 use App\Service\Action\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
 use App\Service\Core\InterpolationService;
 use App\Tests\Support\NarrowsJson;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,10 +31,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
             ->method('interpolateArray')
             ->willReturnCallback(static fn(array $config): array => $config);
 
-        $entityManager = $this->createStub(EntityManagerInterface::class);
-        $service = new ActionConfigRuntimeService($interpolationService, $entityManager);
+        $service = new ActionConfigRuntimeService($interpolationService);
 
-        $action = (new Action())->setConfig((string) json_encode([
+        $config = [
             ActionConfig::OVERWRITE_VARIABLES => false,
             ActionConfig::SELECTED_OVERWRITE_VARIABLES => ['send_after'],
             ActionConfig::BLOCKS => [[
@@ -46,9 +43,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
                     ],
                 ]],
             ]],
-        ]));
+        ];
 
-        $runtimeConfig = $service->buildRuntimeConfig($action, ['send_after' => 99]);
+        $runtimeConfig = $service->buildRuntimeConfig($config, ['send_after' => 99]);
 
         $this->assertSame(5, $this->jsonGet(
             $runtimeConfig,
@@ -72,10 +69,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
             ->method('interpolateArray')
             ->willReturnCallback(static fn(array $config): array => $config);
 
-        $entityManager = $this->createStub(EntityManagerInterface::class);
-        $service = new ActionConfigRuntimeService($interpolationService, $entityManager);
+        $service = new ActionConfigRuntimeService($interpolationService);
 
-        $action = (new Action())->setConfig((string) json_encode([
+        $config = [
             ActionConfig::OVERWRITE_VARIABLES => true,
             ActionConfig::SELECTED_OVERWRITE_VARIABLES => ['send_after'],
             ActionConfig::BLOCKS => [[
@@ -85,9 +81,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
                     ],
                 ]],
             ]],
-        ]));
+        ];
 
-        $runtimeConfig = $service->buildRuntimeConfig($action, ['send_after' => 99]);
+        $runtimeConfig = $service->buildRuntimeConfig($config, ['send_after' => 99]);
 
         $this->assertSame(99, $this->jsonGet(
             $runtimeConfig,
@@ -112,12 +108,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
      */
     public function testBuildRuntimeConfigPreservesPerRecipientPlaceholders(): void
     {
-        $service = new ActionConfigRuntimeService(
-            new InterpolationService(),
-            $this->createStub(EntityManagerInterface::class)
-        );
+        $service = new ActionConfigRuntimeService(new InterpolationService());
 
-        $action = (new Action())->setConfig((string) json_encode([
+        $config = [
             ActionConfig::BLOCKS => [[
                 ActionConfig::JOBS => [[
                     ActionConfig::NOTIFICATION => [
@@ -127,9 +120,9 @@ class ActionConfigRuntimeServiceTest extends TestCase
                     ],
                 ]],
             ]],
-        ]));
+        ];
 
-        $runtimeConfig = $service->buildRuntimeConfig($action, ['greeting' => 'Hello World']);
+        $runtimeConfig = $service->buildRuntimeConfig($config, ['greeting' => 'Hello World']);
 
         $recipient = self::asString($this->jsonGet(
             $runtimeConfig,

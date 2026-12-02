@@ -253,6 +253,7 @@ final class DataTableAdminAccessListener
             ->andWhere('rda.idResourceTypes = :pageType')
             ->andWhere('rda.resourceId = :pageId')
             ->andWhere('r.id != :adminRoleId')
+            ->andWhere('r.deletedAt IS NULL')
             ->setParameter('permission', self::PAGE_UPDATE_PERMISSION)
             ->setParameter('pageType', $pageResourceTypeId)
             ->setParameter('pageId', $pageId)

@@ -9,6 +9,7 @@
 namespace App\Repository;
 
 use App\Entity\Asset;
+use App\Service\Core\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -27,12 +28,14 @@ class AssetRepository extends ServiceEntityRepository
      * Find assets with pagination and search
      *
      * @param list<int>|null $assetIds Assets the caller may manage: null = all (admin)
+     * @param DeletedFilter $deleted which assets: the live ones (default), only the marked ones, or both (C3)
      * @return array{assets: list<Asset>, total: int}
      */
-    public function findAssetsWithPagination(int $page, int $pageSize, ?string $search = null, ?int $groupId = null, ?array $assetIds = null, ?int $folderId = null): array
+    public function findAssetsWithPagination(int $page, int $pageSize, ?string $search = null, ?int $groupId = null, ?array $assetIds = null, ?int $folderId = null, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         $qb = $this->createQueryBuilder('a')
             ->leftJoin('a.assetType', 'at');
+        $deleted->applyTo($qb, 'a');
 
         if ($search) {
             $qb->andWhere('a.name LIKE :search OR a.uuid LIKE :search OR a.alt LIKE :search OR a.mimeType LIKE :search OR at.lookupValue LIKE :search')
@@ -81,6 +84,7 @@ class AssetRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('a')
             ->select('IDENTITY(a.folder) AS folderId', 'COUNT(a.id) AS total')
             ->andWhere('a.folder IS NOT NULL')
+            ->andWhere('a.deletedAt IS NULL')
             ->groupBy('a.folder');
         $this->restrictToIds($qb, $assetIds);
 
@@ -111,6 +115,7 @@ class AssetRepository extends ServiceEntityRepository
         /** @var list<Asset> $assets */
         $assets = $this->createQueryBuilder('a')
             ->andWhere('IDENTITY(a.folder) IN (:folderIds)')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('folderIds', $folderIds)
             ->orderBy('a.id', 'ASC')
             ->getQuery()
@@ -127,6 +132,7 @@ class AssetRepository extends ServiceEntityRepository
         return (int) $this->createQueryBuilder('a')
             ->select('COUNT(a.id)')
             ->andWhere('IDENTITY(a.folder) = :folderId')
+            ->andWhere('a.deletedAt IS NULL')
             ->setParameter('folderId', $folderId)
             ->getQuery()
             ->getSingleScalarResult();
@@ -142,6 +148,7 @@ class AssetRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('a')
             ->andWhere('a.contentHash = :hash')
+            ->andWhere('a.deletedAt IS NULL')
             ->andWhere('a.id != :exceptId')
             ->setParameter('hash', $contentHash)
             ->setParameter('exceptId', $exceptAssetId);
@@ -156,9 +163,24 @@ class AssetRepository extends ServiceEntityRepository
         return $assets;
     }
 
+    /**
+     * The asset with this uuid, also one marked deleted: the caller decides what a marked asset may be used for.
+     */
     public function findOneByUuid(string $uuid): ?Asset
     {
         return $this->findOneBy(['uuid' => $uuid]);
+    }
+
+    /**
+     * Whether the live copy of a published page shows the asset (its address is in the copy). A page that is marked
+     * deleted shows nothing. Reads the live copy only, never the journal (rule 5.6b).
+     */
+    public function isShownByPublishedPage(string $uuid): bool
+    {
+        return $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT 1 FROM pages WHERE deleted_at IS NULL AND published_json IS NOT NULL AND published_json LIKE :needle LIMIT 1',
+            ['needle' => '%' . $uuid . '%'],
+        ) !== false;
     }
 
     /**
@@ -209,7 +231,8 @@ class AssetRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('a')
             ->leftJoin('a.assetType', 'at')
-            ->addSelect('at');
+            ->addSelect('at')
+            ->andWhere('a.deletedAt IS NULL');
 
         if ($ids !== []) {
             $qb->andWhere('a.id IN (:ids)')

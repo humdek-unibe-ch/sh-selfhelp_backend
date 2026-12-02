@@ -15,6 +15,7 @@ use App\Service\CMS\Admin\CmsAppService;
 use App\Service\CMS\Admin\CmsAppWizardService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\Security\DeletedListAccess;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,14 +33,15 @@ class AdminCmsAppController extends AbstractController
         private readonly CmsAppWizardService $cmsAppWizardService,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
-    public function listApps(): JsonResponse
+    public function listApps(Request $request): JsonResponse
     {
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->cmsAppService->listApps(),
+                $this->cmsAppService->listApps($this->deletedLists->filterFor($request->query->get('deleted'), 'admin.cms_app.delete')),
                 'responses/admin/cms_apps/list',
                 Response::HTTP_OK
             );
@@ -106,6 +108,27 @@ class AdminCmsAppController extends AbstractController
             $result = $this->cmsAppService->updateApp($id, $this->toAssocArray($data));
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/cms_apps/update', Response::HTTP_OK);
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Bring an app marked deleted back (409 `name_taken` when a live app holds the slug).
+     *
+     * @route /admin/cms-apps/{id}/restore
+     * @method POST
+     */
+    public function restoreApp(int $id): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->cmsAppService->restoreApp($id),
+                'responses/admin/cms_apps/detail',
+                Response::HTTP_OK
+            );
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {

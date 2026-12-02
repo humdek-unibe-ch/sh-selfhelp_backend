@@ -94,11 +94,15 @@ final class AssetManagementAccessTest extends QaWebTestCase
         $this->client->request('GET', '/cms-api/v1/admin/assets/' . $id, [], [], $other);
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
 
-        // Deleting removes the file and the asset's grants.
+        // Deleting only marks the asset (rule 5.6c): it leaves the lists of the people who managed it, and the
+        // admin can still read it, as a marked one (the grants and the file stay for the restore).
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $other);
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $this->client->request('GET', '/cms-api/v1/admin/assets', ['search' => 'qa-owned'], [], $other);
+        self::assertSame([], $this->data()['assets']);
         $this->client->request('GET', '/cms-api/v1/admin/assets/' . $id, [], [], $admin);
-        self::assertSame(404, $this->client->getResponse()->getStatusCode());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), 'A marked asset can still be read');
+        self::assertNotNull($this->data()['deleted_at'] ?? null, 'and says it is marked deleted');
     }
 
     /**

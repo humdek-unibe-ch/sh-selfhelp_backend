@@ -59,21 +59,24 @@ final class ActionFactory
     }
 
     /**
-     * Attach an action to a data table for a given trigger.
+     * Attach an action to a data table (none for the triggers that belong to no record) for a given trigger.
      *
      * @param array<string, mixed> $config decoded action config (will be JSON-encoded)
+     * @param array<string, mixed> $triggerConfig the settings of the trigger (`group_ids`, `inactive_days`, `time`)
      */
     public function createAction(
-        DataTable $dataTable,
+        ?DataTable $dataTable,
         string $triggerCode = LookupService::ACTION_TRIGGER_TYPES_FINISHED,
         array $config = [],
         string $name = 'qa_form_action',
+        array $triggerConfig = [],
     ): Action {
         $action = new Action();
         $action->setName($name);
         $action->setDataTable($dataTable);
         $action->setActionTriggerType($this->triggerLookup($triggerCode));
         $action->setConfig((string) json_encode($config, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $action->setTriggerConfig($triggerConfig);
 
         $this->em->persist($action);
         $this->em->flush();
@@ -90,13 +93,15 @@ final class ActionFactory
         string $tableName = 'qa_form_action',
         string $subject = 'QA action email',
         string $body = 'QA action email body',
+        ?string $blockKey = null,
+        ?string $jobKey = null,
     ): Action {
         $dataTable = $this->createDataTable($tableName);
 
         return $this->createAction(
             $dataTable,
             LookupService::ACTION_TRIGGER_TYPES_FINISHED,
-            self::immediateEmailConfig($subject, $body),
+            self::immediateEmailConfig($subject, $body, $blockKey, $jobKey),
         );
     }
 
@@ -107,33 +112,37 @@ final class ActionFactory
      * {@see \App\Service\Action\ActionSchedulerService} (the legacy `@user`
      * token is deprecated and rejected by admin validation).
      *
+     * The block and the job carry a stable key (contract C17) only when one is given: an admin save always assigns
+     * them, a config written straight into the database has none and its jobs name no block.
+     *
      * @return array<string, mixed>
      */
-    public static function immediateEmailConfig(string $subject, string $body): array
+    public static function immediateEmailConfig(string $subject, string $body, ?string $blockKey = null, ?string $jobKey = null): array
     {
-        return [
-            ActionConfig::BLOCKS => [
-                [
-                    ActionConfig::JOBS => [
-                        [
-                            ActionConfig::JOB_NAME => 'qa_form_action_email',
-                            ActionConfig::JOB_TYPE => '',
-                            ActionConfig::SCHEDULE_TIME => [
-                                ActionConfig::JOB_SCHEDULE_TYPES => LookupService::ACTION_SCHEDULE_TYPES_IMMEDIATELY,
-                            ],
-                            ActionConfig::NOTIFICATION => [
-                                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
-                                ActionConfig::RECIPIENT => '{{recipient.email}}',
-                                ActionConfig::SUBJECT => $subject,
-                                ActionConfig::BODY => $body,
-                                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
-                                ActionConfig::FROM_NAME => 'QA',
-                            ],
-                        ],
-                    ],
-                ],
+        $job = [
+            ActionConfig::JOB_NAME => 'qa_form_action_email',
+            ActionConfig::JOB_TYPE => '',
+            ActionConfig::SCHEDULE_TIME => [
+                ActionConfig::JOB_SCHEDULE_TYPES => LookupService::ACTION_SCHEDULE_TYPES_IMMEDIATELY,
+            ],
+            ActionConfig::NOTIFICATION => [
+                ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+                ActionConfig::RECIPIENT => '{{recipient.email}}',
+                ActionConfig::SUBJECT => $subject,
+                ActionConfig::BODY => $body,
+                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_NAME => 'QA',
             ],
         ];
+        if ($jobKey !== null) {
+            $job[ActionConfig::KEY] = $jobKey;
+        }
+        $block = [ActionConfig::JOBS => [$job]];
+        if ($blockKey !== null) {
+            $block[ActionConfig::KEY] = $blockKey;
+        }
+
+        return [ActionConfig::BLOCKS => [$block]];
     }
 
     private function triggerLookup(string $triggerCode): Lookup

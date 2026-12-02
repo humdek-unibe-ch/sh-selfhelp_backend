@@ -1,255 +1,49 @@
-# SH-SelfHelp API Security Architecture
+# API Security Architecture
 
-Audience: Developers and technical operators.
-Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
-Source of truth: Runtime code, configuration, migrations, and tests in this repository.
+- **Audience:** backend developers.
+- **Status:** active.
+- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Last verified:** 2026-11-30 (rewritten against the code; the voter layer and the `user_groups_permissions` table it described do not exist).
+- **Source of truth:** `config/packages/security.yaml`, `src/Security/JWTTokenAuthenticator.php`, `src/EventListener/ApiSecurityListener.php`, `src/Service/CMS/UserPermissionService.php`, `src/Routing/ApiRouteLoader.php`.
 
-This document outlines the security architecture for the SH-SelfHelp Symfony REST API, focusing on authentication, authorization, and permission management.
+Every request to `/cms-api/v1` passes three gates in this order. The other two access checks (page ACL and data access) run later in the services; see `concepts/concepts.md`, "The three checks".
 
-## 1. Authentication Flow
+## 1. Authentication (Symfony firewall)
 
-The application uses JWT (JSON Web Token) authentication implemented with LexikJWTBundle.
+- Firewall `api` (`^/cms-api/v1`), stateless, with the custom authenticator `JWTTokenAuthenticator`. It reads `Authorization: Bearer <access token>`, checks the Redis blacklist (logout) and loads the user. The access token holds only the user id; roles and permissions are read on each request.
+- `access_control`: `^/cms-api/v1/auth` is public, `^/cms-api/v1/admin` needs a signed-in user, everything else is public at this layer.
+- Login, refresh, logout, two-factor and impersonation tokens: [03-authentication-authorization.md](03-authentication-authorization.md).
 
-### 1.1 Authentication Process
+## 2. Route permission (`ApiSecurityListener`)
 
-1. **Login Request**: Client sends credentials to `/cms-api/v1/auth/login`
-2. **Credential Validation**: `AuthController::login` validates credentials using `LoginService`
-3. **JWT Generation**: On successful validation, a JWT token is generated
-4. **Token Response**: Token is returned to the client
-5. **Subsequent Requests**: Client includes the token in the `Authorization` header
-6. **Token Validation**: `JWTTokenAuthenticator` validates the token for each request
-7. **User Loading**: On successful validation, the user is loaded and set in the security context
+Runs on `kernel.controller` for every `/cms-api/` request except `OPTIONS`.
 
-### 1.2 Key Components
+1. Impersonation: routes in `IMPERSONATION_FORBIDDEN_ROUTES` (user delete, role and group changes, block, clean data, a second impersonation) are refused while impersonating, and every write is audited.
+2. `UserPermissionService::getRouteGuard($routeName)` returns the route's permissions and its `is_public` flag (cached in category `permissions`).
+3. A route declared public (`api_routes.is_public`, or `"public": true` on a plugin manifest route) passes.
+4. A route that is neither public nor has a permission is refused: 401 for a guest, 403 when signed in (F09). So is a request under `/cms-api/` that matched no route.
+5. Otherwise the caller needs **at least one** of the route's permissions (`UserPermissionService::getUserPermissions()`: the names reachable through `rel_roles_users` → `rel_permissions_roles`, live roles only, cached per user and role). A guest gets 401, a signed-in caller without the right 403.
 
-- **`JWTTokenAuthenticator`**: Custom authenticator that validates JWT tokens
-- **`JWTService`**: Service for token validation, blacklisting, and generation
-- **`UserContextService`**: Service to access the currently authenticated user
+The superuser role (`roles.is_superuser`) passes because it holds the permissions as rows; migrations that add a core permission give it to the superuser role.
 
-## 2. Authorization System
+## 3. Request validation
 
-The application uses a multi-layered approach to authorization:
+Controllers validate the body against its JSON Schema (`RequestValidatorTrait`, `JsonSchemaValidationService`) before calling a service. See [06-json-schema-validation.md](06-json-schema-validation.md).
 
-### 2.1 Layer 1: Symfony Security (Firewall & Access Control)
+## Tables
 
-Configured in `config/packages/security.yaml`, this provides basic route-based access control:
+| Table | Holds |
+| --- | --- |
+| `api_routes` | One row per route: name, version, path, controller, methods, requirements, params, `is_public`, `id_plugins` (plugin routes) |
+| `permissions` | Named rights such as `admin.page.update` |
+| `rel_api_routes_permissions` | Which permissions unlock a route |
+| `rel_permissions_roles` | Which permissions a role holds |
+| `rel_roles_users` | Which roles a user holds |
 
-```yaml
-security:
-    firewalls:
-        api:
-            pattern: ^/cms-api/v1
-            stateless: true
-            custom_authenticators:
-                - App\Security\JWTTokenAuthenticator
-    
-    access_control:
-        - { path: ^/cms-api/v1/auth, roles: PUBLIC_ACCESS }
-        - { path: ^/cms-api/v1,       roles: PUBLIC_ACCESS }
-        - { path: ^/cms-api/v1/admin, roles: IS_AUTHENTICATED_FULLY }
-```
+The generated catalogues `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` list every core route and permission (`php bin/console app:access:export`; CI fails when they are stale).
 
-### 2.2 Layer 2: API Route Permissions (Database-Driven)
+## Errors
 
-Routes are defined in the database (`api_routes` table) with associated permissions:
+All refusals become the standard envelope through `ApiExceptionListener`: 401 (not signed in), 403 (no permission), 404 (a page or item the caller may not see, so existence does not leak).
 
-1. **Route Definition**: Routes are stored in the `api_routes` table
-2. **Permission Association**: Permissions are associated with routes in the `rel_api_routes_permissions` junction table
-3. **Dynamic Loading**: `ApiRouteLoader` loads routes from the database and attaches permissions as route options
-4. **Permission Check**: `ApiSecurityListener` checks if the user has the required permissions for the route
-
-### 2.3 Layer 3: Voter-Based Authorization (Fine-Grained)
-
-Route-level permission enforcement is centralized in `ApiSecurityListener`
-(see §4.1). For object- or context-specific checks beyond route permissions,
-Symfony's standard voter system remains available:
-
-1. **Voters**: Add a custom `Voter` for object-scoped authorization logic
-2. **Controller Usage**: Controllers can use `$this->isGranted()` for fine-grained checks
-
-## 3. Permission System
-
-### 3.1 Database Structure
-
-- **`permissions`**: Stores available permissions
-  - `id`: Primary key
-  - `name`: Unique permission name (e.g., "view_users")
-  - `description`: Human-readable description
-
-- **`rel_api_routes_permissions`**: Junction table linking routes to permissions
-  - `id_api_routes`: Foreign key to `api_routes`
-  - `id_permissions`: Foreign key to `permissions`
-
-- **`user_groups_permissions`**: Junction table linking user groups to permissions
-  - `id_user_groups`: Foreign key to `user_groups`
-  - `id_permissions`: Foreign key to `permissions`
-
-### 3.2 Entity Relationships
-
-- **`Permission` Entity**: Represents a permission in the system
-- **`ApiRoute` Entity**: Represents an API route with associated permissions
-- **`User` Entity**: Has a method `getPermissionNames()` that returns all permissions the user has via their groups
-
-## 4. Implementation Details
-
-### 4.1 ApiSecurityListener
-
-The `ApiSecurityListener` is a key component that checks if a user has the required permissions for an API route:
-
-1. **Event Subscription**: Listens to the `kernel.controller` event, which occurs after authentication
-2. **Permission Extraction**: Extracts required permissions from the route options
-3. **User Permissions**: Gets the user's permissions via `UserContextService`
-4. **Permission Check**: Verifies if the user has at least one of the required permissions
-5. **Access Decision**: Allows or denies access based on the permission check
-
-```php
-// ApiSecurityListener.php (simplified)
-public function onKernelController(ControllerEvent $event): void
-{
-    // Get route and required permissions
-    $requiredPermissions = $route->getOption('permissions') ?? [];
-    
-    // If no permissions required, allow access
-    if (empty($requiredPermissions)) {
-        return;
-    }
-    
-    // Get user and their permissions
-    $user = $this->userContextService->getCurrentUser();
-    $userPermissions = $user->getPermissionNames();
-    
-    // Check if user has at least one required permission
-    $hasPermission = false;
-    foreach ($requiredPermissions as $permission) {
-        if (in_array($permission, $userPermissions)) {
-            $hasPermission = true;
-            break;
-        }
-    }
-    
-    // Deny access if no matching permission
-    if (!$hasPermission) {
-        throw new AccessDeniedException('You do not have permission to access this API endpoint.');
-    }
-}
-```
-
-## 5. How to Use and Extend the Permission System
-
-### 5.1 Adding a New Permission
-
-1. **Insert into Database**:
-   ```sql
-   INSERT INTO permissions (name, description) 
-   VALUES ('manage_content', 'Allows managing content pages');
-   ```
-
-2. **Assign to User Groups**:
-   ```sql
-   INSERT INTO user_groups_permissions (id_user_groups, id_permissions)
-   VALUES (1, (SELECT id FROM permissions WHERE name = 'manage_content'));
-   ```
-
-### 5.2 Creating a New API Route with Permissions
-
-1. **Insert Route into Database**:
-   ```sql
-   INSERT INTO api_routes (route_name, path, controller, methods, version)
-   VALUES ('content_management', '/content', 'App\\Controller\\Api\\V1\\Content\\ContentController::manage', 'POST,PUT,DELETE', 'v1');
-   ```
-
-2. **Assign Permissions to Route**:
-   ```sql
-   INSERT INTO rel_api_routes_permissions (id_api_routes, id_permissions)
-   VALUES (
-       (SELECT id FROM api_routes WHERE route_name = 'content_management' AND version = 'v1'),
-       (SELECT id FROM permissions WHERE name = 'manage_content')
-   );
-   ```
-
-### 5.3 Route Permission Checks Are Automatic
-
-You do not call any permission API in the controller for route-level checks:
-once a route has permissions associated (§5.2), `ApiSecurityListener` enforces
-them automatically on every request. For object-scoped checks, add a custom
-voter (§5.4).
-
-### 5.4 Custom Permission Checks
-
-For complex scenarios, create custom voters:
-
-```php
-// Example custom voter
-class ContentVoter extends Voter
-{
-    protected function supports(string $attribute, mixed $subject): bool
-    {
-        return $attribute === 'edit_content' && $subject instanceof Content;
-    }
-    
-    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
-    {
-        $user = $token->getUser();
-        
-        // Check if user is the content owner or has admin permission
-        return $subject->getOwnerId() === $user->getId() || 
-               in_array('admin_content', $user->getPermissionNames());
-    }
-}
-```
-
-## 6. Best Practices
-
-1. **Use Descriptive Permission Names**: Choose clear, descriptive names for permissions (e.g., `view_users`, `edit_content`).
-
-2. **Group Related Permissions**: Organize permissions logically (e.g., all content-related permissions together).
-
-3. **Least Privilege Principle**: Assign only the minimum permissions necessary for each user group.
-
-4. **Document Permissions**: Maintain documentation of all permissions and their purposes.
-
-5. **Audit Permission Changes**: Log changes to permissions and permission assignments.
-
-6. **Test Authorization Logic**: Write tests to verify that permission checks work correctly.
-
-7. **Use Voters for Complex Logic**: For complex authorization decisions, create custom voters rather than embedding logic in controllers.
-
-8. **Centralize Permission Checks**: Avoid duplicating permission-checking logic across the application.
-
-## 7. Troubleshooting
-
-### 7.1 Common Issues
-
-1. **User Not Authenticated**: If `UserContextService->getCurrentUser()` returns null when it shouldn't, check:
-   - Is the JWT token included in the request?
-   - Is the token valid and not expired?
-   - Is the authenticator working correctly?
-
-2. **Permission Denied Unexpectedly**: If a user is denied access when they should have permission:
-   - Check if the user has the required permission in the database
-   - Verify that the route has the correct permissions associated
-   - Look for typos in permission names
-
-3. **Route Not Found**: If a route is not being loaded:
-   - Verify the route exists in the `api_routes` table
-   - Check that the controller and action exist and are correctly specified
-
-### 7.2 Debugging
-
-1. **Enable Debug Logging**: Set the logger to debug level to see detailed permission checks:
-   ```yaml
-   # config/packages/dev/monolog.yaml
-   monolog:
-       handlers:
-           security:
-               level: debug
-               type: stream
-               path: "%kernel.logs_dir%/security.log"
-               channels: [security]
-   ```
-
-2. **Check Security Logs**: Look for log entries from `ApiSecurityListener`.
-
-3. **Use the Profiler**: In development, use the Symfony Profiler to inspect security details.
+How to add a permission or a route: [permission-system-guide.md](permission-system-guide.md).

@@ -2,8 +2,8 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core after 0.1.52, `compatibility.selfhelp` `>=0.1.53`), mobile renderer 0.4.0.
-Last verified: 2026-12-01.
+Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core 0.2.0, `compatibility.selfhelp` `>=0.2.0`), mobile renderer 0.4.0.
+Last verified: 2026-12-02.
 Source of truth: the plugin repository (`plugin.json` and its `docs/`); [host-hooks.md](host-hooks.md) for the host side.
 
 The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Mantine and a mobile part that runs SurveyJS in a WebView. This page says which host hooks it uses. Its own behaviour (screens, section fields, storage, mobile bridge) is documented in the plugin repository: `docs/developer/architecture.md`, `docs/developer/mobile-architecture.md`, `docs/user/user-guide.md`, `docs/reference/manifest.md`.

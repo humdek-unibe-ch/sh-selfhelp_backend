@@ -3,7 +3,7 @@
 Audience: Developers and maintainers (backend, `@selfhelp/shared`, frontend, mobile).
 Status: active (architecture contract — drives the planned field refactor).
 Applies to: SelfHelp2 CMS style catalog (`styles` / `fields` / `rel_fields_styles`), `@selfhelp/shared` style types + semantic mapper, the web (Mantine) renderer, and the mobile (HeroUI Native / React Native) renderer.
-Last verified: 2026-06-22.
+Last verified: 2026-11-30 (the `mobile.md` plan it cites is gone; field rules unchanged).
 Source of truth: the live DB catalog (`GET /cms-api/v1/admin/styles/schema`), `StyleRepository::deriveFieldScope()`, `@selfhelp/shared` (`theme/semantic.ts`, `registry/styles.registry.ts`, `types/styles/*`), the frontend `BasicStyle` dispatcher, and the mobile `BasicStyle` + `mobileStyleProps`.
 
 > This is the **field naming contract** for the style system. It is the rulebook
@@ -210,4 +210,4 @@ folder's established lowercase-kebab convention (matching `_conventions.md`,
 - [`style-mobile-mapping.md`](./style-mobile-mapping.md) — semantic contract → Mantine + HeroUI Native.
 - [`style-field-audit.md`](./style-field-audit.md) — the deep DB-vs-code audit.
 - [`style-refactoring-recommendations.md`](./style-refactoring-recommendations.md) — proposed cleanups.
-- `mobile.md` (repo root) — the full mobile rendering implementation plan.
+- `mobile.md`: the mobile rendering plan of mid 2026 that the `mobile.md §` references on this page point to; it is no longer in any repository (checked 2026-11-30).

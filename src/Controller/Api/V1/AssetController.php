@@ -70,10 +70,19 @@ final class AssetController extends AbstractController
             return new Response('Asset not found', Response::HTTP_NOT_FOUND);
         }
 
+        // An asset marked deleted (rule 5.6c) is not served to visitors, unless a published page still shows it;
+        // the people who manage it (and the admin) still read it.
+        if ($asset->isDeleted()
+            && !$this->accessService->canReadAsManager($asset)
+            && !$this->assetRepository->isShownByPublishedPage($asset->getUuid())
+        ) {
+            return new Response('Asset not found', Response::HTTP_NOT_FOUND);
+        }
+
         // Authorize BEFORE touching the filesystem.
         $this->accessService->assertCanView($asset);
 
-        $absolutePath = $this->storage->resolveForDelivery($asset->getUuid());
+        $absolutePath = $this->storage->resolveAsset($asset);
         if ($absolutePath === null) {
             return new Response('Asset not found', Response::HTTP_NOT_FOUND);
         }

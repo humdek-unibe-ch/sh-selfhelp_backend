@@ -199,7 +199,7 @@ sh-manager instance update website1                    # clean minor/patch
 sh-manager instance update website1 --accept-migration-risk   # destructive migration
 ```
 
-What an update does (verified by `apps/cli/src/smoke.test.ts`,
+What an update does (verified by the manager's `packages/app-actions/src/smoke.test.ts`,
 `0.1.0 -> 0.2.0`):
 
 1. **Compatibility preflight** — resolve the target core release; check the current

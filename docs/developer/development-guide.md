@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
@@ -25,14 +25,15 @@ Request → Firewall → JWT Auth → Route Permissions → ACL → Business Log
 ```
 - **JWT Authentication**: Stateless token-based authentication with refresh tokens
 - **Route-Level Permissions**: Database-driven permission checks per endpoint
-- **Fine-Grained ACL**: Page-level CRUD permissions using stored procedures
-- **Comprehensive Audit**: All operations logged via TransactionService
+- **Page ACL**: group-based `select` right per page (`page_acl_groups`, read through `get_user_acl`)
+- **Data access**: per-role grants on single pages, data tables, assets and groups (`role_data_access`)
+- **Comprehensive Audit**: data changes logged via TransactionService, history in the revision journal
 
 ### 3. **Strict Version Management**
-- **Semantic Versioning**: Major (DB changes), Minor (code changes)
-- **Database Versioning**: Tracked in `version` table with SQL update scripts
-- **API Versioning**: URL-based versioning with namespace separation
-- **Backward Compatibility**: Multiple API versions supported simultaneously
+- **Semantic Versioning**: the core version lives in `config/services.yaml` (`selfhelp_cms_version_default`), `CHANGELOG.md` and the git tag; see [07-versioning-strategy.md](./07-versioning-strategy.md)
+- **Database Versioning**: Doctrine migrations only; there is no `version` table and no SQL update script
+- **API Versioning**: URL-based (`/cms-api/v1`) with namespace separation
+- **Before 1.0**: breaking schema and API changes are allowed; no data is migrated
 
 ### 4. **Transaction Integrity**
 - **ACID Compliance**: All CUD operations wrapped in database transactions
@@ -74,7 +75,7 @@ graph TD
 1. **Symfony Security Firewall**: Basic route protection
 2. **JWT Token Authentication**: User identity verification
 3. **Route Permissions**: Database-driven endpoint access
-4. **ACL System**: Fine-grained resource permissions
+4. **Page ACL and data access**: group `select` per page; role grants per page, data table, asset and group
 5. **Business Logic Validation**: Service-level checks
 
 ### Content Management System
@@ -87,7 +88,8 @@ graph TD
     E[Styles] --> B
     F[Assets] --> G[File Storage]
     H[Users] --> I[Groups]
-    I --> J[Permissions]
+    H --> J[Roles]
+    J --> K[Permissions]
 ```
 
 ## Development Patterns
@@ -137,27 +139,21 @@ public function createResource($data): Entity
 ```php
 public function createResource(Request $request): JsonResponse
 {
-    try {
-        $validatedData = $this->validateRequest(
-            $request,
-            'requests/admin/create_resource',
-            $this->jsonSchemaValidationService
-        );
+    // RequestValidatorTrait throws RequestValidationException; the API
+    // exception listener turns it into the 400 envelope.
+    $validatedData = $this->validateRequest(
+        $request,
+        'requests/admin/create_resource',
+        $this->jsonSchemaValidationService
+    );
 
-        $resource = $this->service->createResource($validatedData);
+    $resource = $this->service->createResource($validatedData);
 
-        return $this->responseFormatter->formatSuccess(
-            $resource,
-            'responses/admin/resource',
-            Response::HTTP_CREATED
-        );
-    } catch (RequestValidationException $e) {
-        return $this->responseFormatter->formatError(
-            'Validation failed',
-            Response::HTTP_BAD_REQUEST,
-            $e->getValidationErrors()
-        );
-    }
+    return $this->responseFormatter->formatSuccess(
+        $resource,
+        'responses/admin/resource',
+        Response::HTTP_CREATED
+    );
 }
 ```
 
@@ -212,7 +208,7 @@ $this->cache->withCategory(CacheService::CATEGORY_GROUPS)->invalidateAllListsInC
 
 ### Request/Response Validation
 - All API requests validated against JSON schemas
-- Response validation in debug mode
+- Response validation only when `VALIDATE_RESPONSE_SCHEMA=1` (off in production)
 - Versioned schemas in `config/schemas/api/v1/`
 - Automatic error reporting with detailed messages
 
@@ -267,19 +263,20 @@ All API responses follow a consistent JSON envelope structure:
 ## Database Architecture
 
 ### Core Tables
-- **`api_routes`**: Dynamic route definitions
-- **`users`, `groups`, `permissions`**: Authentication/authorization
+- **`api_routes`**, **`rel_api_routes_permissions`**: database-driven routes and the permissions they need
+- **`users`, `groups`, `roles`, `permissions`**: people and access (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`)
+- **`page_acl_groups`**: which group sees which page; **`role_data_access`**: per-role grants
 - **`pages`, `sections`, `fields`**: CMS content structure
-- **`acl_groups`**: Fine-grained access control
-- **`transactions`**: Audit trail
-- **`version`**: Database version tracking
+- **`data_tables`, `data_cols`, `data_rows`, `data_cells`**: the generic data store
+- **`transactions`**, **`revisions`**: audit trail and history
+
+Column detail: [04-database-design.md](./04-database-design.md).
 
 ### Key Relationships
-- Users belong to Groups
-- Groups have Permissions
-- Routes require Permissions
-- Pages have ACL rules
-- All changes logged in Transactions
+- Users belong to Groups (what they see) and hold Roles (what they may do in the CMS)
+- Roles have Permissions; Routes require Permissions
+- Pages have group ACL rows; roles have data-access grants
+- Data changes are logged in Transactions
 
 ## ACL System
 
@@ -288,19 +285,18 @@ All API responses follow a consistent JSON envelope structure:
 #### 1. Admin Role-Based System (CMS Backend)
 - **Purpose**: Controls access to admin API routes and CMS functionality
 - **Users**: Admin users, editors, content managers
-- **Tables**: `roles`, `permissions`, `users_roles`, `roles_permissions`, `api_routes_permissions`
+- **Tables**: `roles`, `permissions`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `role_data_access`
 
 #### 2. Frontend User ACL System (Website Access)
 - **Purpose**: Fine-grained page-level permissions for website content
 - **Users**: Frontend website users, regular users
-- **Tables**: `groups`, `users_groups`, `acl_groups`
-- **Scope**: Page visibility and interaction permissions
+- **Tables**: `groups`, `rel_groups_users`, `page_acl_groups`
+- **Scope**: Page visibility. Page ACL is one right, `select`: whoever sees a page can use everything on it.
 
 ### ACL Permission Logic
-1. **User-Specific Rules**: Direct user-to-page ACL rules take precedence
-2. **Group Rules**: User inherits permissions from all groups they belong to
-3. **Maximum Permission**: Uses MAX() to grant access if ANY rule allows it
-4. **Default Deny**: Returns 0 (deny) if no rules exist for the user/page combination
+1. **Group Rules**: a user sees a page if any of their groups has `select` on it (there are no per-user ACL rows)
+2. **Admin**: the role with `is_superuser` sees every page without a group
+3. **Default Deny**: no row means no access; a page the caller may not see answers 404
 
 ### ACL Stored Procedure
 ```sql
@@ -311,20 +307,10 @@ CALL get_user_acl(userId, pageId)
 ## Transaction Logging
 
 ### Transaction Types
-- **INSERT**: Record creation
-- **UPDATE**: Record modification
-- **DELETE**: Record deletion
-- **SELECT**: Record access (read)
-- **LOGIN**: User login
-- **LOGOUT**: User logout
+Lookup group `transactionTypes` (`LookupService::TRANSACTION_TYPES_*`): `insert`, `select`, `update`, `delete`, `status_change`, `send_mail_ok` / `_fail` / `_skipped`, `send_notification_ok` / `_fail` / `_skipped`, `execute_task_ok` / `_fail`, `check_scheduledJobs`.
 
 ### Transaction Sources
-- **USER**: Action performed by user
-- **SYSTEM**: System-generated action
-- **ADMIN**: Administrative action
-- **API**: API-triggered action
-- **SCHEDULED**: Scheduled job action
-- **MIGRATION**: Database migration
+Lookup group `transactionBy` (`LookupService::TRANSACTION_BY_*`): `by_user`, `by_anonymous_user`, `by_system`, `by_system_user`, `by_cron_job`.
 
 ### Transaction Log Structure
 ```json
@@ -364,13 +350,12 @@ CALL get_user_acl(userId, pageId)
 ## Development Guidelines
 
 ### When to Increment Versions
-- **Major Version** (7.5.1 → 7.6.0): Database schema changes
-- **Minor Version** (7.5.1 → 7.5.2): Code-only changes
+The core is pre-1.0 (`0.x`): every minor may break. See [07-versioning-strategy.md](./07-versioning-strategy.md) for the places a bump must touch.
 
 ### Required Development Steps
 1. **Plan Changes**: Identify affected components
-2. **Create Migration**: SQL update script for DB changes
-3. **Update Routes**: Add new routes to `api_routes.sql`
+2. **Create Migration**: generate a Doctrine migration (`php bin/console make:migration`) for DB changes
+3. **Update Routes**: insert the `api_routes` and `rel_api_routes_permissions` rows in that migration, then run `php bin/console app:access:export`
 4. **Implement Code**: Follow established patterns
 5. **Create Schemas**: JSON validation schemas
 6. **Write Tests**: Comprehensive test coverage
@@ -388,11 +373,11 @@ CALL get_user_acl(userId, pageId)
 ### Configuration
 - `config/packages/security.yaml` - Security configuration
 - `config/services.yaml` - Service definitions
-- `config/routes/dynamic_api.yaml` - Dynamic route loading
+- `config/routes/dynamic_api.yaml` - Dynamic route loading (`src/Routing/ApiRouteLoader.php`)
 
 ### Database
 - `migrations/` - Doctrine migrations (the canonical schema: baseline + seed migrations)
-- `db/legacy/` - Deprecated historical SQL (reference only; NOT used by installs)
+- `db/legacy/new_create_db.sql` - SelfHelp 1 dump the seed migrations read through `LegacySeedTrait` (keep it; do not edit)
 
 ### Schemas
 - `config/schemas/api/v1/` - JSON validation schemas
@@ -409,17 +394,7 @@ CALL get_user_acl(userId, pageId)
 ## Version Management Strategy
 
 ### Database Versioning
-```sql
--- Major version update (7.5.1 → 7.6.0)
-UPDATE version SET version = 'v7.6.0';
-
--- Schema changes
-CREATE TABLE new_feature (...);
-ALTER TABLE existing_table ADD COLUMN new_field VARCHAR(255);
-
--- Data migrations
-INSERT INTO lookups (type_code, code, description) VALUES (...);
-```
+Schema and seed rows change only through generated Doctrine migrations in `migrations/`. The applied versions are recorded by Doctrine itself; there is no `version` table.
 
 ### API Versioning
 ```
@@ -437,17 +412,7 @@ INSERT INTO lookups (type_code, code, description) VALUES (...);
 5. **Transaction Tests**: Database operation integrity
 
 ### Test Database Pattern
-```php
-// No mocking - real database integration
-public function testCreateUser(): void
-{
-    $userData = ['username' => 'testuser', 'email' => 'test@example.com'];
-    $user = $this->userService->createUser($userData);
-
-    $this->assertInstanceOf(User::class, $user);
-    $this->assertEquals('testuser', $user->getUsername());
-}
-```
+Integration tests run against a real test database (`composer test:reset-db`), extend `tests/Support/QaWebTestCase` or `QaKernelTestCase`, and write only `qa_`-prefixed data. See [15-testing-guidelines.md](./15-testing-guidelines.md).
 
 ## Development Workflow
 
@@ -475,12 +440,12 @@ public function testCreateUser(): void
 
 ### Always Remember These Rules:
 
-1. **ENTITY RULE**: Use association objects, never primitive foreign keys
+1. **ENTITY RULE**: Prefer association objects over primitive foreign keys (some entities, such as `DataRow::idUsers`, keep an integer column on purpose)
 2. **TRANSACTION RULE**: Wrap all CUD operations in database transactions
 3. **CACHE RULE**: When using `invalidateEntityScope()`, always call `invalidateAllListsInCategory()`
 4. **RESPONSE RULE**: All responses must use the universal JSON envelope
 5. **VALIDATION RULE**: All requests must be validated against JSON schemas
-6. **LOGGING RULE**: All operations must be logged via TransactionService
+6. **LOGGING RULE**: Data-changing operations are logged via TransactionService
 7. **ACL RULE**: Check permissions before performing operations
 8. **TESTING RULE**: Never mock data, test against real database
 
@@ -491,7 +456,7 @@ public function testCreateUser(): void
 - **Validation Pattern**: JSON schema validation for all requests
 - **Response Pattern**: Universal envelope with proper status codes
 - **Error Handling Pattern**: Consistent exception handling and error responses
-- **ACL Pattern**: Two separate systems for admin and frontend permissions
+- **Access Pattern**: groups see (page ACL), roles edit (route permissions plus data-access grants)
 - **Versioning Pattern**: Semantic versioning with database and API versions
 
 ### Key Architectural Decisions:
@@ -500,20 +465,16 @@ public function testCreateUser(): void
 2. **Service-Oriented**: Thin controllers, rich services
 3. **Event-Driven**: Listeners for cross-cutting concerns
 4. **Generation-Based Caching**: O(1) cache invalidation
-5. **Stored Procedure ACL**: Efficient permission calculations
+5. **Cached ACL rows**: page ACL rows (from `get_user_acl`) are cached; no yes/no answer is cached
 6. **Comprehensive Logging**: Complete audit trail
-7. **Schema Validation**: Request/response validation in debug mode
+7. **Schema Validation**: requests always validated; responses only with `VALIDATE_RESPONSE_SCHEMA=1`
 8. **Version Management**: Strict semantic versioning
 
 ---
 
 ## Codebase Verification Status
 
-**✅ VERIFIED: October 7, 2025**
-- All documented patterns have been verified against the current codebase
-- Core architecture components are implemented correctly
-- Security, routing, caching, and transaction systems match documented patterns
-- **Key Update**: Cache service renamed from `ReworkedCacheService` to `CacheService`
+Checked against the code on 2026-11-30 (see `Last verified`). The cache service is `CacheService` (some docblocks still say `ReworkedCacheService`).
 
 **This development guide serves as the authoritative reference for patterns and best practices in the SelfHelp Symfony Backend project. All new code must follow these established patterns.**
 

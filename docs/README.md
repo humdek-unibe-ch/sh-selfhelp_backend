@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers, technical operators, plugin authors, and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-29.
+Last verified: 2026-11-30 (audit of all backend docs; see the workspace `concepts/work/2026-11-30-backend-docs-audit/report.md`).
 Source of truth: Runtime backend code, migrations, JSON schemas, `AGENTS.md`, and the linked docs below.
 
 Navigation entrypoint for the backend documentation. Docs are organized by audience and purpose per the Documentation Rules in `AGENTS.md`.
@@ -22,7 +22,7 @@ Navigation entrypoint for the backend documentation. Docs are organized by audie
 | Backend architecture and workflow | [developer/index.md](developer/index.md) |
 | Edit content as a non-technical admin (variables, data naming, emails) | [user/README.md](user/README.md) |
 | Public and admin API usage | [reference/api/index.md](reference/api/index.md) |
-| Plugin ecosystem architecture and contracts | [plugins/architecture.md](plugins/architecture.md) |
+| Plugin ecosystem architecture and contracts | [plugins/index.md](plugins/index.md), [plugins/architecture.md](plugins/architecture.md) |
 | Cross-repo compatibility rules | [developer/cross-repo-compatibility-matrix.md](developer/cross-repo-compatibility-matrix.md) |
 | Testing and quality gates | [developer/15-testing-guidelines.md](developer/15-testing-guidelines.md) |
 
@@ -37,11 +37,12 @@ Navigation entrypoint for the backend documentation. Docs are organized by audie
 | [operations/](operations/index.md) | Runtime configuration and operational runbooks. |
 | [plugins/](plugins/architecture.md) | Canonical plugin architecture, schemas, trust/security, publishing, registry, and compatibility. |
 | [archive/](archive/index.md) | Historical plans and superseded notes, kept for reference only. |
-| `ai/` | AI section-generation prompt source (`ai/prompt_template_base.md`), consumed by `PromptTemplateService`. |
+| `api-usage/` | Moved: an old API index; use [reference/api/index.md](reference/api/index.md). |
+| `ai/` | AI section-generation prompt source (`ai/prompt_template_base.md`), read at runtime by `PromptTemplateService`; `ai/prompt_template.md` is a committed snapshot written by `app:prompt-template:build` and is stale. |
 
 ## Conventions
 
-- Every active doc starts with the metadata block (`Audience`, `Status`, `Applies to`, `Last verified`, `Source of truth`).
+- Every active doc starts with the metadata block (some older plugin pages still lack it) (`Audience`, `Status`, `Applies to`, `Last verified`, `Source of truth`).
 - Filenames use lowercase kebab-case; this file (`README.md`) is the only uppercase docs entrypoint. Subfolder indexes are `index.md`.
 - Runtime code, migrations, and JSON schemas are the source of truth. When a doc conflicts with the code, the code wins and the doc is corrected or archived.
 - `docs/plugins/` is the canonical plugin documentation area and keeps its existing filenames.

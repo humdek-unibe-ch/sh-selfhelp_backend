@@ -3,7 +3,7 @@
 Audience: Developers and technical operators (backend, frontend, mobile, shared).
 Status: active.
 Applies to: SelfHelp2 navigation refactor across backend, frontend, shared, and mobile.
-Last verified: 2026-07-06.
+Last verified: 2026-11-30 (payload `branding`, root-item limits per menu, admin routes, icon columns).
 Source of truth: runtime code in `NavigationMenuService`, `GET /cms-api/v1/navigation`, the final tables created by `Version20260710092337.php`, and the menu-builder contract seeded by `Version20260710093045.php`.
 
 > **This document supersedes the earlier per-page `web_nav_render` / `mobile_nav_render`
@@ -38,11 +38,14 @@ created child menu items (see the checkbox flow in
 - `menus` — resolved `web_header`, `web_footer`, `mobile_drawer`, `mobile_bottom_tabs`
 - `startup` — guest/logged-in start pages and start modes
 - `search` — mode, min chars, result limit, visibility policy
+- `branding` — `logo_url`, `logo_alt`, `link_url`, `logo_size`, `logo_variant`
 
 Resolved menu items include `page` metadata (`url`, `title`, `has_content`,
 `section_count`) for holder-page and mobile shell behaviour.
 
-`mobile_bottom_tabs` root items are truncated to the menu's `item_limit` (default 5).
+Each menu has an optional root-item limit, `item_limit` (seeded: `web_header` 8,
+`mobile_bottom_tabs` 5, footer and drawer unlimited). Root items above the limit
+stay stored but are not rendered in the public payload.
 
 ### Admin API
 
@@ -55,12 +58,20 @@ Under `/cms-api/v1/admin/navigation` (permissions `admin.navigation.read` /
   builder/sidebar preview; `items` remains the persisted DB rows for editing.
 - `GET /admin/navigation/menus/{menu_key}/preview` returns the same resolved
   payload for a single menu.
-- Overview, menu definition update, item CRUD, reorder
+- `PUT /admin/navigation/menus/{menu_key}` (menu definition),
+  `POST /admin/navigation/menus/{menu_key}/items`, `PUT`/`DELETE
+  /admin/navigation/items/{item_id}`, `PUT /admin/navigation/menus/{menu_key}/reorder`,
+  `PUT /admin/navigation/settings`
+- `POST /admin/navigation/export` (`admin.navigation.export`),
+  `POST /admin/navigation/import/validate` and `POST /admin/navigation/import`
+  (`admin.navigation.import`): `selfhelp/navigation-bundle` v2.0
 
 ### Page icons
 
 Page fields `icon` (web/Tabler) and `mobile_icon` (curated lucide set) remain on
-pages. Menu items inherit them unless `icon_override` is set on the item.
+pages. A menu item has its own `icon` and `mobile_icon` columns; when they are
+empty the item inherits the page's icons (the admin write accepts `icon_override`
+as an alias of `icon`).
 
 ### Removed from the active contract (cleanup wave)
 
@@ -83,7 +94,7 @@ headless state, or `has_content`.
 
 ### Cross-repo contracts
 
-Shared types (`@selfhelp/shared` `1.21.5`): `INavigationPayload`,
+Shared types (`@selfhelp/shared`, since `1.21.5`): `INavigationPayload`,
 `TWebHeaderPreset`, `TWebFooterPreset`, header layer helpers
 (`splitHeaderLayers` / `mergeHeaderLayers`), footer preset helpers
 (`flattenFooterItems`), active-trail helpers (`isMenuItemActiveOnWeb` /

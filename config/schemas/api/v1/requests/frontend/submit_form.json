@@ -60,6 +60,11 @@
     "preview": {
       "type": "boolean",
       "description": "Act on the draft of the page instead of its published version. Only for a signed-in person who may read the draft; it must match what the person is looking at (the page endpoint's `preview`). Without it the published version is used. The page access rights, the live data and the permissions stay the same."
+    },
+    "on_behalf_of_user_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The participant this write is made for (contract C6). The participant owns the record and their own-record rules apply; the history names the signed-in person as the actor with the kind `on_behalf`. Accepted only when the form (or the list it sits in) has `allow_on_behalf` on, the signed-in person holds the right `form.on_behalf` and manages the participant (the update bit on one of the participant's groups); otherwise 403 `user_not_managed` (audited) and nothing is written, uploaded or scheduled. Naming the signed-in person is an ordinary write. Multipart requests send it as text. The owner of a record is never a form value: `id_users` stays refused."
     }
   },
   "additionalProperties": false

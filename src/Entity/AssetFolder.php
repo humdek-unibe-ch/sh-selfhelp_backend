@@ -19,9 +19,12 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'assets_folders')]
+#[ORM\Index(name: 'idx_assets_folders_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\Index(name: 'idx_assets_folders_id_parent', columns: ['id_parent'])]
 class AssetFolder
 {
+    use DeletedMarkerTrait;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'id', type: 'integer')]

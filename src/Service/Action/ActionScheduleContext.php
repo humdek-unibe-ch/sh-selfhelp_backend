@@ -18,10 +18,15 @@ namespace App\Service\Action;
  */
 final class ActionScheduleContext
 {
+    /**
+     * @param array<string, mixed> $recordValues the values of the record that triggered the action, for the schedule
+     *        type `from_record_field` (the date comes from one of them)
+     */
     public function __construct(
         public readonly \DateTimeImmutable $now,
         public readonly \DateTimeZone $timezone,
         public readonly bool $wallClock = true,
+        public readonly array $recordValues = [],
     ) {
     }
 
@@ -30,7 +35,10 @@ final class ActionScheduleContext
      *
      * Falls back to UTC when the identifier is empty or invalid.
      */
-    public static function forTimezone(?string $timezoneId, ?\DateTimeImmutable $now = null): self
+    /**
+     * @param array<string, mixed> $recordValues
+     */
+    public static function forTimezone(?string $timezoneId, ?\DateTimeImmutable $now = null, array $recordValues = []): self
     {
         $timezone = new \DateTimeZone('UTC');
         if ($timezoneId !== null && $timezoneId !== '') {
@@ -44,6 +52,8 @@ final class ActionScheduleContext
         return new self(
             $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
             $timezone,
+            true,
+            $recordValues,
         );
     }
 

@@ -41,6 +41,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   4. --force was passed
  *   5. DATABASE_URL does not look like prod/production/live
  * and it prints the target database name BEFORE destroying anything.
+ *
+ * It also empties the upload folders of this test database (form files and
+ * assets, one pair per TEST_TOKEN): a fresh database reuses ids, so files left
+ * by an earlier run would show up under the new records (F425). Only folders
+ * below `var/test/` are touched.
  */
 #[AsCommand(
     name: 'app:test:reset-db',
@@ -57,6 +62,10 @@ final class AppTestResetDbCommand extends Command
         private readonly string $appEnv,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
+        #[Autowire('%selfhelp.form_file_storage_dir%')]
+        private readonly string $formFileStorageDir,
+        #[Autowire('%selfhelp.asset_storage_dir%')]
+        private readonly string $assetStorageDir,
     ) {
         parent::__construct();
     }
@@ -139,6 +148,7 @@ final class AppTestResetDbCommand extends Command
         $io->writeln(sprintf('  database : <info>%s</info>', $dbName));
         $io->writeln(sprintf('  host     : <info>%s</info>', $dbHost !== '' ? $dbHost : '(socket/unknown)'));
         $io->writeln(sprintf('  fixtures : <info>QaBaselineFixture v%s</info>', QaBaselineFixture::QA_FIXTURE_VERSION));
+        $io->writeln(sprintf('  uploads  : <info>%s</info>, <info>%s</info>', $this->formFileStorageDir, $this->assetStorageDir));
         $io->newLine();
 
         // Each step runs as a SEPARATE `bin/console` process. Running
@@ -163,6 +173,14 @@ final class AppTestResetDbCommand extends Command
             }
         }
 
+        foreach ([$this->formFileStorageDir, $this->assetStorageDir] as $dir) {
+            if (!$this->emptyTestFolder($dir)) {
+                $io->error(sprintf('Refusing to empty "%s": it is not below var/test/.', $dir));
+                return Command::FAILURE;
+            }
+        }
+        $io->writeln('Upload folders of this test database emptied.');
+
         // The migrate step already cleared them (MigrationsCacheInvalidationListener,
         // F216), but the fixtures ran after it and seed roles and permissions, so
         // clear once more here and say so, instead of leaving Redis with old rights.
@@ -179,6 +197,38 @@ final class AppTestResetDbCommand extends Command
         ));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Remove everything inside one upload folder of the test database. Returns
+     * false, and deletes nothing, when the folder is not below `var/test/`.
+     */
+    private function emptyTestFolder(string $dir): bool
+    {
+        $testRoot = str_replace('\\', '/', $this->projectDir) . '/var/test/';
+        $normalized = str_replace('\\', '/', rtrim($dir, '/\\'));
+        if (!str_starts_with($normalized . '/', $testRoot) || $normalized . '/' === $testRoot || str_contains($normalized, '..')) {
+            return false;
+        }
+        if (!is_dir($normalized)) {
+            return true;
+        }
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($normalized, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($items as $item) {
+            if (!$item instanceof \SplFileInfo) {
+                continue;
+            }
+            if ($item->isDir() && !$item->isLink()) {
+                @rmdir($item->getPathname());
+            } else {
+                @unlink($item->getPathname());
+            }
+        }
+
+        return true;
     }
 
     /**

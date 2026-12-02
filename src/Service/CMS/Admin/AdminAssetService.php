@@ -12,21 +12,33 @@ use App\Entity\Asset;
 use App\Entity\AssetFolder;
 use App\Entity\Group;
 use App\Repository\AssetRepository;
+use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
+use App\Service\Core\DeletedFilter;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
 
+use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Admin asset management. Uploads get a fresh uuid (their file name), so they
- * never overwrite; {@see updateAsset} replaces a file under the same uuid.
+ * Admin asset management. Uploads get a fresh uuid, which stays the asset's
+ * address for good; {@see updateAsset} gives the asset other bytes under the
+ * same uuid and keeps the old ones. Every change of an asset is a version in the
+ * revision journal (kind `asset`), and deleting only marks the asset deleted
+ * (rule 5.6c): its row, bytes, grants and history stay, {@see restoreAsset()}
+ * brings it back.
  */
 class AdminAssetService extends BaseService
 {
@@ -45,31 +57,37 @@ class AdminAssetService extends BaseService
         private readonly AssetAccessService $accessService,
         private readonly AssetStorageService $storage,
         private readonly ChangeNoticeService $notices,
+        private readonly RevisionRecorder $recorder,
+        private readonly AssetRevisionAdapter $revisionAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
+        private readonly DeletedMarker $deletedMarker,
+        private readonly UserContextService $userContext,
     ) {
     }
 
     /**
      * Get all assets the caller may read, with pagination, search and an
-     * optional group filter.
+     * optional group filter. Assets marked deleted are left out unless
+     * `$deleted` asks for them (only callers with the delete right may).
      *
      * @return array<string, mixed>
      */
-    public function getAllAssets(int $page = 1, int $pageSize = 100, ?string $search = null, ?int $groupId = null, ?int $folderId = null): array
+    public function getAllAssets(int $page = 1, int $pageSize = 100, ?string $search = null, ?int $groupId = null, ?int $folderId = null, DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
         // null = admin (no restriction).
         $manageable = $this->accessService->manageableAssetIdsOrNull();
 
         // Per-caller scope, so users with different access never share a list.
         $aclScope = $manageable === null ? 'all' : md5(implode(',', $manageable));
-        $cacheKey = "assets_list_{$page}_{$pageSize}_" . md5(($search ?? '') . '|' . ($groupId ?? '') . '|' . ($folderId ?? '')) . "_{$aclScope}";
+        $cacheKey = "assets_list_{$page}_{$pageSize}_" . md5(($search ?? '') . '|' . ($groupId ?? '') . '|' . ($folderId ?? '') . '|' . $deleted->value) . "_{$aclScope}";
 
         /** @var array<string, mixed> $result */
         $result = $this->cache
             ->withCategory(CacheService::CATEGORY_ASSETS)
             ->getList(
                 $cacheKey,
-                function () use ($page, $pageSize, $search, $groupId, $folderId, $manageable): array {
-                    $result = $this->assetRepository->findAssetsWithPagination($page, $pageSize, $search, $groupId, $manageable, $folderId);
+                function () use ($page, $pageSize, $search, $groupId, $folderId, $manageable, $deleted): array {
+                    $result = $this->assetRepository->findAssetsWithPagination($page, $pageSize, $search, $groupId, $manageable, $folderId, $deleted);
                     $roles = $this->accessService->managingRoles(array_map(static fn (Asset $asset): int => (int) $asset->getId(), $result['assets']));
 
                     return [
@@ -145,16 +163,18 @@ class AdminAssetService extends BaseService
         $this->recordFile($file, $asset, $extension);
 
         $staged = null;
-        $swap = null;
+        $scope = null;
         $this->entityManager->beginTransaction();
         try {
             $staged = $this->storage->stage($file, $uuid);
 
             $this->entityManager->persist($asset);
             $this->entityManager->flush();
+            // A new item: nothing to lock or read, its first version is its creation.
+            $scope = $this->recorder->begin($this->revisionAdapter, (int) $asset->getId(), []);
             $this->accessService->setManagingRoles($asset, array_key_exists('role_ids', $data) ? $this->toIntList($data['role_ids']) : null);
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_INSERT,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'assets',
@@ -163,17 +183,25 @@ class AdminAssetService extends BaseService
                 'Asset created: ' . $asset->getName()
             );
 
-            // The file goes in place last, so the commit is the only step left
-            // that can fail; if it does the file goes again.
-            $swap = $this->storage->swapIn($staged, $uuid);
+            // The bytes go in place last, under their hash in one rename, so the commit is the only step left that
+            // can fail; a file nobody refers to is harmless.
+            $this->storage->store($staged, (string) $asset->getContentHash());
+            $this->recorder->finish($scope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_CREATE,
+                // A bundle import names the uuid it brings.
+                source: array_key_exists('uuid', $data) ? LookupService::DATA_REVISION_SOURCES_IMPORT : LookupService::DATA_REVISION_SOURCES_ADMIN,
+                transactionId: $transaction->getId(),
+                force: true,
+            ));
             $this->entityManager->commit();
         } catch (\Throwable $e) {
+            if ($scope !== null) {
+                $this->recorder->abandon($scope);
+            }
             $this->entityManager->rollback();
-            $swap?->undo();
             $this->storage->discardStaged($staged);
             throw $e;
         }
-        $swap->keep();
 
         $this->invalidateAssetLists();
 
@@ -241,8 +269,9 @@ class AdminAssetService extends BaseService
 
     /**
      * Edit an asset. Only the keys present in `$data` change (`name`, `alt`,
-     * `group_ids`, `folder_id`, `role_ids`); a new `$file` replaces the bytes under the SAME
-     * uuid, so every page using the asset shows the new file.
+     * `group_ids`, `folder_id`, `role_ids`); a new `$file` gives the asset other bytes under the SAME
+     * uuid, so every page using the asset shows the new file. The old bytes stay on disk for the version
+     * that held them (F285); the change is one new version of the asset.
      *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
@@ -270,9 +299,12 @@ class AdminAssetService extends BaseService
         }
 
         $staged = null;
-        $swap = null;
+        $scope = null;
+        $oldHash = $asset->getContentHash();
         $this->entityManager->beginTransaction();
         try {
+            // The state before is read from the rows: they hold nothing of the edits above until the flush.
+            $scope = $this->recorder->begin($this->revisionAdapter, $id);
             if ($file !== null) {
                 $extension = $this->validateUpload($file);
                 $asset->setAssetType($this->assetTypeFor($extension));
@@ -286,7 +318,7 @@ class AdminAssetService extends BaseService
                 $this->accessService->setManagingRoles($asset, $this->toIntList($data['role_ids']));
             }
 
-            $this->transactionService->logTransaction(
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'assets',
@@ -295,20 +327,24 @@ class AdminAssetService extends BaseService
                 'Asset updated: ' . $asset->getName() . ($file !== null ? ' (file replaced)' : '')
             );
 
-            // The new bytes replace the old ones in one rename, last, so the
-            // commit is the only step left that can fail; if it does the old
-            // bytes come back. The row and the file never disagree.
+            // The new bytes get their own file, named after their hash; the old bytes stay where they are, so the
+            // version that held them can still be sent or shown (F285). Nothing is moved over a file in use, so a
+            // process killed here leaves no half-written file (F97). Bytes that have only their uuid name get
+            // their hash name first.
             if ($staged !== null) {
-                $swap = $this->storage->swapIn($staged, $asset->getUuid());
+                $this->storage->keepLegacyBytes($asset->getUuid(), $oldHash);
+                $this->storage->store($staged, (string) $asset->getContentHash());
             }
+            $this->recorder->finish($scope, new RevisionWrite(transactionId: $transaction->getId()));
             $this->entityManager->commit();
         } catch (\Throwable $e) {
+            if ($scope !== null) {
+                $this->recorder->abandon($scope);
+            }
             $this->entityManager->rollback();
-            $swap?->undo();
             $this->storage->discardStaged($staged);
             throw $e;
         }
-        $swap?->keep();
 
         $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, $id);
         $this->invalidateAssetLists();
@@ -339,8 +375,7 @@ class AdminAssetService extends BaseService
             $this->accessService->assertCanManage($asset, DataAccessSecurityService::PERMISSION_UPDATE);
         }
 
-        $this->entityManager->beginTransaction();
-        try {
+        $this->revising($assets, function () use ($assets, $groups, $mode, $groupIds, $assetIds): ?int {
             foreach ($assets as $asset) {
                 foreach ($groups as $group) {
                     $mode === 'add' ? $asset->addGroup($group) : $asset->removeGroup($group);
@@ -349,20 +384,15 @@ class AdminAssetService extends BaseService
             }
             $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
+            return $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'assets',
                 null,
                 false,
                 sprintf('Bulk %s groups [%s] on assets [%s]', $mode, implode(',', $groupIds), implode(',', $assetIds))
-            );
-
-            $this->entityManager->commit();
-        } catch (\Exception $e) {
-            $this->entityManager->rollback();
-            throw $e;
-        }
+            )->getId();
+        });
 
         foreach ($assets as $asset) {
             $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, (int) $asset->getId());
@@ -388,19 +418,22 @@ class AdminAssetService extends BaseService
         foreach ($assets as $asset) {
             $this->accessService->assertCanManage($asset, DataAccessSecurityService::PERMISSION_UPDATE);
         }
-        foreach ($assets as $asset) {
-            $asset->setFolder($folder);
-            $asset->touch();
-        }
-        $this->entityManager->flush();
-        $this->transactionService->logTransaction(
-            LookupService::TRANSACTION_TYPES_UPDATE,
-            LookupService::TRANSACTION_BY_BY_USER,
-            'assets',
-            null,
-            false,
-            sprintf('Moved assets [%s] to folder %s', implode(',', $assetIds), $folder?->getId() ?? 'top level')
-        );
+        $this->revising($assets, function () use ($assets, $folder, $assetIds): ?int {
+            foreach ($assets as $asset) {
+                $asset->setFolder($folder);
+                $asset->touch();
+            }
+            $this->entityManager->flush();
+
+            return $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'assets',
+                null,
+                false,
+                sprintf('Moved assets [%s] to folder %s', implode(',', $assetIds), $folder?->getId() ?? 'top level')
+            )->getId();
+        });
         $this->invalidateAssetLists();
         foreach ($assets as $asset) {
             $this->notices->assetChanged((int) $asset->getId());
@@ -411,8 +444,9 @@ class AdminAssetService extends BaseService
 
     /**
      * Delete several assets as one step: all of them or none. Every asset must
-     * exist and be deletable by the caller before the first one is removed, so
-     * a refusal on the third id never leaves the first two deleted.
+     * exist and be deletable by the caller before the first one is marked, so
+     * a refusal on the third id never leaves the first two deleted. Deleting
+     * marks the assets (rule 5.6c); {@see restoreAsset()} brings one back.
      *
      * @param list<int> $assetIds
      * @return array{deleted: int}
@@ -424,72 +458,142 @@ class AdminAssetService extends BaseService
             $this->accessService->assertCanManage($asset, DataAccessSecurityService::PERMISSION_DELETE);
         }
 
-        $this->removeAssets($assets);
+        $this->markAssetsDeleted($assets);
 
         return ['deleted' => count($assets)];
     }
 
     public function deleteAsset(int $id): bool
     {
-        $this->removeAssets([$this->findManagedAsset($id, DataAccessSecurityService::PERMISSION_DELETE)]);
+        $this->markAssetsDeleted([$this->findManagedAsset($id, DataAccessSecurityService::PERMISSION_DELETE)]);
 
         return true;
     }
 
     /**
-     * Delete assets whose delete right has been checked: the rows, their
-     * grants and their log entries in ONE transaction, and the files only
-     * after it committed. A failed commit therefore leaves every row and every
-     * file; the other order would leave rows without files. A file that cannot
-     * be removed afterwards is only an unreachable orphan.
+     * Bring an asset marked deleted back (needs the delete right on it: its grants stayed while it was marked).
+     * An asset has no name that must be unique, so nothing can block it.
+     *
+     * @return array<string, mixed> the asset
+     * @throws ServiceException 403 without the delete right, 404 when the asset does not exist or is not deleted
+     */
+    public function restoreAsset(int $id): array
+    {
+        $asset = $this->assetRepository->find($id);
+        if (!$asset instanceof Asset || !$asset->isDeleted()) {
+            $this->throwNotFound('Asset not found');
+        }
+        $this->accessService->assertCanManage($asset, DataAccessSecurityService::PERMISSION_DELETE);
+
+        $this->revising([$asset], function () use ($asset): ?int {
+            $transaction = $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'assets',
+                $asset->getId(),
+                false,
+                'Asset restored: ' . $asset->getName()
+            );
+            $this->deletedMarker->restore('assets', (int) $asset->getId());
+
+            return $transaction->getId();
+        }, LookupService::DATA_REVISION_OPERATIONS_RESTORE, true);
+        $this->entityManager->refresh($asset);
+
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, $id);
+        $this->invalidateAssetLists();
+        $this->notices->assetChanged($id);
+
+        return $this->toArray($asset);
+    }
+
+    /**
+     * The history of an asset (kind `asset`: bytes, name, extension, folder, groups), newest first. An asset marked
+     * deleted keeps its history.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 403 without the read right, 404 when the asset does not exist
+     */
+    public function getAssetHistory(int $id, int $page = 1, int $pageSize = 20): array
+    {
+        $this->findManagedAsset($id, DataAccessSecurityService::PERMISSION_READ);
+
+        return $this->revisionHistory->page(AssetRevisionAdapter::KIND, $id, $page, $pageSize);
+    }
+
+    /**
+     * Mark assets deleted (their delete right has been checked): the row, the bytes, the grants and the history all
+     * stay (rule 5.6c, F285), in ONE transaction, one version per asset. A marked asset is left out of the lists
+     * and is not delivered to visitors, unless a published page version that shows it needs it.
      *
      * @param list<Asset> $assets
      */
-    private function removeAssets(array $assets): void
+    private function markAssetsDeleted(array $assets): void
     {
-        $removed = [];
-        $revokedRoleIds = [];
+        $userId = $this->userContext->getCurrentUser()?->getId();
 
-        $this->entityManager->beginTransaction();
-        try {
+        $this->revising($assets, function () use ($assets, $userId): array {
+            $transactions = [];
             foreach ($assets as $asset) {
-                $removed[(int) $asset->getId()] = $asset->getUuid();
-
-                // Log before the delete: the entity is still readable.
-                $this->transactionService->logTransaction(
+                $transaction = $this->transactionService->logTransaction(
                     LookupService::TRANSACTION_TYPES_DELETE,
                     LookupService::TRANSACTION_BY_BY_USER,
                     'assets',
                     $asset->getId(),
-                    $asset,
-                    'Asset deleted: ' . $asset->getName()
+                    false,
+                    'Asset marked deleted: ' . $asset->getName()
                 );
-
-                // role_data_access has no FK to the asset: drop its grants first.
-                // Live sync: named before the grants go (they are what tells who manages the asset).
-                // The notice leaves after the response, so a failed delete costs one extra refetch.
-                $this->notices->assetChanged((int) $asset->getId());
-                foreach ($this->accessService->releaseManagingRoles($asset) as $roleId) {
-                    $revokedRoleIds[$roleId] = $roleId;
+                $transactionId = $transaction->getId();
+                if ($transactionId !== null) {
+                    $transactions[(int) $asset->getId()] = $transactionId;
                 }
-                $this->entityManager->remove($asset);
+                $this->deletedMarker->mark('assets', (int) $asset->getId(), $userId);
             }
-            $this->entityManager->flush();
 
+            return $transactions;
+        }, LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED, true);
+
+        foreach ($assets as $asset) {
+            $this->entityManager->refresh($asset);
+            // Live sync: the grants stay, so the roles that manage the asset hear of it as of any change.
+            $this->notices->assetChanged((int) $asset->getId());
+            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, (int) $asset->getId());
+        }
+        $this->invalidateAssetLists();
+    }
+
+    /**
+     * Run a change of several assets as one transaction and record it as one version of each asset.
+     *
+     * @param list<Asset> $assets the assets the change touches
+     * @param callable(): (int|array<int, int>|null) $change does the change and flushes it; returns the id of the
+     *        transaction row that logs it, or the ids by asset id
+     */
+    private function revising(array $assets, callable $change, string $operation = LookupService::DATA_REVISION_OPERATIONS_UPDATE, bool $force = false): void
+    {
+        $scopes = [];
+        $this->entityManager->beginTransaction();
+        try {
+            foreach ($assets as $asset) {
+                $assetId = (int) $asset->getId();
+                $scopes[$assetId] = $this->recorder->begin($this->revisionAdapter, $assetId);
+            }
+            $logged = $change();
+            foreach ($scopes as $assetId => $scope) {
+                $this->recorder->finish($scope, new RevisionWrite(
+                    operation: $operation,
+                    transactionId: is_array($logged) ? ($logged[$assetId] ?? null) : $logged,
+                    force: $force,
+                ));
+            }
             $this->entityManager->commit();
         } catch (\Throwable $e) {
+            foreach ($scopes as $scope) {
+                $this->recorder->abandon($scope);
+            }
             $this->entityManager->rollback();
             throw $e;
         }
-
-        // Rights, access stamp and open clients of the roles that held a grant on an asset.
-        $this->accessService->invalidateRoles(array_values($revokedRoleIds));
-
-        foreach ($removed as $id => $uuid) {
-            $this->storage->delete($uuid);
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, $id);
-        }
-        $this->invalidateAssetLists();
     }
 
     /**
@@ -575,20 +679,21 @@ class AdminAssetService extends BaseService
             )),
             'created_at' => $asset->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updated_at' => $asset->getUpdatedAt()->format(\DateTimeInterface::ATOM),
-        ];
+        ] + ($asset->isDeleted() ? ['deleted_at' => $asset->getDeletedAt()?->format(\DateTimeInterface::ATOM)] : []);
     }
 
     /**
-     * The asset folders as a flat list; clients build the tree from `parent_id`.
+     * The asset folders as a flat list; clients build the tree from `parent_id`. Folders marked deleted are left out
+     * unless `$deleted` asks for them (only callers with the delete right may).
      * `asset_count` counts the assets directly in the folder that the caller
      * may manage, `subtree_asset_count` those in the folder and below. Both
      * come from one folder query and one grouped asset count.
      *
-     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int}>
+     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int, deleted_at?: string|null}>
      */
-    public function getFolders(): array
+    public function getFolders(DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
-        $tree = $this->folderTree();
+        $tree = $this->folderTree($deleted);
         $counts = $this->assetRepository->countByFolder($this->accessService->manageableAssetIdsOrNull());
 
         $subtreeCounts = [];
@@ -602,7 +707,7 @@ class AdminAssetService extends BaseService
             'parent_id' => $folder->getParent()?->getId(),
             'asset_count' => $counts[(int) $folder->getId()] ?? 0,
             'subtree_asset_count' => $subtreeCounts[(int) $folder->getId()] ?? 0,
-        ], array_values($tree['folders']));
+        ] + ($folder->isDeleted() ? ['deleted_at' => $folder->getDeletedAt()?->format(\DateTimeInterface::ATOM)] : []), array_values($tree['folders']));
     }
 
     /**
@@ -613,7 +718,7 @@ class AdminAssetService extends BaseService
      * counting the folder's own subfolders (400), and a sibling of the same
      * name, compared case-insensitively (409).
      *
-     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int}>
+     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int, deleted_at?: string|null}>
      */
     public function saveFolder(?int $id, string $name, ?int $parentId): array
     {
@@ -711,11 +816,11 @@ class AdminAssetService extends BaseService
     }
 
     /**
-     * Delete an empty folder. A folder with a subfolder or with any asset in
-     * it, also one the caller may not manage, is refused (409) and nothing
-     * changes: the caller moves or deletes the content first.
+     * Delete an empty folder: it is marked deleted, nothing is removed (rule 5.6c). A folder with a live subfolder
+     * or with any live asset in it, also one the caller may not manage, is refused (409) and nothing changes: the
+     * caller moves or deletes the content first. {@see restoreFolder()} brings it back.
      *
-     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int}>
+     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int, deleted_at?: string|null}>
      */
     public function deleteFolder(int $id): array
     {
@@ -725,31 +830,77 @@ class AdminAssetService extends BaseService
         }
         // Over all assets, not only the manageable ones: deleting would
         // otherwise be decided by what this caller happens to see.
-        if ($this->entityManager->getRepository(AssetFolder::class)->count(['parent' => $folder]) > 0
+        if ($this->entityManager->getRepository(AssetFolder::class)->count(['parent' => $folder, 'deletedAt' => null]) > 0
             || $this->assetRepository->countInFolder($id) > 0
         ) {
             $this->throwConflict('The folder is not empty');
         }
 
+        $userId = $this->userContext->getCurrentUser()?->getId();
         $this->entityManager->beginTransaction();
         try {
-            // Log before the delete: the entity is still readable.
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'assets_folders',
                 $id,
                 false,
-                'Asset folder deleted: ' . $folder->getName()
+                'Asset folder marked deleted: ' . $folder->getName()
             );
-            $this->entityManager->remove($folder);
-            $this->entityManager->flush();
+            $this->deletedMarker->mark('assets_folders', $id, $userId);
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
         }
+        $this->entityManager->refresh($folder);
+        $this->invalidateAssetLists();
+
+        return $this->getFolders();
+    }
+
+    /**
+     * Bring a folder marked deleted back, under the parent it had. Refused when that parent is marked deleted itself
+     * (409: restore it first) and when a live sibling holds the name (`409 name_taken`).
+     *
+     * @return list<array{id: int|null, name: string, parent_id: int|null, asset_count: int, subtree_asset_count: int, deleted_at?: string|null}>
+     * @throws ServiceException 404 when the folder does not exist or is not deleted
+     */
+    public function restoreFolder(int $id): array
+    {
+        $folder = $this->entityManager->find(AssetFolder::class, $id);
+        if (!$folder instanceof AssetFolder || !$folder->isDeleted()) {
+            $this->throwNotFound('Folder not found');
+        }
+
+        $parent = $folder->getParent();
+        if ($parent instanceof AssetFolder && $parent->isDeleted()) {
+            $this->throwConflict('Restore the parent folder first');
+        }
+        $name = (string) $folder->getName();
+        if ($this->siblingNamed($parent, $name, $id) instanceof AssetFolder) {
+            throw new NameTakenException('asset folder', $name);
+        }
+
+        $this->entityManager->beginTransaction();
+        try {
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'assets_folders',
+                $id,
+                false,
+                'Asset folder restored: ' . $name
+            );
+            $this->deletedMarker->restore('assets_folders', $id);
+
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+        $this->entityManager->refresh($folder);
         $this->invalidateAssetLists();
 
         return $this->getFolders();
@@ -776,7 +927,8 @@ class AdminAssetService extends BaseService
         if ($groupIds === null && $roleIds === null) {
             $this->throwBadRequest('Send group_ids, role_ids or both');
         }
-        if (!$this->entityManager->find(AssetFolder::class, $folderId) instanceof AssetFolder) {
+        $folderRow = $this->entityManager->find(AssetFolder::class, $folderId);
+        if (!$folderRow instanceof AssetFolder || $folderRow->isDeleted()) {
             $this->throwNotFound('Folder not found');
         }
         if ($roleIds !== null) {
@@ -796,8 +948,7 @@ class AdminAssetService extends BaseService
         // The caller counts as holding every asset of the subtree (they may update each one).
         $subtreeAssetIds = array_map(static fn (Asset $asset): int => (int) $asset->getId(), $assets);
 
-        $this->entityManager->beginTransaction();
-        try {
+        $this->revising($assets, function () use ($assets, $groups, $roleIds, $subtreeAssetIds, $folderId): ?int {
             foreach ($assets as $asset) {
                 if ($groups !== null) {
                     $this->replaceGroups($asset, $groups);
@@ -809,7 +960,7 @@ class AdminAssetService extends BaseService
             }
             $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
+            return $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'assets_folders',
@@ -822,13 +973,8 @@ class AdminAssetService extends BaseService
                     $groups === null ? 'unchanged' : '[' . implode(',', array_map(static fn (Group $group): int => (int) $group->getId(), $groups)) . ']',
                     $roleIds === null ? 'unchanged' : '[' . implode(',', $this->accessService->withoutAdminRole($roleIds)) . ']'
                 )
-            );
-
-            $this->entityManager->commit();
-        } catch (\Throwable $e) {
-            $this->entityManager->rollback();
-            throw $e;
-        }
+            )->getId();
+        });
 
         foreach ($assets as $asset) {
             $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, (int) $asset->getId());
@@ -846,10 +992,15 @@ class AdminAssetService extends BaseService
      *
      * @return array{folders: array<int, AssetFolder>, children: array<int, list<int>>, roots: list<int>}
      */
-    private function folderTree(): array
+    private function folderTree(DeletedFilter $deleted = DeletedFilter::Exclude): array
     {
+        $qb = $this->entityManager->createQueryBuilder()
+            ->select('f')
+            ->from(AssetFolder::class, 'f')
+            ->orderBy('f.name', 'ASC');
+        $deleted->applyTo($qb, 'f');
         /** @var list<AssetFolder> $all */
-        $all = $this->entityManager->getRepository(AssetFolder::class)->findBy([], ['name' => 'ASC']);
+        $all = $qb->getQuery()->getResult();
 
         $folders = [];
         $children = [];
@@ -946,6 +1097,7 @@ class AdminAssetService extends BaseService
             ->select('f')
             ->from(AssetFolder::class, 'f')
             ->where('LOWER(f.name) = :name')
+            ->andWhere('f.deletedAt IS NULL')
             ->setParameter('name', mb_strtolower($name))
             ->orderBy('f.id', 'ASC')
             ->setMaxResults(1);
@@ -971,7 +1123,8 @@ class AdminAssetService extends BaseService
             return null;
         }
         $folder = $this->entityManager->find(AssetFolder::class, $id);
-        if (!$folder instanceof AssetFolder) {
+        // A folder marked deleted is no place to put anything: it is as unknown as one that never existed.
+        if (!$folder instanceof AssetFolder || $folder->isDeleted()) {
             $this->throwBadRequest('Unknown asset folder');
         }
 
@@ -981,7 +1134,8 @@ class AdminAssetService extends BaseService
     private function findManagedAsset(int $id, int $permission): Asset
     {
         $asset = $this->assetRepository->find($id);
-        if (!$asset instanceof Asset) {
+        // A marked asset can be read (admin, history) but not changed or deleted again: restore it first.
+        if (!$asset instanceof Asset || ($asset->isDeleted() && $permission !== DataAccessSecurityService::PERMISSION_READ)) {
             throw new ServiceException('Asset not found', Response::HTTP_NOT_FOUND);
         }
 
@@ -1030,7 +1184,10 @@ class AdminAssetService extends BaseService
         $size = $file->getSize();
         $asset->setSize($size === false ? null : $size);
         $hash = hash_file('sha256', $file->getPathname());
-        $asset->setContentHash($hash === false ? null : $hash);
+        if ($hash === false) {
+            throw new ServiceException('The uploaded file could not be read', Response::HTTP_BAD_REQUEST);
+        }
+        $asset->setContentHash($hash);
     }
 
     private function assetTypeFor(string $extension): \App\Entity\Lookup

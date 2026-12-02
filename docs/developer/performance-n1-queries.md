@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (a dated report of fixes; the files and methods it names still exist).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview

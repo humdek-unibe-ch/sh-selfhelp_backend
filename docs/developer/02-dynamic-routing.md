@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -57,6 +57,7 @@ CREATE TABLE `api_routes` (
   `methods`      VARCHAR(50)     NOT NULL,
   `requirements` JSON            NULL,
   `params`       JSON            NULL,
+  `is_public`    TINYINT         NOT NULL DEFAULT 0, -- 1 = no login, no permission
   `id_plugins`   INT             NULL,  -- NULL = core route; set = plugin-owned
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_api_routes_route_name_version` (`route_name`, `version`),
@@ -78,15 +79,16 @@ CREATE TABLE `api_routes` (
 - **`route_name`**: Unique identifier for the route (e.g., `admin_get_pages`)
 - **`version`**: API version (e.g., `v1`, `v2`)
 - **`path`**: URL path pattern (e.g., `/admin/pages`)
-- **`controller`**: Controller class and method (e.g., `App\\Controller\\AdminPageController::getPages`)
+- **`controller`**: Controller class and method (e.g., `App\\Controller\\Api\\V1\\Admin\\AdminPageController::getPages`)
 - **`methods`**: HTTP methods (e.g., `GET`, `POST`, `GET,POST`)
 - **`requirements`**: JSON object with route parameter requirements
 - **`params`**: JSON object describing expected parameters
+- **`is_public`**: `1` when the route needs no login and no permission. A route that is neither public nor linked to a permission is refused (401 for a guest, 403 when signed in). Plugin routes declare `"public": true` in the manifest instead.
 
 ### Example Route Record
 ```sql
 INSERT INTO `api_routes` (`route_name`, `version`, `path`, `controller`, `methods`, `params`) VALUES
-('admin_get_pages', 'v1', '/admin/pages', 'App\\Controller\\AdminPageController::getPages', 'GET', 
+('admin_get_pages', 'v1', '/admin/pages', 'App\\Controller\\Api\\V1\\Admin\\AdminPageController::getPages', 'GET', 
 '{"locale": {"in": "query", "required": false, "description": "Language locale"}}');
 ```
 
@@ -189,15 +191,19 @@ public function onKernelController(ControllerEvent $event): void
     //     performed under an impersonation JWT.
     $this->handleImpersonation($request);
 
-    // (2) Permission check by route name (cached lookups).
+    // (2) Route guard by route name (cached lookups).
     $routeName = $request->attributes->get('_route');
-    $required  = $this->permissionService->getRoutePermissions($routeName);
-    if ($required === []) {
-        return;                       // public route, nothing to enforce
+    $guard     = $this->permissionService->getRouteGuard($routeName);
+    if ($guard['is_public']) {
+        return;                       // declared public (api_routes.is_public)
     }
+    if ($guard['permissions'] === []) {
+        $this->denyUnguardedRoute($routeName, $path); // 401 guest, 403 signed in (F09)
+    }
+    $required = $guard['permissions'];
 
     $user = $this->userContextService->getCurrentUser()
-        ?? throw new AccessDeniedException('User not authenticated.');
+        ?? throw new HttpException(401, 'User not authenticated.');
 
     $userPerms = $this->permissionService->getUserPermissions($user);
     if (!array_intersect($required, $userPerms)) {
@@ -238,8 +244,8 @@ At **load** time, `findAllRoutesWithPermissionsAsArray()` returns each
 route's permission names alongside the row, and the loader stores them in the
 route options (`['permissions' => [...]]`). At **request** time the
 enforcement does not read that option directly: `ApiSecurityListener` looks
-the required permissions up by route name through
-`UserPermissionService::getRoutePermissions($routeName)`, which is cached
+the route's guard (`is_public` and permissions) up by route name through
+`UserPermissionService::getRouteGuard($routeName)`, which is cached
 (see [Global Cache System](./17-global-cache-system.md)).
 
 ## Route Management Workflow
@@ -263,16 +269,14 @@ The reason for the split is lifecycle:
   uninstall / disable.
 
 ### Adding New Routes
-1. **Insert into Database**:
+1. **Generate a Doctrine migration** (`php bin/console make:migration`) and insert the row there:
 ```sql
-INSERT INTO `api_routes` (`route_name`, `version`, `path`, `controller`, `methods`, `params`) 
-VALUES ('admin_create_user', 'v1', '/admin/users', 'App\\Controller\\AdminUserController::createUser', 'POST', 
-'{"user": {"in": "body", "required": true, "description": "User data"}}');
+INSERT INTO `api_routes` (`route_name`, `version`, `path`, `controller`, `methods`, `requirements`, `params`, `id_plugins`)
+VALUES ('admin_create_user', 'v1', '/admin/users', 'App\\Controller\\Api\\V1\\Admin\\AdminUserController::createUser', 'POST',
+NULL, NULL, NULL);
 ```
 
-2. **Add to Update Script**:
-For core routes, add a Doctrine migration that inserts the route into
-`api_routes` and links it in `rel_api_routes_permissions`.
+2. **Refresh the generated catalogue**: run `php bin/console app:access:export` and commit `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` with the migration (CI fails when they are stale). A migration run clears the route and permission caches by itself.
 
 Do **not** use this workflow for plugin package routes; those are
 declared in the plugin manifest and synchronized by the host.
@@ -291,7 +295,7 @@ class AdminUserController extends AbstractController
 }
 ```
 
-4. **Associate Permissions** (if needed):
+4. **Associate Permissions** (in the same migration; a route without a permission must be `is_public = 1`):
 ```sql
 INSERT INTO `rel_api_routes_permissions` (`id_api_routes`, `id_permissions`)
 SELECT ar.id, p.id 
@@ -306,8 +310,9 @@ Caching happens at two levels, both through the Redis-backed `CacheService`:
 - **Route collection** — outside `dev`, `ApiRouteLoader::load()` caches the
   entire built `RouteCollection` under the `api_routes` cache category
   (`CacheService::CATEGORY_API_ROUTES`). In `dev` it rebuilds on every load
-  so route changes appear immediately. Invalidate it explicitly with
-  `php bin/console cache:clear-api-routes` after editing route rows.
+  so route changes appear immediately. A successful `doctrine:migrations:migrate`
+  clears it (`MigrationsCacheInvalidationListener`); after editing route rows
+  any other way run `php bin/console cache:clear-api-routes`.
 - **Route → permissions** — at request time `UserPermissionService`
   caches the permission lookups used by `ApiSecurityListener`, so the
   per-request permission check does not hit the database on every call.
@@ -420,15 +425,6 @@ public function testDynamicRouteExecution(): void
     $this->assertJson($this->client->getResponse()->getContent());
 }
 ```
-
-## Future Enhancements
-
-### Planned Features
-- **Route Versioning**: Support for route deprecation and migration
-- **Route Analytics**: Track route usage and performance
-- **Dynamic Middleware**: Database-configurable middleware per route
-- **Route Templates**: Reusable route patterns
-- **Hot Reloading**: Runtime route updates without restart
 
 ---
 

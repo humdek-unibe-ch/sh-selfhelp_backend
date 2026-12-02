@@ -93,10 +93,17 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - name: Locate the Composer download cache
+        id: composer-cache
+        # Composer 2 keeps it in ~/.cache/composer on the Linux runners, not ~/.composer/cache:
+        # caching the wrong folder left every job downloading every package, and the
+        # parallel jobs got HTTP 429 from GitHub (F435).
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
       - name: Cache Composer downloads
         uses: actions/cache@v4
         with:
-          path: ~/.composer/cache
+          path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
 

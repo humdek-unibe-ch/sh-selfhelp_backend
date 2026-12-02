@@ -27,16 +27,13 @@ use App\Service\Core\LookupService;
 // Force the test environment BEFORE bootEnv (F266). PHPUnit only sets
 // $_SERVER['APP_ENV']=test, which proc_open children do not inherit; without
 // this, bootstrap loads .env.dev (dbname `test`) and Kernel('test') then
-// appends `_test{TOKEN}` → a non-existent `test_test…` database. Clearing
-// DATABASE_URL / Redis / Mercure lets .env.test.local apply (Dotenv does not
-// override vars already set). TEST_TOKEN is left alone so the dbname suffix matches.
+// appends `_test{TOKEN}` → a non-existent `test_test…` database. The connection
+// settings come from the parent test (`ChildProcessEnv::forTestKernel()`): the CI job
+// environment on GitHub, `.env.test.local` locally. Never clear them here: CI has no
+// `.env.test.local`, and a cleared DATABASE_URL falls back to `.env` (wrong user).
 $_SERVER['APP_ENV'] = 'test';
 $_ENV['APP_ENV'] = 'test';
 putenv('APP_ENV=test');
-foreach (['DATABASE_URL', 'REDIS_URL', 'MERCURE_URL', 'MERCURE_PUBLIC_URL', 'MERCURE_JWT_SECRET', 'MAILER_DSN'] as $envKey) {
-    unset($_SERVER[$envKey], $_ENV[$envKey]);
-    putenv($envKey);
-}
 
 require dirname(__DIR__, 2) . '/bootstrap.php';
 

@@ -12,6 +12,7 @@ use App\Controller\Trait\RequestValidatorTrait;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\Security\DeletedListAccess;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,7 +25,8 @@ class AdminActionController extends AbstractController
     public function __construct(
         private readonly AdminActionService $adminActionService,
         private readonly ApiResponseFormatter $responseFormatter,
-        private readonly JsonSchemaValidationService $jsonSchemaValidationService
+        private readonly JsonSchemaValidationService $jsonSchemaValidationService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
 
@@ -55,7 +57,7 @@ class AdminActionController extends AbstractController
     }
 
     /**
-     * Get actions with pagination
+     * Get actions with pagination: the actions the caller may read, `?deleted=only|include` for those who may delete
      * @route /admin/actions
      * @method GET
      */
@@ -70,7 +72,16 @@ class AdminActionController extends AbstractController
             $triggerTypeId = $request->query->has('triggerTypeId') ? (int) $request->query->get('triggerTypeId') : null;
             $dataTableId = $request->query->has('dataTableId') ? (int) $request->query->get('dataTableId') : null;
 
-            $result = $this->adminActionService->getActions($page, $pageSize, $search, $sort, $sortDirection, $triggerTypeId, $dataTableId);
+            $result = $this->adminActionService->getActions(
+                $page,
+                $pageSize,
+                is_string($search) ? $search : null,
+                is_string($sort) ? $sort : null,
+                $sortDirection === 'desc' ? 'desc' : 'asc',
+                $triggerTypeId,
+                $dataTableId,
+                $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.action.delete'),
+            );
 
             return $this->responseFormatter->formatSuccess(
                 $result,
@@ -104,7 +115,8 @@ class AdminActionController extends AbstractController
     }
 
     /**
-     * Update action
+     * Update action. An action with queued jobs answers 409 until the body says what happens to them (`queued_jobs`);
+     * a randomized action with assigned participants answers 409 until `randomization_change: "confirm"` is sent.
      * @route /admin/actions/{actionId}
      * @method PUT
      */
@@ -128,15 +140,35 @@ class AdminActionController extends AbstractController
     }
 
     /**
-     * Delete action
+     * Delete action: marks it deleted (nothing is removed); an action with queued jobs asks what to do with them
      * @route /admin/actions/{actionId}
      * @method DELETE
      */
-    public function deleteAction(int $actionId): JsonResponse
+    public function deleteAction(Request $request, int $actionId): JsonResponse
+    {
+        $body = $this->optionalBody($request, 'requests/admin/delete_action');
+
+        try {
+            $queuedJobs = $body['queued_jobs'] ?? $request->query->get('queued_jobs');
+            $this->adminActionService->deleteAction($actionId, is_string($queuedJobs) ? $queuedJobs : null);
+
+            return $this->responseFormatter->formatSuccess(['deleted' => true], 'responses/admin/actions/action_deleted_envelope');
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Bring an action marked deleted back
+     * @route /admin/actions/{actionId}/restore
+     * @method POST
+     */
+    public function restoreAction(int $actionId): JsonResponse
     {
         try {
-            $this->adminActionService->deleteAction($actionId);
-            return $this->responseFormatter->formatSuccess(['deleted' => true], 'responses/admin/actions/action_deleted_envelope');
+            $this->adminActionService->restoreAction($actionId);
+
+            return $this->responseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
         } catch (\Throwable $e) {
             return $this->responseFormatter->formatThrowable($e);
         }
@@ -160,6 +192,143 @@ class AdminActionController extends AbstractController
         }
     }
 
+    /**
+     * Pause an action: it plans nothing and its queued jobs wait
+     * @route /admin/actions/{actionId}/pause
+     * @method POST
+     */
+    public function pauseAction(int $actionId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->pauseAction($actionId),
+                'responses/admin/actions/action_state_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Resume a paused action; queued jobs that became due meanwhile need `overdue: "send" | "skip"` (409 until given)
+     * @route /admin/actions/{actionId}/resume
+     * @method POST
+     */
+    public function resumeAction(Request $request, int $actionId): JsonResponse
+    {
+        $body = $this->optionalBody($request, 'requests/admin/resume_action');
+
+        try {
+            $overdue = $body['overdue'] ?? null;
+
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->resumeAction($actionId, is_string($overdue) ? $overdue : null),
+                'responses/admin/actions/action_state_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * What the current version of the action would do for a user and/or a record version; writes nothing
+     * @route /admin/actions/{actionId}/dry-run
+     * @method POST
+     */
+    public function dryRunAction(Request $request, int $actionId): JsonResponse
+    {
+        $body = $this->optionalBody($request, 'requests/admin/dry_run_action');
+
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->dryRunAction(
+                    $actionId,
+                    $this->asIntOrNullField($body, 'user_id'),
+                    $this->asStringOrNullField($body, 'record_ref'),
+                ),
+                'responses/admin/actions/action_dry_run_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The versions of an action, newest first
+     * @route /admin/actions/{actionId}/history
+     * @method GET
+     */
+    public function getActionHistory(Request $request, int $actionId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->getActionHistory(
+                    $actionId,
+                    max(1, (int) $request->query->get('page', 1)),
+                    min(100, max(1, (int) $request->query->get('page_size', 20))),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * What changed between two versions of an action (`?from=&to=`)
+     * @route /admin/actions/{actionId}/compare
+     * @method GET
+     */
+    public function compareActionVersions(Request $request, int $actionId): JsonResponse
+    {
+        try {
+            $from = (int) $request->query->get('from', 0);
+            $to = (int) $request->query->get('to', 0);
+            if ($from < 1 || $to < 1) {
+                return $this->responseFormatter->formatError('from and to versions are required', Response::HTTP_BAD_REQUEST);
+            }
+
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->compareActionVersions($actionId, $from, $to),
+                'responses/admin/actions/action_compare_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The trigger log of an action: what each trigger planned or why it did not
+     * @route /admin/actions/{actionId}/trigger-logs
+     * @method GET
+     */
+    public function getActionTriggerLogs(Request $request, int $actionId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->adminActionService->getActionTriggerLogs(
+                    $actionId,
+                    max(1, (int) $request->query->get('page', 1)),
+                    min(100, max(1, (int) $request->query->get('page_size', 20))),
+                ),
+                'responses/admin/actions/action_trigger_logs_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The body of a request whose body is optional: an empty body is `{}`, anything else is validated.
+     *
+     * @return array<string, mixed>
+     */
+    private function optionalBody(Request $request, string $schemaName): array
+    {
+        if (trim($request->getContent()) === '') {
+            return [];
+        }
+
+        return $this->toAssocArray($this->validateRequest($request, $schemaName, $this->jsonSchemaValidationService));
+    }
 }
-
-

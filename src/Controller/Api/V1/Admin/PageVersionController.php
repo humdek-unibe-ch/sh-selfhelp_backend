@@ -57,10 +57,10 @@ class PageVersionController extends AbstractController
 
             return $this->responseFormatter->formatSuccess(
                 [
-                    'version_id' => $version->getId(),
-                    'version_number' => $version->getVersionNumber(),
-                    'version_name' => $version->getVersionName(),
-                    'published_at' => $version->getPublishedAt(),
+                    'version_id' => $version->id(),
+                    'version_number' => $version->version,
+                    'version_name' => $version->name,
+                    'published_at' => $version->publishedAt,
                     'message' => 'Page version published successfully'
                 ],
                 'responses/admin/page_version_published',
@@ -86,10 +86,10 @@ class PageVersionController extends AbstractController
 
             return $this->responseFormatter->formatSuccess(
                 [
-                    'version_id' => $version->getId(),
-                    'version_number' => $version->getVersionNumber(),
-                    'version_name' => $version->getVersionName(),
-                    'published_at' => $version->getPublishedAt(),
+                    'version_id' => $version->id(),
+                    'version_number' => $version->version,
+                    'version_name' => $version->name,
+                    'published_at' => $version->publishedAt,
                     'message' => 'Version published successfully'
                 ],
                 'responses/admin/page_version_published',
@@ -148,8 +148,7 @@ class PageVersionController extends AbstractController
             $result = $this->pageVersionService->getVersionHistory($page_id, $limit, $offset);
 
             // Get the currently published version ID
-            $publishedVersion = $this->pageVersionService->getPublishedVersion($page_id);
-            $currentPublishedVersionId = $publishedVersion ? $publishedVersion->getId() : null;
+            $currentPublishedVersionId = $this->pageVersionService->getPublishedVersionNumber($page_id);
 
             // Versions are already formatted in the service, just use them directly
             $formattedVersions = $result['versions'];
@@ -184,37 +183,26 @@ class PageVersionController extends AbstractController
     public function getVersion(Request $request, int $page_id, int $version_id): JsonResponse
     {
         try {
-            $version = $this->pageVersionService->getVersionById($version_id);
-
-            // Verify the version belongs to this page
-            $page = $version->getPage();
-            if ($page === null || $page->getId() !== $page_id) {
-                return $this->responseFormatter->formatError(
-                    "Version {$version_id} does not belong to page {$page_id}",
-                    Response::HTTP_BAD_REQUEST
-                );
-            }
+            // The version is looked up in the journal of this page, so it cannot belong to another one
+            $version = $this->pageVersionService->getVersion($page_id, $version_id);
 
             $includePageJson = $request->query->getBoolean('include_page_json', false);
 
             $versionData = [
-                'id' => $version->getId(),
-                'page_id' => $page->getId(),
-                'version_number' => $version->getVersionNumber(),
-                'version_name' => $version->getVersionName(),
-                'created_by' => $version->getCreatedBy() ? [
-                    'id' => $version->getCreatedBy()->getId(),
-                    'name' => $version->getCreatedBy()->getName() ?? $version->getCreatedBy()->getEmail()
-                ] : null,
-                'created_at' => $version->getCreatedAt(),
-                'published_at' => $version->getPublishedAt(),
+                'id' => $version->id(),
+                'page_id' => $page_id,
+                'version_number' => $version->version,
+                'version_name' => $version->name,
+                'created_by' => $version->createdBy,
+                'created_at' => $version->createdAt,
+                'published_at' => $version->publishedAt,
                 'is_published' => $version->isPublished(),
-                'metadata' => $version->getMetadata()
+                'metadata' => $version->metadata
             ];
 
             // Include full page JSON if requested
             if ($includePageJson) {
-                $versionData['page_json'] = $version->getPageJson();
+                $versionData['page_json'] = $this->pageVersionService->getVersionSnapshot($page_id, $version_id);
             }
 
             return $this->responseFormatter->formatSuccess(
@@ -257,14 +245,14 @@ class PageVersionController extends AbstractController
             }
 
             $includePageJson = $request->query->getBoolean('include_page_json', false);
-            $comparison = $this->pageVersionService->compareVersions($version1_id, $version2_id, $format, $includePageJson);
+            $comparison = $this->pageVersionService->compareVersions($page_id, $version1_id, $version2_id, $format, $includePageJson);
 
-            // field_info is a map; an empty one must stay a JSON object.
             return $this->responseFormatter->formatSuccess(
                 $comparison,
                 'responses/admin/page_versions_comparison',
                 Response::HTTP_OK,
                 false,
+                // Keeps the empty maps of page_json and field_info as JSON objects.
                 $includePageJson
             );
         } catch (\Throwable $e) {
@@ -276,14 +264,15 @@ class PageVersionController extends AbstractController
     }
 
     /**
-     * Delete a version (hard delete)
+     * Delete a version: the version only leaves the list (it is hidden, its revision stays, rule 5.6c); the version the
+     * page serves cannot be deleted.
      * 
      * DELETE /cms-api/v1/admin/pages/{page_id}/versions/{version_id}
      */
     public function deleteVersion(Request $request, int $page_id, int $version_id): JsonResponse
     {
         try {
-            $this->pageVersionService->deleteVersion($version_id);
+            $this->pageVersionService->deleteVersion($page_id, $version_id);
 
             return $this->responseFormatter->formatSuccess(
                 [
@@ -334,12 +323,12 @@ class PageVersionController extends AbstractController
             $includePageJson = $request->query->getBoolean('include_page_json', false);
             $comparison = $this->pageVersionService->compareDraftWithVersion($page_id, $version_id, $format, $includePageJson);
 
-            // field_info is a map; an empty one must stay a JSON object.
             return $this->responseFormatter->formatSuccess(
                 $comparison,
                 'responses/admin/page_draft_comparison',
                 Response::HTTP_OK,
                 false,
+                // Keeps the empty maps of page_json and field_info as JSON objects.
                 $includePageJson
             );
         } catch (\Throwable $e) {
@@ -368,14 +357,14 @@ class PageVersionController extends AbstractController
     {
         try {
             $hasChanges = $this->pageVersionService->hasUnpublishedChanges($page_id);
-            $publishedVersion = $this->pageVersionService->getPublishedVersion($page_id);
+            $publishedVersion = $this->pageVersionService->getPublishedVersionNumber($page_id);
 
             return $this->responseFormatter->formatSuccess(
                 [
                     'page_id' => $page_id,
                     'has_unpublished_changes' => $hasChanges,
-                    'current_published_version_id' => $publishedVersion ? $publishedVersion->getId() : null,
-                    'current_published_version_number' => $publishedVersion ? $publishedVersion->getVersionNumber() : null
+                    'current_published_version_id' => $publishedVersion,
+                    'current_published_version_number' => $publishedVersion
                 ],
                 'responses/admin/page_has_changes',
                 Response::HTTP_OK

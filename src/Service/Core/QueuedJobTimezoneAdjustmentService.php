@@ -19,13 +19,13 @@ use Psr\Log\LoggerInterface;
  * timezone so each job's intended local ("wall-clock") delivery time is
  * preserved in the new timezone.
  *
- * Every `queued` job with a future execution time is re-anchored: the absolute
+ * Every `queued` job with a future execution time that was planned for a local
+ * wall-clock time (`config.schedule.wall_clock`, F104) is re-anchored: the absolute
  * execution instant is expressed in the job's previous timezone to recover the
- * intended local time, then re-interpreted in the new timezone. This applies to
- * both wall-clock ("at 07:00") and relative ("after N hours") jobs. Moving the
- * timezone forward can therefore make jobs come due; those are picked up and
- * sent in execution-time order by the runner on its next tick. Already-due and
- * terminal jobs are left untouched.
+ * intended local time, then re-interpreted in the new timezone. A relative job
+ * ("after N hours") keeps its instant. Moving the timezone forward can make jobs
+ * come due; those are picked up and sent in execution-time order by the runner on
+ * its next tick. Already-due and terminal jobs are left untouched.
  */
 class QueuedJobTimezoneAdjustmentService
 {
@@ -39,7 +39,8 @@ class QueuedJobTimezoneAdjustmentService
     }
 
     /**
-     * Adjust a user's queued future wall-clock jobs to a new timezone.
+     * Adjust a user's queued future wall-clock jobs to a new timezone. A moved job keeps the schedule
+     * kind it was planned with.
      *
      * @param int $userId
      *   The user whose queued future jobs should be recalculated.
@@ -65,12 +66,18 @@ class QueuedJobTimezoneAdjustmentService
             $config = $job->getConfig() ?? [];
             $schedule = isset($config['schedule']) && is_array($config['schedule']) ? $config['schedule'] : [];
 
+            // F104: only a job planned for a local wall-clock time ("at 07:00") follows the person to the new
+            // timezone. A relative one ("after 2 hours") is an instant and keeps it, and so does any job that
+            // never stored what kind of schedule it has: moving it would be a guess.
+            if (($schedule['wall_clock'] ?? false) !== true) {
+                continue;
+            }
+
             $oldTimezone = $this->safeTimezone(is_string($schedule['timezone'] ?? null) ? $schedule['timezone'] : '')
                 ?? $utc;
 
             // Reinterpret the same local wall-clock time in the new timezone so
-            // the intended local delivery time is preserved. Applies to every
-            // queued future job (wall-clock and relative alike).
+            // the intended local delivery time is preserved.
             $localWall = \DateTime::createFromInterface($job->getDateToBeExecuted())
                 ->setTimezone($oldTimezone)
                 ->format('Y-m-d H:i:s');

@@ -10,8 +10,10 @@ namespace App\Service\Core;
 
 use App\Entity\Group;
 use App\Entity\ScheduledJob;
+use App\Entity\User;
 use App\Entity\UsersGroup;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Membership\MembershipRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -22,7 +24,8 @@ class TaskJobExecutorService extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly TransactionService $transactionService,
-        private readonly CacheService $cache
+        private readonly CacheService $cache,
+        private readonly MembershipRecorder $membership,
     ) {
     }
 
@@ -48,11 +51,36 @@ class TaskJobExecutorService extends BaseService
             return false;
         }
 
+        // The change of the user's groups is one `membership` revision (door: job) and calls the membership hooks
+        // before the commit, like every other path that moves a user in or out of a group.
+        [$success, $affectedGroupIds] = $this->membership->around(
+            (int) $user->getId(),
+            LookupService::DATA_REVISION_SOURCES_JOB,
+            fn (): array => $this->applyGroupTask($job, $user, $taskType, $groupSpecs, $transactionBy),
+            interactive: false,
+        );
+
+        if (!empty($affectedGroupIds)) {
+            $this->invalidateUserGroupCaches((int) $user->getId(), array_values(array_unique($affectedGroupIds)));
+        }
+
+        return $success;
+    }
+
+    /**
+     * Add or remove the user's memberships the task names and flush them.
+     *
+     * @param array<mixed> $groupSpecs
+     * @return array{0: bool, 1: list<int>} whether every operation succeeded, and the groups that changed
+     */
+    private function applyGroupTask(ScheduledJob $job, User $user, string $taskType, array $groupSpecs, string $transactionBy): array
+    {
         $success = true;
         $affectedGroupIds = [];
 
         foreach ($groupSpecs as $groupSpec) {
-            $group = $this->resolveGroup($groupSpec);
+            // A group marked deleted cannot be joined; leaving it stays possible.
+            $group = $this->resolveGroup($groupSpec, $taskType !== 'remove_group');
             if (!$group) {
                 $this->transactionService->logTransaction(
                     LookupService::TRANSACTION_TYPES_EXECUTE_TASK_FAIL,
@@ -109,11 +137,7 @@ class TaskJobExecutorService extends BaseService
 
         $this->entityManager->flush();
 
-        if (!empty($affectedGroupIds)) {
-            $this->invalidateUserGroupCaches((int) $user->getId(), array_values(array_unique($affectedGroupIds)));
-        }
-
-        return $success;
+        return [$success, $affectedGroupIds];
     }
 
     /**
@@ -156,14 +180,18 @@ class TaskJobExecutorService extends BaseService
      * @return Group|null
      *   The resolved group or `null` when it cannot be found.
      */
-    private function resolveGroup(mixed $groupSpec): ?Group
+    private function resolveGroup(mixed $groupSpec, bool $liveOnly = true): ?Group
     {
         if (is_numeric($groupSpec)) {
-            return $this->entityManager->getRepository(Group::class)->find((int) $groupSpec);
+            $byId = $this->entityManager->getRepository(Group::class)->find((int) $groupSpec);
+
+            return $byId instanceof Group && (!$liveOnly || !$byId->isDeleted()) ? $byId : null;
         }
 
         if (is_string($groupSpec) && $groupSpec !== '') {
-            return $this->entityManager->getRepository(Group::class)->findOneBy(['name' => $groupSpec]);
+            // Names are unique among the live groups; a marked group may share the name of a live one.
+            return $this->entityManager->getRepository(Group::class)->findOneBy(['name' => $groupSpec, 'deletedAt' => null])
+                ?? ($liveOnly ? null : $this->entityManager->getRepository(Group::class)->findOneBy(['name' => $groupSpec]));
         }
 
         return null;

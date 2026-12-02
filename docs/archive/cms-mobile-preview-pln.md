@@ -32,6 +32,11 @@ todos:
 isProject: false
 ---
 
+> **Archived (historical, checked 2026-11-30).** This is the implementation plan of the CMS mobile preview (mid 2026); the preview was built. It is kept for history
+> only and is not maintained; the code and the active docs may differ from it.
+> Current docs: `docs/developer/25-instance-scoped-system-layer.md` and the mobile repository docs.
+
+
 # Production Mobile Preview Service for CMS Embedding
 
 Audience: Developers and technical operators

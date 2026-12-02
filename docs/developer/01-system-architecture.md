@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Applies to: SelfHelp2 Symfony backend 0.2.0.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
@@ -136,123 +136,30 @@ Full plugin documentation lives under `docs/plugins/` — `architecture.md` (sys
 
 ```
 src/
-├── Command/                # Symfony console commands
-├── Controller/             # HTTP request handlers
-│   ├── Api/V1/            # Versioned API controllers
-│   │   ├── Admin/         # Administrative endpoints
-│   │   │   ├── AdminActionController.php
-│   │   │   ├── AdminAssetController.php
-│   │   │   ├── AdminCacheController.php
-│   │   │   ├── AdminCmsPreferenceController.php
-│   │   │   ├── AdminDataController.php
-│   │   │   ├── AdminGroupController.php
-│   │   │   ├── AdminLanguageController.php
-│   │   │   ├── AdminPageController.php
-│   │   │   ├── AdminRoleController.php
-│   │   │   ├── AdminScheduledJobController.php
-│   │   │   ├── AdminSectionController.php
-│   │   │   ├── AdminSectionUtilityController.php
-│   │   │   ├── AdminStyleController.php
-│   │   │   ├── AdminUserController.php
-│   │   │   ├── AdminActionTranslationController.php
-│   │   │   ├── Common/
-│   │   │   │   └── LookupController.php
-│   │   │   └── PageVersionController.php
-│   │   ├── Auth/          # Authentication endpoints
-│   │   │   ├── AuthController.php
-│   │   │   ├── ProfileController.php
-│   │   │   ├── UserDataController.php
-│   │   │   └── UserValidationController.php
-│   │   └── Frontend/      # Public endpoints
-│   │       ├── FormController.php
-│   │       ├── LanguageController.php
-│   │       └── PageController.php
-│   └── DefaultController.php
-│   └── Trait/
-│       └── RequestValidatorTrait.php
-├── Entity/                 # Doctrine ORM entities (52 entities)
-│   ├── AclGroup.php
-│   ├── Action.php
-│   ├── ActionTranslation.php
-│   ├── ApiRequestLog.php
-│   ├── ApiRoute.php
-│   ├── Asset.php
-│   ├── CallbackLog.php
-│   ├── CmsPreference.php
-│   ├── CodesGroup.php
-│   ├── DataCell.php
-│   ├── DataCol.php
-│   ├── DataRow.php
-│   ├── DataTable.php
-│   ├── Field.php
-│   ├── FieldType.php
-│   ├── Group.php
-│   ├── Hook.php
-│   ├── Language.php
-│   ├── LogPerformance.php
-│   ├── Lookup.php
-│   ├── Page.php
-│   ├── PagesField.php
-│   ├── PagesFieldsTranslation.php
-│   ├── PagesSection.php
-│   ├── PageType.php
-│   ├── PageTypeField.php
-│   ├── PageVersion.php
-│   ├── Permission.php
-│   ├── Plugin.php
-│   ├── RefreshToken.php
-│   ├── Role.php
-│   ├── ScheduledJob.php
-│   ├── Section.php
-│   ├── SectionsFieldsTranslation.php
-│   ├── SectionsHierarchy.php
-│   ├── Style.php
-│   ├── StyleGroup.php
-│   ├── StylesAllowedRelationship.php
-│   ├── StylesField.php
-│   ├── Transaction.php
-│   ├── User.php
-│   ├── UserActivity.php
-│   ├── Users2faCode.php
-│   ├── ValidationCode.php
-│   └── Version.php
-├── EventListener/         # Event subscribers
-│   ├── ApiExceptionListener.php
-│   ├── ApiRequestLoggerListener.php
-│   ├── ApiSecurityListener.php
-│   └── ApiVersionListener.php
-├── Exception/             # Custom exceptions
-│   ├── RequestValidationException.php
-│   └── ServiceException.php
-├── Kernel.php            # Symfony kernel
-├── Repository/           # Data access layer (26 repositories)
-├── Routing/              # Custom route loading
-│   └── ApiRouteLoader.php
-├── Security/             # Security components
-│   ├── JWTTokenAuthenticator.php
-│   └── Voter/
-├── Service/              # Business logic layer
-│   ├── ACL/              # Access control services
-│   │   └── ACLService.php
-│   ├── Auth/             # Authentication services
-│   │   ├── JWTService.php
-│   │   ├── LoginService.php
-│   │   ├── ProfileService.php
-│   │   ├── UserContextService.php
-│   │   ├── UserDataService.php
-│   │   └── UserValidationService.php
-│   ├── Cache/            # Cache management services
-│   │   ├── Command/
-│   │   └── Core/
-│   ├── CMS/              # Content management services
-│   │   ├── Admin/        # Admin CMS services
-│   │   ├── Common/       # Common CMS services
-│   │   └── Frontend/     # Frontend CMS services
-│   ├── Core/             # Core application services
-│   ├── Dynamic/          # Dynamic routing services
-│   ├── JSON/             # JSON handling services
-│   └── Util/             # Utility classes
-└── Repository/           # Doctrine repositories
+├── Command/            # Console commands (app:*, selfhelp:*, selfhelp:plugin:*)
+├── Controller/
+│   ├── Api/V1/
+│   │   ├── Admin/      # /admin/* endpoints (AdminPageController, AdminDataController, AdminActionController, ...)
+│   │   ├── Auth/       # login, refresh, two-factor, profile, user data, validation
+│   │   ├── Frontend/   # pages, forms, lists, navigation, languages, plugin manifest, users/managed
+│   │   ├── Css/        # CSS class catalogue
+│   │   ├── Manager/    # manager-facing system endpoints
+│   │   ├── Plugin/     # plugin host routes
+│   │   ├── AssetController.php, HealthController.php, MobilePreviewController.php
+│   └── Trait/RequestValidatorTrait.php
+├── DataFixtures/       # QA fixtures (Test/QaBaselineFixture.php, ...)
+├── Doctrine/           # Doctrine extensions
+├── Entity/             # Doctrine entities (one per table; 66 files)
+├── EventListener/      # API security, exceptions, request log, version, ACL stamp, change notices, maintenance, page draft guard, ...
+├── Exception/          # RequestValidationException, ServiceException, NameTakenException, ...
+├── Navigation/         # navigation support classes
+├── Plugin/             # plugin host (manifest, lifecycle, registry, security, resources, revisions, ...)
+├── Repository/         # Doctrine repositories
+├── Routing/ApiRouteLoader.php
+├── Security/JWTTokenAuthenticator.php
+├── Service/            # ACL, Access, Action, Auth, CMS, Cache, Core, JSON, Membership, Mercure,
+│                       # MobilePreview, Revision, Security, Sync, System, Versioning
+└── Util/
 ```
 
 ## Core Services
@@ -261,26 +168,30 @@ src/
 - **JWTService**: Token generation, validation, blacklisting
 - **LoginService**: User authentication and login logic
 - **UserContextService**: Current user context management
-- **UserDataService**: User data retrieval for JWT tokens
+- **UserDataService**: the user-data payload (roles, permissions, groups, language, `acl_stamp`)
 - **ProfileService**: User profile management (name, password changes)
 - **UserValidationService**: User validation and activation
 - **JWTTokenAuthenticator**: Symfony authenticator implementation
-- **ACLService**: Fine-grained access control
+- **ACLService**: page ACL (group `select` per page; reads cached rows from `get_user_acl`)
+- **DataAccessSecurityService**: per-role data-access grants on pages, data tables, assets and groups
 
 ### Content Management
-- **AdminPageService**: Page CRUD operations and versioning
+- **AdminPageService**: Page CRUD; delete marks the page deleted
 - **AdminSectionService**: Section management and export/import
 - **PageFieldService**: Field content management with translations
 - **SectionFieldService**: Section field management
 - **AdminAssetService**: File upload and asset management
-- **PageVersionService**: Page versioning and publishing workflow
+- **PageVersionService**: publish, unpublish, versions (revision journal kind `page`, live copy `pages.published_json`)
 - **SectionCreationService**: Section creation utilities
 - **SectionRelationshipService**: Section hierarchy management
 - **PositionManagementService**: Section positioning logic
 
 ### System Services
 - **TransactionService**: Audit trail and change logging
-- **JobSchedulerService**: Background task scheduling
+- **JobSchedulerService** / **ScheduledJobRunnerService**: scheduled jobs (the one queue for deferred work)
+- **DataService** / **DataQueryEngine**: writes and reads of the generic data store
+- **RevisionJournal**: the one history of every versioned kind
+- **ChangeNoticeService**: live-sync notices over Mercure
 - **ApiResponseFormatter**: Standardized response formatting
 - **JsonSchemaValidationService**: Request/response validation
 - **CacheService**: Global cache management
@@ -294,48 +205,22 @@ src/
 ## Data Architecture
 
 ### Entity Relationships
-```mermaid
-erDiagram
-    User ||--o{ UsersRole : has_roles
-    UsersRole }o--|| Role : belongs_to
-    Role ||--o{ RolePermission : grants
-    RolePermission }o--|| Permission : permission_type
 
-    User ||--o{ UsersGroup : belongs_to_groups
-    UsersGroup }o--|| Group : represents
-
-    ApiRoute ||--o{ ApiRoutePermission : requires
-    ApiRoutePermission }o--|| Permission : grants
-
-    Page ||--o{ PagesSection : contains
-    PagesSection }o--|| Section : has
-    Section ||--o{ SectionsField : contains
-    SectionsField }o--|| Field : has
-
-    Page ||--o{ PageVersion : has_versions
-    PageVersion }o--|| User : created_by
-
-    Page ||--o{ AclGroup : group_acl
-    AclGroup }o--|| Group : for_group
-
-    Field ||--o{ FieldsTranslation : translations
-    FieldsTranslation }o--|| Language : in_language
-    Page ||--o{ PagesFieldsTranslation : page_translations
-    PagesFieldsTranslation }o--|| Language : in_language
-```
+The table overview with relations is in the workspace [concepts/data-model.md](../../../concepts/data-model.md); column detail is in [04-database-design.md](./04-database-design.md).
 
 ### Key Database Tables
-- **`api_routes`**: Dynamic route definitions with permissions
-- **`users`, `roles`, `permissions`**: Authentication/authorization (role-based)
-- **`rel_groups_users`**: Group memberships (for page ACL)
+- **`api_routes`**, **`rel_api_routes_permissions`**: Dynamic route definitions with permissions
+- **`users`, `roles`, `permissions`**, **`rel_roles_users`**, **`rel_permissions_roles`**: role-based CMS rights
+- **`groups`**, **`rel_groups_users`**: Group memberships (for page ACL)
+- **`page_acl_groups`**: which group sees which page (one right, `acl_select`)
+- **`role_data_access`**: per-role grants on single pages, data tables, assets and groups
 - **`pages`, `sections`, `fields`**: CMS content structure
-- **`page_versions`**: Page versioning and publishing system
-- **`page_acl_groups`**: Fine-grained access control for pages
-- **`fields_translations`, `sections_fields_translations`**: Multi-language support
-- **`transactions`**: Comprehensive audit trail
-- **`scheduled_jobs`**: Background task scheduling system
-- **`data_tables`, `data_rows`, `data_cols`, `data_cells`**: Dynamic data tables
-- **`assets`**: File upload and asset management
+- **`pages_fields_translation`, `sections_fields_translation`**: Multi-language field content
+- **`revisions`, `revision_changes`, `revision_values`**: The revision journal: page versions, record history and the history of page access, assets, groups, roles, memberships and actions (the live copy of a published page is `pages.published_json`)
+- **`transactions`**: Audit trail of data changes
+- **`actions`**, **`scheduled_jobs`**: reactions to data and the job queue
+- **`data_tables`, `data_rows`, `data_cols`, `data_cells`**: the generic data store
+- **`assets`**, **`assets_folders`**: File upload and asset management
 
 ## Security Architecture
 
@@ -353,16 +238,16 @@ erDiagram
 5. User context established for the request
 
 ### Authorization Flow
-1. Route permissions checked via `rel_api_routes_permissions`
-2. ACL permissions checked for page-level access
-3. Business logic validation in services
-4. All operations logged via `TransactionService`
+1. Route permissions checked via `rel_api_routes_permissions` (`ApiSecurityListener`); a route with no permission and not `is_public` is refused
+2. Page ACL checked for page-level access (groups see; the superuser role sees every page)
+3. Data-access grants checked for the specific page, data table, asset or group an editor changes
+4. Data changes logged via `TransactionService`
 
 ## API Design Principles
 
 ### RESTful Design
-- **Resource-Based URLs**: `/api/v1/admin/pages/{id}`
-- **HTTP Methods**: GET, POST, PUT, DELETE
+- **Resource-Based URLs**: `/cms-api/v1/admin/pages/{page_id}`
+- **HTTP Methods**: GET, POST, PUT, PATCH, DELETE
 - **Status Codes**: Proper HTTP status code usage
 - **Content Types**: JSON request/response bodies
 
@@ -383,44 +268,23 @@ erDiagram
 
 ### Validation Strategy
 - **Request Validation**: JSON Schema validation for all inputs
-- **Response Validation**: Schema validation in debug mode
+- **Response Validation**: only with `VALIDATE_RESPONSE_SCHEMA=1` (off in production); a mismatch is logged and added as `_debug`
 - **Entity Validation**: Doctrine constraints and custom validators
 
 ## Version Management Strategy
 
-### Version Types
-- **Major Version** (7.5.1 → 7.6.0): Database schema changes
-- **Minor Version** (7.5.1 → 7.5.2): Code-only changes
-
-### Version Components
-- **Database Version**: Tracked in `version` table
-- **API Version**: Included in URLs and route definitions
-- **Schema Version**: JSON schemas organized by version
-- **Controller Version**: Namespaced by API version
-
-### Migration Process
-1. Database changes go in SQL update scripts
-2. API routes added to `api_routes.sql`
-3. New controllers placed in versioned namespaces
-4. JSON schemas updated for new version
-5. Version number updated in database
+- **Core version**: `selfhelp_cms_version_default` in `config/services.yaml`, `CHANGELOG.md` and the git tag, bumped together ([07-versioning-strategy.md](./07-versioning-strategy.md)).
+- **Database**: Doctrine migrations only; there is no `version` table and no SQL update script.
+- **API version**: in the URL (`/cms-api/v1`), resolved by `ApiVersionResolver` / `ApiVersionListener`; controllers are namespaced per version.
+- **New route**: a generated migration inserts the `api_routes` and `rel_api_routes_permissions` rows; then `php bin/console app:access:export` refreshes `docs/reference/access/api-routes.json` and `docs/reference/permissions.md`.
 
 ## Performance Considerations
 
-### Caching Strategy
-- **Route Caching**: Dynamic routes cached in memory
-- **ACL Caching**: Permission results cached per request
-- **Entity Caching**: Doctrine second-level cache for lookups
-
-### Database Optimization
-- **Connection Pooling**: Efficient database connections
-- **Query Optimization**: Optimized queries with proper indexes
-- **Stored Procedures**: ACL checks use stored procedures
-
-### Response Optimization
-- **JSON Schema Validation**: Only in debug mode for performance
-- **Response Compression**: Gzip compression enabled
-- **Pagination**: Large result sets properly paginated
+- **Route loading**: routes are read from `api_routes` and cached; a migration run clears the route and permission caches (`MigrationsCacheInvalidationListener`).
+- **Cache**: one Redis-backed `CacheService` with categories, entity scopes and generation counters ([17-global-cache-system.md](./17-global-cache-system.md)). Page ACL rows are cached; no yes/no access answer is.
+- **Stored procedures**: `get_user_acl` and `get_page_sections_hierarchical` are still used; data reads go through `DataQueryEngine`.
+- **Response validation**: off in production.
+- **Pagination**: list endpoints page their results.
 
 ---
 

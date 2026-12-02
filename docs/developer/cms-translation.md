@@ -2,32 +2,32 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Applies to: SelfHelp2 Symfony backend 0.2.0.
+Last verified: 2026-11-30 (removed a list of features that were never built; added the language-independent row and the approved one-fallback target).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
-## Core Translation Principles
+## Where translations live
 
-1. **Default language as source**: All initial content is saved in the default language
-2. **Centralized translation interface**: Translators can work efficiently with all content in one place
-3. **Automatic fallback mechanism**: Ensures content is always available even when translations are incomplete
-4. **Database-driven translations**: Dynamic content is stored in translation tables with language associations
+Field values are stored per language: page fields in `pages_fields_translation`,
+section fields in `sections_fields_translation`, plus separate tables for global
+values, mail texts, action texts (`action_translations`), menu item texts
+(`navigation_menu_item_translations`) and data cells (`data_cells.id_languages`).
 
-### Translation Interface Features
+- **Properties** (a colour, a switch) are stored once under language id `1`, the
+  **language-independent** row (locale `all`). It is not a language: it cannot be
+  edited, deleted, picked as a user language or as the CMS default (400), and lists
+  hide it. Code names it only through `Language::INDEPENDENT_ID`.
+- The **default language** is the CMS setting `default_language_id`; when unset,
+  the real language with the lowest id. Read it with
+  `CmsPreferenceService::getEffectiveDefaultLanguageId()`. Page and section content
+  still falls back to the CMS setting only and skips the step when it is unset.
 
-- Group translations by content type (pages, sections)
-- Show side-by-side translation editing with the default language as reference
-- Add visual indicators for missing translations
-
-### Batch Translation Operations
-
-- Export/import translations (CSV/XLSX)
-- Batch translation status updates
-
-### Translation Caching
-
-- Caching layer for translations to improve performance
-- Symfony's cache component with tags for efficient invalidation
+**[target] One fallback** (decided 2026-11-30, rule 2.8, task
+`2026-11-30-translation-fallback`): every per-language text will be read through
+one resolver (requested language, then the language-independent row where the
+kind has one, then the effective default; empty counts as missing), and a
+Translations screen (`/admin/translations`) with XLIFF/CSV export and import is
+planned. Neither exists yet; until then the rules below apply.
 
 ## Language Fallback Behavior
 

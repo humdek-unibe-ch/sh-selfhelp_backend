@@ -17,7 +17,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Builds `qa_`-prefixed {@see Role} rows and links them to existing (seeded) core
  * {@see Permission} rows so tests can hand a non-admin user a precise route
  * permission and prove the {@see \App\EventListener\ApiSecurityListener} +
- * {@see \App\Service\Auth\UserPermissionService} stack honours it.
+ * {@see \App\Service\CMS\UserPermissionService} stack honours it.
  *
  * Roles never carry the seeded `admin` name (that grants the admin override), so
  * a qa role only conveys exactly the permissions explicitly granted here.

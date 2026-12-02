@@ -15,6 +15,7 @@ use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Behavioural coverage for {@see ApiRequestLoggerService} — specifically the
@@ -112,6 +113,37 @@ final class ApiRequestLoggerServiceTest extends QaKernelTestCase
         self::assertSame(201, $log->getStatusCode());
         self::assertSame('POST', $log->getMethod());
         self::assertNotEmpty((string) $log->getResponseData(), 'Response body must be captured.');
+    }
+
+    /**
+     * A file download (here a zip) is stored as a short description, never as its bytes: a strict MySQL refuses
+     * invalid UTF-8 in the text column, and the failed write turned every binary export into a 500 in CI (F432).
+     */
+    public function testABinaryDownloadIsLoggedAsADescriptionNotAsItsBytes(): void
+    {
+        $request = Request::create('/cms-api/v1/admin/data/export', 'POST');
+        $bytes = "PK" . random_bytes(64) . "ÿþ";
+        $response = new Response($bytes, 200, ['Content-Type' => 'application/zip']);
+
+        $log = $this->logger->logRequest($request, $response, $this->logger->startRequest($request));
+
+        self::assertSame(sprintf('[binary application/zip, %d bytes]', strlen($bytes)), $log->getResponseData());
+        $this->em->clear();
+        $stored = $this->em->find(ApiRequestLog::class, $log->getId());
+        self::assertInstanceOf(ApiRequestLog::class, $stored, 'the log row is written');
+    }
+
+    /** A long text body is cut on a character boundary, so what is stored stays valid UTF-8. */
+    public function testALongBodyIsTruncatedOnACharacterBoundary(): void
+    {
+        $request = Request::create('/cms-api/v1/pages', 'GET');
+        $response = new Response(str_repeat('a', 9999) . str_repeat('ü', 10), 200, ['Content-Type' => 'text/plain']);
+
+        $log = $this->logger->logRequest($request, $response, $this->logger->startRequest($request));
+
+        $stored = (string) $log->getResponseData();
+        self::assertTrue(mb_check_encoding($stored, 'UTF-8'), 'the truncated body is valid UTF-8');
+        self::assertStringEndsWith('... [truncated]', $stored);
     }
 
     private function jsonRequestWithSecrets(): Request

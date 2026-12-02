@@ -234,7 +234,9 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
             null,
             $token
         ));
-        self::assertNull($this->entityManager()->getRepository(Role::class)->find($this->heldRoleId));
+        $deleted = $this->entityManager()->getRepository(Role::class)->find($this->heldRoleId);
+        self::assertInstanceOf(Role::class, $deleted, 'A role is marked deleted, never removed');
+        self::assertTrue($deleted->isDeleted());
 
         $adminRole = $this->entityManager()->getRepository(Role::class)->findOneBy(['isSuperuser' => true]);
         self::assertInstanceOf(Role::class, $adminRole);

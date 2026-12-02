@@ -6,10 +6,44 @@
   "properties": {
     "name": { "type": "string" },
     "id_action_trigger_types": { "type": ["integer", "null"] },
-    "id_data_tables": { "type": ["integer", "null"] },
+    "id_data_tables": {
+      "type": ["integer", "null"],
+      "description": "The table a record trigger listens to; required for those triggers and not allowed for the others."
+    },
+    "trigger_config": {
+      "type": ["object", "null"],
+      "description": "Settings of a trigger that does not listen to a table (see the create request).",
+      "additionalProperties": false,
+      "properties": {
+        "group_ids": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "inactive_days": { "type": "integer", "minimum": 1 },
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at"],
+          "properties": {
+            "at": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "days_of_week": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] }
+            }
+          }
+        }
+      }
+    },
     "config": {
-      "description": "Arbitrary action configuration; validated in UI, stored as-is.",
+      "description": "The action configuration (see the create request). Keys of blocks, jobs and reminders that are sent back keep their identity; new ones get a key from the server.",
       "type": ["object", "string", "null"]
+    },
+    "queued_jobs": {
+      "type": "string",
+      "enum": ["keep", "cancel", "apply_text"],
+      "description": "What happens to the jobs this action has queued when the save writes a new version: keep (they run as planned), cancel, or apply_text (the new texts replace the old ones; only when the edit changes text only). Without it an action with queued jobs answers 409 queued_jobs_decision_required."
+    },
+    "randomization_change": {
+      "type": "string",
+      "enum": ["confirm"],
+      "description": "Confirms a change of the allocation (blocks, number of random elements, even presentation, mode) of a randomized action that already has assigned participants. Without it the save answers 409 randomization_locked."
     },
     "translations": {
       "type": "array",
@@ -38,5 +72,3 @@
     }
   }
 }
-
-

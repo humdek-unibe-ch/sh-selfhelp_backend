@@ -12,6 +12,8 @@ namespace App\Plugin\Render;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
 use App\Plugin\Resource\RegisteredResourceTypes;
+use App\Plugin\Resource\ResourceFieldMap;
+use App\Plugin\Revision\PluginRandomSeedInterface;
 use App\Repository\DataTableRepository;
 use App\Service\Sync\SyncTag;
 use Psr\Log\LoggerInterface;
@@ -25,6 +27,13 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * an enabled plugin declares; a throw becomes `plugin_error` on that section
  * only. Collected `dependsOn` tags are filtered to registered `res:` types
  * and existing `table:` ids.
+ *
+ * The host adds the seed of the signed-in participant's draw to `section.plugin`
+ * (contract C14): `seed` is {@see PluginRandomSeedInterface::seedFor()} of the first
+ * plugin item the section's `resourceFields` name, attempt 1, so the web and the mobile
+ * runtime of the plugin draw the way the server does. A resolver that sets its own
+ * `seed` (one that counts attempts) keeps it; a guest and a section without an item
+ * get none.
  */
 final class PluginStyleResolverRegistry
 {
@@ -37,6 +46,8 @@ final class PluginStyleResolverRegistry
     public function __construct(
         private readonly PluginRegistryService $registry,
         private readonly RegisteredResourceTypes $registeredTypes,
+        private readonly ResourceFieldMap $resourceFields,
+        private readonly PluginRandomSeedInterface $seeds,
         private readonly DataTableRepository $dataTables,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(PluginStyleResolverInterface::TAG)]
@@ -88,7 +99,14 @@ final class PluginStyleResolverRegistry
             if ($resolver !== null) {
                 try {
                     $resolved = $resolver->resolve($typed, $context);
-                    $typed['plugin'] = $resolved->data;
+                    $data = $resolved->data;
+                    if (!array_key_exists('seed', $data)) {
+                        $seed = $this->seedOf($style, $typed, $context);
+                        if ($seed !== null) {
+                            $data['seed'] = $seed;
+                        }
+                    }
+                    $typed['plugin'] = $data;
                     unset($typed['plugin_error']);
                     foreach ($resolved->dependsOn as $tag) {
                         if ($tag !== '') {
@@ -115,6 +133,43 @@ final class PluginStyleResolverRegistry
         }
 
         return $out;
+    }
+
+    /**
+     * The seed of the signed-in participant's draw for the first plugin item the section binds (attempt 1), or null for
+     * a guest and for a section that names no item of a registered type.
+     *
+     * @param array<string, mixed> $section
+     */
+    private function seedOf(string $style, array $section, PluginRenderContext $context): ?string
+    {
+        if ($context->userId < 1) {
+            return null;
+        }
+
+        foreach ($this->resourceFields->styles()[$style] ?? [] as $field => $type) {
+            $itemId = $this->positiveInt($section[$field] ?? null);
+            if ($itemId > 0) {
+                return $this->seeds->seedFor($type, $itemId, $context->userId);
+            }
+        }
+
+        return null;
+    }
+
+    /** The positive integer a field of a section holds (`{content: "5"}` or `"5"`), 0 when it holds none. */
+    private function positiveInt(mixed $raw): int
+    {
+        if (is_array($raw)) {
+            $raw = $raw['content'] ?? null;
+        }
+        if (!is_scalar($raw)) {
+            return 0;
+        }
+
+        $text = trim((string) $raw);
+
+        return ctype_digit($text) ? (int) $text : 0;
     }
 
     /**

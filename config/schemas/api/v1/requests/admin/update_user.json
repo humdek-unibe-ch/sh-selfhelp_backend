@@ -34,6 +34,10 @@
       "type": "boolean",
       "description": "Whether the user is blocked"
     },
+    "is_test": {
+      "type": "boolean",
+      "description": "Whether the user is a test participant (C11); turning it off also resets the test clock offset"
+    },
     "receives_notifications": {
       "type": "boolean",
       "description": "Whether the user accepts platform-scheduled push notifications"

@@ -67,10 +67,15 @@ class ManagedModeInstallTest extends BaseControllerTest
      */
     private function manifest(): array
     {
-        // Track the CMS's own SDK version + a 0.1.x range that includes the
-        // current pre-release (0.1.0) so the fixture never drifts out of
-        // compatibility when the host bumps either value.
+        // Track the CMS's own SDK version and the core minor it runs (pre-1.0 every
+        // minor is breaking, so `>=X.Y.0 <X.(Y+1).0`), so the fixture never drifts
+        // out of compatibility when the host bumps either value.
         $sdkVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.plugin_api_version'));
+        $coreVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.cms_version'));
+        if (preg_match('/^(\d+)\.(\d+)\./', $coreVersion, $core) !== 1) {
+            self::fail('The core version is not semver: ' . $coreVersion);
+        }
+        $coreRange = sprintf('>=%d.%d.0 <%d.%d.0', (int) $core[1], (int) $core[2], (int) $core[1], (int) $core[2] + 1);
 
         return [
             'id' => self::TEST_PLUGIN_ID,
@@ -83,7 +88,7 @@ class ManagedModeInstallTest extends BaseControllerTest
             ],
             'license' => 'MPL-2.0',
             'compatibility' => [
-                'selfhelp' => '>=0.1.0 <0.2.0',
+                'selfhelp' => $coreRange,
             ],
             'frontend' => [
                 'runtime' => [

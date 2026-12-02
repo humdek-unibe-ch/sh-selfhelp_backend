@@ -195,7 +195,7 @@ table update grant (unlike quick actions). A data view has no history.
 
 | Endpoint | Query / body | Result |
 | --- | --- | --- |
-| `GET /cms-api/v1/lists/{id}/records/{record}/history` | `page_id`, `page`, `page_size` (1-100, default 20) | `{items, total, page, page_size, current_version}`; items newest first with `version`, `created_at`, `operation`, `source`, `actor`, `impersonated_by`, `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref` (the content that write was made for, e.g. `page:7@v3`; `null` when it named none) |
+| `GET /cms-api/v1/lists/{id}/records/{record}/history` | `page_id`, `page`, `page_size` (1-100, default 20) | `{items, total, page, page_size, current_version}`; items newest first with `version`, `created_at`, `operation`, `source`, `actor_kind` (`user`, `visitor`, `system`, `job`, `on_behalf`), `actor`, `impersonated_by`, `job_id` (the scheduled job that wrote it; `null` otherwise), `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref` (the content that write was made for, e.g. `page:7@v3`; `null` when it named none), `page_ref` (the page version served to the writer; `null` when none) |
 | `GET .../versions/{version}` | `page_id` | the revision's changes and the record's field state at that version |
 | `GET .../compare` | `page_id`, `from`, `to` | the field changes between two versions |
 | `POST .../restore` | `{page_id, version, expected_version, field_keys?, dry_run?}` | a dry run returns `{restorable, changes, blockers}`; a restore returns `{restored_from_version, version}` |

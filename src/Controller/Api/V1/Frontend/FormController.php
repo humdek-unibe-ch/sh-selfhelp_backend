@@ -20,6 +20,7 @@ use App\Service\CMS\FormFileUploadService;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListGuard;
 use App\Service\CMS\FormValidationService;
+use App\Service\CMS\OnBehalf\OnBehalfGuard;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -45,6 +46,10 @@ use Symfony\Component\HttpFoundation\Response;
  *  1. the request is read strictly (ids, `expected_version`, `preview`; a multipart request carries text);
  *  2. the write is authorized against the effective page ({@see FormValidationService::authorize()}):
  *     the page is visible, the section is on it, the list it sits in offers the operation;
+ *  2b. a request that names `on_behalf_of_user_id` is decided now ({@see OnBehalfGuard}, contract C6): the form must allow
+ *     it and the person must manage the participant, else 403 `user_not_managed` (audited) before anything else happens.
+ *     From here on "the person's own record" means the participant's, the participant owns what is created and the
+ *     uploads are stored under the participant;
  *  3. the payload is checked against the inputs of the effective form ({@see FormInputValidator}): it can set the value
  *     of an input the person may change and nothing else, never the owner or any other row metadata;
  *  4. the record an update or a delete targets is bound to the section's table, to the person (ownership,
@@ -59,7 +64,7 @@ class FormController extends AbstractController
     use RequestValidatorTrait;
 
     /** Control fields of a multipart request: never a value of the form. */
-    private const MULTIPART_CONTROL_KEYS = ['page_id', 'section_id', '__id_sections', 'preview'];
+    private const MULTIPART_CONTROL_KEYS = ['page_id', 'section_id', '__id_sections', 'preview', 'on_behalf_of_user_id'];
 
     public function __construct(
         private readonly DataService $dataService,
@@ -73,6 +78,7 @@ class FormController extends AbstractController
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly LoggerInterface $logger,
         private readonly PageContentRefService $contentRefs,
+        private readonly OnBehalfGuard $onBehalfGuard,
     ) {}
 
     /**
@@ -91,11 +97,13 @@ class FormController extends AbstractController
                 $sectionId = $this->asIntField($requestData, 'section_id');
                 $formData = $this->asArrayField($requestData, 'form_data');
                 $preview = ($requestData['preview'] ?? false) === true;
+                $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
             } else {
                 $pageId = $this->idOf($request->request->all()['page_id'] ?? null);
                 $sectionId = $this->idOf($request->request->all()['section_id'] ?? null);
                 $formData = $this->multipartFormData($request);
                 $preview = $this->flagOf($request->request->all()['preview'] ?? null);
+                $onBehalfOf = $this->onBehalfIdOf($request->request->all()['on_behalf_of_user_id'] ?? null);
             }
 
             // Determine if user is authenticated
@@ -107,6 +115,11 @@ class FormController extends AbstractController
 
             // The page, the section and the operation, then the payload: nothing is stored before both hold.
             $scope = $this->formValidationService->authorize(FormListGuard::OP_CREATE, $pageId, $sectionId, $preview);
+            // A write for a participant is decided before the payload is read: the participant owns the record and its files.
+            $participantId = $this->onBehalfGuard->participantOf($onBehalfOf, $scope);
+            if ($participantId !== null) {
+                $userId = $participantId;
+            }
             $formData = $this->normalizeFormData($formData, !$isJson);
             $uploads = $this->uploadsOf($request);
             $this->formValidationService->assertPayloadShape($formData, $uploads !== []);
@@ -116,6 +129,13 @@ class FormController extends AbstractController
             try {
                 $data = $this->withStoredFiles($accepted['data'], $accepted['files'], $scope, $userId, $sectionId, $stored);
 
+                // The record remembers which version of the page the person was shown (contracts C19 and C15).
+                $context = RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, null)
+                    ->forPage($this->contentRefs->forEffective($scope->effective));
+                if ($participantId !== null) {
+                    $context = $context->withOnBehalfOf($participantId);
+                }
+
                 // Save form data using section ID as table name
                 $recordId = $this->dataService->saveData(
                     (string) $sectionId,
@@ -124,9 +144,7 @@ class FormController extends AbstractController
                     null,
                     true,
                     $accepted['labels'],
-                    // The record remembers which version of the page the person was shown (contract C19).
-                    RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, null)
-                        ->withContentRef($this->contentRefs->forEffective($scope->effective)),
+                    $context,
                 );
             } catch (\Throwable $e) {
                 $this->discardStoredFiles($stored);
@@ -200,6 +218,7 @@ class FormController extends AbstractController
                 $updateBasedOn = $this->asNullableArrayField($requestData, 'update_based_on');
                 $expectedVersion = $this->expectedVersionOf($requestData['expected_version'] ?? null);
                 $preview = ($requestData['preview'] ?? false) === true;
+                $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
             } else {
                 $raw = $request->request->all();
                 $pageId = $this->idOf($raw['page_id'] ?? null);
@@ -208,6 +227,7 @@ class FormController extends AbstractController
                 // The record version the edit was based on (multipart sends it as text): digits only, no coercion.
                 $expectedVersion = $this->expectedVersionOf($raw['expected_version'] ?? null);
                 $preview = $this->flagOf($raw['preview'] ?? null);
+                $onBehalfOf = $this->onBehalfIdOf($raw['on_behalf_of_user_id'] ?? null);
 
                 $updateBasedOn = null;
                 if (array_key_exists('update_based_on', $raw)) {
@@ -228,6 +248,11 @@ class FormController extends AbstractController
 
             // The page, the section and the operation, then the payload.
             $scope = $this->formValidationService->authorize(FormListGuard::OP_UPDATE, $pageId, $sectionId, $preview);
+            // A write for a participant is decided before the payload is read. From here on the participant is the one
+            // whose records the person works with: "the person's own record" is the participant's, and only the
+            // participant's records can be changed (never the foreign-record path of a shared table).
+            $participantId = $this->onBehalfGuard->participantOf($onBehalfOf, $scope);
+            $actingOwnerId = $participantId ?? (int) $currentUser->getId();
             $formData = $this->normalizeFormData($formData, !$isJson);
             $uploads = $this->uploadsOf($request);
             $this->formValidationService->assertPayloadShape($formData, $uploads !== []);
@@ -238,6 +263,10 @@ class FormController extends AbstractController
             $listContext = $scope->listSectionId !== null
                 ? $this->listBoundary->contextFor($scope->page, $scope->effective, $scope->listSectionId)
                 : null;
+            if ($listContext !== null && $participantId !== null) {
+                // On behalf of a participant the dataset is theirs: their records are the ones the list reaches.
+                $listContext = $listContext->forParticipant($participantId);
+            }
 
             // Record edit mode rule (issue #30): when the update explicitly
             // targets a record id, users may always update their OWN record;
@@ -266,12 +295,13 @@ class FormController extends AbstractController
                 }
 
                 $recordOwnerId = $targetRow->getIdUsers();
-                $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $userId;
+                $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $actingOwnerId;
 
                 if (!$isOwnRecord) {
                     // own_entries_only never exposes foreign records, so another
                     // owner looks like not found (same as delete and the list boundary).
-                    if ($sectionOwnEntriesOnly) {
+                    // A write for a participant never reaches a record of somebody else, whatever the section says.
+                    if ($sectionOwnEntriesOnly || $participantId !== null) {
                         return $this->apiResponseFormatter->formatError(
                             'Record not found',
                             Response::HTTP_NOT_FOUND
@@ -316,7 +346,7 @@ class FormController extends AbstractController
 
             $stored = [];
             try {
-                $data = $this->withStoredFiles($accepted['data'], $accepted['files'], $scope, (int) $currentUser->getId(), $sectionId, $stored);
+                $data = $this->withStoredFiles($accepted['data'], $accepted['files'], $scope, $actingOwnerId, $sectionId, $stored);
                 $data = $this->withFileOps(
                     $data,
                     $accepted['file_ops'],
@@ -324,6 +354,21 @@ class FormController extends AbstractController
                     $scope,
                     $targetRecordId ?? null,
                 );
+
+                $context = RecordWriteContext::interactive(
+                    LookupService::DATA_REVISION_SOURCES_FORM,
+                    $expectedVersion,
+                    $listContext !== null ? $this->listBoundary->guard($listContext) : null,
+                )->forPage($this->contentRefs->forEffective($scope->effective));
+                if ($participantId !== null) {
+                    $context = $context->withOnBehalfOf($participantId);
+                }
+
+                // Every explicit Save on a complete core form is a completion event, including a
+                // correction through Entry List with Form. The generic writer still defaults an
+                // update without a trigger to `updated`; only this boundary pins `finished`.
+                // Client-supplied trigger metadata never reaches here (FormInputValidator).
+                $data['trigger_type'] = LookupService::ACTION_TRIGGER_TYPES_FINISHED;
 
                 // Update form data
                 $recordId = $this->dataService->saveData(
@@ -333,11 +378,7 @@ class FormController extends AbstractController
                     $updateBasedOn,
                     $effectiveOwnEntriesOnly,
                     $accepted['labels'],
-                    RecordWriteContext::interactive(
-                        LookupService::DATA_REVISION_SOURCES_FORM,
-                        $expectedVersion,
-                        $listContext !== null ? $this->listBoundary->guard($listContext) : null,
-                    )->withContentRef($this->contentRefs->forEffective($scope->effective)),
+                    $context,
                 );
             } catch (\Throwable $e) {
                 $this->discardStoredFiles($stored);
@@ -406,10 +447,14 @@ class FormController extends AbstractController
             $sectionId = $this->asIntField($requestData, 'section_id');
             $expectedVersion = $this->expectedVersionOf($requestData['expected_version'] ?? null);
             $preview = ($requestData['preview'] ?? false) === true;
+            $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
 
             // Validate that the section belongs to the page, is the right type, and the list it sits in offers deleting
             $validation = $this->formValidationService->authorize(FormListGuard::OP_DELETE, $pageId, $sectionId, $preview);
-            $ownEntriesOnly = $validation->ownEntriesOnly;
+            // A delete for a participant is decided first and reaches only the participant's own records.
+            $participantId = $this->onBehalfGuard->participantOf($onBehalfOf, $validation);
+            $actingOwnerId = $participantId ?? (int) $currentUser->getId();
+            $ownEntriesOnly = $validation->ownEntriesOnly || $participantId !== null;
 
             // F127: a delete action is bound to ONE data table and may only delete
             // a record of that table. An action that names no table cannot be
@@ -439,7 +484,7 @@ class FormController extends AbstractController
             // lockstep with the entry-table renderer's per-row _can_delete flag.
             $userId = (int) $currentUser->getId();
             $recordOwnerId = $targetRow->getIdUsers();
-            $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $userId;
+            $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $actingOwnerId;
             if ($ownEntriesOnly && !$isOwnRecord) {
                 // Another owner looks like not found (same as outside the list boundary).
                 return $this->apiResponseFormatter->formatError(
@@ -468,6 +513,10 @@ class FormController extends AbstractController
             $listContext = $validation->listSectionId !== null
                 ? $this->listBoundary->contextFor($validation->page, $validation->effective, $validation->listSectionId)
                 : null;
+            if ($listContext !== null && $participantId !== null) {
+                // On behalf of a participant the dataset is theirs: their records are the ones the list reaches.
+                $listContext = $listContext->forParticipant($participantId);
+            }
             if ($listContext !== null && !$this->listBoundary->contains($listContext, $recordId)) {
                 return $this->apiResponseFormatter->formatError(
                     'Record not found',
@@ -478,16 +527,21 @@ class FormController extends AbstractController
             $expectedVersion = $this->requireVersion($expectedVersion);
             $this->assertVersionIsCurrent($recordId, $expectedVersion);
 
+            $context = RecordWriteContext::interactive(
+                LookupService::DATA_REVISION_SOURCES_FORM,
+                $expectedVersion,
+                $listContext !== null ? $this->listBoundary->guard($listContext) : null,
+            )->forPage($this->contentRefs->forEffective($validation->effective));
+            if ($participantId !== null) {
+                $context = $context->withOnBehalfOf($participantId);
+            }
+
             // Delete form data
             $success = $this->dataService->deleteData(
                 $dataTableId,
                 $recordId,
                 $ownEntriesOnly,
-                RecordWriteContext::interactive(
-                    LookupService::DATA_REVISION_SOURCES_FORM,
-                    $expectedVersion,
-                    $listContext !== null ? $this->listBoundary->guard($listContext) : null,
-                )->withContentRef($this->contentRefs->forEffective($validation->effective))
+                $context,
             );
 
             if (!$success) {
@@ -543,6 +597,32 @@ class FormController extends AbstractController
         }
 
         throw new ServiceException('page_id and section_id are required', Response::HTTP_BAD_REQUEST);
+    }
+
+    /**
+     * The `on_behalf_of_user_id` of the request (contract C6): absent is null; a present value is a whole number of 1 or
+     * more, as a number or as the digits of a multipart text. Nothing is coerced, so a malformed value can never turn
+     * into "no participant" and let the write run as the person's own.
+     *
+     * @throws ServiceException 400 `invalid_on_behalf_of_user_id` when a value is present and malformed
+     */
+    private function onBehalfIdOf(mixed $value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_int($value) && $value >= 1) {
+            return $value;
+        }
+        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
+            return (int) $value;
+        }
+
+        throw new ServiceException(
+            'on_behalf_of_user_id must be a user number.',
+            Response::HTTP_BAD_REQUEST,
+            ['reason' => 'invalid_on_behalf_of_user_id'],
+        );
     }
 
     /**

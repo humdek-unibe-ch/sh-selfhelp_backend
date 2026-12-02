@@ -37,6 +37,10 @@
               "isFile": {
                 "type": "boolean",
                 "description": "True when the column holds uploaded files: a column of a core form that belongs to a file-input section. Always false for a standard column and for tables that are not core forms."
+              },
+              "deleted_at": {
+                "type": ["string", "null"],
+                "description": "When the column was marked deleted; present only on a marked column, which is listed on request (`?deleted=only|include`, needs the delete right). Restore it with POST .../columns/{columnId}/restore."
               }
             },
             "required": ["id", "fieldKey", "displayName", "locked", "standard", "isFile"],

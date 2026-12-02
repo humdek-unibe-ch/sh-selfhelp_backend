@@ -8,23 +8,23 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors (non-technical).  
 Status: active.  
 Applies to: SelfHelp2 Host Admin (`/admin/cms-apps`) and the public/CMS site shell.  
-Last verified: 2026-11-17.  
+Last verified: 2026-11-30.  
 Source of truth: Live Host Admin UI + first-class `cms_apps` backend behaviour.
 
 This guide explains **CMS Apps**: little products inside your site (team directory,
 news, FAQ, events, …) that have a public list, optional detail pages, and an editing
-area under `/cms/...`. You do **not** need to write code.
+list (a page under `/cms/...` that you open from the admin). You do **not** need to write code.
 
 ## The three places (keep them separate)
 
 | Place | What you do there |
 | --- | --- |
 | **CMS Apps** (Host Admin sidebar) | Set up the *app shell*: name, which pages belong to it, form structure, scaffold / import. |
-| **Manage content** (`/cms/...`) | Add, edit, and delete *records* (people, posts, …) in a list — same site shell visitors use. |
+| **Manage content** (`/admin/cms-apps/<slug>/content`) | Add, edit, and delete *records* (people, posts, …) in the app's list, shown inside the admin. |
 | **Public pages** (`/team-members`, …) | What visitors see (lists and profiles). |
 
-You never build a second “record editor” inside Host Admin. Records live on the
-CMS surface, in **one list that is the form**: the same fields are used to add,
+You never build a second “record editor”. Records are edited in the app's CMS
+list page (role `cms_list`), **one list that is the form**: the same fields are used to add,
 to edit and to restore a record, and the public pages read the very same data.
 
 ## Import the Team Members demo (recommended first try)
@@ -41,8 +41,8 @@ to edit and to restore a record, and the public pages read the very same data.
 5. Leave **Import sample records** **on** so Ada, Alan, Grace, … appear immediately.
 6. Click **Validate**, then **Import**.
 7. After import, refresh **CMS Apps**. You should see **Team members** with a
-   **Manage content** link (often under `/demo-team-members/cms/...` when using
-   the gallery prefix).
+   **Manage content** link (its CMS list page is often under
+   `/demo-team-members/cms/...` when using the gallery prefix).
 
 Imported pages are **private** until you open them on purpose (Pages → the page →
 access), so a fresh import never shows anything to the public by accident.
@@ -61,8 +61,8 @@ That slug is already used by an app with pages attached.
 1. Open **CMS Apps**.
 2. Open the app (or use the trash icon on the list).
 3. Choose **Delete shell**.  
-   **Important:** this only removes the app listing. Pages and records
-   stay. You can then import again with a different keyword prefix, or clean up
+   **Important:** this only marks the app deleted (an admin who may delete apps
+   can show deleted apps and **Restore** it). Pages and records stay. You can then import again with a different keyword prefix, or clean up
    old demo pages under **Content Pages** if you no longer need them.
 
 ### Empty app you created by hand (“d” / “DD”)
@@ -74,7 +74,7 @@ That slug is already used by an app with pages attached.
 ## Day-to-day: manage records
 
 1. In **CMS Apps**, open the app.
-2. Click **Manage content** (opens `/cms/...` in a new tab).
+2. Click **Manage content** (opens `/admin/cms-apps/<slug>/content`, the app's list inside the admin).
 3. Use **Add** for a new record and a row's **Edit** to change one — the form opens
    as a modal over the list. **Delete** asks for confirmation and removes the
    record from the list and from the public pages; a deleted record cannot be

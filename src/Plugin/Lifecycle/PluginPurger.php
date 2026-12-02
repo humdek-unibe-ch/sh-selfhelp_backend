@@ -17,13 +17,20 @@ use App\Plugin\Archive\PluginArchivePromoter;
 use App\Plugin\Backup\PluginBackupHookInterface;
 use App\Plugin\Bundle\PluginBundlesFileWriter;
 use App\Plugin\Cache\PluginCacheInvalidator;
+use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
+use App\Plugin\Event\Domain\RecordDeletedEvent;
 use App\Plugin\Event\Lifecycle\PluginPurgedEvent;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Messenger\PurgePluginMessage;
 use App\Plugin\Security\ProtectedTablesPolicy;
 use App\Repository\Plugin\PluginRepository;
+use App\Service\CMS\DataRevision\DataRevisionErasureService;
+use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\TransactionService;
+use App\Service\Security\DataAccessSecurityService;
+use App\Service\Security\ResourceGrantService;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -38,10 +45,17 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   - rows in shared core tables tagged with `id_plugins`
  *     (`styles`, `api_routes`, `fields`, `permissions`, `lookups`),
  *   - rows in `data_tables` tagged with `id_plugins` — plus every
- *     `data_cols` / `data_rows` / `data_cells` / `actions` /
- *     `scheduled_jobs` row that referenced them (via the existing
- *     `ON DELETE CASCADE` FKs), so the "data tables stay orphaned"
- *     regression is gone,
+ *     `data_cols` / `data_rows` / `data_cells` row of them (via the
+ *     existing `ON DELETE CASCADE` FKs), so the "data tables stay
+ *     orphaned" regression is gone. What a cascade must not erase is
+ *     removed explicitly here instead (F284, F341): the revision journal
+ *     of those records and the files it kept, the `actions` on those
+ *     tables and on the plugin's trigger types, and every `scheduled_jobs`
+ *     row made for them or run on the plugin's job types and statuses
+ *     (see {@see eraseHistoryOfPluginData()}). The plugins that listen to
+ *     `record.deleted` hear which records went (F249, see
+ *     {@see liveRecordsOfPluginTables()}). The grants on those tables end
+ *     with them (F280, see {@see revokeGrantsOfPluginTables()}),
  *   - rows in `doctrine_migration_versions` whose `version` column
  *     starts with the plugin's `backend.migrationsNamespace` —
  *     without this the next install would skip every migration as
@@ -84,6 +98,12 @@ final class PluginPurger
         private readonly PluginCacheInvalidator $cacheInvalidator,
         private readonly MessageBusInterface $messageBus,
         private readonly PluginDependencyGuard $dependencyGuard,
+        private readonly DataRevisionErasureService $historyErasure,
+        private readonly FormFileUploadService $formFiles,
+        private readonly ScheduledJobEraser $scheduledJobs,
+        private readonly PluginDomainEventDispatcher $domainEvents,
+        private readonly ResourceGrantService $grants,
+        private readonly DataAccessSecurityService $dataAccess,
     ) {
     }
 
@@ -471,18 +491,29 @@ final class PluginPurger
      * `data_tables` rows are deleted explicitly. The matching
      * `data_cols`, `data_rows`, and `data_cells` rows disappear via
      * the existing `ON DELETE CASCADE` FKs declared in
-     * `Version20260501000000.php`; `actions`/`scheduled_jobs` pointed
-     * at the purged data table also cascade (with
-     * `scheduled_job_reminders` using `SET NULL` instead). Without
-     * this explicit DELETE the FK on `data_tables(id_plugins) ON
-     * DELETE SET NULL` would just orphan the table rows and the docs'
-     * "purge is complete" claim would not hold.
+     * `Version20260501000000.php`. The `actions` and `scheduled_jobs`
+     * that point at the purged data tables or lookup entries, and the
+     * revision journal of the purged records, are NOT cascaded any more
+     * (F284, F341): {@see eraseHistoryOfPluginData()} removes them first,
+     * explicitly. Without this explicit DELETE the FK on
+     * `data_tables(id_plugins) ON DELETE SET NULL` would just orphan the
+     * table rows and the docs' "purge is complete" claim would not hold.
      */
     private function deletePluginTaggedRows(?int $idPlugins): void
     {
         if ($idPlugins === null) {
             return;
         }
+        // The records that are still live when the purge starts; the plugins that listen hear of them once they are gone.
+        $announce = $this->liveRecordsOfPluginTables($idPlugins);
+
+        // The grants on the plugin's data tables go with the tables (F280, rule 4.6h): a grant row has no foreign key
+        // to its table, and the purge is the one way a data table is removed for good.
+        $revokedRoles = $this->revokeGrantsOfPluginTables($idPlugins);
+
+        // The history of the plugin's data goes first, on purpose and explicitly: its foreign keys do not cascade.
+        $fileKeys = $this->eraseHistoryOfPluginData($idPlugins);
+
         // Styles and fields before style groups and field types:
         // deleting a group cascades to the styles in it.
         $taggedTables = [
@@ -501,5 +532,106 @@ final class PluginPurger
                 ['idp' => $idPlugins]
             );
         }
+
+        // A file cannot roll back, so it goes only once the rows that named it are gone.
+        $this->formFiles->deleteUnreferencedFiles($fileKeys);
+
+        // The roles that lost a grant drop their cached rights, and their access stamp and notice follow.
+        foreach ($revokedRoles as $roleId) {
+            $this->dataAccess->invalidateRolePermissions($roleId);
+        }
+
+        // The plugins that listen to `record.deleted` hear which records went (F249). The plugin itself and its own
+        // tables are still there at this point, so its listener can remove what it kept for those records.
+        foreach ($announce as $event) {
+            $this->domainEvents->dispatchAfterCommit($event);
+        }
+    }
+
+    /**
+     * Remove every grant on the data tables the purge removes (F280). Each role that loses one gets a `role` revision;
+     * the caller drops the cached rights of the returned roles once the rows are gone.
+     *
+     * @return list<int> the ids of the roles that lost a grant
+     */
+    private function revokeGrantsOfPluginTables(int $idPlugins): array
+    {
+        $roleIds = [];
+        foreach ($this->connection->fetchFirstColumn('SELECT id FROM data_tables WHERE id_plugins = :idp', ['idp' => $idPlugins]) as $tableId) {
+            if (!is_numeric($tableId)) {
+                continue;
+            }
+            foreach ($this->grants->revokeAll(LookupService::RESOURCE_TYPES_DATA_TABLE, (int) $tableId) as $roleId) {
+                $roleIds[$roleId] = $roleId;
+            }
+        }
+
+        return array_values($roleIds);
+    }
+
+    /**
+     * The records of the plugin's data tables that are live now, as the notices their erasure owes to the plugins that
+     * listen to `record.deleted` (F249); a record that was marked deleted earlier was announced then.
+     *
+     * @return list<RecordDeletedEvent>
+     */
+    private function liveRecordsOfPluginTables(int $idPlugins): array
+    {
+        $events = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT r.id, r.id_data_tables, r.id_users FROM data_rows r JOIN data_tables t ON t.id = r.id_data_tables'
+            . ' WHERE t.id_plugins = :idp AND r.deleted_at IS NULL ORDER BY r.id_data_tables, r.id',
+            ['idp' => $idPlugins],
+        ) as $row) {
+            if (!is_numeric($row['id'] ?? null) || !is_numeric($row['id_data_tables'] ?? null)) {
+                continue;
+            }
+            $events[] = new RecordDeletedEvent(
+                (int) $row['id_data_tables'],
+                (int) $row['id'],
+                is_numeric($row['id_users'] ?? null) ? (int) $row['id_users'] : null,
+            );
+        }
+
+        return $events;
+    }
+
+    /**
+     * Erase, explicitly and before the plugin's rows go, what no foreign key cascades any more: the revision journal
+     * of the records of the plugin's data tables, the jobs made for those tables, their records or their actions, the
+     * jobs that run on a job type or status the plugin owns, and the actions on its tables and trigger types.
+     *
+     * @return list<string> the keys of the stored files the erased records and history named (deleted after the rows are gone)
+     */
+    private function eraseHistoryOfPluginData(int $idPlugins): array
+    {
+        $fileKeys = [];
+        foreach ($this->connection->fetchFirstColumn('SELECT id FROM data_tables WHERE id_plugins = :idp', ['idp' => $idPlugins]) as $tableId) {
+            if (!is_numeric($tableId)) {
+                continue;
+            }
+            $this->scheduledJobs->eraseForDataTable((int) $tableId);
+            foreach ($this->historyErasure->eraseTable((int) $tableId)->fileKeys as $key) {
+                $fileKeys[$key] = true;
+            }
+        }
+
+        $this->scheduledJobs->eraseForLookupsOfPlugin($idPlugins);
+
+        // The trigger logs of those actions hold a restricting reference to them: they go with the actions (a purge
+        // removes what the plugin owned, history included); assignments and attention items cascade.
+        $pluginActions = 'SELECT id FROM actions WHERE id_data_tables IN (SELECT id FROM data_tables WHERE id_plugins = :idp_tables)'
+            . ' OR id_action_trigger_types IN (SELECT id FROM lookups WHERE id_plugins = :idp_lookups)';
+        $this->connection->executeStatement(
+            'DELETE FROM action_trigger_logs WHERE id_actions IN (SELECT id FROM (' . $pluginActions . ') plugin_actions)',
+            ['idp_tables' => $idPlugins, 'idp_lookups' => $idPlugins],
+        );
+        $this->connection->executeStatement(
+            'DELETE FROM actions WHERE id_data_tables IN (SELECT id FROM data_tables WHERE id_plugins = :idp_tables)'
+            . ' OR id_action_trigger_types IN (SELECT id FROM lookups WHERE id_plugins = :idp_lookups)',
+            ['idp_tables' => $idPlugins, 'idp_lookups' => $idPlugins],
+        );
+
+        return array_map('strval', array_keys($fileKeys));
     }
 }

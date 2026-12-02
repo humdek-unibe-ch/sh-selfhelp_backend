@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Plugin\Users;
 
 use App\Exception\ServiceException;
+use App\Service\CMS\Effective\PublicSectionScope;
 
 /**
  * Writing a record for another user (contract C20): the door a therapist,
@@ -27,13 +28,26 @@ use App\Exception\ServiceException;
  * beside it); a plugin cannot put another name into the history. With {@see self::SYSTEM_ACTOR} the history
  * names nobody in a job, and the signed-in person when a listener runs inside that person's request.
  *
+ * **What kind of actor the history says (F317).** The host decides it and a plugin cannot state it: `user` when a
+ * person is signed in and writes for themselves, `on_behalf` when that person writes for another owner they manage
+ * (the same word the core forms use when a manager enters a record for a participant; the history names the person
+ * as the actor and the participant as the owner), `job` inside a scheduled job (the revision also names the job),
+ * `visitor` in a web request nobody is signed in to (a public plugin endpoint), `system` everywhere else (a command,
+ * an import). The writer is always the plugin (`plugin:<id>@<semver>`), resolved from the registry.
+ *
  * **Guests.** An anonymous visitor is user id `0` in the whole product, the same number as
- * {@see self::SYSTEM_ACTOR}, and `saveFor` cannot tell the two apart. A plugin that serves a visitor passes
- * `SYSTEM_ACTOR` only after it has proved the visitor's right itself (for example with a one-time token it
- * issued), never as a default. A visitor can never be the owner of a record written here: the owner is a user
- * that exists. A visitor's record has no owner: {@see self::saveWithoutOwner()}, after the plugin checked the
- * visitor may use the page and section it serves (rule 7.7). A visitor who signs in can take that record over
- * with `saveFor` (owner and actor are then the signed-in user).
+ * {@see self::SYSTEM_ACTOR}, and `saveFor` cannot tell the two apart by the argument; the history can, by the kind
+ * above. A plugin that serves a visitor passes `SYSTEM_ACTOR` only after it has proved the visitor's right itself
+ * (for example with a one-time token it issued), never as a default. A visitor can never be the owner of a record
+ * written here: the owner is a user that exists. A visitor's record has no owner: {@see self::saveWithoutOwner()},
+ * after the plugin checked the visitor may use the page and section it serves (rule 7.7). A visitor who signs in can
+ * take that record over with `saveFor` (owner and actor are then the signed-in user).
+ *
+ * **The page version (contract C15).** A public plugin endpoint decides like a core form: the call names the page
+ * and the section, and the endpoint asks `PublicSectionAccessService::forSection()` (rule 7.7). Pass the scope it
+ * returns as `$section` (to `saveFor` or `saveWithoutOwner`) and the host stores the page version that was served
+ * (the published `page:<id>@v<n>`, or `page:<id>@draft` for an editor's preview) as the `page_ref` of the record and
+ * of its revision. A plugin never builds a page reference itself. A write without a section leaves `page_ref` as it was.
  */
 interface PluginRecordWriterInterface
 {
@@ -67,13 +81,18 @@ interface PluginRecordWriterInterface
      *        owner. A record without an owner (a visitor's, {@see self::saveWithoutOwner()}) may be taken over when the actor is
      *        the owner: the signed-in visitor becomes its owner. The plugin decides whether the visitor started that record
      * @param int|null $expectedVersion with `$recordId`: the version the change is based on; a newer one is refused with 409
+     * @param string|null $randomSeed the seed of a random draw this write came out of ({@see \App\Plugin\Revision\PluginRandomSeedInterface::seedFor()},
+     *        contract C14); stored on the revision (`random_seed`) and in the data export (`_random_seed`)
+     * @param PublicSectionScope|null $section the page and section the write was made for, from `PublicSectionAccessService::forSection()`;
+     *        the host stores the page version it was served as `page_ref`
      * @param array<string, string> $columnLabels a display label per field key, for columns this write creates or that have none
      * @return int the id of the record
      *
      * @throws UserNotManagedException 403 `user_not_managed`: the actor neither is nor manages the owner
      * @throws \InvalidArgumentException a programming error: the plugin is not enabled or owns no table prefix, the table is outside
      *         it, an id or version is unusable (the owner must be a user, 1 or more), a non-zero actor is not the signed-in user,
-     *         `id_users` names another user, or the content reference is malformed or names a `res:` type no enabled plugin registered
+     *         `id_users` names another user, the content reference is malformed or names a `res:` type no enabled plugin registered,
+     *         or the seed is empty or longer than 191 characters
      * @throws ServiceException 404 `user_not_found` (the owner does not exist), 404 `record_not_found` (no such record
      *         of this owner in this table), 409 when `$expectedVersion` is stale, or the data store's own refusal
      */
@@ -86,6 +105,8 @@ interface PluginRecordWriterInterface
         ?string $contentRef = null,
         ?int $recordId = null,
         ?int $expectedVersion = null,
+        ?string $randomSeed = null,
+        ?PublicSectionScope $section = null,
         array $columnLabels = [],
     ): int;
 
@@ -104,6 +125,10 @@ interface PluginRecordWriterInterface
      * @param string|null $contentRef the content the write was made for (`res:<type>:<id>@v<n>`, contract C19)
      * @param int|null $recordId null creates a record; an id changes that record, which must exist in the table and have no owner
      * @param int|null $expectedVersion with `$recordId`: the version the change is based on; a newer one is refused with 409
+     * @param string|null $randomSeed the seed of a random draw this write came out of ({@see \App\Plugin\Revision\PluginRandomSeedInterface::seedFor()},
+     *        contract C14); stored on the revision (`random_seed`) and in the data export (`_random_seed`)
+     * @param PublicSectionScope|null $section the page and section the write was made for, from `PublicSectionAccessService::forSection()`;
+     *        the host stores the page version it was served as `page_ref`
      * @param array<string, string> $columnLabels a display label per field key, for columns this write creates or that have none
      * @return int the id of the record
      *
@@ -119,6 +144,8 @@ interface PluginRecordWriterInterface
         ?string $contentRef = null,
         ?int $recordId = null,
         ?int $expectedVersion = null,
+        ?string $randomSeed = null,
+        ?PublicSectionScope $section = null,
         array $columnLabels = [],
     ): int;
 

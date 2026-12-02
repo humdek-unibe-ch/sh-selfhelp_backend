@@ -42,8 +42,9 @@ final class CertFixturePluginCertificationTest extends InstallLifecycleCertifica
     protected function pluginManifest(): array
     {
         // Track the CMS's own SDK version so the fixture never drifts out of
-        // compatibility when the host bumps it. The selfhelp constraint is a
-        // 0.1.x range that includes the current pre-release (`0.1.0`).
+        // compatibility when the host bumps it. The selfhelp constraint has no
+        // ceiling for the same reason: a closed range such as `>=0.1.0 <0.2.0`
+        // blocks every later minor (core 0.2.0 refused this fixture with a 422).
         $sdkVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.plugin_api_version'));
 
         return [
@@ -54,7 +55,7 @@ final class CertFixturePluginCertificationTest extends InstallLifecycleCertifica
             'description' => 'Synthetic plugin used only by the install-lifecycle certification base.',
             'author' => ['name' => 'SelfHelp Test Harness'],
             'license' => 'MPL-2.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0'],
+            'compatibility' => ['selfhelp' => '>=0.1.0'],
             'frontend' => [
                 'runtime' => [
                     'entrypoint' => '/plugin-artifacts/' . self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '/plugin.esm.js',

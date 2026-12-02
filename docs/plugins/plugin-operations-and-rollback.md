@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (routes, Mercure topic, CLI and cancellation checked against the code).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every state change to an installed plugin is **always** recorded as a
@@ -93,11 +93,10 @@ silently. This is what allows partial rollbacks to converge.
 
 ## Cancellation
 
-A `requested` operation may be cancelled by the admin. A `running`
-operation **cannot** be cancelled — it must run to completion or fail.
-The reasoning: a half-cancelled migration is the worst possible
-state, and we cannot guarantee we can roll back partial DDL safely
-across all MySQL versions.
+`POST /admin/plugins/operations/{operationId}/cancel` (and the CLI
+`selfhelp:plugin:cancel-operation`) marks a `requested` or `running` row
+`cancelled`, so that a stuck row no longer blocks new operations. It does
+not undo work the worker already did; use rollback or repair for that.
 
 ## Concurrency
 
@@ -123,12 +122,15 @@ The admin UI's "Logs" tab renders this array verbatim.
 
 ## Watching operations
 
-- **Backend**: `GET /cms-api/v1/admin/plugin-operations/{id}` returns
-  the current row.
-- **Realtime**: `plugin/operation/{id}` Mercure topic fires on every
-  state change.
-- **CLI**: `php bin/console selfhelp:plugin:operations --tail <id>`
-  follows the log stream.
+- **Backend**: `GET /cms-api/v1/admin/plugins/operations` lists operations,
+  `GET /cms-api/v1/admin/plugins/operations/{operationId}` returns one row;
+  `POST .../{operationId}/rollback` rolls back, `POST .../{operationId}/cancel`
+  cancels (all under the plugin admin permissions).
+- **Realtime**: every state change is published on the admin topic
+  `<prefix>/plugins/state` (`MercureTopicResolver`); the admin UI never polls.
+- **CLI**: `php bin/console selfhelp:plugin:status [<id>]` shows plugin state;
+  `selfhelp:plugin:rollback`, `selfhelp:plugin:repair` and
+  `selfhelp:plugin:cancel-operation` act on operations.
 
 ## Related docs
 

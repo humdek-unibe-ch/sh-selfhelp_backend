@@ -115,9 +115,9 @@ class FormListQuickActionService extends BaseService
             ['record_id' => $recordId],
             $isOwn ? $config->ownEntriesOnly : false,
             null,
-            // The record remembers which version of the page the person was shown (contract C19).
+            // The record remembers which version of the page the person was shown (contracts C19 and C15).
             RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_QUICK_ACTION, $expectedVersion, $guard)
-                ->withContentRef($this->contentRefs->forPage($ctx->pageId, $ctx->source)),
+                ->forPage($this->contentRefs->forPage($ctx->pageId, $ctx->source)),
         );
         if ($savedId === false) {
             throw new ServiceException('The action could not be saved.', Response::HTTP_INTERNAL_SERVER_ERROR);

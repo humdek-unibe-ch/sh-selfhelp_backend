@@ -264,8 +264,8 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
 
         // The sample records arrive through the import door: every one has a first version, written by the import.
         $doors = $this->db->fetchFirstColumn(
-            'SELECT DISTINCT src.lookup_code FROM data_revisions r'
-            . ' JOIN lookups src ON src.id = r.id_sources JOIN data_rows d ON d.id = r.id_data_rows'
+            'SELECT DISTINCT src.lookup_code FROM revisions r'
+            . ' JOIN lookups src ON src.id = r.id_sources JOIN data_rows d ON r.kind = \'record\' AND d.id = r.item_id'
             . ' WHERE d.id_data_tables = :t',
             ['t' => $this->dataTableIdOf($firstForm)],
         );

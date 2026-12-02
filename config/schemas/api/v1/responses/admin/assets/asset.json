@@ -106,6 +106,13 @@
         "additionalProperties": false
       }
     },
+    "deleted_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only on an asset marked deleted (listed with ?deleted=only|include, or read by an admin): when it was marked. The row, the file and the history stay; POST /admin/assets/{id}/restore brings it back."
+    },
     "can_view": {
       "type": "boolean",
       "description": "Whether the CALLER may open the file on the website/app: true for a public asset, an admin, or a member of one of the asset's groups. When false the delivery URL answers 403, so a client shows a lock instead of a preview."

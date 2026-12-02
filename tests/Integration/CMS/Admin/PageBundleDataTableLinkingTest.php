@@ -195,7 +195,7 @@ final class PageBundleDataTableLinkingTest extends QaWebTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $em);
 
         return self::coerceInt($em->getConnection()->fetchOne(
-            'SELECT COUNT(*) FROM data_revisions r JOIN lookups src ON src.id = r.id_sources WHERE src.lookup_code = :source',
+            'SELECT COUNT(*) FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE src.lookup_code = :source',
             ['source' => LookupService::DATA_REVISION_SOURCES_IMPORT],
         ));
     }

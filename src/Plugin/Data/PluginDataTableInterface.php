@@ -65,9 +65,11 @@ interface PluginDataTableInterface
     public function markFileColumns(string $pluginId, string $tableName, array $fieldKeys): void;
 
     /**
-     * Remove the table with its records, their history and files, as deleting a
-     * table in the data browser does. Its grants go with it. Nothing happens for a
-     * table that does not exist.
+     * Delete the table as the data browser does: it is marked deleted (rule
+     * 5.6c), nothing is removed. Its records, history, files and grants stay, an
+     * admin can restore it or erase its content for good, and a later write to
+     * the name creates a new table. Nothing happens for a table that does not
+     * exist.
      */
     public function delete(string $pluginId, string $tableName): void;
 

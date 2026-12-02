@@ -156,6 +156,7 @@ class AdminAuditService extends BaseService
             'userAgent' => $auditLog['userAgent'],
             'requestUri' => $auditLog['requestUri'],
             'notes' => $auditLog['notes'],
+            'recordRef' => $auditLog['recordRef'] ?? null,
             'createdAt' => $createdAt,
 
             // Formatted nested objects as required by schema

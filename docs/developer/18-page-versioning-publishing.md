@@ -6,6 +6,12 @@ Applies to: SelfHelp2 Symfony backend.
 Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
+> **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
+> revision journal ([record-history.md](./record-history.md)); the table `page_versions` and the column
+> `pages.id_published_page_versions` are gone. What visitors are served is a live copy on the page itself
+> (`pages.published_json`, `pages.published_version`) that only publish, publish-version and unpublish write.
+> Read [The live copy and the journal](#the-live-copy-and-the-journal) for the storage rules.
+
 ## Overview
 
 The Page Versioning & Publishing System provides a robust, hybrid approach to managing page versions and publishing workflows. This system stores complete page structures while dynamically refreshing data to ensure users always see the most current information. The system supports multi-language content storage, real-time draft comparison, and fast unpublished changes detection.
@@ -38,7 +44,7 @@ graph TD
     E --> F[Apply Complex Caching]
     F --> G[Return Cached Interpolated Page]
 
-    D --> H[Load Stored JSON from page_versions]
+    D --> H[Read the live copy pages.published_json]
     H --> I[Extract Language Translations]
     I --> J[Re-run Data Retrieval]
     J --> K[Re-evaluate Conditions]
@@ -106,7 +112,7 @@ $hasChanges = $pageVersionService->hasUnpublishedChanges($pageId);
 **Stored in Published JSON:**
 - Page metadata (id, keyword, url, etc.)
 - Page settings `title`, `description`, `open_in_modal`, `modal_width`,
-  `modal_height` (`PageVersion::VERSIONED_PAGE_FIELDS`) under `page.fields`
+  `modal_height` (`PageSnapshotBuilder::VERSIONED_PAGE_FIELDS`) under `page.fields`
   as `name => {language id => content}`. A published page serves them from
   the version, so editing them waits for Publish; the public page list (menu
   labels) uses the published title and description too. Admin views and
@@ -153,23 +159,25 @@ graph TD
 
 #### Implementation Details
 1. **Validation**: Ensures version exists, belongs to page, and is published
-2. **Data Extraction**: Pulls sections from stored `page_versions.page_json`
+2. **Data Extraction**: Pulls sections from the version's snapshot in the journal (kind `page`, `RevisionJournal::stateAt`)
 3. **ID Preservation**: Creates sections with original IDs from published version
 4. **Smart Restoration**: Handles additions, updates, and deletions intelligently
 5. **Relationship Rebuilding**: Recreates page and hierarchy relationships
 6. **Cache Management**: Invalidates all relevant caches after restoration
 7. **Audit Trail**: Logs restoration statistics in transaction history
+8. **Draft only**: The restore writes the DRAFT and never the live copy (`pages.published_json`): visitors keep the version they were served until somebody publishes. It never runs DDL (no `AUTO_INCREMENT` change, F82), so it is safe inside a transaction
 
 #### Code Implementation
 ```php
 // SectionExportImportService::restoreSectionsFromVersion()
 public function restoreSectionsFromVersion(int $pageId, int $versionId): array
 {
-    // 1. Permission and validation checks
-    $this->userContextAwareService->checkAccessById($pageId, 'update');
+    // 1. Permission check, then the page and the published version from the journal
+    $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+    $version = $this->pageVersions->getVersion($pageId, $versionId); // only a publish revision is found
 
-    // 2. Get published sections with original IDs
-    $pageJson = $version->getPageJson();
+    // 2. Get published sections with original IDs from the version's snapshot
+    $pageJson = $this->pageVersions->getVersionSnapshot($pageId, $versionId);
     $publishedSections = $pageJson['page']['sections'];
 
     // 3. Perform smart restoration that preserves section IDs
@@ -177,8 +185,10 @@ public function restoreSectionsFromVersion(int $pageId, int $versionId): array
     try {
         $restorationResult = $this->performSmartSectionRestoration($page, $publishedSections);
 
-        // 4. Cache invalidation and logging
-        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $page->getId());
+        // 4. Restore the versioned page fields, flush, clear the same caches as an import, log
+        $this->entityManager->flush();
+        $this->invalidateImportCaches((int) $page->getId());
+        $this->transactionService->logTransaction(/* update, by_user, 'pages', $pageId, counts */);
 
         $this->entityManager->commit();
 
@@ -229,24 +239,21 @@ private function performSmartSectionRestoration(Page $page, array $publishedSect
 }
 ```
 
-**ID Preservation** is achieved by setting the ID manually before persisting:
+**ID Preservation** is achieved by inserting the row with the id the version held: a plain `INSERT` that names the
+id. The auto-increment counter is never altered (no `ALTER TABLE ... AUTO_INCREMENT`), so the restore runs no DDL
+and is safe inside a transaction (F82):
 
 ```php
 private function createSectionWithId(array $sectionData): Section
 {
-    $section = new Section();
+    // Build the section from the snapshot (name, style, condition, data config, css, debug) ...
+    // ... and insert it under its old id, then read it back and import its translations
+    $conn->executeStatement(
+        'INSERT INTO sections (id, name, id_styles, `condition`, data_config, css, css_mobile, debug) VALUES (...)',
+        [...]
+    );
 
-    // Manually set the ID to preserve from published version
-    $reflection = new \ReflectionClass($section);
-    $idProperty = $reflection->getProperty('id');
-    $idProperty->setAccessible(true);
-    $idProperty->setValue($section, $sectionData['id']);
-
-    // Set other properties and persist
-    $this->entityManager->persist($section);
-    $this->entityManager->flush();
-
-    return $section;
+    return $this->sectionRepository->find($sectionId);
 }
 ```
 
@@ -267,38 +274,63 @@ Full page restoration would restore:
 
 ## Database Schema
 
-### page_versions Table
+### The versions: the revision journal
+
+A version of a page is a revision of kind `page` in the revision journal (`revisions`, `revision_changes`,
+`revision_values`; see [record-history.md](./record-history.md)). Publishing appends one revision that holds the
+whole snapshot: every language, the page settings and the versioned fields (`PageSnapshotParts`), the version name
+as its `label` and the publish time as `published_at`. The journal number of that revision is the **version id**
+of the admin API (`version_number` is the same number), and `page:<id>@v<n>` (the content reference of a record
+written on the page) names the same number, so a reference taken when a person submitted resolves with `stateAt`
+for as long as the page exists. The numbers are not gapless: unpublishing writes a revision of its own (operation
+`unpublish`) and a hidden version keeps its number.
+
+"Deleting" a version sets `revisions.hidden_at`: the revision, its values and every record that names it stay; the
+version only leaves the list. The version the page serves cannot be hidden. There is no retention: versions are
+history, and history is only erased on purpose (rule 5.6c). The command `app:page-version:retention` and
+`PageVersionService::applyRetentionPolicy` were removed.
+
+### pages table: the live copy
 
 ```sql
-CREATE TABLE `page_versions` (
-  `id` INT AUTO_INCREMENT NOT NULL,
-  `id_pages` INT NOT NULL,
-  `version_number` INT NOT NULL,
-  `version_name` VARCHAR(255) DEFAULT NULL,
-  `page_json` JSON NOT NULL,
-  `id_users` INT DEFAULT NULL,
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `published_at` DATETIME DEFAULT NULL,
-  `metadata` JSON DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_page_versions_id_pages_version_number` (`id_pages`, `version_number`),
-  KEY `idx_page_versions_id_pages` (`id_pages`),
-  KEY `idx_page_versions_id_users` (`id_users`),
-  KEY `idx_page_versions_created_at` (`created_at`),
-  KEY `idx_page_versions_published_at` (`published_at`),
-  CONSTRAINT `fk_page_versions_id_pages` FOREIGN KEY (`id_pages`) REFERENCES `pages` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_page_versions_id_users` FOREIGN KEY (`id_users`)  REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE `pages`
+  ADD COLUMN `published_json` LONGTEXT DEFAULT NULL,
+  ADD COLUMN `published_version` INT DEFAULT NULL;
 ```
 
-### pages Table Update
+| Column | Holds |
+| --- | --- |
+| `published_json` | the snapshot visitors are served, a copy of the published revision: the page (`page`), the plugin items it is bound to (`bound_items`, contract C15) and the asset versions it shows (`bound_assets`) |
+| `published_version` | the journal version the copy was taken from; NULL together with `published_json` |
+| `deleted_at`, `id_deleted_by_users` | the deleted marker (contract C3): a marked page answers 404 and keeps its draft, its versions and its history |
+| `keyword_live` | a generated column (`keyword` while the page is live, NULL once it is marked) behind the unique index: a keyword is unique among live pages only |
 
-```sql
-ALTER TABLE `pages` 
-  ADD COLUMN `published_version_id` INT DEFAULT NULL,
-  ADD KEY `idx_published_version_id` (`published_version_id`),
-  ADD CONSTRAINT `fk_pages_published_version` FOREIGN KEY (`published_version_id`) REFERENCES `page_versions` (`id`) ON DELETE SET NULL;
-```
+The two copy columns replace `id_published_page_versions`, and the table `page_versions` was dropped by
+`Version20261128064938` (nothing was copied: before 1.0 every environment starts from a new database).
+
+### The live copy and the journal
+
+- **Publish** (`PageVersionService::createAndPublishVersion`) writes the next `page` revision and the live copy in
+  **one transaction**. **Publish an older version** copies that revision's snapshot into the live copy (no new
+  revision; the transaction log records who moved it). **Unpublish** empties both columns, so the page serves its
+  draft again as before, and writes an `unpublish` revision. **Restore from a version** writes the **draft** only
+  and never touches the live copy: visitors stay on the version they were served until an explicit publish.
+- **Readers of the live page never read the journal** (rule 5.6b): `EffectivePageResolver`, form validation, page
+  rendering, menus, search and `PageContentRefService` (which builds `page:<id>@v<published_version>` without a
+  query) read `pages.published_json` and `pages.published_version` only. A test counts the queries of a public
+  render and finds no read of `revisions` or `revision_values` (`PageLiveCopyTest`).
+- **The admin paths read the journal**: the version list, a version's details, the comparison, publish-version,
+  restore-from-version and the unpublished-changes check. Their routes and response shapes did not change; the
+  version id is the journal version number.
+- **System pages** are published through the same code after a migration run (`SystemPagePublisher`, called by
+  `PublishSystemPagesAfterMigrationsListener`): the revision names the platform (`system`) as its actor, so a fresh
+  install serves the published system pages and a content migration reaches visitors (F140).
+- **Page access** (the groups that may open the page, its routes, open access) stays live and takes effect at once,
+  and every change is also written as a `page_access` revision (`GET /admin/pages/{id}/access-history`, F43).
+- **Deleting a page marks it** (`deleted_at`, `id_deleted_by_users`): it answers 404, leaves the lists, menus and
+  search, and its edit lock is removed; `POST /admin/pages/{id}/restore` brings it back (needs `admin.page.delete`
+  and the delete grant; `GET /admin/pages?deleted=only|include` lists the marked pages). System pages cannot be
+  deleted.
 
 ## API Endpoints
 
@@ -369,6 +401,10 @@ GET /cms-api/v1/admin/pages/{page_id}/versions?limit=10&offset=0
 ```
 
 The `has_unpublished_changes` flag is automatically calculated using fast hash comparison.
+
+The `id` of a version and its `version_number` are the same number: the version in the page's journal
+(`page:<id>@v<n>`). `current_published_version_id` is the version the live copy holds. Hidden (deleted) versions are
+not listed.
 
 #### Restore Sections Response
 ```http
@@ -443,6 +479,9 @@ its summary, section and language groups from these two structures in the browse
 DELETE /cms-api/v1/admin/pages/{page_id}/versions/{version_id}
 ```
 
+The version is hidden (`revisions.hidden_at`), not removed: its revision and every record that names it
+(`content_ref` `page:<id>@v<n>`) stay and keep resolving. The version the page serves answers `400`.
+
 #### Compare Draft with Published Version
 ```http
 GET /cms-api/v1/admin/pages/{page_id}/versions/compare-draft/{version_id}?format=side_by_side
@@ -513,7 +552,7 @@ public function getPageByKeyword(string $keyword, ?int $language_id = null, bool
     // Drafts are never served anonymously: preview requires authentication.
     // Then the page ACL is enforced; finally the serving mode is chosen based
     // on the preview flag and published-version availability:
-    if (!$preview && $page->getPublishedVersionId()) {
+    if (!$preview && $page->isPublished()) {
         return $this->servePublishedVersion($page_id, $languageId);  // Published mode
     } else {
         return $this->serveDraftVersion($page_id, $languageId, $page);  // Draft mode
@@ -529,7 +568,7 @@ public function getPageByKeyword(string $keyword, ?int $language_id = null, bool
 #### Serving Modes
 
 ##### Published Mode (`preview=false` + published version exists)
-- **Source**: Stored JSON from `page_versions` table
+- **Source**: The live copy `pages.published_json` (never the journal)
 - **Processing**: `hydratePublishedPage()` - extracts language and re-runs dynamic elements
 - **Caching**: No caching of final interpolated results
 - **Security**: Standard page ACL applies
@@ -558,48 +597,39 @@ $headers = [
 ```php
 use App\Service\CMS\Admin\PageVersionService;
 
-// Create a new version
-$version = $pageVersionService->createVersion(
-    $pageId,
-    'Version Name',
-    ['description' => 'Change summary'],
-    $languageId
-);
+// Publish the draft as it is now: the next `page` revision and the live copy, in one transaction
+$info = $pageVersionService->createAndPublishVersion($pageId, 'Release v1.0', ['tags' => ['release']]);
 
-// Publish a version
-$publishedVersion = $pageVersionService->publishVersion($pageId, $versionId);
+// Publish an older version again: its snapshot becomes the live copy (no new revision)
+$pageVersionService->publishVersion($pageId, $versionId);
 
-// Create and publish in one step
-$version = $pageVersionService->createAndPublishVersion(
-    $pageId,
-    'Release v1.0',
-    ['tags' => ['release']]
-);
-
-// Unpublish
+// Unpublish: the page serves its draft again (an `unpublish` revision is written)
 $pageVersionService->unpublishPage($pageId);
 
-// Get published version
-$publishedVersion = $pageVersionService->getPublishedVersion($pageId);
+// The version the page serves now (null: the draft); the live copy answers, not the journal
+$number = $pageVersionService->getPublishedVersionNumber($pageId);
+$published = $pageVersionService->getPublishedVersion($pageId);
 
-// Get version history
+// One version, its snapshot, the history (newest first, hidden versions left out)
+$version = $pageVersionService->getVersion($pageId, $versionId);
+$snapshot = $pageVersionService->getVersionSnapshot($pageId, $versionId);
 $history = $pageVersionService->getVersionHistory($pageId, $limit, $offset);
 
-// Compare versions
-$comparison = $pageVersionService->compareVersions($v1Id, $v2Id, 'unified');
-
-// Compare draft with published version
+// Compare two versions, or the draft with a version
+$comparison = $pageVersionService->compareVersions($pageId, $v1Id, $v2Id, 'unified');
 $draftComparison = $pageVersionService->compareDraftWithVersion($pageId, $versionId, 'side_by_side');
 
-// Fast unpublished changes check
+// Fast unpublished changes check (structure hash)
 $hasChanges = $pageVersionService->hasUnpublishedChanges($pageId);
 
-// Generate structure hash for comparison
-$hash = $pageVersionService->generateStructureHash($pageStructure);
+// Take a version out of the list (the revision stays; the version the page serves cannot be deleted)
+$pageVersionService->deleteVersion($pageId, $versionId);
 
-// Apply retention policy
-$deletedCount = $pageVersionService->applyRetentionPolicy($pageId, $keepCount = 10);
+// The platform publishes a system page after a migration run (nobody is signed in, the actor is `system`)
+$pageVersionService->publishAsSystem($pageId, 'System release');
 ```
+
+The version id of every call is the journal version number of the `page` revision.
 
 ### PageService (Modified)
 
@@ -625,25 +655,13 @@ $normalized = JsonNormalizer::normalize($data);
 
 // Get difference summary
 $summary = JsonNormalizer::getDifferenceSummary($data1, $data2);
-
-// Create diff-friendly structure
-$grouped = JsonNormalizer::createDiffFriendlyStructure($pageData);
 ```
 
 ## Console Commands
 
-### Retention Policy Command
-
-```bash
-# Apply retention policy to all pages (keep last 10 versions)
-php bin/console app:page-version:retention --keep=10
-
-# Apply to specific page
-php bin/console app:page-version:retention --keep=20 --page=5
-
-# Dry run (show what would be deleted)
-php bin/console app:page-version:retention --keep=10 --dry-run
-```
+There is no retention command. `app:page-version:retention` and `PageVersionService::applyRetentionPolicy` were
+removed with the table `page_versions`: a version is a revision of the journal and is never removed, and "deleting"
+a version only hides it (`revisions.hidden_at`).
 
 ## Security Considerations
 
@@ -659,9 +677,10 @@ php bin/console app:page-version:retention --keep=10 --dry-run
 - 404 returned for unpublished pages (no draft fallback for public)
 
 ### Data Integrity
-- Version numbers are sequential and unique per page
-- Only one published version per page at a time
-- Published versions cannot be deleted (must unpublish first)
+- Version numbers are the journal's numbers: unique per page, increasing, not gapless (an unpublish is numbered too)
+- A page serves one version at a time (`pages.published_version`)
+- The version a page serves cannot be deleted (unpublish it first); a deleted version is hidden, never removed
+- Publishing writes the revision and the live copy in one transaction
 - All operations logged via TransactionService
 
 ## Version Comparison Formats
@@ -704,11 +723,15 @@ The system implements **separate caching layers** for different types of data to
 #### Draft Page Caching (Complex Multi-Entity Scoping)
 ```php
 // PageService::serveDraftVersion()
-private function serveDraftVersion(int $page_id, int $languageId, Page $page): array
+private function serveDraftVersion(int $page_id, int $languageId, Page $page, array $routeParams = [], array $routeRequirements = []): array
 {
-    $cacheKey = "page_draft_{$page_id}_{$languageId}";
+    $user = $this->userContextAwareService->getCurrentUser();
+    $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
+    // one entry per route-param set, so /team/7 and /team/8 never collide
+    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}" . $this->routeCacheSuffix($routeParams);
 
     // Extract data table dependencies for cache scoping
+    $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($page_id);
     $dataTableConfigs = $this->extractDataTableDependencies($flatSections, $page_id);
 
     // Build cache service with multiple entity scopes
@@ -730,15 +753,18 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page): a
         }
     }
 
-    // Cache the fully interpolated page
-    return $cacheService->getItem($cacheKey, function () use ($page_id, $languageId, $page) {
-        return $this->buildFullPageData($page_id, $languageId, $page);
+    // Cache the page payload (page meta, SEO fields, sections); the entry is
+    // dropped when the test clock changes
+    $pageData = $this->rememberUntilClockChanges($cacheService, $cacheKey, function () use (/* ... */) {
+        return ['page' => [/* id, keyword, url, title, description, sections, ... */]];
     });
+    // asset default alts are added when served, never cached in the payload
+    return $this->withAssetDefaultAltsOnPage($this->asAssocArray($pageData));
 }
 ```
 
 **Draft Caching Characteristics:**
-- **Cache Key**: `page_draft_{page_id}_{languageId}`
+- **Cache Key**: `page_draft_v2_{page_id}_{languageId}` plus a suffix per route-param set
 - **Entity Scopes**: Page, User, Language, Data Tables
 - **Content**: Fully interpolated page with dynamic data
 - **Invalidation**: When page structure, user data, or dependent data tables change
@@ -748,9 +774,8 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page): a
 // PageService::servePublishedVersion()
 private function servePublishedVersion(int $page_id, int $languageId): array
 {
-    // Get stored page JSON (structure only)
-    $publishedVersion = $this->pageVersionRepository->find($versionId);
-    $storedPageData = $publishedVersion->getPageJson();
+    // Get the live copy of the page (structure only), read from pages.published_json
+    $storedPageData = $page->getPublishedSnapshot();
 
     // Always re-run interpolation - NO caching of final result
     return $this->hydratePublishedPage($storedPageData, $languageId);
@@ -758,7 +783,7 @@ private function servePublishedVersion(int $page_id, int $languageId): array
 ```
 
 **Published Caching Characteristics:**
-- **Structure**: Stored in `page_versions.page_json` (no cache layer)
+- **Structure**: Stored in `pages.published_json` (no cache layer)
 - **Dynamic Elements**: Re-run on every request (data retrieval, conditions, interpolation)
 - **Caching**: Only static page structure is "cached" in database
 - **Freshness**: Data tables always queried fresh, conditions re-evaluated
@@ -851,8 +876,10 @@ vendor/bin/phpunit --group versioning
 # Run service tests
 vendor/bin/phpunit tests/Service/CMS/Admin/PageVersionServiceTest.php
 
-# Run controller tests
-vendor/bin/phpunit tests/Controller/Api/V1/Admin/PageVersionControllerTest.php
+# Run the API and workflow tests
+vendor/bin/phpunit tests/Api/Admin/PageVersionDraftComparisonTest.php
+vendor/bin/phpunit tests/Integration/CMS/PageLiveCopyTest.php tests/Integration/CMS/PageBoundVersionsTest.php
+vendor/bin/phpunit tests/Golden/PageVersioningWorkflowTest.php
 ```
 
 ### Test Coverage
@@ -862,7 +889,7 @@ vendor/bin/phpunit tests/Controller/Api/V1/Admin/PageVersionControllerTest.php
 - ✅ Draft vs published comparison
 - ✅ Fast unpublished changes detection
 - ✅ Hash-based change detection accuracy
-- ✅ Retention policies
+- ✅ Versions are never removed (no retention); deleting one hides it
 - ✅ Security validation
 - ✅ API endpoints (all CRUD operations + new endpoints)
 - ✅ Hybrid serving logic
@@ -878,7 +905,7 @@ vendor/bin/phpunit tests/Controller/Api/V1/Admin/PageVersionControllerTest.php
 ### Storage Optimization
 - MySQL 8 JSON type with native operations
 - Indexed columns for fast queries
-- Automated retention policies
+- Versions are journal revisions (values stored once, checkpoints every 20 versions)
 
 ### Query Optimization
 - Batch operations for version history
@@ -889,7 +916,7 @@ vendor/bin/phpunit tests/Controller/Api/V1/Admin/PageVersionControllerTest.php
 
 1. **Version Names**: Use descriptive names and semantic versioning
 2. **Metadata**: Include change summaries, tags, and relevant context
-3. **Retention**: Set reasonable retention policies (10-20 versions)
+3. **History**: Versions are never removed; hide the ones nobody should pick again
 4. **Testing**: Always test in preview mode before publishing
 5. **Monitoring**: Track version creation frequency and storage usage
 
@@ -909,7 +936,7 @@ $version = $pageVersionService->createAndPublishVersion(
 
 // 2. Verify it's published
 $publishedVersion = $pageVersionService->getPublishedVersion($pageId);
-assert($publishedVersion->getId() === $version->getId());
+assert($publishedVersion->id() === $version->id());
 
 // 3. Users now see published version
 $page = $pageService->getPageByKeyword($keyword); // Serves published version
@@ -919,20 +946,21 @@ $draft = $pageService->getPageByKeyword($keyword, null, true); // Serves draft
 
 // 5. Compare with previous version
 $comparison = $pageVersionService->compareVersions(
+    $pageId,
     $previousVersionId,
-    $version->getId(),
+    $version->id(),
     'side_by_side'
 );
 
-// 6. Apply retention policy
-$deletedCount = $pageVersionService->applyRetentionPolicy($pageId, 10);
+// 6. Hide a version nobody should pick again (the revision stays)
+$pageVersionService->deleteVersion($pageId, $previousVersionId);
 ```
 
 ## Troubleshooting
 
 ### Version Not Serving
 - Check if version is published: `$version->isPublished()`
-- Verify page has `published_version_id` set
+- Verify the page has `published_version` and `published_json` set (both, together)
 - Check cache invalidation
 
 ### Draft Exposed to Public
@@ -941,9 +969,8 @@ $deletedCount = $pageVersionService->applyRetentionPolicy($pageId, 10);
 - Validate ACL permissions
 
 ### High Storage Usage
-- Run retention policy command
-- Review version creation frequency
-- Consider compression for large pages
+- Review version creation frequency (every publish stores the whole snapshot once; unchanged values are stored once)
+- Consider smaller pages: a changed value is stored again as a whole
 
 ## Frontend Integration
 

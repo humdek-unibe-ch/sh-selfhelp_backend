@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-13.
+Last verified: 2026-11-30 (a page the caller may not see answers 404; resolve, the `sync` block, page views, search).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -86,8 +86,9 @@ page content without first fetching the navigation to discover a numeric id.
 **Endpoint:** `GET /cms-api/v1/pages/by-keyword/{keyword}`
 
 **Authentication:** None (public endpoint). Open-access pages and pages the
-caller's groups are ACL-granted are returned; otherwise the response is `403`.
-Anonymous callers are treated as a guest (they inherit no group ACLs).
+caller's groups see (`select`) are returned; the superuser role sees every
+page. Any other page answers `404`, so its existence does not leak. Anonymous
+callers are treated as a guest (user id 0, no groups).
 
 **Path Parameters:**
 - `keyword`: Page keyword (slug), matching `[a-zA-Z0-9_\-]+`
@@ -101,7 +102,22 @@ Anonymous callers are treated as a guest (they inherit no group ACLs).
   Page ACL select still applies on top. Preview responses are sent with
   no-store/no-cache headers.
 
-**Response:** Complete page content including sections and translations
+**Response:** `{ page, sync }`: the finished section tree in the requested
+language (served from the live copy `pages.published_json`, or the draft for a
+preview), and the `sync` block (`depends_on` tags, `valid_until`) the client uses
+to refetch after a change notice or when time changes the result
+([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)).
+
+A page view is counted only when the request carries `X-Page-View: 1` and is not a
+preview; the referrer host travels in `X-Referrer-Host` on the same request
+([21-admin-analytics.md](21-admin-analytics.md)).
+
+### Resolve a public path
+
+`GET /cms-api/v1/pages/resolve?path=/team-members/42` resolves a public URL to its
+page through `page_routes` and returns the same payload plus `route_params`,
+`matched_url_pattern` and `canonical_url`. The same access and preview rules apply.
+See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md).
 
 **Lists on the page.** A section of style `entry-form-list` or `data-view` carries
 `list_state` (rows, columns, controls, pagination, capabilities) or `list_error`
@@ -137,14 +153,22 @@ Retrieve list of supported languages for the frontend.
   },
   "data": [
     {
-      "id": 1,
-      "locale": "en",
-      "language": "English",
-      "is_default": true
+      "id": 2,
+      "locale": "de-CH",
+      "language": "Deutsch",
+      "csvSeparator": ";"
     }
   ]
 }
 ```
+
+## Search
+
+`GET /cms-api/v1/search` and `GET /cms-api/v1/search/pages` (public) search page
+titles, descriptions and published text, limited to pages the caller may see; the
+mode is set in the navigation settings.
+
+Real languages only (the language-independent row is hidden); the CMS default language comes first.
 
 ## Utility APIs
 
@@ -160,4 +184,4 @@ Retrieve available CSS classes for styling (open access).
 
 ---
 
-**Next:** [Form Submissions](./17-form-submissions.md) | **Back to:** [API Overview](../../README.md)
+**Next:** [Form Submissions](./17-form-submissions.md) | **Back to:** [API Overview](./index.md)

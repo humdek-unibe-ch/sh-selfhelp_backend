@@ -31,7 +31,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * | --- | --- |
  * | plugin id | `qa-items-plugin` |
  * | action job type | `qa_note_job`: `item_id` (resource `qa_item`), `note` (`variable-text`), `priority` (1 to 5) |
- * | other job types | `qa_sleep_job`, `qa_timeout_job` (`timeoutSeconds` 10), `qa_sweep_job` (recurring) |
+ * | other job types | `qa_sleep_job`, `qa_timeout_job` (`timeoutSeconds` 10), `qa_sweep_job` (recurring), `qa_delivery_job` (sends a message: its handler declares that it delivers) |
  * | recurring entry | `qa_sweep`, `qa_sweep_job`, every 5 minutes |
  * | settings | `api_url` (url, env `QA_PLATFORM_API_URL`), `api_key` (secret, required), `batch_size` (number, default 10), `verbose` (boolean), `label` (string) |
  * | realtime topics | `qa-progress` (for one user at a time), `qa-restricted` (needs `admin.action.read`) |
@@ -44,6 +44,8 @@ final class QaPlatformPluginFixture
     public const SLEEP_JOB = 'qa_sleep_job';
     public const TIMEOUT_JOB = 'qa_timeout_job';
     public const SWEEP_JOB = 'qa_sweep_job';
+    /** A job type that sends a user-facing message: the host treats a left-over `running` job of it as an unknown delivery (C18). */
+    public const DELIVERY_JOB = 'qa_delivery_job';
     public const TIMEOUT_JOB_SECONDS = 10;
 
     public const RECURRING_NAME = 'qa_sweep';
@@ -61,7 +63,7 @@ final class QaPlatformPluginFixture
     public const RESTRICTED_TOPIC_PERMISSION = 'admin.action.read';
 
     /** The job types the fixture declares, each with the {@see QaPlatformJobHandler} that serves it. */
-    public const JOB_TYPES = [self::NOTE_JOB, self::SLEEP_JOB, self::TIMEOUT_JOB, self::SWEEP_JOB];
+    public const JOB_TYPES = [self::NOTE_JOB, self::SLEEP_JOB, self::TIMEOUT_JOB, self::SWEEP_JOB, self::DELIVERY_JOB];
 
     /**
      * The manifest as the installer stores it.
@@ -98,6 +100,7 @@ final class QaPlatformPluginFixture
             $job(self::SLEEP_JOB, 'QA sleep job'),
             $job(self::TIMEOUT_JOB, 'QA timeout job', ['timeoutSeconds' => self::TIMEOUT_JOB_SECONDS]),
             $job(self::SWEEP_JOB, 'QA sweep job'),
+            $job(self::DELIVERY_JOB, 'QA delivery job'),
         ];
 
         $data['recurringJobs'] = [[

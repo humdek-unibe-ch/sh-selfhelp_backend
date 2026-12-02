@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend and web frontend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-02.
 Source of truth: `PluginManifestController` (`featureFlags`), `PluginAdminService::setFeatureFlag`, `PluginFeatureFlag`, frontend `PluginRuntime.isFeatureEnabled`.
 
 A plugin declares feature flags in its manifest; an admin can switch a
@@ -34,7 +34,9 @@ Admin → Plugins → the plugin → **Feature flags** tab. It calls:
 
 - `GET /cms-api/v1/admin/plugins/{pluginId}/feature-flags` (`admin.plugins.manage`)
 - `POST /cms-api/v1/admin/plugins/{pluginId}/feature-flags` (`admin.plugins.execute`),
-  body `{ "flagKey": "gpx", "enabled": true }`
+  body `{ "flagKey": "gpx", "enabled": true }`; optional `scope` (`global`
+  when left out, `role`, `user`, `group`) and `scopeValue` (the id) store a
+  row of that scope
 
 The switch is stored in `plugin_feature_flags`:
 
@@ -50,7 +52,7 @@ The switch is stored in `plugin_feature_flags`:
 No row exists until an admin switches the flag; until then the
 manifest default applies.
 
-## Checking a flag
+## Storage
 
 `GET /cms-api/v1/plugins/manifest` sends each plugin's `featureFlags`
 as `{ key: boolean }`: the manifest `defaultEnabled`, replaced by the
@@ -63,6 +65,9 @@ if (api.isFeatureEnabled('gpx')) {
     // ...
 }
 ```
+
+Host code reads the same map with `usePluginFeatureFlags()` from
+`PluginsProvider`.
 
 A switch takes effect when the page loads the manifest again; there is
 no live push.

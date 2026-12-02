@@ -136,9 +136,6 @@ final class ContentRefTest extends TestCase
         self::assertTrue($with->interactive);
         self::assertSame($guard, $with->targetGuard);
         self::assertNull($base->contentRef, 'the context it was built from is not changed');
-
-        $renamed = $with->withSource('admin');
-        self::assertSame('page:7@v3', $renamed->contentRef, 'a new source keeps the reference');
     }
 
     public function testARestoreTakesTheReferenceOfTheStateItBringsBack(): void

@@ -8,8 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 option-based CMS form styles.
-Last verified: 2026-07-09.
-Source of truth: `src/Service/CMS/Frontend/OptionLabelHydrator.php`, `DataColumnService.php`, migration `Version20260710093048`, and `@selfhelp/shared/src/content/optionLabels.ts`.
+Last verified: 2026-11-30 (default language is the effective default).
+Source of truth: `src/Service/CMS/Frontend/OptionLabelHydrator.php`, `src/Service/CMS/DataColumnService.php`, migration `Version20260710093048`, and `@selfhelp/shared/src/content/optionLabels.ts`.
 
 User-owned enums are style configuration, not system lookups. Existing `select`, `radio`, `combobox`, and `segmented-control` styles use two fields:
 
@@ -27,7 +27,7 @@ Form rows store selected codes only. Labels never enter `data_cells`.
 
 Multiplicity comes from the style configuration, not the number of codes in the row. Multi labels use the existing comma-and-space interpolation string convention.
 
-Resolution order is active-language `option_labels`, CMS default-language `option_labels`, language-1 compatibility content, legacy catalog `label`/`text`, then the code. Web and mobile use the matching shared TypeScript resolver.
+Resolution order is active-language `option_labels`, effective default-language `option_labels` (`CmsPreferenceService::getEffectiveDefaultLanguageId()`), language-independent (id 1) compatibility content, legacy catalog `label`/`text`, then the code. Web and mobile use the matching shared TypeScript resolver.
 
 ## Reserved namespace
 

@@ -16,7 +16,28 @@
       "required": ["id", "type_code"],
       "additionalProperties": false
     },
+    "trigger": { "type": ["string", "null"], "description": "Lookup code of the trigger (started, updated, finished, deleted, group_joined, group_left, user_registered, user_inactive, time)." },
+    "trigger_config": {
+      "type": ["object", "null"],
+      "description": "Settings of a trigger that does not listen to a table (group_ids, inactive_days, time); null for the record triggers."
+    },
     "config": { "type": ["object", "null"] },
+    "id_data_tables": { "type": ["integer", "null"], "description": "The table a record trigger listens to; null for the other triggers." },
+    "paused_at": { "type": ["string", "null"], "description": "When the action was paused (ISO 8601); null while it runs." },
+    "deleted_at": { "type": ["string", "null"], "description": "When the action was marked deleted (ISO 8601); null for a live action." },
+    "version": { "type": "integer", "minimum": 0, "description": "The current version of the action in the journal (0 until the first save)." },
+    "can_update": { "type": "boolean", "description": "Whether the caller may change this action (rule 4.11)." },
+    "can_delete": { "type": "boolean", "description": "Whether the caller may delete or restore this action (rule 4.11)." },
+    "randomized": { "type": "boolean", "description": "Whether the current version draws blocks (list and detail; without admin.action.arms.read the web shows Hidden (randomized) on the list and the detail answers 403 arms_hidden)." },
+    "randomization_summary": {
+      "type": ["string", "null"],
+      "description": "A plain account of the randomization for a methods section (detail of a randomized action, only for callers who may see arms)."
+    },
+    "random_seed": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "The seed of the action's draws (detail of a randomized action, only for callers who may see arms)."
+    },
     "data_table": {
       "type": ["object", "null"],
       "properties": {

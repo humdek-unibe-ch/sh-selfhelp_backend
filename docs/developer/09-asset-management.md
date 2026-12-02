@@ -3,12 +3,17 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-11-12.
-Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AssetAccessService,AssetStorageService,AssetFileTypes,AssetFileSwap,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
+Last verified: 2026-11-30.
+Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
 
 The endpoint-by-endpoint contract is in
 [`docs/reference/api/06-admin-assets.md`](../reference/api/06-admin-assets.md).
 This page explains how the pieces fit and the decisions behind them.
+
+> **December 2026 rework, part 2:** the bytes of an asset are stored once under
+> their SHA-256 and never changed or removed, a replace keeps the old bytes,
+> every change is a revision of kind `asset`, and deleting marks the asset. See
+> "Storage and delivery" and "History, deleting and restoring".
 
 ## Model
 
@@ -21,35 +26,38 @@ erDiagram
     assets ||--o{ role_data_access : "managed by (resource type asset)"
     assets {
         int id
-        string uuid "identity and stored file name"
+        string uuid "identity"
         string name "editable label, no extension"
         string extension "checked at upload, nullable"
         string mime_type
-        string content_hash "SHA-256, indexed, nullable"
+        string content_hash "SHA-256, the stored file name, indexed, nullable"
         int size
         string alt "default alt"
         int id_assets_folders "nullable"
+        datetime deleted_at "nullable, marked deleted"
     }
 ```
 
-- **uuid is the identity and the file name.** The file is stored as
-  `var/assets/<uuid>`, with no extension, so names never collide; there is no
-  `file_name` column. `name` is an editable label without extension (the
+- **uuid is the identity, the hash is the file name.** The file is stored as
+  `var/assets/<sha256 of its bytes>`, with no extension, so names never collide
+  and equal bytes are stored once; there is no `file_name` column. `name` is an editable label without extension (the
   uploaded file name by default, searchable). The checked extension is stored
   in `extension` (see "Why the extension is stored"); downloads and email
   attachments are named `<name>-<uuid>.<extension>` (`AssetStorageService::
   downloadName()`, also the `file_name` of the asset object) and pickers show
   `name.<extension>`.
 - **No overwrite.** Uploading a name that already exists creates a second
-  asset. Changing bytes is an explicit edit (`updateAsset` with a file), which
-  writes to the same uuid path, so every reference keeps working.
+  asset. Changing bytes is an explicit edit (`updateAsset` with a file): the
+  new bytes are stored under their own hash and the row points at them, so
+  every reference to the uuid keeps working and the bytes of every earlier
+  version stay on disk (F285).
 - **Folders only organise.** `assets_folders` is a tree (`id_parent`); an
   asset sits in at most one folder. Folders never decide access. Only an empty
   folder is deleted (see "Folder rules").
 
 ## Why the extension is stored (`AssetFileTypes`)
 
-The stored file is named by its uuid and has no extension, and sniffing the
+The stored file is named by the SHA-256 of its bytes and has no extension, and sniffing the
 bytes cannot tell a CSV from plain text or a DOCX from a ZIP. So the
 extension, checked against the allowlist `AssetFileTypes::ALLOWED_EXTENSIONS`,
 is what gives the right MIME type (the canonical type of the extension: a CSV
@@ -164,7 +172,7 @@ Two separate questions, two mechanisms:
   insert and delete is logged as a `role_data_access` transaction and the
   touched roles' permission caches are dropped exactly as on the role screens;
   a grant that is already complete is not rewritten. `role_data_access` has no
-  FK to the asset, so deleting an asset removes its grants first.
+  FK to the asset; deleting an asset only marks it, so its grants stay (inactive) for a restore.
 - Bulk actions are all-or-nothing. `bulk-delete`, `bulk-folder` and
   `bulk-groups` load every id (one unknown id = 404 and nothing happens) and
   check the caller's right on every asset **before** changing anything and
@@ -180,7 +188,7 @@ Files live outside the document root (`var/assets/`, parameter
 `selfhelp.asset_storage_dir`; form uploads use `selfhelp.form_file_storage_dir`,
 `var/form-files/`) so the web server can never serve them directly. Both folders
 must persist: sh-manager mounts the `assets` and `form_files` volumes there, and
-a non-Docker install must keep them across deploys. Tests use `var/test/`. `GET /assets/{uuid}` is the only way out: it checks
+a non-Docker install must keep them across deploys. Tests use `var/test/assets<TEST_TOKEN>` and `var/test/form-files<TEST_TOKEN>` (one pair per test database; `app:test:reset-db` empties them, F425). `GET /assets/{uuid}` is the only way out: it checks
 `canView()`, resolves the file with `resolveForDelivery()` (which refuses
 anything that escapes the storage root, including symlinks), and sets
 `Content-Type` from the stored MIME type and `Content-Disposition` naming the
@@ -193,20 +201,55 @@ uuid. Everything that reads an asset reference
 from content goes through it.
 
 **The file and its row change together or not at all** (`AssetStorageService`,
-`AssetFileSwap`):
+`AdminAssetService`). A stored file is never changed or removed, so the only
+thing that can go wrong is a file nobody points at, never a row that points at
+a missing or half-written file:
 
 - *Upload / replace.* The new bytes are first staged as a hidden file next to
-  their place (`.<uuid>.<random>.part`). The row, the grants and the log entry
-  are written, and only then is the staged file renamed over the old one, as the
-  very last step before the commit. The old bytes are kept as a hidden backup
-  until the commit succeeded: if it fails, `AssetFileSwap::undo()` puts the old
-  bytes back (or removes the file of an upload that never got a row); on
-  success `keep()` drops the backup. A request that fails earlier leaves no
-  staged file either. Covered by `AssetFileReplaceTest` (HTTP) and
-  `AdminAssetCommitFailureTest` (a commit that fails on purpose).
-- *Delete.* The rows, grants and log entries go in one transaction and the files
-  only after it committed, so a failed commit leaves every row and every file;
-  a file that cannot be removed afterwards is only an unreachable orphan.
+  their place (`.<uuid>.<random>.part`, F97). The row, the grants, the `asset`
+  revision and the log entry are written, and only then is the staged file
+  renamed to `var/assets/<sha256>` (one atomic rename, as the very last step
+  before the commit). Bytes that are stored already (another asset, an earlier
+  version) are not written again. A request that fails earlier removes its
+  staged file; a staged file a killed process left behind (older than an hour)
+  is removed by the next upload. If the commit fails after the rename, the new
+  file stays as an unreferenced orphan, which is harmless because its name is
+  its content. Assets stored before this layout have their bytes under
+  `var/assets/<uuid>`; they are read from there until the file is replaced,
+  when `keepLegacyBytes()` gives the old bytes their hash name first. Covered
+  by `AssetFileReplaceTest` (HTTP) and `AdminAssetCommitFailureTest` (a commit
+  that fails on purpose).
+- *Delete.* The asset is only marked deleted (row, bytes, grants and history
+  stay, rule 5.6c). Nothing is removed from disk, ever, by the asset
+  endpoints.
+
+## History, deleting and restoring (`asset` revisions)
+
+Every change of an asset writes a revision of kind `asset` in the revision
+journal ([record-history.md](./record-history.md)): the upload, an edit of the
+name, alt, folder or groups, a replace of the file (the revision holds the hash
+of the bytes the version has, so the version points at its own file), a delete
+and a restore.
+
+- `GET /admin/assets/{id}/history` lists them (newest first, the shape of
+  every history list); `POST /admin/assets/{id}/restore` brings a marked
+  asset back. A name that a live asset took meanwhile answers `409 name_taken`.
+- **Replacing keeps the old bytes (F285).** The bytes of version 3 are still
+  on disk when the asset is at version 5, so a reference to `asset:<id>@v3`
+  can be served, and a page snapshot keeps the asset version it was
+  published with (`bound_assets`).
+- **Deleting marks (rule 5.6c, contract C3).** A marked asset leaves the lists
+  and the pickers; `?deleted=only|include` on the list (permission
+  `admin.asset.delete`, the delete grant) shows them. The delivery route
+  answers `404` to a visitor, unless a published page still shows the asset
+  (the page's live copy holds its address), so a published page does not break
+  at once; the people who manage the asset and the admin still read it, and the
+  asset's own record shows `deleted_at`. Its grants stay while it is marked.
+  Folders are marked the same way (`POST /admin/asset-folders/{id}/restore`).
+- The first revision of an asset the journal has not seen yet is written whole
+  from what the asset is at that moment (history begins when it is first
+  needed); `AssetVersionService::currentRef()` does that for the code that needs
+  a version reference.
 
 ## Default alt in page payloads
 
@@ -236,6 +279,14 @@ skipped with a warning, and the file is attached under its download name
 view right is checked at save time only, not again at send time. Covered by
 `ActionAttachmentAccessTest` and `JobSchedulerServiceTest`.
 
+A queued mail **pins** each asset attachment to the version the asset has when
+the job is queued: the attachment keeps `asset_ref` = `asset:<id>@v<n>`
+(`JobSchedulerService::pinAttachments()`), and the job sends the bytes of
+that version when it runs, even if the asset was replaced (or marked deleted)
+in between. A job queued before the asset was marked deleted still sends it;
+a deleted asset cannot be pinned any more. Covered by
+`AssetJobAttachmentVersionTest`.
+
 ## Export / import (`AssetExportImportService`)
 
 Bundle `selfhelp/asset-bundle` 2.0: `manifest.json` plus
@@ -249,7 +300,8 @@ roles do not travel: the importer's roles that may create assets manage what
 they import, like a normal upload. Export covers only assets the caller may
 manage.
 
-Import never overwrites — an existing uuid is skipped — and otherwise recreates
+Import never overwrites — an existing uuid is skipped (an asset marked deleted
+still exists: restore it instead) — and otherwise recreates
 the asset under the same uuid. Folders are recreated by name where they do not
 exist and **reused** where they do (`AdminAssetService::ensureFolderPath()`);
 `folder_path` is optional (absent, `null` or `[]` = the top level), so a bundle
@@ -315,11 +367,12 @@ Existing assets keep a NULL extension and hash.
 
 | Test | Covers |
 | --- | --- |
-| `tests/Controller/Api/V1/AdminAssetControllerTest.php` | upload under uuid (public, managed by the uploader), explicit groups, no overwrite, edit, replace keeps uuid, bulk groups, bulk move, bulk delete, folders (nest, filter, no self-nesting, delete only when empty, top level `folder_id=0`, `asset_count`), export/import round trip, import refuses an asset naming a group that does not exist here |
+| `tests/Controller/Api/V1/AdminAssetControllerTest.php` | upload under uuid (public, managed by the uploader), explicit groups, no overwrite, edit, replace keeps uuid, bulk groups, bulk move, bulk delete (marks), folders (nest, filter, no self-nesting, delete only when empty, top level `folder_id=0`, `asset_count`), export/import round trip, import refuses an asset naming a group that does not exist here |
 | `tests/Controller/Api/V1/Admin/AssetManagementAccessTest.php` | two editors: an upload is managed only by the uploader's role until shared; the admin role manages all; the `can_view` / `can_update` / `can_delete` flags match what the server then accepts or refuses |
 | `tests/Controller/Api/V1/Admin/AssetManagingRolesTest.php` | default managing roles (the uploader's roles that hold `admin.asset.create`), explicit and empty `role_ids`, grants logged as `role_data_access` transactions, bulk delete / move / groups all-or-nothing with the refusal audit kept |
-| `tests/Controller/Api/V1/Admin/AssetFileReplaceTest.php` | a replace swaps the bytes under the same uuid and leaves no hidden work file, also when it is refused or fails |
-| `tests/Unit/Service/CMS/Admin/AssetStorageSwapTest.php` | stage, swap in, keep and undo of a file on its own: old bytes preserved, backups and staged files cleaned up |
+| `tests/Controller/Api/V1/Admin/AssetFileReplaceTest.php` | a replace stores the new bytes under their hash, keeps the old bytes and leaves no hidden work file, also when it is refused or fails |
+| `tests/Integration/CMS/Admin/AssetJobAttachmentVersionTest.php` | a job pins `asset:<id>@v<n>` and sends that version's bytes after a replace; the replace writes `asset` revisions and keeps the old bytes; the page snapshot keeps the asset version |
+| `tests/Integration/CMS/Admin/MarkDeletedKindsTest.php`, `tests/Controller/Api/V1/Admin/LifecycleEndpointsTest.php` | deleting an asset or folder marks it, the `deleted` filter, restore (`409 name_taken`), the history route, permission matrix and response schemas |
 | `tests/Service/CMS/Admin/AdminAssetCommitFailureTest.php` | a commit that fails on purpose: create, edit and delete leave the rows and the files exactly as before |
 | `tests/Controller/Api/V1/Admin/AssetBundleTest.php` | bundle round trip with `folder_path`, folder reuse, old bundles, invalid or hostile paths, entries the manifest does not name, entry / manifest limits, no temporary file left |
 | `tests/Service/CMS/Admin/AssetExportImportLimitsTest.php` | export and import caps (count, one file, total bytes), with small caps injected |

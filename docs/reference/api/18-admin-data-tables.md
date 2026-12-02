@@ -42,7 +42,7 @@ metadata, read rows, delete records/tables/columns, and export table contents.
 ### Permissions
 All endpoints require an `admin.data.*` permission **and** an additional
 per-table data-access check resolved against `role_data_access` (see
-[Data Access Management](../developer/19-data-access-management.md)). Two layers
+[Data Access Management](../../developer/19-data-access-management.md)). Two layers
 apply:
 
 1. **Route permission** — the bit checked by `ApiSecurityListener` from the
@@ -72,6 +72,11 @@ output, consistent with the rest of the API.
 | DELETE | `/cms-api/v1/admin/data/records/{recordId}` | `admin.data.delete` |
 | DELETE | `/cms-api/v1/admin/data/tables/{tableName}` | `admin.data.delete` |
 | DELETE | `/cms-api/v1/admin/data/tables/{tableName}/columns` | `admin.data.delete_columns` |
+| POST | `/cms-api/v1/admin/data/tables/{tableId}/restore` | `admin.data.delete` |
+| POST | `/cms-api/v1/admin/data/tables/{tableId}/erase` | `admin.data.delete` |
+| POST | `/cms-api/v1/admin/data/tables/{tableId}/columns/{columnId}/restore` | `admin.data.delete_columns` |
+| POST | `/cms-api/v1/admin/data/tables/{tableId}/records/{recordId}/exclude` | `admin.data.read` |
+| POST | `/cms-api/v1/admin/data/tables/{tableId}/records/{recordId}/include` | `admin.data.read` |
 | PATCH | `/cms-api/v1/admin/data/tables/{tableName}/columns/display-name` | `admin.data.update_columns` |
 | PATCH | `/cms-api/v1/admin/data/tables/{tableName}/display-name` | `admin.data.update_tables` |
 
@@ -102,6 +107,10 @@ Returns every table the caller can access (cached, permission-filtered).
 admin manually renamed the table (provenance `manual`), so the Data browser can
 show a lock badge and the CMS form inspector can warn that the label is curated.
 
+**Query parameter `deleted`:** `only` lists the tables marked deleted, `include` lists them with the
+live ones (default: only live tables). Needs `admin.data.delete`, `403` without it. A marked table
+carries `deleted_at`.
+
 ### Get rows
 
 **Endpoint:** `GET /cms-api/v1/admin/data`
@@ -112,8 +121,13 @@ show a lock badge and the CMS form inspector can warn that the label is curated.
 |-------|------|---------|-------|
 | `table_name` | string | _required_ | Table name (= section id) |
 | `user_id` | int | _all users_ | Restrict to one user |
-| `exclude_deleted` | bool | `true` | Skip soft-deleted rows |
+| `exclude_deleted` | bool | `true` | Skip records marked deleted (`deleted_at`) |
 | `language_id` | int | `1` | Translation language |
+| `include_test` | bool | `false` | Include the records of test users (`users.is_test`, contract C11) |
+| `include_excluded` | bool | `false` | Include the records marked excluded from analysis (contract C12) |
+
+The data browser is an analysis read: records of test users and excluded records are left out unless asked for
+(`1`, `true`, `yes` or `on`), and every row carries the marks `_is_test`, `_excluded_at` and `_excluded_reason`.
 
 Returns `{ "data": { "rows": [ ... ] } }`. Row shape depends on the table's
 columns; each row also carries record metadata (e.g. `record_id`) and
@@ -125,8 +139,9 @@ before the reference was stored or by a job or an import. See
 ### Get columns / column names
 
 - `GET /cms-api/v1/admin/data/tables/{tableName}/columns`
+  (query parameter `deleted=only|include` lists the columns marked deleted, with `deleted_at`; needs `admin.data.delete_columns`)
   → `{ "data": { "columns": [ { "id": 1, "fieldKey": "email", "displayName": "Email address", "locked": false, "standard": false, "isFile": false }, ... ] } }`
-  ([schema](../../config/schemas/api/v1/responses/admin/data_table_columns.json)).
+  ([schema](../../../config/schemas/api/v1/responses/admin/data_table_columns.json)).
   `fieldKey` is the immutable storage key (always present for a real column);
   `displayName` is the curated label and may be `null` (clients fall back to
   `fieldKey`); `locked` is `true` when the label was manually curated
@@ -148,7 +163,7 @@ before the reference was stored or by a job or an import. See
 **Endpoint:** `PATCH /cms-api/v1/admin/data/tables/{tableName}/columns/display-name`
 
 **Request body:** `{ "fieldKey": "email", "displayName": "Email address" }`
-([schema](../../config/schemas/api/v1/requests/admin/update_data_column_display_name.json))
+([schema](../../../config/schemas/api/v1/requests/admin/update_data_column_display_name.json))
 
 Renames the **human label only** — the immutable `field_key` is unchanged, so
 stored cells, exports and interpolation tokens keep working. Sending
@@ -169,7 +184,7 @@ exists).
 **Endpoint:** `PATCH /cms-api/v1/admin/data/tables/{tableName}/display-name`
 
 **Request body:** `{ "displayName": "Daily mood" }`
-([schema](../../config/schemas/api/v1/requests/admin/update_data_table_display_name.json))
+([schema](../../../config/schemas/api/v1/requests/admin/update_data_table_display_name.json))
 
 Curates the table's human label from the Data browser. A non-empty `displayName`
 sets the label and points `id_display_name_source` at the `manual` lookup, so the
@@ -199,8 +214,14 @@ Guest `401`; role without the table UPDATE grant `403`. File changes carry
 historical-file `url`s when the bytes are still available.
 
 Every history item, and the `revision` header of a version, carries `content_ref`:
-the content that write was made for (`null` when the write named none). A restore
-carries the reference of the revision it restores.
+the content that write was made for (`null` when the write named none), and
+`page_ref`: the page version served to the writer (`null` when none). A restore
+carries the reference of the revision it restores. The header also says who and
+what wrote it: `actor_kind` (`user`, `visitor`, `system`, `job`, `on_behalf`),
+`actor`, `impersonated_by` (the administrator behind an impersonated write) and
+`job_id` (the scheduled job that wrote it, `null` otherwise). A refused read of one
+version is audited with that version (`recordRef` in
+[12-admin-audit.md](./12-admin-audit.md)).
 
 ### Delete a record
 
@@ -213,14 +234,47 @@ carries the reference of the revision it restores.
 | `table_name` | string | _required_ | Table the record belongs to (for the access check) |
 | `own_entries_only` | bool | `true` | If true, only the caller's own records can be deleted |
 
-Soft-deletes the record via an action trigger type. Returns
+Marks the record deleted (`deleted_at`, `id_deleted_by_users`) and sets the
+action trigger type `deleted` (the event). Nothing is removed: the cells, the
+history and the files stay, and no reader returns the record afterwards. Returns
 `{ "data": { "deleted": true } }`.
 
 ### Delete a table
 
 **Endpoint:** `DELETE /cms-api/v1/admin/data/tables/{tableName}`
 
-Cascade-deletes the table and all its rows, columns, and cells.
+Marks the table deleted; nothing is removed (rule 5.6c). Its records, columns, history, files, jobs, actions and
+grants stay. A marked table leaves the lists, accepts no writes, and a submission to its name creates a new table
+(names are unique among live tables). Returns `{ "data": { "deleted": true } }`.
+
+### Restore a table
+
+**Endpoint:** `POST /cms-api/v1/admin/data/tables/{tableId}/restore`
+
+Brings a marked table back with its records, columns, history and grants. `404` when the table does not exist or is
+not deleted; `409` with `data.code` = `name_taken` when a live table took the name meanwhile. Returns
+`{ "data": { "restored": true } }`.
+
+### Erase the content of a table
+
+**Endpoint:** `POST /cms-api/v1/admin/data/tables/{tableId}/erase`
+
+**Request body:** `{ "confirm_name": "Contact form" }` — the name the table is shown under (its display name, its
+name when it has none).
+([schema](../../../config/schemas/api/v1/requests/admin/erase_data_table.json))
+
+The only way a user removes the content of a table for good (contract C4). It needs `admin.data.delete` **and** the
+delete grant on the table. It removes the records with their cells, the history of those records and their files, and
+first redacts the scheduled jobs that point at the records (the foreign key from a job to its record restricts): a job
+stays as the trail with its recipient, type, status, dates and action version and loses its texts, values,
+attachments, record reference and link to the record, and a queued one is cancelled (reason `table_erased`); the
+trigger logs of those records keep what planning decided and lose their `record_ref` and condition `inputs`. It writes an
+audit row, tells the plugins that listen to `record.deleted` about each live record that went (F249) and leaves the
+table row, its columns, actions and grants, marked deleted. A wrong `confirm_name` answers `400` with `data.code` =
+`confirm_name_mismatch` and removes nothing.
+
+Returns `{ "data": { "erased": true, "records": 12, "history_revisions": 31, "jobs": 2, "files": 1 } }`
+([schema](../../../config/schemas/api/v1/responses/admin/data/table_erased.json)); `jobs` counts the redacted jobs.
 
 ### Delete columns
 
@@ -228,9 +282,31 @@ Cascade-deletes the table and all its rows, columns, and cells.
 
 **Request body:** `{ "columns": ["colA", "colB"] }` — the values are column
 **field keys** (storage identities), not display labels.
-([schema](../../config/schemas/api/v1/requests/admin/delete_data_columns.json))
+([schema](../../../config/schemas/api/v1/requests/admin/delete_data_columns.json))
 
-Returns `{ "data": { "deleted_column_count": 2 } }`.
+Marks the columns deleted: the cells, the history and the files stay, and the columns leave the table's columns and
+reads. Returns `{ "data": { "deleted_column_count": 2 } }`.
+
+### Restore a column
+
+**Endpoint:** `POST /cms-api/v1/admin/data/tables/{tableId}/columns/{columnId}/restore`
+
+Brings a column back with its cells. `404` when the table or the column does not exist or the column is not
+deleted; `409` with `data.code` = `name_taken` when a live column of the table holds the key.
+
+### Exclude and include a record
+
+**Endpoints:** `POST /cms-api/v1/admin/data/tables/{tableId}/records/{recordId}/exclude`
+and `.../include` (contract C12)
+
+**Request body:** `{ "reason": "pilot run" }` — required to exclude, an optional note to include.
+
+Marks a record as excluded from analysis, or takes the mark off. The record stays visible to its owner and on the
+pages; the data browser and the exports leave it out unless `include_excluded=1`. Both write a record revision
+(operation `exclude` / `include`) and need the update grant on the table. A record that is excluded already
+answers `409` with `data.code` = `already_excluded`, one that is not excluded `not_excluded`. Returns
+`{ "data": { "table_id": 12, "record_id": 7, "version": 5, "excluded": true, "excluded_at": "2026-11-28T10:00:00+00:00", "excluded_reason": "pilot run" } }`
+([schema](../../../config/schemas/api/v1/responses/admin/data/record_exclusion.json)).
 
 ## Data Export
 
@@ -262,7 +338,7 @@ write the header once). The files are identical to what the single read produced
 | `format` | `csv` \| `xlsx` \| `json` | `csv` | Output format |
 | `user_id` | int | _all users_ | Restrict to one user |
 | `language_id` | int | `1` | Translation language |
-| `exclude_deleted` | bool | `true` | Skip soft-deleted rows |
+| `exclude_deleted` | bool | `true` | Skip records marked deleted (`deleted_at`) |
 
 - `format=csv` → `Content-Type: text/csv`, attachment. The header row is the
   **union of all column names** across the table; missing cells are empty.
@@ -274,8 +350,10 @@ write the header once). The files are identical to what the single read produced
   (not the envelope).
 
 A record that carries a content reference adds the column `_content_ref` (CSV and
-Excel: an empty cell for a record without one; JSON: no such key). A table whose
-records all have none is exported exactly as before.
+Excel: an empty cell for a record without one; JSON: no such key). Likewise a record
+that carries a page reference (the page version served to the person who wrote it,
+contract C15) adds the column `_page_ref`. A table whose records all have none is
+exported exactly as before.
 
 The download filename is derived from the table's display name (or name).
 
@@ -288,7 +366,7 @@ The download filename is derived from the table's display name (or name).
 > return `405 Method Not Allowed`.
 
 **Request body:**
-([schema](../../config/schemas/api/v1/requests/admin/data_export_bulk.json))
+([schema](../../../config/schemas/api/v1/requests/admin/data_export_bulk.json))
 ```json
 {
   "table_names": ["218", "219"],
@@ -313,4 +391,4 @@ requested table, the whole request fails with `403` (no silent skipping).
 
 ---
 
-**Back to:** [API Overview](../README.md)
+**Back to:** [API Overview](index.md)

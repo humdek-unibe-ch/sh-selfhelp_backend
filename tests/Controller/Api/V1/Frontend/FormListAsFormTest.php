@@ -14,6 +14,7 @@ use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\Style;
+use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
@@ -69,6 +70,14 @@ final class FormListAsFormTest extends QaWebTestCase
 
         $updated = $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
         self::assertSame(['Updated'], $this->columnValues($updated, $titleKey));
+        self::assertSame(
+            LookupService::ACTION_TRIGGER_TYPES_FINISHED,
+            self::coerceString($this->db->fetchOne(
+                'SELECT l.lookup_code FROM data_rows r JOIN lookups l ON l.id = r.id_action_trigger_types WHERE r.id = :id',
+                ['id' => $recordId],
+            )),
+            'A correction through the list form is a finished save, not updated.',
+        );
 
         $version = self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId]));
         $this->assertEnvelopeSuccess($this->jsonRequest('DELETE', '/cms-api/v1/forms/delete', [

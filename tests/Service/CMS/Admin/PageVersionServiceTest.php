@@ -5,58 +5,58 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
+declare(strict_types=1);
 
 namespace App\Tests\Service\CMS\Admin;
 
-use App\Entity\Page;
 use App\DataFixtures\Test\QaBaselineFixture;
-use App\Entity\PageVersion;
 use App\Entity\User;
+use App\Exception\ServiceException;
 use App\Repository\PageRepository;
-use App\Repository\PageVersionRepository;
+use App\Service\CMS\Admin\PageVersionInfo;
 use App\Service\CMS\Admin\PageVersionService;
-use App\Service\CMS\Frontend\PageService;
-use App\Service\Core\TransactionService;
-use App\Service\Auth\UserContextService;
+use App\Service\Revision\RevisionJournal;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
- * PageVersionService Test
- * 
- * Integration tests for page versioning functionality
- * 
- * @group integration
- * @group versioning
+ * Publishing a page and the versions that come of it, through the service and the real database.
+ *
+ * A publish writes a `page` revision to the journal and the live copy (`pages.published_json`,
+ * `pages.published_version`) in one transaction; the version id is the journal version number. Every test runs
+ * inside the DAMA transaction, so nothing is cleaned up by hand.
  */
+#[Group('integration')]
+#[Group('versioning')]
 class PageVersionServiceTest extends KernelTestCase
 {
     use NarrowsJson;
 
     private PageVersionService $pageVersionService;
     private PageRepository $pageRepository;
-    private PageVersionRepository $pageVersionRepository;
+    private RevisionJournal $journal;
     private EntityManagerInterface $entityManager;
 
     protected function setUp(): void
     {
         self::bootKernel();
-        
+
         $container = static::getContainer();
         $pageVersionService = $container->get(PageVersionService::class);
         $pageRepository = $container->get(PageRepository::class);
-        $pageVersionRepository = $container->get(PageVersionRepository::class);
+        $journal = $container->get(RevisionJournal::class);
         $entityManager = $container->get(EntityManagerInterface::class);
         self::assertInstanceOf(PageVersionService::class, $pageVersionService);
         self::assertInstanceOf(PageRepository::class, $pageRepository);
-        self::assertInstanceOf(PageVersionRepository::class, $pageVersionRepository);
+        self::assertInstanceOf(RevisionJournal::class, $journal);
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->pageVersionService = $pageVersionService;
         $this->pageRepository = $pageRepository;
-        $this->pageVersionRepository = $pageVersionRepository;
+        $this->journal = $journal;
         $this->entityManager = $entityManager;
 
         // Publishing checks the caller's grant on the page like every page write: act as the QA admin.
@@ -67,252 +67,149 @@ class PageVersionServiceTest extends KernelTestCase
         $tokenStorage->setToken(new UsernamePasswordToken($admin, 'main', $admin->getRoles()));
     }
 
-    /**
-     * Test creating a new version from current page state
-     */
-    public function testCreateVersion(): void
+    private function homeId(): int
     {
-        // Get a test page
         $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
+        self::assertNotNull($page, 'Test page not found');
+        self::assertNotNull($page->getId());
 
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create a version
-        $version = $this->pageVersionService->createVersion(
-            $pageId,
-            'Test Version',
-            ['description' => 'Test version created by unit test']
-        );
-
-        // Assertions
-        $this->assertInstanceOf(PageVersion::class, $version);
-        $this->assertNotNull($version->getId());
-        $this->assertEquals('Test Version', $version->getVersionName());
-        $this->assertNotEmpty($version->getPageJson());
-        $this->assertGreaterThan(0, $version->getVersionNumber());
-
-        // Cleanup
-        $this->entityManager->remove($version);
-        $this->entityManager->flush();
+        return $page->getId();
     }
 
-    /**
-     * Test publishing a version
-     */
-    public function testPublishVersion(): void
+    public function testPublishWritesTheRevisionAndTheLiveCopyTogether(): void
     {
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
+        $pageId = $this->homeId();
 
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create a version
-        $version = $this->pageVersionService->createVersion($pageId, 'Test Publish Version');
-        
-        // Publish it
-        $publishedVersion = $this->pageVersionService->publishVersion($pageId, (int) $version->getId());
+        $version = $this->pageVersionService->createAndPublishVersion($pageId, 'Test Version', ['description' => 'made by a test']);
 
-        // Assertions
-        $this->assertTrue($publishedVersion->isPublished());
-        $this->assertNotNull($publishedVersion->getPublishedAt());
-        
-        // Verify page has published_version_id set
+        self::assertInstanceOf(PageVersionInfo::class, $version);
+        self::assertSame('Test Version', $version->name);
+        self::assertGreaterThan(0, $version->version);
+        self::assertSame($version->version, $version->id(), 'the version id is the journal version number');
+        self::assertTrue($version->isPublished());
+        self::assertSame(['description' => 'made by a test'], $version->metadata);
+
+        $page = $this->pageRepository->find($pageId);
+        self::assertNotNull($page);
         $this->entityManager->refresh($page);
-        $this->assertEquals($version->getId(), $page->getPublishedVersionId());
+        self::assertSame($version->version, $page->getPublishedVersion(), 'the live copy names the version it copies');
+        $copy = $this->asArray($page->getPublishedSnapshot() ?? []);
+        self::assertNotEmpty($this->asArray($copy['page'] ?? [])['sections'] ?? [], 'the live copy holds the snapshot');
 
-        // Cleanup: the published pointer is managed through the service
-        // (the direct Page::setPublishedVersionId setter no longer exists).
-        $this->pageVersionService->unpublishPage($pageId);
-        $this->entityManager->remove($version);
-        $this->entityManager->flush();
+        $header = $this->journal->header('page', $pageId, $version->version);
+        self::assertSame('publish', $header['operation']);
+        self::assertSame('Test Version', $header['label']);
+        self::assertArrayHasKey('published_at', $header);
     }
 
-    /**
-     * Test unpublishing a page
-     */
-    public function testUnpublishPage(): void
+    public function testUnpublishEmptiesTheLiveCopyAndKeepsTheVersion(): void
     {
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
-
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create and publish a version
+        $pageId = $this->homeId();
         $version = $this->pageVersionService->createAndPublishVersion($pageId, 'Test Unpublish');
-        
-        // Verify it's published
-        $this->entityManager->refresh($page);
-        $this->assertNotNull($page->getPublishedVersionId());
 
-        // Unpublish
         $this->pageVersionService->unpublishPage($pageId);
 
-        // Verify it's unpublished
+        $page = $this->pageRepository->find($pageId);
+        self::assertNotNull($page);
         $this->entityManager->refresh($page);
-        $this->assertNull($page->getPublishedVersionId());
+        self::assertNull($page->getPublishedVersion());
+        self::assertNull($page->getPublishedJson());
+        self::assertFalse($page->isPublished());
+        self::assertNull($this->pageVersionService->getPublishedVersionNumber($pageId));
 
-        // Cleanup
-        $this->entityManager->remove($version);
-        $this->entityManager->flush();
+        // The version stays readable and the unpublish is a revision of its own.
+        self::assertSame($version->version, $this->pageVersionService->getVersion($pageId, $version->version)->version);
+        $unpublish = $this->journal->header('page', $pageId, $version->version + 1);
+        self::assertSame('unpublish', $unpublish['operation']);
     }
 
-    /**
-     * Test getting version history
-     */
-    public function testGetVersionHistory(): void
+    public function testPublishingAnOlderVersionCopiesItsSnapshotWithoutANewRevision(): void
     {
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
+        $pageId = $this->homeId();
+        $first = $this->pageVersionService->createAndPublishVersion($pageId, 'v1');
+        $second = $this->pageVersionService->createAndPublishVersion($pageId, 'v2');
+        self::assertGreaterThan($first->version, $second->version);
+        $head = $this->journal->currentVersion('page', $pageId);
 
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create multiple versions
+        $again = $this->pageVersionService->publishVersion($pageId, $first->version);
+
+        self::assertSame($first->version, $again->version);
+        $page = $this->pageRepository->find($pageId);
+        self::assertNotNull($page);
+        $this->entityManager->refresh($page);
+        self::assertSame($first->version, $page->getPublishedVersion());
+        self::assertSame($head, $this->journal->currentVersion('page', $pageId), 'the version already exists: nothing is appended');
+    }
+
+    public function testTheVersionListHoldsThePublishedVersionsNewestFirst(): void
+    {
+        $pageId = $this->homeId();
         $versions = [];
         for ($i = 1; $i <= 3; $i++) {
-            $versions[] = $this->pageVersionService->createVersion($pageId, "Test Version {$i}");
+            $versions[] = $this->pageVersionService->createAndPublishVersion($pageId, "Test Version {$i}");
         }
+        $this->pageVersionService->unpublishPage($pageId);
 
-        // Get version history
         $history = $this->pageVersionService->getVersionHistory($pageId, 10, 0);
 
-        // Assertions
-        $this->assertArrayHasKey('versions', $history);
-        $this->assertArrayHasKey('total_count', $history);
-        $this->assertGreaterThanOrEqual(3, $history['total_count']);
-        $this->assertGreaterThanOrEqual(3, count($this->asList($history['versions'])));
-
-        // Cleanup
-        foreach ($versions as $version) {
-            $this->entityManager->remove($version);
-        }
-        $this->entityManager->flush();
+        self::assertGreaterThanOrEqual(3, $history['total_count']);
+        $listed = array_map(static fn (array $row): mixed => $row['id'], $history['versions']);
+        self::assertSame([$versions[2]->version, $versions[1]->version, $versions[0]->version], array_slice($listed, 0, 3), 'newest first; the unpublish is no version');
+        self::assertTrue($history['versions'][0]['is_published']);
+        self::assertSame('Test Version 3', $history['versions'][0]['version_name']);
     }
 
-    /**
-     * Test comparing two versions
-     */
-    public function testCompareVersions(): void
+    public function testCompareTwoVersions(): void
     {
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
+        $pageId = $this->homeId();
+        $version1 = $this->pageVersionService->createAndPublishVersion($pageId, 'Version 1');
+        $version2 = $this->pageVersionService->createAndPublishVersion($pageId, 'Version 2');
 
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create two versions
-        $version1 = $this->pageVersionService->createVersion($pageId, 'Version 1');
-        $version2 = $this->pageVersionService->createVersion($pageId, 'Version 2');
+        $comparison = $this->pageVersionService->compareVersions($pageId, $version1->version, $version2->version, 'summary');
 
-        // Compare versions
-        $comparison = $this->pageVersionService->compareVersions(
-            (int) $version1->getId(),
-            (int) $version2->getId(),
-            'summary'
-        );
-
-        // Assertions
-        $this->assertArrayHasKey('version1', $comparison);
-        $this->assertArrayHasKey('version2', $comparison);
-        $this->assertArrayHasKey('diff', $comparison);
-        $this->assertEquals('summary', $comparison['format']);
-
-        // Cleanup
-        $this->entityManager->remove($version1);
-        $this->entityManager->remove($version2);
-        $this->entityManager->flush();
+        self::assertArrayHasKey('version1', $comparison);
+        self::assertArrayHasKey('version2', $comparison);
+        self::assertArrayHasKey('diff', $comparison);
+        self::assertSame('summary', $comparison['format']);
+        self::assertSame($version1->version, $this->asArray($comparison['version1'])['id']);
     }
 
-    /**
-     * Test retention policy
-     */
-    public function testApplyRetentionPolicy(): void
+    public function testADeletedVersionLeavesTheListButStaysInTheJournal(): void
     {
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
+        $pageId = $this->homeId();
+        $old = $this->pageVersionService->createAndPublishVersion($pageId, 'old');
+        $this->pageVersionService->createAndPublishVersion($pageId, 'new');
 
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create multiple versions (more than keep count)
-        $versions = [];
-        for ($i = 1; $i <= 5; $i++) {
-            $versions[] = $this->pageVersionService->createVersion($pageId, "Retention Test Version {$i}");
-        }
+        $this->pageVersionService->deleteVersion($pageId, $old->version);
 
-        // Apply retention policy (keep only 2 most recent)
-        $deletedCount = $this->pageVersionService->applyRetentionPolicy($pageId, 2);
-
-        // Assertions
-        $this->assertGreaterThanOrEqual(3, $deletedCount); // Should delete at least 3 old versions
-
-        // Verify only 2 versions remain from our test set
-        $remainingVersions = $this->pageVersionRepository->findByPage($pageId);
-        
-        // Note: There might be other versions from previous tests, so we check that
-        // at least 2 of our test versions remain
-        $testVersionCount = 0;
-        foreach ($remainingVersions as $version) {
-            if (strpos($version->getVersionName() ?? '', 'Retention Test Version') !== false) {
-                $testVersionCount++;
-            }
-        }
-        
-        $this->assertLessThanOrEqual(2, $testVersionCount);
-
-        // Cleanup remaining test versions
-        foreach ($remainingVersions as $version) {
-            if (strpos($version->getVersionName() ?? '', 'Retention Test Version') !== false) {
-                try {
-                    $this->pageVersionService->deleteVersion((int) $version->getId());
-                } catch (\Exception $e) {
-                    // Ignore errors during cleanup
-                }
-            }
-        }
+        $listed = array_map(static fn (array $row): mixed => $row['id'], $this->pageVersionService->getVersionHistory($pageId, 50, 0)['versions']);
+        self::assertNotContains($old->version, $listed, 'a deleted version leaves the list');
+        self::assertNotEmpty($this->journal->stateAt('page', $pageId, $old->version), 'the revision and its content stay');
+        $header = $this->journal->header('page', $pageId, $old->version);
+        self::assertArrayHasKey('hidden_at', $header);
     }
 
-    /**
-     * Test that published version cannot be deleted
-     */
-    public function testCannotDeletePublishedVersion(): void
+    public function testThePublishedVersionCannotBeDeleted(): void
     {
-        $this->expectException(\App\Exception\ServiceException::class);
-        $this->expectExceptionMessage('Cannot delete the currently published version');
-
-        // Get a test page
-        $page = $this->pageRepository->findOneBy(['keyword' => 'home']);
-        $this->assertNotNull($page, 'Test page not found');
-
-        $pageId = $page->getId();
-        $this->assertNotNull($pageId);
-        
-        // Create and publish a version
+        $pageId = $this->homeId();
         $version = $this->pageVersionService->createAndPublishVersion($pageId, 'Test Delete Published');
-        
+
         try {
-            // Attempt to delete the published version (should fail)
-            $this->pageVersionService->deleteVersion((int) $version->getId());
-        } finally {
-            // Cleanup
-            $this->pageVersionService->unpublishPage($pageId);
-            $this->entityManager->remove($version);
-            $this->entityManager->flush();
+            $this->pageVersionService->deleteVersion($pageId, $version->version);
+            self::fail('the live version must not be deletable');
+        } catch (ServiceException $e) {
+            self::assertSame(400, $e->getCode());
+            self::assertStringContainsString('Cannot delete the currently published version', $e->getMessage());
         }
     }
 
-    protected function tearDown(): void
+    public function testAVersionOfAnotherPageIsNotFound(): void
     {
-        parent::tearDown();
+        $pageId = $this->homeId();
+        $version = $this->pageVersionService->createAndPublishVersion($pageId, 'mine');
+
+        $this->expectException(ServiceException::class);
+        $this->expectExceptionCode(404);
+        $this->pageVersionService->getVersion($pageId, $version->version + 1000);
     }
 }
-

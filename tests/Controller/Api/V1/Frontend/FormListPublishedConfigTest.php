@@ -18,6 +18,7 @@ use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListPageStateService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Tests\Support\Factories\RoleDataAccessFactory;
 use App\Tests\Support\Factories\RoleFactory;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
@@ -298,7 +299,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $before = [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revisions rv JOIN data_rows r ON r.id = rv.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs')),
         ];
         $pageId = (int) $page->getId();
@@ -329,7 +330,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $afterRefuse = [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revisions rv JOIN data_rows r ON r.id = rv.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs')),
         ];
         self::assertSame($before, $afterRefuse);
@@ -381,8 +382,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $tokens->setToken(new UsernamePasswordToken($admin, 'main', $admin->getRoles()));
         try {
             $versions = $this->service(PageVersionService::class);
-            $version = $versions->createVersion((int) $page->getId());
-            $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+            $versions->createAndPublishVersion((int) $page->getId());
         } finally {
             $tokens->setToken(null);
         }
@@ -410,11 +410,6 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         // Reuse the seeded qa.editor persona (subject group, no admin role) and
         // hang a dedicated role on it so we can prove permission-only vs grant.
         //
-        // F160: RoleDataAccessFactory::grantPageAccess fails after publish in
-        // this test — LookupService hands back a detached Lookup, and Doctrine
-        // refuses to flush RoleDataAccess#resourceType ("A new entity was found
-        // through the relationship ... Lookup"). Keep the SQL grant until that
-        // is fixed; do not treat this as the normal factory path.
         $roles = new RoleFactory($this->em);
         $security = $this->service(DataAccessSecurityService::class);
         $editor = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_EDITOR_EMAIL]);
@@ -427,21 +422,13 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $security->invalidateUserPermissions((int) $editor->getId());
 
         if ($withGrant) {
-            $resourceTypeId = self::coerceInt($this->db->fetchOne(
-                'SELECT id FROM lookups WHERE type_code = :type AND lookup_code = :code',
-                ['type' => LookupService::RESOURCE_TYPES, 'code' => LookupService::RESOURCE_TYPES_PAGES],
-            ));
-            $this->db->executeStatement(
-                'INSERT INTO role_data_access (id_roles, id_resource_types, resource_id, crud_permissions)
-                 VALUES (:role, :type, :page, :crud)',
-                [
-                    'role' => (int) $role->getId(),
-                    'type' => $resourceTypeId,
-                    'page' => (int) $page->getId(),
-                    'crud' => DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE,
-                ],
+            // The grant goes through the factory: it reads the lookup through its own entity manager, so it also
+            // works after the requests this test made before (F160).
+            (new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $security))->grantPageAccess(
+                $role,
+                (int) $page->getId(),
+                DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE,
             );
-            $security->invalidateRolePermissions((int) $role->getId());
         }
 
         return $this->loginAs(QaBaselineFixture::QA_EDITOR_EMAIL);

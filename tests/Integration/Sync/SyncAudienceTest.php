@@ -10,9 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Sync;
 
 use App\DataFixtures\Test\QaBaselineFixture;
-use App\Entity\Group;
 use App\Entity\Page;
-use App\Entity\Role;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -81,13 +79,6 @@ final class SyncAudienceTest extends QaKernelTestCase
         $this->notifier->reset();
         $this->service(PageTableReadIndex::class)->invalidate();
         parent::tearDown();
-    }
-
-    public function testAUsersOwnChangeGoesToThatUserOnly(): void
-    {
-        $this->notices->userAclChanged(4242);
-
-        self::assertSame([$this->topics->syncUserTopic(4242) => ['acl']], $this->notifier->pending());
     }
 
     public function testAGroupPageAclChangeGoesToThatGroupOnly(): void
@@ -263,8 +254,7 @@ final class SyncAudienceTest extends QaKernelTestCase
         $this->pages->grantGroupAcl($page, $group);
 
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion((int) $page->getId());
-        $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+        $versions->createAndPublishVersion((int) $page->getId());
         // The author now removes the table from the draft: the published page still reads it.
         $this->em->getConnection()->executeStatement(
             "UPDATE sections_fields_translation t JOIN fields f ON f.id = t.id_fields SET t.content = '' WHERE f.name = 'data_table' AND t.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)",

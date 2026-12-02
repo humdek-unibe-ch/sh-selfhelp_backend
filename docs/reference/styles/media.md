@@ -21,7 +21,7 @@ for how files are stored and validated.
 
 **Developers.** Renders `<Image src fit radius>`. `width`/`height` and `web_width`/`web_height` constrain the box; `web_image_fit` maps to `object-fit`. `fallback_src` maps to Mantine `Image.fallbackSrc` and is shown if the main source 404s/errors. When `alt` is empty and `img_src` references an uploaded asset, the backend fills `alt` from the asset's default alt in the page payload (`PageService::withAssetDefaultAlts`), so web and mobile renderers just read `alt`; a section's own alt always wins. See [`06-admin-assets.md`](../api/06-admin-assets.md).
 
-**Distinctive fields.** `img_src` (Image Source), `alt` (Alt; empty = the asset's default alt), `title`, `is_fluid` (responsive width), `height` / `width`, `web_image_fit` (contain/cover/fill/none/scale-down), `web_width` / `web_height`, `web_radius`, `fallback_src` (image shown when the main source fails to load).
+**Distinctive fields.** `img_src` (Image Source), `alt` (Alt; empty = the asset's default alt), `title`, `is_fluid` (responsive width), `height` / `width`, `web_image_fit` (contain/cover/fill/none/scale-down), `web_width` / `web_height`, `radius`, `fallback_src` (image shown when the main source fails to load).
 
 **Children.** No.
 
@@ -77,7 +77,7 @@ for how files are stored and validated.
 
 **Developers.** Renders a carousel over `sources` (or child slides). The many `web_carousel_*` fields map to Embla options; `web_carousel_embla_options` accepts raw Embla JSON for advanced tuning.
 
-**Distinctive fields.** `sources` (slides), `has_controls`, `has_indicators`, `has_crossfade`, `web_loop`, `drag_free`, `skip_snaps`, `web_carousel_slide_size`, `web_carousel_slide_gap`, `web_carousel_align`, `web_carousel_contain_scroll`, `web_carousel_in_view_threshold`, `web_carousel_duration`, `web_control_size`, `web_carousel_controls_offset`, `web_carousel_next_control_icon` / `web_carousel_previous_control_icon`, `web_orientation`, `web_height`, `web_carousel_embla_options` (raw JSON).
+**Distinctive fields.** `sources` (slides), `has_controls`, `has_indicators`, `has_crossfade`, `web_loop`, `drag_free`, `skip_snaps`, `web_carousel_slide_size`, `web_carousel_slide_gap`, `web_carousel_align`, `web_carousel_contain_scroll`, `web_carousel_in_view_threshold`, `web_carousel_duration`, `web_control_size`, `web_carousel_controls_offset`, `web_carousel_next_control_icon` / `web_carousel_previous_control_icon`, `orientation`, `web_height`, `web_carousel_embla_options` (raw JSON).
 
 **Children.** Yes.
 

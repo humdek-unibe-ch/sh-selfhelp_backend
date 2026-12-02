@@ -1,14 +1,14 @@
-# ReworkedCacheService - Generation-Based Cache System
+# CacheService - Generation-Based Cache System
 
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `ReworkedCacheService`. This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
+The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `CacheService`. This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
 
 ## Architecture
 
@@ -16,12 +16,12 @@ The SelfHelp Symfony Backend implements an advanced generation-based cache syste
 
 ```
 src/Service/Cache/Core/
-└── ReworkedCacheService.php          # MAIN CACHE SERVICE: Generation-based caching
+└── CacheService.php          # MAIN CACHE SERVICE: Generation-based caching
 ```
 
 ### Key Features
 
-1. **ReworkedCacheService** - Advanced tag-based cache service with generation-based invalidation
+1. **CacheService** - Advanced tag-based cache service with generation-based invalidation
 2. **Builder Pattern** - Immutable service instances with `withCategory()` and `withPrefix()` methods
 3. **Generation-Based Invalidation** - O(1) cache invalidation using generation counters
 4. **Dual Cache Types** - Separate handling for lists (collections) and items (individual entities)
@@ -38,54 +38,11 @@ src/Service/Cache/Core/
 
 ### Cache Categories
 
-The system uses predefined cache categories with specific prefixes:
-
-- `pages` - Page entities and their data
-- `users` - User entities and profiles
-- `sections` - Section entities and hierarchies
-- `languages` - Language entities and translations
-- `genders` - Gender entities
-- `groups` - Group entities and memberships
-- `roles` - Role entities and permissions
-- `permissions` - **CRITICAL**: Permission entities, ACLs, and all custom data access permissions (cache invalidation required on role/group/user changes)
-- `lookups` - Lookup data and constants
-- `assets` - Asset entities and metadata
-- `frontend_user` - User-specific frontend data
-- `cms_preferences` - CMS configuration preferences
-- `scheduled_jobs` - Scheduled job entities
-- `actions` - Actions for data tables
+Categories are constants on `CacheService` (`CATEGORY_*`): `pages`, `users`, `sections`, `languages`, `groups`, `roles`, `permissions`, `lookups`, `assets`, `frontend_user`, `cms_preferences`, `navigation`, `search`, `scheduled_jobs`, `actions`, `styles`, `api_routes`, `data_tables`, `conditions`, `plugins`, `default`. The category sets the lifetime (`getCategoryTTL()`): 30 minutes for permissions, groups, roles and data tables, 2 hours for lookups, 4 hours for styles, 1 hour otherwise. An enabled plugin may declare its own categories in its manifest (`cacheCategories`, named `<plugin id>.<name>`, 60 to 86400 seconds); `pluginCategories()` and `allCategories()` list them.
 
 ### Cache Configuration
 
-ReworkedCacheService uses a single tag-aware cache pool for all operations:
-
-Cache configuration in `config/packages/cache.yaml`:
-
-```yaml
-framework:
-    cache:
-        pools:
-            # Single tag-aware cache pool for ReworkedCacheService
-            cache.app:
-                adapter: cache.adapter.redis_tag_aware
-                default_lifetime: 3600
-```
-
-### Service Configuration (config/services.yaml)
-
-```yaml
-services:
-    # ReworkedCacheService - Single cache service with generation-based invalidation
-    App\Service\Cache\Core\ReworkedCacheService:
-        arguments:
-            $cache: '@cache.app'
-    
-    # Services can inject ReworkedCacheService directly
-    # Example configuration:
-    App\Service\CMS\Admin\AdminActionService:
-        arguments:
-            $cache: '@App\Service\Cache\Core\ReworkedCacheService'
-```
+`CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`) and the plugin cache categories. Services inject `CacheService` by autowiring; nothing has to be configured per service.
 
 ## Usage
 
@@ -94,19 +51,19 @@ services:
 #### Basic Usage Pattern
 
 ```php
-use App\Service\Cache\Core\ReworkedCacheService;
+use App\Service\Cache\Core\CacheService;
 
 class YourService
 {
     public function __construct(
-        private ReworkedCacheService $cache
+        private CacheService $cache
     ) {}
     
     public function getActions(int $page, int $pageSize): array
     {
         // Builder pattern with automatic cache-or-compute
         return $this->cache
-            ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+            ->withCategory(CacheService::CATEGORY_ACTIONS)
             ->getList(
                 "actions_page_{$page}_size_{$pageSize}",
                 fn() => $this->repository->findActionsWithPagination($page, $pageSize)
@@ -116,7 +73,7 @@ class YourService
     public function getAction(int $actionId): array
     {
         return $this->cache
-            ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+            ->withCategory(CacheService::CATEGORY_ACTIONS)
             ->getItem(
                 "action_{$actionId}",
                 fn() => $this->formatAction($this->repository->find($actionId))
@@ -130,7 +87,7 @@ class YourService
         
         // Invalidate both the specific item and all lists
         $this->cache
-            ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+            ->withCategory(CacheService::CATEGORY_ACTIONS)
             ->invalidateItemAndLists("action_{$actionId}");
         
         return $this->formatAction($action);
@@ -141,33 +98,34 @@ class YourService
 #### Advanced Usage Patterns
 
 ```php
-// User-scoped caching
+// User-scoped caching: the user is an entity scope (cleared with
+// invalidateEntityScope(ENTITY_SCOPE_USER, $userId)) and part of the key
 $userSpecificData = $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_FRONTEND_USER)
-    ->getItem("user_preferences_{$userId}", 
-        fn() => $this->fetchUserPreferences($userId),
-        $userId  // User-scoped cache key
+    ->withCategory(CacheService::CATEGORY_FRONTEND_USER)
+    ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
+    ->getItem("user_preferences_{$userId}",
+        fn() => $this->fetchUserPreferences($userId)
     );
 
-// Custom TTL override
+// Custom TTL override: the third argument of getItem()/getList()
+// (null uses the category default from getCategoryTTL())
 $shortLivedData = $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_LOOKUPS)
+    ->withCategory(CacheService::CATEGORY_LOOKUPS)
     ->getList("temp_lookups",
         fn() => $this->fetchTempLookups(),
-        null,
         300  // 5 minutes TTL override
     );
 
 // Multiple categories with different prefixes
-$apiCache = $this->cache->withPrefix('api')->withCategory(ReworkedCacheService::CATEGORY_USERS);
-$adminCache = $this->cache->withPrefix('admin')->withCategory(ReworkedCacheService::CATEGORY_USERS);
+$apiCache = $this->cache->withPrefix('api')->withCategory(CacheService::CATEGORY_USERS);
+$adminCache = $this->cache->withPrefix('admin')->withCategory(CacheService::CATEGORY_USERS);
 ```
 
 ## Entity Scope Invalidation System
 
 ### Overview
 
-The ReworkedCacheService includes a powerful **Entity Scope Invalidation System** that allows cache invalidation based on specific entity primary keys. This system provides O(1) invalidation across all categories and cache types when any entity changes.
+The CacheService includes a powerful **Entity Scope Invalidation System** that allows cache invalidation based on specific entity primary keys. This system provides O(1) invalidation across all categories and cache types when any entity changes.
 
 ### Key Benefits
 
@@ -180,20 +138,21 @@ The ReworkedCacheService includes a powerful **Entity Scope Invalidation System*
 
 ```php
 // Core entity scopes - each represents a primary key dependency
-ReworkedCacheService::ENTITY_SCOPE_PAGE           // page_id
-ReworkedCacheService::ENTITY_SCOPE_PAGE_KEYWORD   // page_keyword
-ReworkedCacheService::ENTITY_SCOPE_SECTION        // section_id
-ReworkedCacheService::ENTITY_SCOPE_USER           // user_id
-ReworkedCacheService::ENTITY_SCOPE_GROUP          // group_id
-ReworkedCacheService::ENTITY_SCOPE_ROLE           // role_id
-ReworkedCacheService::ENTITY_SCOPE_LANGUAGE       // language_id
-ReworkedCacheService::ENTITY_SCOPE_ASSET          // asset_id
-ReworkedCacheService::ENTITY_SCOPE_ACTION         // action_id
-ReworkedCacheService::ENTITY_SCOPE_SCHEDULED_JOB  // scheduled_job_id
-ReworkedCacheService::ENTITY_SCOPE_FIELD          // field_id
-ReworkedCacheService::ENTITY_SCOPE_LOOKUP         // lookup_id
-ReworkedCacheService::ENTITY_SCOPE_PERMISSION     // permission_id
-ReworkedCacheService::ENTITY_SCOPE_CMS_PREFERENCE // cms_preference_id
+CacheService::ENTITY_SCOPE_PAGE           // page_id
+CacheService::ENTITY_SCOPE_SECTION        // section_id
+CacheService::ENTITY_SCOPE_USER           // user_id
+CacheService::ENTITY_SCOPE_GROUP          // group_id
+CacheService::ENTITY_SCOPE_ROLE           // role_id
+CacheService::ENTITY_SCOPE_LANGUAGE       // language_id
+CacheService::ENTITY_SCOPE_ASSET          // asset_id
+CacheService::ENTITY_SCOPE_ACTION         // action_id
+CacheService::ENTITY_SCOPE_SCHEDULED_JOB  // scheduled_job_id
+CacheService::ENTITY_SCOPE_FIELD          // field_id
+CacheService::ENTITY_SCOPE_LOOKUP         // lookup_id
+CacheService::ENTITY_SCOPE_PERMISSION     // permission_id
+CacheService::ENTITY_SCOPE_CMS_PREFERENCE // cms_preference_id
+CacheService::ENTITY_SCOPE_DATA_TABLE     // data_table_id
+// plugin items: ->withResourceScope('<type>', $id) / invalidateResourceScope()
 ```
 
 ### Basic Entity Scope Usage
@@ -201,16 +160,16 @@ ReworkedCacheService::ENTITY_SCOPE_CMS_PREFERENCE // cms_preference_id
 ```php
 // Caching with entity dependencies
 $pageContent = $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_PAGES)
-    ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId)
-    ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
+    ->withCategory(CacheService::CATEGORY_PAGES)
+    ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId)
+    ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
     ->getItem('page_content', fn() => $this->buildPageContent($pageId, $userId));
 
 // When the page changes, invalidate ALL cache depending on this page
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId);
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
 
 // When user permissions change, invalidate ALL cache depending on this user
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 ```
 
 ### Generation-Based Invalidation (O(1) Operations)
@@ -218,51 +177,47 @@ $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $us
 ```php
 // Invalidate entire category - all lists and items (O(1))
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->invalidateCategory();
 
 // Invalidate specific item only
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->invalidateItem("action_{$actionId}");
 
 // Invalidate specific item AND all lists in category
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->invalidateItemAndLists("action_{$actionId}");
 
 // Invalidate all lists in category (keep items)
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->invalidateAllListsInCategory();
 
 // ENTITY SCOPE INVALIDATION - The most powerful invalidation
 // Invalidates ALL cache across ALL categories that depends on this entity
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 ```
 
 ### User-Specific Cache Management
 
 ```php
-// Invalidate all user cache within specific category (O(1))
-$this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_FRONTEND_USER)
-    ->invalidateUser($userId);
+// There is no per-user invalidation method: a user is an entity scope.
+// Everything cached with withEntityScope(ENTITY_SCOPE_USER, $userId), in every category (O(1))
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 
-// Global user invalidation - ALL categories for this user (O(1))
-$this->cache->invalidateUserGlobally($userId);
-
-// User-scoped item invalidation
+// One user-keyed item in one category, and the lists of that category
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_USERS)
-    ->invalidateItem("user_profile_{$userId}", $userId);
+    ->withCategory(CacheService::CATEGORY_USERS)
+    ->invalidateItemAndLists("user_{$userId}");
 ```
 
 ## Multi-Entity Relationship Invalidation Patterns
 
 ### The Core Problem
 
-When entities have relationships (User ↔ Group, User ↔ Role, Page ↔ Section), updating one entity often affects cache entries that depend on related entities. The ReworkedCacheService provides sophisticated patterns to handle these scenarios efficiently.
+When entities have relationships (User ↔ Group, User ↔ Role, Page ↔ Section), updating one entity often affects cache entries that depend on related entities. The CacheService provides sophisticated patterns to handle these scenarios efficiently.
 
 ### Critical Rule: Entity Scope + List Invalidation
 
@@ -270,10 +225,10 @@ When entities have relationships (User ↔ Group, User ↔ Role, Page ↔ Sectio
 
 ```php
 // ✅ CORRECT: Entity scope + list invalidation
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+    ->withCategory(CacheService::CATEGORY_USERS)
     ->invalidateAllListsInCategory();
 ```
 
@@ -289,11 +244,11 @@ public function updateUser(int $userId, array $userData): array
     $user = $this->repository->update($userId, $userData);
     
     // 1. Invalidate ALL cache that depends on this user (cross-category)
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
     
     // 2. Invalidate user category lists
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     return $this->formatUser($user);
@@ -310,16 +265,16 @@ public function updateUserGroups(int $userId, array $groupIds): array
     $this->updateUserGroupRelationships($userId, $groupIds);
     
     // 1. Invalidate user-specific cache
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
     
     // 2. Invalidate affected groups
     if (!empty($groupIds)) {
-        $this->cache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $groupIds);
+        $this->cache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $groupIds);
     }
     
     // 3. Invalidate lists in both categories
-    $this->cache->withCategory(ReworkedCacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
-    $this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS)->invalidateAllListsInCategory();
+    $this->cache->withCategory(CacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
+    $this->cache->withCategory(CacheService::CATEGORY_GROUPS)->invalidateAllListsInCategory();
     
     return $this->getUserGroups($userId);
 }
@@ -335,40 +290,29 @@ public function bulkUpdateUsers(array $userIds, array $changes): array
     $this->repository->bulkUpdate($userIds, $changes);
 
     // Bulk invalidate all affected users
-    $this->cache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_USER, $userIds);
+    $this->cache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_USER, $userIds);
 
     // Invalidate user lists
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
 
     return ['updated_count' => count($userIds)];
 }
 ```
 
-#### Strategy 4: Permissions Cache Invalidation (CRITICAL)
-**IMPORTANT**: When modifying roles, groups, or users, the `CATEGORY_PERMISSIONS` cache **MUST** be cleared as it contains all custom data access permissions:
+#### Strategy 4: Access caches
 
-```php
-public function updateUserPermissions(int $userId, array $changes): void
-{
-    // Update user permissions/roles/groups in database
-    $this->updateUserPermissionsInDb($userId, $changes);
+Access data is cached as rows, never as a yes/no answer, and is cleared as narrowly as is correct (rules.md section 3):
 
-    // CRITICAL: Clear permissions cache for security integrity
-    $this->cache
-        ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-        ->invalidateAllListsInCategory();
+| Changed | Clear |
+| --- | --- |
+| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (`acl-changed`). Paths go through `MembershipRecorder` |
+| A role's permissions or grants | `DataAccessSecurityService::invalidateRolePermissions($roleId)`: the role scope and every holder; `roles.acl_version` moves |
+| Page ACL | `ACLService::addGroupAcl()`: the group, the page and every member's user scope (F27, F260) |
+| An API route or its permissions | `cache:clear-api-routes`; a migration run clears the route lists and the permissions category itself |
 
-    // Also invalidate user-specific caches
-    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
-    $this->cache
-        ->withCategory(CacheService::CATEGORY_USERS)
-        ->invalidateAllListsInCategory();
-}
-```
-
-**Why this is critical**: The permissions cache contains ACL permissions, data access controls, and role-based permissions used throughout the application. Outdated cached permissions could compromise security by allowing unauthorized access or blocking legitimate operations.
+Emptying the whole `permissions` category (`invalidateCategory()`) is the last resort; page create/import and the group screens still do it today (F277).
 
 ### Invalidation Strategy Patterns
 
@@ -382,7 +326,7 @@ public function createUser(array $data): array
     
     // Only invalidate lists - no entity scope needed for new entities
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     return $this->formatUser($user);
@@ -398,11 +342,11 @@ public function updateUser(int $userId, array $data): array
     $user = $this->repository->update($userId, $data);
     
     // Entity scope invalidation (cross-category)
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
     
     // Category list invalidation
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     return $this->formatUser($user);
@@ -418,11 +362,11 @@ public function deleteUser(int $userId): bool
     $this->repository->delete($userId);
     
     // Entity scope invalidation (cross-category)
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
     
     // Category list invalidation
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     return true;
@@ -571,8 +515,8 @@ The AdminUserService demonstrates comprehensive cache integration with entity sc
 public function getUserById(int $userId): array
 {
     return $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
-        ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
+        ->withCategory(CacheService::CATEGORY_USERS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
         ->getItem(
             "user_{$userId}",
             fn() => $this->formatUserForDetail($this->findUserOrThrow($userId))
@@ -583,8 +527,8 @@ public function getUserById(int $userId): array
 public function getUserGroups(int $userId): array
 {
     return $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
-        ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
+        ->withCategory(CacheService::CATEGORY_USERS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
         ->getItem(
             "user_groups_{$userId}",
             fn() => $this->fetchUserGroups($userId)
@@ -614,14 +558,14 @@ public function updateUser(int $userId, array $userData): array
         
         // 2. Conditional relationship invalidation
         if (isset($userData['group_ids']) && !empty($userData['group_ids'])) {
-            $groupCache = $this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS);
-            $groupCache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
+            $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
+            $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
             $groupCache->invalidateAllListsInCategory();
         }
         
         if (isset($userData['role_ids']) && !empty($userData['role_ids'])) {
-            $roleCache = $this->cache->withCategory(ReworkedCacheService::CATEGORY_ROLES);
-            $roleCache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_ROLE, $userData['role_ids']);
+            $roleCache = $this->cache->withCategory(CacheService::CATEGORY_ROLES);
+            $roleCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_ROLE, $userData['role_ids']);
             $roleCache->invalidateAllListsInCategory();
         }
         
@@ -634,11 +578,11 @@ private function invalidateUserCaches(int $userId): void
 {
     // Invalidate user lists
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     // Invalidate ALL cache that depends on this user (cross-category)
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 }
 ```
 
@@ -669,14 +613,14 @@ private function invalidateUserGroupCaches(int $userId, array $groupIds): void
 {
     // 1. Invalidate user's group cache specifically
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
-        ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
+        ->withCategory(CacheService::CATEGORY_USERS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
         ->invalidateItemAndLists("user_groups_{$userId}");
     
     // 2. Invalidate affected groups
     if (!empty($groupIds)) {
-        $groupCache = $this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS);
-        $groupCache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $groupIds);
+        $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
+        $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $groupIds);
         $groupCache->invalidateAllListsInCategory();
     }
 }
@@ -699,7 +643,7 @@ public function getUsers(
     $cacheKey = $this->buildCacheKey('users_list', $page, $pageSize, $search, $sort, $sortDirection);
     
     return $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->getList(
             $cacheKey,
             fn() => $this->fetchUsersFromDatabase($page, $pageSize, $search, $sort, $sortDirection)
@@ -731,8 +675,8 @@ return $result;
 ```php
 // Only invalidate related entities if they were actually modified
 if (isset($userData['group_ids']) && is_array($userData['group_ids']) && !empty($userData['group_ids'])) {
-    $groupCache = $this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS);
-    $groupCache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
+    $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
+    $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
     $groupCache->invalidateAllListsInCategory();
 }
 ```
@@ -744,11 +688,11 @@ private function invalidateUserCaches(int $userId): void
 {
     // List invalidation
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
+        ->withCategory(CacheService::CATEGORY_USERS)
         ->invalidateAllListsInCategory();
     
     // Entity scope invalidation (cross-category)
-    $this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
+    $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 }
 
 // Relationship-specific invalidation
@@ -756,14 +700,14 @@ private function invalidateUserGroupCaches(int $userId, array $groupIds): void
 {
     // Specific item + lists
     $this->cache
-        ->withCategory(ReworkedCacheService::CATEGORY_USERS)
-        ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
+        ->withCategory(CacheService::CATEGORY_USERS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
         ->invalidateItemAndLists("user_groups_{$userId}");
     
     // Related entities
     if (!empty($groupIds)) {
-        $groupCache = $this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS);
-        $groupCache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $groupIds);
+        $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
+        $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $groupIds);
         $groupCache->invalidateAllListsInCategory();
     }
 }
@@ -776,7 +720,7 @@ private function invalidateUserGroupCaches(int $userId, array $groupIds): void
 $allStats = $this->cache->getStats();
 
 // Get statistics for specific category
-$actionStats = $this->cache->getStats(ReworkedCacheService::CATEGORY_ACTIONS);
+$actionStats = $this->cache->getStats(CacheService::CATEGORY_ACTIONS);
 
 // Example stats structure:
 // [
@@ -800,16 +744,15 @@ $actionStats = $this->cache->getStats(ReworkedCacheService::CATEGORY_ACTIONS);
 ## API Endpoints
 
 ### Cache Management
-- `GET /admin/cache/stats` - Get comprehensive cache statistics
-- `POST /admin/cache/clear` - Clear all caches
-- `POST /admin/cache/clear-category` - Clear specific cache category
-- `POST /admin/cache/clear-user` - Clear caches for specific user
-- `POST /admin/cache/clear-api-routes` - Clear API routes cache
-- `GET /admin/cache/health` - Get cache health status with recommendations
-- `GET /admin/cache/category/{category}` - Get statistics for specific category
-- `POST /admin/cache/reset-stats` - Reset cache statistics
+- `GET /admin/cache/stats` (`admin.cache.read`) - statistics per category
+- `GET /admin/cache/health` (`admin.cache.read`) - health status with recommendations
+- `POST /admin/cache/clear/all` (`admin.cache.clear`) - clear every category
+- `POST /admin/cache/clear/category` (`admin.cache.clear`) - clear one category
+- `POST /admin/cache/clear/user` (`admin.cache.clear`) - clear the caches of one user
+- `POST /admin/cache/api-routes/clear` (`admin.cache.clear`) - clear the API routes cache
+- `POST /admin/cache/stats/reset` (`admin.cache.manage`) - reset the statistics
 
-## Key ReworkedCacheService Benefits
+## Key CacheService Benefits
 
 ### **Performance Advantages**
 - **O(1) Invalidation**: Generation counters eliminate cache scanning/deletion
@@ -848,18 +791,18 @@ foreach ($cache->getAllKeys('actions_*') as $cacheKey) {
 }
 ```
 
-### ReworkedCacheService Approach
+### CacheService Approach
 ```php
 // Automatic cache-or-compute with builder pattern
 $data = $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->getList("actions_page_{$page}", 
         fn() => $repository->getData()
     );
 
 // O(1) invalidation with generation bump
 $this->cache
-    ->withCategory(ReworkedCacheService::CATEGORY_ACTIONS)
+    ->withCategory(CacheService::CATEGORY_ACTIONS)
     ->invalidateCategory(); // Instant, no scanning required
 ```
 
@@ -876,13 +819,13 @@ $this->cache
 
 ### **THE GOLDEN RULES**
 
-These are the fundamental principles that govern all cache invalidation in the ReworkedCacheService system:
+These are the fundamental principles that govern all cache invalidation in the CacheService system:
 
 #### 1. **Entity Scope + List Invalidation Rule**
 ```php
 // ✅ ALWAYS: When using entity scope invalidation, also invalidate lists
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
-$this->cache->withCategory(ReworkedCacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
+$this->cache->withCategory(CacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
 ```
 
 #### 2. **Operation-Based Invalidation Strategy**
@@ -894,12 +837,12 @@ $this->cache->withCategory(ReworkedCacheService::CATEGORY_USERS)->invalidateAllL
 When relationships change, invalidate ALL affected entities and their categories:
 ```php
 // User-Group relationship change
-$this->cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
-$this->cache->invalidateEntityScopes(ReworkedCacheService::ENTITY_SCOPE_GROUP, $groupIds);
+$this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
+$this->cache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $groupIds);
 
 // Invalidate lists in BOTH categories
-$this->cache->withCategory(ReworkedCacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
-$this->cache->withCategory(ReworkedCacheService::CATEGORY_GROUPS)->invalidateAllListsInCategory();
+$this->cache->withCategory(CacheService::CATEGORY_USERS)->invalidateAllListsInCategory();
+$this->cache->withCategory(CacheService::CATEGORY_GROUPS)->invalidateAllListsInCategory();
 ```
 
 #### 4. **Transaction-Scoped Cache Operations**
@@ -919,17 +862,18 @@ if (isset($userData['group_ids']) && !empty($userData['group_ids'])) {
 }
 ```
 
-#### 6. **Permissions Cache Invalidation Rule (SECURITY CRITICAL)**
-**MANDATORY**: Any changes to roles, groups, or users **MUST** clear the permissions cache:
+#### 6. **Access caches: clear narrowly**
 
-```php
-// 🔒 SECURITY REQUIREMENT: Always clear permissions cache on role/group/user changes
-$this->cache
-    ->withCategory(CacheService::CATEGORY_PERMISSIONS)
-    ->invalidateAllListsInCategory();
-```
+Access data is cached as rows, never as a yes/no answer, and is cleared as narrowly as is correct (rules.md section 3):
 
-This ensures that all custom data access permissions remain current and secure. Failure to clear permissions cache can result in security vulnerabilities where users retain outdated permissions or lose access to resources they should control.
+| Changed | Clear |
+| --- | --- |
+| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (`acl-changed`). Paths go through `MembershipRecorder` |
+| A role's permissions or grants | `DataAccessSecurityService::invalidateRolePermissions($roleId)`: the role scope and every holder; `roles.acl_version` moves |
+| Page ACL | `ACLService::addGroupAcl()`: the group, the page and every member's user scope (F27, F260) |
+| An API route or its permissions | `cache:clear-api-routes`; a migration run clears the route lists and the permissions category itself |
+
+Emptying the whole `permissions` category (`invalidateCategory()`) is the last resort; page create/import and the group screens still do it today (F277).
 
 ### **Cache Architecture Benefits**
 
@@ -978,7 +922,7 @@ This represents:
 
 When implementing cache in a new service:
 
-1. ✅ **Inject ReworkedCacheService** in constructor
+1. ✅ **Inject CacheService** in constructor
 2. ✅ **Use appropriate category constants** (CATEGORY_USERS, CATEGORY_GROUPS, etc.)
 3. ✅ **Apply entity scopes** for dependencies (`withEntityScope()`)
 4. ✅ **Follow CRUD invalidation patterns** (create=lists, update/delete=entity+lists)
@@ -987,4 +931,4 @@ When implementing cache in a new service:
 7. ✅ **Create dedicated invalidation methods** for complex scenarios
 8. ✅ **Use conditional invalidation** for optional relationships
 
-The ReworkedCacheService represents a significant advancement in cache architecture, providing both superior performance and developer experience through generation-based invalidation, entity scope dependencies, and comprehensive multi-entity relationship handling.
+The CacheService represents a significant advancement in cache architecture, providing both superior performance and developer experience through generation-based invalidation, entity scope dependencies, and comprehensive multi-entity relationship handling.

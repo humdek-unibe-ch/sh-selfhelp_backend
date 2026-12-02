@@ -16,10 +16,12 @@ use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
 use App\Plugin\Event\Domain\RecordSavedEvent;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
+use App\Plugin\Lifecycle\PluginPurger;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\InteractsWithFormRecordPages;
@@ -106,7 +108,9 @@ final class PluginRecordEventsTest extends QaWebTestCase
         $saved = $this->savedEvents();
         self::assertCount(2, $saved, 'The update is a second event, not a repeat of the first.');
         self::assertSame($recordId, $saved[1]->recordId);
-        self::assertSame(LookupService::ACTION_TRIGGER_TYPES_UPDATED, $saved[1]->trigger);
+        // A core form Save (including a correction) is a completion event; unfinished
+        // progress uses `updated` only on plugin / generic writers that set it.
+        self::assertSame(LookupService::ACTION_TRIGGER_TYPES_FINISHED, $saved[1]->trigger);
         self::assertSame("page:{$pageId}@v{$version}", $saved[1]->contentRef);
     }
 
@@ -241,6 +245,65 @@ final class PluginRecordEventsTest extends QaWebTestCase
         self::assertSame($userId, $deleted[0]->ownerUserId, 'The owner stays the one who owned the record.');
         self::assertCount(1, $this->savedEvents(), 'Only the first save: a delete is not announced a second time as a save.');
         self::assertCount(2, $this->listener->handled);
+    }
+
+    public function testErasingATableTellsTheListenerAboutEachRecordThatWasStillLive(): void
+    {
+        $ownerless = $this->job('qa_evt_erase', ['title' => 'two']);
+        $this->actAs(QaBaselineFixture::QA_USER_EMAIL);
+        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $owned = $this->job('qa_evt_erase', ['title' => 'one', 'id_users' => $userId]);
+        $gone = $this->job('qa_evt_erase', ['title' => 'deleted before', 'id_users' => $userId]);
+        $tableId = $this->tableIdByName('qa_evt_erase');
+        $this->data->deleteData($tableId, $gone, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 1));
+        self::assertCount(1, $this->deletedEvents(), 'The delete of one record was announced when it happened.');
+
+        // Marking the table tells nobody; erasing its content tells the plugins about the records that went (F249).
+        $tables = $this->service(DataTableService::class);
+        self::assertTrue($tables->deleteDataTable('qa_evt_erase'));
+        self::assertCount(1, $this->deletedEvents(), 'Marking a table deleted sends nothing.');
+
+        $erased = $tables->eraseDataTable($tableId, 'qa_evt_erase');
+        self::assertSame(3, $erased['records']);
+
+        $deleted = $this->deletedEvents();
+        self::assertCount(3, $deleted, 'The erase announces the two records that were still live, not the one deleted before.');
+        $owners = [];
+        foreach (array_slice($deleted, 1) as $event) {
+            self::assertSame($tableId, $event->tableId);
+            $owners[$event->recordId] = $event->ownerUserId;
+        }
+        ksort($owners);
+        $expected = [$owned => $userId, $ownerless => null];
+        ksort($expected);
+        self::assertSame($expected, $owners, 'Each erased record is announced once, with the owner it had.');
+    }
+
+    public function testPurgingAPluginTellsTheListenersAboutItsRecordsThatWereStillLive(): void
+    {
+        $this->actAs(QaBaselineFixture::QA_USER_EMAIL);
+        $userId = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
+        $live = $this->job('qa_evt_purge', ['title' => 'live', 'id_users' => $userId]);
+        $gone = $this->job('qa_evt_purge', ['title' => 'deleted before', 'id_users' => $userId]);
+        $tableId = $this->tableIdByName('qa_evt_purge');
+        $this->data->deleteData($tableId, $gone, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 1));
+        self::assertCount(1, $this->deletedEvents(), 'The delete of one record was announced when it happened.');
+
+        // The table belongs to the plugin; its purge removes the rows tagged with the plugin and tells the listeners (F249).
+        $connection = $this->em->getConnection();
+        $pluginRowId = $connection->fetchOne('SELECT id FROM plugins WHERE plugin_id = :id', ['id' => QaItemPluginFixture::PLUGIN_ID]);
+        self::assertNotFalse($pluginRowId, 'The QA plugin is installed.');
+        $connection->executeStatement('UPDATE data_tables SET id_plugins = :plugin WHERE id = :id', ['plugin' => $pluginRowId, 'id' => $tableId]);
+
+        $purger = $this->service(PluginPurger::class);
+        (new \ReflectionMethod($purger, 'deletePluginTaggedRows'))->invoke($purger, $this->coerceInt($pluginRowId));
+
+        self::assertFalse($connection->fetchOne('SELECT id FROM data_rows WHERE id = :id', ['id' => $live]), 'The purge erased the record.');
+        $deleted = $this->deletedEvents();
+        self::assertCount(2, $deleted, 'The purge announces the record that was still live, not the one deleted before.');
+        self::assertSame($tableId, $deleted[1]->tableId);
+        self::assertSame($live, $deleted[1]->recordId);
+        self::assertSame($userId, $deleted[1]->ownerUserId);
     }
 
     // == when an event arrives =========================================================================

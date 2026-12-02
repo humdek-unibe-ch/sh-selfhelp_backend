@@ -69,4 +69,31 @@ final readonly class FormListContext
     {
         return $this->config->ownEntriesOnly ? DataQuery::OWNER_USER : DataQuery::OWNER_ANY;
     }
+
+    /**
+     * The same list as one of its participants has it. A person who works on behalf of a participant (contract C6)
+     * changes the records of the participant, so the dataset the list guards a write with is the participant's, not the
+     * signed-in person's.
+     */
+    public function forParticipant(int $participantId): self
+    {
+        return new self(
+            $this->pageId,
+            $this->pageKeyword,
+            $this->config,
+            $this->tableId,
+            $participantId,
+            $this->languageId,
+            $this->locale,
+            $this->timezone,
+            $this->formSectionId,
+            $this->optionalColumns,
+            $this->template,
+            $this->form,
+            $this->source,
+            $this->routeParams,
+            $this->routeRequirements,
+            $this->templateDataConfig,
+        );
+    }
 }

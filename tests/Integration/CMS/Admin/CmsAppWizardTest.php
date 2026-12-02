@@ -16,6 +16,7 @@ use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\SavesCmsDefaultLanguageAsAdmin;
 use App\Tests\Support\QaWebTestCase;
@@ -40,9 +41,30 @@ final class CmsAppWizardTest extends QaWebTestCase
 {
     use SavesCmsDefaultLanguageAsAdmin;
 
+    /** @var list<int> forms whose stored uploads tearDown removes (the database rolls back, files do not; F425) */
+    private array $uploadFormIds = [];
+
     protected function tearDown(): void
     {
         $this->forgetCmsDefaultLanguageCaches();
+        if ($this->uploadFormIds !== []) {
+            $files = self::getContainer()->get(FormFileUploadService::class);
+            self::assertInstanceOf(FormFileUploadService::class, $files);
+            foreach ($this->uploadFormIds as $formId) {
+                foreach (glob($files->storageRoot() . '/user_*/section_' . $formId) ?: [] as $dir) {
+                    $items = new \RecursiveIteratorIterator(
+                        new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                        \RecursiveIteratorIterator::CHILD_FIRST,
+                    );
+                    foreach ($items as $item) {
+                        if ($item instanceof \SplFileInfo) {
+                            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+                        }
+                    }
+                    @rmdir($dir);
+                }
+            }
+        }
         parent::tearDown();
     }
 
@@ -400,6 +422,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertStringContainsString('__links', $downloadsText);
 
             $formId = $this->firstSectionIdByStyle($byRole['cms_list'], 'entry-form-list', $admin);
+            $this->uploadFormIds[] = $formId;
             $listId = $this->firstSectionIdByStyle($byRole['cms_list'], 'entry-form-list', $admin);
             // Minimal PDF headers so the extension/content check accepts them.
             $pdfA = "%PDF-1.1\n1 0 obj<< /Title (one) >>endobj\ntrailer<<>>\n%%EOF\n";
@@ -523,6 +546,7 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $listId = $this->firstSectionIdByStyle($byRole['cms_list'], 'entry-form-list', $admin);
             $formId = $this->firstSectionIdByStyle($byRole['cms_list'], 'entry-form-list', $admin);
+            $this->uploadFormIds[] = $formId;
             $viewId = $this->firstSectionIdByStyle($byRole['public_list'], 'data-view', $admin);
             $detailSectionId = $this->firstSectionIdByStyle($byRole['public_detail'], 'entry-record', $admin);
             $columns = $this->jsonField($byRole['cms_list'], 'entry-form-list', 'list_columns', $admin);

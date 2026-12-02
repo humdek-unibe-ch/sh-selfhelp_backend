@@ -187,6 +187,8 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->property($entries, 'form_presentation', 'modal');
         $this->property($entries, 'page_size', '5');
         $this->property($entries, 'show_history', '1');
+        // December walk (P10): interviewer fills this list on behalf of qa.participant.
+        $this->property($entries, 'allow_on_behalf', '1');
         $this->property($entries, 'list_columns', $this->json([
             ['field' => $titleKey, 'label' => 'Title', 'sortable' => true, 'searchable' => true],
             ['field' => $statusKey, 'label' => 'Status', 'sortable' => true],

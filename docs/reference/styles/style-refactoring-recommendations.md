@@ -1,10 +1,19 @@
 # Style refactoring recommendations
 
 Audience: Developers and maintainers planning the style/field cleanup.
-Status: active proposal (binding field decisions from the 2026-06-19 review + sequencing).
+Status: outdated (historical snapshot; see the banner).
 Applies to: backend catalog/migrations, `@selfhelp/shared`, web renderer, mobile renderer.
 Last verified: 2026-06-19.
 Source of truth: [`style-field-audit.md`](./style-field-audit.md) + [`style-field-audit.generated.json`](./style-field-audit.generated.json), the live DB catalog, and `mobile.md` (repo root).
+
+
+> **Historical snapshot (checked 2026-11-30).** This is the refactoring plan of 2026-06-19. Many of its
+> findings were since applied (for example the `shared_` prefix was dropped from 47
+> fields by `Version20260622165615`, and `web_px`/`web_py` were removed), and the
+> `mobile.md` plan it cites no longer exists in any repository. Do not use it as the
+> current field list: the style pages of this folder, the `GET /admin/styles/schema`
+> endpoint and the `@selfhelp/shared` style types are. To refresh the numbers run
+> `php scripts/build-style-audit.php` against a migrated database.
 
 > The "what we should change" list, derived from the audit. Every item is
 > additive-or-migrated, pre-1.0, and must ship its Doctrine migration + shared
@@ -440,4 +449,4 @@ category page + this audit.
 - [`style-field-naming-rules.md`](./style-field-naming-rules.md) — naming + lifecycle contract.
 - [`style-platform-matrix.md`](./style-platform-matrix.md) — render-target decisions.
 - [`style-mobile-mapping.md`](./style-mobile-mapping.md) — renderer adapter mapping.
-- `mobile.md` (repo root) — the full implementation plan and phase gates.
+- `mobile.md`: the mobile rendering plan of mid 2026 that the `mobile.md §` references on this page point to; it is no longer in any repository (checked 2026-11-30).

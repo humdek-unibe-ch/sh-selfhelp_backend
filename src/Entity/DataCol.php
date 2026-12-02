@@ -12,10 +12,14 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'data_cols')]
+#[ORM\Index(name: 'idx_data_cols_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\Index(name: 'idx_data_cols_id_data_tables', columns: ['id_data_tables'])]
-#[ORM\UniqueConstraint(name: 'uq_data_cols_id_data_tables_field_key', columns: ['id_data_tables', 'field_key'])]
+#[ORM\Index(name: 'idx_data_cols_id_data_tables_field_key', columns: ['id_data_tables', 'field_key'])]
+#[ORM\UniqueConstraint(name: 'uq_data_cols_id_data_tables_field_key_live', columns: ['id_data_tables', 'field_key_live'])]
 class DataCol
 {
+    use DeletedMarkerTrait;
+
     /**
      * Auto-curated label provenance: the label tracks the incoming form/SurveyJS
      * label (only overwritten while it stays `auto`).
@@ -61,6 +65,14 @@ class DataCol
      */
     #[ORM\Column(name: 'field_key', type: 'string', length: 255, nullable: true)]
     private ?string $fieldKey = null;
+
+    /**
+     * The field key while the column is live, NULL while it is marked deleted: a database-generated column (never
+     * written by the ORM) that carries the unique key, so a field key is unique among the live columns of a table
+     * only (contract C3).
+     */
+    #[ORM\Column(name: 'field_key_live', type: 'string', length: 255, nullable: true, insertable: false, updatable: false)]
+    private ?string $fieldKeyLive = null;
 
     /**
      * Mutable, human-facing label. When null the reader falls back to field_key.

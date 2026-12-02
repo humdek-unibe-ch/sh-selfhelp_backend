@@ -9,6 +9,7 @@
 namespace App\Repository;
 
 use App\Entity\ScheduledJob;
+use App\Service\Core\LookupService;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
@@ -38,107 +39,6 @@ class ScheduledJobRepository extends ServiceEntityRepository
             ->leftJoin('sj.user', 'user')
             ->leftJoin('sj.action', 'action')
             ->leftJoin('sj.reminderMetadata', 'reminderMetadata');
-    }
-
-    /**
-     * Find scheduled jobs with pagination, search, and filtering
-     *
-     * @return array<string, mixed>
-     *   Paginated repository data for scheduled-job listings.
-     */
-    public function findScheduledJobsWithPagination(
-        int $page = 1,
-        int $pageSize = 20,
-        ?string $search = null,
-        ?string $status = null,
-        ?string $jobType = null,
-        ?\DateTime $dateFrom = null,
-        ?\DateTime $dateTo = null,
-        ?string $dateType = 'date_to_be_executed',
-        ?string $sort = null,
-        string $sortDirection = 'asc'
-    ): array {
-        $qb = $this->createScheduledJobsQueryBuilder();
-
-        // Apply search filter
-        if ($search) {
-            $qb->andWhere('(sj.description LIKE :search OR sj.id LIKE :search OR user.name LIKE :search OR action.config LIKE :search OR sj.config LIKE :search)')
-                ->setParameter('search', '%' . $search . '%');
-        }
-
-        // Apply status filter
-        if ($status) {
-            $qb->andWhere('status.lookupValue = :status')
-                ->setParameter('status', $status);
-        }
-
-        // Apply job type filter
-        if ($jobType) {
-            $qb->andWhere('jobType.lookupValue = :jobType')
-                ->setParameter('jobType', $jobType);
-        }
-
-        // Apply date range filter
-        if ($dateFrom && $dateTo) {
-            // Set $dateFrom as start of day, $dateTo as end of day
-            $dateFrom->setTime(0, 0, 0);
-            $dateTo->setTime(23, 59, 59);
-
-            switch ($dateType) {
-                case 'date_create':
-                    $qb->andWhere('sj.dateCreate BETWEEN :dateFrom AND :dateTo');
-                    break;
-                case 'date_to_be_executed':
-                    $qb->andWhere('sj.dateToBeExecuted BETWEEN :dateFrom AND :dateTo');
-                    break;
-                case 'date_executed':
-                    $qb->andWhere('sj.dateExecuted BETWEEN :dateFrom AND :dateTo');
-                    break;
-            }
-            $qb->setParameter('dateFrom', $dateFrom->format('Y-m-d H:i:s'))
-                ->setParameter('dateTo', $dateTo->format('Y-m-d H:i:s'));
-
-
-        }
-
-        // Apply sorting
-        $validSortFields = ['id', 'date_create', 'date_to_be_executed', 'date_executed', 'description'];
-        if ($sort && in_array($sort, $validSortFields)) {
-            switch ($sort) {
-                case 'date_create':
-                    $qb->orderBy('sj.dateCreate', $sortDirection);
-                    break;
-                case 'date_to_be_executed':
-                    $qb->orderBy('sj.dateToBeExecuted', $sortDirection);
-                    break;
-                case 'date_executed':
-                    $qb->orderBy('sj.dateExecuted', $sortDirection);
-                    break;
-                default:
-                    $qb->orderBy('sj.' . $sort, $sortDirection);
-                    break;
-            }
-        } else {
-            $qb->orderBy('sj.dateCreate', 'desc');
-        }
-
-        // Get total count
-        $countQb = clone $qb;
-        $totalCount = (int) $countQb->select('COUNT(DISTINCT sj.id)')->getQuery()->getSingleScalarResult();
-
-        // Apply pagination
-        $offset = ($page - 1) * $pageSize;
-        $qb->setFirstResult($offset)->setMaxResults($pageSize);
-
-        $scheduledJobs = $qb->getQuery()->getResult();
-
-        return [
-            'scheduledJobs' => $scheduledJobs,
-            'totalCount' => (int) $totalCount,
-            'page' => $page,
-            'pageSize' => $pageSize,
-            'totalPages' => ceil($totalCount / $pageSize)
-        ];
     }
 
     /**
@@ -198,90 +98,6 @@ class ScheduledJobRepository extends ServiceEntityRepository
     }
 
     /**
-     * Find scheduled jobs by status
-     *
-     * @param string $status
-     *   The human-readable lookup value for the status.
-     *
-     * @return ScheduledJob[]
-     *   Matching scheduled jobs.
-     */
-    public function findByStatus(string $status): array
-    {
-        /** @var list<ScheduledJob> $result */
-        $result = $this->createScheduledJobsQueryBuilder()
-            ->andWhere('status.lookupValue = :status')
-            ->setParameter('status', $status)
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
-     * Find scheduled jobs by job type
-     *
-     * @param string $jobType
-     *   The human-readable lookup value for the job type.
-     *
-     * @return ScheduledJob[]
-     *   Matching scheduled jobs.
-     */
-    public function findByJobType(string $jobType): array
-    {
-        /** @var list<ScheduledJob> $result */
-        $result = $this->createScheduledJobsQueryBuilder()
-            ->andWhere('jobType.lookupValue = :jobType')
-            ->setParameter('jobType', $jobType)
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
-     * Find scheduled jobs by user
-     *
-     * @param int $userId
-     *   The user id that owns the jobs.
-     *
-     * @return ScheduledJob[]
-     *   Matching scheduled jobs.
-     */
-    public function findByUser(int $userId): array
-    {
-        /** @var list<ScheduledJob> $result */
-        $result = $this->createScheduledJobsQueryBuilder()
-            ->andWhere('user.id = :userId')
-            ->setParameter('userId', $userId)
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
-     * Find scheduled jobs that need to be executed
-     *
-     * @return ScheduledJob[]
-     *   Queued jobs whose execution time is now or in the past.
-     */
-    public function findJobsToExecute(): array
-    {
-        /** @var list<ScheduledJob> $result */
-        $result = $this->createScheduledJobsQueryBuilder()
-            ->andWhere('sj.dateToBeExecuted <= :now')
-            ->andWhere('status.lookupCode = :status')
-            ->setParameter('now', new \DateTime('now', new \DateTimeZone('UTC')))
-            ->setParameter('status', 'queued')
-            ->orderBy('sj.dateToBeExecuted', 'ASC')
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
      * Find queued jobs created by one action, optionally for one user.
      *
      * @param int $actionId
@@ -329,6 +145,28 @@ class ScheduledJobRepository extends ServiceEntityRepository
             ->andWhere('status.lookupCode = :status')
             ->setParameter('actionId', $actionId)
             ->setParameter('rowId', $rowId)
+            ->setParameter('status', 'queued')
+            ->getQuery()
+            ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * Find the queued jobs one action planned about one participant: the jobs whose subject is that user, or, when a job
+     * has no subject, whose recipient is.
+     *
+     * @return ScheduledJob[]
+     */
+    public function findQueuedJobsForActionAndSubject(int $actionId, int $userId): array
+    {
+        /** @var list<ScheduledJob> $result */
+        $result = $this->createScheduledJobsQueryBuilder()
+            ->andWhere('action.id = :actionId')
+            ->andWhere('status.lookupCode = :status')
+            ->andWhere('(IDENTITY(sj.subjectUser) = :userId OR (sj.subjectUser IS NULL AND user.id = :userId))')
+            ->setParameter('actionId', $actionId)
+            ->setParameter('userId', $userId)
             ->setParameter('status', 'queued')
             ->getQuery()
             ->getResult();
@@ -388,22 +226,75 @@ class ScheduledJobRepository extends ServiceEntityRepository
     }
 
     /**
-     * Count due queued jobs (execution time now or in the past).
+     * The jobs the runner may start at `:now`: queued, their time reached on the clock that belongs to them, and not
+     * held back by a pause.
+     *
+     * The clock of a job is the clock of the person it is about (contract C11): a test participant whose clock was moved
+     * forward by `test_clock_offset_seconds` sees every job of theirs, and every job made about them, `offset` seconds
+     * earlier than the rest. A job of an action that is paused stays queued (contract C5, step 9).
+     */
+    private const DUE_FROM_SQL = "
+        FROM scheduled_jobs sj
+        INNER JOIN lookups st ON st.id = sj.id_job_status AND st.type_code = 'scheduledJobsStatus' AND st.lookup_code = 'queued'
+        LEFT JOIN actions pa ON pa.id = sj.id_actions
+        LEFT JOIN users su ON su.id = sj.id_subject_users AND su.is_test = 1
+        LEFT JOIN users ru ON ru.id = sj.id_users AND ru.is_test = 1
+        WHERE sj.date_to_be_executed <= DATE_ADD(:now, INTERVAL COALESCE(su.test_clock_offset_seconds, ru.test_clock_offset_seconds, 0) SECOND)
+          AND (pa.id IS NULL OR pa.paused_at IS NULL)";
+
+    /**
+     * The ids of the jobs one planning job created that are due at `:now` (the ones an interactive request runs right
+     * away). A job of a plugin type is left out: the wake signal lets the scheduler start it with its own time limit (C22).
+     *
+     * @return list<int>
+     */
+    public function findDueJobIdsOfPlan(int $planJobId, \DateTimeInterface $now): array
+    {
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT sj.id ' . self::DUE_FROM_SQL . '
+          AND sj.id_action_trigger_logs IN (SELECT atl.id FROM action_trigger_logs atl WHERE atl.id_scheduled_jobs = :plan)
+          AND sj.id_job_types IN (SELECT jt.id FROM lookups jt WHERE jt.id_plugins IS NULL)
+        ORDER BY sj.date_to_be_executed ASC, sj.id ASC',
+            [
+                'now' => \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+                'plan' => $planJobId,
+            ],
+        );
+
+        return $this->intIds($ids);
+    }
+
+    /**
+     * @param array<mixed> $values
+     *
+     * @return list<int>
+     */
+    private function intIds(array $values): array
+    {
+        $ids = [];
+        foreach ($values as $value) {
+            if (is_numeric($value)) {
+                $ids[] = (int) $value;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Count due queued jobs (execution time now or in the past on the job's own clock, action not paused).
      *
      * @param \DateTimeInterface $now
      *   The current UTC time.
      */
     public function countDueQueuedJobs(\DateTimeInterface $now): int
     {
-        return (int) $this->createQueryBuilder('sj')
-            ->select('COUNT(sj.id)')
-            ->leftJoin('sj.status', 'status')
-            ->andWhere('sj.dateToBeExecuted <= :now')
-            ->andWhere('status.lookupCode = :status')
-            ->setParameter('now', $now)
-            ->setParameter('status', 'queued')
-            ->getQuery()
-            ->getSingleScalarResult();
+        $count = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(sj.id) ' . self::DUE_FROM_SQL,
+            ['now' => \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')],
+        );
+
+        return is_numeric($count) ? (int) $count : 0;
     }
 
     /**
@@ -418,19 +309,33 @@ class ScheduledJobRepository extends ServiceEntityRepository
      */
     public function findDueQueuedJobs(\DateTimeInterface $now, int $limit): array
     {
-        /** @var list<ScheduledJob> $result */
-        $result = $this->createScheduledJobsQueryBuilder()
-            ->andWhere('sj.dateToBeExecuted <= :now')
-            ->andWhere('status.lookupCode = :status')
-            ->setParameter('now', $now)
-            ->setParameter('status', 'queued')
-            ->orderBy('sj.dateToBeExecuted', 'ASC')
-            ->addOrderBy('sj.id', 'ASC')
-            ->setMaxResults(max(1, $limit))
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT sj.id ' . self::DUE_FROM_SQL . ' ORDER BY sj.date_to_be_executed ASC, sj.id ASC LIMIT ' . max(1, $limit),
+            ['now' => \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')],
+        );
+        if ($ids === []) {
+            return [];
+        }
+        $ids = $this->intIds($ids);
+
+        /** @var list<ScheduledJob> $found */
+        $found = $this->createScheduledJobsQueryBuilder()
+            ->andWhere('sj.id IN (:ids)')
+            ->setParameter('ids', $ids)
             ->getQuery()
             ->getResult();
+        $byId = [];
+        foreach ($found as $job) {
+            $byId[(int) $job->getId()] = $job;
+        }
+        $ordered = [];
+        foreach ($ids as $id) {
+            if (isset($byId[$id])) {
+                $ordered[] = $byId[$id];
+            }
+        }
 
-        return $result;
+        return $ordered;
     }
 
     /**
@@ -466,6 +371,41 @@ class ScheduledJobRepository extends ServiceEntityRepository
             ->setParameter('threshold', $threshold)
             ->getQuery()
             ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * The running jobs that were started at or before the threshold and have not finished, with their type (C18). The
+     * planning job is left out: it commits its claim, its plan and its end together, so a `running` row of that type cannot
+     * outlive a process.
+     *
+     * @return list<array{id: int, type: string}>
+     */
+    public function findStaleRunningRows(\DateTimeInterface $threshold): array
+    {
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT sj.id AS id, jt.lookup_code AS type
+               FROM scheduled_jobs sj
+         INNER JOIN lookups js ON js.id = sj.id_job_status
+         INNER JOIN lookups jt ON jt.id = sj.id_job_types
+              WHERE js.type_code = 'scheduledJobsStatus' AND js.lookup_code = 'running'
+                AND jt.lookup_code <> :plan
+                AND sj.date_started IS NOT NULL
+                AND sj.date_started <= :threshold
+           ORDER BY sj.id ASC",
+            [
+                'plan' => LookupService::JOB_TYPES_ACTION_PLAN,
+                'threshold' => \DateTimeImmutable::createFromInterface($threshold)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            ],
+        );
+
+        $result = [];
+        foreach ($rows as $row) {
+            if (is_numeric($row['id'] ?? null) && is_string($row['type'] ?? null)) {
+                $result[] = ['id' => (int) $row['id'], 'type' => $row['type']];
+            }
+        }
 
         return $result;
     }

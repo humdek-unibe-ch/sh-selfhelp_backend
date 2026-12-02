@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (SurveyJS mobile tests; other rows not re-checked).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 A plugin is considered "release-ready" when **every** row of this
@@ -178,17 +178,11 @@ Slice 8D adds the frontend + mobile + CI tiers, all in the plugin repo:
   Vitest):** parity + registration snapshot for the read-only `surveyjs`
   style. Guards the `PLUGIN_VERSION` ↔ `plugin.json` sync footgun and the
   declared style/feature-flag contract.
-- **Mobile renderer snapshot (`mobile/__tests__/renderer/readOnlyRenderer.test.ts`,
-  Vitest):** pins the read-only viewer's render model — the `extractSurveyId`
-  resolution and the per-question card list (`extractQuestions`) that
-  `SurveyJsReadOnlyStyle` draws one card per — via an inline snapshot. Runs in
-  the Node env against the inert `react-native` stub, so it needs no native
-  runtime. **Documented deviation:** a full React Native *component* render
-  snapshot (RTL / jest-preset, rendering `<View>`/`<Text>` host trees) is a
-  deliberate Slice 9 deferral; the inert stub exists precisely so the package
-  is testable under Node until that harness lands. Mobile renderer coverage
-  today = registration parity snapshot + this render-model snapshot, **not** a
-  rendered-component snapshot.
+- **Mobile runtime (`mobile/__tests__/renderer/runtimeConfig.test.ts` and the
+  `api`, `bridge`, `parity`, `runtime`, `security` test folders, Vitest):** the
+  mobile part now runs SurveyJS in its own WebView (`mobile/src/webview/`); the
+  earlier read-only renderer (`SurveyJsReadOnlyStyle`) and its snapshot test are
+  gone (checked 2026-11-30).
 - **CI:** `validate-plugin.yml` runs Vitest in the frontend + mobile jobs
   (PR tier); `plugin-certification.yml` runs the release tier (backend
   PHPStan + PHPUnit, Playwright Creator E2E with browsers, mobile parity)

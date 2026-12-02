@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-11-12.
+Last verified: 2026-11-30 (data routines marked not called, F36; entity tables checked against the list; counts and lookup rows not re-read).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -29,10 +29,10 @@ holds 69.
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
-| `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`) | `Page` | `PageService`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
+| `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`), the live copy `published_json` + `published_version` (what visitors are served, written by publish only), `deleted_at` (marked deleted) | `Page` | `PageService`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
 | `page_types` | Page type catalogue | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository` | used |
 | `page_routes` | Public parameterized route contract of a page | `PageRoute` | `PageRouteService`, `SectionAccessibleRouteService`, `PageRouteRepository` | used |
-| `page_versions` | Saved and published snapshots of a page | `PageVersion` | `PageVersionService`, `AdminPageService`, `SectionExportImportService`, `PageVersionRepository` | used |
+| `page_versions` | Saved and published snapshots of a page | none | none: dropped by `Version20261128064938`; a version is a `revisions` row of kind `page` and the live copy is on `pages` | removed (December 2026 rework, part 2) |
 | `page_acl_groups` | Per-group create/read/update/delete rights on one page | `PageAclGroup` | `ACLService`, `AdminGroupService` | used |
 | `page_search_index` | Searchable page text for the navigation search | `PageSearchIndex` | `NavigationSearchIndexService`, `PageSearchIndexRepository` | used |
 | `pages_fields_translation` | Translated field content of pages | `PagesFieldsTranslation` | `PageFieldService`, `AdminPageService`, `PagesFieldsTranslationRepository`, `SectionExportImportService` | used |
@@ -83,7 +83,7 @@ holds 69.
 | `validation_codes` | Registration (validation) codes | `ValidationCode` | `RegistrationService`, `RegistrationCodeService`, `AdminUserService` | used |
 | `validation_code_groups` | Groups a validation code enrols a user into | `ValidationCodeGroup` | `RegistrationService`, `RegistrationCodeService` (raw SQL) | used |
 | `role_data_access` | Which role may read, edit or delete which data table or resource | `RoleDataAccess` | `RoleDataAccessRepository`, `AdminDataAccessService`, `AssetAccessService`, `DataTableAdminAccessListener` | used |
-| `data_access_audits` | Audit log of data access decisions | `DataAccessAudit` | `DataAccessSecurityService`, `DataAccessAuditRepository`, `UserDataCleanerService` | used |
+| `data_access_audits` | Audit log of **refused** data access decisions (allowed decisions are not written, F26); a refusal that names a record version carries `record_ref` (`record:<id>@v<n>`) | `DataAccessAudit` | `DataAccessSecurityService`, `DataAccessAuditRepository`, `UserDataCleanerService` | used |
 | `api_request_logs` | Log of API requests (admin diagnostics) | `ApiRequestLog` | `ApiRequestLoggerService`, `ApiRequestLogRepository`, `UserDataCleanerService` | used |
 
 ### User data (the generic data store), actions, scheduling
@@ -93,15 +93,23 @@ holds 69.
 | `data_tables` | One table per form or data source | `DataTable` | `DataTableService`, `DataService`, `DataTableRepository`, `JobSchedulerService` | used |
 | `data_cols` | Columns of a data table | `DataCol` | `DataColumnService`, `DataTableService` | used |
 | `data_rows` | Rows (one submission or record) | `DataRow` | `DataService`, `DataTableService`, `UserDataCleanerService`, `JobSchedulerService` | used |
-| `data_cells` | Cell values; read through the three `get_data_table_*` procedures | `DataCell` | `DataService`, `UserDataCleanerService`, the data procedures | used |
-| `actions` | Actions fired by a trigger (mail, notification, task, job) | `Action` | `ActionResolverService`, `ActionSchedulerService`, `ActionRepository`, `AdminActionService` | used |
+| `data_cells` | Cell values, one per record, column and language | `DataCell` | `DataService`, `DataQueryEngine`, `UserDataCleanerService` | used |
+| `revisions` | Revision journal header: one row per persisted change of one versioned item (kinds `record`, `page`, `page_access`, `asset`, `group`, `role`, `membership`), with the trace (actor kind, actor, impersonator, job, writer) and the content and page version (added `Version20261128000042`, replaces `data_revisions`) | `Revision` | `RevisionJournal`, `DataRevisionService`, `DataRevisionErasureService`, `UserDataCleanerService` | used |
+| `revision_changes` | What a revision changed per part and language (before/after values), or the snapshot of a checkpoint | `RevisionChange` | `RevisionJournal` | used |
+| `revision_values` | Immutable revision values, stored once per scope | `RevisionValue` | `RevisionJournal`, `FormFileUploadService` (file reachability) | used |
+| `actions` | Actions fired by a trigger (mail, notification, task, job): a table trigger (`finished`, `started`, `updated`, `deleted`) or a platform trigger (`group_joined`, `group_left`, `user_registered`, `user_inactive`, `time`; there is no table then, so `id_data_tables` can be NULL), with `trigger_config`, the draw seed `random_seed` and `paused_at`; `deleted_at` marks it deleted. Every save is an `action` revision (`Version20261128114752`) | `Action` | `ActionPlanner`, `ActionPlanQueue`, `ActionSchedulerService`, `ActionRevisionService`, `ActionRepository`, `AdminActionService` | used |
 | `action_translations` | Translated action texts | `ActionTranslation` | `AdminActionTranslationService`, `ActionTranslationRepository` | used |
-| `scheduled_jobs` | Deferred work (mail, notification, task) | `ScheduledJob` | `JobSchedulerService`, `ActionSchedulerService`, `TaskJobExecutorService`, `ActionCleanupService` | used |
+| `action_trigger_logs` | One row per action and trigger event: what planning decided (`planned`, or skipped with a reason, paused, error), the version it judged on (`action_ref`), the record (`record_ref`) and the values each condition was judged on (`outcome`). Goes with its user; stays while the action exists (`RESTRICT`) | `ActionTriggerLog` | `ActionPlanner`, `ActionOutcomeBuilder`, `AdminActionService`, `UserDataCleanerService`, `ScheduledJobEraser` | used, added by `Version20261128114752` |
+| `action_assignments` | The blocks a participant was drawn into by a randomized action in `sticky` mode (first draw stored and reused), with method, position in the sequence, inputs, `action_ref` and algorithm. Goes with its user; the counts and the sequence positions stay | `ActionAssignment` | `ActionRandomizer`, `UserDataCleanerService` | used, added by `Version20261128114752` |
+| `action_randomization_counts` | How many times each block key was picked, for even presentation; updated under a row lock | `ActionRandomizationCount` | `ActionRandomizer` | used, added by `Version20261128114752` |
+| `action_random_sequences` | The position of the next draw in the seeded sequence of an action: one row for the real sequence and one for the test sequence | `ActionRandomSequence` | `ActionRandomizer`, `SeededDraw` | used, added by `Version20261128114752` |
+| `attention_items` | What a person has to look at: planning failed, delivery failed, delivery unknown, condition error, paused with overdue jobs, missing record date. One open item per cause; it closes when the cause is gone or by hand with a note. Goes with its user, action and job | `AttentionItem` | `AttentionService`, `AdminAttentionService`, `ActionLifecycleService`, `JobSchedulerService`, `UserDataCleanerService` | used, added by `Version20261128114752` |
+| `scheduled_jobs` | Deferred work (mail, notification, task, planning) and its execution history: the links to its action, table, record, job type and status are `RESTRICT`, only the owner (`id_users`) cascades. Since `Version20261128114752` it also names the action version it was planned from (`action_ref`), its `position` and `arm`, the `reason` of a skip or cancellation, the `attempt`, the planning log row (`id_action_trigger_logs`), the person it is about (`id_subject_users`) and `redacted_at` (texts and values erased, C20) | `ScheduledJob` | `JobSchedulerService`, `ActionPlanner`, `ActionJobExecutor`, `ScheduledJobEraser`, `AdminScheduledJobService`, `TaskJobExecutorService`, `ActionCleanupService` | used |
 | `scheduled_job_recipients` | Delivery targets of a job | `ScheduledJobRecipient` | `JobSchedulerService`, `AdminScheduledJobService`, `ScheduledJobRecipientRepository` | used |
 | `scheduled_job_reminders` | Reminder-only data of a job | `ScheduledJobReminder` | `JobSchedulerService` | used |
 | `scheduled_job_runner_runs` | History of the scheduled-job runner | `ScheduledJobRunnerRun` | `ScheduledJobRunnerService`, `ScheduledJobsExecuteDueCommand`, `ScheduledJobRunnerRunRepository` | used |
 | `scheduled_job_runner_settings` | Operational settings of the runner | `ScheduledJobRunnerSetting` | `ScheduledJobRunnerService`, `ScheduledJobRunnerSettingRepository` | used |
-| `transactions` | Audit trail of who changed what | `Transaction` | `TransactionService`, `DataService`, `AdminScheduledJobService`, `UserDataCleanerService` | used |
+| `transactions` | Audit trail of who changed what | `Transaction` | `TransactionService`, `DataService`, `AdminScheduledJobService`, `UserDataCleanerService`, `JobTimelineSource` (the participant timeline reads when a job was cancelled or its texts were converted, through the index `idx_transactions_table_entry`) | used |
 
 ### Plugins, updates, analytics
 
@@ -134,17 +142,17 @@ and `Version20260710093048.php`. There are no triggers, views or events.
 
 | Routine | Kind | Called by | Status |
 | --- | --- | --- | --- |
-| `get_data_table_filtered` | procedure | `DataTableRepository::getDataTableWithFilter`, `DataQueryPreviewService` | used, kept; performance review with F20/F36 |
-| `get_data_table_for_user_groups` | procedure | `DataTableRepository::getDataTableWithUserGroupFilter` | used, kept; performance review with F20/F36 |
-| `get_data_table_all_languages` | procedure | `DataTableRepository::getDataTableWithAllLanguages` | used, kept; performance review with F20/F36 |
+| `get_data_table_filtered` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
+| `get_data_table_for_user_groups` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
+| `get_data_table_all_languages` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
 | `get_user_acl` | procedure | `AclRepository::getUserAcl` | used, kept; performance review with F20/F36 |
 | `get_page_sections_hierarchical` | procedure | `SectionRepository::fetchSectionsHierarchicalByPageId` | used, kept; performance review with F20/F36 |
-| `build_dynamic_columns` | function | the data procedures only (no caller in `src`) | used, kept; performance review with F20/F36 |
-| `build_dynamic_columns_with_selection` | function | the data procedures only | used, kept; performance review with F20/F36 |
-| `build_exclude_deleted_filter` | function | the data procedures only | used, kept; performance review with F20/F36 |
-| `build_language_filter` | function | the data procedures only | used, kept; performance review with F20/F36 |
-| `build_time_period_filter` | function | the data procedures only | used, kept; performance review with F20/F36 |
-| `convert_entry_date_timezone` | function | the data procedures only | used, kept; performance review with F20/F36 |
+| `build_dynamic_columns` | function | the uncalled data procedures only | installed, not called (F36) |
+| `build_dynamic_columns_with_selection` | function | the uncalled data procedures only | installed, not called (F36) |
+| `build_exclude_deleted_filter` | function | the uncalled data procedures only | installed, not called (F36) |
+| `build_language_filter` | function | the uncalled data procedures only | installed, not called (F36) |
+| `build_time_period_filter` | function | the uncalled data procedures only | installed, not called (F36) |
+| `convert_entry_date_timezone` | function | the uncalled data procedures only | installed, not called (F36) |
 
 ## Lookup types
 
@@ -156,13 +164,13 @@ shared package read no lookup type by name.
 | Type code | Rows | How it is used | Status |
 | --- | --- | --- | --- |
 | `actionScheduleJobs` | 4 | nothing: no constant, no foreign key, no client | unused, proposed finding DB-2 |
-| `actionScheduleTypes` | 4 | code reads (`ACTION_SCHEDULE_TYPES_*`); client (action builder) | used |
-| `actionTriggerTypes` | 4 | FK `actions.id_action_trigger_types`; code reads; client (actions page) | used |
+| `actionScheduleTypes` | 5 | code reads (`ACTION_SCHEDULE_TYPES_*`); client (action builder); `from_record_field` added by `Version20261128114752` | used |
+| `actionTriggerTypes` | 9 | FK `actions.id_action_trigger_types`; code reads; client (actions page); `group_joined`, `group_left`, `user_registered`, `user_inactive` and `time` added by `Version20261128114752` | used |
 | `assetTypes` | 3 | FK `assets.id_asset_types`; code reads | used |
 | `auditActions` | 5 | FK `data_access_audits.id_audit_actions`; code reads | used |
 | `dataColDisplayNameSource` | 2 | FK `data_cols.id_display_name_source`, `data_tables.id_display_name_source`; code reads | used |
 | `hookTypes` | 2 | nothing: the SH1 `hooks` table is gone; only the constant and a policy entry remained | removed in this task |
-| `jobTypes` | 4 | FK `scheduled_jobs.id_job_types`; code reads; client (job filters) | used |
+| `jobTypes` | 7 | FK `scheduled_jobs.id_job_types`; code reads; client (job filters); `action_plan`, `user_inactive_scan` and `time_trigger` added by `Version20261128114752` | used |
 | `navigationChildrenNavModes` | 3 | FK `navigation_menus.id_children_nav`, `navigation_menu_items.id_children_nav`; code reads | used |
 | `navigationMenuItemTypes` | 3 | FK `navigation_menu_items.id_item_type`; code reads | used |
 | `navigationMenuKeys` | 4 | FK `navigation_menus.id_navigation_menu_key`; code reads | used |
@@ -180,10 +188,10 @@ shared package read no lookup type by name.
 | `pageAccessTypes` | 3 | FK `pages.id_page_access_types`; code reads; client (condition builder) | used |
 | `pageSurface` | 2 | FK `pages.id_page_surface`; code reads; client | used |
 | `permissionResults` | 2 | FK `data_access_audits.id_permission_results`; code reads | used |
-| `resourceTypes` | 4 | FK `data_access_audits.id_resource_types`, `role_data_access.id_resource_types`; code reads; client (audit filters) | used |
+| `resourceTypes` | 5 | FK `data_access_audits.id_resource_types`, `role_data_access.id_resource_types`; code reads; client (audit filters); `action` added by `Version20261128114752` (grants per action) | used |
 | `scheduledJobDeliveryPolicies` | 2 | code reads (`SCHEDULED_JOB_DELIVERY_POLICY_*` in `JobSchedulerService`, `MailTemplateService`, `ActionSchedulerService`) | used |
 | `scheduledJobsSearchDateTypes` | 3 | client only (job filters); the repository takes the column name as text | used |
-| `scheduledJobsStatus` | 8 | FK `scheduled_jobs.id_job_status`; code reads; client (job filters) | used |
+| `scheduledJobsStatus` | 10 | FK `scheduled_jobs.id_job_status`; code reads; client (job filters); `skipped` and `delivery_unknown` added by `Version20261128114752` | used |
 | `styleRenderTargets` | 3 | FK `styles.id_render_target`; read in SQL by `StyleRepository`, constants not read | used |
 | `timePeriod` | 6 | code reads (`TIME_PERIOD_*`); client (action builder) | used |
 | `timezones` | 75 | FK `users.id_timezones`; read through the user (`getTimezone()->getLookupCode()`); client (profile, field renderer) | used |

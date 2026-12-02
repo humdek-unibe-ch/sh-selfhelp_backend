@@ -51,6 +51,9 @@ final readonly class DataQuery
      * @param array<string, string> $optionalColumns columns the table may not have yet (an input of its form that nobody
      *                                              submitted so far), by key with the value type; they read as empty
      *                                              instead of being refused as unknown
+     * @param AnalysisScope|null $analysis an analysis read (data browser, export): leaves out the records of test users and
+     *                                     the excluded records unless the scope includes them, and adds the columns
+     *                                     `_is_test`, `_excluded_at` and `_excluded_reason`; null: every record, no marks
      */
     public function __construct(
         public int $tableId,
@@ -68,6 +71,7 @@ final readonly class DataQuery
         public string $timezone = 'UTC',
         public bool $withTotal = false,
         public array $optionalColumns = [],
+        public ?AnalysisScope $analysis = null,
     ) {
     }
 
@@ -96,6 +100,7 @@ final readonly class DataQuery
             timezone: $this->timezone,
             withTotal: false,
             optionalColumns: $this->optionalColumns,
+            analysis: $this->analysis,
         );
     }
 
@@ -120,6 +125,7 @@ final readonly class DataQuery
             timezone: $this->timezone,
             withTotal: $this->withTotal,
             optionalColumns: $this->optionalColumns,
+            analysis: $this->analysis,
         );
     }
 }

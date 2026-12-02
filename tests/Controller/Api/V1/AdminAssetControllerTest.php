@@ -53,10 +53,10 @@ class AdminAssetControllerTest extends BaseControllerTest
     }
 
     /**
-     * The uuid is the name on disk (no extension). The extension is stored
-     * next to it, and the delivered file is named `<name>-<uuid>.<ext>`: the
-     * label, the uuid that makes it unique, and the extension that gives it
-     * the right program.
+     * The uuid names the asset (and is its URL); its bytes are stored under the
+     * hash of their content. The extension is stored next to the uuid, and the
+     * delivered file is named `<name>-<uuid>.<ext>`: the label, the uuid that
+     * makes it unique, and the extension that gives it the right program.
      */
     public function testUploadStoresUnderTheUuidKeepsTheNameAsLabelIsPublicAndManagedByTheUploader(): void
     {
@@ -224,8 +224,9 @@ class AdminAssetControllerTest extends BaseControllerTest
 
     /**
      * A bundle carries uuid, name, alt and group names. Re-importing it where the
-     * uuid exists skips (never overwrites); after a delete it restores the
-     * asset under the same uuid, so page URLs keep working.
+     * uuid exists skips (never overwrites). A delete only marks the asset, so its
+     * uuid is still taken and the import skips it too; restoring it from the
+     * deleted list brings it back under the same uuid, so page URLs keep working.
      */
     public function testExportImportRoundTripKeepsTheUuidAndNeverOverwrites(): void
     {
@@ -248,13 +249,16 @@ class AdminAssetControllerTest extends BaseControllerTest
         $this->assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importBundle($zipPath));
 
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->adminHeaders());
-        $this->createdAssetIds = array_values(array_diff($this->createdAssetIds, [$id]));
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        $this->assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importBundle($zipPath));
+        $this->assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importBundle($zipPath), 'A marked asset still holds its uuid');
+        $this->assertSame([], $this->listedIds(['search' => 'qa bundle alt']), 'and stays out of the list');
+
+        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id . '/restore', [], [], $this->adminHeaders());
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
         $this->client->request('GET', '/cms-api/v1/admin/assets', ['search' => 'qa bundle alt'], [], $this->adminHeaders());
         $restored = $this->asArray($this->asList($this->asArray($this->decodeArray()['data'])['assets'])[0]);
-        $this->createdAssetIds[] = $this->asInt($restored['id']);
         $this->assertSame($asset['uuid'], $restored['uuid']);
         $this->assertSame('qa-bundle', $restored['name']);
         $this->assertSame([self::QA_GROUP], $this->groupNames($restored));
@@ -295,17 +299,27 @@ class AdminAssetControllerTest extends BaseControllerTest
         $this->createdAssetIds[] = $this->asInt($imported[0]);
     }
 
-    public function testDeleteAssetRemovesIt(): void
+    /**
+     * Deleting marks the asset (rule 5.6c): it leaves the list, an administrator still reads it (with the mark),
+     * it cannot be changed, and the deleted list shows it until it is restored.
+     */
+    public function testDeleteAssetMarksItAndHidesItFromTheList(): void
     {
-        $asset = $this->upload('qa-delete.png');
+        $asset = $this->upload('qa-delete.png', ['alt' => 'qa delete alt']);
         $id = $this->asInt($asset['id']);
 
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->adminHeaders());
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        $this->createdAssetIds = array_values(array_diff($this->createdAssetIds, [$id]));
+
+        $this->assertSame([], $this->listedIds(['search' => 'qa delete alt']), 'A marked asset is hidden from the list');
+        $this->assertSame([$id], $this->listedIds(['search' => 'qa delete alt', 'deleted' => 'only']), 'and shown in the deleted list');
 
         $this->client->request('GET', '/cms-api/v1/admin/assets/' . $id, [], [], $this->adminHeaders());
-        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'An administrator still reads it');
+        $this->assertNotNull($this->asArray($this->decodeArray()['data'])['deleted_at'] ?? null);
+
+        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['alt' => 'changed while deleted'], [], $this->adminHeaders());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode(), 'A marked asset takes no change');
     }
 
     public function testBulkDeleteRemovesTheSelectedAssets(): void
@@ -325,9 +339,9 @@ class AdminAssetControllerTest extends BaseControllerTest
 
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $this->assertSame(2, $this->asArray($this->decodeArray()['data'])['deleted']);
-        $this->createdAssetIds = array_values(array_diff($this->createdAssetIds, $ids));
-        $this->client->request('GET', '/cms-api/v1/admin/assets/' . $ids[0], [], [], $this->adminHeaders());
-        $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+        $listed = $this->listedIds(['search' => 'qa-bulk-delete']);
+        $this->assertSame([], array_values(array_intersect($listed, $ids)), 'Both are hidden from the list');
+        $this->assertEqualsCanonicalizing($ids, array_values(array_intersect($this->listedIds(['search' => 'qa-bulk-delete', 'deleted' => 'only']), $ids)));
     }
 
     /**
@@ -443,8 +457,8 @@ class AdminAssetControllerTest extends BaseControllerTest
 
     protected function tearDown(): void
     {
-        // Delete through the API so the stored files are removed too (DAMA
-        // only rolls back the database).
+        // Mark the uploads deleted again through the API. The stored bytes stay by design (they are named after their
+        // content and may be shared); DAMA rolls the rows back.
         foreach ($this->createdAssetIds as $assetId) {
             $this->client->request('DELETE', "/cms-api/v1/admin/assets/{$assetId}", [], [], $this->adminHeaders());
         }
@@ -612,14 +626,14 @@ class AdminAssetControllerTest extends BaseControllerTest
      * Ids of the listed assets for these query parameters.
      *
      * @param array<string, string> $query
-     * @return list<mixed>
+     * @return list<int>
      */
     private function listedIds(array $query): array
     {
         $this->client->request('GET', '/cms-api/v1/admin/assets', $query + ['pageSize' => '1000'], [], $this->adminHeaders());
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        return array_map(fn (mixed $row): mixed => $this->asArray($row)['id'], $this->asList($this->asArray($this->decodeArray()['data'])['assets']));
+        return array_map(fn (mixed $row): int => $this->asInt($this->asArray($row)['id']), $this->asList($this->asArray($this->decodeArray()['data'])['assets']));
     }
 
     /**

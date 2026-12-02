@@ -236,8 +236,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
         $tokens->setToken(new UsernamePasswordToken($admin, 'main', $admin->getRoles()));
         try {
             $versions = $this->service(PageVersionService::class);
-            $version = $versions->createVersion((int) $page->getId());
-            $versions->publishVersion((int) $page->getId(), (int) $version->getId());
+            $versions->createAndPublishVersion((int) $page->getId());
         } finally {
             $tokens->setToken(null);
         }

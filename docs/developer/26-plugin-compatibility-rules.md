@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend and the plugin/registry ecosystem.
-Last verified: 2026-06-12.
+Last verified: 2026-11-30 (bare `pluginApiVersion` rule; versions core 0.2.0, plugin API 0.3.0).
 Source of truth: `src/Plugin/Versioning/PluginCompatibility.php`, `src/Plugin/Versioning/SemverHelper.php`, `src/Plugin/Versioning/PluginCompatibilityValidator.php`, `src/Plugin/Registry/Unified/PluginReleaseResolver.php`, `src/Service/System/SystemVersionService.php`, `src/Service/System/SystemUpdateService.php`, `src/Service/System/SystemAdvisoryService.php`.
 
 Every backend decision of the form "can this plugin run on this host / can this
@@ -29,6 +29,15 @@ names for the **same** meaning; the publisher maps `selfhelp` → `core` at buil
 time (see `PluginRelease`). `PluginCompatibility::manifestCoreRange()` /
 `manifestPluginApiRange()` resolve either shape, preferring the author field and
 falling back to the registry field.
+
+### A bare plugin-API version means "at least, same major"
+
+On the plugin-API axis a bare version (`"pluginApiVersion": "0.2.0"`) means
+**at least that version within the same major**; a range (`^`, `~`, `>=`,
+`||`) keeps its semver meaning (`PluginCompatibility::pluginApiSatisfied()`,
+decided 2026-11-27, rule 7.20). Host `0.3.0` therefore accepts `0.3.0`,
+`0.2.0` and `0.2.9` and refuses `0.3.1`, `0.4.0` and `1.0.0`. The plugin SDK
+in `@selfhelp/shared` reads it the same way.
 
 ### Empty / absent range = unconstrained
 
@@ -128,9 +137,11 @@ first" hint — they are never auto-updated).
 
 ## The version contract
 
-The canonical ecosystem version is pre-release **`0.1.0`** with plugin-API
-**`0.1.0`**, applied consistently across the backend defaults, the registry
-data, fixtures, tests, and the SelfHelp Manager. There is no `8.x` distribution;
+The ecosystem is pre-release `0.x`. On 2026-11-30 the backend is core
+**`0.2.0`** with plugin API **`0.3.0`** (`config/services.yaml`
+`selfhelp_cms_version_default` / `selfhelp_plugin_api_version_default`, kept in
+sync with `release-manifest.json` by CI). A change to the plugin API raises
+`PLUGIN_API_VERSION` (rule 7.12). There is no `8.x` distribution;
 any historical reference to "SelfHelp 8" predates the pre-release reset and is
 not a current version. See
 [the registry & channels reference](../../docs/plugins/registry-and-channels.md)

@@ -1,10 +1,22 @@
 # SH-Self-help Symfony Backend - Architecture Documentation
 
 Audience: Developers and technical operators.
-Status: active.
+Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
+
+> **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
+> classes, tables and commands it names no longer exist (`BaseApiController`,
+> `AdminController`, `SectionController`, `LanguageAdminController`,
+> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/selfhelp_api.yaml`,
+> the tables `users_groups`, `codes_groups`, `styles_fields`, `user_activity`,
+> `users_2fa_codes`, `version`), and it predates roles, data access, the generic data
+> store, the revision journal and plugins. Read instead:
+> [01-system-architecture.md](./01-system-architecture.md),
+> [development-guide.md](./development-guide.md),
+> [04-database-design.md](./04-database-design.md) and the workspace
+> `concepts/concepts.md`.
 
 ## Overview
 
@@ -1380,11 +1392,13 @@ The page deletion functionality is implemented in the `AdminPageService::deleteP
 1. Validates that the page exists
 2. Checks if the current user has delete permissions for the page
 3. Ensures the page has no child pages (preventing orphaned pages)
-4. Deletes page field translations
-5. Removes the page entity
+4. Marks the page deleted (`deleted_at`, `id_deleted_by_users`); since December 2026 (part 2) nothing is removed: its translations, sections, routes, groups and grants stay, so `POST /admin/pages/{page_id}/restore` brings it back (contract C3)
+5. Refuses system pages (`is_system`)
 6. Logs the transaction using the TransactionService
 
 All operations are wrapped in a database transaction to ensure consistency. If any step fails, the transaction is rolled back.
+
+> The code sample below is the 2025 implementation, which removed the entity. Today `AdminPageService::deletePage()` marks the page instead of calling `remove()`.
 
 ```php
 public function deletePage(string $pageKeyword): void
@@ -2378,7 +2392,7 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 ### Entities
 
 ### Page Entity Update (Step 879)
-- Aligned the `Page` entity with the canonical `pages` table baseline (`migrations/Version20260601000000.php`).
+- Aligned the `Page` entity with the canonical `pages` table baseline (`migrations/Version20260501000000.php`).
 - Foreign keys are exposed via Doctrine ManyToOne associations using the canonical column names: `id_page_types`, `id_page_access_types`, `id_parent_page`, `id_actions`, `id_navigation_section`.
 - Ensured all ORM attributes match the canonical SQL table, including column types, nullability, and relationships:
   - ManyToOne relationships for `action` (Lookup), `navigationSection` (Section), `parentPage` (self-referencing Page), `pageType` (PageType), and `pageAccessType` (Lookup).

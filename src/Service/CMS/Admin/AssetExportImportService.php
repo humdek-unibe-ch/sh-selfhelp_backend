@@ -100,7 +100,7 @@ class AssetExportImportService extends BaseService
         $sources = [];
         $totalBytes = 0;
         foreach ($assets as $asset) {
-            $sourcePath = $this->storage->resolveForDelivery($asset->getUuid());
+            $sourcePath = $this->storage->resolveAsset($asset);
             if ($sourcePath === null) {
                 // Skip DB rows whose physical file is missing rather than failing
                 // the whole export; the manifest only lists files actually bundled.

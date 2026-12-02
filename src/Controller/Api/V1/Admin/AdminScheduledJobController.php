@@ -11,6 +11,7 @@ namespace App\Controller\Api\V1\Admin;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Service\CMS\Admin\AdminScheduledJobService;
 use App\Service\Core\ApiResponseFormatter;
+use App\Service\JSON\JsonSchemaValidationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -27,7 +28,8 @@ class AdminScheduledJobController extends AbstractController
 
     public function __construct(
         private readonly AdminScheduledJobService $adminScheduledJobService,
-        private readonly ApiResponseFormatter $responseFormatter
+        private readonly ApiResponseFormatter $responseFormatter,
+        private readonly JsonSchemaValidationService $jsonSchemaValidationService,
     ) {
     }
 
@@ -205,6 +207,30 @@ class AdminScheduledJobController extends AbstractController
                 $e->getMessage(),
                 $statusCode
             );
+        }
+    }
+
+    /**
+     * Say what became of a job whose delivery is unknown: it was sent, or it is sent again as the next attempt (C18)
+     *
+     * @route /admin/scheduled-jobs/{jobId}/resolve-delivery
+     * @method POST
+     */
+    public function resolveDelivery(Request $request, int $jobId): JsonResponse
+    {
+        // Validate outside the try/catch so a schema error answers 400 through the exception listener.
+        $data = $this->validateRequest($request, 'requests/admin/resolve_delivery', $this->jsonSchemaValidationService);
+
+        try {
+            $result = $this->adminScheduledJobService->resolveDelivery(
+                $jobId,
+                $this->asStringField($data, 'outcome'),
+                $this->asStringField($data, 'note'),
+            );
+
+            return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/delivery_resolved');
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 

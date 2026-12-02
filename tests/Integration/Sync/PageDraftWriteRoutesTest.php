@@ -28,6 +28,8 @@ final class PageDraftWriteRoutesTest extends QaKernelTestCase
         'admin_pages_lock_acquire',
         'admin_pages_lock_release',
         'admin_pages_lock_take_over',
+        // A deleted page has no draft to guard and no readable draft version: restoring it writes none.
+        'admin_pages_restore',
     ];
 
     public function testTheListEqualsTheWriteRoutesOfAPage(): void

@@ -208,16 +208,17 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         self::assertSame(['can_view' => false, 'can_update' => false, 'can_delete' => false], $this->tables->rightsOn(self::PLUGIN, 'qa_users_missing', $member), 'no rights on a table that does not exist');
     }
 
-    public function testATableIsDeletedWithItsRecords(): void
+    public function testADeletedTableIsMarkedDeletedAndKeepsItsRecords(): void
     {
         $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
-        // Right after a write in the same request (F437: the loaded columns used to keep the table).
-        $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'a']);
+        $recordId = $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'a']);
 
         $this->tables->delete(self::PLUGIN, self::TABLE);
 
-        self::assertNull($this->tables->findId(self::PLUGIN, self::TABLE));
-        self::assertNull($this->em->find(DataTable::class, $tableId));
+        self::assertNull($this->tables->findId(self::PLUGIN, self::TABLE), 'the plugin no longer finds it');
+        $db = $this->em->getConnection();
+        self::assertNotNull($db->fetchOne('SELECT deleted_at FROM data_tables WHERE id = :id', ['id' => $tableId]), 'it is marked deleted');
+        self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId]), 'its record stays');
         $this->tables->delete(self::PLUGIN, self::TABLE);
     }
 

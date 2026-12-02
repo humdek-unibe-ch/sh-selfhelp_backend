@@ -205,19 +205,27 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $pageId = $this->newPage('qa_p12_evt_publish');
         $versions = $this->service(PageVersionService::class);
 
-        $first = $versions->createVersion($pageId, 'qa_p12_evt_v1');
-        self::assertSame([], $this->listener->handled, 'a version that is only saved is not published');
-
-        $versions->publishVersion($pageId, (int) $first->getId());
-        self::assertEquals([new PagePublishedEvent($pageId, $first->getVersionNumber())], $this->listener->handled);
+        $first = $versions->createAndPublishVersion($pageId, 'qa_p12_evt_v1');
+        self::assertEquals([new PagePublishedEvent($pageId, $first->version)], $this->listener->handled);
 
         $second = $versions->createAndPublishVersion($pageId, 'qa_p12_evt_v2');
         self::assertEquals(
-            [new PagePublishedEvent($pageId, $first->getVersionNumber()), new PagePublishedEvent($pageId, $second->getVersionNumber())],
+            [new PagePublishedEvent($pageId, $first->version), new PagePublishedEvent($pageId, $second->version)],
             $this->listener->handled,
-            'create and publish is one event, not two',
+            'a publish is one event',
         );
-        self::assertGreaterThan($first->getVersionNumber(), $second->getVersionNumber());
+        self::assertGreaterThan($first->version, $second->version);
+
+        // Publishing an older version again is a publish too: listeners hear which version is live now.
+        $versions->publishVersion($pageId, $first->id());
+        self::assertEquals(
+            [
+                new PagePublishedEvent($pageId, $first->version),
+                new PagePublishedEvent($pageId, $second->version),
+                new PagePublishedEvent($pageId, $first->version),
+            ],
+            $this->listener->handled,
+        );
     }
 
     public function testUnpublishingAPageTellsNobody(): void
@@ -245,13 +253,12 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $doomedId = (int) $doomed->getId();
         $pageId = $this->newPage('qa_p12_evt_wait');
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion($pageId, 'qa_p12_evt_wait_v1');
         $this->forgetEntities();
 
         $this->connection->beginTransaction();
         $created = $this->adminUsers->createUser($this->adminId, $this->newUserData('wait'));
         $this->adminUsers->deleteUser($this->adminId, $doomedId);
-        $versions->publishVersion($pageId, (int) $version->getId());
+        $version = $versions->createAndPublishVersion($pageId, 'qa_p12_evt_wait_v1');
 
         self::assertSame([], $this->listener->handled, 'nothing is stored for good yet, so nothing is told');
 
@@ -261,7 +268,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
             [
                 new UserCreatedEvent(self::asInt($created['id'])),
                 new UserDeletedEvent($doomedId),
-                new PagePublishedEvent($pageId, $version->getVersionNumber()),
+                new PagePublishedEvent($pageId, $version->version),
             ],
             $this->listener->handled,
             'the commit delivers each event once, in the order the changes were made',
@@ -274,13 +281,12 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $doomedId = (int) $doomed->getId();
         $pageId = $this->newPage('qa_p12_evt_rollback');
         $versions = $this->service(PageVersionService::class);
-        $version = $versions->createVersion($pageId, 'qa_p12_evt_rollback_v1');
         $this->forgetEntities();
 
         $this->connection->beginTransaction();
         $created = $this->adminUsers->createUser($this->adminId, $this->newUserData('rollback'));
         $this->adminUsers->deleteUser($this->adminId, $doomedId);
-        $versions->publishVersion($pageId, (int) $version->getId());
+        $versions->createAndPublishVersion($pageId, 'qa_p12_evt_rollback_v1');
         $this->connection->rollBack();
 
         // A later commit must not bring the dropped events back.

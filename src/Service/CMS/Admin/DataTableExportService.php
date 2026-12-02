@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
+use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\CMS\DataRevision\RecordContentRefReader;
 use App\Service\CMS\DataService;
 
@@ -24,15 +25,23 @@ use App\Service\CMS\DataService;
  * Excel has the same header and rows as the CSV, in one sheet.
  *
  * A record written for known content carries its content reference (contract C19)
- * in the column {@see self::CONTENT_REF_COLUMN}: a row without one has no such key,
+ * in the column {@see self::CONTENT_REF_COLUMN}, and the page version it was collected on
+ * (contract C15) in {@see self::PAGE_REF_COLUMN}: a row without one has no such key,
  * so CSV and Excel show an empty cell for it (the column exists as soon as one row
  * has a reference) and a table whose records all predate the reference is
- * exported exactly as before.
+ * exported exactly as before. A record a plugin wrote out of a random draw also carries
+ * the seed of the draw in {@see self::RANDOM_SEED_COLUMN} (contract C14), on the same terms.
  */
 final class DataTableExportService
 {
     /** The export column of the content a record was written for (`data_rows.content_ref`). */
     public const CONTENT_REF_COLUMN = '_content_ref';
+
+    /** The export column of the page version a record was collected on (`data_rows.page_ref`). */
+    public const PAGE_REF_COLUMN = '_page_ref';
+
+    /** The export column of the seed of the random draw a plugin record came out of (the newest revision that names one, contract C14). */
+    public const RANDOM_SEED_COLUMN = '_random_seed';
 
     /** Bytes a spool or an output buffer keeps in memory before PHP moves it to a temporary file. */
     private const MEMORY_LIMIT_BYTES = 4 * 1024 * 1024;
@@ -53,14 +62,17 @@ final class DataTableExportService
      *
      * @param bool $fullAccess a role with delete rights on the table exports every user's rows; anyone else only the rows of the users of their groups
      * @param int|null $userId restrict a full-access export to one user's rows
+     * @param AnalysisScope|null $analysis the export of the data browser: leaves out the records of test users and the excluded
+     *        records unless the scope includes them, and adds the columns `_is_test`, `_excluded_at`, `_excluded_reason` (C11, C12);
+     *        null: every record, no marks
      * @return \Generator<int, array<array-key, mixed>>
      */
-    public function batches(DataTable $table, int $currentUserId, bool $fullAccess, ?int $userId, bool $excludeDeleted, int $languageId, int $batchSize = 500): \Generator
+    public function batches(DataTable $table, int $currentUserId, bool $fullAccess, ?int $userId, bool $excludeDeleted, int $languageId, int $batchSize = 500, ?AnalysisScope $analysis = null): \Generator
     {
         $tableId = (int) $table->getId();
         $source = $fullAccess
-            ? $this->dataService->getDataInBatches($tableId, $userId, $excludeDeleted, $languageId, $batchSize)
-            : $this->dataService->getDataInBatchesWithUserGroupFilter($tableId, $currentUserId, $excludeDeleted, $languageId, $batchSize);
+            ? $this->dataService->getDataInBatches($tableId, $userId, $excludeDeleted, $languageId, $batchSize, $analysis)
+            : $this->dataService->getDataInBatchesWithUserGroupFilter($tableId, $currentUserId, $excludeDeleted, $languageId, $batchSize, $analysis);
 
         foreach ($source as $batch) {
             $rows = [];
@@ -75,7 +87,10 @@ final class DataTableExportService
                 $rows[] = $named;
             }
 
-            yield $this->contentRefs->attach($rows, self::CONTENT_REF_COLUMN, false);
+            yield $this->contentRefs->attachSeeds(
+                $this->contentRefs->attachBoth($rows, self::CONTENT_REF_COLUMN, self::PAGE_REF_COLUMN, false),
+                self::RANDOM_SEED_COLUMN,
+            );
         }
     }
 

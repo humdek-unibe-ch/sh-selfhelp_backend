@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-01.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -30,7 +30,7 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 | Golden workflow (CMS page create → publish → compare → delete) | Implemented | `tests/Golden/PageVersioningWorkflowTest.php` |
 | `PermissionMatrixProvider` (admin-only matrix trait) | Implemented | `tests/Support/Security/PermissionMatrixProvider.php` |
 | QA test-data convention guard (ratchet) | Implemented | `scripts/check-test-data-prefix.php`, `composer test:check-data` |
-| Backend CI (reset + unit + smoke + security + golden) | Implemented | `.github/workflows/backend-tests.yml` |
+| Backend CI (reset + unit + smoke + security + golden + certification + Integration shards) | Implemented | `.github/workflows/backend-tests.yml` |
 | `MigrationRoundTripTestCase` + chain/per-migration round-trip tests | Implemented | `tests/Support/MigrationRoundTripTestCase.php`, `tests/Integration/Migrations/` |
 | Plugin CLI integration tests (beyond `--help`) | Implemented | `tests/Integration/Command/Plugin/PluginCliCommandsTest.php` |
 | Dedicated `/cms-api/v1/forms/*` route migration | Implemented | `migrations/Version20260602081706.php` |
@@ -47,7 +47,7 @@ Anything marked *Planned* is a convention in `AGENTS.md` that becomes enforceabl
 
 ## PHPUnit configuration (real)
 
-`phpunit.dist.xml` (not `phpunit.xml.dist`) defines four test suites and enables DAMA:
+`phpunit.dist.xml` (not `phpunit.xml.dist`) defines five test suites and enables DAMA:
 
 - `Smoke` → `tests/Smoke` — fast deployment/seed verification.
 - `Unit` → `tests/Unit` and the DB-free plugin-host tests (`tests/Plugin`).
@@ -55,7 +55,7 @@ Anything marked *Planned* is a convention in `AGENTS.md` that becomes enforceabl
 - `Golden` → `tests/Golden` — end-to-end business workflows.
 - `Certification` → `tests/Certification` — plugin certification suite (Slice 8).
 
-The `security` PHPUnit group (`#[Group('security')]`) tags the negative-permission matrix tests. CI runs `--testsuite=Integration --group=security` so the hardened permission tests gate every PR without pulling in the not-yet-migrated legacy Integration tests.
+The `security` PHPUnit group (`#[Group('security')]`) tags the negative-permission matrix tests and the access catalogue checks; CI runs it as its own step (`--testsuite=Integration --group=security`). Since F321 CI also runs the whole Integration suite in three parallel shards (`tests/Integration`, `tests/Controller`, `tests/Service tests/Api tests/Support`), each with `--exclude-group migration`; the migration round-trips run in `migration-test.yml`.
 
 Key facts:
 
@@ -132,7 +132,9 @@ The role holds exactly `admin.access` and that read right. The area keeps its un
 
 **Role-update persona.** `qa.roleupdate@selfhelp.test` holds role `qa_role_update`: exactly `admin.access`, `admin.role.read` and `admin.role.update`, and no grants. It is a role editor without the permission catalogue right (`admin.permission.read`), so it proves that the role form reads names through `GET /admin/permissions` on `admin.role.update` (F224) and that role items carry `fully_held` (F219).
 
-`QA_FIXTURE_VERSION` is `2026_11_20_001` with these personas. `tests/Smoke/QaAccessPersonaSmokeTest.php` proves they exist and sign in.
+**Blinded walk (C19, fix 1 of the December rework).** A walk that proves "no arm secret on any surface" is worth nothing when the surfaces are empty, so `QaAccessPersonaFixture` seeds something to be blind to. The randomized action `qa_blind_walk` listens to its own table `qa_blind_walk_table` (the rows of `qa_events_table` are pinned by other specs). Both of its blocks hold a task job that adds the participant to the group `qa-blind-walk-secret-group` and a mail with a secret subject (`qa-blind-walk-secret-a` or `-b`) that is due in 30 days. `qa.participant` has a record in that table, saved through `DataService` as `qa.admin` does; the data service plans the jobs of the action in the same process, so after `composer test:reset-db` the participant has drawn one block, the task job is done (the participant is in the secret group; its log names the group), the mail is queued, and the timeline, the membership history and the trigger log of the action have entries. The load stops with the reason when the planning did not run. Grants: `qa_blinded` also views `qa_blind_walk` (a grant, no route right: the timeline filter on the action has jobs to show, blinded); `qa_read_action` views the action and reads and updates `qa_blind_walk_table`, which is what a dry run with a `record_ref` asks of its caller. `tests/Smoke/QaBlindWalkFixtureSmokeTest.php` proves the rows and what each persona sees. The load leaves a done planning job in `scheduled_jobs`, so a test never counts "all jobs of a kind": `QaKernelTestCase::$jobsAtStart` is the highest job id when the test began, and `InteractsWithActionPlanning::planningJobRows()` reads only newer jobs. The names of the group and the subjects are listed in `e2e/utils/access.ts` of the frontend (`BLIND_WALK_SECRETS`, `BLIND_WALK_GROUP`). The group name is not hidden everywhere: the group list of a user shows it, as the documented limit of C19 says (current members of an arm group are visible to whoever may read the user).
+
+`QA_FIXTURE_VERSION` is `2026_11_29_002` (it was `2026_11_20_001` with the first of these personas; it moves with every change of the seeded rows). `tests/Smoke/QaAccessPersonaSmokeTest.php` proves they exist and sign in.
 
 ### QA frontend golden fixture (`qa-feedback`)
 
@@ -293,7 +295,7 @@ final class Version20260602081706RoundTripTest extends MigrationRoundTripTestCas
 
 ## CI
 
-- `.github/workflows/backend-tests.yml` — PR gate: spins up MySQL/Redis with health checks, runs the `composer test:check-data` static guard, prepares `.env` + JWT keys, then runs reset-db → unit → smoke → security (`--group=security`) → golden, uploading PHPUnit JUnit XML + app logs on failure.
+- `.github/workflows/backend-tests.yml` — PR gate: spins up MySQL 8.0/Redis with health checks, runs the `composer test:check-data` static guard, prepares `.env` + JWT keys, then runs reset-db → unit → smoke → security (`--group=security`) → golden → certification in one job, and the rest of the Integration suite in three parallel shards (`integration-dirs`, `controller`, `service-api`; `--exclude-group migration`, F321), uploading PHPUnit JUnit XML + app logs on failure.
 - `.github/workflows/plugin-host-check.yml` — static analysis + schema + migration + plugin-host gate.
 - `.github/workflows/migration-test.yml` — migration round-trip gate (release-tier / when migrations change): runs `composer test:migration` against an isolated throwaway DB.
 - `.github/workflows/post-deploy-smoke.yml` — **post-deploy tier** (plan §18.3). Reuses the backend-tests service/env setup, resets the DB (migrate + seed), and runs `composer test:smoke` — now including `HealthSmokeTest`, which hits the public `/cms-api/v1/health` probe, performs a real qa.admin login, round-trips a throwaway qa page (create → delete), executes a due scheduled job to `done`, and asserts one `acl-changed` Mercure publish, all under the 60s budget. Invoke it from the deployment pipeline (`workflow_dispatch` with the deployed `ref`) right after a release is promoted; roll back on failure.

@@ -13,6 +13,7 @@ use App\Entity\Language;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\BaseService;
+use App\Service\Core\DeletedFilter;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -429,6 +430,7 @@ class DataQueryEngine extends BaseService
                     timezone: $query->timezone,
                     withTotal: false,
                     optionalColumns: $query->optionalColumns,
+                    analysis: $query->analysis,
                 );
                 $rows = $this->execute($window)->rows;
                 if ($rows === []) {
@@ -487,7 +489,7 @@ class DataQueryEngine extends BaseService
         $rows = $this->connection()->fetchAllAssociative(
             'SELECT c.id, c.field_key, lv.lookup_code AS value_type'
             . ' FROM data_cols c LEFT JOIN lookups lv ON lv.id = c.id_value_type'
-            . ' WHERE c.id_data_tables = :table AND c.field_key IS NOT NULL ORDER BY c.id',
+            . ' WHERE c.id_data_tables = :table AND c.field_key IS NOT NULL AND c.deleted_at IS NULL ORDER BY c.id',
             ['table' => $tableId],
             ['table' => ParameterType::INTEGER],
         );
@@ -584,9 +586,18 @@ class DataQueryEngine extends BaseService
         $this->addOwnerScope($plan, $query);
 
         if ($query->excludeDeleted) {
-            $deletedId = $this->lookupService->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
-            if ($deletedId !== null) {
-                $plan->where[] = '(r.id_action_trigger_types IS NULL OR r.id_action_trigger_types <> ' . $plan->bind($deletedId, ParameterType::INTEGER) . ')';
+            // Contract C3: the deletion marker is `deleted_at`; this is the one place the readers of the store check it.
+            $plan->where[] = DeletedFilter::Exclude->sql('r');
+        }
+
+        // An analysis read (data browser, export) leaves out the records of test users (C11) and the excluded
+        // records (C12) unless the caller asked for them. Every other read passes no scope and sees everything.
+        if ($query->analysis !== null) {
+            if (!$query->analysis->includeTest) {
+                $plan->where[] = 'NOT EXISTS (SELECT 1 FROM users tu WHERE tu.id = r.id_users AND tu.is_test = 1)';
+            }
+            if (!$query->analysis->includeExcluded) {
+                $plan->where[] = 'r.excluded_at IS NULL';
             }
         }
 
@@ -679,6 +690,8 @@ class DataQueryEngine extends BaseService
         $plan->where[] = 'r.id_users IN (SELECT ug.id_users FROM rel_groups_users ug WHERE ug.id_groups IN ('
             . 'SELECT rda.resource_id FROM role_data_access rda'
             . ' INNER JOIN rel_roles_users ur ON ur.id_roles = rda.id_roles'
+            . ' INNER JOIN roles rr ON rr.id = rda.id_roles AND rr.deleted_at IS NULL'
+            . ' INNER JOIN `groups` gg ON gg.id = rda.resource_id AND gg.deleted_at IS NULL'
             . ' WHERE ur.id_users = ' . $plan->bind($userId, ParameterType::INTEGER)
             . ' AND rda.id_resource_types = ' . $plan->bind($groupType, ParameterType::INTEGER)
             . ' AND rda.crud_permissions > 0))';
@@ -1022,7 +1035,7 @@ class DataQueryEngine extends BaseService
             $columnIds[$columns[$key]['id']] = $key;
         }
 
-        $meta = $this->metaRows($ids, $query->timezone);
+        $meta = $this->metaRows($ids, $query->timezone, $query->analysis !== null);
         $language = $this->effectiveLanguage($query);
 
         if ($query->allLanguages) {
@@ -1131,14 +1144,19 @@ class DataQueryEngine extends BaseService
      * Record fields of a page of ids, keyed by record id.
      *
      * @param list<int> $ids
+     * @param bool $marks add the analysis marks `_is_test`, `_excluded_at` and `_excluded_reason` (an analysis read)
      * @return array<int, array<string, mixed>>
      */
-    private function metaRows(array $ids, string $timezone): array
+    private function metaRows(array $ids, string $timezone, bool $marks = false): array
     {
         $rows = $this->connection()->fetchAllAssociative(
             'SELECT r.id AS record_id, convert_entry_date_timezone(r.`timestamp`, :tz) AS entry_date, r.id_users,'
             . ' u.`name` AS user_name, (SELECT MIN(vc.code) FROM validation_codes vc WHERE vc.id_users = u.id) AS user_code,'
             . ' r.id_action_trigger_types, l.lookup_code AS triggerType'
+            . ($marks
+                ? ', COALESCE(u.is_test, 0) AS _is_test, convert_entry_date_timezone(r.excluded_at, :tz) AS _excluded_at,'
+                    . ' r.excluded_reason AS _excluded_reason'
+                : '')
             . ' FROM data_rows r'
             . ' LEFT JOIN users u ON u.id = r.id_users'
             . ' LEFT JOIN lookups l ON l.id = r.id_action_trigger_types'

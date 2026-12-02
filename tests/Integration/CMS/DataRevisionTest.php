@@ -18,7 +18,6 @@ use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\DataGridFactory;
-use App\Tests\Support\Factories\DataTableFactory;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group;
@@ -226,7 +225,7 @@ final class DataRevisionTest extends QaKernelTestCase
         self::assertSame(26, $this->versionOf($recordId));
         self::assertSame(26, $this->revisionCount($recordId));
         self::assertSame(1, $this->valueCountOf($recordId, $large), 'The large value that never changed is stored exactly once.');
-        $sum = $this->db->fetchOne('SELECT SUM(byte_length) FROM data_revision_values WHERE id_data_rows = :id', ['id' => $recordId]);
+        $sum = $this->db->fetchOne('SELECT SUM(byte_length) FROM revision_values WHERE scope_key = :scope', ['scope' => self::scopeOf($recordId)]);
         self::assertIsNumeric($sum);
         $stored = (int) $sum;
         self::assertLessThan(strlen($large) + 1024, $stored, 'History bytes are the large value once plus small status values.');
@@ -237,7 +236,7 @@ final class DataRevisionTest extends QaKernelTestCase
         self::assertSame(
             2,
             $this->asInt($this->db->fetchOne(
-                'SELECT COUNT(*) FROM data_revision_changes WHERE id_data_revisions = :id AND is_snapshot = 1',
+                'SELECT COUNT(*) FROM revision_changes WHERE id_revisions = :id AND is_snapshot = 1',
                 ['id' => $checkpoint['id']],
             )),
             'The checkpoint holds one reference per field.',
@@ -281,8 +280,8 @@ final class DataRevisionTest extends QaKernelTestCase
 
         // A stored value with the digest and length of "target!!" but other bytes.
         $this->db->executeStatement(
-            'INSERT INTO data_revision_values (id_data_rows, content_hash, byte_length, encoding_version, content) VALUES (:r, :h, :l, 1, :c)',
-            ['r' => $recordId, 'h' => hash('sha256', 'target!!'), 'l' => 8, 'c' => 'IMPOSTOR'],
+            'INSERT INTO revision_values (scope_key, content_hash, byte_length, encoding_version, content) VALUES (:s, :h, :l, 1, :c)',
+            ['s' => self::scopeOf($recordId), 'h' => hash('sha256', 'target!!'), 'l' => 8, 'c' => 'IMPOSTOR'],
         );
 
         $this->save('qa_rev_collision', ['title' => 'target!!'], $recordId);
@@ -300,7 +299,7 @@ final class DataRevisionTest extends QaKernelTestCase
 
         self::assertSame(1, $this->valueCountOf($first, 'shared text'));
         self::assertSame(1, $this->valueCountOf($second, 'shared text'));
-        $ids = array_map($this->asInt(...), $this->db->fetchFirstColumn('SELECT id FROM data_revision_values WHERE id_data_rows IN (:a, :b)', ['a' => $first, 'b' => $second]));
+        $ids = array_map($this->asInt(...), $this->db->fetchFirstColumn('SELECT id FROM revision_values WHERE scope_key IN (:a, :b)', ['a' => self::scopeOf($first), 'b' => self::scopeOf($second)]));
         self::assertCount(2, array_unique($ids), 'Erasing one record can never take content another record relies on.');
     }
 
@@ -314,7 +313,7 @@ final class DataRevisionTest extends QaKernelTestCase
 
         self::assertSame(0, $this->revisionCount($recordId));
         self::assertFalse($this->db->fetchOne('SELECT id FROM data_rows WHERE id = :id', ['id' => $recordId]));
-        self::assertSame(0, $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revision_values WHERE id_data_rows = :id', ['id' => $recordId])));
+        self::assertSame(0, $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM revision_values WHERE scope_key = :scope', ['scope' => self::scopeOf($recordId)])));
     }
 
     public function testHistoryIsPagedNewestFirstAndVersionsCanBeCompared(): void
@@ -464,20 +463,26 @@ final class DataRevisionTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revisions WHERE id_data_rows = :id', ['id' => $recordId]));
+        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]));
     }
 
     private function valueCount(int $recordId): int
     {
-        return $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM data_revision_values WHERE id_data_rows = :id', ['id' => $recordId]));
+        return $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM revision_values WHERE scope_key = :scope', ['scope' => self::scopeOf($recordId)]));
     }
 
     private function valueCountOf(int $recordId, string $content): int
     {
         return $this->asInt($this->db->fetchOne(
-            'SELECT COUNT(*) FROM data_revision_values WHERE id_data_rows = :id AND content_hash = :h AND BINARY content = BINARY :c',
-            ['id' => $recordId, 'h' => hash('sha256', $content), 'c' => $content],
+            'SELECT COUNT(*) FROM revision_values WHERE scope_key = :scope AND content_hash = :h AND BINARY content = BINARY :c',
+            ['scope' => self::scopeOf($recordId), 'h' => hash('sha256', $content), 'c' => $content],
         ));
+    }
+
+    /** The scope of a record's history in the journal: its values are stored once per scope. */
+    private static function scopeOf(int $recordId): string
+    {
+        return 'record:' . $recordId;
     }
 
     private function auditCount(): int
@@ -501,9 +506,9 @@ final class DataRevisionTest extends QaKernelTestCase
     private function revisionRow(int $recordId, int $version): array
     {
         $row = $this->db->fetchAssociative(
-            'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM data_revisions r'
+            'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations JOIN lookups src ON src.id = r.id_sources'
-            . ' WHERE r.id_data_rows = :id AND r.version = :v',
+            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = :v",
             ['id' => $recordId, 'v' => $version],
         );
         self::assertIsArray($row, "revision $version of record $recordId");

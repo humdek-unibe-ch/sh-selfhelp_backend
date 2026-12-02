@@ -118,7 +118,7 @@ class SectionRepository extends ServiceEntityRepository
                 INNER JOIN ancestors a ON sh.id_child_section = a.parent_id
             )
             SELECT DISTINCT p.id, p.keyword,
-                (p.id_published_page_versions IS NOT NULL) AS is_published
+                (p.published_version IS NOT NULL) AS is_published
             FROM pages p
             JOIN rel_pages_sections ps ON ps.id_pages = p.id
             WHERE ps.id_sections IN (:filterSections)

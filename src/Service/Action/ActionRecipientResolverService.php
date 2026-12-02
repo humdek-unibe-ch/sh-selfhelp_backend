@@ -12,8 +12,8 @@ use App\Repository\UserRepository;
 /**
  * Resolves the recipient user ids for an action execution.
  *
- * Recipients may come from the triggering user, selected target groups, or an
- * overwrite-variable impersonation code when that feature is explicitly enabled.
+ * Recipients are the triggering user, or the members of the selected target groups. Nothing in a submission can
+ * name another recipient: the code-based impersonation of earlier versions is gone (contract C6, F344).
  */
 class ActionRecipientResolverService
 {
@@ -28,7 +28,7 @@ class ActionRecipientResolverService
      * @param array<string, mixed> $runtimeConfig
      *   The fully interpolated runtime action config.
      * @param array<string, mixed> $submittedValues
-     *   Submitted values that may contain overwrite-variable inputs.
+     *   The values of the triggering record (not used to choose recipients).
      * @param int|null $sourceUserId
      *   The triggering user id, when the action originated from a user save event.
      *
@@ -52,23 +52,6 @@ class ActionRecipientResolverService
             $users = $this->userRepository->findIdsByGroupNames($groupNames);
         } elseif ($sourceUserId !== null) {
             $users = [$sourceUserId];
-        }
-
-        $overwriteVariablesEnabled = ($runtimeConfig[ActionConfig::OVERWRITE_VARIABLES] ?? false) === true;
-        $overwriteVariables = $runtimeConfig[ActionConfig::SELECTED_OVERWRITE_VARIABLES] ?? [];
-        if (
-            $overwriteVariablesEnabled &&
-            is_array($overwriteVariables) &&
-            in_array(ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE, $overwriteVariables, true) &&
-            isset($submittedValues[ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE]) &&
-            is_string($submittedValues[ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE])
-        ) {
-            $impersonatedUserId = $this->userRepository->findIdByValidationCode($submittedValues[ActionConfig::OVERWRITE_IMPERSONATE_USER_CODE]);
-            if ($impersonatedUserId !== null) {
-                return [$impersonatedUserId];
-            }
-
-            return [];
         }
 
         $users = array_values(array_unique(array_map('intval', $users)));

@@ -1,10 +1,17 @@
 # User Management API Documentation
 
 Audience: Developers and integrators.
-Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Status: outdated. Superseded by [07-admin-users.md](./07-admin-users.md); kept for history.
+Applies to: an early SelfHelp2 backend (mid 2026).
+Last verified: 2026-11-30 (marked outdated).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
+
+> **Outdated (checked 2026-11-30).** This page describes the first user-management
+> API. It names a database view (`view_users_management`) and response fields that no
+> longer exist, and it predates user stats, bulk actions, CSV import and export, the
+> participant timeline, membership history and on-behalf entry. Use
+> [07-admin-users.md](./07-admin-users.md) and the generated route list
+> `docs/reference/access/api-routes.json`.
 
 ## Overview
 

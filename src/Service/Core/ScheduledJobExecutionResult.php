@@ -26,6 +26,7 @@ final class ScheduledJobExecutionResult
         private readonly bool $successfulForRunnerMetrics,
         private readonly bool $skipped,
         private readonly string $message,
+        private readonly ?string $reason = null,
     ) {
     }
 
@@ -40,9 +41,27 @@ final class ScheduledJobExecutionResult
     /**
      * The job failed for a domain/infrastructure reason.
      */
-    public static function failed(string $message = ''): self
+    public static function failed(string $message = '', ?string $reason = null): self
     {
-        return new self(LookupService::SCHEDULED_JOBS_STATUS_FAILED, false, false, $message);
+        return new self(LookupService::SCHEDULED_JOBS_STATUS_FAILED, false, false, $message, $reason);
+    }
+
+    /**
+     * The job was not run on purpose and says why (`condition_false`, `stopped`, `paused_skipped`, `arm_removed`; contract
+     * C5): status `skipped` with a reason. Terminal and not a failure.
+     */
+    public static function skippedFor(string $reason, string $message = ''): self
+    {
+        return new self(LookupService::SCHEDULED_JOBS_STATUS_SKIPPED, true, true, $message, $reason);
+    }
+
+    /**
+     * A job of a sending type ended in a way that leaves it unknown whether the message left (an exception while sending,
+     * contract C18). Terminal and a failure for the runner's counts: it never runs again by itself, a person resolves it.
+     */
+    public static function deliveryUnknown(string $message = '', ?string $reason = null): self
+    {
+        return new self(LookupService::SCHEDULED_JOBS_STATUS_DELIVERY_UNKNOWN, false, false, $message, $reason);
     }
 
     /**
@@ -92,5 +111,11 @@ final class ScheduledJobExecutionResult
     public function getMessage(): string
     {
         return $this->message;
+    }
+
+    /** Why the job ended as it did, when that is more than the status (`condition_false`, `condition_error`, `stopped`, ...). */
+    public function getReason(): ?string
+    {
+        return $this->reason;
     }
 }

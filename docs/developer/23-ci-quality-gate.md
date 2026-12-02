@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-11-30 (full suite and plugin lifecycle now run in `backend-tests.yml`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 The workflow at `.github/workflows/plugin-host-check.yml` is the backend
@@ -136,7 +136,7 @@ name when a workflow has multiple jobs). The names below are the workflow names.
 |-------|----------|------|-------------|
 | `core-backend-check` | `core-backend-check.yml` | PHPStan level max, no baseline (whole core) | `main`, `release/*` |
 | `plugin-host-check` | `plugin-host-check.yml` | host validate + schema + migrations + DI + plugin doctor (this doc) | `main`, `release/*` |
-| `backend-tests` | `backend-tests.yml` | `check-data` guard → reset-db → unit → smoke → security → golden | `main`, `release/*` |
+| `backend-tests` | `backend-tests.yml` | `check-data` guard → reset-db → unit → smoke → security → golden → certification, plus the Integration suite in parallel shards | `main`, `release/*` |
 | `migration-test` | `migration-test.yml` | migration up/down round-trip on a throwaway DB | `release/*` (and on PRs that touch `migrations/`) |
 | `ecosystem-compat` | `ecosystem-compat.yml` | cross-repo nightly compatibility | **not a merge gate** (nightly + manual) |
 | `post-deploy-smoke` | `post-deploy-smoke.yml` | post-deploy health/login/page/job/Mercure | **not a merge gate** (runs after deploy) |
@@ -277,18 +277,13 @@ npx ajv compile -s docs/plugins/plugin-manifest.schema.json --strict=false
 
 ## Known blockers / TODO
 
-- **Full PHPUnit suite is not wired into CI.** Only the DB-free `unit`
-  suite (`tests/Plugin`) runs. The `Project Test Suite` needs seeded
-  fixtures and a real login flow against the test DB. Follow-up: add a
-  fixtures-loading + login bootstrap and a separate CI step (or job) that
-  runs the integration suite against the same MySQL/Redis services.
-- **Plugin install lifecycle is not exercised end-to-end in CI.** Plugin
-  migrations are run by the install/update Messenger worker
-  (`PluginMigrationRunner`), not by this gate — this gate validates the
-  **host** schema only and does not weaken that lifecycle. Exercising a
-  real install needs a packaged `.shplugin` fixture plus the messenger
-  worker (`messenger:consume plugin_ops`). Follow-up: add a signed test
-  fixture and a job that installs it, asserts the plugin row + migrations
-  ran, then uninstalls.
+- **This gate runs only the DB-free `unit` suite** (`tests/Plugin`). The
+  full suite (Unit, Smoke, security group, Golden, Certification and the
+  Integration suite in shards) runs in `.github/workflows/backend-tests.yml`
+  against a reset test database with the QA baseline.
+- **Plugin install lifecycle** is exercised by the Certification suite
+  (`tests/Certification`) in `backend-tests.yml`, not here; this gate
+  validates the **host** schema only. Plugin migrations are run by the
+  install/update Messenger worker (`PluginMigrationsRunner`).
 - **`composer audit` is advisory.** Promote to strict once the transitive
   `twig/twig` advisories resolve.
