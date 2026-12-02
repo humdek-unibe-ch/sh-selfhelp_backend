@@ -30,7 +30,7 @@ The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Man
 | C8 bind check | the core refuses a section with a survey the editor may not view |
 | C14 settings | the licence key |
 | C19 content reference | every answer write names `res:surveyjs_survey:<id>@v<revision>`; `pinnedVersion` keeps a signed-in participant on the version they started |
-| C20 record writer | `saveFor` (signed-in participant, also taking over a guest's row), `saveWithoutOwner` (guest), `deleteRecord`, `columnLabels` |
+| C20 record writer | `saveFor` (signed-in participant, also taking over a guest's row), `saveWithoutOwner` (guest), `deleteRecord`, `columnLabels`; `section:` with the checked section, so each answer stores the page version served (`page_ref`, December C15) |
 | C31 data tables | the answer table per survey, with full rights for the roles that may edit the survey; column names for the publish guard; delete with the survey |
 | C32 record files | file answers as core form files of the response's row |
 | C33 caller | the caller's id, timezone (daily window) and survey permissions |
