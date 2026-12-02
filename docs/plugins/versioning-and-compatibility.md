@@ -26,7 +26,7 @@ Every plugin declares two version fields in `plugin.json`:
 > policy; substitute MINOR-for-MAJOR while the platform is pre-release.
 >
 > **Authoring policy for `compatibility.selfhelp`:** an open-ended minimum, the
-> oldest core the plugin supports (`>=0.1.53`), never an upper bound. A closed
+> oldest core the plugin supports (`>=0.2.0`), never an upper bound. A closed
 > range such as `>=0.1.0 <0.2.0` blocks every future core minor in the update
 > preflight even when nothing plugin-facing changed; `pluginApiVersion` carries
 > the breakage contract. See

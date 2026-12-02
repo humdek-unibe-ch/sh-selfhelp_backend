@@ -519,7 +519,7 @@ plugin-API axis carry the breakage contract:
 The full policy with rationale lives in the backend developer doc
 [`docs/developer/26-plugin-compatibility-rules.md`](../developer/26-plugin-compatibility-rules.md)
 ("Recommended ranges"). The SurveyJS plugin is the reference
-implementation (`>=0.1.0` since `0.2.1`, `>=0.1.53` once it needs the plugin
+implementation (`>=0.1.0` since `0.2.1`, `>=0.2.0` once it needs the plugin
 API 0.3.0 doors), including a CI guardrail test that fails on a
 reintroduced closed core range. Raise the floor when the plugin starts to
 need a newer core; never add a ceiling.
