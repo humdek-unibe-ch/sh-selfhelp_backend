@@ -1,4 +1,9 @@
-# Unreleased
+# v0.2.0
+
+The December revision rework: one revision journal for every versioned thing, the deleted marker, versioned actions with
+trigger logs and the needs-attention list, forms written on behalf of a managed participant, the participant timeline and
+the plugin revision journal. The plugin API is `0.3.0` (additive; it also carries the plugin data doors C31 to C35). Before 1.0 the schema is reset: nothing of the old
+tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Readable page version comparison
 
@@ -48,13 +53,6 @@
   storage pattern on the doors, and grants through `rightsFor`;
   `versioning-and-compatibility.md` follows the open-floor policy;
   `surveyjs-plugin.md` rewritten (F334).
-
-# v0.2.0
-
-The December revision rework: one revision journal for every versioned thing, the deleted marker, versioned actions with
-trigger logs and the needs-attention list, forms written on behalf of a managed participant, the participant timeline and
-the plugin revision journal. The plugin API is `0.3.0` (additive). Before 1.0 the schema is reset: nothing of the old
-tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
 
