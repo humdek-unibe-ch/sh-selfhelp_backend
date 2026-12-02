@@ -13,7 +13,7 @@ namespace App\Plugin\Data;
  * The data tables a plugin owns (contract C31): the tables under its
  * `dataAccess.ownedDataTablePrefix` in the generic data store. Records go in
  * through {@see \App\Plugin\Users\PluginRecordWriterInterface} and are read with
- * `DataQueryEngine`; this door creates, describes and removes the tables
+ * `DataQueryEngine`; this door creates, describes and deletes (marks) the tables
  * themselves, so a plugin never touches `data_tables` or a core service.
  *
  * Every method takes the plugin id and refuses a table outside its prefix

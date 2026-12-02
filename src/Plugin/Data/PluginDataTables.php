@@ -25,7 +25,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * {@see PluginDataTableInterface} on the core's data store: the table rows are
  * the core's own (created through Doctrine, so the admin role gets its rights
  * from the same listener as any new table), and deleting goes through the data
- * browser's delete, which erases history and files and revokes the grants.
+ * browser's delete, which only marks the table deleted (rule 5.6c).
  */
 final class PluginDataTables implements PluginDataTableInterface
 {
