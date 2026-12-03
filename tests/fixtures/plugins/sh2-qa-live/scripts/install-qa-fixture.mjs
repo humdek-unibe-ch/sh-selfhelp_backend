@@ -55,11 +55,47 @@ function parseArgs(argv) {
     return { backend: path.resolve(backend), uninstall, reinstall };
 }
 
+/**
+ * Doctrine when@test appends `_test` (+ TEST_TOKEN) to the database name.
+ * Install runs under APP_ENV=dev (no suffix), so a suite DATABASE_URL must be
+ * rewritten to that final name unless SELFHELP_QA_LIVE_DATABASE_URL already is.
+ * Always append: CI's base `selfhelp_test` becomes `selfhelp_test_test`.
+ */
+function withTestDbSuffix(databaseUrl, testToken = process.env.TEST_TOKEN ?? '') {
+    const suffix = `_test${testToken}`;
+    let parsed;
+    try {
+        parsed = new URL(databaseUrl);
+    } catch {
+        return databaseUrl;
+    }
+    const dbName = decodeURIComponent((parsed.pathname || '').replace(/^\//, ''));
+    if (!dbName) {
+        return databaseUrl;
+    }
+    parsed.pathname = `/${dbName}${suffix}`;
+    return parsed.href;
+}
+
+function resolveInstallDatabaseUrl() {
+    // Prefer an explicit final-name URL from the e2e harness.
+    if (process.env.SELFHELP_QA_LIVE_DATABASE_URL) {
+        return process.env.SELFHELP_QA_LIVE_DATABASE_URL;
+    }
+    // Suite / CI DATABASE_URL is the pre-suffix name under APP_ENV=test.
+    if (process.env.DATABASE_URL) {
+        return withTestDbSuffix(process.env.DATABASE_URL);
+    }
+    // Legacy local default: already the final schema name (APP_ENV=dev, no suffix).
+    return 'mysql://root:@127.0.0.1:3306/selfhelp_test?serverVersion=8.0.32&charset=utf8mb4';
+}
+
 function phpEnv(extraEnv = {}) {
     // APP_ENV=dev: unsigned reviewed plugins install (PluginSignatureVerifier).
-    // DATABASE_URL points at the same local MySQL the e2e stack uses
-    // (selfhelp_test); under APP_ENV=test the when@test doctrine suffix would
-    // append another `_test`. Keep redis/mercure on the test stack ports.
+    // DATABASE_URL must be the same schema APP_ENV=test uses after doctrine's
+    // dbname_suffix (`_test` + TEST_TOKEN). The e2e harness sets
+    // SELFHELP_QA_LIVE_DATABASE_URL to that final name; otherwise DATABASE_URL
+    // is rewritten here. Keep redis/mercure on the test stack ports.
     // MESSENGER_PLUGIN_OPS_DSN=sync:// so install/uninstall finalise in-process
     // (dev default); messenger:consume would otherwise wait for a message that
     // never arrives.
@@ -71,9 +107,7 @@ function phpEnv(extraEnv = {}) {
         SELFHELP_ALLOW_WEB_PLUGIN_INSTALL: 'true',
         SELFHELP_PLUGIN_REQUIRE_SIGNATURE: 'false',
         MESSENGER_PLUGIN_OPS_DSN: 'sync://',
-        DATABASE_URL:
-            process.env.SELFHELP_QA_LIVE_DATABASE_URL
-            || 'mysql://root:@127.0.0.1:3306/selfhelp_test?serverVersion=8.0.32&charset=utf8mb4',
+        DATABASE_URL: resolveInstallDatabaseUrl(),
         REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6380?persistent=1&retry_interval=0&timeout=0.2',
         ...extraEnv,
     };
