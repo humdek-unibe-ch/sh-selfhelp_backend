@@ -13,19 +13,18 @@ use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\CmsPreferenceService;
-use App\Service\CMS\UserPermissionService;
-use App\Service\Security\DataAccessSecurityService;
+use App\Service\Security\CallerHoldingsService;
 
 /**
  * {@see PluginCallerInterface} on the host's own sources: the user context of
- * the request and the cached permission list the route checks use.
+ * the request and what the caller holds ({@see \App\Service\Security\CallerHoldingsService},
+ * the core's one answer to "which permissions does this person hold").
  */
 final class PluginCaller implements PluginCallerInterface
 {
     public function __construct(
         private readonly UserContextService $userContext,
-        private readonly UserPermissionService $permissions,
-        private readonly DataAccessSecurityService $dataAccess,
+        private readonly CallerHoldingsService $holdings,
         private readonly PluginRegistryService $registry,
         private readonly CmsPreferenceService $preferences,
     ) {
@@ -54,14 +53,10 @@ final class PluginCaller implements PluginCallerInterface
     public function holds(string $pluginId, string $permission): bool
     {
         $this->assertDeclared($pluginId, $permission);
-        $user = $this->userContext->getCurrentUser();
-        $userId = $user?->getId();
-        if ($user === null || $userId === null) {
-            return false;
-        }
+        $userId = $this->userContext->getCurrentUser()?->getId();
 
-        return $this->dataAccess->userIsSuperuser($userId)
-            || in_array($permission, $this->permissions->getUserPermissions($user), true);
+        // The same holdings the page rights and the role checks read (the superuser holds every permission).
+        return $userId !== null && $this->holdings->holdsPermission($userId, $permission);
     }
 
     private function assertDeclared(string $pluginId, string $permission): void

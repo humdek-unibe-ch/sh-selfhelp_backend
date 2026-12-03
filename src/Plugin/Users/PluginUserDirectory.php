@@ -10,17 +10,16 @@ declare(strict_types=1);
 namespace App\Plugin\Users;
 
 use App\Service\Auth\UserContextService;
-use App\Service\CMS\UserPermissionService;
-use App\Service\Security\DataAccessSecurityService;
+use App\Service\Security\CallerHoldingsService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
  * {@see PluginUserDirectoryInterface} on the user table. The email is released
- * by the same test the admin user routes use for their `admin.user.read`
- * route permission: the permission list of the calling user (the impersonated
- * one during an impersonation, like {@see \App\Plugin\Access\PluginCaller}),
- * the superuser holding every permission.
+ * when the calling user holds `admin.user.read` in the core's caller holdings
+ * ({@see \App\Service\Security\CallerHoldingsService}; the impersonated user during
+ * an impersonation, like {@see \App\Plugin\Access\PluginCaller}; the superuser
+ * holds every permission).
  */
 final class PluginUserDirectory implements PluginUserDirectoryInterface
 {
@@ -29,8 +28,7 @@ final class PluginUserDirectory implements PluginUserDirectoryInterface
     public function __construct(
         private readonly Connection $connection,
         private readonly UserContextService $userContext,
-        private readonly UserPermissionService $permissions,
-        private readonly DataAccessSecurityService $dataAccess,
+        private readonly CallerHoldingsService $holdings,
     ) {
     }
 
@@ -70,13 +68,8 @@ final class PluginUserDirectory implements PluginUserDirectoryInterface
 
     private function callerMayReadEmails(): bool
     {
-        $user = $this->userContext->getCurrentUser();
-        $userId = $user?->getId();
-        if ($user === null || $userId === null) {
-            return false;
-        }
+        $userId = $this->userContext->getCurrentUser()?->getId();
 
-        return $this->dataAccess->userIsSuperuser($userId)
-            || in_array(self::EMAIL_PERMISSION, $this->permissions->getUserPermissions($user), true);
+        return $userId !== null && $this->holdings->holdsPermission($userId, self::EMAIL_PERMISSION);
     }
 }

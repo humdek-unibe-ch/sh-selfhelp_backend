@@ -17,6 +17,7 @@ use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
+use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +38,7 @@ final class PluginDataTables implements PluginDataTableInterface
         private readonly CreatorGrantService $creatorGrants,
         private readonly RoleDataAccessRepository $grants,
         private readonly LookupService $lookups,
-        private readonly DataAccessSecurityService $dataAccess,
+        private readonly CallerHoldingsService $holdings,
         private readonly EntityManagerInterface $em,
     ) {
     }
@@ -145,16 +146,15 @@ final class PluginDataTables implements PluginDataTableInterface
         if ($tableId === null || $userId < 1) {
             return ['can_view' => false, 'can_update' => false, 'can_delete' => false];
         }
-        if ($this->dataAccess->userIsSuperuser($userId)) {
-            return ['can_view' => true, 'can_update' => true, 'can_delete' => true];
-        }
+        // The core's one answer to "what does this person hold" (superuser included), as the page rights and the
+        // action rights read it; no second copy of the grant decision here.
         $typeId = (int) $this->lookups->getLookupIdByCode(LookupService::RESOURCE_TYPES, LookupService::RESOURCE_TYPES_DATA_TABLE);
-        $held = $this->grants->getUserPermissionsForResources($userId, $typeId, [(int) $tableId])[(int) $tableId] ?? 0;
+        $holds = fn (int $bit): bool => $this->holdings->holdsGrantBits($userId, $typeId, (int) $tableId, $bit);
 
         return [
-            'can_view' => ($held & DataAccessSecurityService::PERMISSION_READ) !== 0,
-            'can_update' => ($held & DataAccessSecurityService::PERMISSION_UPDATE) !== 0,
-            'can_delete' => ($held & DataAccessSecurityService::PERMISSION_DELETE) !== 0,
+            'can_view' => $holds(DataAccessSecurityService::PERMISSION_READ),
+            'can_update' => $holds(DataAccessSecurityService::PERMISSION_UPDATE),
+            'can_delete' => $holds(DataAccessSecurityService::PERMISSION_DELETE),
         ];
     }
 

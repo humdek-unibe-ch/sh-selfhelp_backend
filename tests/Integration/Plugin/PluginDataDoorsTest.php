@@ -208,6 +208,26 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         self::assertSame(['can_view' => false, 'can_update' => false, 'can_delete' => false], $this->tables->rightsOn(self::PLUGIN, 'qa_users_missing', $member), 'no rights on a table that does not exist');
     }
 
+    public function testTheRightsOnATableFollowEachGrantBit(): void
+    {
+        $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
+        $access = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
+        $role = $access->createRole('qa_p31_table_view_update');
+        $access->grantResourceAccess($role, LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
+        $user = $this->createUser('qa.p31.partial@selfhelp.test', $role);
+
+        self::assertSame(
+            ['can_view' => true, 'can_update' => true, 'can_delete' => false],
+            $this->tables->rightsOn(self::PLUGIN, self::TABLE, $user),
+            'view and update without delete: each bit is answered on its own',
+        );
+        self::assertSame(
+            ['can_view' => false, 'can_update' => false, 'can_delete' => false],
+            $this->tables->rightsOn(self::PLUGIN, self::TABLE, 0),
+            'a visitor holds nothing',
+        );
+    }
+
     public function testADeletedTableIsMarkedDeletedAndKeepsItsRecords(): void
     {
         $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);

@@ -92,6 +92,9 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 - Added: `App\Plugin\Data\PluginRecordFilesInterface` (C32): store a file
   for a record of a plugin table, check a key belongs to a record, read keys and
   names, download under the core's delivery rules.
+- Changed: `PluginDataTableInterface::rightsOn`, `PluginCallerInterface::holds` and the email test of
+  `PluginUserDirectoryInterface` read the core's caller holdings (`CallerHoldingsService`) instead of each
+  repeating the grant or permission decision (F483). Same answers; no API change.
 - Changed: the form file delivery rules (download-only markup, private,
   `no-store`, `nosniff`, sandbox CSP) live in `FormFileDelivery`, used by
   `FormFileController` and plugin files.
