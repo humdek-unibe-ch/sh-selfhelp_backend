@@ -46,13 +46,13 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see AdminPageService::updatePage()} / {@see AdminSectionService::updateSection()}, so validation, journal and
  * cache clearing are theirs. The caches are cleared again after the commit (the domain services clear inside the
  * transaction), and the `page_draft` notice goes out after it. The edit lock of the page is only read, never taken.
- * The settings pages that are read live (`sh-global-values`, `sh-mail-config`, `sh-cms-preferences`) have no draft:
- * their units change the live value and the draft version stays.
+ * The settings pages that are read live (`sh-global-values`, `sh-mail-config`, `sh-cms-preferences`,
+ * `sh-mobile-config`) have no draft: their units change the live value and the draft version stays.
  */
 final class PageTranslationAdapter implements TranslationKindAdapter
 {
     /** Settings pages that are read live: no draft, no publish (contract C6). */
-    public const LIVE_PAGES = ['sh-global-values', 'sh-mail-config', 'sh-cms-preferences'];
+    public const LIVE_PAGES = ['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-mobile-config'];
 
     public const GLOBAL_VALUES_PAGE = 'sh-global-values';
 

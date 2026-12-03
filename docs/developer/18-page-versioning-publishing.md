@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (the version reads need the read grant on the page).
+Last verified: 2026-12-03 (`sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -115,8 +115,8 @@ is invisible to visitors until the page is published.
 `GET /admin/translations/unpublished` lists the pages whose draft holds translated
 text the published copy does not: it compares the draft texts with
 `pages.published_json` per real language (a page never published counts when it
-holds text; the pages read live, `sh-global-values`, `sh-mail-config` and
-`sh-cms-preferences`, have no draft and are never listed) and says per page
+holds text; the pages read live, `sh-global-values`, `sh-mail-config`,
+`sh-cms-preferences` and `sh-mobile-config`, have no draft and are never listed) and says per page
 whether the caller may publish it (`admin.page_version.publish` and the update
 grant). Nothing is stored for it
 ([25-admin-translations.md](../reference/api/25-admin-translations.md#unpublished)).
