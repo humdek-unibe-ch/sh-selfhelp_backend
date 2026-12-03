@@ -36,6 +36,7 @@ use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\LockedRecord;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataRevision\RestorePlan;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
 use App\Service\Versioning\VersionRef;
@@ -190,7 +191,10 @@ class DataService extends BaseService
                         $updatedRecordId = $this->updateExistingRecord($dataRow, $data, $transactionBy, $fieldLabels, $reassignOwnerOnUpdate, $context, $ownEntriesOnly);
                         // Rule 6.2d: the planning job of the actions this save triggers is queued in the SAME transaction.
                         $recordRef = VersionRef::record($updatedRecordId, $dataRow->getVersion());
-                        $planJobId = $this->actionPlanQueue->queueForRecord($dataTable, $dataRow, $actionTriggerType, $recordRef, $dataRow->getIdUsers(), $transactionBy);
+                        // The door `translation` hands nothing to the actions: translating a text is not a participant event.
+                        $planJobId = $context->firesActions()
+                            ? $this->actionPlanQueue->queueForRecord($dataTable, $dataRow, $actionTriggerType, $recordRef, $dataRow->getIdUsers(), $transactionBy)
+                            : null;
                         $this->entityManager->commit();
 
                         // Invalidate data table cache after updating record
@@ -232,7 +236,9 @@ class DataService extends BaseService
                     if ($existingRow) {
                         $recordId = $this->updateExistingRecord($existingRow, $data, $transactionBy, $fieldLabels, $reassignOwnerOnUpdate, $context, $ownEntriesOnly);
                         $recordRef = VersionRef::record($recordId, $existingRow->getVersion());
-                        $planJobId = $this->actionPlanQueue->queueForRecord($dataTable, $existingRow, $actionTriggerType, $recordRef, $existingRow->getIdUsers(), $transactionBy);
+                        $planJobId = $context->firesActions()
+                            ? $this->actionPlanQueue->queueForRecord($dataTable, $existingRow, $actionTriggerType, $recordRef, $existingRow->getIdUsers(), $transactionBy)
+                            : null;
                         $this->entityManager->commit();
 
                         // Invalidate data table cache after updating record
@@ -253,7 +259,7 @@ class DataService extends BaseService
             $recordId = $this->createNewRecord($dataTable, $data, $transactionBy, $fieldLabels, $context);
             $createdRow = $this->entityManager->find(DataRow::class, $recordId);
             $recordRef = VersionRef::record($recordId, $createdRow instanceof DataRow ? $createdRow->getVersion() : 1);
-            $planJobId = $createdRow instanceof DataRow
+            $planJobId = $createdRow instanceof DataRow && $context->firesActions()
                 ? $this->actionPlanQueue->queueForRecord($dataTable, $createdRow, $actionTriggerType, $recordRef, $createdRow->getIdUsers(), $transactionBy)
                 : null;
 
@@ -889,6 +895,35 @@ class DataService extends BaseService
     }
 
     /**
+     * The per-language form of a value (`[{language_id, value}, ...]`) is how a translatable column gets its cells: one
+     * per real language. An entry under language id 1 with text in it would store translatable text where no reader
+     * looks for it (contract C10), so the whole write is refused before it starts. A plain value (a single value, a list
+     * of choices) is a language-independent record value and keeps writing to id 1.
+     *
+     * @param array<string, mixed> $data
+     * @throws ServiceException 400 `language_independent_not_translatable`
+     */
+    private function assertTranslationsNameRealLanguages(array $data): void
+    {
+        foreach ($data as $fieldName => $fieldValue) {
+            if (!is_array($fieldValue) || !isset($fieldValue[0]) || !is_array($fieldValue[0]) || !isset($fieldValue[0]['language_id'])) {
+                continue;
+            }
+            foreach ($fieldValue as $entry) {
+                if (!is_array($entry) || !isset($entry['language_id']) || !is_numeric($entry['language_id'])) {
+                    continue;
+                }
+                $value = $entry['value'] ?? null;
+                TranslatableWriteGuard::assertAllowed(
+                    (int) $entry['language_id'],
+                    is_scalar($value) ? (string) $value : null,
+                    sprintf('record column %s', (string) $fieldName),
+                );
+            }
+        }
+    }
+
+    /**
      * Update existing record
      * 
      * @param DataRow $dataRow The record to update (already resolved INSIDE the target table, see {@see findRecordInTable()})
@@ -908,6 +943,9 @@ class DataService extends BaseService
         if (!$dataTable) {
             $this->throwNotFound('Data table not found for record');
         }
+
+        // C10: a per-language value of a translatable column names a real language, never language id 1.
+        $this->assertTranslationsNameRealLanguages($data);
 
         // The record lock serialises the writers of this record. A save based on
         // an older version stops here, before anything is written, and so does a
@@ -1023,6 +1061,10 @@ class DataService extends BaseService
      */
     private function createNewRecord(DataTable $dataTable, array $data, string $transactionBy, ?array $fieldLabels, RecordWriteContext $context): int
     {
+        // C10: a per-language value of a translatable column names a real language, never language id 1. Refused
+        // before the row is created, so nothing is written.
+        $this->assertTranslationsNameRealLanguages($data);
+
         // Create data row
         $dataRow = new DataRow();
         $dataRow->setDataTable($dataTable);

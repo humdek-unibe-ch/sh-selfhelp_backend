@@ -11,8 +11,13 @@ use App\Entity\Page;
 use App\Repository\LanguageRepository;
 use App\Repository\PageRepository;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
+use App\Util\TranslationContentHelper;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Centralized service for managing global variables from sh-global-values page
@@ -20,7 +25,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * This service consolidates all global variable operations to eliminate duplication
  * between DataVariableResolver and VariableResolverService.
  */
-class GlobalVariableService extends BaseService
+class GlobalVariableService extends BaseService implements ResetInterface
 {
     private const SH_GLOBAL_VALUES_KEYWORD = 'sh-global-values';
     private const PF_GLOBAL_VALUES = 'global_values';
@@ -29,6 +34,8 @@ class GlobalVariableService extends BaseService
     // so these properties act as a zero-overhead in-request cache. Without them the
     // page lookup below ran 200+ times on pages that interpolate many sections, each
     // hitting MySQL round-trip latency. See PageService::processSectionsRecursively.
+    // A long-lived worker (and a test that changes the default language) forgets them
+    // through {@see self::reset()}.
     private ?Page $memoizedGlobalPage = null;
     private bool $globalPageLoaded = false;
     /** @var array<int, array<array-key, mixed>> keyed by languageId */
@@ -38,12 +45,17 @@ class GlobalVariableService extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly PageRepository $pageRepository,
         private readonly LanguageRepository $languageRepository,
-        private readonly CacheService $cache
+        private readonly CacheService $cache,
+        private readonly TranslationResolver $translationResolver,
     ) {
     }
 
     /**
      * Get global variable VALUES for a specific language
+     *
+     * One value per variable name: the requested language's value when it is not missing, else the
+     * effective default language's value (the translation chain, per variable). A variable that is
+     * missing everywhere along the chain is still listed, with its (empty) stored value.
      *
      * @param int $languageId Language ID to get values for
      * @return array<array-key, mixed> Array of variable names to their values (e.g., ['my_var' => 'english'])
@@ -54,31 +66,64 @@ class GlobalVariableService extends BaseService
             return $this->memoizedGlobalValuesByLanguage[$languageId];
         }
 
-        $cacheKey = "global_variable_values_{$languageId}";
         $globalPage = $this->getGlobalPage();
 
         if (!$globalPage) {
             return $this->memoizedGlobalValuesByLanguage[$languageId] = [];
         }
 
+        // The chain ends in the effective default language, so it is part of the key: a change of
+        // the default is a new entry, never a stale one.
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $chain = TranslationResolver::chainFor($languageId, $defaultLanguageId);
+        $cacheKey = "global_variable_values_{$languageId}_d{$defaultLanguageId}";
+
         $values = $this->cache
             ->withCategory(CacheService::CATEGORY_PAGES)
             ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, (int) $globalPage->getId())
             ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-            ->getItem($cacheKey, function () use ($globalPage, $languageId) {
-                $globalValuesJson = $this->getPageFieldValueByLanguage($globalPage, self::PF_GLOBAL_VALUES, $languageId);
-
-                if ($globalValuesJson) {
-                    $globalValues = json_decode($globalValuesJson, true);
-                    if (is_array($globalValues)) {
-                        return $globalValues;
+            ->getItem($cacheKey, function () use ($globalPage, $chain) {
+                /** @var array<array-key, mixed> $values */
+                $values = [];
+                /** @var array<array-key, true> $resolved variables that already hold a value that is not missing */
+                $resolved = [];
+                // One query for every language of the chain, read in chain order below.
+                $storedByLanguage = $this->getPageFieldValuesByLanguages($globalPage, self::PF_GLOBAL_VALUES, $chain);
+                foreach ($chain as $chainLanguageId) {
+                    $globalValuesJson = $storedByLanguage[$chainLanguageId] ?? null;
+                    $globalValues = $globalValuesJson ? json_decode($globalValuesJson, true) : null;
+                    if (!is_array($globalValues)) {
+                        continue;
+                    }
+                    foreach ($globalValues as $name => $value) {
+                        if (isset($resolved[$name])) {
+                            continue;
+                        }
+                        if (!TranslationContentHelper::isEffectivelyEmpty($value)) {
+                            $values[$name] = $value;
+                            $resolved[$name] = true;
+                        } elseif (!array_key_exists($name, $values)) {
+                            // Keep the variable listed (empty) when no language of the chain fills it.
+                            $values[$name] = $value;
+                        }
                     }
                 }
 
-                return [];
+                return $values;
             });
 
         return $this->memoizedGlobalValuesByLanguage[$languageId] = $values;
+    }
+
+    /**
+     * Forget what this request has already read: a long-lived worker, or a test
+     * that changes the global values or the default language between two reads.
+     */
+    public function reset(): void
+    {
+        $this->memoizedGlobalPage = null;
+        $this->globalPageLoaded = false;
+        $this->memoizedGlobalValuesByLanguage = [];
     }
 
     /**
@@ -157,6 +202,44 @@ class GlobalVariableService extends BaseService
 
         $this->globalPageLoaded = true;
         return $this->memoizedGlobalPage;
+    }
+
+    /**
+     * The content of one page field in several languages, read with one query.
+     *
+     * @param list<int> $languageIds
+     * @return array<int, string> language id => stored content; a language with no stored content is absent
+     */
+    private function getPageFieldValuesByLanguages(Page $page, string $fieldName, array $languageIds): array
+    {
+        if ($languageIds === []) {
+            return [];
+        }
+
+        try {
+            $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+                'SELECT pft.id_languages, pft.content
+                 FROM pages_fields_translation pft
+                 INNER JOIN fields f ON pft.id_fields = f.id
+                 WHERE pft.id_pages = :pageId
+                   AND f.name = :fieldName
+                   AND pft.id_languages IN (:languageIds)',
+                ['pageId' => $page->getId(), 'fieldName' => $fieldName, 'languageIds' => $languageIds],
+                ['pageId' => ParameterType::INTEGER, 'fieldName' => ParameterType::STRING, 'languageIds' => ArrayParameterType::INTEGER],
+            );
+        } catch (\Exception $e) {
+            return [];
+        }
+
+        $contents = [];
+        foreach ($rows as $row) {
+            $content = $this->asStringOrNull($row['content'] ?? null);
+            if ($content !== null) {
+                $contents[$this->asInt($row['id_languages'] ?? 0)] = $content;
+            }
+        }
+
+        return $contents;
     }
 
     /**

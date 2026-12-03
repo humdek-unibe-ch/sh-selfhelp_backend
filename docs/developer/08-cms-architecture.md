@@ -330,7 +330,7 @@ A field is a named property of a style or a page (`fields`: `id`, `name` in snak
 ## Multi-language Support
 
 - `languages` (`id`, `locale`, `language`, `csv_separator`). Id `1` is the language-independent row (`locale = all`): properties (a colour, a switch) are stored under it; it is never a real language and is named in code only as `Language::INDEPENDENT_ID`.
-- Translatable content is stored once per real language. A missing translation falls back to the CMS default language (`default_language_id`; `CmsPreferenceService::getEffectiveDefaultLanguageId()` resolves the effective default, the real language with the lowest id when unset).
+- Translatable content is stored once per real language. A missing translation is read along one chain: the requested language, then the effective default language (the CMS setting `default_language_id`, else the real language with the lowest id); an empty value counts as missing. `App\Service\CMS\Translation\TranslationResolver` owns that chain and every reader of per-language text uses it; see [cms-translation.md](./cms-translation.md).
 - Languages are managed under `/admin/languages` (`admin.language.read`, `admin.language.update`); see [../reference/api/05-admin-languages.md](../reference/api/05-admin-languages.md) and [cms-translation.md](./cms-translation.md).
 
 ## CMS Services
@@ -663,13 +663,14 @@ class SomeService extends BaseService
 
     public function doSomething(): void
     {
-        $defaultLanguage = $this->cmsPreferences->getEffectiveDefaultLanguageId();
         $timezone = $this->cmsPreferences->getDefaultTimezone();
         $anonymousAllowed = $this->cmsPreferences->getAnonymousUsers() > 0;
         // Use preferences in business logic
     }
 }
 ```
+
+A service that reads a per-language text does not read the default language from here: it asks `TranslationResolver` for the language chain ([cms-translation.md](./cms-translation.md)). A test in `tests/Unit/Architecture` fails when code outside the preference services, the resolver and a short recorded allowlist reads the default language.
 
 ### Caching Strategy
 The preferences system uses advanced caching with entity scope dependencies to ensure high performance and consistency across the application.
@@ -701,7 +702,7 @@ Editing a page needs the route permission and the matching data-access grant on 
 
 ### Multi-language Considerations
 1. **Default Language**: Always provide content in the default language
-2. **Fallback Strategy**: Show default language content when translations are missing
+2. **Fallback Strategy**: Show the effective default language's content when a translation is missing or empty (one chain, [cms-translation.md](./cms-translation.md))
 3. **Translation Management**: Provide tools for managing translations
 4. **Locale-Aware URLs**: Support locale-specific URLs where needed
 

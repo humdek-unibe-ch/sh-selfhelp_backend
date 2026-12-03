@@ -9,7 +9,7 @@
 namespace App\Repository;
 
 use App\Entity\PagesFieldsTranslation;
-use App\Util\TranslationContentHelper;
+use App\Service\CMS\Translation\TranslationResolver;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -245,58 +245,65 @@ class PagesFieldsTranslationRepository extends ServiceEntityRepository
     }
 
     /**
-     * Fetch page field translations with fallback to default language
-     * Only fetches translations for fields with display=1 (title fields)
+     * Fetch the display-field texts (title, description) of a list of pages along a
+     * language chain. Only fetches translations for fields with display=1.
      *
-     * Field-level merge: a primary-language translation only overrides the
-     * default-language translation when its content is user-visibly non-empty.
-     * This avoids empty rich-text wrappers (e.g. `<p></p>`,
-     * `<p class="single-line-paragraph"></p>`) silently winning over the
-     * default-language value. See {@see TranslationContentHelper::isEffectivelyEmpty()}.
+     * One query reads every language of the chain; each field then takes the first
+     * language of the chain whose content is not missing (absent, null, `''` or an
+     * effectively empty rich-text wrapper such as `<p></p>` or
+     * `<p class="single-line-paragraph"></p>`; see {@see TranslationResolver::pickAlong()}).
+     * Every requested page has an entry; a field with no value anywhere along the
+     * chain is not in it.
+     *
+     * The chain comes from {@see TranslationResolver::chain()}: this repository
+     * neither builds it nor reads the CMS default language.
      *
      * @param list<int> $pageIds Array of page IDs
-     * @param int $languageId Primary language ID
-     * @param int|null $defaultLanguageId Default language ID for fallback
+     * @param list<int> $chain Language ids to read, in order
      * @return array<int|string, array<string, mixed>> Associative array with page_id as key and translations as values
      */
-    public function fetchTitleTranslationsWithFallback(array $pageIds, int $languageId, ?int $defaultLanguageId = null): array
+    public function fetchTitleTranslationsWithFallback(array $pageIds, array $chain): array
     {
-        if (empty($pageIds)) {
+        if ($pageIds === []) {
             return [];
         }
 
-        // Get primary language translations
-        $primaryTranslations = $this->fetchTitleTranslationsForPages($pageIds, $languageId);
-
-        // If no default language or it's the same as primary, return primary translations
-        if ($defaultLanguageId === null || $defaultLanguageId === $languageId) {
-            return $primaryTranslations;
+        $translations = [];
+        foreach ($pageIds as $pageId) {
+            $translations[$pageId] = [];
+        }
+        if ($chain === []) {
+            return $translations;
         }
 
-        // Get default language translations for fallback
-        $defaultTranslations = $this->fetchTitleTranslationsForPages($pageIds, $defaultLanguageId);
+        $qb = $this->createQueryBuilder('pft')
+            ->select('IDENTITY(pft.page) AS page_id, f.name AS field_name, IDENTITY(pft.language) AS language_id, pft.content')
+            ->innerJoin('pft.field', 'f')
+            ->where('IDENTITY(pft.page) IN (:pageIds)')
+            ->andWhere('IDENTITY(pft.language) IN (:chain)')
+            ->andWhere('f.display = true') // Only display fields (title fields)
+            ->setParameter('pageIds', $pageIds)
+            ->setParameter('chain', $chain);
 
-        // Merge translations with primary taking precedence at field level
-        $mergedTranslations = [];
-        foreach ($pageIds as $pageId) {
-            $mergedTranslations[$pageId] = [];
+        /** @var list<array{page_id: int|string, field_name: string, language_id: int|string, content: mixed}> $rows */
+        $rows = $qb->getQuery()->getResult();
 
-            // Start with default translations
-            if (isset($defaultTranslations[$pageId])) {
-                $mergedTranslations[$pageId] = $defaultTranslations[$pageId];
-            }
+        /** @var array<int|string, array<string, array<int, string|null>>> $byPage */
+        $byPage = [];
+        foreach ($rows as $row) {
+            $content = $row['content'];
+            $byPage[$row['page_id']][$row['field_name']][(int) $row['language_id']] = is_string($content) ? $content : null;
+        }
 
-            // Override with primary translations only when content is user-visibly non-empty
-            if (isset($primaryTranslations[$pageId])) {
-                foreach ($primaryTranslations[$pageId] as $fieldName => $primaryContent) {
-                    if (!TranslationContentHelper::isEffectivelyEmpty($primaryContent)) {
-                        $mergedTranslations[$pageId][$fieldName] = $primaryContent;
-                    }
-                    // Else keep the default value already seeded above.
+        foreach ($byPage as $pageId => $fields) {
+            foreach ($fields as $fieldName => $valuesByLanguage) {
+                $value = TranslationResolver::pickAlong($valuesByLanguage, $chain);
+                if ($value !== null) {
+                    $translations[$pageId][$fieldName] = $value;
                 }
             }
         }
 
-        return $mergedTranslations;
+        return $translations;
     }
 } 

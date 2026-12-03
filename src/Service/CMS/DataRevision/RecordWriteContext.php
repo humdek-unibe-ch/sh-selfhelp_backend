@@ -90,6 +90,27 @@ final readonly class RecordWriteContext
         return new self($source, $expectedVersion, null, true, $targetGuard, $planGuard);
     }
 
+    /**
+     * The context of a translation written through the Translations screen or its import (door
+     * `LookupService::DATA_REVISION_SOURCES_TRANSLATION`). It is a person's request, so the version the person saw is
+     * mandatory. A save through this door changes only translated cells and **does not fire the table's actions**
+     * ({@see self::firesActions()}): translating a text is not a participant event, and a planned job would run for
+     * every translated row. The revision's door says so afterwards.
+     */
+    public static function translation(?int $expectedVersion): self
+    {
+        return self::interactive(LookupService::DATA_REVISION_SOURCES_TRANSLATION, $expectedVersion);
+    }
+
+    /**
+     * Whether a save through this context hands the record to the actions of its table (the planning job of rule 6.2d).
+     * Only the door `translation` does not: the writer of translated cells is not an event the actions react to.
+     */
+    public function firesActions(): bool
+    {
+        return $this->source !== LookupService::DATA_REVISION_SOURCES_TRANSLATION;
+    }
+
     /** The default door for a caller that did not name one: people save through forms, everything else is the platform. */
     public static function forTransactionBy(string $transactionBy): self
     {

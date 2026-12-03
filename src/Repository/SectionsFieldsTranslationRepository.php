@@ -9,7 +9,7 @@
 namespace App\Repository;
 
 use App\Entity\SectionsFieldsTranslation;
-use App\Util\TranslationContentHelper;
+use App\Service\CMS\Translation\TranslationResolver;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -67,64 +67,58 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
     }
 
     /**
-     * Fetch all section field translations for a list of section IDs with fallback to default language
+     * Fetch the section field translations of a list of sections along a language chain.
      *
-     * This method fetches translations for the requested language and automatically falls back
-     * to the default language at the field level. Only fields with user-visibly non-empty
-     * content in the primary language will override the default language translations.
+     * One query reads every language of the chain; each field then takes the first
+     * language of the chain whose content is not missing (absent, null, `''` or an
+     * effectively empty rich-text wrapper such as `<p class="single-line-paragraph"></p>`
+     * or `<p><br></p>`; see {@see TranslationResolver::pickEntryAlong()}). A field with
+     * no value anywhere along the chain is not in the result.
      *
-     * "User-visibly non-empty" goes beyond a plain trim() check: rich-text fields
-     * persisted by the CMS editor often look like `<p class="single-line-paragraph"></p>`
-     * or `<p><br></p>` when the user clears them. Those wrappers must trigger the
-     * fallback just like literal empty strings do. See
-     * {@see TranslationContentHelper::isEffectivelyEmpty()} for the exact rules.
+     * The chain comes from {@see TranslationResolver::chain()}: this repository
+     * neither builds it nor reads the CMS default language. Property fields
+     * (stored under id 1) are read with {@see self::fetchTranslationsForSections()}.
      *
      * @param list<int> $sectionIds Array of section IDs
-     * @param int $languageId Primary language ID
-     * @param int|null $defaultLanguageId Default language ID for fallback
+     * @param list<int> $chain Language ids to read, in order
      * @return array<int|string, array<string, array{content: mixed, meta: mixed}>> Associative array with section_id as key and translations as values
      */
-    public function fetchTranslationsForSectionsWithFallback(array $sectionIds, int $languageId, ?int $defaultLanguageId = null): array
+    public function fetchTranslationsForSectionsWithFallback(array $sectionIds, array $chain): array
     {
-        if (empty($sectionIds)) {
+        if ($sectionIds === [] || $chain === []) {
             return [];
         }
 
-        // Get primary language translations
-        $primaryTranslations = $this->fetchTranslationsForSections($sectionIds, $languageId);
+        $qb = $this->createQueryBuilder('sft')
+            ->select('IDENTITY(sft.section) AS section_id, f.name AS field_name, IDENTITY(sft.language) AS language_id, sft.content, sft.meta')
+            ->innerJoin('sft.field', 'f')
+            ->where('IDENTITY(sft.section) IN (:sectionIds)')
+            ->andWhere('IDENTITY(sft.language) IN (:chain)')
+            ->setParameter('sectionIds', $sectionIds)
+            ->setParameter('chain', $chain);
 
-        // If no default language or it's the same as primary, return primary translations
-        if ($defaultLanguageId === null || $defaultLanguageId === $languageId) {
-            return $primaryTranslations;
+        /** @var list<array{section_id: int|string, field_name: string, language_id: int|string, content: mixed, meta: mixed}> $rows */
+        $rows = $qb->getQuery()->getResult();
+
+        /** @var array<int|string, array<string, array<int, array{content: mixed, meta: mixed}>>> $bySection */
+        $bySection = [];
+        foreach ($rows as $row) {
+            $bySection[$row['section_id']][$row['field_name']][(int) $row['language_id']] = [
+                'content' => $row['content'],
+                'meta' => $row['meta'],
+            ];
         }
 
-        // Get default language translations for fallback
-        $defaultTranslations = $this->fetchTranslationsForSections($sectionIds, $defaultLanguageId);
-
-        // Merge translations with primary taking precedence at field level
-        $mergedTranslations = [];
-        foreach ($sectionIds as $sectionId) {
-            $mergedTranslations[$sectionId] = [];
-
-            // Start with default translations
-            if (isset($defaultTranslations[$sectionId])) {
-                $mergedTranslations[$sectionId] = $defaultTranslations[$sectionId];
-            }
-
-            // Override with primary translations at field level
-            if (isset($primaryTranslations[$sectionId])) {
-                foreach ($primaryTranslations[$sectionId] as $fieldName => $primaryField) {
-                    // Only override if the primary language has user-visibly non-empty content.
-                    // Empty rich-text wrappers (`<p></p>`, `<p><br></p>`, etc.) keep the default.
-                    $primaryContent = $primaryField['content'] ?? null;
-                    if (!TranslationContentHelper::isEffectivelyEmpty($primaryContent)) {
-                        $mergedTranslations[$sectionId][$fieldName] = $primaryField;
-                    }
-                    // If primary has empty content or doesn't exist, keep default (already set above)
+        $translations = [];
+        foreach ($bySection as $sectionId => $fields) {
+            foreach ($fields as $fieldName => $entriesByLanguage) {
+                $entry = TranslationResolver::pickEntryAlong($entriesByLanguage, $chain);
+                if ($entry !== null) {
+                    $translations[$sectionId][$fieldName] = $entry;
                 }
             }
         }
 
-        return $mergedTranslations;
+        return $translations;
     }
 }

@@ -8,6 +8,7 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Group;
+use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageTypeField;
 use App\Exception\NameTakenException;
@@ -33,6 +34,7 @@ use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\NavigationAssignmentService;
 use App\Service\CMS\NavigationCacheInvalidator;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Sync\ChangeNoticeService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
@@ -77,7 +79,7 @@ class AdminPageService extends BaseService
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly ChangeNoticeService $notices,
         private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly CmsAppService $cmsAppService,
         private readonly CreatorGrantService $creatorGrants,
         private readonly CallerHoldingsService $callerHoldings,
@@ -1131,7 +1133,7 @@ class AdminPageService extends BaseService
     }
 
     /**
-     * Attach human titles to admin page rows: `title` in the default CMS
+     * Attach human titles to admin page rows: `title` in the effective default
      * language plus a `titles` list per language so pickers can label pages
      * in the admin's current UI language (no per-language refetch needed).
      *
@@ -1147,18 +1149,13 @@ class AdminPageService extends BaseService
             }
         }
         $titlesByPage = $this->pagesFieldsTranslationRepository->fetchTitleByLanguageForPages($pageIds);
-        $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
+        // No language is requested: the chain is the effective default language.
+        $chain = $this->translationResolver->chain(Language::INDEPENDENT_ID);
 
         foreach ($pages as &$page) {
             $pageId = isset($page['id_pages']) && is_numeric($page['id_pages']) ? (int) $page['id_pages'] : null;
             $byLanguage = $pageId !== null ? ($titlesByPage[$pageId] ?? []) : [];
-            $default = null;
-            if ($defaultLanguageId !== null && isset($byLanguage[$defaultLanguageId])) {
-                $default = $byLanguage[$defaultLanguageId];
-            } elseif ($byLanguage !== []) {
-                $default = reset($byLanguage);
-            }
-            $page['title'] = $default;
+            $page['title'] = TranslationResolver::pickAlong($byLanguage, $chain);
             $titles = [];
             foreach ($byLanguage as $languageId => $title) {
                 $titles[] = ['language_id' => $languageId, 'title' => $title];

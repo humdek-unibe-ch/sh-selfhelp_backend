@@ -18,6 +18,7 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\DataQueryLimits;
 use App\Service\CMS\DataQuery\DataSort;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
@@ -66,6 +67,7 @@ class FormListConfigReader extends BaseService
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -217,10 +219,13 @@ class FormListConfigReader extends BaseService
         $errors = [];
         $isList = $style === StyleNames::STYLE_ENTRY_FORM_LIST;
 
-        $value = static function (string $field, bool $translated = false) use ($raw, $defaults, $languageId): string {
+        // A translatable field (the labels) follows the translation chain; the style's own default is the last
+        // resort when no language of the chain holds a text. A property is stored once, under the independent row.
+        $chain = $this->translations->chain($languageId);
+        $value = static function (string $field, bool $translated = false) use ($raw, $defaults, $chain): string {
             $stored = $raw[$field] ?? [];
             $content = $translated
-                ? ($stored[$languageId] ?? $stored[Language::INDEPENDENT_ID] ?? null)
+                ? TranslationResolver::pickAlong($stored, $chain)
                 : ($stored[Language::INDEPENDENT_ID] ?? ($stored === [] ? null : $stored[array_key_first($stored)]));
 
             return ($content === null || $content === '') ? ($defaults[$field] ?? '') : $content;

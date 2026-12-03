@@ -324,7 +324,10 @@
                                     }
                                 },
                                 "datepicker_placeholder": {
-                                    "all": {
+                                    "de-CH": {
+                                        "content": "2026-07-06 14:30"
+                                    },
+                                    "en-GB": {
                                         "content": "2026-07-06 14:30"
                                     }
                                 }

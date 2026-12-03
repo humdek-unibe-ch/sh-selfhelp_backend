@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\CMS\FormList;
 
+use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
@@ -18,6 +19,7 @@ use App\Service\CMS\FormList\FormListConfig;
 use App\Service\CMS\FormList\FormListConfigException;
 use App\Service\CMS\FormList\FormListConfigReader;
 use App\Service\CMS\FormList\FormListControl;
+use App\Service\CMS\Translation\TranslationResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -36,7 +38,14 @@ final class FormListConfigReaderTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->reader = new FormListConfigReader($this->createStub(EntityManagerInterface::class));
+        // The effective default language is de-CH (2); en-GB is 3.
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+
+        $this->reader = new FormListConfigReader(
+            $this->createStub(EntityManagerInterface::class),
+            new TranslationResolver($preferences),
+        );
     }
 
     public function testASectionThatSavedNothingReadsTheDocumentedDefaults(): void
@@ -128,11 +137,33 @@ final class FormListConfigReaderTest extends TestCase
         self::assertSame('Neue Aufgabe', $config->labels['add']);
     }
 
-    public function testAnUntranslatedLabelFallsBackToThePropertyLanguage(): void
+    public function testALabelMissingInTheVisitorsLanguageShowsTheEffectiveDefaultsText(): void
     {
-        $config = $this->parse(['label_add' => [1 => 'New task']], languageId: 3, locale: 'de');
+        $config = $this->parse(['label_add' => [2 => 'Neue Aufgabe']], languageId: 3, locale: 'en');
 
-        self::assertSame('New task', $config->labels['add']);
+        self::assertSame('Neue Aufgabe', $config->labels['add'], 'The default language fills the gap, not another language and not the code default.');
+    }
+
+    public function testAnEmptyLabelCountsAsMissingAndTheNextLanguageOfTheChainIsRead(): void
+    {
+        $config = $this->parse(['label_empty' => [3 => '<p><br></p>', 2 => 'Noch nichts da.']], languageId: 3, locale: 'en');
+
+        self::assertSame('Noch nichts da.', $config->labels['empty']);
+    }
+
+    public function testALabelStoredOnlyUnderTheIndependentRowOrInAThirdLanguageIsNotReadAsText(): void
+    {
+        // Language 4 is neither the visitor's nor the default: its text never stands in for a missing one.
+        $config = $this->parse(['label_add' => [1 => 'New task', 4 => 'Nouvelle tâche']], languageId: 3, locale: 'en');
+
+        self::assertSame('Add entry', $config->labels['add'], 'With no text along the chain the style default stays.');
+    }
+
+    public function testAReadWithoutALanguageStartsAtTheEffectiveDefault(): void
+    {
+        $config = $this->parse(['label_search' => [2 => 'Suchen', 3 => 'Search']], languageId: 1, locale: 'en');
+
+        self::assertSame('Suchen', $config->labels['search']);
     }
 
     public function testADataViewOnlyReadsWhateverTheFieldsSay(): void

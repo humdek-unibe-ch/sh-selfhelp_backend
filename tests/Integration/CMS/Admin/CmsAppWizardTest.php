@@ -1279,7 +1279,8 @@ final class CmsAppWizardTest extends QaWebTestCase
             ));
             self::assertStringContainsString('NurDeutsch', self::jsonEncodeMessage($enMissing));
 
-            $withIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
+            // C10: a text under id 1 is refused with a code, and no record is created.
+            $refused = $this->jsonRequest(
                 'POST',
                 '/cms-api/v1/forms/submit',
                 [
@@ -1293,8 +1294,32 @@ final class CmsAppWizardTest extends QaWebTestCase
                     ],
                 ],
                 $admin,
+            );
+            self::assertSame(400, $refused['status'] ?? 0, self::jsonEncodeMessage($refused));
+            self::assertStringContainsString('language_independent_not_translatable', self::jsonEncodeMessage($refused));
+
+            // Old data may still hold a text under id 1 (rule 8.4: it is read around, never rewritten): the test plants
+            // one next to a German text, the way an upgraded instance holds it.
+            $withIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
+                'POST',
+                '/cms-api/v1/forms/submit',
+                [
+                    'page_id' => $byRole['cms_list'],
+                    'section_id' => $formId,
+                    'form_data' => [
+                        'title' => [
+                            ['language_id' => 2, 'value' => 'NurDeutsch2'],
+                        ],
+                    ],
+                ],
+                $admin,
             ));
             $independentId = self::coerceInt($withIndependent['record_id'] ?? null);
+            $em->getConnection()->executeStatement(
+                'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) '
+                . 'SELECT id_data_rows, id_data_cols, 1, ? FROM data_cells WHERE id_data_rows = ? AND id_languages = 2',
+                ['AllLangTitle', $independentId],
+            );
             $enIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
                 '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $independentId) . '&language_id=3',

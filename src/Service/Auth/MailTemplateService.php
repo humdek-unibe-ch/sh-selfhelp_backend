@@ -11,11 +11,13 @@ namespace App\Service\Auth;
 
 use App\Entity\Language;
 use App\Repository\PageRepository;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\GlobalVariableService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\InterpolationService;
 use App\Service\Core\LookupService;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -27,6 +29,13 @@ use Psr\Log\LoggerInterface;
  *   2. `pages_fields_translation` row for the `sh-mail-config` page
  *      (the admin-editable copy seeded by the install migration).
  *   3. Caller-provided overrides (`buildEmailConfig` $overrides argument).
+ *
+ * The stored subject and body follow the translation chain
+ * ({@see TranslationResolver::chain()}): the recipient's language, then the
+ * effective default language; an empty stored text counts as missing. The
+ * hardcoded constants are used only when nothing is stored: in the first
+ * language of the chain that has a shipped locale, else in
+ * `MailTemplateDefaults::LOCALES[0]`.
  *
  * All `{{placeholders}}` in the resolved subject + body are then rendered
  * via {@see InterpolationService} (Mustache).
@@ -47,7 +56,7 @@ class MailTemplateService
     public function __construct(
         private readonly Connection $connection,
         private readonly PageRepository $pageRepository,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly InterpolationService $interpolationService,
         private readonly LoggerInterface $logger,
         private readonly GlobalVariableService $globalVariableService,
@@ -60,7 +69,8 @@ class MailTemplateService
      * @param string                $type            One of {@see MailTemplateDefaults::TYPES}.
      * @param array<string, mixed>  $vars            `{{placeholder}}` values for subject + body interpolation.
      * @param array<string, mixed>  $overrides       Caller overrides applied last (e.g. `recipient_emails`).
-     * @param string|null           $preferredLocale Recipient locale to prefer before falling back to CMS defaults.
+     * @param string|null           $preferredLocale Recipient locale (the language the texts are read in first); the
+     *                                               effective default language follows when a text is missing.
      *
      * @return array<string, mixed> Keys: from_email, from_name, reply_to, is_html, subject, body
      *                              plus any keys passed in $overrides.
@@ -68,19 +78,28 @@ class MailTemplateService
     public function buildEmailConfig(string $type, array $vars = [], array $overrides = [], ?string $preferredLocale = null): array
     {
         $global = $this->resolveGlobalConfig();
-        $locale = $this->resolveLocale($preferredLocale);
         $isHtml = $global['is_html'] ?? MailTemplateDefaults::IS_HTML;
 
-        $template = $this->resolveTemplate($type, $locale);
+        // The recipient's language when the locale names a language of this CMS, then the effective default.
+        $requestedLanguageId = $preferredLocale !== null ? $this->getLanguageIdByLocale($preferredLocale) : null;
+        $chain = $this->translationResolver->chain($requestedLanguageId ?? 0);
 
-        $subject = $template['subject'] ?? MailTemplateDefaults::getSubject($type, $locale);
-        $body    = $template['body']    ?? MailTemplateDefaults::getBody($type, $locale);
+        $template = $this->resolveTemplate($type, $chain);
+
+        $subject = $template['subject'];
+        $body    = $template['body'];
+        if ($subject === null || $body === null) {
+            // Only a text nothing stored provides comes from the code defaults.
+            $defaultsLocale = $this->resolveDefaultsLocale($preferredLocale, $requestedLanguageId, $chain);
+            $subject ??= MailTemplateDefaults::getSubject($type, $defaultsLocale);
+            $body    ??= MailTemplateDefaults::getBody($type, $defaultsLocale);
+        }
 
         $fromEmail = $global['from_email'] ?? MailTemplateDefaults::FROM_EMAIL;
         $fromName  = $global['from_name']  ?? MailTemplateDefaults::FROM_NAME;
         $replyTo   = $global['reply_to']   ?? MailTemplateDefaults::REPLY_TO;
 
-        $context = $this->buildMailContext($vars, $locale);
+        $context = $this->buildMailContext($vars, $chain[0] ?? null);
 
         $config = [
             'from_email' => $fromEmail,
@@ -108,11 +127,11 @@ class MailTemplateService
      * admin-customised template still using the old `{{user_name}}` form keeps
      * working during the transition.
      *
-     * @param array<string, mixed> $vars   Flat caller-provided placeholder values.
-     * @param string               $locale Resolved mail locale (for globals).
+     * @param array<string, mixed> $vars       Flat caller-provided placeholder values.
+     * @param int|null             $languageId Language of the mail (for globals); null when the CMS has no real language.
      * @return array<string, mixed> Mustache context.
      */
-    private function buildMailContext(array $vars, string $locale): array
+    private function buildMailContext(array $vars, ?int $languageId): array
     {
         // Map the flat auth/mail vars to the shared system / system.special scopes.
         $flatToSystem = [
@@ -145,7 +164,7 @@ class MailTemplateService
         $context = $vars;
         $context['system'] = $system;
 
-        $globals = $this->resolveGlobalValues($locale);
+        $globals = $languageId === null ? [] : $this->resolveGlobalValues($languageId);
         if ($globals !== []) {
             $context['globals'] = $globals;
         }
@@ -154,18 +173,14 @@ class MailTemplateService
     }
 
     /**
-     * Resolve global values (`sh-global-values`) for the mail locale so
+     * Resolve global values (`sh-global-values`) for the language of the mail
+     * (a variable missing there reads the effective default's value) so
      * `{{globals.*}}` interpolates in mail templates too.
      *
      * @return array<array-key, mixed> global key => value
      */
-    private function resolveGlobalValues(string $locale): array
+    private function resolveGlobalValues(int $languageId): array
     {
-        $languageId = $this->getLanguageIdByLocale($locale);
-        if ($languageId === null) {
-            return [];
-        }
-
         try {
             return $this->globalVariableService->getGlobalVariableValues($languageId);
         } catch (\Throwable $e) {
@@ -235,50 +250,52 @@ class MailTemplateService
     }
 
     /**
-     * Resolve subject + body for a mail type in the given locale.
+     * Resolve the stored subject + body of a mail type along the translation
+     * chain: the first language that holds a text that is not missing, per part.
      *
+     * @param list<int> $chain languages to read, in order (recipient language, effective default)
      * @return array{subject: string|null, body: string|null}
      */
-    private function resolveTemplate(string $type, string $locale): array
+    private function resolveTemplate(string $type, array $chain): array
     {
-        $cacheKey = $type . '|' . $locale;
+        $cacheKey = $type . '|' . implode(',', $chain);
         if (isset($this->typeCache[$cacheKey])) {
             return $this->typeCache[$cacheKey];
         }
 
         $pageId = $this->getPageId();
-        if ($pageId === null) {
+        if ($pageId === null || $chain === []) {
             return $this->typeCache[$cacheKey] = ['subject' => null, 'body' => null];
         }
 
-        $languageId = $this->getLanguageIdByLocale($locale)
-            ?? $this->getLanguageIdByLocale('en-GB');
-
-        if ($languageId === null) {
-            return $this->typeCache[$cacheKey] = ['subject' => null, 'body' => null];
-        }
+        $texts = $this->fetchTexts($pageId, [$type . '_subject', $type . '_body'], $chain);
 
         return $this->typeCache[$cacheKey] = [
-            'subject' => $this->fetchField($pageId, $type . '_subject', $languageId),
-            'body'    => $this->fetchField($pageId, $type . '_body',    $languageId),
+            'subject' => TranslationResolver::pickAlong($texts[$type . '_subject'] ?? [], $chain),
+            'body'    => TranslationResolver::pickAlong($texts[$type . '_body'] ?? [], $chain),
         ];
     }
 
     /**
-     * Resolve the locale to use for the next email.
+     * The locale of the hardcoded defaults for a text nothing stored provides:
+     * the first language of the chain that has a shipped locale, else the first
+     * shipped mail locale.
      *
-     * Prefers the caller-provided locale when supported, then falls back to
-     * the CMS default language, and finally to the first shipped mail locale.
+     * @param list<int> $chain languages to read, in order (recipient language, effective default)
      */
-    private function resolveLocale(?string $preferredLocale = null): string
+    private function resolveDefaultsLocale(?string $preferredLocale, ?int $requestedLanguageId, array $chain): string
     {
+        // The recipient's own locale is the first language of the chain.
         if ($this->isSupportedLocale($preferredLocale)) {
             return $preferredLocale;
         }
 
-        $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        if ($defaultLanguageId !== null) {
-            $locale = $this->getLocaleByLanguageId($defaultLanguageId);
+        foreach ($chain as $languageId) {
+            if ($languageId === $requestedLanguageId) {
+                // Its locale is the recipient's, and it is not shipped.
+                continue;
+            }
+            $locale = $this->getLocaleByLanguageId($languageId);
             if ($this->isSupportedLocale($locale)) {
                 return $locale;
             }
@@ -350,13 +367,50 @@ class MailTemplateService
             return null;
         }
 
-        $contentString = is_scalar($content) ? (string) $content : '';
+        return $this->normalizeText($fieldName, is_scalar($content) ? (string) $content : '');
+    }
 
-        // Subjects should never carry HTML markup.
-        if (str_ends_with($fieldName, '_subject')) {
-            return html_entity_decode(strip_tags($contentString), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    /**
+     * The stored texts of several fields in several languages, in one query.
+     *
+     * @param list<string> $fieldNames
+     * @param list<int> $languageIds
+     * @return array<string, array<int, string>> field name => language id => text (a stored empty text is left out)
+     */
+    private function fetchTexts(int $pageId, array $fieldNames, array $languageIds): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT f.name AS field_name, pft.id_languages AS language_id, pft.content AS content
+               FROM pages_fields_translation pft
+               INNER JOIN fields f ON pft.id_fields = f.id
+              WHERE pft.id_pages     = :pageId
+                AND f.name           IN (:fieldNames)
+                AND pft.id_languages IN (:languageIds)',
+            ['pageId' => $pageId, 'fieldNames' => $fieldNames, 'languageIds' => $languageIds],
+            ['pageId' => ParameterType::INTEGER, 'fieldNames' => ArrayParameterType::STRING, 'languageIds' => ArrayParameterType::INTEGER]
+        );
+
+        $texts = [];
+        foreach ($rows as $row) {
+            $content = $row['content'] ?? null;
+            if (!is_scalar($content) || (string) $content === '') {
+                continue;
+            }
+            $fieldName = is_scalar($row['field_name'] ?? null) ? (string) $row['field_name'] : '';
+            $languageId = is_numeric($row['language_id'] ?? null) ? (int) $row['language_id'] : 0;
+            $texts[$fieldName][$languageId] = $this->normalizeText($fieldName, (string) $content);
         }
 
-        return $contentString;
+        return $texts;
+    }
+
+    private function normalizeText(string $fieldName, string $content): string
+    {
+        // Subjects should never carry HTML markup.
+        if (str_ends_with($fieldName, '_subject')) {
+            return html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return $content;
     }
 }

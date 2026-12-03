@@ -12,6 +12,7 @@ namespace App\Service\CMS\Effective;
 use App\Entity\Page;
 use App\Exception\ServiceException;
 use App\Repository\SectionRepository;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -52,6 +53,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
         private readonly UserPermissionService $userPermissions,
         private readonly DataAccessSecurityService $dataAccess,
         private readonly EntityManagerInterface $entityManager,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -126,7 +128,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
             /** @var list<array<string, mixed>> $sections */
             $sections = array_values($sections);
 
-            return $this->memo[$memoKey] = EffectivePage::published($pageId, $publishedId, $sections);
+            return $this->memo[$memoKey] = EffectivePage::published($pageId, $publishedId, $sections, $this->translations);
         }
 
         return $this->draftOf($page);
@@ -152,6 +154,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
             $pageId,
             $rows,
             fn (int $sectionId): array => $this->liveFields($sectionId),
+            $this->translations,
         );
     }
 

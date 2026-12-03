@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Navigation;
 
+use App\Entity\Language;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Repository\NavigationMenuItemTranslationRepository;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
@@ -29,31 +31,87 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
         );
     }
 
+    private const REQUESTED = 3;
+    private const DEFAULT = 2;
+
+    /** @return list<int> the chain a reader passes: requested language, then the effective default */
+    private function chain(): array
+    {
+        return TranslationResolver::chainFor(self::REQUESTED, self::DEFAULT);
+    }
+
     public function testResolveLabelPrefersRequestedLanguageThenDefaultThenStored(): void
     {
         self::assertSame(
-            'Rechtliches',
+            'Legal',
             $this->support->resolveLabel(
-                [1 => 'Legal', 2 => 'Rechtliches'],
+                [self::DEFAULT => 'Rechtliches', self::REQUESTED => 'Legal'],
                 'Fallback',
-                2,
-                1,
+                $this->chain(),
             ),
+            'The requested language wins.',
         );
 
         self::assertSame(
-            'Legal',
+            'Rechtliches',
             $this->support->resolveLabel(
-                [1 => 'Legal'],
+                [self::DEFAULT => 'Rechtliches'],
                 'Fallback',
-                2,
-                1,
+                $this->chain(),
             ),
+            'A label missing in the requested language reads the effective default.',
         );
 
         self::assertSame(
             'Fallback',
-            $this->support->resolveLabel([], 'Fallback', 2, 1),
+            $this->support->resolveLabel([], 'Fallback', $this->chain()),
+            'The item\'s own label is the last step.',
+        );
+
+        self::assertNull($this->support->resolveLabel([], null, $this->chain()));
+        self::assertNull($this->support->resolveLabel([], '', $this->chain()));
+    }
+
+    public function testAnEmptyStoredTextFallsThrough(): void
+    {
+        self::assertSame(
+            'Rechtliches',
+            $this->support->resolveLabel(
+                [self::REQUESTED => '', self::DEFAULT => 'Rechtliches'],
+                'Fallback',
+                $this->chain(),
+            ),
+        );
+        self::assertSame(
+            'Rechtliches',
+            $this->support->resolveLabel(
+                [self::REQUESTED => '<p></p>', self::DEFAULT => 'Rechtliches'],
+                'Fallback',
+                $this->chain(),
+            ),
+            'An empty rich-text wrapper counts as missing.',
+        );
+        self::assertSame(
+            'Fallback',
+            $this->support->resolveLabel([self::REQUESTED => '  ', self::DEFAULT => ''], 'Fallback', $this->chain()),
+            'Nothing usable along the chain: the item\'s own label.',
+        );
+    }
+
+    public function testResolveTextFollowsTheChain(): void
+    {
+        self::assertSame(
+            'Beschreibung',
+            $this->support->resolveText([self::REQUESTED => '', self::DEFAULT => 'Beschreibung'], $this->chain()),
+        );
+        self::assertSame(
+            'Description',
+            $this->support->resolveText([self::REQUESTED => 'Description', self::DEFAULT => 'Beschreibung'], $this->chain()),
+        );
+        self::assertNull($this->support->resolveText([self::REQUESTED => null, self::DEFAULT => null], $this->chain()));
+        self::assertNull(
+            $this->support->resolveText([Language::INDEPENDENT_ID => 'Language independent'], $this->chain()),
+            'The language-independent row is not part of the chain of a menu text.',
         );
     }
 

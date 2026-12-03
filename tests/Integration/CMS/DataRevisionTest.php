@@ -251,10 +251,13 @@ final class DataRevisionTest extends QaKernelTestCase
 
     public function testTranslatedFieldsKeepTheirLanguage(): void
     {
-        $language = $this->asInt($this->db->fetchOne('SELECT id FROM languages WHERE id <> 1 ORDER BY id LIMIT 1'));
+        // Two real languages: a text under id 1 is refused (the language-independent row holds no translatable text).
+        $languages = array_map(fn (mixed $id): int => $this->asInt($id), $this->db->fetchFirstColumn('SELECT id FROM languages WHERE id <> 1 ORDER BY id LIMIT 2'));
+        self::assertCount(2, $languages);
+        [$language, $other] = $languages;
         $this->actAs(QaBaselineFixture::QA_USER_EMAIL);
         $recordId = $this->save('qa_rev_lang', [
-            'headline' => [['language_id' => 1, 'value' => 'Hello'], ['language_id' => $language, 'value' => 'Hallo']],
+            'headline' => [['language_id' => $other, 'value' => 'Hello'], ['language_id' => $language, 'value' => 'Hallo']],
         ]);
 
         $this->save('qa_rev_lang', [
@@ -268,7 +271,7 @@ final class DataRevisionTest extends QaKernelTestCase
         self::assertSame('Hallo Welt', $changes[0]['after']);
 
         $state = $this->revisions->stateAt($recordId, 2);
-        self::assertSame('Hello', $state['headline|1']->value);
+        self::assertSame('Hello', $state['headline|' . $other]->value);
         self::assertSame('Hallo Welt', $state['headline|' . $language]->value);
         self::assertSame('Hallo', $this->revisions->stateAt($recordId, 1)['headline|' . $language]->value);
     }

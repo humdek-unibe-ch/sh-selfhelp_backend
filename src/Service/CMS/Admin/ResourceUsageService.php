@@ -9,13 +9,14 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
+use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Plugin\Resource\PluginResourceServiceInterface;
 use App\Plugin\Resource\RegisteredResourceTypes;
 use App\Repository\ActionRepository;
 use App\Repository\PageRepository;
 use App\Repository\PagesFieldsTranslationRepository;
-use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
@@ -45,7 +46,7 @@ final class ResourceUsageService
         private readonly PageRepository $pages,
         private readonly ActionRepository $actions,
         private readonly PagesFieldsTranslationRepository $pageTitles,
-        private readonly CmsPreferenceService $cmsPreferences,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -88,7 +89,8 @@ final class ResourceUsageService
                 $pagesById[(int) $page->getId()] = $page;
             }
             $titlesByLanguage = $this->pageTitles->fetchTitleByLanguageForPages($pageIds);
-            $defaultLanguageId = $this->cmsPreferences->getEffectiveDefaultLanguageId();
+            // No language is requested: the chain is the effective default language.
+            $chain = $this->translations->chain(Language::INDEPENDENT_ID);
             foreach ($pageIds as $pageId) {
                 $page = $pagesById[$pageId] ?? null;
                 $canSee = $mayReadPages && $page !== null && $this->dataAccess->hasPermission(
@@ -101,12 +103,10 @@ final class ResourceUsageService
                     ++$hiddenPages;
                     continue;
                 }
-                $byLanguage = $titlesByLanguage[$pageId] ?? [];
-                $title = $byLanguage[$defaultLanguageId] ?? (array_values($byLanguage)[0] ?? null);
                 $visiblePages[] = [
                     'id' => $pageId,
                     'keyword' => (string) $page->getKeyword(),
-                    'title' => is_string($title) && $title !== '' ? $title : null,
+                    'title' => TranslationResolver::pickAlong($titlesByLanguage[$pageId] ?? [], $chain),
                     'draft_uses' => isset($draftSet[$pageId]),
                     'published_uses' => isset($publishedSet[$pageId]),
                 ];

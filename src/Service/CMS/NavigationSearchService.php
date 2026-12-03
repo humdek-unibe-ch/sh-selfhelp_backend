@@ -9,6 +9,7 @@ namespace App\Service\CMS;
 
 use App\Repository\PagesFieldsTranslationRepository;
 use App\Service\CMS\Frontend\PageService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 
@@ -19,7 +20,7 @@ class NavigationSearchService extends BaseService
 {
     public function __construct(
         private readonly PageService $pageService,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly NavigationMenuService $navigationMenuService,
         private readonly NavigationSearchIndexService $navigationSearchIndexService,
         private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
@@ -36,7 +37,7 @@ class NavigationSearchService extends BaseService
             return [];
         }
 
-        $languageId = $languageId ?? $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+        $languageId = $languageId ?? $this->translationResolver->effectiveDefaultLanguageId();
         $navigation = $this->navigationMenuService->getPublicNavigationPayload($mode, $languageId);
         $searchConfig = $this->searchConfigFromNavigation($navigation);
         $minChars = $searchConfig['min_chars'];
@@ -305,7 +306,7 @@ class NavigationSearchService extends BaseService
         if ($query === '') {
             return [];
         }
-        $languageId = $languageId ?? $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+        $languageId = $languageId ?? $this->translationResolver->effectiveDefaultLanguageId();
         $navigation = $this->navigationMenuService->getPublicNavigationPayload($mode, $languageId);
         $searchConfig = $this->searchConfigFromNavigation($navigation);
         $minChars = $searchConfig['min_chars'];

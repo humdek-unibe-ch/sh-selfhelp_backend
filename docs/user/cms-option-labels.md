@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors.
 Status: active.
 Applies to: Select, radio, combobox, and segmented-control sections.
-Last verified: 2026-07-09.
+Last verified: 2026-12-01.
 Source of truth: The section inspector Options grid and public page rendering.
 
 Open an option-based section and use its Options grid:
@@ -23,4 +23,4 @@ The editor identifies the exact row and language for missing labels, duplicate o
 
 Records store codes, not translated text. In public list/detail templates use `{{_category_label}}` for one choice or `{{_tags_labels}}` for a multi-choice field. These underscore variables are generated at runtime and cannot be used as real form field names.
 
-Older options containing `text` or `label` still render. If a translation is missing, SelfHelp tries the instance default language, then the legacy label, then the code.
+Older options containing `text` or `label` still render. If a translation is missing or empty, SelfHelp tries the instance default language, then the legacy label, then the code. The instance default language is the one set in the CMS preferences; when none is set, it is the language with the lowest id.
