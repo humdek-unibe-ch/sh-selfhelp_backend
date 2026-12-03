@@ -3,8 +3,8 @@
 - **Audience:** developers and technical operators.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten: real category list and permissions; the per-category stats route and the frontend sample code were removed because no route serves them).
-- **Source of truth:** `src/Controller/Api/V1/Admin/AdminCacheController.php`, `src/Service/Cache/Core/CacheService.php`, `src/Service/Cache/Core/CacheStatsService.php`, `config/schemas/api/v1/responses/admin/cache/`.
+- **Last verified:** 2026-12-02 (`cache:clear-api-routes` also drops the compiled router files; F473. The admin `POST …/api-routes/clear` still clears only the Redis category).
+- **Source of truth:** `src/Controller/Api/V1/Admin/AdminCacheController.php`, `src/Service/Cache/Core/CacheService.php`, `src/Service/Cache/Core/CacheStatsService.php`, `src/Service/Cache/Command/ClearApiRoutesCacheCommand.php`, `src/Service/Cache/ApiRouteCacheRefresh.php`, `config/schemas/api/v1/responses/admin/cache/`.
 
 The backend has one cache, `CacheService` on Redis. Entries belong to a category and are cleared by raising a generation counter, never by searching keys. How it works: [17-global-cache-system.md](../../developer/17-global-cache-system.md). These routes show statistics and clear entries by hand; normal writes clear what they changed themselves.
 
@@ -23,7 +23,7 @@ Lifetimes: 30 minutes for permissions, groups, roles and data tables; 2 hours fo
 | `POST /admin/cache/clear/all` | `admin.cache.clear` | | Invalidates every category; `{cleared: true, timestamp}` |
 | `POST /admin/cache/clear/category` | `admin.cache.clear` | `{ "category": "<name>" }` (`requests/admin/cache_clear_category.json`) | Invalidates one category |
 | `POST /admin/cache/clear/user` | `admin.cache.clear` | `{ "user_id": <int ≥ 1> }` (`requests/admin/cache_clear_user.json`) | Invalidates the user's entity scope |
-| `POST /admin/cache/api-routes/clear` | `admin.cache.clear` | | Clears the API route collection cache (same as `php bin/console cache:clear-api-routes`) |
+| `POST /admin/cache/api-routes/clear` | `admin.cache.clear` | | Clears the Redis `api_routes` category. For a new database route to match without a full `cache:clear`, use `php bin/console cache:clear-api-routes` (or a migration): that command also removes the compiled router files (`ApiRouteCacheRefresh`) |
 | `POST /admin/cache/stats/reset` | `admin.cache.manage` | | Resets the counters |
 
 All answers use the standard envelope. A failure answers 500 with a short message; the exception is logged.

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-02 (`cache:clear-api-routes` clears Redis and the compiled router; F473).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Common failures when running the SelfHelp backend test suite, with the diagnostic to run and the fix. See `docs/developer/15-testing-guidelines.md` for the overall setup and `AGENTS.md` → Testing Rules for policy.
@@ -77,8 +77,8 @@ Each entry: **symptom → diagnostic → likely cause → fix**.
 
 - **Symptom**: a route you just seeded via a migration (e.g. `/cms-api/v1/health`) 404s in a test or request, even though `php bin/console debug:router | grep <route>` lists it.
 - **Diagnostic**: confirm the row exists (`php bin/console dbal:run-sql "SELECT * FROM api_routes WHERE route_name='<name>'" --env=test`) — if it does but requests still 404, it is a stale route cache.
-- **Cause**: `ApiRouteLoader` caches the route collection (Redis, all envs except `dev`) and Symfony compiles the matcher into `var/cache/<env>`. After a migration adds a route, both can be stale. Clearing in the wrong order re-warms the compiled matcher from the still-stale cached collection.
-- **Fix**: clear the API-routes cache **first**, then the Symfony cache: `php bin/console cache:clear-api-routes --env=test && php bin/console cache:clear --env=test`. (CI never hits this — a fresh checkout compiles the router after migrations + an empty cache.)
+- **Cause**: `ApiRouteLoader` caches the route collection (Redis, all envs except `dev`) and Symfony compiles the matcher into `var/cache/<env>`. After a migration adds a route, both can be stale if neither was cleared.
+- **Fix**: `php bin/console cache:clear-api-routes --env=test` clears the Redis category **and** removes `url_matching_routes.php` / `url_generating_routes.php` (and their `.meta`), so the next request rebuilds the matcher from the fresh collection — a full `cache:clear` is not required for the new route. A successful `doctrine:migrations:migrate` does the same via `MigrationsCacheInvalidationListener`. (CI never hits this — a fresh checkout compiles the router after migrations + an empty cache.)
 
 ## "Production logic changed to make a test pass" — PR rejected
 
