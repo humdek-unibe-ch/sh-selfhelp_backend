@@ -161,6 +161,44 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         self::assertNotNull($this->service(DataService::class)->findRecordInTable($tableId, $recordId, true), 'kept with its history');
     }
 
+    public function testASignedInUserDeletesAsThemselvesButNotAsSomebodyElse(): void
+    {
+        $owner = $this->createUser('qa.p31.deleter@selfhelp.test');
+        $other = $this->createUser('qa.p31.bystander@selfhelp.test');
+        $this->signInAs($owner);
+        $recordId = $this->writer->saveFor(self::PLUGIN, $owner, $owner, self::TABLE, ['answer' => 'mine']);
+        $tableId = (int) $this->tables->findId(self::PLUGIN, self::TABLE);
+
+        try {
+            $this->writer->deleteRecord(self::PLUGIN, $other, self::TABLE, $recordId);
+            self::fail('A person named as actor must be the one who is signed in.');
+        } catch (\InvalidArgumentException) {
+            self::assertNotNull($this->service(DataService::class)->findRecordInTable($tableId, $recordId), 'the refused delete left the record');
+        }
+
+        $this->writer->deleteRecord(self::PLUGIN, $owner, self::TABLE, $recordId);
+        self::assertNull($this->service(DataService::class)->findRecordInTable($tableId, $recordId), 'the signed-in actor deleted it');
+    }
+
+    public function testDeletingARecordThatIsNotThereIsNotFound(): void
+    {
+        $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
+
+        try {
+            $this->writer->deleteRecord(self::PLUGIN, PluginRecordWriterInterface::SYSTEM_ACTOR, self::TABLE, 999999);
+            self::fail('A record the table does not have cannot be deleted.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_NOT_FOUND, $e->getCode());
+        }
+
+        try {
+            $this->writer->deleteRecord(self::PLUGIN, PluginRecordWriterInterface::SYSTEM_ACTOR, 'qa_users_missing', 1);
+            self::fail('A table that does not exist has no record to delete.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_NOT_FOUND, $e->getCode());
+        }
+    }
+
     public function testAnotherPluginsTableIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
