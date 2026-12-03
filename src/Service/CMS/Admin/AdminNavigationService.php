@@ -23,11 +23,13 @@ use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\NavigationMenuService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\NavigationItemRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -49,9 +51,25 @@ class AdminNavigationService extends BaseService
         private readonly NavigationHeaderLayerSupport $navigationHeaderLayerSupport,
         private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
         private readonly NavigationMenuItemTranslationSupport $navigationMenuItemTranslationSupport,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly TransactionService $transactionService,
+        private readonly NavigationItemJournal $itemJournal,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
+    }
+
+    /**
+     * The history of a menu item (kind `navigation_item`: its place, what it points at, its settings and its texts in
+     * every language), newest first, in the shape of the other history routes.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws \App\Exception\ServiceException 404 when the menu item does not exist
+     */
+    public function getMenuItemHistory(int $itemId, int $page = 1, int $pageSize = 20): array
+    {
+        $this->requireMenuItem($itemId);
+
+        return $this->revisionHistory->page(NavigationItemRevisionAdapter::KIND, $itemId, $page, $pageSize);
     }
 
     /**
@@ -163,11 +181,19 @@ class AdminNavigationService extends BaseService
             $this->entityManager->flush();
 
             $this->syncMenuItemTranslations($parentItem, $data);
+            $this->entityManager->flush();
 
             $createdChildren = [];
             if ($parentPage instanceof Page && $pagesToCreate !== []) {
                 $createdChildren = $this->createStoredChildMenuItems($menu, $parentItem, $pagesToCreate);
                 $this->entityManager->flush();
+            }
+
+            // Journal (kind navigation_item): every created item starts its own history, with its texts (they are
+            // flushed above: the journal reads the rows).
+            $this->itemJournal->created($parentItem);
+            foreach ($createdChildren as $createdChild) {
+                $this->itemJournal->created($createdChild);
             }
 
             $this->entityManager->commit();
@@ -214,13 +240,16 @@ class AdminNavigationService extends BaseService
             }
             $this->navigationMenuDepthSupport->assertDepthAllowed($parent instanceof NavigationMenuItem ? $parent : null);
         }
-        $this->applyMenuItemPayload($item, $data);
-        $this->navigationHeaderLayerSupport->assertNoChildrenForTopLayer(
-            $item->getLayer(),
-            $this->navigationMenuItemRepository->countChildren($item),
-        );
-        $this->syncMenuItemTranslations($item, $data);
-        $this->entityManager->flush();
+        // One revision of the item (journal kind navigation_item): its place, settings and texts as they were and are.
+        $this->itemJournal->around($itemId, function () use ($item, $data): void {
+            $this->applyMenuItemPayload($item, $data);
+            $this->navigationHeaderLayerSupport->assertNoChildrenForTopLayer(
+                $item->getLayer(),
+                $this->navigationMenuItemRepository->countChildren($item),
+            );
+            $this->syncMenuItemTranslations($item, $data);
+            $this->entityManager->flush();
+        });
         $this->navigationMenuService->invalidateNavigationCaches();
         $this->logMenuItemChange('update', $item);
 
@@ -230,11 +259,33 @@ class AdminNavigationService extends BaseService
         );
     }
 
+    /**
+     * Set texts of one item in one language and leave every other text as it is (the Translations screen writes
+     * single texts; the builder's `PUT` replaces whole sets). One `navigation_item` revision with the door
+     * `translation`, the navigation caches cleared and the change logged, like every other write of an item. The
+     * caller has checked `admin.navigation.update`: a menu has no per-item grants.
+     *
+     * @param array<string, string|null> $texts `label`, `description` or `aria_label` => the new text (empty clears it)
+     * @throws \App\Exception\ServiceException 404 the item does not exist, 400 `language_independent_not_translatable`
+     */
+    public function writeMenuItemTexts(int $itemId, int $languageId, array $texts): void
+    {
+        $item = $this->requireMenuItem($itemId);
+        $defaultLanguageId = $this->resolveDefaultLanguageId();
+        $this->itemJournal->around($itemId, function () use ($item, $languageId, $texts, $defaultLanguageId): void {
+            foreach ($texts as $field => $value) {
+                $this->navigationMenuItemTranslationSupport->writeText($item, $languageId, $field, $value, $defaultLanguageId);
+            }
+        }, LookupService::DATA_REVISION_SOURCES_TRANSLATION);
+        $this->navigationMenuService->invalidateNavigationCaches();
+        $this->logMenuItemChange('update', $item);
+    }
+
     public function deleteMenuItem(int $itemId): void
     {
         $item = $this->requireMenuItem($itemId);
-        $this->entityManager->remove($item);
-        $this->entityManager->flush();
+        // Journal (kind navigation_item): the item and the items below it end with a `delete` revision.
+        $this->itemJournal->remove([$item]);
         $this->navigationMenuService->invalidateNavigationCaches();
         $this->logMenuItemChange('delete', $item);
     }
@@ -246,7 +297,17 @@ class AdminNavigationService extends BaseService
     {
         $menu = $this->requireMenuByKey($menuKey);
         $this->entityManager->beginTransaction();
+        /** @var array<int, \App\Service\Revision\RevisionScope> $scopes the items this move may change, each with its state before */
+        $scopes = [];
         try {
+            $movable = [];
+            foreach ($order as $row) {
+                $moved = $this->navigationMenuItemRepository->find($row['item_id']);
+                if ($moved instanceof NavigationMenuItem && $moved->getNavigationMenu()?->getId() === $menu->getId()) {
+                    $movable[] = $row['item_id'];
+                }
+            }
+            $scopes = $this->itemJournal->begin($movable);
             foreach ($order as $row) {
                 $itemId = $row['item_id'];
                 $item = $this->navigationMenuItemRepository->find($itemId);
@@ -280,8 +341,11 @@ class AdminNavigationService extends BaseService
                 }
             }
             $this->entityManager->flush();
+            // Journal (kind navigation_item): an item whose place changed gets a revision; the others store nothing.
+            $this->itemJournal->finish($scopes);
             $this->entityManager->commit();
         } catch (\Throwable $e) {
+            $this->itemJournal->abandon($scopes);
             $this->entityManager->rollback();
             throw $e;
         }
@@ -837,6 +901,9 @@ class AdminNavigationService extends BaseService
      */
     private function assertTranslatableLabelsPresent(array $data, string $typeCode): void
     {
+        // C10 first, before anything is changed: menu texts never go under language id 1.
+        $this->navigationMenuItemTranslationSupport->assertTextsAllowed($data);
+
         try {
             $this->navigationMenuItemTranslationSupport->assertTranslatableLabelsPresent(
                 $data,
@@ -862,6 +929,6 @@ class AdminNavigationService extends BaseService
 
     private function resolveDefaultLanguageId(): int
     {
-        return $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+        return $this->translationResolver->effectiveDefaultLanguageId();
     }
 }

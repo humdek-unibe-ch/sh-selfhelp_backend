@@ -380,7 +380,7 @@ Each type has a `_subject` and `_body` field. Both are optional; when absent the
 | `mail_welcome`   | `mail_welcome_subject`    | `mail_welcome_body`     | Post-validation welcome       |
 | `mail_recovery`  | `mail_recovery_subject`   | `mail_recovery_body`    | Password recovery (reserved — fields are seeded but no runtime sender exists yet) |
 
-Template fields are translated content (resolved using the CMS default language returned by `CmsPreferenceService::getDefaultLanguageId()`, falling back to `en-GB`). Subject fields are always stripped of HTML tags before use; body fields are returned as-is and rendered as HTML or plain text according to `mail_is_html`.
+Template fields are translated content. The subject and the body are each read along the translation chain of `TranslationResolver`: the recipient's language when the mail names one, then the effective default language (the CMS default language, else the real language with the lowest id); an empty text counts as missing. Only a part no language provides comes from `MailTemplateDefaults`, in the recipient's locale, else the locale of the first language of the chain that ships defaults, else `en-GB`. Subject fields are always stripped of HTML tags before use; body fields are returned as-is and rendered as HTML or plain text according to `mail_is_html`. See [docs/developer/cms-translation.md](docs/developer/cms-translation.md).
 
 `{{placeholder}}` interpolation in both subject and body is performed by `InterpolationService` using the `$vars` argument.
 

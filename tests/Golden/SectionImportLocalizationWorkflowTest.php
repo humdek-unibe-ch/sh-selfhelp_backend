@@ -37,13 +37,15 @@ use Symfony\Component\HttpFoundation\Response;
  *      card -> card-segment -> text).
  *   3. A content field authored ONLY in the default language (de-CH) falls back
  *      to that default for an en-GB viewer — proving the render-time
- *      default-language fallback (PageService +
- *      SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback).
+ *      default-language fallback (PageService applies the translation chain of
+ *      TranslationResolver: the viewer's language, then the effective default
+ *      language; SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback
+ *      reads the rows of that chain).
  *
  * (1)+(2) are why the curated examples must carry content in the default content
  * language, not en-GB alone: with default = de-CH, an en-GB-only content field
- * is empty for the default (German) audience because the fallback merge is
- * skipped when the requested language IS the default. All data is qa_-prefixed
+ * is empty for the default (German) audience because the chain of a viewer of
+ * the default language holds that language only. All data is qa_-prefixed
  * and rolled back by the DAMA transaction.
  */
 #[TestGroup('golden')]

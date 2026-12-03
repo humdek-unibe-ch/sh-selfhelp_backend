@@ -94,6 +94,8 @@ final class LookupService
     public const DATA_REVISION_SOURCES_IMPORT = 'import';
     public const DATA_REVISION_SOURCES_SYSTEM = 'system';
     public const DATA_REVISION_SOURCES_PLUGIN = 'plugin';
+    /** A translation written through the Translations screen or its import; it never fires the table's actions. */
+    public const DATA_REVISION_SOURCES_TRANSLATION = 'translation';
 
     // actionScheduleTypes
     public const ACTION_SCHEDULE_TYPES_IMMEDIATELY = 'immediately';

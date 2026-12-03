@@ -83,7 +83,9 @@ Published versions store complete page structures with all language translations
 }
 ```
 
-When serving, the system extracts the requested language and re-runs dynamic elements.
+When serving, the system picks every field along the translation chain (the requested language, then the effective default language; an empty value counts as missing, see [cms-translation.md](./cms-translation.md)) and re-runs dynamic elements.
+
+The version holds each language's own text and the properties (language-independent, stored under language id `1`); it does **not** copy the default language's text into the section. The chain is applied when the version is served, so a change of the CMS default language shows at once on a published page, without publishing again. A version published before this change still carries the default language's text at the top of the section: that text only fills a field that has no value along the chain, so it never wins over a translation. No stored version is rewritten.
 
 ### Fast Unpublished Changes Detection
 
@@ -106,6 +108,18 @@ $hasChanges = $pageVersionService->hasUnpublishedChanges($pageId);
 - "Unpublished Changes" badges
 - Navigation warnings
 - Dashboard overviews
+
+**Unpublished translations.** A text saved through the Translations screen
+(`PUT /admin/translations/entries`) lands in the draft like any other edit, so it
+is invisible to visitors until the page is published.
+`GET /admin/translations/unpublished` lists the pages whose draft holds translated
+text the published copy does not: it compares the draft texts with
+`pages.published_json` per real language (a page never published counts when it
+holds text; the pages read live, `sh-global-values`, `sh-mail-config` and
+`sh-cms-preferences`, have no draft and are never listed) and says per page
+whether the caller may publish it (`admin.page_version.publish` and the update
+grant). Nothing is stored for it
+([25-admin-translations.md](../reference/api/25-admin-translations.md#unpublished)).
 
 ### What Gets Stored vs. What Gets Re-run
 
@@ -727,8 +741,9 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page, ar
 {
     $user = $this->userContextAwareService->getCurrentUser();
     $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
-    // one entry per route-param set, so /team/7 and /team/8 never collide
-    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}" . $this->routeCacheSuffix($routeParams);
+    // one entry per route-param set, so /team/7 and /team/8 never collide;
+    // the effective default language ends the translation chain, so it is part of the key
+    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}_d{$defaultLanguageId}" . $this->routeCacheSuffix($routeParams);
 
     // Extract data table dependencies for cache scoping
     $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($page_id);
@@ -764,7 +779,7 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page, ar
 ```
 
 **Draft Caching Characteristics:**
-- **Cache Key**: `page_draft_v2_{page_id}_{languageId}` plus a suffix per route-param set
+- **Cache Key**: `page_draft_v2_{page_id}_{languageId}_d{effectiveDefaultLanguageId}` plus a suffix per route-param set (a change of the default language is a new entry, never a stale hit)
 - **Entity Scopes**: Page, User, Language, Data Tables
 - **Content**: Fully interpolated page with dynamic data
 - **Invalidation**: When page structure, user data, or dependent data tables change

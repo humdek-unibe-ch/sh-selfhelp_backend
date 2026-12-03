@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Cache;
 
 use App\EventListener\MigrationsCacheInvalidationListener;
+use App\Service\Cache\ApiRouteCacheRefresh;
 use App\Service\Cache\Core\CacheService;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\Migrations\DependencyFactory;
@@ -86,7 +87,8 @@ final class MigrationsCacheInvalidationTest extends QaKernelTestCase
             }
         };
 
-        $listener = new MigrationsCacheInvalidationListener($failing, $logger);
+        $refresh = new ApiRouteCacheRefresh($failing, sys_get_temp_dir());
+        $listener = new MigrationsCacheInvalidationListener($refresh, $failing, $logger);
 
         self::assertFalse($listener->clear());
         self::assertCount(1, $logger->errors);

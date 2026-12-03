@@ -27,6 +27,7 @@ use App\Routing\PageRouteResolverService;
 use App\Service\CMS\Frontend\PageService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\FormValidationService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
@@ -64,6 +65,7 @@ class FormListContextResolver extends BaseService
         private readonly DataTableFilterService $dataTableFilterService,
         private readonly LegacyFilterTranslator $legacyFilterTranslator,
         private readonly FormFieldKeyResolver $keyResolver,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -481,15 +483,20 @@ class FormListContextResolver extends BaseService
      * not in scope — useless for the "does the template reference this field?"
      * check.
      *
+     * Each field shows the visitor's language, else the effective default language's text; a property is
+     * stored once, under the language-independent row, which is why that row is part of the chain here.
+     *
+     * @param list<int>|null $chain the languages to read, in order; null builds it (the recursion hands it down)
      * @return list<array<string, mixed>>
      */
-    private function entryChildrenTemplate(EffectivePage $effective, int $sectionId, int $languageId): array
+    private function entryChildrenTemplate(EffectivePage $effective, int $sectionId, int $languageId, ?array $chain = null): array
     {
         if ($effective->isPublished()) {
             // Published JSON still holds the author tokens (data-view style).
             return $this->rowTemplate($effective, $sectionId, $languageId);
         }
 
+        $chain ??= $this->translations->chain($languageId, true);
         $childIds = $this->entityManager->getConnection()->fetchFirstColumn(
             'SELECT id_child_section FROM rel_sections_hierarchy WHERE id_parent_section = :p ORDER BY position',
             ['p' => $sectionId],
@@ -507,18 +514,12 @@ class FormListContextResolver extends BaseService
             $raw = $effective->rawFields($id);
             $fields = [];
             foreach ($raw as $name => $byLanguage) {
-                if ($byLanguage === []) {
-                    $fields[(string) $name] = ['content' => ''];
-                    continue;
-                }
-                $fallbackKey = array_key_first($byLanguage);
-                $content = $byLanguage[$languageId] ?? $byLanguage[1] ?? $byLanguage[$fallbackKey];
-                $fields[(string) $name] = ['content' => $content];
+                $fields[(string) $name] = ['content' => TranslationResolver::pickAlong($byLanguage, $chain) ?? ''];
             }
             $template[] = [
                 'id' => $id,
                 'fields' => $fields,
-                'children' => $this->entryChildrenTemplate($effective, $id, $languageId),
+                'children' => $this->entryChildrenTemplate($effective, $id, $languageId, $chain),
             ];
         }
 

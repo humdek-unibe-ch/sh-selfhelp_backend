@@ -16,6 +16,7 @@ use App\Entity\PagesFieldsTranslation;
 use App\Repository\PagesFieldsTranslationRepository;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -25,10 +26,11 @@ use App\Tests\Support\QaKernelTestCase;
  * real DB (plan Phase 12: translation repositories).
  *
  * Exercises the page-title translation query the frontend page list relies on:
- * primary-language fetch (display-field only), language fallback to the default
- * when the primary row is missing, the field-level "effectively empty" merge
- * (an empty rich-text wrapper must not win over a real default), the
- * missing-translation shape, and the no-fallback-requested passthrough.
+ * primary-language fetch (display-field only), the language chain (the
+ * caller's {@see TranslationResolver::chain()}: requested language, then the
+ * effective default) when the primary row is missing, the field-level
+ * "effectively empty" merge (an empty rich-text wrapper must not win over a
+ * real default), the missing-translation shape, and a chain of one language.
  *
  * Uses the seeded `title` display field (id 22) and the seeded `de-CH` / `en-GB`
  * languages, resolved by name/locale rather than hard-coded ids. DAMA rolls the
@@ -83,8 +85,7 @@ final class PagesFieldsTranslationRepositoryTest extends QaKernelTestCase
 
         $result = $this->repository->fetchTitleTranslationsWithFallback(
             [$this->pageId($page)],
-            $this->primaryId(),
-            $this->fallbackId()
+            $this->chain(),
         );
 
         self::assertSame(
@@ -103,8 +104,7 @@ final class PagesFieldsTranslationRepositoryTest extends QaKernelTestCase
 
         $result = $this->repository->fetchTitleTranslationsWithFallback(
             [$this->pageId($page)],
-            $this->primaryId(),
-            $this->fallbackId()
+            $this->chain(),
         );
 
         self::assertSame(
@@ -122,8 +122,7 @@ final class PagesFieldsTranslationRepositoryTest extends QaKernelTestCase
 
         $result = $this->repository->fetchTitleTranslationsWithFallback(
             [$this->pageId($page)],
-            $this->primaryId(),
-            $this->fallbackId()
+            $this->chain(),
         );
 
         self::assertSame('qa_real_primary_title', $this->titleOf($result, $page));
@@ -136,32 +135,49 @@ final class PagesFieldsTranslationRepositoryTest extends QaKernelTestCase
         $pageId = $this->pageId($page);
         $result = $this->repository->fetchTitleTranslationsWithFallback(
             [$pageId],
-            $this->primaryId(),
-            $this->fallbackId()
+            $this->chain(),
         );
 
         self::assertArrayHasKey($pageId, $result);
         self::assertSame([], $result[$pageId], 'A page with no title translations yields an empty field map.');
     }
 
-    public function testFetchWithoutDefaultLanguageReturnsPrimaryOnly(): void
+    public function testFetchWithAChainOfOneLanguageReadsThatLanguageOnly(): void
     {
         $page = $this->pages->createPage('qa_pft_no_default', true);
         $this->setTitle($page, $this->primary, 'qa_only_primary');
+        $this->setTitle($page, $this->fallback, 'qa_other_language');
 
         $result = $this->repository->fetchTitleTranslationsWithFallback(
             [$this->pageId($page)],
-            $this->primaryId(),
-            null
+            [$this->primaryId()],
         );
 
         self::assertSame('qa_only_primary', $this->titleOf($result, $page));
+
+        $pageWithoutPrimary = $this->pages->createPage('qa_pft_chain_one_missing', true);
+        $this->setTitle($pageWithoutPrimary, $this->fallback, 'qa_not_in_the_chain');
+        $result = $this->repository->fetchTitleTranslationsWithFallback(
+            [$this->pageId($pageWithoutPrimary)],
+            [$this->primaryId()],
+        );
+        self::assertNull($this->titleOf($result, $pageWithoutPrimary), 'A language outside the chain is never read.');
     }
 
     public function testFetchReturnsEmptyForEmptyPageList(): void
     {
         self::assertSame([], $this->repository->fetchTitleTranslationsForPages([], $this->primaryId()));
-        self::assertSame([], $this->repository->fetchTitleTranslationsWithFallback([], $this->primaryId(), $this->fallbackId()));
+        self::assertSame([], $this->repository->fetchTitleTranslationsWithFallback([], $this->chain()));
+    }
+
+    /**
+     * The chain a reader passes: the requested language, then the effective default (the fallback language here).
+     *
+     * @return list<int>
+     */
+    private function chain(): array
+    {
+        return TranslationResolver::chainFor($this->primaryId(), $this->fallbackId());
     }
 
     private function setTitle(Page $page, Language $language, string $content): void

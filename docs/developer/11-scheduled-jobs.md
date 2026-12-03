@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-02.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -416,7 +416,8 @@ due; the runner then sends them in execution-time order
 (`date_to_be_executed ASC, id ASC`) on its next tick.
 
 Every clock decision of planning and running (the planner, the runner, the
-inactivity scan, the time triggers) asks `UserClock` with the user id. For a real
+inactivity scan, the time triggers, and the timezone move's "future") asks
+`UserClock` with the user id. For a real
 user it is the real time; for a test participant it is the real time plus
 `users.test_clock_offset_seconds` (see [Test participants](#test-participants)).
 

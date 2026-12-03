@@ -17,6 +17,7 @@ use App\Repository\UserRepository;
 use App\Service\Auth\MailTemplateDefaults;
 use App\Service\Auth\MailTemplateService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
@@ -51,6 +52,7 @@ class ActionSchedulerService extends BaseService
         private readonly VariableResolverService $variableResolverService,
         private readonly UserClock $clock,
         private readonly EntityManagerInterface $entityManager,
+        private readonly TranslationResolver $translationResolver,
         // The job types of enabled plugins (C12). Optional so a scheduler built by hand plans core jobs only.
         private readonly ?PluginActionJobTypes $pluginJobTypes = null
     ) {
@@ -605,7 +607,8 @@ class ActionSchedulerService extends BaseService
      *
      * Admin-authored subjects/bodies are stored as CMS translation keys (the key based
      * `block_<block key>.job_<job key>.notification.subject`, C17); this maps the key to the
-     * recipient's language content of the pinned version (falling back to the CMS default language).
+     * recipient's language content of the pinned version, falling back to the effective default
+     * language through the translation resolver (an empty text counts as missing).
      * Literal text and `{{...}}` placeholders that are not translation keys
      * pass through unchanged, so the value is always safe to render afterwards.
      */
@@ -615,21 +618,12 @@ class ActionSchedulerService extends BaseService
             return $value;
         }
 
-        $languageIds = [];
-        foreach ([$recipient->getLanguage()?->getId(), $this->cmsPreferenceService->getEffectiveDefaultLanguageId()] as $languageId) {
-            if (is_int($languageId) && $languageId > 0 && !in_array($languageId, $languageIds, true)) {
-                $languageIds[] = $languageId;
-            }
-        }
+        $content = $this->translationResolver->pick(
+            $snapshot->translations[$value] ?? [],
+            (int) $recipient->getLanguage()?->getId(),
+        );
 
-        foreach ($languageIds as $languageId) {
-            $content = $snapshot->text($value, $languageId);
-            if ($content !== null) {
-                return $content;
-            }
-        }
-
-        return $value;
+        return $content ?? $value;
     }
 
     /**
@@ -661,7 +655,7 @@ class ActionSchedulerService extends BaseService
      * platform, maintenance note + global values) via the shared resolver, so
      * action templates interpolate the same `{{system.*}}` set as page/section
      * content. Localised to the recipient's language for global-value
-     * translation, falling back to the CMS default language.
+     * translation, falling back to the effective default language.
      *
      * @return array<string, mixed>
      */
@@ -669,7 +663,7 @@ class ActionSchedulerService extends BaseService
     {
         $languageId = $recipient->getLanguage()?->getId();
         if (!is_int($languageId) || $languageId <= Language::INDEPENDENT_ID) {
-            $languageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+            $languageId = $this->translationResolver->effectiveDefaultLanguageId();
         }
 
         return $this->variableResolverService->getAllVariables(null, $languageId, true);

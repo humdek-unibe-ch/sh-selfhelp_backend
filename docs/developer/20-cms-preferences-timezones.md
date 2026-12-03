@@ -3,7 +3,7 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten against the code; the SelfHelp 1 migration notes and invented example code were removed).
+- **Last verified:** 2026-12-01 (the effective default is read through `TranslationResolver`; the lowest real language is cached; earlier: rewritten against the code, the SelfHelp 1 migration notes and invented example code were removed).
 - **Source of truth:** `src/Service/CMS/CmsPreferenceService.php`, `src/Service/CMS/Admin/AdminCmsPreferenceService.php`, `src/Service/CMS/Admin/PageFieldService.php`, `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`.
 
 ## Where the preferences live
@@ -17,11 +17,13 @@ Instance preferences are page fields of the system page `sh-cms-preferences` (`C
 | `anonymous_users` | Number of anonymous users. | `getAnonymousUsers()` |
 | `firebase_config` | Firebase configuration text for push. | `getFirebaseConfig()` |
 
-Code that needs the default language calls `getEffectiveDefaultLanguageId()`; no `?? 1` (rule 2.7). One translation fallback for every per-language text is an approved target (rule 2.8).
+Code that reads a per-language text does not read the default language here: it asks `TranslationResolver` for the chain (`chain()`, `effectiveDefaultLanguageId()`), which calls `getEffectiveDefaultLanguageId()` (rule 2.8, [cms-translation.md](cms-translation.md)). `getDefaultLanguageId()` (the raw setting) is read only by the preference services and `LanguageService`. `tests/Unit/Architecture/TranslationFallbackGuardTest.php` enforces both, with a short recorded allowlist for code that needs the default language as an identity, not as text. No `?? 1` (rule 2.7).
 
 ## Reading and caching
 
 `CmsPreferenceService::getCmsPreferences()` reads all four fields in one query and caches them in category `cms_preferences`, scoped to the preferences page. When the page is missing it returns defaults (timezone `Europe/Zurich`, everything else empty).
+
+`getEffectiveDefaultLanguageId()` returns the setting when it names a real language; otherwise the lowest real language id, read once with `LanguageRepository::findLowestRealLanguageId()` and kept as the list entry `lowest_real_language_id` of the `languages` cache category (a list, so adding, changing or deleting a language in the language admin clears it).
 
 `AdminCmsPreferenceService::getCmsPreferences()` adds the default language object for the admin.
 

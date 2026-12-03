@@ -345,7 +345,10 @@
                                     }
                                 },
                                 "placeholder": {
-                                    "all": {
+                                    "de-CH": {
+                                        "content": "name@example.org"
+                                    },
+                                    "en-GB": {
                                         "content": "name@example.org"
                                     }
                                 }
@@ -702,7 +705,10 @@
                                                             }
                                                         },
                                                         "img_src": {
-                                                            "all": {
+                                                            "de-CH": {
+                                                                "content": "{{team_member.portrait__url}}"
+                                                            },
+                                                            "en-GB": {
                                                                 "content": "{{team_member.portrait__url}}"
                                                             }
                                                         },
@@ -1104,7 +1110,10 @@
                                                                     }
                                                                 },
                                                                 "img_src": {
-                                                                    "all": {
+                                                                    "de-CH": {
+                                                                        "content": "{{team_member.portrait__url}}"
+                                                                    },
+                                                                    "en-GB": {
                                                                         "content": "{{team_member.portrait__url}}"
                                                                     }
                                                                 },

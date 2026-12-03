@@ -403,7 +403,10 @@
                                     }
                                 },
                                 "datepicker_placeholder": {
-                                    "all": {
+                                    "de-CH": {
+                                        "content": "2026-07-06"
+                                    },
+                                    "en-GB": {
                                         "content": "2026-07-06"
                                     }
                                 }
@@ -779,7 +782,10 @@
                                             "style_name": "image",
                                             "fields": {
                                                 "img_src": {
-                                                    "all": {
+                                                    "de-CH": {
+                                                        "content": "{{news_item.image__url}}"
+                                                    },
+                                                    "en-GB": {
                                                         "content": "{{news_item.image__url}}"
                                                     }
                                                 },
@@ -1223,7 +1229,10 @@
                                             "style_name": "image",
                                             "fields": {
                                                 "img_src": {
-                                                    "all": {
+                                                    "de-CH": {
+                                                        "content": "{{news_item.image__url}}"
+                                                    },
+                                                    "en-GB": {
                                                         "content": "{{news_item.image__url}}"
                                                     }
                                                 },

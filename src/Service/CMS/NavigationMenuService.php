@@ -18,6 +18,7 @@ use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageTypeRepository;
 use App\Service\CMS\Frontend\PageService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -45,7 +46,7 @@ class NavigationMenuService extends BaseService
         private readonly NavigationSettingsRepository $navigationSettingsRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly PageService $pageService,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly LookupService $lookupService,
         private readonly CacheService $cache,
         private readonly UserContextService $userContextAwareService,
@@ -61,16 +62,24 @@ class NavigationMenuService extends BaseService
     {
         $user = $this->userContextAwareService->getCurrentUser();
         $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
-        $languageId = $languageId ?? $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $languageId = $languageId ?? $defaultLanguageId;
 
-        $cacheKey = sprintf('navigation_%s_%d_%d', $mode, $languageId, $userId);
+        // The labels follow the translation chain, which ends in the effective default language:
+        // the default is part of the key, so a change of it never serves a stale label.
+        $cacheKey = sprintf('navigation_%s_%d_%d_d%d', $mode, $languageId, $userId, $defaultLanguageId);
 
         return $this->cache
             ->withCategory(CacheService::CATEGORY_NAVIGATION)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-            ->getItem($cacheKey, function () use ($mode, $languageId, $userId): array {
-                return $this->buildPublicNavigationPayload($mode, $languageId, $userId);
+            ->getItem($cacheKey, function () use ($mode, $languageId, $userId, $defaultLanguageId): array {
+                return $this->buildPublicNavigationPayload(
+                    $mode,
+                    $languageId,
+                    $userId,
+                    TranslationResolver::chainFor($languageId, $defaultLanguageId),
+                );
             });
     }
 
@@ -85,9 +94,11 @@ class NavigationMenuService extends BaseService
     }
 
     /**
+     * @param list<int> $chain languages a text is read from, in order (requested language, effective default)
+     *
      * @return array<string, mixed>
      */
-    private function buildPublicNavigationPayload(string $mode, int $languageId, int $userId): array
+    private function buildPublicNavigationPayload(string $mode, int $languageId, int $userId, array $chain): array
     {
         $pageTree = $this->pageService->getAllAccessiblePagesForUser($mode, false, $languageId);
         $pageMap = $this->flattenPageTreeToMap($pageTree);
@@ -101,7 +112,7 @@ class NavigationMenuService extends BaseService
             if (!$menu instanceof NavigationMenu) {
                 continue;
             }
-            $menus[$menuKeyCode] = $this->formatMenu($menu, $pageMap, $sectionCounts, $languageId);
+            $menus[$menuKeyCode] = $this->formatMenu($menu, $pageMap, $sectionCounts, $chain);
         }
 
         $settings = $this->navigationSettingsRepository->getSingleton();
@@ -317,6 +328,7 @@ class NavigationMenuService extends BaseService
     /**
      * @param array<int, array<string, mixed>> $pageMap
      * @param array<int, int> $sectionCounts
+     * @param list<int> $chain languages a text is read from, in order (requested language, effective default)
      *
      * @return array<string, mixed>
      */
@@ -324,7 +336,7 @@ class NavigationMenuService extends BaseService
         NavigationMenu $menu,
         array $pageMap,
         array $sectionCounts,
-        int $languageId,
+        array $chain,
     ): array {
         $menuKey = $menu->getMenuKey()?->getLookupCode() ?? '';
         $items = $this->navigationMenuItemRepository->findActiveByMenu($menu);
@@ -333,7 +345,6 @@ class NavigationMenuService extends BaseService
             $items,
         )));
         $translationMap = $this->navigationMenuItemTranslationRepository->findPresentationByMenuItemIds($itemIds);
-        $defaultLanguageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
         $roots = NavigationMenuResolveSupport::resolveRootMenuItems($items);
         $resolvedRoots = $this->buildItemTree(
             $roots,
@@ -342,8 +353,7 @@ class NavigationMenuService extends BaseService
             $sectionCounts,
             0,
             $menu->getMaxDepth(),
-            $languageId,
-            $defaultLanguageId,
+            $chain,
             $translationMap,
         );
 
@@ -382,6 +392,7 @@ class NavigationMenuService extends BaseService
      * @param array<int, array<string, mixed>> $pageMap
      * @param array<int, int> $sectionCounts
      * @param array<int, array<int, array{label: ?string, description: ?string, aria_label: ?string}>> $translationMap
+     * @param list<int> $chain languages a text is read from, in order (requested language, effective default)
      *
      * @return list<array<string, mixed>>
      */
@@ -392,8 +403,7 @@ class NavigationMenuService extends BaseService
         array $sectionCounts,
         int $depth,
         ?int $maxDepth,
-        int $languageId,
-        int $defaultLanguageId,
+        array $chain,
         array $translationMap,
     ): array {
         $out = [];
@@ -405,8 +415,7 @@ class NavigationMenuService extends BaseService
                 $sectionCounts,
                 $depth,
                 $maxDepth,
-                $languageId,
-                $defaultLanguageId,
+                $chain,
                 $translationMap,
             );
             if ($formatted !== null) {
@@ -422,6 +431,7 @@ class NavigationMenuService extends BaseService
      * @param array<int, array<string, mixed>> $pageMap
      * @param array<int, int> $sectionCounts
      * @param array<int, array<int, array{label: ?string, description: ?string, aria_label: ?string}>> $translationMap
+     * @param list<int> $chain languages a text is read from, in order (requested language, effective default)
      *
      * @return array<string, mixed>|null
      */
@@ -432,8 +442,7 @@ class NavigationMenuService extends BaseService
         array $sectionCounts,
         int $depth,
         ?int $maxDepth,
-        int $languageId,
-        int $defaultLanguageId,
+        array $chain,
         array $translationMap,
     ): ?array {
         if (!$item->isActive()) {
@@ -469,8 +478,7 @@ class NavigationMenuService extends BaseService
                 $sectionCounts,
                 $depth + 1,
                 $maxDepth,
-                $languageId,
-                $defaultLanguageId,
+                $chain,
                 $translationMap,
             );
         }
@@ -499,8 +507,7 @@ class NavigationMenuService extends BaseService
             $pageTitle,
             $pageNode,
             $labelsByLanguage,
-            $languageId,
-            $defaultLanguageId,
+            $chain,
         );
         if ($label === null || $label === '') {
             return null;
@@ -525,13 +532,11 @@ class NavigationMenuService extends BaseService
             'label' => $label,
             'description' => $this->navigationMenuItemTranslationSupport->resolveText(
                 $descriptionsByLanguage,
-                $languageId,
-                $defaultLanguageId,
+                $chain,
             ),
             'aria_label' => $this->navigationMenuItemTranslationSupport->resolveText(
                 $ariaLabelsByLanguage,
-                $languageId,
-                $defaultLanguageId,
+                $chain,
             ),
             'icon' => $item->getIcon() !== '' ? $item->getIcon() : null,
             'mobile_icon' => $item->getMobileIcon() !== '' ? $item->getMobileIcon() : null,
@@ -549,6 +554,7 @@ class NavigationMenuService extends BaseService
     /**
      * @param array<string, mixed>|null $pageNode
      * @param array<int, string>         $labelsByLanguage
+     * @param list<int> $chain languages a text is read from, in order (requested language, effective default)
      */
     private function resolveMenuItemLabel(
         NavigationMenuItem $item,
@@ -556,8 +562,7 @@ class NavigationMenuService extends BaseService
         ?string $pageTitle,
         ?array $pageNode,
         array $labelsByLanguage,
-        int $languageId,
-        int $defaultLanguageId,
+        array $chain,
     ): ?string {
         if ($typeCode === LookupService::NAVIGATION_ITEM_TYPE_PAGE) {
             if ($pageTitle !== null && $pageTitle !== '') {
@@ -575,8 +580,7 @@ class NavigationMenuService extends BaseService
         return $this->navigationMenuItemTranslationSupport->resolveLabel(
             $labelsByLanguage,
             $item->getLabel(),
-            $languageId,
-            $defaultLanguageId,
+            $chain,
         );
     }
 

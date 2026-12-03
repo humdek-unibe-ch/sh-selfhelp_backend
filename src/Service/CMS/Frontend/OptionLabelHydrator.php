@@ -9,8 +9,9 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Frontend;
 
-use App\Service\CMS\CmsPreferenceService;
+use App\Entity\Language;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\CMS\Translation\TranslationResolver;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
@@ -46,7 +47,7 @@ final class OptionLabelHydrator
 
     public function __construct(
         private readonly Connection $connection,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
     ) {
     }
@@ -143,8 +144,10 @@ final class OptionLabelHydrator
      */
     private function resolveFieldDefinitions(int $ownerSectionId, int $languageId): array
     {
-        $fallbackLanguageId = $this->resolveFallbackLanguageId();
-        $languageIds = array_values(array_unique([1, $languageId, $fallbackLanguageId]));
+        // The labels follow the translation chain (requested language, effective default language);
+        // the language-independent row is read as a compatibility step after the chain.
+        $chain = $this->translationResolver->chain($languageId);
+        $languageIds = array_values(array_unique([Language::INDEPENDENT_ID, ...$chain]));
         $fieldNames = ['name', 'option_labels'];
         foreach (self::OPTION_STYLES as $style) {
             $fieldNames[] = $style['catalog'];
@@ -209,8 +212,8 @@ SQL,
         foreach ($bySection as $section) {
             $style = self::OPTION_STYLES[$section['style']];
             $fields = $section['fields'];
-            $name = $this->resolveBaseValue($fields['name'] ?? [], $languageId, $fallbackLanguageId);
-            $catalogRaw = $this->resolveBaseValue($fields[$style['catalog']] ?? [], $languageId, $fallbackLanguageId);
+            $name = $this->resolveBaseValue($fields['name'] ?? [], $chain);
+            $catalogRaw = $this->resolveBaseValue($fields[$style['catalog']] ?? [], $chain);
             if ($name === null || trim($name) === '' || $catalogRaw === null) {
                 continue;
             }
@@ -220,9 +223,12 @@ SQL,
                 continue;
             }
 
-            $activeLabels = $this->decodeLabelMap($fields['option_labels'][$languageId] ?? null);
-            $fallbackLabels = $this->decodeLabelMap($fields['option_labels'][$fallbackLanguageId] ?? null);
-            $allLanguageLabels = $this->decodeLabelMap($fields['option_labels'][1] ?? null);
+            /** @var array<int, array<string, string>> $labelMaps code => label of each language of the chain */
+            $labelMaps = [];
+            foreach ($chain as $chainLanguageId) {
+                $labelMaps[$chainLanguageId] = $this->decodeLabelMap($fields['option_labels'][$chainLanguageId] ?? null);
+            }
+            $allLanguageLabels = $this->decodeLabelMap($fields['option_labels'][Language::INDEPENDENT_ID] ?? null);
             $labels = [];
             foreach ($catalog as $option) {
                 if (!is_array($option) || !isset($option['value']) || !is_scalar($option['value'])) {
@@ -235,8 +241,12 @@ SQL,
                 }
 
                 $legacyLabel = $option['label'] ?? $option['text'] ?? null;
-                $label = $activeLabels[$code]
-                    ?? $fallbackLabels[$code]
+                $labelsOfCode = [];
+                foreach ($labelMaps as $chainLanguageId => $labelMap) {
+                    $labelsOfCode[$chainLanguageId] = $labelMap[$code] ?? null;
+                }
+                // Chain first, then the language-independent compatibility labels, the catalog's own label, the code.
+                $label = TranslationResolver::pickAlong($labelsOfCode, $chain)
                     ?? $allLanguageLabels[$code]
                     ?? (is_string($legacyLabel) && trim($legacyLabel) !== '' ? trim($legacyLabel) : $code);
                 $labels[$code] = $label;
@@ -247,11 +257,7 @@ SQL,
 
             $multiple = false;
             if (isset($style['multiple'])) {
-                $multipleRaw = $this->resolveBaseValue(
-                    $fields[$style['multiple']] ?? [],
-                    $languageId,
-                    $fallbackLanguageId
-                );
+                $multipleRaw = $this->resolveBaseValue($fields[$style['multiple']] ?? [], $chain);
                 $multiple = in_array(strtolower((string) $multipleRaw), ['1', 'true', 'on'], true);
             }
 
@@ -264,20 +270,16 @@ SQL,
         return $definitions;
     }
 
-    private function resolveFallbackLanguageId(): int
-    {
-        return $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
-    }
-
     /**
-     * Property fields are stored on language 1. The later fallbacks retain
-     * compatibility with pre-migration translatable option catalogs.
+     * Property fields are stored on the language-independent row. The chain that
+     * follows retains compatibility with pre-migration translatable option catalogs.
      *
      * @param array<int, string> $values
+     * @param list<int> $chain
      */
-    private function resolveBaseValue(array $values, int $languageId, int $fallbackLanguageId): ?string
+    private function resolveBaseValue(array $values, array $chain): ?string
     {
-        return $values[1] ?? $values[$fallbackLanguageId] ?? $values[$languageId] ?? null;
+        return $values[Language::INDEPENDENT_ID] ?? TranslationResolver::pickAlong($values, $chain);
     }
 
     /**

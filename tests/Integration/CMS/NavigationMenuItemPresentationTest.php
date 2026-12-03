@@ -30,6 +30,10 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
 
     private const PAGE_KEYWORD = 'qa_nav_page_icons';
 
+    /** The real languages of the test CMS (id 1 is the language-independent row, never a language). */
+    private const GERMAN = 2;
+    private const ENGLISH = 3;
+
     protected function tearDown(): void
     {
         $this->forgetCmsDefaultLanguageCaches();
@@ -146,8 +150,8 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
             [
                 'item_type' => 'group',
                 'translations' => [
-                    ['language_id' => 1, 'label' => 'QA Legal EN'],
-                    ['language_id' => 2, 'label' => 'QA Rechtliches'],
+                    ['language_id' => self::ENGLISH, 'label' => 'QA Legal EN'],
+                    ['language_id' => self::GERMAN, 'label' => 'QA Rechtliches'],
                 ],
             ],
             $admin,
@@ -185,12 +189,12 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $navigationMenuService = self::getContainer()->get(NavigationMenuService::class);
         $navigationMenuService->invalidateNavigationCaches();
 
-        $payloadEn = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, 1);
+        $payloadEn = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, self::ENGLISH);
         $groupEn = $this->findItemById($this->footerItems($payloadEn), $groupItemId);
         self::assertNotNull($groupEn);
         self::assertSame('QA Legal EN', $groupEn['label']);
 
-        $payloadDe = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, 2);
+        $payloadDe = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, self::GERMAN);
         $groupDe = $this->findItemById($this->footerItems($payloadDe), $groupItemId);
         self::assertNotNull($groupDe);
         self::assertSame('QA Rechtliches', $groupDe['label']);
@@ -219,7 +223,6 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
             [
                 'item_type' => 'group',
                 'translations' => [
-                    ['language_id' => 1, 'label' => 'QA Independent label'],
                     ['language_id' => $lowest, 'label' => 'QA Real label'],
                 ],
             ],
@@ -230,6 +233,14 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $itemPayload = $groupData['item'];
         $groupItemId = $itemPayload['id'] ?? null;
         self::assertIsInt($groupItemId);
+
+        // A label under id 1 can only be old data: the write routes refuse it (rule 8.4: it is read around, never
+        // rewritten), so the test plants one the way an upgraded instance may still hold it.
+        $connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(
+            'INSERT INTO navigation_menu_item_translations (id_navigation_menu_items, id_languages, label) VALUES (?, 1, ?)',
+            [$groupItemId, 'QA Independent label'],
+        );
 
         $createPage = $this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
             'keyword' => 'qa_nav_group_child_lang',
@@ -260,6 +271,121 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
 
         $this->jsonRequest('DELETE', '/cms-api/v1/admin/navigation/items/' . $groupItemId, null, $admin);
         $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $pageId, null, $admin);
+    }
+
+    /**
+     * P1-A7: a menu label follows the translation chain (requested language, then the effective default language, then
+     * the item's own stored label); an empty stored label counts as missing; the default is part of the cache key, so a
+     * new default never serves the labels of the old one.
+     */
+    public function testAMenuLabelFollowsTheTranslationChainAndAnEmptyLabelFallsThrough(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $this->saveCmsDefaultLanguageAsAdmin(self::GERMAN, $admin);
+
+        $onlyGerman = $this->createFooterGroupWithChild($admin, 'only_de', [['language_id' => self::GERMAN, 'label' => 'QA Chain nur Deutsch']]);
+        $both = $this->createFooterGroupWithChild($admin, 'both', [
+            ['language_id' => self::GERMAN, 'label' => 'QA Chain beide DE'],
+            ['language_id' => self::ENGLISH, 'label' => 'QA Chain both EN'],
+        ]);
+        $onlyEnglish = $this->createFooterGroupWithChild($admin, 'only_en', [['language_id' => self::ENGLISH, 'label' => 'QA Chain only EN']]);
+
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $connection = $em->getConnection();
+        // The item with only an English label keeps its own stored label, which is the last step of the chain.
+        $connection->executeStatement(
+            'UPDATE navigation_menu_items SET label = :label WHERE id = :item',
+            ['label' => 'QA Chain stored label', 'item' => $onlyEnglish['item']],
+        );
+        // The items the requests above loaded are in the identity map with the label they had.
+        $em->clear();
+
+        $this->navigation()->invalidateNavigationCaches();
+        // German is the default: the requested language wins, a missing one reads the default.
+        self::assertSame('QA Chain both EN', $this->footerLabel($both['item'], self::ENGLISH));
+        self::assertSame('QA Chain beide DE', $this->footerLabel($both['item'], self::GERMAN));
+        self::assertSame('QA Chain nur Deutsch', $this->footerLabel($onlyGerman['item'], self::ENGLISH), 'Missing in English: the default (German) label.');
+        self::assertSame('QA Chain stored label', $this->footerLabel($onlyEnglish['item'], self::GERMAN), 'No label in the requested language or the default: the item\'s own label.');
+
+        // An empty stored label counts as missing.
+        $connection->executeStatement(
+            'UPDATE navigation_menu_item_translations SET label = :empty WHERE id_navigation_menu_items = :item AND id_languages = :language',
+            ['empty' => '', 'item' => $both['item'], 'language' => self::ENGLISH],
+        );
+        $em->clear();
+        $this->navigation()->invalidateNavigationCaches();
+        self::assertSame('QA Chain beide DE', $this->footerLabel($both['item'], self::ENGLISH), 'An empty English label falls through to the default.');
+
+        // English becomes the default. Only the preference cache is cleared: the labels cached for the former default must
+        // not be served, because the default is part of the cache key.
+        $this->writeCmsDefaultLanguage(self::ENGLISH, keepResults: true);
+        self::assertSame('QA Chain only EN', $this->footerLabel($onlyEnglish['item'], self::GERMAN), 'Missing in German: the new default (English) comes before the item\'s own label.');
+        self::assertSame('QA Chain nur Deutsch', $this->footerLabel($onlyGerman['item'], self::GERMAN));
+
+        foreach ([$onlyGerman, $both, $onlyEnglish] as $created) {
+            $this->jsonRequest('DELETE', '/cms-api/v1/admin/navigation/items/' . $created['item'], null, $admin);
+            $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $created['page'], null, $admin);
+        }
+    }
+
+    private function navigation(): NavigationMenuService
+    {
+        $service = self::getContainer()->get(NavigationMenuService::class);
+        self::assertInstanceOf(NavigationMenuService::class, $service);
+
+        return $service;
+    }
+
+    /**
+     * The label the public payload gives a footer item in a language; null when the item is not in the payload.
+     */
+    private function footerLabel(int $itemId, int $languageId): ?string
+    {
+        $payload = $this->navigation()->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, $languageId);
+        $label = $this->findItemById($this->footerItems($payload), $itemId)['label'] ?? null;
+
+        return is_string($label) ? $label : null;
+    }
+
+    /**
+     * A footer group with one page below it (a group without a visible child is not in the public payload).
+     *
+     * @param list<array{language_id: int, label: string}> $translations
+     *
+     * @return array{item: int, page: int} the ids of the group item and the page
+     */
+    private function createFooterGroupWithChild(string $adminToken, string $name, array $translations): array
+    {
+        $group = $this->assertEnvelopeSuccess($this->jsonRequest(
+            'POST',
+            '/cms-api/v1/admin/navigation/menus/' . LookupService::NAVIGATION_MENU_KEY_WEB_FOOTER . '/items',
+            ['item_type' => 'group', 'translations' => $translations],
+            $adminToken,
+        ), Response::HTTP_CREATED);
+        /** @var array<string, mixed> $groupItem */
+        $groupItem = $group['item'];
+        $groupItemId = $groupItem['id'] ?? null;
+        self::assertIsInt($groupItemId, $name);
+
+        $page = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
+            'keyword' => 'qa_nav_chain_' . $name,
+            'pageAccessTypeCode' => LookupService::PAGE_ACCESS_TYPES_WEB,
+            'headless' => false,
+            'openAccess' => true,
+            'url' => '/qa_nav_chain_' . $name,
+        ], $adminToken), Response::HTTP_CREATED);
+        $pageId = $page['id'] ?? null;
+        self::assertIsInt($pageId, $name);
+
+        $this->assertEnvelopeSuccess($this->jsonRequest(
+            'POST',
+            '/cms-api/v1/admin/navigation/menus/' . LookupService::NAVIGATION_MENU_KEY_WEB_FOOTER . '/items',
+            ['item_type' => 'page', 'page_id' => $pageId, 'parent_item_id' => $groupItemId],
+            $adminToken,
+        ), Response::HTTP_CREATED);
+
+        return ['item' => $groupItemId, 'page' => $pageId];
     }
 
     public function testPageItemPresentationOnlyTranslationsSurfaceDescriptionInPublicPayload(): void
@@ -299,8 +425,8 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
             '/cms-api/v1/admin/navigation/items/' . $itemId,
             [
                 'translations' => [
-                    ['language_id' => 1, 'label' => null, 'description' => 'QA mega description EN', 'aria_label' => 'QA aria EN'],
-                    ['language_id' => 2, 'label' => null, 'description' => 'QA Mega-Beschreibung DE', 'aria_label' => 'QA aria DE'],
+                    ['language_id' => self::ENGLISH, 'label' => null, 'description' => 'QA mega description EN', 'aria_label' => 'QA aria EN'],
+                    ['language_id' => self::GERMAN, 'label' => null, 'description' => 'QA Mega-Beschreibung DE', 'aria_label' => 'QA aria DE'],
                 ],
             ],
             $admin,
@@ -313,7 +439,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $navigationMenuService = self::getContainer()->get(NavigationMenuService::class);
         $navigationMenuService->invalidateNavigationCaches();
 
-        $payloadEn = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, 1);
+        $payloadEn = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, self::ENGLISH);
         /** @var array<string, mixed> $menusEn */
         $menusEn = $payloadEn['menus'];
         /** @var array<string, mixed> $webHeaderEn */
@@ -329,7 +455,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         // Label still resolves from the page (keyword fallback — no title set).
         self::assertSame($keyword, $itemEn['label']);
 
-        $payloadDe = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, 2);
+        $payloadDe = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB, self::GERMAN);
         /** @var array<string, mixed> $menusDe */
         $menusDe = $payloadDe['menus'];
         /** @var array<string, mixed> $webHeaderDe */

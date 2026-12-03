@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\EventListener;
 
+use App\Service\Cache\ApiRouteCacheRefresh;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Migrations\Event\MigrationsEventArgs;
@@ -17,7 +18,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Clears the route-right and permission caches after every successful
- * `doctrine:migrations:migrate` run (F216).
+ * `doctrine:migrations:migrate` run (F216), and the compiled Symfony router (F473).
  *
  * A migration can rename a permission or re-link an API route to another
  * permission for everybody at once. Both are read from Redis (`api_routes`
@@ -27,16 +28,17 @@ use Psr\Log\LoggerInterface;
  * update step, `scripts/fresh-test-install.php`, `app:test:reset-db` and a
  * local run.
  *
- * Clearing the two categories is the narrowest correct thing here: a migrate
- * run changes routes and permissions for every user (rules.md section 3). A
- * Redis outage must not fail the migration, so errors are logged and
- * swallowed; `php bin/console cache:clear-api-routes` is still there for a
- * manual route change.
+ * Clearing the two categories (and the compiled router files) is the narrowest
+ * correct thing here: a migrate run changes routes and permissions for every
+ * user (rules.md section 3). A Redis outage must not fail the migration, so
+ * errors are logged and swallowed; `php bin/console cache:clear-api-routes` is
+ * still there for a manual route change.
  */
 #[AsDoctrineListener(event: Events::onMigrationsMigrated)]
 final class MigrationsCacheInvalidationListener
 {
     public function __construct(
+        private readonly ApiRouteCacheRefresh $apiRoutes,
         private readonly CacheService $cache,
         private readonly LoggerInterface $logger,
     ) {
@@ -53,9 +55,7 @@ final class MigrationsCacheInvalidationListener
     public function clear(): bool
     {
         try {
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_API_ROUTES)
-                ->invalidateAllListsInCategory();
+            $this->apiRoutes->clear();
             $this->cache
                 ->withCategory(CacheService::CATEGORY_PERMISSIONS)
                 ->invalidateCategory();

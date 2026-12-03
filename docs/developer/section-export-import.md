@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
+Last verified: 2026-12-01 (the refusal of text under the locale `all` added; the rest as verified on 2026-11-30: style types live in `@selfhelp/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -185,6 +185,20 @@ code (not the string `"error"`):
 
 The admin UI (`AddSectionModal`) reads `response.data.errors[]` and surfaces
 it as a Mantine alert list so users can fix the JSON before retrying.
+
+### Text under the locale `all` (HTTP 400)
+
+A field with `display = 1` (a text a person reads) belongs to a real language, so a
+bundle that gives it a non-empty text under the locale `all` (the
+language-independent row) is refused **whole**, before any write, with
+`400 language_independent_not_translatable`: `error` is the code and
+`data.errors[]` lists each refused entry in the shape of the 422 list above (`path`,
+`type` = `language_independent_not_translatable`, `detail`). This check comes before
+the other validation answers. A property (`display = 0`) keeps its value under `all`,
+and an empty text under `all` is not refused. A value that is language-independent
+in practice (an image address, a placeholder) is put under each real language the
+bundle carries. The same rule holds for a page bundle and a navigation bundle
+([cms-translation.md](./cms-translation.md#translatable-text-and-the-language-independent-row)).
 
 ## Transactions & caching
 

@@ -19,6 +19,7 @@ use App\Service\Auth\MailTemplateDefaults;
 use App\Service\Auth\MailTemplateService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\GlobalVariableService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\InterpolationService;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\DBAL\Connection;
@@ -51,11 +52,13 @@ final class VisitorFileLinkImitationMailActionTest extends TestCase
     {
         $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('findOneBy')->willReturn(null);
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
 
         return new MailTemplateService(
             $this->createStub(Connection::class),
             $pageRepository,
-            $this->createStub(CmsPreferenceService::class),
+            new TranslationResolver($preferences),
             new InterpolationService(),
             $this->createStub(LoggerInterface::class),
             $this->emptyGlobals(),

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-28.
+Last verified: 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -79,8 +79,11 @@ their texts under it. Refusals:
 | 403 | | no right `admin.action.create`, no read right on the action's table, no update right on a group a task job (`add_group`, `remove_group`) names, or no view right on an attachment |
 | 400 | `unknown_job_type`, `invalid_plugin_job_config` | see [Plugin Job Types](#plugin-job-types) |
 | 400 | | the trigger needs a table or a `trigger_config` it does not have, an attachment is not an uploaded asset |
+| 400 | `language_independent_not_translatable` | a text of `translations` names language id `1` (the language-independent row): an action text belongs to a real language ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)); `data.what` names the text. An empty text under id `1` is not refused |
 
-Nothing is stored when a save is refused.
+Nothing is stored when a save is refused. The texts of an action can also be filled in language by language through the
+Translations screen ([25-admin-translations.md](./25-admin-translations.md)), which writes one new version of the action
+by the same path and asks the same `queued_jobs` question.
 
 ## Update Action
 

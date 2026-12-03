@@ -319,7 +319,10 @@
                                     "style_name": "image",
                                     "fields": {
                                         "img_src": {
-                                            "all": {
+                                            "de-CH": {
+                                                "content": "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=1200&q=80&auto=format&fit=crop"
+                                            },
+                                            "en-GB": {
                                                 "content": "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=1200&q=80&auto=format&fit=crop"
                                             }
                                         },
@@ -1435,7 +1438,10 @@
                                     "style_name": "image",
                                     "fields": {
                                         "img_src": {
-                                            "all": {
+                                            "de-CH": {
+                                                "content": "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=1200&q=80&auto=format&fit=crop"
+                                            },
+                                            "en-GB": {
                                                 "content": "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=1200&q=80&auto=format&fit=crop"
                                             }
                                         },

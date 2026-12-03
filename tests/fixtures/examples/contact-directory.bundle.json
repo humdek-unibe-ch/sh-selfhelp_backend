@@ -317,7 +317,10 @@
                                     }
                                 },
                                 "placeholder": {
-                                    "all": {
+                                    "de-CH": {
+                                        "content": "+41 31 000 00 00"
+                                    },
+                                    "en-GB": {
                                         "content": "+41 31 000 00 00"
                                     }
                                 }
@@ -341,7 +344,10 @@
                                     }
                                 },
                                 "placeholder": {
-                                    "all": {
+                                    "de-CH": {
+                                        "content": "name@example.org"
+                                    },
+                                    "en-GB": {
                                         "content": "name@example.org"
                                     }
                                 }

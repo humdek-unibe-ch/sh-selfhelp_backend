@@ -36,6 +36,7 @@ use App\Tests\Support\Factories\UserFactory;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 
 /**
  * The structured data query engine that every list, table, repeater, prefill
@@ -507,9 +508,10 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame('AllLang', $this->cell($english, $independentAndGerman, 'label'), 'L missing → independent wins over CMS default');
         self::assertSame('EN', $this->cell($english, $englishAndGerman, 'label'), 'Requested language wins');
 
+        // No CMS setting: the effective default is the lowest real language (2, German), so the D step is not skipped.
         $this->writeCmsDefaultLanguage(null);
         $withoutDefault = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
-        self::assertNull($this->cell($withoutDefault, $onlyGerman, 'label'), 'CMS default unset: D step is skipped');
+        self::assertSame('NurDeutsch', $this->cell($withoutDefault, $onlyGerman, 'label'), 'CMS default unset: D is the lowest real language');
 
         $this->writeCmsDefaultLanguage(2);
         $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'NurDeutsch')]);
@@ -534,11 +536,120 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame('NurDeutsch', $this->cell($first, $onlyGerman, 'label'));
 
         // Change the CMS default without clearing the data_tables category: the
-        // engine must still recompute because D is part of the cache key.
-        $this->writeCmsDefaultLanguage(null, keepResults: true);
+        // engine must still recompute because the effective default is part of the cache key.
+        // (Unsetting it would not change the effective default here: the lowest real language is German.)
+        $this->writeCmsDefaultLanguage(3, keepResults: true);
 
         $second = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
         self::assertNull($this->cell($second, $onlyGerman, 'label'), 'A new CMS default must not reuse the previous cached page');
+
+        // And back: the first default is a new entry again, never a stale one.
+        $this->writeCmsDefaultLanguage(2, keepResults: true);
+        $third = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        self::assertSame('NurDeutsch', $this->cell($third, $onlyGerman, 'label'));
+    }
+
+    /**
+     * P1-A9, rule 11.2, for a list read whose language chain is part of its SQL: the first read is a miss and runs its
+     * query, the same read again is a hit that runs none, a write to the table makes the next read one miss and then it
+     * hits again, and the hit of another table is not touched. The chain is read inside that one query: a table of 41
+     * records is read with the queries of a table of one.
+     */
+    public function testAListReadIsOneMissThenHitsAndAWriteMissesOnlyItsOwnTable(): void
+    {
+        $this->writeCmsDefaultLanguage(null);
+        $suffix = bin2hex(random_bytes(4));
+        $few = $this->grid->table('qa_fl_cost_few_' . $suffix, ['label' => 'text']);
+        $many = $this->grid->table('qa_fl_cost_many_' . $suffix, ['label' => 'text']);
+        $warmUp = $this->grid->table('qa_fl_cost_warm_' . $suffix, ['label' => 'text']);
+        $this->grid->row($few, $this->ownerOne, ['label' => [2 => 'Eins DE']]);
+        $this->grid->row($warmUp, $this->ownerOne, ['label' => [2 => 'Warm DE']]);
+        $manyIds = [];
+        for ($i = 1; $i <= 41; ++$i) {
+            $manyIds[$i] = $this->grid->row($many, $this->ownerOne, ['label' => $i % 2 === 0 ? [2 => 'DE ' . $i, 3 => 'EN ' . $i] : [2 => 'DE ' . $i]]);
+        }
+        $read = fn (int $tableId): DataQueryResult => $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+
+        // What every read needs once (the tables' columns, the effective default) is read for a table of its own first.
+        $this->queriesOf(fn (): DataQueryResult => $read($warmUp));
+
+        $coldFew = $this->queriesOf(fn (): DataQueryResult => $read($few));
+        $warmFew = $this->queriesOf(fn (): DataQueryResult => $read($few));
+        $coldMany = $this->queriesOf(fn (): DataQueryResult => $read($many));
+        $warmMany = $this->queriesOf(fn (): DataQueryResult => $read($many));
+
+        self::assertNotSame([], $coldFew, 'The first read runs its query.');
+        self::assertSame([], $warmFew, 'The same read again is a cache hit. It ran: ' . implode(' | ', $warmFew));
+        self::assertSame([], $warmMany);
+        self::assertSame(count($coldFew), count($coldMany), 'A table of 41 records is read with the queries of a table of one: the chain is in the one query.');
+        $result = $read($many);
+        self::assertCount(41, $result->rows);
+        self::assertSame('EN 2', $this->cell($result, $manyIds[2], 'label'), 'The visitor\'s own text.');
+        self::assertSame('DE 1', $this->cell($result, $manyIds[1], 'label'), 'No English text: the default (German) text.');
+
+        // A write to the first table: its next read is one miss, then hits; the other table keeps its hit.
+        $this->grid->row($few, $this->ownerOne, ['label' => [3 => 'Zwei EN']]);
+        $this->service(CacheService::class)
+            ->withCategory(CacheService::CATEGORY_DATA_TABLES)
+            ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $few);
+
+        self::assertSame(count($coldFew), count($this->queriesOf(fn (): DataQueryResult => $read($few))), 'After a write the read misses once.');
+        self::assertSame([], $this->queriesOf(fn (): DataQueryResult => $read($few)), 'And hits again.');
+        self::assertSame([], $this->queriesOf(fn (): DataQueryResult => $read($many)), 'A write to another table does not touch this table\'s hit.');
+    }
+
+    /**
+     * P1-A6: with no CMS default language the effective default is the lowest real language, and the values a visitor
+     * sees, the filter that selects them and the sort that orders them all follow the same chain (requested language,
+     * language-independent cell, effective default). A cell that is empty counts as missing.
+     */
+    public function testWithNoCmsSettingValuesFilterAndSortAgreeOnTheLowestRealLanguage(): void
+    {
+        $this->writeCmsDefaultLanguage(null);
+        $tableId = $this->grid->table('qa_fl_lang_lowest_' . bin2hex(random_bytes(4)), ['label' => 'text']);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Zeta DE']]);
+        $emptyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '', 2 => 'Alpha DE']]);
+        $english = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Mid EN', 2 => 'Mid DE']]);
+        $onlyEmpty = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '']]);
+
+        $result = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+        self::assertSame('Zeta DE', $this->cell($result, $onlyGerman, 'label'), 'Missing in English: the lowest real language (German).');
+        self::assertSame('Alpha DE', $this->cell($result, $emptyEnglish, 'label'), 'An empty English cell counts as missing.');
+        self::assertSame('Mid EN', $this->cell($result, $english, 'label'), 'The requested language wins when it holds text.');
+        self::assertSame('', $this->cell($result, $onlyEmpty, 'label'), 'Nothing holds text: the blank value stays blank.');
+
+        // The sort sees what the visitor sees: '' < 'Alpha DE' < 'Mid EN' < 'Zeta DE'.
+        self::assertSame(
+            [$onlyEmpty, $emptyEnglish, $english, $onlyGerman],
+            array_map(fn (array $row): int => self::coerceInt($row['record_id']), $result->rows),
+        );
+
+        // The filter selects what the visitor sees.
+        foreach (['Zeta DE' => $onlyGerman, 'Alpha DE' => $emptyEnglish, 'Mid EN' => $english] as $text => $recordId) {
+            $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, $text)]);
+            $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+            self::assertSame([$recordId], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $matched->rows), $text);
+        }
+        $hiddenBehindTheRequestedLanguage = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'Mid DE')]);
+        self::assertSame([], $this->engine->run(new DataQuery($tableId, filter: $hiddenBehindTheRequestedLanguage, languageId: 3, limit: null))->rows, 'A text the visitor never sees is not matched.');
+    }
+
+    public function testACmsDefaultOtherThanTheLowestRealLanguageIsTheEffectiveDefault(): void
+    {
+        $tableId = $this->grid->table('qa_fl_lang_other_' . bin2hex(random_bytes(4)), ['label' => 'text']);
+        $onlyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Only EN']]);
+        $both = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Beide DE', 3 => 'Both EN']]);
+
+        // Default 3 (English): a German reader falls back to English, never to the lowest real language (German itself).
+        $this->writeCmsDefaultLanguage(3);
+        $german = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        self::assertSame('Only EN', $this->cell($german, $onlyEnglish, 'label'));
+        self::assertSame('Beide DE', $this->cell($german, $both, 'label'));
+
+        // Back to no setting: German is the default, so the English-only record has no German text any more.
+        $this->writeCmsDefaultLanguage(null);
+        $germanAgain = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        self::assertNull($this->cell($germanAgain, $onlyEnglish, 'label'));
     }
 
     public function testFilterAndSortUseTheEffectiveLanguage(): void
@@ -1081,6 +1192,29 @@ final class FormListQueryTest extends QaKernelTestCase
             }
         }
         self::fail(sprintf('Record "%s" is not in the result.', $name));
+    }
+
+    /**
+     * The SQL an action ran (the DBAL debug holder of the kernel records every statement).
+     *
+     * @param callable(): mixed $action
+     *
+     * @return list<string>
+     */
+    private function queriesOf(callable $action): array
+    {
+        $holder = self::getContainer()->get('doctrine.debug_data_holder');
+        self::assertInstanceOf(DebugDataHolder::class, $holder);
+
+        $before = count(self::asList($holder->getData()['default'] ?? []));
+        $action();
+
+        $sql = [];
+        foreach (array_slice(self::asList($holder->getData()['default'] ?? []), $before) as $query) {
+            $sql[] = self::coerceString(self::asArray($query)['sql'] ?? '');
+        }
+
+        return $sql;
     }
 
     private function cell(DataQueryResult $result, int $recordId, string $column): mixed

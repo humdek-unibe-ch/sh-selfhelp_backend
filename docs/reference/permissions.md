@@ -96,6 +96,8 @@ Routes:
 - `PUT /admin/actions/{actionId}`
 - `POST /admin/actions/{actionId}/pause`
 - `POST /admin/actions/{actionId}/resume`
+- `PUT /admin/translations/entries`
+- `POST /admin/translations/import/apply`
 
 Screens:
 
@@ -346,6 +348,8 @@ Routes:
 - `POST /admin/data/tables/{tableName}/records/{recordId}/restore`
 - `GET /admin/data/tables/{tableName}/records/{recordId}/versions/{version}`
 - `GET /admin/data/tables/{tableName}/records/{recordId}/versions/{version}/files/{fieldKey}`
+- `PUT /admin/translations/entries`
+- `POST /admin/translations/import/apply`
 
 Screens:
 
@@ -447,10 +451,16 @@ Routes:
 
 - `GET /admin/languages`
 - `GET /admin/languages/{id}`
+- `GET /admin/translations/entries`
+- `GET /admin/translations/export`
+- `POST /admin/translations/import/preview`
+- `GET /admin/translations/summary`
+- `GET /admin/translations/unpublished`
 
 Screens:
 
 - Languages (`/admin/languages`)
+- Translations (`/admin/translations`)
 
 ## `admin.language.update`
 
@@ -522,6 +532,7 @@ Read navigation menus and settings
 Routes:
 
 - `GET /admin/navigation`
+- `GET /admin/navigation/items/{item_id}/history`
 - `GET /admin/navigation/menus/{menu_key}/preview`
 
 Screens:
@@ -540,6 +551,8 @@ Routes:
 - `POST /admin/navigation/menus/{menu_key}/items`
 - `PUT /admin/navigation/menus/{menu_key}/reorder`
 - `PUT /admin/navigation/settings`
+- `PUT /admin/translations/entries`
+- `POST /admin/translations/import/apply`
 
 Screens:
 
@@ -634,6 +647,8 @@ Routes:
 - `PUT /admin/pages/{page_id}/sections/{section_id}`
 - `GET /admin/sections/pages`
 - `GET /admin/sections/ref-containers`
+- `PUT /admin/translations/entries`
+- `POST /admin/translations/import/apply`
 
 Screens:
 

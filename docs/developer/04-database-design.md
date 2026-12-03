@@ -28,7 +28,7 @@ This page holds the **column-level detail** of the backend schema. For the big p
 ### Languages and translations
 
 - `languages` id `1` is the **language-independent** row (`locale = all`). It holds properties and plain values and is never a real language: it cannot be edited, deleted, chosen as a user language or as the CMS default. Code names it only as `Language::INDEPENDENT_ID`.
-- `sections_fields_translation`, `pages_fields_translation` and `navigation_menu_item_translations` store one row per item, field and language. The default language is the CMS setting `default_language_id`, else the real language with the lowest id (`CmsPreferenceService::getEffectiveDefaultLanguageId()`).
+- `sections_fields_translation`, `pages_fields_translation` and `navigation_menu_item_translations` store one row per item, field and language. The default language is the CMS setting `default_language_id`, else the real language with the lowest id (`CmsPreferenceService::getEffectiveDefaultLanguageId()`). A text is read along one chain, requested language then effective default, an empty value counting as missing (`TranslationResolver`, [cms-translation.md](./cms-translation.md)); nothing is copied between languages when it is stored.
 
 ### Lookups
 
@@ -49,7 +49,7 @@ See [data-query-engine.md](./data-query-engine.md) for reads and [record-history
 
 ### Revision journal
 
-`revisions` (one row per persisted change of one item: `kind`, `item_id`, `version`, `scope_key`, operation and source lookups, `actor_kind`, `id_users`, `id_impersonating_users`, `id_owner_users`, `id_scheduled_jobs`, `id_transactions`, `writer`, `content_ref`, `page_ref`, `membership_ref`, `random_seed`; unique `(kind, item_id, version)`), `revision_changes` (per part and language: before and after value, or a checkpoint) and `revision_values` (immutable values stored once per `scope_key` and content hash) are the one history of every versioned kind: records, pages, page access, actions, assets, groups, roles and memberships. They replaced `page_versions` and `data_revisions*` (migration `Version20261128000042`). A revision has no foreign key to the versioned item, so history outlives it; actor links are `SET NULL`. Service: `RevisionJournal` in `src/Service/Revision/`.
+`revisions` (one row per persisted change of one item: `kind`, `item_id`, `version`, `scope_key`, operation and source lookups, `actor_kind`, `id_users`, `id_impersonating_users`, `id_owner_users`, `id_scheduled_jobs`, `id_transactions`, `writer`, `content_ref`, `page_ref`, `membership_ref`, `random_seed`; unique `(kind, item_id, version)`), `revision_changes` (per part and language: before and after value, or a checkpoint) and `revision_values` (immutable values stored once per `scope_key` and content hash) are the one history of every versioned kind: records, pages, page access, actions, menu items (`navigation_item`), assets, groups, roles and memberships. They replaced `page_versions` and `data_revisions*` (migration `Version20261128000042`). A revision has no foreign key to the versioned item, so history outlives it; actor links are `SET NULL`. Service: `RevisionJournal` in `src/Service/Revision/`.
 
 ### Deleted markers
 

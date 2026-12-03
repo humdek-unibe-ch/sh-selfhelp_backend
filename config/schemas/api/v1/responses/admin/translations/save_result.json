@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Translation Save Response",
+  "description": "The result of a save, one result per text in the order of the request. A refused text never stops the others; a repeated request is harmless (a text that already holds the value is unchanged).",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["saved", "unchanged", "refused", "results", "actions_with_queued_jobs"],
+          "properties": {
+            "saved": { "type": "integer", "minimum": 0 },
+            "unchanged": { "type": "integer", "minimum": 0 },
+            "refused": { "type": "integer", "minimum": 0 },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["unit_id", "status"],
+                "properties": {
+                  "unit_id": { "type": "string" },
+                  "status": { "type": "string", "enum": ["saved", "unchanged", "refused"] },
+                  "reason": {
+                    "type": "string",
+                    "enum": ["no_right", "not_found", "page_locked", "source_changed", "target_changed", "stale_version", "invalid_value", "queued_jobs_choice_required", "tags_mismatch", "variables_mismatch"]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "actions_with_queued_jobs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["action_id", "name", "queued"],
+                "properties": {
+                  "action_id": { "type": "integer", "minimum": 1 },
+                  "name": { "type": "string" },
+                  "queued": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

@@ -3,8 +3,8 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend, generic data store (`data_rows` and the revision journal `revisions`, `revision_changes`, `revision_values`; migrations `Version20261113120906` (the first history tables), `Version20261126124832` (content reference), `Version20261128000042` (the journal, the deleted marker, the trace columns) and `Version20261128172300` (on-behalf entry, the participant timeline, the index `idx_transactions_table_entry`)).
-Last verified: 2026-11-28.
-Source of truth: `DataService`, `App\Service\Revision\*` (`RevisionJournal`, `RevisionKindAdapter`, `RevisionTraceResolver`, `RevisionOrigin`, `ActorKind`), `App\Service\CMS\DataRevision\*` (`RecordRevisionAdapter`, `DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `DeletedMarker`, `DeletedFilter`, `ScheduledJobEraser`, `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `ScheduledJobHistoryTest`, `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`; for part 4 `OnBehalfGuard`, `ManagedUsersService`, `AdminUserTimelineService` with `App\Service\CMS\Admin\Timeline\*`, `PluginRevisionJournal`, `PluginRandomSeed` and the tests `FormOnBehalfTest`, `ManagedUsersTest`, `AdminUserTimelineTest`, `AdminUserTimelineQueryCountTest`, `ParticipantTimelineRealFlowsTest`, `ParticipantTimelineBlindingTest`, `PluginRevisionJournalTest`, `PluginRandomSeedTest`.
+Last verified: 2026-12-01 (the journal kind `navigation_item` and the door `translation` checked against the code; the rest as verified on 2026-11-28).
+Source of truth: `DataService`, `App\Service\Revision\*` (`RevisionJournal`, `RevisionKindAdapter`, `RevisionTraceResolver`, `RevisionOrigin`, `ActorKind`, `Kind\NavigationItemRevisionAdapter`), `NavigationItemJournal` (`App\Service\CMS\Admin`), `App\Service\CMS\DataRevision\*` (`RecordRevisionAdapter`, `DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `DeletedMarker`, `DeletedFilter`, `ScheduledJobEraser`, `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `ScheduledJobHistoryTest`, `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`; for part 4 `OnBehalfGuard`, `ManagedUsersService`, `AdminUserTimelineService` with `App\Service\CMS\Admin\Timeline\*`, `PluginRevisionJournal`, `PluginRandomSeed` and the tests `FormOnBehalfTest`, `ManagedUsersTest`, `AdminUserTimelineTest`, `AdminUserTimelineQueryCountTest`, `ParticipantTimelineRealFlowsTest`, `ParticipantTimelineBlindingTest`, `PluginRevisionJournalTest`, `PluginRandomSeedTest`.
 
 Every change to a record of the generic data store is a **revision**, and every
 record has a **version**. Together they give two things the platform did not have:
@@ -49,7 +49,7 @@ styles read it from the page (`section_data[]._version`, `entries[]._version`,
 
 The journal is generic: it is the one history of every versioned item (contract C2). A kind of item adds no table; it supplies a `RevisionKindAdapter` (`kind()`, `scopeKey()`, `liveState()`, `fileMarker()`, `fileKeysIn()`) that names its erasure scope and how its files are recognised. Records are the first kind (`RecordRevisionAdapter`, scope `record:<id>`). No foreign key points from the header to the versioned item: the item's own deletion must go through the journal's erase methods ([Explicit erasure](#explicit-erasure)), so a raw `DELETE` of a `data_rows` row leaves its scope behind by design.
 
-Lookups: `dataRevisionOperations` = `create`, `update`, `delete`, `restore`, `baseline` (and `publish`, `unpublish`, `mark_deleted` for the kinds that follow); `dataRevisionSources` = `form`, `admin`, `quick_action`, `job`, `import`, `system`. The **source is decided by the server** (`RecordWriteContext`), never by a client: people saving through a form are `form`, a list quick action is `quick_action`, everything else defaults to `system`.
+Lookups: `dataRevisionOperations` = `create`, `update`, `delete`, `restore`, `baseline` (and `publish`, `unpublish`, `mark_deleted` for the kinds that follow); `dataRevisionSources` = `form`, `admin`, `quick_action`, `job`, `import`, `system` and `translation` (migration `Version20261201170929`; see [the translation door](#the-translation-door)). The **source is decided by the server** (`RecordWriteContext`), never by a client: people saving through a form are `form`, a list quick action is `quick_action`, everything else defaults to `system`.
 
 ### The trace: who, through which door, with which software
 
@@ -139,6 +139,7 @@ writes a new revision, never rewinds (and a page version is restored into the DR
 | `group` | `group:<id>` | name, description, flags and page-access list of a group | `AdminGroupService` | `GET /admin/groups/{id}/history` |
 | `role` | `role:<id>` | name, description, superuser flag, permissions and data-access grants | `AdminRoleService`, `AdminDataAccessService`, `ResourceGrantService` | `GET /admin/roles/{id}/history`; `RevisionJournal::versionAt()` |
 | `membership` | `membership:<userId>` | the groups and the roles one user holds | `MembershipRecorder`, on **every** path that changes them | `GET /admin/users/{id}/memberships/history`; `membership_ref` on revisions |
+| `navigation_item` | `navigation_item:<id>` | what a menu item is and says: its menu, type, parent, page, external URL, icons, position, layer, children presentation, pager, active flag, its stored label, and its `label`, `description` and `aria_label` per language (a text that is empty is no part) | `NavigationItemJournal`, called by `AdminNavigationService` (create, update, move, texts, delete; the Translations save writes a menu text through it), `NavigationAssignmentService` (the page-create assignment) and `NavigationExportImportService` (a bundle import, door `import`) | `GET /admin/navigation/items/{item_id}/history` |
 
 - **Live reads never read the journal** (rule 5.6b). What is decided or served comes from the live rows; for a page, a
   copy on the page itself (`pages.published_json`, `pages.published_version`) that only publish writes. The journal is
@@ -159,6 +160,24 @@ writes a new revision, never rewinds (and a page version is restored into the DR
   `membership_ref` (`membership:<userId>@v<n>`), the membership its owner had when it was written.
 - **Erasure.** Cleaning a user (`UserDataCleanerService`) erases the user's membership scope with the rest of their
   history; the revisions a user only authored elsewhere lose the link to the person and stay.
+
+## The translation door
+
+The Translations screen (`PUT /admin/translations/entries`, [25-admin-translations.md](../reference/api/25-admin-translations.md))
+writes a text of a record or of a menu item with the **door** `translation`
+(`LookupService::DATA_REVISION_SOURCES_TRANSLATION`; migration `Version20261201170929`; a person's request, so the actor is
+the user):
+
+- **A record text** is saved by `DataService` with `RecordWriteContext::translation($expectedVersion)`: the protocol above
+  applies (the lock, the stale check, one revision), and `expected_version` is mandatory. `RecordWriteContext::firesActions()`
+  is false for this door, so `DataService` hands the save to **no action** (no planning job is queued): translating a
+  text is not an event of the participant, and a job per translated row would send mail for each of them. The revision
+  names the door, so the history says afterwards why no action followed. The table's cache is invalidated and the
+  plugins hear `record.saved` as for every save.
+- **A menu text** is a `navigation_item` revision with the same door (`NavigationItemJournal::around()` with the source
+  `translation`); the builder writes the same kind with the door `admin`, a bundle import with `import`.
+- **Going back** (the `down()` of the migration) moves the revisions that used the door to `admin` and removes the lookup
+  row: history is never deleted.
 
 ## Plugin items, entry on behalf and the participant timeline (December 2026 rework, part 4)
 

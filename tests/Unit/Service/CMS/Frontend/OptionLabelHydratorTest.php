@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\CMS\Frontend;
 
+use App\Entity\Language;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\Frontend\OptionLabelHydrator;
+use App\Service\CMS\Translation\TranslationResolver;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
@@ -51,11 +53,9 @@ final class OptionLabelHydratorTest extends TestCase
                 ]),
             ]);
 
-        $preferences = $this->createStub(CmsPreferenceService::class);
-        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
         $fieldKeys = $this->createStub(FormFieldKeyResolver::class);
         $fieldKeys->method('getNameToFieldKey')->willReturn([]);
-        $hydrator = new OptionLabelHydrator($connection, $preferences, $fieldKeys);
+        $hydrator = new OptionLabelHydrator($connection, $this->resolver(2), $fieldKeys);
 
         self::assertSame([[
             'category' => 'release',
@@ -84,10 +84,9 @@ final class OptionLabelHydratorTest extends TestCase
             'name' => [1 => 'category'],
             'options' => [1 => '[{"value":"release"}]'],
         ]));
-        $preferences = $this->createStub(CmsPreferenceService::class);
         $fieldKeys = $this->createStub(FormFieldKeyResolver::class);
         $fieldKeys->method('getNameToFieldKey')->willReturn([]);
-        $hydrator = new OptionLabelHydrator($connection, $preferences, $fieldKeys);
+        $hydrator = new OptionLabelHydrator($connection, $this->resolver(2), $fieldKeys);
 
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('collides with reserved runtime option label');
@@ -96,6 +95,65 @@ final class OptionLabelHydratorTest extends TestCase
             'category' => 'release',
             '_category_label' => 'User value',
         ]], '42', 3);
+    }
+
+    public function testTheLabelFollowsTheTranslationChainAndAnEmptyLabelFallsThrough(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willReturn($this->sectionFields(10, 'select', [
+                'name' => [Language::INDEPENDENT_ID => 'category'],
+                'options' => [Language::INDEPENDENT_ID => '[{"value":"empty_requested"},{"value":"html_requested"},{"value":"default_only"},{"value":"independent_only","label":"Legacy"},{"value":"legacy_only","label":"Legacy label"},{"value":"code_only"}]'],
+                'option_labels' => [
+                    3 => '{"empty_requested":"","html_requested":"<p></p>"}',
+                    2 => '{"empty_requested":"Default A","html_requested":"Default B","default_only":"Default C"}',
+                    Language::INDEPENDENT_ID => '{"independent_only":"All languages"}',
+                ],
+            ]));
+        $fieldKeys = $this->createStub(FormFieldKeyResolver::class);
+        $fieldKeys->method('getNameToFieldKey')->willReturn([]);
+        $hydrator = new OptionLabelHydrator($connection, $this->resolver(2), $fieldKeys);
+
+        $maps = $hydrator->resolveFieldLabelMaps('42', 3);
+
+        self::assertSame([
+            'empty_requested' => 'Default A',
+            'html_requested' => 'Default B',
+            'default_only' => 'Default C',
+            'independent_only' => 'All languages',
+            'legacy_only' => 'Legacy label',
+            'code_only' => 'code_only',
+        ], $maps['category'], 'Chain first (an empty label counts as missing), then the language-independent labels, the catalog\'s own label, the code.');
+    }
+
+    public function testTheRequestedLanguageWinsWhenItHasALabel(): void
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchAllAssociative')->willReturn($this->sectionFields(10, 'select', [
+            'name' => [Language::INDEPENDENT_ID => 'category'],
+            'options' => [Language::INDEPENDENT_ID => '[{"value":"release"}]'],
+            'option_labels' => [3 => '{"release":"Release"}', 2 => '{"release":"Freigabe"}'],
+        ]));
+        $fieldKeys = $this->createStub(FormFieldKeyResolver::class);
+        $fieldKeys->method('getNameToFieldKey')->willReturn([]);
+        $hydrator = new OptionLabelHydrator($connection, $this->resolver(2), $fieldKeys);
+
+        self::assertSame(['release' => 'Release'], $hydrator->resolveFieldLabelMaps('42', 3)['category']);
+        self::assertSame(['release' => 'Freigabe'], $hydrator->resolveFieldLabelMaps('42', 2)['category']);
+        self::assertSame(
+            ['release' => 'Freigabe'],
+            $hydrator->resolveFieldLabelMaps('42', Language::INDEPENDENT_ID)['category'],
+            'A read without a language starts at the effective default.',
+        );
+    }
+
+    private function resolver(int $effectiveDefault): TranslationResolver
+    {
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn($effectiveDefault);
+
+        return new TranslationResolver($preferences);
     }
 
     /**

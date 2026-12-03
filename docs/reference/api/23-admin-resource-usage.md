@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-26.
+Last verified: 2026-12-01 (page title follows the translation chain).
 Source of truth: `AdminResourceUsageController`, `ResourceUsageService`, schema `responses/admin/resources/usage.json`, route `admin_resources_usage_get`.
 
 ## Overview
@@ -58,7 +58,9 @@ see in the admin.
 
 - `pages`: only pages the caller may read in the admin (`admin.page.read` plus
   the view grant on the page; the superuser all), sorted by keyword. `title`
-  may be null.
+  is the page's title in the effective default language and is null when that
+  language has none: no other language's title stands in for it
+  ([cms-translation.md](../../developer/cms-translation.md)).
 - `actions`: only for callers with `admin.action.read`.
 - `hidden_count`: usages the caller may not see (other pages, or every action
   when the caller lacks `admin.action.read`).

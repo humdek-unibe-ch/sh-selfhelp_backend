@@ -16,6 +16,8 @@ use App\Repository\LanguageRepository;
 use App\Service\Action\ActionTemplateContextBuilder;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
@@ -30,7 +32,7 @@ use App\Exception\ServiceException;
  * Manages action translations and resolves translation keys for admin/runtime display.
  *
  * In the scheduled-jobs flow this service is used to replace stored translation
- * keys with CMS default-language content without mutating the persisted job config.
+ * keys with the effective default language's content without mutating the persisted job config.
  */
 class AdminActionTranslationService extends BaseService
 {
@@ -44,6 +46,7 @@ class AdminActionTranslationService extends BaseService
         private readonly ActionTemplateContextBuilder $templateContextBuilder,
         private readonly RevisionRecorder $recorder,
         private readonly ActionRevisionAdapter $actionAdapter,
+        private readonly TranslationResolver $translationResolver,
     ) {
     }
 
@@ -171,6 +174,9 @@ class AdminActionTranslationService extends BaseService
                 $translationKey = $this->asString($translationData['translation_key'] ?? null);
                 $content = $this->asString($translationData['content'] ?? null);
 
+                // C10: an action text is translatable text; it is never stored under the language-independent row.
+                TranslatableWriteGuard::assertAllowed($languageId, $content, sprintf('action %d text %s', $actionId, $translationKey));
+
                 // Reject deprecated `@user`-style placeholders: action template
                 // content must use the canonical {{recipient.*}} / {{record.*}} /
                 // {{system.*}} scopes rendered by ActionTemplateContextBuilder.
@@ -254,7 +260,8 @@ class AdminActionTranslationService extends BaseService
 
 
     /**
-     * Resolve a translation key for a preferred language with CMS default-language fallback.
+     * Resolve a translation key for a preferred language, falling back to the effective default
+     * language through the translation resolver (an empty text counts as missing).
      *
      * @param int $actionId
      *   The action that owns the translation key.
@@ -268,33 +275,12 @@ class AdminActionTranslationService extends BaseService
      */
     public function resolveTranslation(int $actionId, string $translationKey, int $userLanguageId): string
     {
-        // Try to get translation for user's language
-        $translation = $this->actionTranslationRepository->findByActionKeyAndLanguage(
-            $actionId,
-            $translationKey,
-            $userLanguageId
-        );
-
-        if ($translation) {
-            $content = $translation->getContent();
-            if ($content !== null) {
+        foreach ($this->translationResolver->chain($userLanguageId) as $languageId) {
+            $content = $this->actionTranslationRepository
+                ->findByActionKeyAndLanguage($actionId, $translationKey, $languageId)
+                ?->getContent();
+            if ($content !== null && !$this->translationResolver->isMissing($content)) {
                 return $content;
-            }
-        }
-
-        $defaultLanguageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
-        if ($defaultLanguageId !== $userLanguageId) {
-            $translation = $this->actionTranslationRepository->findByActionKeyAndLanguage(
-                $actionId,
-                $translationKey,
-                $defaultLanguageId
-            );
-
-            if ($translation) {
-                $content = $translation->getContent();
-                if ($content !== null) {
-                    return $content;
-                }
             }
         }
 
@@ -303,7 +289,7 @@ class AdminActionTranslationService extends BaseService
     }
 
     /**
-     * Resolve a translation key using the CMS default language.
+     * Resolve a translation key using the effective default language.
      *
      * @param int $actionId
      *   The action that owns the translation key.
@@ -311,12 +297,11 @@ class AdminActionTranslationService extends BaseService
      *   The translation key to resolve.
      *
      * @return string
-     *   The CMS default-language translation, or the original key when missing.
+     *   The default-language translation, or the original key when missing.
      */
     public function resolveTranslationForDefaultLanguage(int $actionId, string $translationKey): string
     {
-        $defaultLanguageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
-        return $this->resolveTranslation($actionId, $translationKey, $defaultLanguageId);
+        return $this->resolveTranslation($actionId, $translationKey, $this->translationResolver->effectiveDefaultLanguageId());
     }
 
     /**

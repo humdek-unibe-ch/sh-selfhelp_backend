@@ -52,6 +52,7 @@ final class QueuedJobTimezoneAdjustmentServiceTest extends TestCase
             $this->createStub(TransactionService::class),
             $cache,
             $this->createStub(LoggerInterface::class),
+            // The repository is stubbed, so the clock is only read, never decides anything here.
             new UserClock($this->createStub(EntityManagerInterface::class)),
         );
     }

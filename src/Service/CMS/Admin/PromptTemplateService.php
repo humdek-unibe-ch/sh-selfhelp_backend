@@ -9,7 +9,7 @@
 namespace App\Service\CMS\Admin;
 
 use App\Repository\LanguageRepository;
-use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -34,7 +34,7 @@ class PromptTemplateService
     public function __construct(
         private readonly StyleSchemaService $styleSchemaService,
         private readonly LanguageRepository $languageRepository,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir
     ) {
@@ -247,7 +247,7 @@ class PromptTemplateService
 
         $defaultLanguageId = null;
         try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
+            $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
         } catch (\Throwable) {
             // No CMS preference resolvable — degrade to "first locale is default".
         }

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (route coverage checked; frontend samples removed; pointers for versions and page bundles).
+Last verified: 2026-12-01 (the update samples of a page and of a section corrected to their request schemas, and the rule that text is never written under language id 1; the rest as verified on 2026-11-30: route coverage, pointers for versions and page bundles).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -250,22 +250,13 @@ Update an existing page's properties and field translations.
     "openAccess": false
   },
   "fields": [
-    {
-      "field_name": "title",
-      "translations": [
-        {
-          "language_id": 1,
-          "value": "About Our Company"
-        },
-        {
-          "language_id": 2,
-          "value": "Über unser Unternehmen"
-        }
-      ]
-    }
+    { "fieldId": 7, "languageId": 3, "content": "About Our Company" },
+    { "fieldId": 7, "languageId": 2, "content": "Über unser Unternehmen" }
   ]
 }
 ```
+
+`fields` is a list of `{ fieldId, languageId, content }` (`config/schemas/api/v1/common/update_field.json`); the ids are those of the `fields` and `languages` tables (`7` above stands for the id of the `title` field). A field with `display = 1` (a text such as the title or the description) is written **per real language**: a text under language id `1` (the language-independent row) is refused with `400 language_independent_not_translatable` and nothing is written ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)). A property field (`display = 0`) is written under language id `1`.
 
 **Response:** Updated page data (same format as GET single page)
 
@@ -739,24 +730,15 @@ Update a section's content fields and properties.
   "sectionId": 5,
   "sectionName": "Updated Hero Section",
   "contentFields": [
-    {
-      "field_name": "title",
-      "translations": [
-        {
-          "language_id": 1,
-          "value": "New Welcome Message"
-        }
-      ]
-    }
+    { "fieldId": 31, "languageId": 3, "value": "New Welcome Message" }
   ],
   "propertyFields": [
-    {
-      "field_name": "background_color",
-      "value": "#ffffff"
-    }
+    { "fieldId": 44, "value": "#ffffff" }
   ]
 }
 ```
+
+The ids are those of the `fields` and `languages` tables. `contentFields` are the fields with `display = 1` and are written **per real language**: a value under language id `1` (the language-independent row) is refused with `400 language_independent_not_translatable` and nothing is written ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)). `propertyFields` (`display = 0`) have no language and are stored under language id `1`. The request schema is `config/schemas/api/v1/requests/section/update_section.json`.
 
 **Response:** Updated section data
 

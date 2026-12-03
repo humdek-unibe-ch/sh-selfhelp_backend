@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Translation Import Preview Response",
+  "description": "What an apply of the uploaded translation file would do. Nothing is written. counts are complete; lines hold at most 2,000 entries, refused and conflicting first.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["language_id", "format", "counts", "lines", "lines_truncated", "actions_with_queued_jobs"],
+          "properties": {
+            "language_id": { "type": "integer", "minimum": 2 },
+            "format": { "type": "string", "enum": ["xliff", "csv"] },
+            "counts": {
+              "type": "object",
+              "required": ["new", "changed", "unchanged", "source_changed", "target_changed", "refused"],
+              "properties": {
+                "new": { "type": "integer", "minimum": 0 },
+                "changed": { "type": "integer", "minimum": 0 },
+                "unchanged": { "type": "integer", "minimum": 0 },
+                "source_changed": { "type": "integer", "minimum": 0 },
+                "target_changed": { "type": "integer", "minimum": 0 },
+                "refused": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["unit_id", "status", "reason", "item_label", "context", "current_target", "new_target"],
+                "properties": {
+                  "unit_id": { "type": "string" },
+                  "status": {
+                    "type": "string",
+                    "enum": ["new", "changed", "unchanged", "source_changed", "target_changed", "refused"]
+                  },
+                  "reason": {
+                    "type": ["string", "null"],
+                    "enum": [null, "no_right", "not_found", "page_locked", "source_changed", "target_changed", "stale_version", "invalid_value", "queued_jobs_choice_required", "invalid_language", "tags_mismatch", "variables_mismatch"]
+                  },
+                  "item_label": { "type": "string" },
+                  "context": { "type": "string" },
+                  "current_target": { "type": ["string", "null"] },
+                  "new_target": { "type": ["string", "null"] }
+                },
+                "additionalProperties": false
+              }
+            },
+            "lines_truncated": { "type": "boolean" },
+            "actions_with_queued_jobs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["action_id", "name", "queued"],
+                "properties": {
+                  "action_id": { "type": "integer", "minimum": 1 },
+                  "name": { "type": "string" },
+                  "queued": { "type": "integer", "minimum": 0 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

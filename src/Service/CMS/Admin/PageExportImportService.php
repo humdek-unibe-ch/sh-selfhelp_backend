@@ -30,6 +30,7 @@ use App\Service\CMS\FormList\FormListConfigReader;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\CMS\FormList\FormListLayout;
 use App\Service\CMS\FormList\FormListPortability;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserContextAwareService;
@@ -1034,6 +1035,15 @@ class PageExportImportService extends BaseService
                 if ($locale !== '' && !isset($installedLocales[$locale])) {
                     $missing[$locale] = true;
                 }
+                // C10: a translatable field's text belongs to a real language, never to the language-independent row.
+                if ($locale === Language::INDEPENDENT_LOCALE && TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $this->asString($translation['content'] ?? ''))) {
+                    $issues[] = $this->issue(
+                        self::ISSUE_ERROR,
+                        TranslatableWriteGuard::CODE,
+                        sprintf('Page "%s" field "%s" holds translatable text under the language-independent locale "%s". Move it to a real language.', $keyword, $this->asString($field['name'] ?? ''), $locale),
+                        $keyword
+                    );
+                }
             }
         }
 
@@ -1168,6 +1178,8 @@ class PageExportImportService extends BaseService
     public function importBundle(array $bundle, array $options = []): array
     {
         $validation = $this->validateImport($bundle, $options);
+        // C10: translatable text under the language-independent row is refused first, naming the pages and fields.
+        TranslatableWriteGuard::assertNoRefusedIssues($validation['issues']);
         if (!$validation['valid']) {
             throw new ServiceException(
                 'Import validation failed.',

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (a page the caller may not see answers 404; resolve, the `sync` block, page views, search).
+Last verified: 2026-12-01 (a page the caller may not see answers 404; resolve, the `sync` block, page views, search; the translation fallback of page texts).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -38,7 +38,7 @@ Retrieve a list of all published pages.
 **Authentication:** None (public endpoint)
 
 **Query Parameters:**
-- `language_id`: Filter by language
+- `language_id`: Language of the titles; a title missing or empty in it is the effective default language's title (the CMS default language, else the real language with the lowest id)
 
 **Response:**
 ```json
@@ -94,7 +94,7 @@ callers are treated as a guest (user id 0, no groups).
 - `keyword`: Page keyword (slug), matching `[a-zA-Z0-9_\-]+`
 
 **Query Parameters:**
-- `language_id`: Language ID (defaults to the CMS default language)
+- `language_id`: Language ID (defaults to the effective default language: the CMS default language, else the real language with the lowest id)
 - `preview`: `true` serves the unpublished draft only to a caller who may
   **edit** the page (`admin.page.update` plus the update data-access grant;
   the admin role passes). An anonymous request is rejected with `401`; a
@@ -107,6 +107,10 @@ language (served from the live copy `pages.published_json`, or the draft for a
 preview), and the `sync` block (`depends_on` tags, `valid_until`) the client uses
 to refetch after a change notice or when time changes the result
 ([31-live-sync-change-notices.md](../../developer/31-live-sync-change-notices.md)).
+Every text of the tree (section fields, page title and description) is the
+requested language's, or the effective default language's when the requested one
+is missing or empty; the same rule serves a published page and a preview
+([cms-translation.md](../../developer/cms-translation.md)).
 
 A page view is counted only when the request carries `X-Page-View: 1` and is not a
 preview; the referrer host travels in `X-Referrer-Host` on the same request
