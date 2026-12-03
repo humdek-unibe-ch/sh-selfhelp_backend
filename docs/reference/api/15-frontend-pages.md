@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01 (a page the caller may not see answers 404; resolve, the `sync` block, page views, search; the translation fallback of page texts).
+Last verified: 2026-12-03 (`sh-mobile-config` texts under `data.texts`).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -86,9 +86,9 @@ page content without first fetching the navigation to discover a numeric id.
 **Endpoint:** `GET /cms-api/v1/pages/by-keyword/{keyword}`
 
 **Authentication:** None (public endpoint). Open-access pages and pages the
-caller's groups see (`select`) are returned; the superuser role sees every
-page. Any other page answers `404`, so its existence does not leak. Anonymous
-callers are treated as a guest (user id 0, no groups).
+caller's groups see (`select`) are returned. The superuser role passes the page
+ACL. Page ACL denials on this endpoint return `403`. Missing pages and platform
+mismatches return `404`. Anonymous callers are treated as a guest (user id 0, no groups).
 
 **Path Parameters:**
 - `keyword`: Page keyword (slug), matching `[a-zA-Z0-9_\-]+`
@@ -120,7 +120,8 @@ preview; the referrer host travels in `X-Referrer-Host` on the same request
 
 `GET /cms-api/v1/pages/resolve?path=/team-members/42` resolves a public URL to its
 page through `page_routes` and returns the same payload plus `route_params`,
-`matched_url_pattern` and `canonical_url`. The same access and preview rules apply.
+`matched_url_pattern` and `canonical_url`. It applies the same access and preview
+checks and returns `404` for a page ACL denial.
 See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md).
 
 **Lists on the page.** A section of style `entry-form-list` or `data-view` carries
@@ -175,6 +176,46 @@ mode is set in the navigation settings.
 Real languages only (the language-independent row is hidden); the CMS default language comes first.
 
 ## Utility APIs
+
+### Get Mobile Client Version
+
+`GET /cms-api/v1/client-version` is public. It returns the effective minimum and recommended
+mobile releases and the nine update-screen texts as plain text under `texts`. Pass `language_id`
+to choose a language. The backend uses the requested text, then the CMS default language's text,
+then the built-in English code default (`MobileAppTextDefaults`). Editors edit and translate the
+texts on the configuration page `sh-mobile-config` (page type `mobile_config`); the Translations
+screen lists them there. They are not on `sh-cms-preferences`.
+
+```json
+{
+  "status": 200,
+  "message": "OK",
+  "error": null,
+  "logged_in": false,
+  "meta": {
+    "version": "v1",
+    "timestamp": "2026-12-03T14:21:25+00:00"
+  },
+  "data": {
+    "minimum_version": "0.2.0",
+    "recommended_version": "0.2.0",
+    "texts": {
+      "update_required_title": "Update required",
+      "update_required_text": "Please update the app to continue.",
+      "update_required_checking": "Checking for an update…",
+      "update_required_store_button": "Open store",
+      "update_required_try_again_button": "Try again",
+      "update_available_title": "Update available",
+      "update_available_text": "A new version of the app is available.",
+      "update_available_store_button": "Open store",
+      "update_available_dismiss_button": "Dismiss for this session"
+    }
+  }
+}
+```
+
+A request declaring `X-Client-Type: mobile` also needs a supported `X-Client-Version` on this
+route. A 426 response carries the same `data` with `error: "client_update_required"`.
 
 ### Get CSS Classes
 

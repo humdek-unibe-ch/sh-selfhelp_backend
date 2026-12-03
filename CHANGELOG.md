@@ -5,6 +5,10 @@ trigger logs and the needs-attention list, forms written on behalf of a managed 
 the plugin revision journal. The plugin API is `0.3.0` (additive; it also carries the plugin data doors C31 to C35). Before 1.0 the schema is reset: nothing of the old
 tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
+## Unreleased
+
+- Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
+
 ## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
 
 - Added (K1): every Translations entry carries `field_type` (the CMS / editor type), `field_name` (field or global

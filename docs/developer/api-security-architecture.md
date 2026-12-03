@@ -3,10 +3,21 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten against the code; the voter layer and the `user_groups_permissions` table it described do not exist).
-- **Source of truth:** `config/packages/security.yaml`, `src/Security/JWTTokenAuthenticator.php`, `src/EventListener/ApiSecurityListener.php`, `src/Service/CMS/UserPermissionService.php`, `src/Routing/ApiRouteLoader.php`.
+- **Last verified:** 2026-12-03 (mobile version listener order and client claims).
+- **Source of truth:** `config/packages/security.yaml`, `src/Security/JWTTokenAuthenticator.php`, `src/EventListener/MobileClientVersionListener.php`, `src/EventListener/ApiSecurityListener.php`, `src/Service/CMS/UserPermissionService.php`, `src/Routing/ApiRouteLoader.php`.
 
-Every request to `/cms-api/v1` passes three gates in this order. The other two access checks (page ACL and data access) run later in the services; see `concepts/concepts.md`, "The three checks".
+Page ACL and data access run in the services after the API gates. See "The three checks" in the workspace concepts.
+
+## Mobile client compatibility
+
+`MobileClientVersionListener` checks requests under `/cms-api/` with `X-Client-Type: mobile`.
+On `kernel.request` it runs after routing at priority 9, before the firewall at priority 8 and
+before the maintenance and route-permission listeners on `kernel.controller`. Health and
+`OPTIONS` are exempt. A missing, malformed or unsupported version returns
+`426 client_update_required`.
+
+The platform and version headers are client claims that can affect rendering and compatibility,
+while authorization remains subject to route permissions, page ACL, data access and applicable conditions (F44).
 
 ## 1. Authentication (Symfony firewall)
 
@@ -44,6 +55,7 @@ The generated catalogues `docs/reference/access/api-routes.json` and `docs/refer
 
 ## Errors
 
-All refusals become the standard envelope through `ApiExceptionListener`: 401 (not signed in), 403 (no permission), 404 (a page or item the caller may not see, so existence does not leak).
+The standard refusal envelope covers 401 for missing authentication, 403 for missing permission,
+404 for resources hidden from the caller, and 426 for unsupported mobile app versions.
 
 How to add a permission or a route: [permission-system-guide.md](permission-system-guide.md).
