@@ -3190,6 +3190,15 @@
       "permissions": []
     },
     {
+      "name": "client_version_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/client-version",
+      "is_public": true,
+      "permissions": []
+    },
+    {
       "name": "form_delete",
       "methods": [
         "DELETE"

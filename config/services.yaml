@@ -88,6 +88,12 @@ parameters:
     selfhelp.cms_version: '%env(default:selfhelp_cms_version_default:SELFHELP_CMS_VERSION)%'
     selfhelp_cms_version_default: '0.2.0'
 
+    # Mobile API compatibility floors. Per-instance overrides may only raise them.
+    selfhelp.mobile_app.minimum_version: '%env(default:selfhelp_mobile_app_minimum_version_default:SELFHELP_MOBILE_APP_MINIMUM_VERSION)%'
+    selfhelp_mobile_app_minimum_version_default: '0.2.0'
+    selfhelp.mobile_app.recommended_version: '%env(default:selfhelp_mobile_app_recommended_version_default:SELFHELP_MOBILE_APP_RECOMMENDED_VERSION)%'
+    selfhelp_mobile_app_recommended_version_default: '0.2.0'
+
     # Plugin SDK contract version exposed to plugin compatibility
     # checks. Mirrors `PLUGIN_API_VERSION` in @selfhelp/shared/plugin-sdk.
     selfhelp.plugin_api_version: '%env(default:selfhelp_plugin_api_version_default:SELFHELP_PLUGIN_API_VERSION)%'
