@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Mobile client version response",
+  "description": "Public client-version response or client_update_required refusal.",
+  "oneOf": [
+    {
+      "allOf": [{ "$ref": "../common/_response_envelope.json" }],
+      "properties": { "status": { "enum": [200] } }
+    },
+    {
+      "allOf": [{ "$ref": "../common/_error_response_envelope.json" }],
+      "properties": {
+        "status": { "enum": [426] },
+        "error": { "enum": ["client_update_required"] }
+      }
+    }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "minimum_version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$" },
+        "recommended_version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$" },
+        "texts": {
+          "type": "object",
+          "properties": {
+            "update_required_title": { "type": "string" },
+            "update_required_text": { "type": "string" },
+            "update_required_checking": { "type": "string" },
+            "update_required_store_button": { "type": "string" },
+            "update_required_try_again_button": { "type": "string" },
+            "update_available_title": { "type": "string" },
+            "update_available_text": { "type": "string" },
+            "update_available_store_button": { "type": "string" },
+            "update_available_dismiss_button": { "type": "string" }
+          },
+          "required": [
+            "update_required_title",
+            "update_required_text",
+            "update_required_checking",
+            "update_required_store_button",
+            "update_required_try_again_button",
+            "update_available_title",
+            "update_available_text",
+            "update_available_store_button",
+            "update_available_dismiss_button"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": ["minimum_version", "recommended_version", "texts"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["data"]
+}
