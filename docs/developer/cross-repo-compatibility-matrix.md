@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-28.
+Last verified: 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -832,6 +832,14 @@ import format.
 
 Working-tree implementations across all four repos are aligned to these floors.
 Tag and publish together — partial deploy breaks navigation for migrated installs.
+
+## Mobile app versions
+
+The app sends its JavaScript release version in `X-Client-Version`. The backend raises its minimum
+in the same change as any `/cms-api/v1` change an older app cannot handle. Raise the recommended
+version when the newer app is available in the stores. Each instance can raise either value through
+`SELFHELP_MOBILE_APP_MINIMUM_VERSION` or `SELFHELP_MOBILE_APP_RECOMMENDED_VERSION`. The backend
+defaults set the floor for those overrides. Before 1.0, apps below the minimum must update to use the API.
 
 ## Examples
 

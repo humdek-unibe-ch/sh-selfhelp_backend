@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
@@ -38,6 +38,14 @@ All API responses follow a consistent JSON envelope structure:
 - **`logged_in`**: Boolean indicating authentication status
 - **`meta`**: Response metadata (version, timestamp, pagination, etc.)
 - **`data`**: The actual response payload
+
+A mobile API request with a missing, malformed or unsupported `X-Client-Version` receives HTTP
+426 with `error: "client_update_required"` and `data` shaped as
+`{ minimum_version, recommended_version, texts }` where `texts` holds the nine update-screen
+strings from `sh-mobile-config` (same shape as `GET /cms-api/v1/client-version`).
+On replies to supported mobile releases below the recommendation, `X-Client-Update: available`
+signals that a newer release is available. Both the public version read and the 426 use
+`config/schemas/api/v1/responses/frontend/client_version.json`.
 
 ### ApiResponseFormatter Implementation
 
@@ -194,6 +202,7 @@ class ApiResponseFormatter
 | 404 | Resource not found | Resource doesn't exist |
 | 409 | Conflict | Resource already exists |
 | 422 | Validation failure | Invalid entity data |
+| 426 | Mobile client update required | The mobile release is missing, invalid or below the supported minimum |
 | 500 | Server error | Internal server error |
 
 ## API Discovery Pattern

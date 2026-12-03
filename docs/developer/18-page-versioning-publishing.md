@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-03 (`sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -115,8 +115,8 @@ is invisible to visitors until the page is published.
 `GET /admin/translations/unpublished` lists the pages whose draft holds translated
 text the published copy does not: it compares the draft texts with
 `pages.published_json` per real language (a page never published counts when it
-holds text; the pages read live, `sh-global-values`, `sh-mail-config` and
-`sh-cms-preferences`, have no draft and are never listed) and says per page
+holds text; the pages read live, `sh-global-values`, `sh-mail-config`,
+`sh-cms-preferences` and `sh-mobile-config`, have no draft and are never listed) and says per page
 whether the caller may publish it (`admin.page_version.publish` and the update
 grant). Nothing is stored for it
 ([25-admin-translations.md](../reference/api/25-admin-translations.md#unpublished)).
@@ -356,6 +356,12 @@ permission `admin.page_version.publish` **and** the update grant on that page
 `PageVersionService`), like every other page write (since 0.1.48, F234).
 Deleting a version needs `admin.page_version.delete` and the update grant on the
 version's own page, whatever page the URL names (F235).
+Reading versions shows the page's content, so every version read (the list, one
+version, `has-changes`, both compares, with or without `include_page_json`) needs
+its route permission (`admin.page_version.read` or `.compare`) **and** the read
+grant on the page (`PageVersionService::assertCanReadPage`, the same
+`checkAdminAccessById($pageId, 'select')` the page editor reads with); without it
+the answer is 403, for a page that does not exist 404 (since 0.2.0, F482).
 
 #### Publish New Version
 ```http
@@ -472,6 +478,21 @@ Supported formats:
 - `side_by_side`: Side-by-side HTML comparison
 - `json_patch`: JSON Patch (RFC 6902) format
 - `summary`: High-level summary of changes
+
+Optional `include_page_json=true` (both compare endpoints; default `false`, so the
+response keeps its old shape without it) adds the data the admin's readable
+comparison needs:
+
+- `page_json` on each side (`version1`/`version2`, or `published_version`/`draft`):
+  the page structure in the format a version stores.
+- `field_info`: for every style either side uses, each field's section-inspector
+  title (`null` when the style gives none), field type and whether it is translated
+  (one value per language), as
+  `{ "<style>": { "<field>": { "title": "Path / external URL", "type": "text", "translatable": false } } }`.
+  It is always a JSON object, `{}` for a page without sections.
+
+The admin reads the older side as Before and the newer side as After and builds
+its summary, section and language groups from these two structures in the browser.
 
 #### Delete Version
 ```http
@@ -665,7 +686,7 @@ a version only hides it (`revisions.hidden_at`).
 ## Security Considerations
 
 ### Access Control
-- Admin endpoints require `admin.page_version.*` permissions
+- Admin endpoints require `admin.page_version.*` permissions and the page grant: read for every version read, update for publish, unpublish and delete
 - Preview/draft mode requires proper page ACL
 - Published pages use standard page ACL
 

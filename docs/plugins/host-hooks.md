@@ -2,13 +2,13 @@
 
 Audience: Plugin authors.
 Status: active.
-Applies to: SelfHelp2 core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (the journal API, the plugin seed and the `page_ref` of a plugin write, below); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30).
-Last verified: 2026-11-28.
+Applies to: SelfHelp2 core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (C31 to C35, the C20 additions, the journal API, the plugin seed and the `page_ref` of a plugin write); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30, C35).
+Last verified: 2026-12-03 (`holds` and `rightsOn` read the core's caller holdings; an undeclared permission throws).
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
 A plugin extends only through its manifest and these host services. It must not add its own cache, queue, settings store or rate limiter. Results of deferred work go through `DataService::saveData` with the revision door `job` so `table:` change notices fire. A public plugin endpoint decides like a core form (page + section, page ACL, settings from the stored section).
 
-Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the 0.3.0 additions at the end need `>=0.3.0`. A bare version means at least this version within the same major, the patch included: on host `0.3.0`, `0.3.0`, `0.2.0` and `0.2.9` are accepted, `0.3.1`, `0.4.0` and `1.0.0` are refused, and `^0.2.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
+Using any key below needs `"pluginApiVersion": ">=0.2.0"` (or `0.2.0`) in `plugin.json`; the 0.3.0 additions (C31 to C34, `saveWithoutOwner`, `deleteRecord`, taking over a visitor's record, and the December additions at the end) need `>=0.3.0`. A bare version means at least this version within the same major, the patch included: on host `0.3.0`, `0.3.0`, `0.2.0` and `0.2.9` are accepted, `0.3.1`, `0.4.0` and `1.0.0` are refused, and `^0.2.0` is refused. The mobile host services C27 to C30 are not manifest keys: they need `compatibility.mobile` `>=0.4.0` and a feature check in the plugin.
 
 ## Rules for web and mobile renderers
 
@@ -130,7 +130,7 @@ Shared helper: `matchPluginSyncEntries`. Host invalidates matching query keys on
 
 ## C11 — Web SDK API
 
-`IPluginApi` gains `resources.usage`, optional `ui.ResourceUsageList`, `settings.get()`, `sectionAnchor(sectionId)`. Mobile has none of these. What mobile gets instead is in C27 to C30.
+`IPluginApi` gains `resources.usage`, optional `ui.ResourceUsageList`, `settings.get()`, `sectionAnchor(sectionId)`. Mobile has none of these. What mobile gets instead is in C27 to C30. Web and mobile plugin styles both get the typed `page` (`IPluginStylePage`: `id`, `languageId`, `locale`, `colorScheme`, `preview`, `routeParams`); see "The page a style is drawn on" in the [developer guide](./developer-guide.md).
 
 ## C12 — Plugin job types in actions
 
@@ -237,6 +237,28 @@ $recordId = $writer->saveFor(
 
 Table name must start with the plugin's `ownedDataTablePrefix`. Revision door is `plugin`.
 
+Added in plugin API 0.3.0:
+
+```php
+// A visitor's record: no owner, actor 0. Only after the plugin checked the page and section (rule 7.7).
+$recordId = $writer->saveWithoutOwner($pluginId, $tableName, $data, contentRef: 'res:surveyjs_survey:12@v3');
+
+// The visitor signs in and finishes: owner and actor are that user, the record becomes theirs.
+$writer->saveFor($pluginId, $userId, $userId, $tableName, $data, recordId: $recordId);
+
+// Labels for new columns, on both writes; mark a record deleted (history and files kept).
+$writer->saveFor($pluginId, $userId, $userId, $tableName, $data, columnLabels: ['q1' => 'Your name']);
+$writer->deleteRecord($pluginId, $actorUserId, $tableName, $recordId);
+```
+
+`saveWithoutOwner` is refused while a user is signed in (their record has them as owner: use `saveFor`), and
+changes only a record without an owner. Only the user it will belong to takes a visitor's record over; with
+another actor, or `SYSTEM_ACTOR`, the record is not found. The host cannot tell whether that user is the visitor
+who started the record, so the plugin proves it: a take-over names only a record the plugin found through a
+secret it gave that visitor (SurveyJS stores a `guest_key` in the row and looks the row up by it), never a record
+id from the request. Record ids count up; without this, anyone signed in could claim another visitor's answers.
+Plugin reviews check this rule (decided 2026-12-03).
+
 ## C21 — Plugin dependencies
 
 Declare `dependencies` / `conflicts` in the manifest. Install/update/enable refuse with 409 `plugin_dependency_missing` / `plugin_conflict`. Disable/uninstall/purge refuse with 409 `plugin_dependents_enabled`.
@@ -284,7 +306,75 @@ $parts = VersionRef::parse($ref); // kind, id, version — or null
 - Plugin job config also carries `record_ref` next to `record_id`.
 - `RecordSavedEvent` / `RecordDeletedEvent` expose `recordRef`.
 
-## C27 to C30 — Mobile host services (mobile renderer 0.4.0)
+## C31 — A plugin's own data tables
+
+```php
+use App\Plugin\Data\PluginDataTableInterface;
+
+// Create (or find) the table, tagged with the plugin; the roles that may edit item 12 get full rights on a new one.
+$tableId = $tables->ensure($pluginId, 'sh2_surveyjs_sv_1', 'Sleep diary', grantEditorsOfType: 'surveyjs_survey', grantEditorsOfId: 12);
+$tables->findId($pluginId, $tableName);          // null before the table exists
+$tables->columnNames($pluginId, $tableName);     // field keys of the data columns
+$tables->markFileColumns($pluginId, $tableName, ['photo']);
+$tables->isReservedColumnKey('id_users');        // true: the data store keeps it
+$tables->rightsOn($pluginId, $tableName, $userId); // ['can_view' => …, 'can_update' => …, 'can_delete' => …]
+$tables->delete($pluginId, $tableName);          // marked deleted like in the data browser; nothing is removed
+```
+
+Only tables under the plugin's `ownedDataTablePrefix`. `rightsOn` is the user's grant on the table (a
+superuser holds all; no table, no rights): a plugin checks it before showing or changing the records of
+other users, as the core does for its own data screens. Read records with `DataQueryEngine` (the table id from
+`findId`); write them with C20. A deleted table keeps its records, history, files and grants until an admin erases
+it; a later `ensure` of the name creates a new table.
+
+## C32 — Files of records in a plugin's tables
+
+```php
+use App\Plugin\Data\PluginRecordFilesInterface;
+
+$key = $files->store($pluginId, $tableName, $recordId, 'photo', $uploadedFile); // core checks type and size
+$files->belongsToRecord($pluginId, $tableName, $recordId, $key);                  // refuse another record's file
+$files->keysIn($cellValue); $files->isFileKey($value); $files->nameOf($key);
+return $files->download($pluginId, $key) ?? $notFound;                            // core delivery rules
+```
+
+A file is a core form file of the record: kept outside the document root, in the record's history, with the
+owner's files (a record without an owner: with the visitors'), erased with the record's data. Who may upload
+or open a file is the plugin's decision; `download` sends it sandboxed, markup only as a download.
+
+## C33 — The caller
+
+```php
+use App\Plugin\Access\PluginCallerInterface;
+
+$caller->userId();                                    // the signed-in user's id, null for a visitor
+$caller->timezone();                                  // the user's timezone, else the CMS default, else UTC
+$caller->holds($pluginId, 'surveyjs.survey.publish'); // the caller's roles hold one of the plugin's own permissions
+```
+
+`holds` answers only for a permission the plugin declares in `permissions[]` of its manifest (anything else
+throws `InvalidArgumentException`: a programming error); a superuser holds them all. Route permissions are still checked by the core before the
+controller runs; `holds` is for what a screen offers (buttons, columns) and for checks inside one route.
+
+## C34 — Who a user id is
+
+```php
+use App\Plugin\Users\PluginUserDirectoryInterface;
+
+$people = $directory->describe([7, 9, 404]);
+// [7 => ['id' => 7, 'name' => 'Ada Admin', 'email' => 'ada@example.org'], 9 => [...]]  (404 is left out)
+```
+
+A plugin that stores only a user id (the author of a version, the owner of a note) asks the host who that is,
+because it cannot read the user table. The name is the one the admin user list shows (`users.name`, an empty
+string when the user has none) and is given for every user found. The email is given only when the calling user
+holds `admin.user.read` (the superuser does); for everyone else, a visitor included, it is `null`. Ids that are
+not positive, duplicate ids and ids of unknown or deleted users are left out of the answer. One query for all ids;
+at most `PluginUserDirectoryInterface::MAX_IDS` (1000) distinct ids per call, more throws
+`InvalidArgumentException`. Ask for the ids of one screen at once, never one call per row. Show the email only
+where a name alone is not enough, and never pass it on to a public route.
+
+## C27 to C30, C35 — Mobile host services (mobile renderer 0.4.0)
 
 These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. They do not change `PLUGIN_API_VERSION`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
 
@@ -337,6 +427,22 @@ One rule, the same in the SDK comment on `IMobilePluginApi` and in `concepts/plu
 - **HTML inside the plugin's own WebView:** the plugin bundles a sanitizer into the WebView runtime and keeps a strict CSP. The host offers no sanitizer on mobile.
 - **Web part:** `api.sanitizeHtml`; never bundle a sanitizer there.
 
+### C35 — The app's UI components
+
+```tsx
+const ui = getMobileHostServices()?.ui;
+if (ui) {
+  return (
+    <ui.MobileCard>
+      <ui.MobileText emphasis="title">{title}</ui.MobileText>
+      <ui.MobileButton label={retryLabel} variant="secondary" onPress={retry} />
+    </ui.MobileCard>
+  );
+}
+```
+
+`ui` is the app's active adapter set (`IMobileUiAdapters` from `@selfhelp/shared/plugin-sdk`: `MobileButton`, `MobileText`, `MobileCard`, `MobileContainer`, the form controls, `MobileModal`), the same components the core styles render with. They are HeroUI Native and follow the app's theme and light/dark mode, so a plugin draws its native chrome (a loading line, an error box, a notice, a button) in the app's look instead of hard-coded colours. Use their semantic props (`emphasis`, `variant`, `size`), not raw colours. Not for content inside a plugin's WebView, which keeps its own CSS. Optional like C27 to C29: feature-detect and keep a plain fallback for an older app.
+
 ## Plugin API 0.3.0 additions (December 2026 revision rework)
 
 The numbers `C6`, `C8`, `C14` and `C15` here are the contracts of the December 2026 revision rework; they are not the
@@ -346,7 +452,7 @@ The numbers `C6`, `C8`, `C14` and `C15` here are the contracts of the December 2
 | --- | --- | --- |
 | `App\Plugin\Revision\PluginRevisionJournalInterface` (C8) | `recordVersion($type, $id, $snapshot, $label)`, `currentVersion`, `stateAt`, `history`, `markDeleted`, `restore` for the items of a type the plugin registers in `resourceTypes` | The versions live in the one revision journal as `res:<type>:<id>@v<n>`; the host fills writer, door and actor kind. Recording refuses an unregistered type; reading never does. `pinnedVersion()` (section "C19 — Content reference and pinning") reads it; an unregistered type gives `null`. |
 | `App\Plugin\Revision\PluginRandomSeedInterface` (C14) | `seedFor($type, $itemId, $userId, $attempt = 1)`: 64 lower-case hex characters, deterministic per instance, item, participant and attempt | Pass it as `randomSeed:` to `saveFor()` (stored as `random_seed` on the revision, exported as `_random_seed`). The render hook (section "C6 — Render hook") adds `section.plugin.seed` (attempt 1) for a signed-in participant. |
-| `PluginRecordWriterInterface::saveFor(..., randomSeed:, section:)` (C14, C15) | `section:` is the scope from `PublicSectionAccessService::forSection()`; the host stores the page version that was served as `page_ref` | A plugin never builds a page reference itself. A write without a section leaves `page_ref` as it was. |
+| `PluginRecordWriterInterface::saveFor(..., randomSeed:, section:)` and `saveWithoutOwner(..., randomSeed:, section:)` (C14, C15) | `section:` is the scope from `PublicSectionAccessService::forSection()`; the host stores the page version that was served as `page_ref` | A plugin never builds a page reference itself. A write without a section leaves `page_ref` as it was. |
 | `GET /cms-api/v1/users/managed` (C6) | The picker of the participants the caller manages, `{items: [{id, label}], total, page, page_size}` | Permission `form.on_behalf`. The revision actor kind `on_behalf` is written by the core forms with `allow_on_behalf` and by `saveFor()` when a person writes for a participant they manage (the host decides it). |
 
 ## Lifecycle codes (dependencies)

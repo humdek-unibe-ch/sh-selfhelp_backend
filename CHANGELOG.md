@@ -2,8 +2,12 @@
 
 The December revision rework: one revision journal for every versioned thing, the deleted marker, versioned actions with
 trigger logs and the needs-attention list, forms written on behalf of a managed participant, the participant timeline and
-the plugin revision journal. The plugin API is `0.3.0` (additive). Before 1.0 the schema is reset: nothing of the old
+the plugin revision journal. The plugin API is `0.3.0` (additive; it also carries the plugin data doors C31 to C35). Before 1.0 the schema is reset: nothing of the old
 tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
+
+## Unreleased
+
+- Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
 
 ## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
 
@@ -39,6 +43,74 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
   `docs/operations/ecosystem-release-and-update-runbook.md`.
 - Added (tests): `InlineMarkupTest`, `TranslationMarkupImportTest`, `ApiRouteCacheRefreshTest`,
   `PageTranslationAdapterFormatTest`; extended XLIFF/CSV, import, reader, save and controller tests.
+
+## Timezone move on the user clock
+
+- Fixed: moving a user's queued jobs to a new timezone picked the "future" jobs with the real clock, not the one
+  clock of the scheduling paths (`UserClock`, contract C11). A test participant's job that was already due on
+  their clock moved, and `ActionSchedulingInvariantTest` failed from 2026-12-02 on (F447).
+
+## Page version reads need the read grant on the page
+
+- Fixed: every read of a page's versions (`GET /admin/pages/{page_id}/versions`, `.../versions/{version_id}`,
+  `.../versions/has-changes`, `.../versions/compare/...`, `.../versions/compare-draft/...`) checked only its route
+  permission, so a caller with `admin.page_version.read` or `.compare` read the content of any page, in full with
+  `include_page_json`. They now also need the read grant on the page, as the version writes need the update grant
+  (403 without it; F482). `PageVersionReadGrantTest`.
+
+## Readable page version comparison
+
+- Added: `include_page_json=true` on `GET /admin/pages/{page_id}/versions/compare/{v1}/{v2}` and
+  `GET /admin/pages/{page_id}/versions/compare-draft/{version_id}` also returns both page structures
+  (`page_json` on each side) and `field_info` (each field's section-inspector title, field type and
+  whether it is translated, for the styles the page uses). The admin uses it to describe a change in plain words. Additive: without
+  the flag the response is unchanged; schemas `page_versions_comparison` and `page_draft_comparison`.
+
+## Plugin data doors (plugin API 0.3.0, with the December additions)
+
+- Added: host service C34, `App\Plugin\Users\PluginUserDirectoryInterface::describe(list<int> $userIds)`.
+  Returns `id`, `name` and `email` for each known user id in one query. The email is given only to a caller
+  who holds `admin.user.read` (or the superuser), otherwise `null`; unknown or deleted ids are omitted; at most
+  1000 ids per call. Lets a plugin show who published or created something without reading the user table.
+  Additive, plugin API 0.3.0.
+
+- Fixed: a plugin feature flag switched in the admin changed nothing: the public
+  manifest sent only the manifest `defaultEnabled`. It now sends the global admin
+  switch over the default (F441). `docs/plugins/feature-flags.md` rewritten to
+  match the code (no install-time rows, no precedence service, no live push).
+
+- Added: `PluginRecordWriterInterface::saveWithoutOwner` (a visitor's record, no
+  owner, actor 0, refused while a user is signed in), `deleteRecord` (marks a
+  record of a plugin table deleted, door `plugin`), and `columnLabels` on both
+  writes. `saveWithoutOwner` takes `randomSeed` and `section` like `saveFor`
+  (C14, C15), and every plugin write and delete names the plugin as writer (F289). `saveFor` lets a signed-in user take over a record without an owner.
+- Added: `App\Plugin\Data\PluginDataTableInterface` (C31): create or find a
+  plugin table tagged with the plugin, optionally granting the editors of a
+  plugin item full rights on it; its id, column names, file columns, delete (marks the table deleted, as the
+  data browser does),
+  reserved column keys, a user's rights on it (`rightsOn`). Only tables under
+  `ownedDataTablePrefix`.
+- Added: `App\Plugin\Access\PluginCallerInterface` (C33): the signed-in user's
+  id, their timezone (else the CMS default, else UTC), and whether they hold one
+  of the plugin's own declared permissions (a superuser holds all).
+- Added: `App\Plugin\Data\PluginRecordFilesInterface` (C32): store a file
+  for a record of a plugin table, check a key belongs to a record, read keys and
+  names, download under the core's delivery rules.
+- Changed: `PluginDataTableInterface::rightsOn`, `PluginCallerInterface::holds` and the email test of
+  `PluginUserDirectoryInterface` read the core's caller holdings (`CallerHoldingsService`) instead of each
+  repeating the grant or permission decision (F483). Same answers; no API change.
+- Changed: a GPX file (`application/gpx+xml`) of a core form is now only downloaded, never shown inline, like
+  the other markup documents.
+- Changed: the form file delivery rules (download-only markup, private,
+  `no-store`, `nosniff`, sandbox CSP) live in `FormFileDelivery`, used by
+  `FormFileController` and plugin files.
+- Added: `RoleDataAccessRepository::findRoleIdsWithPermission`.
+- Docs: the plugin developer guide lists the plugin API (with the
+  public-section helpers `PublicSectionAccessService`, `InterpolationService`
+  and `ApiResponseFormatter`, now named in plugins.md section 2a), the data
+  storage pattern on the doors, and grants through `rightsFor`;
+  `versioning-and-compatibility.md` follows the open-floor policy;
+  `surveyjs-plugin.md` rewritten (F334).
 
 ## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
 

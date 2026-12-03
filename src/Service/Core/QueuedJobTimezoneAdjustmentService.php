@@ -61,6 +61,7 @@ class QueuedJobTimezoneAdjustmentService
         }
 
         $utc = new \DateTimeZone('UTC');
+        // "Future" on the person's own clock (contract C11): a test participant's offset counts, as for the runner.
         $jobs = $this->scheduledJobRepository->findQueuedFutureJobsForUser($userId, $this->clock->now($userId));
 
         $adjusted = 0;

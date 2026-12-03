@@ -108,6 +108,34 @@ class RoleDataAccessRepository extends ServiceEntityRepository
     }
 
     /**
+     * The roles whose grant on one resource holds every bit of `$permission`
+     * (for example {@see \App\Service\Security\DataAccessSecurityService::PERMISSION_UPDATE}).
+     *
+     * @return list<int>
+     */
+    public function findRoleIdsWithPermission(int $resourceTypeId, int $resourceId, int $permission): array
+    {
+        /** @var list<array{idRoles: int|string, crudPermissions: int|string}> $rows */
+        $rows = $this->createQueryBuilder('rda')
+            ->select('rda.idRoles', 'rda.crudPermissions')
+            ->where('rda.idResourceTypes = :resourceTypeId')
+            ->andWhere('rda.resourceId = :resourceId')
+            ->setParameter('resourceTypeId', $resourceTypeId)
+            ->setParameter('resourceId', $resourceId)
+            ->getQuery()
+            ->getArrayResult();
+
+        $roleIds = [];
+        foreach ($rows as $row) {
+            if (((int) $row['crudPermissions'] & $permission) === $permission) {
+                $roleIds[] = (int) $row['idRoles'];
+            }
+        }
+
+        return $roleIds;
+    }
+
+    /**
      * Get all roles with their data access permissions
      *
      * @return list<array<string, mixed>>

@@ -26,7 +26,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Computed on request, nothing is stored: the draft texts of the pages the caller may read are compared with the live
  * copy of each page (`pages.published_json`), per real language. A page that was never published counts when it holds
  * translatable text. The settings pages that are read live (`sh-global-values`, `sh-mail-config`,
- * `sh-cms-preferences`) have no draft and are left out. Publishing uses the existing publish route.
+ * `sh-cms-preferences`, `sh-mobile-config`) have no draft and are left out. Publishing uses the existing publish route.
  */
 final class TranslationUnpublishedService
 {

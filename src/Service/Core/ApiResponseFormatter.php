@@ -10,6 +10,7 @@ namespace App\Service\Core;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Plugin\RateLimit\PluginRateLimitedException;
+use App\Service\System\MobileClientVersionService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -152,6 +153,8 @@ class ApiResponseFormatter
                     $schemaName = 'responses/errors/unauthorized_error';
                 } elseif ($status === Response::HTTP_FORBIDDEN) {
                     $schemaName = 'responses/errors/forbidden_error';
+                } elseif ($status === Response::HTTP_UPGRADE_REQUIRED && $error === MobileClientVersionService::ERROR_UPDATE_REQUIRED) {
+                    $schemaName = 'responses/frontend/client_version';
                 } elseif ($status === Response::HTTP_INTERNAL_SERVER_ERROR) {
                     $schemaName = 'responses/errors/internal_server_error';
                 }

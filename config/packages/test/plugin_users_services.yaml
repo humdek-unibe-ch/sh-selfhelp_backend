@@ -35,3 +35,8 @@ services:
         autowire: true
         autoconfigure: true
         public: true
+
+    # C34: names (and, with admin.user.read, emails) of users a plugin stores by id.
+    App\Plugin\Users\PluginUserDirectoryInterface:
+        alias: App\Plugin\Users\PluginUserDirectory
+        public: true

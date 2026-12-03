@@ -61,4 +61,42 @@ class StylesFieldRepository extends ServiceEntityRepository
         
         return $defaultValuesByStyle;
     }
+
+    /**
+     * The editor's title, the field type and whether the field is translated (one
+     * value per language) for every field of the named styles, so a page version
+     * comparison can name a field the way the section inspector does.
+     *
+     * @param list<string> $styleNames
+     * @return array<string, array<string, array{title: string|null, type: string|null, translatable: bool}>> style name => field name => info
+     */
+    public function findFieldInfoByStyleNames(array $styleNames): array
+    {
+        if ($styleNames === []) {
+            return [];
+        }
+
+        /** @var list<array{style_name: string, field_name: string, title: string|null, type_name: string|null, display: bool|int|string}> $rows */
+        $rows = $this->createQueryBuilder('sf')
+            ->select('s.name AS style_name, f.name AS field_name, sf.title AS title, ft.name AS type_name, f.display AS display')
+            ->innerJoin('sf.style', 's')
+            ->innerJoin('sf.field', 'f')
+            ->leftJoin('f.type', 'ft')
+            ->where('s.name IN (:styleNames)')
+            ->setParameter('styleNames', $styleNames)
+            ->getQuery()
+            ->getResult();
+
+        $info = [];
+        foreach ($rows as $row) {
+            $title = $row['title'] !== null && trim($row['title']) !== '' ? $row['title'] : null;
+            $info[$row['style_name']][$row['field_name']] = [
+                'title' => $title,
+                'type' => $row['type_name'],
+                'translatable' => (bool) $row['display'],
+            ];
+        }
+
+        return $info;
+    }
 }

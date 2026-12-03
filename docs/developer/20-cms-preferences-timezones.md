@@ -3,7 +3,7 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-01 (the effective default is read through `TranslationResolver`; the lowest real language is cached; earlier: rewritten against the code, the SelfHelp 1 migration notes and invented example code were removed).
+- **Last verified:** 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
 - **Source of truth:** `src/Service/CMS/CmsPreferenceService.php`, `src/Service/CMS/Admin/AdminCmsPreferenceService.php`, `src/Service/CMS/Admin/PageFieldService.php`, `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`.
 
 ## Where the preferences live
@@ -16,6 +16,9 @@ Instance preferences are page fields of the system page `sh-cms-preferences` (`C
 | `default_timezone` | Id of a `timezones` lookup row (IANA code such as `Europe/Zurich`). | `getDefaultTimezoneId()`, `getDefaultTimezone()`, `getDefaultTimezoneCode()` (falls back to `Europe/Zurich`) |
 | `anonymous_users` | Number of anonymous users. | `getAnonymousUsers()` |
 | `firebase_config` | Firebase configuration text for push. | `getFirebaseConfig()` |
+
+Mobile update-screen texts are not preferences: they live on the separate configuration
+page `sh-mobile-config` (see [cms-translation.md](cms-translation.md)).
 
 Code that reads a per-language text does not read the default language here: it asks `TranslationResolver` for the chain (`chain()`, `effectiveDefaultLanguageId()`), which calls `getEffectiveDefaultLanguageId()` (rule 2.8, [cms-translation.md](cms-translation.md)). `getDefaultLanguageId()` (the raw setting) is read only by the preference services and `LanguageService`. `tests/Unit/Architecture/TranslationFallbackGuardTest.php` enforces both, with a short recorded allowlist for code that needs the default language as an identity, not as text. No `?? 1` (rule 2.7).
 

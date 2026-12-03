@@ -1,39 +1,42 @@
 # SurveyJS Plugin (`sh2-shp-survey-js`)
 
-- **Audience:** plugin authors and backend developers.
-- **Status:** active (pointer page).
-- **Applies to:** SurveyJS plugin 0.3.4 on core 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten as a pointer: the earlier page described plugin API `1.0`, a `/plugins/surveyjs` base path, four tables and three permissions, none of which match the plugin today).
-- **Source of truth:** the plugin repository (`plugins/sh2-shp-survey-js`): `plugin.json` and its `docs/` folder.
+Audience: Plugin authors and backend developers.
+Status: active.
+Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core 0.2.0, `compatibility.selfhelp` `>=0.2.0`), mobile renderer 0.4.0.
+Last verified: 2026-12-02.
+Source of truth: the plugin repository (`plugin.json` and its `docs/`); [host-hooks.md](host-hooks.md) for the host side.
 
-The SurveyJS plugin is the reference plugin: it has a backend bundle, a web runtime bundle and a mobile package. Its own repository documents it; this page only says where to look and what the host relies on.
+The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Mantine and a mobile part that runs SurveyJS in a WebView. This page says which host hooks it uses. Its own behaviour (screens, section fields, storage, mobile bridge) is documented in the plugin repository: `docs/developer/architecture.md`, `docs/developer/mobile-architecture.md`, `docs/user/user-guide.md`, `docs/reference/manifest.md`.
 
-## Where the plugin is documented
+## What it declares
 
-In the plugin repository:
-
-- `docs/developer/architecture.md`, `docs/developer/mobile-architecture.md`: how the plugin is built.
-- `docs/reference/manifest.md`: its manifest, routes, permissions, tables, topics and flags.
-- `docs/operations/install.md`, `publish.md`, `secrets-setup.md`: install, release and secrets.
-
-## Facts the host relies on (from `plugin.json`, 2026-11-30)
-
-| Property | Value |
+| Manifest part | Value |
 | --- | --- |
-| Plugin id | `sh2-shp-survey-js` |
-| Version | `0.3.4` |
-| `pluginApiVersion` | `0.1.0` (a bare version: accepted by plugin API `0.3.0`, rule 7.20) |
-| `compatibility.selfhelp` | `>=0.1.0` (open floor) |
-| Trust level | `official` (self-declared today; trust from the signature is the decided target, F110) |
-| Styles | `surveyjs`, `gpxMap` |
-| Owned tables | `surveys`, `survey_versions`, `survey_runs`, `survey_answer_links`, `survey_response_drafts`, `survey_files` |
-| Permissions | `surveyjs.surveys.manage`, `.view-responses`, `.export-pdf`, `.delete-responses`, `.export-csv`, `.export-xlsx`, `.export-json`, `.upload-files` |
-| Admin page | `surveys`, mounted at `/admin/plugins-host/sh2-shp-survey-js/surveys` |
-| Public routes | `/cms-api/v1/plugins/sh2-shp-survey-js/...` (published survey, submit, progress, files, choices) |
-| Admin routes | `/cms-api/v1/admin/plugins/sh2-shp-survey-js/...` (surveys, drafts, versions, presence, dashboard, responses and exports, license key, health) |
+| Permissions | `surveyjs.survey.read`, `.create`, `.update`, `.publish`, `.delete` |
+| Resource type | `surveyjs_survey` (roles get rights per survey on the role screen) |
+| Styles | `surveyjs` (field `survey_id` bound to `surveyjs_survey` through `resourceFields`), `gpx-map` |
+| Own tables | `surveys`, `survey_versions` (no user data) |
+| Data tables | `sh2_surveyjs_<survey id>`, one row per response (`ownedDataTablePrefix` `sh2_surveyjs_`) |
+| Settings | `license_key` (secret, `envOverride` `SURVEYJS_LICENSE_KEY`) |
+| Realtime topics | `surveys/{surveyId}/responses` (read), `surveys/{surveyId}/editing` (update) |
+| Routes | admin under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/`; participant routes under `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}/…` and the signed file download, all `"public": true`: the page and section check decides (rule 7.7) |
 
-The plugin's registry release record still declares `compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range the release resolver refuses on plugin API `0.2.0` and `0.3.0` (see [cross-repo-compatibility-matrix.md](../developer/cross-repo-compatibility-matrix.md)).
+## Host hooks it uses
 
-## Pending adoption of host features
+| Hook | Use |
+| --- | --- |
+| C3 item services | `grantCreator` in the create transaction, `changed` / `deleted`, `rightsFor` for the admin screens |
+| C7 where used | the Usage tab and the delete dialog show `api.ui.ResourceUsageList` |
+| C8 bind check | the core refuses a section with a survey the editor may not view |
+| C14 settings | the licence key |
+| C19 content reference | every answer write names `res:surveyjs_survey:<id>@v<revision>`; `pinnedVersion` keeps a signed-in participant on the version they started |
+| C20 record writer | `saveFor` (signed-in participant, also taking over a guest's row), `saveWithoutOwner` (guest), `deleteRecord`, `columnLabels`; `section:` with the checked section, so each answer stores the page version served (`page_ref`, December C15) |
+| C31 data tables | the answer table per survey, with full rights for the roles that may edit the survey; column names for the publish guard; delete with the survey |
+| C32 record files | file answers as core form files of the response's row |
+| C33 caller | the caller's id, timezone (daily window) and survey permissions |
+| C27 to C29 (mobile) | uploads, microphone permission, the guest key on the device |
+| Typed `page` of the plugin SDK (`IPluginStylePage`, web and mobile) | `page.id` names the page in every call; `page.locale` is the survey's language and `page.colorScheme` its light/dark mode in the app's WebView (the web survey follows the Mantine theme by itself) |
+| Feature flags | `gpx`, `video`, `microphone`, `rich-text`, `pdf-export`, `dashboard`, `collab-editing`; read on web only, the app ignores flags (F410) |
+| Read side of `DataQueryEngine` | answers, drafts, the dashboard |
 
-The host features of plugin API 0.2.0 and 0.3.0 (resource grants and `changed()` notices, `PluginSettingsInterface` for the licence key instead of `SURVEYJS_LICENSE_KEY`, `saveFor()`, the revision journal instead of `survey_versions`, `content_ref` / `page_ref`) are adopted by the plugin through the handoffs in the workspace (`concepts/work/2026-11-25-plugin-resource-hooks/plugin-handoff.md` and `plugin-handoff-mobile.md`). Until then the plugin keeps its own version tables and environment variable. See [host-hooks.md](./host-hooks.md) and `concepts/plugins.md`.
+For its public routes it uses the public-section helpers of the plugin API (`PublicSectionAccessService` / `PublicSectionScope`, `InterpolationService`, `ApiResponseFormatter`; plugins.md section 2a). It uses nothing else of the host.

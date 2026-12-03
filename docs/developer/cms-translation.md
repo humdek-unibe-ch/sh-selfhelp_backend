@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-02 (K1a storage `format`; K2a markup by `format`; tag-safe file exchange via `Exchange/InlineMarkup.php`; entry `field_type` / `field_name` / `variables`).
+Last verified: 2026-12-03 (`sh-mobile-config` live settings page; earlier: K1a storage `format`; K2a markup by `format`; tag-safe file exchange via `Exchange/InlineMarkup.php`; entry `field_type` / `field_name` / `variables`).
 Source of truth: `src/Service/CMS/Translation/TranslationResolver.php`, `src/Service/CMS/Translation/TranslatableWriteGuard.php`, `src/Service/CMS/Translation/TranslationReader.php`, `src/Service/CMS/Translation/TranslationSaveService.php`, `src/Service/CMS/Translation/Exchange/InlineMarkup.php`, `src/Util/TranslationContentHelper.php`, the readers named below, and the tests `tests/Unit/Service/CMS/Translation/TranslationResolverTest.php`, `tests/Unit/Service/CMS/Translation/Exchange/InlineMarkupTest.php`, `tests/Integration/CMS/TranslationFallbackRenderTest.php`, `tests/Unit/Architecture/TranslationFallbackGuardTest.php`, `tests/Integration/CMS/TranslatableWriteRefusalTest.php`, `tests/Integration/Service/CMS/Translation/TranslationSaveTest.php`.
 
 ## Where translations live
@@ -11,10 +11,17 @@ Source of truth: `src/Service/CMS/Translation/TranslationResolver.php`, `src/Ser
 Field values are stored per language: page fields in `pages_fields_translation`,
 section fields in `sections_fields_translation`, action texts in
 `action_translations`, menu item texts in `navigation_menu_item_translations`
-and data cells in `data_cells.id_languages`. Global values, mail texts and
-option labels are fields too: `global_values` of the system page
-`sh-global-values`, `<type>_subject` / `<type>_body` of `sh-mail-config`, and
-`option_labels` of an option style.
+and data cells in `data_cells.id_languages`. Global values, mail texts, mobile
+app texts and option labels are fields too: `global_values` of the system page
+`sh-global-values`, `<type>_subject` / `<type>_body` of `sh-mail-config`, the
+nine `mobile_update_*` fields of `sh-mobile-config`, and `option_labels` of an
+option style. `sh-mobile-config` (page type `mobile_config`) is a live settings
+page like `sh-mail-config`: no draft, listed on the Translations screen, English
+code defaults in `MobileAppTextDefaults`, read by `MobileAppTextService` into
+`GET /client-version` / the 426 `texts` object. Fields:
+`mobile_update_required_title|text|checking|store_button|try_again_button` and
+`mobile_update_available_title|text|store_button|dismiss_button` (the two `*_text`
+fields are `textarea`, the rest `text`).
 
 - **Properties** (a colour, a switch; `fields.display = 0`) are stored once under
   language id `1`, the **language-independent** row (locale `all`). It is not a
