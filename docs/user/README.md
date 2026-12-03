@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
 Applies to: SelfHelp2 admin UI.
-Last verified: 2026-11-13.
+Last verified: 2026-12-02 (translating-with-an-agency guide added).
 Source of truth: The live admin UI plus the developer/reference docs linked below.
 
 Task-based guides for people who manage content in the SelfHelp admin — no code
@@ -22,3 +22,4 @@ each guide.
 | [cms-option-labels.md](cms-option-labels.md) | Configure stable option codes, translated labels, and readable template variables. |
 | [interpolation-and-data-naming.md](interpolation-and-data-naming.md) | Inserting variables into text, and naming your form data so it reads nicely without breaking. |
 | [email-templates.md](email-templates.md) | Editing the system emails (2FA, welcome, password reset) and styling them. |
+| [translating-with-an-agency.md](translating-with-an-agency.md) | Export texts for a translator, import their file, preview, apply and publish. |

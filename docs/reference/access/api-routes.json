@@ -1212,6 +1212,17 @@
       ]
     },
     {
+      "name": "admin_navigation_menu_item_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/navigation/items/{item_id}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.navigation.read"
+      ]
+    },
+    {
       "name": "admin_navigation_menu_update",
       "methods": [
         "PUT"
@@ -2665,6 +2676,89 @@
       "is_public": false,
       "permissions": [
         "admin.system.read"
+      ]
+    },
+    {
+      "name": "admin_translations_entries_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/translations/entries",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
+      ]
+    },
+    {
+      "name": "admin_translations_entries_save",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/translations/entries",
+      "is_public": false,
+      "permissions": [
+        "admin.action.update",
+        "admin.data.read",
+        "admin.navigation.update",
+        "admin.page.update"
+      ]
+    },
+    {
+      "name": "admin_translations_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/translations/export",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
+      ]
+    },
+    {
+      "name": "admin_translations_import_apply",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/translations/import/apply",
+      "is_public": false,
+      "permissions": [
+        "admin.action.update",
+        "admin.data.read",
+        "admin.navigation.update",
+        "admin.page.update"
+      ]
+    },
+    {
+      "name": "admin_translations_import_preview",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/translations/import/preview",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
+      ]
+    },
+    {
+      "name": "admin_translations_summary",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/translations/summary",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
+      ]
+    },
+    {
+      "name": "admin_translations_unpublished",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/translations/unpublished",
+      "is_public": false,
+      "permissions": [
+        "admin.language.read"
       ]
     },
     {
