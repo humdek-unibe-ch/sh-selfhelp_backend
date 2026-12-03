@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01 (the update samples of a page and of a section corrected to their request schemas, and the rule that text is never written under language id 1; the rest as verified on 2026-11-30: route coverage, pointers for versions and page bundles).
+Last verified: 2026-12-03 (the version routes also need the page grant); 2026-12-01 (the update samples of a page and of a section corrected to their request schemas, and the rule that text is never written under language id 1; the rest as verified on 2026-11-30: route coverage, pointers for versions and page bundles).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -902,7 +902,7 @@ Clean up all unused sections in the system.
 
 | Routes | Permissions | Guide |
 | --- | --- | --- |
-| `GET /admin/pages/{page_id}/versions`, `GET .../versions/{version_id}`, `GET .../versions/has-changes`, `GET .../versions/compare/{version1_id}/{version2_id}`, `GET .../versions/compare-draft/{version_id}`, `POST .../versions/publish`, `POST .../versions/unpublish`, `POST .../versions/{version_id}/publish`, `DELETE .../versions/{version_id}` | `admin.page_version.read`, `.compare`, `.publish`, `.delete` | [18-page-versioning-publishing.md](../../developer/18-page-versioning-publishing.md) |
+| `GET /admin/pages/{page_id}/versions`, `GET .../versions/{version_id}`, `GET .../versions/has-changes`, `GET .../versions/compare/{version1_id}/{version2_id}`, `GET .../versions/compare-draft/{version_id}`, `POST .../versions/publish`, `POST .../versions/unpublish`, `POST .../versions/{version_id}/publish`, `DELETE .../versions/{version_id}` | `admin.page_version.read`, `.compare`, `.publish`, `.delete`, and the grant on the page: read for the `GET` routes, update for publish, unpublish and delete | [18-page-versioning-publishing.md](../../developer/18-page-versioning-publishing.md) |
 | `POST /admin/pages/export`, `GET /admin/pages/{page_id}/export/suggest`, `GET /admin/pages/examples`, `POST /admin/pages/import/validate`, `POST /admin/pages/import` | `admin.page.export`, `admin.page.create` | [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md#page-export--import-portable-cms-in-cms-bundles) |
 | `GET /admin/sections/pages` | `admin.page.update` | Pages a section may be moved or copied to |
 

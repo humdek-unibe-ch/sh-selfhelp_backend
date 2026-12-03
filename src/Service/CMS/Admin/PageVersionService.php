@@ -339,12 +339,11 @@ class PageVersionService extends BaseService
      * The page's versions, newest first (the hidden ones are left out), with the paging the API shows.
      *
      * @return array{versions: list<array<string, mixed>>, total_count: int, limit: int, offset: int, has_unpublished_changes: bool}
+     * @throws ServiceException 404 when the page does not exist, 403 without the read grant on the page
      */
     public function getVersionHistory(int $pageId, int $limit = 10, int $offset = 0): array
     {
-        if (!$this->pageRepository->find($pageId)) {
-            $this->throwNotFound("Page with ID {$pageId} not found");
-        }
+        $this->assertCanReadPage($pageId);
 
         $limit = max(1, $limit);
         $offset = max(0, $offset);
@@ -385,6 +384,19 @@ class PageVersionService extends BaseService
     }
 
     /**
+     * The caller's read grant on the page, besides the route permission: reading a page's versions shows the page's
+     * content, so it needs what reading the page needs (rule 4, route permission AND the grant on the item; the
+     * superuser and the admin role pass). Every caller-facing read of versions checks it; internal readers (the
+     * section export, which checks the page itself, and the system publisher) do not.
+     *
+     * @throws ServiceException 404 when the page does not exist, 403 without the read grant
+     */
+    public function assertCanReadPage(int $pageId): void
+    {
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'select');
+    }
+
+    /**
      * Does the draft differ from what the page serves? Read from the live copy and the draft rows, never the journal.
      * A page that is not published always has unpublished changes.
      */
@@ -415,10 +427,11 @@ class PageVersionService extends BaseService
      * @param string $format unified, side_by_side, json_patch or summary
      * @param bool $includePageJson also return both page structures and the styles' field info (see addComparisonStructures)
      * @return array<string, mixed>
-     * @throws ServiceException 404 when the page lacks one of the versions
+     * @throws ServiceException 404 when the page lacks one of the versions, 403 without the read grant on the page
      */
     public function compareVersions(int $pageId, int $versionId1, int $versionId2, string $format = 'unified', bool $includePageJson = false): array
     {
+        $this->assertCanReadPage($pageId);
         $version1 = $this->getVersion($pageId, $versionId1);
         $version2 = $this->getVersion($pageId, $versionId2);
 
@@ -459,10 +472,11 @@ class PageVersionService extends BaseService
      * @param string $format unified, side_by_side, json_patch or summary
      * @param bool $includePageJson also return both page structures and the styles' field info (see addComparisonStructures)
      * @return array<string, mixed>
-     * @throws ServiceException 404 when the page or the version does not exist
+     * @throws ServiceException 404 when the page or the version does not exist, 403 without the read grant on the page
      */
     public function compareDraftWithVersion(int $pageId, int $versionId, string $format = 'side_by_side', bool $includePageJson = false): array
     {
+        $this->assertCanReadPage($pageId);
         $draftJson = $this->snapshots->buildPage($pageId);
         $version = $this->getVersion($pageId, $versionId);
         $versionJson = $this->pageStructureOf($pageId, $versionId);

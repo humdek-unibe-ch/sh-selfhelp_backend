@@ -46,6 +46,14 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
   clock of the scheduling paths (`UserClock`, contract C11). A test participant's job that was already due on
   their clock moved, and `ActionSchedulingInvariantTest` failed from 2026-12-02 on (F447).
 
+## Page version reads need the read grant on the page
+
+- Fixed: every read of a page's versions (`GET /admin/pages/{page_id}/versions`, `.../versions/{version_id}`,
+  `.../versions/has-changes`, `.../versions/compare/...`, `.../versions/compare-draft/...`) checked only its route
+  permission, so a caller with `admin.page_version.read` or `.compare` read the content of any page, in full with
+  `include_page_json`. They now also need the read grant on the page, as the version writes need the update grant
+  (403 without it; F482). `PageVersionReadGrantTest`.
+
 ## Readable page version comparison
 
 - Added: `include_page_json=true` on `GET /admin/pages/{page_id}/versions/compare/{v1}/{v2}` and

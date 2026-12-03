@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-03 (the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -356,6 +356,12 @@ permission `admin.page_version.publish` **and** the update grant on that page
 `PageVersionService`), like every other page write (since 0.1.48, F234).
 Deleting a version needs `admin.page_version.delete` and the update grant on the
 version's own page, whatever page the URL names (F235).
+Reading versions shows the page's content, so every version read (the list, one
+version, `has-changes`, both compares, with or without `include_page_json`) needs
+its route permission (`admin.page_version.read` or `.compare`) **and** the read
+grant on the page (`PageVersionService::assertCanReadPage`, the same
+`checkAdminAccessById($pageId, 'select')` the page editor reads with); without it
+the answer is 403, for a page that does not exist 404 (since 0.2.0, F482).
 
 #### Publish New Version
 ```http
@@ -680,7 +686,7 @@ a version only hides it (`revisions.hidden_at`).
 ## Security Considerations
 
 ### Access Control
-- Admin endpoints require `admin.page_version.*` permissions
+- Admin endpoints require `admin.page_version.*` permissions and the page grant: read for every version read, update for publish, unpublish and delete
 - Preview/draft mode requires proper page ACL
 - Published pages use standard page ACL
 

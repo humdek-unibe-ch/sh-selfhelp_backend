@@ -183,7 +183,9 @@ class PageVersionController extends AbstractController
     public function getVersion(Request $request, int $page_id, int $version_id): JsonResponse
     {
         try {
-            // The version is looked up in the journal of this page, so it cannot belong to another one
+            // Reading a version needs the read grant on its page; the version is looked up in the journal of this
+            // page, so it cannot belong to another one.
+            $this->pageVersionService->assertCanReadPage($page_id);
             $version = $this->pageVersionService->getVersion($page_id, $version_id);
 
             $includePageJson = $request->query->getBoolean('include_page_json', false);
@@ -356,6 +358,7 @@ class PageVersionController extends AbstractController
     public function hasUnpublishedChanges(Request $request, int $page_id): JsonResponse
     {
         try {
+            $this->pageVersionService->assertCanReadPage($page_id);
             $hasChanges = $this->pageVersionService->hasUnpublishedChanges($page_id);
             $publishedVersion = $this->pageVersionService->getPublishedVersionNumber($page_id);
 
