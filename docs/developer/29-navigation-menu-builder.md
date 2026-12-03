@@ -3,7 +3,7 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-12-01 (command name `app:examples:seed-hero-home`; menu item history is a target only).
+Last verified: 2026-12-01 (command name `app:examples:seed-hero-home`; the history of a menu item and the refusal of a text under the language-independent row added; what an update's `translations[]` does stated).
 Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
@@ -59,12 +59,16 @@ Each stored item (`navigation_menu_items`) has:
 - **layer** — `web_header` root items only: `top` places the item in the upper
   row of double presets, `NULL` means the main nav row. Ignored (and rejected on
   write) for children and non-header menus
-- **label (page items)** — resolved from the linked page title (translatable via page fields); menu row `icon` / `mobile_icon` override page defaults per menu
-- **label (group / external_url)** — stored in `navigation_menu_item_translations` per language; `navigation_menu_items.label` holds the default-language cache/fallback. Public resolve order: requested language → CMS default language → stored `label` column
+- **label (page items)** — resolved from the linked page title (translatable via page fields), along the translation chain below, then the page keyword; menu row `icon` / `mobile_icon` override page defaults per menu
+- **label (group / external_url)** — stored in `navigation_menu_item_translations` per language; `navigation_menu_items.label` holds the default-language cache/fallback. Public resolve order: requested language → effective default language → stored `label` column. The first two steps are the translation chain of `TranslationResolver` (an empty stored label counts as missing and falls through); the item's own `label` is the last step
 - **description / aria_label** — per-language presentation texts in
   `navigation_menu_item_translations`; always present in the public payload
-  (`null` when unset). `description` feeds mega-menu/footer link subtext,
+  (`null` when unset). They follow the same chain (requested language → effective default language, no `label` step). `description` feeds mega-menu/footer link subtext,
   `aria_label` overrides the accessible name
+
+The effective default language is the CMS setting `default_language_id`, else the real language with the lowest id ([cms-translation.md](./cms-translation.md)). It is part of the cache key of the public navigation (`navigation_<mode>_<language>_<user>_d<default>`), so a change of the setting never serves a stale label.
+
+The three texts belong to a **real language**: a `label`, `description` or `aria_label` under the language-independent row (language id `1`, locale `all`) is refused with `400 language_independent_not_translatable` on every path that writes it (the builder, the Translations screen, a navigation bundle import, the page-create assignment), and nothing is written. An empty text under id `1` is not refused.
 
 Child pages appear in a menu only when an admin creates a **stored menu item** for that page (directly, via the add-page checkbox flow below, or via **Add existing child page** on a parent row).
 
@@ -123,7 +127,7 @@ Fresh installs and dev resets use **manual-only** menu items. Database seeds no 
 
 ## Groups and external links
 
-- **group** — label-only parent; children are manual menu items. Labels are editable per language in the admin builder (`translations[]` on create/update).
+- **group** — label-only parent; children are manual menu items. Labels are editable per language in the admin builder (`translations[]` on create/update). On update, `translations[]` is the whole set of texts: the languages it names are updated in place (or created) and the languages it leaves out are removed (`NavigationMenuItemTranslationSupport::replaceTranslationsFromPayload`). The Translations screen writes one text at a time instead and leaves every other text as it is.
 - **external_url** — opens absolute URL; not tied to a page record. Same per-language label model as groups.
 
 ## Web header presets
@@ -303,6 +307,23 @@ Import pages via admin **Import / Export** or `POST /admin/pages/import`. Import
 - bottom-tabs item counter against the menu `item_limit`
 
 Shareable tab URLs: `/admin/navigation?menu=web_header` (and `settings`, etc.).
+
+## History of a menu item
+
+Every write of a menu item is a revision of the journal kind `navigation_item` ([record-history.md](./record-history.md)),
+whichever door it came through: creating the item, changing its menu, type, parent, page, external URL, icons, position,
+layer, children presentation, pager or active flag, moving or reordering it, changing a `label`, `description` or
+`aria_label` in any language, deleting it, and the three bulk paths (a navigation bundle import, the page-create
+assignment, the Translations screen). The writers call `NavigationItemJournal` around their own change, in its transaction
+(`AdminNavigationService`, `NavigationAssignmentService`, `NavigationExportImportService`); a change that alters nothing
+stores nothing, and a reorder gives each item whose place changed its own revision. The door of a
+revision is `admin` (the builder), `translation` (the Translations screen) or `import` (a bundle).
+
+`GET /admin/navigation/items/{item_id}/history?page=&page_size=` (permission `admin.navigation.read`) lists the revisions,
+newest first, in the shape of the other history routes (`config/schemas/api/v1/responses/admin/revision_history.json`;
+[25-admin-translations.md](../reference/api/25-admin-translations.md#menu-item-history)). The parts of a revision are
+named by what they are: the setting (`position`, `layer`, ...), and a text by its name and its language
+(`label` in language 3). There is no restore route: the journal is the trace.
 
 ## Caching
 

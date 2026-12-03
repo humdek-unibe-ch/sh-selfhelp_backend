@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Translation Entries Response",
+  "description": "One page of the translatable texts the caller may read, for one target language: the source (the text in the effective default language), the target, both hashes and the rights of the caller. Not cached: the rights are the caller's.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["language_id", "source_language_id", "total", "page", "per_page", "entries"],
+          "properties": {
+            "language_id": { "type": "integer", "minimum": 2 },
+            "source_language_id": { "type": "integer", "minimum": 2 },
+            "total": { "type": "integer", "minimum": 0 },
+            "page": { "type": "integer", "minimum": 1 },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["unit_id", "kind", "item_id", "item_label", "context", "format", "field_type", "field_name", "variables", "source", "source_hash", "target", "target_hash", "missing", "can_update", "locked_by", "expected_version"],
+                "properties": {
+                  "unit_id": { "type": "string", "minLength": 1 },
+                  "kind": { "type": "string", "enum": ["action", "navigation_item", "page", "record"] },
+                  "item_id": { "type": "integer", "minimum": 1 },
+                  "item_label": { "type": "string" },
+                  "context": { "type": "string" },
+                  "format": {
+                    "type": "string",
+                    "enum": ["text", "markdown", "html"],
+                    "description": "Storage kind the server decides (K1a): html when the item editor writes HTML (RichTextField / TextInputWithMentions), markdown for markdown source, text for plain identifiers, menus, records, global values, code and other plain inputs. File exchange tokenizes tags only for html."
+                  },
+                  "field_type": { "type": "string", "minLength": 1 },
+                  "field_name": { "type": ["string", "null"] },
+                  "variables": {
+                    "type": ["object", "null"],
+                    "required": ["context", "id"],
+                    "properties": {
+                      "context": { "type": "string", "enum": ["section", "page", "action", "global"] },
+                      "id": { "type": ["integer", "null"], "minimum": 1 }
+                    },
+                    "additionalProperties": false
+                  },
+                  "source": { "type": ["string", "null"] },
+                  "source_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+                  "target": { "type": ["string", "null"] },
+                  "target_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+                  "missing": { "type": "boolean" },
+                  "can_update": { "type": "boolean" },
+                  "locked_by": {
+                    "type": ["object", "null"],
+                    "required": ["user_id", "name"],
+                    "properties": {
+                      "user_id": { "type": "integer", "minimum": 1 },
+                      "name": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  },
+                  "expected_version": { "type": ["integer", "null"], "minimum": 1 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}
