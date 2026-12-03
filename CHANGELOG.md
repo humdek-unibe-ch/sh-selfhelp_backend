@@ -40,7 +40,7 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 - Added: `App\Plugin\Data\PluginDataTableInterface` (C31): create or find a
   plugin table tagged with the plugin, optionally granting the editors of a
   plugin item full rights on it; its id, column names, file columns, delete (marks the table deleted, as the
-  data browser does),
+  data browser does), restore (brings a table marked deleted back, by its id),
   reserved column keys, a user's rights on it (`rightsOn`). Only tables under
   `ownedDataTablePrefix`.
 - Added: `App\Plugin\Access\PluginCallerInterface` (C33): the signed-in user's

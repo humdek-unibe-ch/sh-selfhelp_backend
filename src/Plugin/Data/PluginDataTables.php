@@ -138,6 +138,18 @@ final class PluginDataTables implements PluginDataTableInterface
         }
     }
 
+    public function restore(string $pluginId, int $tableId): void
+    {
+        $table = $this->em->getRepository(DataTable::class)->find($tableId);
+        if (!$table instanceof DataTable) {
+            return;
+        }
+        $this->tables->assertOwned($pluginId, (string) $table->getName());
+        if ($table->isDeleted()) {
+            $this->dataTableService->restoreDataTable($tableId);
+        }
+    }
+
     public function rightsOn(string $pluginId, string $tableName, int $userId): array
     {
         $this->tables->assertOwned($pluginId, $tableName);
