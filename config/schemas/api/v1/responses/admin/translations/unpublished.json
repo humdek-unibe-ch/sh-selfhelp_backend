@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Unpublished Translations Response",
+  "description": "The pages whose translated text in the draft differs from the published live copy in any real language, ordered by keyword. Computed on request; nothing is stored.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["pages"],
+          "properties": {
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["page_id", "keyword", "title", "languages", "changed_units", "can_publish", "locked_by"],
+                "properties": {
+                  "page_id": { "type": "integer", "minimum": 1 },
+                  "keyword": { "type": "string", "minLength": 1 },
+                  "title": { "type": "string" },
+                  "languages": { "type": "array", "items": { "type": "integer", "minimum": 2 } },
+                  "changed_units": { "type": "integer", "minimum": 1 },
+                  "can_publish": { "type": "boolean" },
+                  "locked_by": {
+                    "type": ["object", "null"],
+                    "required": ["user_id", "name"],
+                    "properties": {
+                      "user_id": { "type": "integer", "minimum": 1 },
+                      "name": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["data"]
+    }
+  ]
+}

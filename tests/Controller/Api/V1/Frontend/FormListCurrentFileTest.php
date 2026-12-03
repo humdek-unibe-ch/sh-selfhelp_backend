@@ -223,6 +223,29 @@ final class FormListCurrentFileTest extends QaWebTestCase
         self::assertStringNotContainsString(trim(self::BODY), $body);
     }
 
+    public function testTheTemplateIsReadAlongTheTranslationChain(): void
+    {
+        $w = $this->entryListWorld('qa_lcf_tpl_chain', openAccess: true, publish: true, filterPublished: false);
+        $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lcf_tpl_chain_card']);
+        self::assertInstanceOf(Section::class, $card);
+
+        // The visitor reads en-GB (3). Its text and the language-independent row are empty, so they count as missing;
+        // the effective default (de-CH, 2) still names the file: the file is served, not another language's text read.
+        $this->pages->setSectionField($card, 'text', '<p><br></p>', 3);
+        $this->pages->setSectionField($card, 'text', '', 1);
+        $this->pages->invalidatePageScopedCaches();
+        [$served, $servedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '3']);
+        self::assertSame(Response::HTTP_OK, $served->getStatusCode(), $servedBody);
+        self::assertSame(self::BODY, $servedBody);
+
+        // With no text left along the chain, nothing names the file, whatever the section stores elsewhere.
+        $this->pages->setSectionField($card, 'text', '', 2);
+        $this->pages->invalidatePageScopedCaches();
+        [$denied, $deniedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '3']);
+        self::assertSame(Response::HTTP_NOT_FOUND, $denied->getStatusCode());
+        self::assertStringNotContainsString(trim(self::BODY), $deniedBody);
+    }
+
     public function testSvgUploadIntoRasterAcceptIsRefused(): void
     {
         [$cmsPage, , $tableId, $form, $keys] = $this->declaredList(

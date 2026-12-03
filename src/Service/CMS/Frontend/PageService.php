@@ -20,9 +20,9 @@ use App\Service\Core\LookupService;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\Effective\EffectivePageResolver;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\ConditionService;
 use App\Service\Core\InterpolationService;
@@ -90,7 +90,7 @@ class PageService extends BaseService
         private readonly DataService $dataService,
         private readonly InterpolationService $interpolationService,
         private readonly ConditionService $conditionService,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
         private readonly \App\Routing\PageRouteResolverService $pageRouteResolver,
         private readonly OptionLabelHydrator $optionLabelHydrator,
         private readonly DataTableFilterService $dataTableFilterService,
@@ -146,14 +146,19 @@ class PageService extends BaseService
         // Determine which language ID to use for translations
         $languageId = $this->determineLanguageId($language_id);
 
+        // Titles and descriptions follow the translation chain, so the effective default language
+        // is part of the key: a change of the default is a new entry, never a stale one.
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $chain = TranslationResolver::chainFor($languageId, $defaultLanguageId);
+
         // Try to get from cache first
-        $cacheKey = "pages_{$mode}_{$admin}_{$languageId}";
+        $cacheKey = "pages_{$mode}_{$admin}_{$languageId}_d{$defaultLanguageId}";
 
         $pages = $this->cache
             ->withCategory(CacheService::CATEGORY_PAGES)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-            ->getList($cacheKey, function () use ($mode, $admin, $languageId, $userId) {
+            ->getList($cacheKey, function () use ($mode, $admin, $chain, $userId) {
                 // Get all pages with ACL for the user using the ACLService (cached).
                 // The `get_user_acl` stored procedure returns canonical snake_case
                 // columns (id_parent_page, id_page_types, id_page_access_types)
@@ -194,14 +199,6 @@ class PageService extends BaseService
                     return ($item['id_page_access_types'] ?? null) != $removeTypeId;
                 }));
 
-                // Get default language ID for fallback translations
-                $defaultLanguageId = null;
-                try {
-                    $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-                } catch (\Exception $e) {
-                    // If there's an error getting the default language, continue without fallback
-                }
-
                 // Extract page IDs for fetching translations
                 $pageIds = array_map(fn (mixed $id): int => $this->asInt($id), array_column($filteredPages, 'id_pages'));
 
@@ -210,8 +207,7 @@ class PageService extends BaseService
                 if (!empty($pageIds)) {
                     $pageTitleTranslations = $this->pagesFieldsTranslationRepository->fetchTitleTranslationsWithFallback(
                         $pageIds,
-                        $languageId,
-                        $defaultLanguageId
+                        $chain
                     );
                 }
 
@@ -219,7 +215,7 @@ class PageService extends BaseService
                 // in menus, not unpublished edits.
                 $publishedFields = $admin ? [] : $this->pageRepository->fetchPublishedPageFields($pageIds);
                 foreach ($publishedFields as $publishedPageId => $fields) {
-                    $settings = $this->publishedPageSettings($fields, $languageId);
+                    $settings = $this->publishedPageSettings($fields, $chain);
                     $pageTitleTranslations[$publishedPageId] = array_filter(
                         ['title' => $settings['title'], 'description' => $settings['description']],
                         static fn (?string $value): bool => $value !== null
@@ -761,15 +757,19 @@ class PageService extends BaseService
             return $this->serveDraftVersion($page_id, $languageId, $page);
         }
 
+        // The version stores every language's text; the translation chain (requested language, then the
+        // effective default) is applied now, so a change of the default language needs no republish.
+        $chain = $this->translationResolver->chain($languageId);
+
         // Hydrate the published page with fresh dynamic elements
-        $hydrated = $this->hydratePublishedPage($page_id, $storedPageData, $languageId, $routeParams, $routeRequirements);
+        $hydrated = $this->hydratePublishedPage($page_id, $storedPageData, $languageId, $chain, $routeParams, $routeRequirements);
 
         // Page settings (title, description, modal) come from the published
         // version, so editing them waits for Publish. A version that holds
         // none has no settings: nothing is read from the live page.
         if (isset($hydrated['page']) && is_array($hydrated['page'])) {
             $storedFields = is_array($storedPageData['page'] ?? null) ? ($storedPageData['page']['fields'] ?? null) : null;
-            $settings = $this->publishedPageSettings(is_array($storedFields) ? $storedFields : [], $languageId);
+            $settings = $this->publishedPageSettings(is_array($storedFields) ? $storedFields : [], $chain);
             unset($hydrated['page']['fields']);
             $hydrated['page'] = array_merge($hydrated['page'], $settings);
             $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($page_id);
@@ -796,6 +796,7 @@ class PageService extends BaseService
      * 
      * @param array<string, mixed> $storedPageData The stored page JSON structure with ALL languages
      * @param int $languageId The language ID to extract and serve
+     * @param list<int> $chain The translation chain of `$languageId` ({@see TranslationResolver::chain()})
      * @param array<string, string> $routeParams Public route params ({{route.*}}).
      * @param array<string, string> $routeRequirements Matched route placeholder requirements.
      * @return array<string, mixed> The hydrated page data with single language
@@ -804,6 +805,7 @@ class PageService extends BaseService
         int $pageId,
         array $storedPageData,
         int $languageId,
+        array $chain,
         array $routeParams = [],
         array $routeRequirements = []
     ): array {
@@ -816,7 +818,7 @@ class PageService extends BaseService
         $sections = $storedPageData['page']['sections'];
 
         // Step 1: Extract language-specific translations from multi-language data
-        $this->extractLanguageTranslations($sections, $languageId);
+        $this->extractLanguageTranslations($sections, $chain);
 
         // Step 2: Re-process sections with dynamic element refresh (data retrieval, conditions, interpolation)
         $user = $this->userContextAwareService->getCurrentUser();
@@ -853,7 +855,7 @@ class PageService extends BaseService
     {
         /** @var array<int, array<string, mixed>> $sections */
         $sections = $effective->publishedNodes();
-        $this->extractLanguageTranslations($sections, $languageId);
+        $this->extractLanguageTranslations($sections, $this->translationResolver->chain($languageId));
 
         return array_values($sections);
     }
@@ -867,25 +869,52 @@ class PageService extends BaseService
      * To:
      * section[field_name] = {content, meta}
      * 
+     * Each field takes the first language of the chain whose content is not missing
+     * ({@see TranslationResolver::pickEntryAlong()}). A field with no value along the chain keeps what
+     * the section already holds at the top level: the properties (language-independent row), the
+     * style default, and, in a version published before the chain moved to render time, the default
+     * language's text that was baked in then.
+     * 
      * IMPORTANT: This method ONLY adds/overrides translatable fields.
      * All other section fields (structure, config, etc.) are preserved.
      * 
      * @param array<int, array<string, mixed>> &$sections Sections array (passed by reference)
-     * @param int $languageId Language ID to extract
+     * @param list<int> $chain Language ids to read, in order ({@see TranslationResolver::chain()})
      */
-    private function extractLanguageTranslations(array &$sections, int $languageId): void
+    private function extractLanguageTranslations(array &$sections, array $chain): void
     {
         foreach ($sections as &$section) {
-            // If section has translations data, extract the specific language
+            // If section has translations data, pick every field along the chain
             if (isset($section['translations']) && is_array($section['translations'])) {
-                if (isset($section['translations'][$languageId]) && is_array($section['translations'][$languageId])) {
-                    // Apply the language-specific translations as direct fields
-                    // This OVERRIDES existing field values but doesn't remove other fields
-                    foreach ($section['translations'][$languageId] as $fieldName => $fieldData) {
-                        $section[$fieldName] = $fieldData;
+                /** @var array<array-key, mixed> $translations */
+                $translations = $section['translations'];
+
+                // field name => language id => entry, for the languages of the chain only
+                $entriesByField = [];
+                foreach ($chain as $chainLanguageId) {
+                    $fieldsOfLanguage = $translations[$chainLanguageId] ?? null;
+                    if (!is_array($fieldsOfLanguage)) {
+                        continue;
+                    }
+                    foreach ($fieldsOfLanguage as $fieldName => $fieldData) {
+                        if (is_array($fieldData) && array_key_exists('content', $fieldData)) {
+                            $entriesByField[(string) $fieldName][$chainLanguageId] = [
+                                'content' => $fieldData['content'],
+                                'meta' => $fieldData['meta'] ?? null,
+                            ];
+                        }
                     }
                 }
-                
+
+                // Apply the picked entries as direct fields. This OVERRIDES existing field
+                // values but doesn't remove other fields.
+                foreach ($entriesByField as $fieldName => $entriesByLanguage) {
+                    $picked = TranslationResolver::pickEntryAlong($entriesByLanguage, $chain);
+                    if ($picked !== null) {
+                        $section[$fieldName] = $picked;
+                    }
+                }
+
                 // Remove the translations array after extraction
                 unset($section['translations']);
             }
@@ -894,7 +923,7 @@ class PageService extends BaseService
             if (isset($section['children']) && is_array($section['children'])) {
                 /** @var array<int, array<string, mixed>> $children */
                 $children = $section['children'];
-                $this->extractLanguageTranslations($children, $languageId);
+                $this->extractLanguageTranslations($children, $chain);
                 $section['children'] = $children;
             }
         }
@@ -925,8 +954,11 @@ class PageService extends BaseService
         $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID; // anonymous guest sentinel
 
         // Try to get from cache first. The route-param suffix keeps one cache
-        // entry per param set so e.g. /team/7 and /team/8 never collide.
-        $cacheKey = "page_draft_v2_{$page_id}_{$languageId}" . $this->routeCacheSuffix($routeParams);
+        // entry per param set so e.g. /team/7 and /team/8 never collide. The effective default
+        // language is part of the key because the translation chain ends in it.
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $chain = TranslationResolver::chainFor($languageId, $defaultLanguageId);
+        $cacheKey = "page_draft_v2_{$page_id}_{$languageId}_d{$defaultLanguageId}" . $this->routeCacheSuffix($routeParams);
 
         // Get flat sections to extract data table dependencies for page-level cache
         /** @var list<array<string, mixed>> $flatSections */
@@ -955,12 +987,12 @@ class PageService extends BaseService
             }
         }
 
-        $pageData = $this->rememberUntilClockChanges($cacheService, $cacheKey, function () use ($languageId, $page, $flatSections, $routeParams, $routeRequirements) {
+        $pageData = $this->rememberUntilClockChanges($cacheService, $cacheKey, function () use ($languageId, $chain, $page, $flatSections, $routeParams, $routeRequirements) {
             // Resolve the translated SEO fields (title + description) for this
             // single page. Keeps the payload self-contained so the frontend
             // doesn't have to cross-reference the nav list to render <title>
             // / <meta name="description">.
-            $seo = $this->resolvePageSeoFields((int) $page->getId(), $languageId);
+            $seo = $this->resolvePageSeoFields((int) $page->getId(), $chain);
 
             $modalSize = $this->resolveModalSize((int) $page->getId());
             $pageData = [
@@ -1065,26 +1097,19 @@ class PageService extends BaseService
 
     /**
      * Resolve translated `title` + `description` (both display=1 page fields)
-     * for a single page, falling back to the CMS default language if the
-     * requested language has no translation. Used by the single-page endpoints
+     * for a single page along the translation chain (requested language, then
+     * the effective default language). Used by the single-page endpoints
      * so the frontend can build <title> / <meta description> without a second
      * lookup against the nav list.
      *
+     * @param list<int> $chain {@see TranslationResolver::chain()}
      * @return array{title: ?string, description: ?string}
      */
-    private function resolvePageSeoFields(int $pageId, int $languageId): array
+    private function resolvePageSeoFields(int $pageId, array $chain): array
     {
-        $defaultLanguageId = null;
-        try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        } catch (\Exception $e) {
-            // Fallback handled below.
-        }
-
         $translations = $this->pagesFieldsTranslationRepository->fetchTitleTranslationsWithFallback(
             [$pageId],
-            $languageId,
-            $defaultLanguageId
+            $chain
         );
 
         $entry = $translations[$pageId] ?? [];
@@ -1097,31 +1122,25 @@ class PageService extends BaseService
     /**
      * Page settings as published: read from the version's `page.fields`
      * (name => [language id => content]) with the same rules as the live
-     * readers. Title and description take the requested language, else the
-     * CMS default language, ignoring empty rich-text wrappers; properties take
-     * the first non-empty value by language id.
+     * readers. Title and description follow the translation chain (requested
+     * language, then the effective default language), ignoring empty rich-text
+     * wrappers; properties take the first non-empty value by language id.
      *
      * @param array<array-key, mixed> $fields
+     * @param list<int> $chain {@see TranslationResolver::chain()}
      * @return array{title: ?string, description: ?string, open_in_modal: bool, modal_width: ?string, modal_height: ?string}
      */
-    private function publishedPageSettings(array $fields, int $languageId): array
+    private function publishedPageSettings(array $fields, array $chain): array
     {
-        $defaultLanguageId = null;
-        try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        } catch (\Exception $e) {
-            // Without a default language only the requested one is used.
-        }
-
-        $translated = function (string $name) use ($fields, $languageId, $defaultLanguageId): ?string {
-            $byLanguage = is_array($fields[$name] ?? null) ? $fields[$name] : [];
-            foreach ([$languageId, $defaultLanguageId] as $candidate) {
-                $content = $candidate !== null ? ($byLanguage[$candidate] ?? null) : null;
-                if (is_string($content) && !\App\Util\TranslationContentHelper::isEffectivelyEmpty($content)) {
-                    return $content;
+        $translated = function (string $name) use ($fields, $chain): ?string {
+            $byLanguage = [];
+            if (is_array($fields[$name] ?? null)) {
+                foreach ($fields[$name] as $languageId => $content) {
+                    $byLanguage[(int) $languageId] = is_string($content) ? $content : null;
                 }
             }
-            return null;
+
+            return TranslationResolver::pickAlong($byLanguage, $chain);
         };
         $property = function (string $name) use ($fields): ?string {
             $byLanguage = is_array($fields[$name] ?? null) ? $fields[$name] : [];
@@ -1353,7 +1372,9 @@ class PageService extends BaseService
         $user = $this->userContextAwareService->getCurrentUser();
         $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID; // anonymous guest sentinel
 
-        $cacheKey = "page_sections_v2_{$page_id}_{$languageId}" . $this->routeCacheSuffix($routeParams);
+        // The effective default language is part of the key because the translation chain ends in it.
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $cacheKey = "page_sections_v2_{$page_id}_{$languageId}_d{$defaultLanguageId}" . $this->routeCacheSuffix($routeParams);
 
         // Get flat sections first to extract data table dependencies
         /** @var list<array<string, mixed>> $flatSections */
@@ -1426,19 +1447,11 @@ class PageService extends BaseService
         // Extract all section IDs from the hierarchical structure
         $sectionIds = $this->sectionUtilityService->extractSectionIds($sections);
 
-        // Get default language ID for fallback translations
-        $defaultLanguageId = null;
-        try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        } catch (\Exception $e) {
-            // If there's an error getting the default language, continue without fallback
-        }
-
-        // Fetch all translations for these sections with fallback to default language
+        // Fetch all translations for these sections along the translation chain
+        // (requested language, then the effective default language)
         $translations = $this->translationRepository->fetchTranslationsForSectionsWithFallback(
             $sectionIds,
-            $languageId,
-            $defaultLanguageId
+            $this->translationResolver->chain($languageId)
         );
 
         // Fetch property translations (language ID 1) for fields of type 1
@@ -1448,7 +1461,7 @@ class PageService extends BaseService
         );
 
         // Apply translations to the sections recursively
-        // Note: fallback is now handled internally by fetchTranslationsForSectionsWithFallback
+        // Note: the chain is applied by fetchTranslationsForSectionsWithFallback
         $this->sectionUtilityService->applySectionTranslations($sections, $translations, [], $propertyTranslations);
 
         return $sections;
@@ -1693,7 +1706,7 @@ class PageService extends BaseService
             }
         }
 
-        return $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
+        return $this->translationResolver->effectiveDefaultLanguageId();
     }
 
     /**

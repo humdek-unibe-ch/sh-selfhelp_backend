@@ -95,15 +95,18 @@ the same change wave:
 - raise `sh-selfhelp_backend` → `supports.frontend` to the first frontend version that
   adopts it.
 
-> **Current floor (2026-11-28):** **frontend `>=0.2.0 <0.3.0` ⇄ core `>=0.2.0`** (the December 2026 revision
+> **Current floor (2026-12-02):** **frontend `>=0.2.0 <0.3.0` ⇄ core `>=0.2.0`** (the December 2026 revision
 > rework, core 0.2.0: one revision journal with the deleted marker and restore, versioned actions with trigger logs,
 > pause, dry run and the needs-attention list, the participant timeline `GET /admin/users/{userId}/timeline`, and forms
 > filled in on behalf of a managed participant: `allow_on_behalf`, the permission `form.on_behalf`,
-> `GET /users/managed`, `on_behalf_of_user_id`; pluginApiVersion `0.3.0`). The backend `supports.frontend` is raised
-> here from `>=0.1.79 <0.2.0` to `>=0.2.0 <0.3.0` (every pre-1.0 minor is breaking, so it is closed at `<0.3.0`);
-> frontend 0.2.0, the same wave, raises its `supports.core` to the core minor `0.2`. Until frontend 0.2.0 is tagged
-> (2026-11-28: the frontend repository still declares `>=0.1.52 <0.2.0`), the registry resolver refuses to pair this
-> core with frontend 0.1.79 in either direction; that is the coordinated-wave behaviour described above, not a defect.
+> `GET /users/managed`, `on_behalf_of_user_id`; pluginApiVersion `0.3.0`). The same 0.2.0 wave adds the Translations
+> workbench routes (entries, summary, unpublished, save, export, import preview/apply, menu item history): additive
+> admin API the Translations screen of frontend 0.2.0 adopts, so `supports.frontend` stays `>=0.2.0 <0.3.0`. The backend
+> `supports.frontend` was raised from `>=0.1.79 <0.2.0` to `>=0.2.0 <0.3.0` (every pre-1.0 minor is breaking, so it is
+> closed at `<0.3.0`); frontend 0.2.0, the same wave, raises its `supports.core` to the core minor `0.2`. Until frontend
+> 0.2.0 is tagged (2026-11-28: the frontend repository still declares `>=0.1.52 <0.2.0`), the registry resolver refuses
+> to pair this core with frontend 0.1.79 in either direction; that is the coordinated-wave behaviour described above,
+> not a defect.
 > **Plugin API `0.3.0`** is additive (`PluginRevisionJournalInterface`, `PluginRandomSeedInterface`, the seed and the
 > page version of `PluginRecordWriterInterface::saveFor()`): a plugin that declares `pluginApiVersion` `0.2.0` or
 > `0.1.0` keeps loading, because a bare version is a minimum within the same major (host `0.3.0` accepts `0.3.0`,

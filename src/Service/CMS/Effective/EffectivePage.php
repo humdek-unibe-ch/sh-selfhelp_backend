@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Effective;
 
 use App\Entity\Language;
+use App\Service\CMS\Translation\TranslationResolver;
 
 /**
  * The configuration of one page exactly as one visitor is served it: the
@@ -50,6 +51,9 @@ final class EffectivePage
      * @param array<int, array<string, array<int, string>>> $storedFields published: every section's stored fields
      * @param (\Closure(int): array<string, array<int, string>>)|null $liveFields draft: reads the stored fields of a section
      * @param list<array<string, mixed>> $nodes published: the stored nested section tree (all languages)
+     * @param TranslationResolver|null $translations applies the translation chain to a real-language read of
+     *                                               {@see self::fieldContent()}; a page built without it reads
+     *                                               language-independent fields only
      */
     private function __construct(
         public readonly int $pageId,
@@ -59,6 +63,7 @@ final class EffectivePage
         private readonly array $storedFields,
         private readonly ?\Closure $liveFields,
         private readonly array $nodes,
+        private readonly ?TranslationResolver $translations = null,
     ) {
         foreach ($rows as $row) {
             $id = self::intOf($row['id'] ?? null);
@@ -74,9 +79,9 @@ final class EffectivePage
      * @param list<array<array-key, mixed>> $rows
      * @param \Closure(int): array<string, array<int, string>> $liveFields
      */
-    public static function draft(int $pageId, array $rows, \Closure $liveFields): self
+    public static function draft(int $pageId, array $rows, \Closure $liveFields, ?TranslationResolver $translations = null): self
     {
-        return new self($pageId, self::SOURCE_DRAFT, null, $rows, [], $liveFields, []);
+        return new self($pageId, self::SOURCE_DRAFT, null, $rows, [], $liveFields, [], $translations);
     }
 
     /**
@@ -87,13 +92,13 @@ final class EffectivePage
      * @param int $publishedVersion the journal version the stored snapshot was taken from (`pages.published_version`)
      * @param list<array<string, mixed>> $nodes `page.sections` of the stored version JSON
      */
-    public static function published(int $pageId, int $publishedVersion, array $nodes): self
+    public static function published(int $pageId, int $publishedVersion, array $nodes, ?TranslationResolver $translations = null): self
     {
         $rows = [];
         $fields = [];
         self::walk($nodes, [], 0, $rows, $fields);
 
-        return new self($pageId, self::SOURCE_PUBLISHED, $publishedVersion, $rows, $fields, null, $nodes);
+        return new self($pageId, self::SOURCE_PUBLISHED, $publishedVersion, $rows, $fields, null, $nodes, $translations);
     }
 
     public function isPublished(): bool
@@ -150,13 +155,27 @@ final class EffectivePage
     }
 
     /**
-     * The first stored content of a field of a section ('' when it holds none).
+     * The stored content of a field of a section in one language ('' when it holds none).
+     *
+     * The language-independent row (the default, and any id of 1 or below) is where property fields are
+     * stored: its value is returned, never another language's. A real language follows the translation
+     * chain (that language, then the effective default language; an empty or effectively empty value
+     * counts as missing), never "whichever language is stored first".
+     *
+     * @throws \LogicException when a real language is asked of a page built without a {@see TranslationResolver}
      */
     public function fieldContent(int $sectionId, string $field, int $languageId = Language::INDEPENDENT_ID): string
     {
         $stored = $this->rawFields($sectionId)[$field] ?? [];
 
-        return $stored[$languageId] ?? ($stored === [] ? '' : $stored[array_key_first($stored)]);
+        if ($languageId <= Language::INDEPENDENT_ID) {
+            return $stored[Language::INDEPENDENT_ID] ?? '';
+        }
+        if ($this->translations === null) {
+            throw new \LogicException('This page was built without a TranslationResolver: only the language-independent row can be read.');
+        }
+
+        return $this->translations->pick($stored, $languageId) ?? '';
     }
 
     /**

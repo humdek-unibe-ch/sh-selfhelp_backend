@@ -11,7 +11,7 @@ namespace App\Service\CMS\DataQuery;
 
 use App\Entity\Language;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\DeletedFilter;
 use App\Service\Core\LookupService;
@@ -37,7 +37,13 @@ use Doctrine\ORM\EntityManagerInterface;
  * Semantics (frozen, tested in FormListQueryTest):
  *  - Language: a cell in the requested language wins; a missing one falls back
  *    to the language-independent cell ({@see Language::INDEPENDENT_ID}), then
- *    to the CMS default language when that is set and differs. The legacy
+ *    to the effective default language (the CMS setting, else the real language
+ *    with the lowest id; {@see TranslationResolver::chain()}). A cell is missing
+ *    when it holds no text (NULL or empty, the meaning of "empty" in
+ *    {@see DataFilter}); a stored empty text is still returned when no language
+ *    of the chain holds a value, so a blank record value stays blank. A read
+ *    without a language starts at the language-independent cell. Filter, sort,
+ *    search and the values of a row follow this one order. The legacy
  *    procedures returned the larger of the two texts when both existed; that
  *    is corrected here.
  *  - Types: comparisons and sorting read the text of a cell as the column's
@@ -51,14 +57,14 @@ use Doctrine\ORM\EntityManagerInterface;
  *    the query keeps them.
  *
  * Results are cached per table: any write to the table bumps the table scope,
- * so a cached page never outlives a change of its data. The CMS default
+ * so a cached page never outlives a change of its data. The effective default
  * language id is part of every cache key, so a preference change cannot serve
  * a stale fallback. Queries that depend on group grants are not cached.
  */
 class DataQueryEngine extends BaseService
 {
     /** Part of every cache key; raise it when the shape of a cached result changes. */
-    private const ENGINE_VERSION = 3; // 3: L → independent → CMS-default cell fallback
+    private const ENGINE_VERSION = 4; // 4: L → independent → effective-default cell fallback, an empty cell falls through
 
     /** Row fields a filter or sort may name besides the table's columns. */
     private const ROW_FIELDS = [
@@ -77,7 +83,7 @@ class DataQueryEngine extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly LookupService $lookupService,
         private readonly CacheService $cache,
-        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly TranslationResolver $translationResolver,
     ) {
     }
 
@@ -86,17 +92,21 @@ class DataQueryEngine extends BaseService
      */
     public function run(DataQuery $query): DataQueryResult
     {
+        // The default language is read once: it fixes the cache key and the language chain of this read.
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $chain = $this->languageChain($query, $defaultLanguageId);
+
         if ($query->ownerScope === DataQuery::OWNER_GROUPS) {
-            return $this->execute($query);
+            return $this->execute($query, $chain);
         }
 
-        $key = 'dq_' . self::ENGINE_VERSION . '_' . sha1(serialize($query) . $this->cacheKeyDefaultSuffix());
+        $key = 'dq_' . self::ENGINE_VERSION . '_' . sha1(serialize($query) . $this->cacheKeyDefaultSuffix($defaultLanguageId));
         /** @var array{rows: list<array<string, mixed>>, total: int|null} $cached */
         $cached = $this->cache
             ->withCategory(CacheService::CATEGORY_DATA_TABLES)
             ->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $query->tableId)
-            ->getList($key, function () use ($query): array {
-                $result = $this->execute($query);
+            ->getList($key, function () use ($query, $chain): array {
+                $result = $this->execute($query, $chain);
 
                 return ['rows' => $result->rows, 'total' => $result->total];
             });
@@ -109,8 +119,16 @@ class DataQueryEngine extends BaseService
      */
     public function count(DataQuery $query): int
     {
+        return $this->countWithChain($query, $this->languageChain($query));
+    }
+
+    /**
+     * @param list<int> $chain languages a cell is read from, in order
+     */
+    private function countWithChain(DataQuery $query, array $chain): int
+    {
         $columns = $this->columnsFor($query);
-        $plan = $this->plan($query, $columns, forCount: true);
+        $plan = $this->plan($query, $columns, forCount: true, chain: $chain);
         $sql = 'SELECT COUNT(*) FROM data_rows r' . $plan->joinSql() . ' WHERE ' . $plan->whereSql();
 
         return $this->asInt($this->connection()->fetchOne($sql, $plan->params, $plan->types));
@@ -127,13 +145,15 @@ class DataQueryEngine extends BaseService
     public function facet(DataQuery $query, string $column, int $limit = 50): array
     {
         $limit = max(1, min($limit, DataQueryLimits::MAX_LIST_VALUES));
-        $key = 'dqf_' . self::ENGINE_VERSION . '_' . sha1(serialize([$query, $column, $limit]) . $this->cacheKeyDefaultSuffix());
-        $compute = function () use ($query, $column, $limit): array {
+        $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
+        $chain = $this->languageChain($query, $defaultLanguageId);
+        $key = 'dqf_' . self::ENGINE_VERSION . '_' . sha1(serialize([$query, $column, $limit]) . $this->cacheKeyDefaultSuffix($defaultLanguageId));
+        $compute = function () use ($query, $column, $limit, $chain): array {
             $columns = $this->columnsFor($query);
             if (!isset($columns[$column])) {
                 throw new DataQueryException(sprintf('Unknown column "%s".', $column));
             }
-            $plan = $this->plan($query, $columns, forCount: true);
+            $plan = $this->plan($query, $columns, forCount: true, chain: $chain);
             $expression = $this->cellText($plan, $columns[$column]['id']);
             $sql = 'SELECT ' . $expression . ' AS facet_value, COUNT(DISTINCT r.id) AS facet_count FROM data_rows r'
                 . $plan->joinSql() . ' WHERE ' . $plan->whereSql() . ' AND ' . $expression . " <> ''"
@@ -407,6 +427,8 @@ class DataQueryEngine extends BaseService
     public function batches(DataQuery $query, int $batchSize = 500): \Generator
     {
         $batchSize = max(1, min($batchSize, DataQueryLimits::MAX_BATCH_SIZE));
+        // One language chain for every batch of the export: the default language is read once.
+        $chain = $this->languageChain($query);
 
         if ($query->sorts === []) {
             $lastId = 0;
@@ -432,7 +454,7 @@ class DataQueryEngine extends BaseService
                     optionalColumns: $query->optionalColumns,
                     analysis: $query->analysis,
                 );
-                $rows = $this->execute($window)->rows;
+                $rows = $this->execute($window, $chain)->rows;
                 if ($rows === []) {
                     return;
                 }
@@ -448,7 +470,7 @@ class DataQueryEngine extends BaseService
 
         $offset = $query->offset;
         while (true) {
-            $rows = $this->execute($query->withPage($batchSize, $offset))->rows;
+            $rows = $this->execute($query->withPage($batchSize, $offset), $chain)->rows;
             if ($rows === []) {
                 return;
             }
@@ -545,20 +567,23 @@ class DataQueryEngine extends BaseService
 
     // -- execution ----------------------------------------------------------------
 
-    private function execute(DataQuery $query): DataQueryResult
+    /**
+     * @param list<int>|null $chain languages a cell is read from, in order; read from the default language when null
+     */
+    private function execute(DataQuery $query, ?array $chain = null): DataQueryResult
     {
         $columns = $this->columnsFor($query);
-        $plan = $this->plan($query, $columns, forCount: false);
+        $plan = $this->plan($query, $columns, forCount: false, chain: $chain);
 
         $idValues = $this->connection()->fetchFirstColumn($this->candidateSql($query, $plan), $plan->params, $plan->types);
         $ids = array_map(fn (mixed $id): int => $this->asInt($id), $idValues);
 
         $total = null;
         if ($query->withTotal) {
-            $total = $this->count($query);
+            $total = $this->countWithChain($query, $plan->chain);
         }
 
-        return new DataQueryResult($this->hydrate($query, $ids, $columns), $total);
+        return new DataQueryResult($this->hydrate($query, $ids, $columns, $plan->chain), $total);
     }
 
     private function candidateSql(DataQuery $query, QueryPlan $plan): string
@@ -575,12 +600,13 @@ class DataQueryEngine extends BaseService
 
     /**
      * @param array<string, array{id: int, type: string}> $columns
+     * @param list<int>|null $chain languages a cell is read from, in order; read from the default language when null
      */
-    private function plan(DataQuery $query, array $columns, bool $forCount): QueryPlan
+    private function plan(DataQuery $query, array $columns, bool $forCount, ?array $chain = null): QueryPlan
     {
         $this->assertBounds($query);
 
-        $plan = new QueryPlan($this->effectiveLanguage($query), $query->timezone, $this->cmsDefaultLanguageId());
+        $plan = new QueryPlan($query->timezone, $chain ?? $this->languageChain($query));
         $plan->where[] = 'r.id_data_tables = ' . $plan->bind($query->tableId, ParameterType::INTEGER);
 
         $this->addOwnerScope($plan, $query);
@@ -636,25 +662,25 @@ class DataQueryEngine extends BaseService
     }
 
     /**
-     * CMS default language for the L → independent → D fallback. Null when unset
-     * or when it would equal the language-independent row.
+     * The languages a cell is read from, in order: the requested language, the
+     * language-independent row, the effective default language. A read without
+     * a language starts at the language-independent row.
+     *
+     * @return list<int>
      */
-    private function cmsDefaultLanguageId(): ?int
+    private function languageChain(DataQuery $query, ?int $defaultLanguageId = null): array
     {
-        $default = $this->cmsPreferenceService->getDefaultLanguageId();
-        if ($default === null || $default === Language::INDEPENDENT_ID) {
-            return null;
-        }
-
-        return $default;
+        return TranslationResolver::chainFor(
+            $this->effectiveLanguage($query),
+            $defaultLanguageId ?? $this->translationResolver->effectiveDefaultLanguageId(),
+            withIndependent: true,
+        );
     }
 
-    /** Suffix so a cached result is never reused after the CMS default language changes. */
-    private function cacheKeyDefaultSuffix(): string
+    /** Suffix so a cached result is never reused after the effective default language changes. */
+    private function cacheKeyDefaultSuffix(int $defaultLanguageId): string
     {
-        $default = $this->cmsDefaultLanguageId();
-
-        return '|d:' . ($default ?? 'none');
+        return '|d:' . $defaultLanguageId;
     }
 
     private function addOwnerScope(QueryPlan $plan, DataQuery $query): void
@@ -873,9 +899,12 @@ class DataQueryEngine extends BaseService
     }
 
     /**
-     * The text of a column for each row: the cell of the requested language, else
-     * the language-independent cell, else the CMS default language. Each cell is
-     * one primary-key lookup.
+     * The text of a column for each row, read along the language chain of the
+     * plan (requested language, language-independent row, effective default
+     * language): the first cell that holds text. When no cell of the chain
+     * holds text, the first stored one is returned (a blank record value stays
+     * blank instead of turning into NULL). Each cell is one primary-key lookup.
+     * {@see self::pickCell()} is the same rule for the values of a row.
      */
     private function cellText(QueryPlan $plan, int $columnId): string
     {
@@ -884,30 +913,56 @@ class DataQueryEngine extends BaseService
         }
 
         $index = count($plan->cellExpressions);
-        $requested = 'v' . $index;
-        $plan->joins[] = ' LEFT JOIN data_cells ' . $requested . ' ON ' . $requested . '.id_data_rows = r.id AND '
-            . $requested . '.id_data_cols = ' . $columnId . ' AND ' . $requested . '.id_languages = ' . $plan->languageId;
-
-        if ($plan->languageId === Language::INDEPENDENT_ID) {
-            return $plan->cellExpressions[$columnId] = $requested . '.value';
+        $aliases = [];
+        foreach ($plan->chain as $position => $languageId) {
+            $alias = 'c' . $index . 'l' . $position;
+            $plan->joins[] = ' LEFT JOIN data_cells ' . $alias . ' ON ' . $alias . '.id_data_rows = r.id AND '
+                . $alias . '.id_data_cols = ' . $columnId . ' AND ' . $alias . '.id_languages = ' . $languageId;
+            $aliases[] = $alias;
         }
 
-        $independent = 'i' . $index;
-        $plan->joins[] = ' LEFT JOIN data_cells ' . $independent . ' ON ' . $independent . '.id_data_rows = r.id AND '
-            . $independent . '.id_data_cols = ' . $columnId . ' AND ' . $independent . '.id_languages = ' . Language::INDEPENDENT_ID;
-
-        $cmsDefault = $plan->cmsDefaultLanguageId;
-        if ($cmsDefault === null || $cmsDefault === $plan->languageId) {
-            return $plan->cellExpressions[$columnId] = 'IF(' . $requested . '.id_data_rows IS NOT NULL, '
-                . $requested . '.value, ' . $independent . '.value)';
+        // The chain always starts with a language: the requested one, or the language-independent row.
+        if (count($aliases) === 1) {
+            return $plan->cellExpressions[$columnId] = $aliases[0] . '.value';
         }
 
-        $default = 'c' . $index;
-        $plan->joins[] = ' LEFT JOIN data_cells ' . $default . ' ON ' . $default . '.id_data_rows = r.id AND '
-            . $default . '.id_data_cols = ' . $columnId . ' AND ' . $default . '.id_languages = ' . $cmsDefault;
+        // Inside out: the first stored cell, then "the first cell that holds text, else what follows" per language.
+        $last = count($aliases) - 1;
+        $expression = $aliases[$last] . '.value';
+        for ($position = $last - 1; $position >= 0; $position--) {
+            $expression = 'IF(' . $aliases[$position] . '.id_data_rows IS NOT NULL, ' . $aliases[$position] . '.value, ' . $expression . ')';
+        }
+        for ($position = $last; $position >= 0; $position--) {
+            $expression = 'IF(CHAR_LENGTH(' . $aliases[$position] . '.value) > 0, ' . $aliases[$position] . '.value, ' . $expression . ')';
+        }
 
-        return $plan->cellExpressions[$columnId] = 'IF(' . $requested . '.id_data_rows IS NOT NULL, ' . $requested . '.value, '
-            . 'IF(' . $independent . '.id_data_rows IS NOT NULL, ' . $independent . '.value, ' . $default . '.value))';
+        return $plan->cellExpressions[$columnId] = $expression;
+    }
+
+    /**
+     * The value of one cell of a row, read along the language chain: the first
+     * stored text that is not empty, else the first stored one, else null.
+     * The same rule as {@see self::cellText()}, so a value shown, filtered and
+     * sorted by is the same value.
+     *
+     * @param array<int, mixed> $storedByLanguage stored text of the cell by language id
+     * @param list<int> $chain
+     */
+    private static function pickCell(array $storedByLanguage, array $chain): mixed
+    {
+        foreach ($chain as $languageId) {
+            $stored = $storedByLanguage[$languageId] ?? null;
+            if ($stored !== null && $stored !== '') {
+                return $stored;
+            }
+        }
+        foreach ($chain as $languageId) {
+            if (array_key_exists($languageId, $storedByLanguage)) {
+                return $storedByLanguage[$languageId];
+            }
+        }
+
+        return null;
     }
 
     private function assertKnownType(string $type): void
@@ -1018,9 +1073,10 @@ class DataQueryEngine extends BaseService
     /**
      * @param list<int> $ids record ids of the page, in order
      * @param array<string, array{id: int, type: string}> $columns
+     * @param list<int> $chain languages a cell is read from, in order
      * @return list<array<string, mixed>>
      */
-    private function hydrate(DataQuery $query, array $ids, array $columns): array
+    private function hydrate(DataQuery $query, array $ids, array $columns, array $chain): array
     {
         if ($ids === []) {
             return [];
@@ -1036,31 +1092,22 @@ class DataQueryEngine extends BaseService
         }
 
         $meta = $this->metaRows($ids, $query->timezone, $query->analysis !== null);
-        $language = $this->effectiveLanguage($query);
 
         if ($query->allLanguages) {
             return $this->hydrateAllLanguages($ids, $meta, $columnIds, $projected);
         }
 
-        $values = [];
+        /** @var array<int, array<string, array<int, mixed>>> $stored record id => column key => language id => stored text */
+        $stored = [];
         if ($columnIds !== []) {
-            $cmsDefault = $this->cmsDefaultLanguageId();
-            $languages = $this->fallbackLanguageIds($language, $cmsDefault);
             $cells = $this->connection()->fetchAllAssociative(
                 'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.id_languages AS lid, c.`value` AS cell_value'
                 . ' FROM data_cells c WHERE c.id_data_rows IN (:ids) AND c.id_data_cols IN (:cols) AND c.id_languages IN (:langs)',
-                ['ids' => $ids, 'cols' => array_keys($columnIds), 'langs' => $languages],
+                ['ids' => $ids, 'cols' => array_keys($columnIds), 'langs' => $chain],
                 ['ids' => ArrayParameterType::INTEGER, 'cols' => ArrayParameterType::INTEGER, 'langs' => ArrayParameterType::INTEGER],
             );
             foreach ($cells as $cell) {
-                $rid = $this->asInt($cell['rid']);
-                $key = $columnIds[$this->asInt($cell['cid'])];
-                $lid = $this->asInt($cell['lid']);
-                $priority = $this->languageFallbackPriority($lid, $language, $cmsDefault);
-                $existing = $values[$rid][$key]['priority'] ?? 0;
-                if ($priority > $existing) {
-                    $values[$rid][$key] = ['value' => $cell['cell_value'], 'priority' => $priority];
-                }
+                $stored[$this->asInt($cell['rid'])][$columnIds[$this->asInt($cell['cid'])]][$this->asInt($cell['lid'])] = $cell['cell_value'];
             }
         }
 
@@ -1071,7 +1118,7 @@ class DataQueryEngine extends BaseService
             }
             $row = $meta[$id];
             foreach ($projected as $key) {
-                $row[$key] = $values[$id][$key]['value'] ?? null;
+                $row[$key] = self::pickCell($stored[$id][$key] ?? [], $chain);
             }
             $rows[] = $row;
         }
@@ -1171,43 +1218,6 @@ class DataQueryEngine extends BaseService
         }
 
         return $meta;
-    }
-
-    /**
-     * Language ids to load for a visitor read: requested, then independent, then CMS default.
-     *
-     * @return list<int>
-     */
-    private function fallbackLanguageIds(int $language, ?int $cmsDefault): array
-    {
-        if ($language === Language::INDEPENDENT_ID) {
-            return [Language::INDEPENDENT_ID];
-        }
-
-        $languages = [$language, Language::INDEPENDENT_ID];
-        if ($cmsDefault !== null && $cmsDefault !== $language) {
-            $languages[] = $cmsDefault;
-        }
-
-        return $languages;
-    }
-
-    /**
-     * Higher wins when several cells exist for one column: requested > independent > CMS default.
-     */
-    private function languageFallbackPriority(int $languageId, int $requested, ?int $cmsDefault): int
-    {
-        if ($languageId === $requested) {
-            return 3;
-        }
-        if ($languageId === Language::INDEPENDENT_ID) {
-            return 2;
-        }
-        if ($cmsDefault !== null && $languageId === $cmsDefault) {
-            return 1;
-        }
-
-        return 0;
     }
 
     private function connection(): Connection

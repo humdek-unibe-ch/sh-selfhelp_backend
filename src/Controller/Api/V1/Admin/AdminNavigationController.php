@@ -168,6 +168,32 @@ class AdminNavigationController extends AbstractController
     }
 
     /**
+     * GET /cms-api/v1/admin/navigation/items/{item_id}/history
+     *
+     * The history of a menu item (journal kind `navigation_item`), newest first: one revision per change of its place,
+     * its target, its settings and its texts in any language. The same shape as `GET /admin/groups/{groupId}/history`.
+     * There is no restore route: the journal is the trace.
+     */
+    public function getMenuItemHistory(int $item_id, Request $request): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->adminNavigationService->getMenuItemHistory(
+                    $item_id,
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                null,
+                Response::HTTP_OK
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
      * PUT /cms-api/v1/admin/navigation/menus/{menu_key}/reorder
      */
     public function reorderMenuItems(string $menu_key, Request $request): JsonResponse

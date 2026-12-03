@@ -1,0 +1,32 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Save translated texts",
+    "description": "One request names up to 200 texts of one target language. Each text carries the hashes of the source and of the target the person saw, so a text that changed meanwhile is refused, never overwritten; a record text also carries the record's version. Language id 1 (the language-independent row) is refused by the route with language_independent_not_translatable.",
+    "type": "object",
+    "required": ["language_id", "entries"],
+    "properties": {
+        "language_id": { "type": "integer", "minimum": 1 },
+        "queued_jobs": {
+            "enum": ["apply_text", "keep", "cancel", null],
+            "description": "What to do with the queued jobs of an action whose text changes; asked for once, then sent again."
+        },
+        "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+                "type": "object",
+                "required": ["unit_id", "value", "source_hash", "seen_target_hash"],
+                "properties": {
+                    "unit_id": { "type": "string", "minLength": 1, "maxLength": 400 },
+                    "value": { "type": "string" },
+                    "source_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+                    "seen_target_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+                    "expected_version": { "type": ["integer", "null"], "minimum": 1 }
+                },
+                "additionalProperties": false
+            }
+        }
+    },
+    "additionalProperties": false
+}

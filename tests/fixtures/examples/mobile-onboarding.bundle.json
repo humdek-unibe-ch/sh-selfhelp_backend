@@ -99,7 +99,10 @@
                                     "style_name": "image",
                                     "fields": {
                                         "img_src": {
-                                            "all": {
+                                            "de-CH": {
+                                                "content": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop"
+                                            },
+                                            "en-GB": {
                                                 "content": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop"
                                             }
                                         },

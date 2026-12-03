@@ -24,6 +24,7 @@ use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\CMS\FormList\FormListPortability;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Repository\StyleRepository;
@@ -855,6 +856,10 @@ class SectionExportImportService extends BaseService
                 //   - The JSON schema still allows `["string","null"]` to
                 //     stay tolerant of payloads emitted by older exporters.
                 $content = $this->asString($translationData['content'] ?? '');
+                // C10 (the write itself; the dry run lists the item first): translatable text never goes to id 1.
+                if ($field->isDisplay() === true) {
+                    TranslatableWriteGuard::assertAllowed((int) $language->getId(), $content, sprintf('section field %s', $fieldName));
+                }
                 $meta = $translationData['meta'] ?? null;
 
                 // Convert meta to JSON string if it's an array or object
@@ -1458,6 +1463,12 @@ class SectionExportImportService extends BaseService
         $errors = [];
         $this->validateSectionsRecursive($sectionsData, '$', $schema, $allFieldNames, $allLocales, $errors);
 
+        // C10: translatable text under the language-independent locale is refused first, listing the items.
+        $independent = array_values(array_filter($errors, static fn (array $error): bool => ($error['type'] ?? null) === TranslatableWriteGuard::CODE));
+        if ($independent !== []) {
+            throw TranslatableWriteGuard::refusal('section import', ['errors' => $independent]);
+        }
+
         if (!empty($errors)) {
             throw new ServiceException(
                 'Import validation failed. See `data.errors[]` for per-node details.',
@@ -1561,6 +1572,20 @@ class SectionExportImportService extends BaseService
                                 'detail' => "Translation entry must include a 'content' key.",
                             ];
                         }
+
+                        // C10: the text of a translatable field belongs to a real language, never to locale `all`.
+                        if (
+                            $locale === Language::INDEPENDENT_LOCALE
+                            && is_array($translation)
+                            && $this->isDisplayField((string) $fieldName)
+                            && TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $this->asString($translation['content'] ?? ''))
+                        ) {
+                            $errors[] = [
+                                'path' => $fieldPath . '.' . $locale,
+                                'type' => TranslatableWriteGuard::CODE,
+                                'detail' => "Field '{$fieldName}' is translatable: its text belongs to a real language, not to the language-independent locale '{$locale}'.",
+                            ];
+                        }
                     }
                 }
             }
@@ -1598,6 +1623,20 @@ class SectionExportImportService extends BaseService
                 );
             }
         }
+    }
+
+    /** @var array<string, bool> field name => display flag (translatable text), read once per name */
+    private array $displayFieldMemo = [];
+
+    /** Whether the field carries text a person reads in a language (`fields.display = 1`), as against a property. */
+    private function isDisplayField(string $fieldName): bool
+    {
+        if (!array_key_exists($fieldName, $this->displayFieldMemo)) {
+            $display = $this->entityManager->getConnection()->fetchOne('SELECT display FROM fields WHERE name = :name', ['name' => $fieldName]);
+            $this->displayFieldMemo[$fieldName] = $display !== false && (int) (is_numeric($display) ? $display : 0) === 1;
+        }
+
+        return $this->displayFieldMemo[$fieldName];
     }
 
     /**

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (coverage note; outdated page marked).
+Last verified: 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
 Source of truth: Controllers in `src/Controller/Api/V1`, JSON schemas in `config/schemas/api/v1`, and the `api_routes` rows seeded by the migrations.
 
 This is the endpoint-by-endpoint usage reference for the public and admin API. For the architectural patterns behind these endpoints, see [../../developer/05-api-patterns.md](../../developer/05-api-patterns.md).
@@ -66,6 +66,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [05-admin-languages.md](05-admin-languages.md) - Language management.
 - [06-admin-assets.md](06-admin-assets.md) - File upload and asset management.
 - [18-admin-data-tables.md](18-admin-data-tables.md) - Read, delete, and export form-submission data tables.
+- [25-admin-translations.md](25-admin-translations.md) - The Translations screen: what is missing in a language, one save for many texts, unpublished translated pages, export and import (XLIFF / CSV), menu item history.
 
 ### Admin - users and access
 

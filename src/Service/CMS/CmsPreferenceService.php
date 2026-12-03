@@ -95,7 +95,19 @@ class CmsPreferenceService extends BaseService
             return $languageId;
         }
 
-        return $this->languageRepository->findLowestRealLanguageId();
+        return $this->lowestRealLanguageId();
+    }
+
+    /**
+     * The real language with the lowest id. Every reader of a translated text asks for the effective default, so an
+     * instance without a CMS setting would otherwise run one query per read: the answer is a list of the languages
+     * cache, which the language admin clears when a language is added, changed or deleted.
+     */
+    private function lowestRealLanguageId(): int
+    {
+        return $this->cache
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->getList('lowest_real_language_id', fn (): int => $this->languageRepository->findLowestRealLanguageId());
     }
 
     /**

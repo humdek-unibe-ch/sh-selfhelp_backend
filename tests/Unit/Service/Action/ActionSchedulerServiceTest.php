@@ -33,6 +33,7 @@ use App\Service\Action\ConditionOutcome;
 use App\Service\Auth\MailTemplateService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\InterpolationService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
@@ -302,6 +303,89 @@ final class ActionSchedulerServiceTest extends TestCase
     }
 
     /**
+     * The text of an action mail follows the one translation chain: the recipient's language, then the effective default
+     * language (C1). An empty stored text counts as missing, and no other language is ever read.
+     */
+    public function testAnEmptyOrMissingTextInTheRecipientLanguageFallsThroughToTheEffectiveDefault(): void
+    {
+        $recipientLanguageId = 3;
+        $effectiveDefaultLanguageId = 2;
+        $otherLanguageId = 4;
+
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'block_bk1.job_jk1.notification.subject',
+            ActionConfig::BODY => 'block_bk1.job_jk1.notification.body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
+
+        $userRepository = $this->createStub(UserRepository::class);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null, languageId: $recipientLanguageId));
+
+        $captured = [];
+        $jobScheduler = $this->createMock(JobSchedulerService::class);
+        $jobScheduler->method('scheduleJobStrict')
+            ->with(self::callback(function (array $jobData) use (&$captured): bool {
+                $captured = self::asArray($jobData['email_config'] ?? []);
+
+                return true;
+            }))
+            ->willReturn($this->createStub(ScheduledJob::class));
+
+        $snapshot = $this->snapshot($config, [
+            // Stored but empty in the recipient's language: falls through to the default.
+            'block_bk1.job_jk1.notification.subject' => [
+                $recipientLanguageId => '',
+                $effectiveDefaultLanguageId => 'Default subject',
+                $otherLanguageId => 'Subject in another language',
+            ],
+            // Not stored in the recipient's language at all: the default, never the other language.
+            'block_bk1.job_jk1.notification.body' => [
+                $effectiveDefaultLanguageId => 'Default body',
+                $otherLanguageId => 'Body in another language',
+            ],
+        ]);
+
+        $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($snapshot, $config, $this->context(), [42], null);
+
+        self::assertSame('Default subject', $captured['subject'] ?? null);
+        self::assertSame('Default body', $captured['body'] ?? null);
+    }
+
+    public function testATextInTheRecipientLanguageWinsOverTheEffectiveDefault(): void
+    {
+        $config = $this->config([
+            ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
+            ActionConfig::SUBJECT => 'block_bk1.job_jk1.notification.subject',
+            ActionConfig::BODY => 'QA body',
+            ActionConfig::RECIPIENT => '{{recipient.email}}',
+        ]);
+
+        $userRepository = $this->createStub(UserRepository::class);
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null, languageId: 3));
+
+        $captured = [];
+        $jobScheduler = $this->createMock(JobSchedulerService::class);
+        $jobScheduler->method('scheduleJobStrict')
+            ->with(self::callback(function (array $jobData) use (&$captured): bool {
+                $captured = self::asArray($jobData['email_config'] ?? []);
+
+                return true;
+            }))
+            ->willReturn($this->createStub(ScheduledJob::class));
+
+        $snapshot = $this->snapshot($config, [
+            'block_bk1.job_jk1.notification.subject' => [2 => 'Default subject', 3 => 'Recipient subject'],
+        ]);
+
+        $this->scheduler($jobScheduler, $userRepository)
+            ->schedule($snapshot, $config, $this->context(), [42], null);
+
+        self::assertSame('Recipient subject', $captured['subject'] ?? null);
+    }
+
+    /**
      * Issue #56 v2 golden test: an action email authored with the picker's `record.<field_key>` and `system.*` tokens
      * must actually resolve at render time, not just `recipient.*`. `record.*` comes from the trigger's submitted values
      * (keyed by the immutable field_key) and `system.*` from the shared VariableResolverService.
@@ -373,11 +457,17 @@ final class ActionSchedulerServiceTest extends TestCase
         // language of the repository.
         $languageRepository = $this->createStub(LanguageRepository::class);
         $languageRepository->method('findLowestRealLanguageId')->willReturn($lowestRealLanguageId);
+
+        // A cache that keeps nothing: it computes every entry, so the lowest real language comes from the repository.
+        $cache = $this->createStub(CacheService::class);
+        $cache->method('withCategory')->willReturnSelf();
+        $cache->method('getList')->willReturnCallback(static fn (string $key, callable $compute): mixed => $compute());
+
         $cmsPreferences = $this->getMockBuilder(CmsPreferenceService::class)
             ->setConstructorArgs([
                 $this->createStub(EntityManagerInterface::class),
                 $this->createStub(PageRepository::class),
-                $this->createStub(CacheService::class),
+                $cache,
                 new LookupService(
                     $this->createStub(LookupRepository::class),
                     $this->createStub(CacheService::class),
@@ -584,6 +674,7 @@ final class ActionSchedulerServiceTest extends TestCase
             $variables ?? $this->createStub(VariableResolverService::class),
             new UserClock($entityManager),
             $entityManager,
+            new TranslationResolver($cmsPreferences),
         );
     }
 }

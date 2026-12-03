@@ -5,6 +5,41 @@ trigger logs and the needs-attention list, forms written on behalf of a managed 
 the plugin revision journal. The plugin API is `0.3.0` (additive). Before 1.0 the schema is reset: nothing of the old
 tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
+## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
+
+- Added (K1): every Translations entry carries `field_type` (the CMS / editor type), `field_name` (field or global
+  variable name, else `null`) and `variables` (`{ context, id }` for section, page, action or global autocomplete, else
+  `null`). Adapters fill them from the queries they already run; action units take the action's source data table id in
+  the same bounded query.
+- Changed (K1a, fix 1): `format` is the storage kind the server decides — `html` when the item editor writes HTML
+  (RichTextField / TextInputWithMentions, including action subject and body), `markdown` for type `markdown`, `text`
+  for plain identifiers, menus, records, global values, `code` and other plain inputs. Page field units are only those
+  the page's type owns (`rel_fields_page_types`), so orphan rows such as `page:84:field:label` are no longer listed or
+  saved as `invalid_value`.
+- Added (K2): `App\Service\CMS\Translation\Exchange\InlineMarkup` tokenizes HTML tags and `{{variables}}` for file
+  exchange. XLIFF writes pairs as `<g>`, singles as `<x/>`, variables as `<ph>`; CSV writes `{1}…{/1}`, `{2/}` and
+  keeps `{{…}}` (a literal token-looking `{` is `\{`). Import rebuilds stored HTML from the source's exact tag bytes.
+  `rebuild(tokenize(x))` equals `x` byte for byte. Unchanged comparison uses the token form; hashes stay on the stored
+  bytes.
+- Changed (K2a, fix 1): tag tokens and entity decode/escape follow `format` (and never field type `code`), not
+  `field_type` alone. HTML units HTML-escape imported text (a typed `<b>` becomes `&lt;b&gt;`); plain / markdown / code
+  are byte-transparent. Import judgement keeps **unchanged** before the markup check.
+- Fixed (F474, fix 2): XLIFF and CSV import compare decoded text for HTML and exact text for plain, markdown and code
+  units, ignoring line endings. An edit to a literal entity in a non-HTML unit is saved.
+- Added (K3): refusal reasons `tags_mismatch` and `variables_mismatch` on import preview and apply (unknown / missing /
+  crossed tags; variable set differs). Screen `PUT` saves are not refused for a mismatch.
+- Fixed (F468): after `loadXML`, `XliffTranslationReader` also refuses a document that has a doctype node (UTF-16 with
+  a DTD no longer slips past the byte search).
+- Fixed (F473): `cache:clear-api-routes` and `MigrationsCacheInvalidationListener` clear the Redis `api_routes` category
+  and remove the compiled router files (`url_matching_routes.php`, `url_generating_routes.php` and their `.meta`) via
+  `ApiRouteCacheRefresh`, so a new database route matches without a full `cache:clear`.
+- Docs: `docs/reference/api/25-admin-translations.md`, `docs/user/translating-with-an-agency.md`,
+  `docs/developer/cms-translation.md`, `docs/developer/02-dynamic-routing.md`, `docs/developer/17-global-cache-system.md`,
+  `docs/reference/api/11-admin-cache.md`, `docs/developer/testing-troubleshooting.md`,
+  `docs/operations/ecosystem-release-and-update-runbook.md`.
+- Added (tests): `InlineMarkupTest`, `TranslationMarkupImportTest`, `ApiRouteCacheRefreshTest`,
+  `PageTranslationAdapterFormatTest`; extended XLIFF/CSV, import, reader, save and controller tests.
+
 ## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
 
 - Changed: `data_revisions`, `data_revision_changes` and `data_revision_values`
@@ -267,6 +302,169 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
   asks for, and the blinded coordinator (`qa_blinded`) may view the action (no route right), so the timeline filter on it
   has jobs to show. `QA_FIXTURE_VERSION` is `2026_11_29_002`; `tests/Smoke/QaBlindWalkFixtureSmokeTest.php` proves the
   rows and what each persona sees. See `docs/developer/15-testing-guidelines.md`.
+
+## Translation fallback: one resolver for every per-language text (December rework, translation task part 1)
+
+- Added (C1, rule 2.8, decided 2026-11-30): `App\Service\CMS\Translation\TranslationResolver`, the one place that builds
+  the fallback chain: the requested language (a real one; an id of 1 or below means no language), then the
+  language-independent row (data cells only), then the effective default language (the CMS setting, else the lowest real
+  language id). A value that is absent, `NULL`, `''` or effectively empty rich text never wins
+  (`TranslationContentHelper::isEffectivelyEmpty()`). Stateless; `chain()`, `pick()`, `isMissing()` and the pure
+  `chainFor()`, `pickAlong()`, `pickEntryAlong()` for loops that build the chain once.
+- Changed: every reader of per-language text uses it and no caller passes `getDefaultLanguageId()` any more: draft and
+  cached page sections and titles (`SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback()` and
+  `PagesFieldsTranslationRepository::fetchTitleTranslationsWithFallback()` now take the chain, `list<int> $chain`, instead
+  of `(int $languageId, ?int $defaultLanguageId)`, and read every language of it in one query), the published page,
+  `EffectivePage`, global values, data cells, action texts, option labels, menu item labels, descriptions and aria labels,
+  the navigation search, the admin page titles, the AI prompt's language contract and the mail templates. A page or
+  section field that was skipped when the CMS setting was unset (the old "CMS setting only" step) now falls to the lowest
+  real language id.
+- Changed (published render): `PageSnapshotBuilder` no longer copies the default language's text into each section. A
+  version holds the properties (language-independent row, written as `Language::INDEPENDENT_ID`, F404) and every real
+  language's own text, and the chain is applied when the version is served (`PageService`). A change of the CMS default
+  language therefore shows on published pages without publishing again. A version published before this change still
+  carries the baked text: it only fills a field that has no value along the chain. No stored version is rewritten and no
+  migration runs.
+- Changed (F401): `EffectivePage::fieldContent($sectionId, $field, $languageId = Language::INDEPENDENT_ID)` returns the
+  language-independent row's value for the default (and any id of 1 or below), and follows the chain for a real
+  language, instead of the first stored language. A page built without a `TranslationResolver` throws `LogicException`
+  when a real language is asked. Every caller reads a property field (`PageSnapshotBuilder`, `FormValidationService`,
+  `PageTableScanner`, `PageResourceScanner`, `PublicSectionScope`), so no output changes; a plugin that read a translatable
+  resource field this way now gets the requested language's text, then the default's.
+- Changed (F402): global values (`{{globals.*}}`) fall back per variable: a variable missing in the requested language
+  reads the default language's value while the others keep theirs (before, only the requested language's set was read, so
+  a variable missing there stayed missing). One query reads every language of the chain.
+- Changed: data cells read along `chain($language, true)`: requested language, language-independent cell, effective
+  default (it was requested, language-independent, and the CMS setting only when set). An empty cell falls through; when no
+  cell holds text the first stored cell is returned, so a blank record value stays blank. A read without a language starts
+  at the language-independent cell. `DataQueryEngine::ENGINE_VERSION` is `4`.
+- Changed: the four labels of a list (`label_add`, `label_empty`, `label_search`, `label_confirm_delete` of `entry-form-list`
+  and `data-view`, `FormListConfigReader::parse()`) follow the chain: a label missing in the visitor's language shows the
+  default language's text, then the style's own default (it was the visitor's language, then the language-independent row,
+  which no longer stands in for text). The children of a draft `entry-list` / `entry-record` that the current-file route
+  checks for a field reference (`FormListContextResolver`) read the same chain with the language-independent row, instead
+  of "whichever language is stored first". `FormListConfigReader` and `FormListContextResolver` take the resolver as a new
+  constructor argument.
+- Changed: the page titles in "where is this resource used" (`ResourceUsageService`, `GET /admin/resources/{type}/{id}/usage`)
+  are the effective default language's title and `null` when it has none; before, a page without a title in the default
+  language showed the title of whichever language was stored first. The service takes `TranslationResolver` instead of
+  `CmsPreferenceService`; the response schema is unchanged (`title` was already nullable).
+- Changed: a menu item's own `label` is the last step after the chain for group and external-URL items; an empty stored
+  label counts as missing. Mail subject and body each read the stored texts along the recipient's language then the
+  default (one query); only a part no language provides comes from `MailTemplateDefaults`.
+- Changed (cache keys): every cached result that applies the chain carries the effective default language, so a change of
+  the setting is a miss and never a stale hit: `page_draft_v2_{page}_{language}_d{default}`,
+  `page_sections_v2_{page}_{language}_d{default}`, `pages_{mode}_{admin}_{language}_d{default}`,
+  `navigation_<mode>_<language>_<user>_d<default>`, `global_variable_values_{language}_d{default}` and the data query keys.
+  Entries under the old keys are never read again and expire; no manual flush is needed.
+- Changed: `CmsPreferenceService::getEffectiveDefaultLanguageId()` keeps the lowest real language id (used when the CMS
+  setting is unset) as the list entry `lowest_real_language_id` of the `languages` cache category, cleared by every
+  language add, update and delete. Without it the chain would cost one `MIN(id)` query per cold read.
+- Added: `tests/Unit/Architecture/TranslationFallbackGuardTest.php` fails when `getDefaultLanguageId()` is called outside
+  `CmsPreferenceService`, `AdminCmsPreferenceService`, `LanguageService` and the resolver, and when
+  `getEffectiveDefaultLanguageId()` is called outside the resolver, `CmsPreferenceService` and a recorded allowlist, each
+  entry with its reason. Resolver unit tests (`TranslationResolverTest`) and the render test
+  `TranslationFallbackRenderTest` (draft, published, old snapshot, default changed without republish, query counts constant
+  in the number of sections) cover the contract.
+- Docs: `docs/developer/cms-translation.md` is rewritten from the code; `08-cms-architecture.md`,
+  `29-navigation-menu-builder.md`, `data-query-engine.md`, `18-page-versioning-publishing.md`, `10-interpolation-system.md`,
+  `20-cms-preferences-timezones.md`, `04-database-design.md`, `30-user-owned-enum-options.md`,
+  `docs/reference/api/15-frontend-pages.md`, `docs/reference/api/23-admin-resource-usage.md`,
+  `docs/reference/styles/forms.md`, `docs/user/cms-option-labels.md`, `docs/user/email-templates.md` and `README.md`
+  state the one chain. No route, permission, table, migration or shared contract changes; the plugin API is unchanged.
+
+## Translations export and import (December rework, translation task part 4)
+
+- Added (C11): `GET /admin/translations/export` (`admin.language.read`) downloads the texts the caller may read for one
+  target language as XLIFF 1.2 or CSV (no paging; more than 50,000 texts is `400 too_many_units`). File name
+  `translations-<source locale>-<target locale>-<UTC yyyyMMdd-HHmm>.xlf|.csv`. XLIFF carries `xmlns:sh` hashes and format;
+  CSV is UTF-8 with BOM and a formula guard on `source` / `target`.
+- Added (C12): `POST /admin/translations/import/preview` (`admin.language.read`) and
+  `POST /admin/translations/import/apply` (any one of `admin.page.update`, `admin.action.update`,
+  `admin.navigation.update`, `admin.data.read`). Both take the uploaded file again (nothing is stored). Preview answers
+  counts and up to 2,000 lines (`new`, `changed`, `unchanged`, `source_changed`, `target_changed`, `refused`). Apply
+  re-runs the preview logic, writes through the same path as the screen save (`TranslationSaveService`), accepts
+  conflicts listed in `accept`, and writes one `transactions` row with the file name, format, language and counts (no
+  texts). An XLIFF with a DTD or entity declaration is refused without network access; a file over 10 MB or for the
+  default / language-independent locale is refused.
+- An unedited file sent back changes nothing, also for texts stored with `\r\n` line breaks: the XLIFF export writes
+  CR, LF and tab as character references (`&#13;`, `&#10;`, `&#9;`) so the stored bytes survive XML parsing, and the
+  import judges a text that differs only in its line endings as `unchanged`. Before, every multi-line text (the system
+  mail bodies, for example) read as `changed` and an apply rewrote it.
+- Migration `Version20261202073517`: the three `api_routes` rows with their permission links.
+  `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` are regenerated.
+- Added (tests): `tests/Unit/Service/CMS/Translation/Exchange/`, `TranslationImportTest`,
+  `AdminTranslationExchangeControllerTest`, `Version20261202073517RoundTripTest`.
+- Docs: `docs/user/translating-with-an-agency.md` (new), `docs/reference/api/25-admin-translations.md`,
+  `docs/reference/api/index.md`, `docs/user/README.md`, `docs/developer/cross-repo-compatibility-matrix.md`.
+- Compatibility: `supports.frontend` stays `>=0.2.0 <0.3.0` (the Translations screen of the same 0.2.0 wave adopts the
+  routes; part 6 of this task raises the frontend's `supports.core` when it ships the UI).
+
+## Translations routes, menu item history and no text under the language-independent row (December rework, translation task part 3)
+
+- Added (C3, C4, C6): `GET /admin/translations/entries` (the texts of a language: source in the effective default language,
+  target, both SHA-256 hashes, `can_update`, `locked_by`, the record version; filters `kind`, `status`, `q`, paging),
+  `GET /admin/translations/summary` (missing and total per real language except the default and per kind) and
+  `GET /admin/translations/unpublished` (the pages whose draft text the published copy does not hold). Permission
+  `admin.language.read`; what a caller sees is what the rights of each item allow (page, action, menu item, data table).
+  `App\Service\CMS\Translation\TranslationReader`, `TranslationUnpublishedService` and one adapter per kind
+  (`Kind\PageTranslationAdapter`, `ActionTranslationAdapter`, `NavigationTranslationAdapter`, `RecordTranslationAdapter`);
+  unit ids `page:<id>:field:<name>`, `page:<id>:section:<section>:<name>`, `page:<id>:global:<variable>`,
+  `action:<id>:<key>`, `navigation_item:<id>:<label|description|aria_label>`, `record:<table>:<row>:<column>`.
+- Added (C5, C9): `PUT /admin/translations/entries` saves up to 200 texts of one language, each with its own result
+  (`saved`, `unchanged`, `refused` and a reason: `no_right`, `not_found`, `page_locked`, `source_changed`,
+  `target_changed`, `stale_version`, `invalid_value`, `queued_jobs_choice_required`). A text is refused when its source or
+  target is not what the person saw, never overwritten; a repeated request is `unchanged`. The route passes with any one of
+  `admin.page.update`, `admin.action.update`, `admin.navigation.update`, `admin.data.read`, and every text is judged by the
+  rights of its item. The texts of one item are written together in the item's own transaction through its domain service:
+  a page text lands in the draft (draft version +1, the `page_draft` notice, page caches cleared), action texts make one
+  new action version (`queued_jobs` `apply_text`, `keep` or `cancel` for queued jobs, asked for through
+  `actions_with_queued_jobs`), a menu text is a `navigation_item` revision, a record text is a record revision.
+- Added (C7): the journal kind `navigation_item` (`NavigationItemRevisionAdapter`, `NavigationItemJournal`). Every write of
+  a menu item is a revision whichever door it came through: create, update, move and reorder, texts in any language,
+  delete, a navigation bundle import and the page-create assignment. `GET /admin/navigation/items/{item_id}/history`
+  (`admin.navigation.read`) lists them in the shape of the other history routes. There is no restore.
+- Added: the revision source (door) `translation` (lookup `dataRevisionSources`) and `RecordWriteContext::translation()`.
+  A record save through this door requires the version the person saw and hands the record to **no action**
+  (`RecordWriteContext::firesActions()`; `DataService` queues no planning job): translating a text is not a participant
+  event.
+- Changed (C10, rule 2.8): translatable text is never stored under language id 1 (locale `all`). Every write path refuses
+  it with `400 language_independent_not_translatable` (`data.code`, `data.what`) before it writes anything:
+  `PageFieldService` and `SectionFieldService` for a field with `display = 1`, the action texts
+  (`AdminActionTranslationService`), the menu item `label`, `description` and `aria_label`
+  (`NavigationMenuItemTranslationSupport`), a per-language value of a record that names id 1 (`DataService`), the three
+  bundle imports (sections, pages, navigation: refused whole, the refused items in `data.errors` or `data.issues`) and the
+  `language_id` of the Translations routes. One guard, `TranslatableWriteGuard`. A property (`display = 0`) and a plain
+  record value still go under id 1, an empty value under id 1 clears an old row, and text that older versions stored under
+  id 1 is not rewritten.
+- Changed (fixtures): the example bundles that held an image address or a placeholder under the locale `all`
+  (`img_src`, `placeholder`, `datepicker_placeholder`, which are `display = 1`) hold the value under `de-CH` and `en-GB`
+  now: `tests/fixtures/examples/` and the canonical copies in `sh-selfhelp_frontend/examples/` (`hero-home`,
+  `mobile-onboarding`, `contact-directory`, `events`, `news`, `team-members`), the four CMS-in-CMS ones through their
+  generator `sh-selfhelp_frontend/scripts/build-cms-example-bundles.mjs` (`--check` exits 0; both copies stay
+  byte-identical). `NavigationMenuItemPresentationTest`,
+  `CmsAppWizardTest` and `DataRevisionTest` no longer write translatable text under id 1; they assert the refusal.
+- Fixed: the menu builder's `PUT /admin/navigation/items/{item_id}` with `translations` deleted the text rows of every
+  language it sent again (it removed all the rows, looked each one up again, and the flush deleted the row it had just
+  updated), so a language the item already had ended with no row and only the item's own `label` kept the default text.
+  The languages the payload names are now updated in place (or created) and only the languages it leaves out are
+  removed (`NavigationMenuItemTranslationSupport::replaceTranslationsFromPayload`; test `NavigationMenuItemTextReplaceTest`).
+- Migration `Version20261201170929`: the five `api_routes` rows with their `rel_api_routes_permissions` links and the
+  `translation` row of `dataRevisionSources`; no table or column is added and no data is converted. Going back removes the
+  routes and the lookup row and moves the revisions that used the door to `admin` (history is never deleted).
+  `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` are regenerated.
+- Added (tests): `AdminTranslationControllerTest`, `tests/Integration/Service/CMS/Translation/` (`TranslationReaderTest`,
+  `TranslationSummaryTest`, `TranslationSaveTest`, `TranslationUnpublishedTest`), `NavigationItemHistoryTest`,
+  `NavigationMenuItemTextReplaceTest`, `TranslatableWriteRefusalTest`, the pure-class unit tests under `tests/Unit/Service/CMS/Translation/` and the round-trip
+  test `Version20261201170929RoundTripTest`. The `PageDraftWriteRoutes` guard test names the save route as a draft write
+  that goes through the domain services of the page (`DRAFT_WRITES_ELSEWHERE`).
+- Docs: `docs/reference/api/25-admin-translations.md` (new), `docs/developer/cms-translation.md`,
+  `record-history.md`, `29-navigation-menu-builder.md`, `18-page-versioning-publishing.md`, `section-export-import.md`,
+  `04-database-design.md`, `docs/reference/database-inventory.md`, `docs/reference/api/04-admin-pages-sections.md`,
+  `docs/reference/api/14-admin-actions.md` and `docs/reference/api/index.md`.
+- Compatibility: the plugin API is unchanged. A client that wrote a text under language id 1 (the admin builder never does;
+  a hand-written import or an old script may) now gets `400 language_independent_not_translatable` and must name a real
+  language.
 
 # v0.1.52
 

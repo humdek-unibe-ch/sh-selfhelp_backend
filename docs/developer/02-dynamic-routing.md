@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-02 (`cache:clear-api-routes` and the migration listener also clear the compiled router; F473).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -310,9 +310,14 @@ Caching happens at two levels, both through the Redis-backed `CacheService`:
 - **Route collection** — outside `dev`, `ApiRouteLoader::load()` caches the
   entire built `RouteCollection` under the `api_routes` cache category
   (`CacheService::CATEGORY_API_ROUTES`). In `dev` it rebuilds on every load
-  so route changes appear immediately. A successful `doctrine:migrations:migrate`
-  clears it (`MigrationsCacheInvalidationListener`); after editing route rows
-  any other way run `php bin/console cache:clear-api-routes`.
+  so route changes appear immediately. Symfony also compiles the matcher and
+  generator into `%kernel.cache_dir%/url_matching_routes.php` and
+  `url_generating_routes.php`. A successful `doctrine:migrations:migrate`
+  clears the Redis category **and** those compiled files
+  (`MigrationsCacheInvalidationListener` via `ApiRouteCacheRefresh`); after
+  editing route rows any other way run `php bin/console cache:clear-api-routes`
+  (same two clears — a full `cache:clear` is not needed for the new route to
+  match).
 - **Route → permissions** — at request time `UserPermissionService`
   caches the permission lookups used by `ApiSecurityListener`, so the
   per-request permission check does not hit the database on every call.

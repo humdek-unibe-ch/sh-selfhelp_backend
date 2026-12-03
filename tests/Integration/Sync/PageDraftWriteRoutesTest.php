@@ -32,6 +32,26 @@ final class PageDraftWriteRoutesTest extends QaKernelTestCase
         'admin_pages_restore',
     ];
 
+    /**
+     * Routes outside `/admin/pages/{page_id}/` that write the draft of pages, and why they are not in the guarded list.
+     * The guard asks for one page and one `X-Page-Version`; these routes name many pages in one request, so they keep
+     * the same protection per text instead (translation-fallback task, Part 3, contract C9).
+     */
+    private const DRAFT_WRITES_ELSEWHERE = [
+        'admin_translations_entries_save' => 'The Translations screen saves texts of many pages in one request. Every text carries the hashes of the source and of the target the person saw, so a text that changed meanwhile is refused (`source_changed`, `target_changed`); a page whose edit lock another person holds is refused (`page_locked`); each page is written in its own transaction under a row lock, which claims the next draft version and writes through the section and page services.',
+    ];
+
+    public function testTheWorkbenchRouteThatWritesPageDraftsIsANamedException(): void
+    {
+        foreach (self::DRAFT_WRITES_ELSEWHERE as $name => $reason) {
+            self::assertNotSame('', $reason);
+            self::assertNotContains($name, PageDraftWriteRoutes::NAMES, 'A route with its own per-text guard is not in the one-page list.');
+            $methods = $this->em->getConnection()->fetchOne('SELECT methods FROM api_routes WHERE route_name = :name', ['name' => $name]);
+            self::assertIsString($methods, "The exception names a route that exists: $name");
+            self::assertNotSame('GET', strtoupper($methods), 'The exception is for a write route.');
+        }
+    }
+
     public function testTheListEqualsTheWriteRoutesOfAPage(): void
     {
         $rows = $this->em->getConnection()->fetchAllAssociative(

@@ -319,9 +319,10 @@ Global variables are defined in the `sh-global-values` page and are language-spe
 
 **Characteristics:**
 - Defined per language
+- A variable that is missing (absent or empty) in the requested language reads the effective default language's value, variable by variable (the translation chain of [cms-translation.md](./cms-translation.md)); a variable no language of the chain fills is still listed, empty
 - Managed via admin UI
 - Can contain any custom data
-- Cached per language
+- Cached per language and effective default language (`global_variable_values_{language}_d{default}`)
 
 ### **3. Data Variables (`scope.*`)**
 Data variables are retrieved from database tables based on `data_config` settings.

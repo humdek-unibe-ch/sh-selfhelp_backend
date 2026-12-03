@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Release engineers, maintainers, and server operators (including first-time publishers).
 Status: active.
 Applies to: the whole SelfHelp ecosystem — `sh-selfhelp_backend`, `sh-selfhelp_frontend`, `sh-selfhelp_shared`, `sh-selfhelp_mobile`, `sh-manager`, `sh2-plugin-registry`, and plugin repos (e.g. `sh2-shp-survey-js`).
-Last verified: 2026-06-10 (every flow below was executed for real on this date: manager `v0.1.3`, backend `v0.1.2`, frontend `v0.1.4` — including the auto-staged registry candidates — all green).
+Last verified: 2026-06-10 (every flow below was executed for real on this date: manager `v0.1.3`, backend `v0.1.2`, frontend `v0.1.4` — including the auto-staged registry candidates — all green). Cache-after-migration paragraph updated 2026-12-02 for F473 (compiled router cleared with API routes).
 Source of truth: `.github/workflows/docker-release.yml` + `release-manifest.json` (backend), `frontend-release.yml` + `publish-verify.yml` + `release-manifest.json` (frontend), `publish.yml` (shared), `release.yml` (manager), `auto-core-release.yml` + `publish-core-release.yml` + `build-registry.yml` + `scripts/resolve-core-candidate.mjs` (registry), `config/services.yaml`, `registry.json` + `releases/**` (registry), and the manager `packages/*` + `apps/*` sources.
 
 This is the **one end-to-end page**: what to bump, what to tag, what runs by
@@ -325,11 +325,14 @@ Admins do not run Docker. The CMS records intent; the manager executes:
 
 Caches after a migration: after every successful `doctrine:migrations:migrate`
 (the manager's migrate step, a fresh install, `app:test:reset-db`, a local run)
-the backend clears the API route lists and the whole permission cache itself
-(`MigrationsCacheInvalidationListener`), so a migration that renames a
-permission or re-links a route is effective at once and nobody has to clear
-Redis by hand. `php bin/console cache:clear-api-routes` remains for a manual
-route change made outside a migration.
+the backend clears the API route lists, the compiled Symfony router files of
+that environment (`url_matching_routes.php` / `url_generating_routes.php`), and
+the whole permission cache itself (`MigrationsCacheInvalidationListener` via
+`ApiRouteCacheRefresh`), so a migration that renames a permission or re-links a
+route is effective at once and nobody has to clear Redis or run a full
+`cache:clear` by hand. `php bin/console cache:clear-api-routes` remains for a
+manual route change made outside a migration (same Redis + compiled-router
+clear).
 
 Details: [platform-and-plugin-ecosystem.md](platform-and-plugin-ecosystem.md)
 §Path B and `../developer/25-instance-scoped-system-layer.md`.

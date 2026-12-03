@@ -13,6 +13,7 @@ use App\Entity\Page;
 use App\Navigation\NavigationHeaderLayerSupport;
 use App\Repository\NavigationMenuItemRepository;
 use App\Repository\NavigationMenuRepository;
+use App\Service\CMS\Admin\NavigationItemJournal;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,7 @@ class NavigationAssignmentService extends BaseService
         private readonly NavigationMenuItemRepository $navigationMenuItemRepository,
         private readonly LookupService $lookupService,
         private readonly NavigationHeaderLayerSupport $navigationHeaderLayerSupport,
+        private readonly NavigationItemJournal $itemJournal,
     ) {
     }
 
@@ -40,6 +42,8 @@ class NavigationAssignmentService extends BaseService
             return;
         }
 
+        /** @var list<NavigationMenuItem> $created */
+        $created = [];
         foreach ($assignments as $assignment) {
             $menuKey = $assignment['menuKey'] ?? $assignment['menu_key'] ?? null;
             if (!is_string($menuKey) || $menuKey === '') {
@@ -98,6 +102,15 @@ class NavigationAssignmentService extends BaseService
             // Page menu items take the page title; do not accept a free-form label (F270).
 
             $this->entityManager->persist($item);
+            $created[] = $item;
+        }
+
+        if ($created !== []) {
+            // Journal (kind navigation_item): each new item starts its history. The ids exist after the flush.
+            $this->entityManager->flush();
+            foreach ($created as $item) {
+                $this->itemJournal->created($item);
+            }
         }
     }
 

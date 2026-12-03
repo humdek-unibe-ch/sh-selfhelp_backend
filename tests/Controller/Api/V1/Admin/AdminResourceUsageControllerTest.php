@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Admin;
 
+use App\Entity\Field;
+use App\Entity\Language;
 use App\Entity\Page;
+use App\Entity\PagesFieldsTranslation;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
@@ -42,6 +45,8 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
     private const TYPE = QaItemPluginFixture::TYPE_CODE;
     private const ITEM = 5;
     private const URI = '/cms-api/v1/admin/resources/' . self::TYPE . '/' . self::ITEM . '/usage';
+    private const GERMAN = 2;
+    private const ENGLISH = 3;
 
     private PageSectionFactory $pages;
     private RoleFactory $roles;
@@ -179,6 +184,40 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
         self::assertSame(0, $withData['hidden_count'] ?? null);
     }
 
+    /**
+     * The title shown for a page is its title in the effective default language (German in the test database). A
+     * language that is not the default never stands in for it, and an empty title counts as missing.
+     */
+    public function testThePageTitleIsTheDefaultLanguagesAndNeverAnotherLanguages(): void
+    {
+        $withDefault = $this->itemPage('prh3_usage_title_de', self::ITEM, true);
+        $onlyEnglish = $this->itemPage('prh3_usage_title_en', self::ITEM, true);
+        $blankDefault = $this->itemPage('prh3_usage_title_blank', self::ITEM, true);
+        $this->pageTitle($withDefault, self::GERMAN, 'Aufnahme');
+        $this->pageTitle($withDefault, self::ENGLISH, 'Intake');
+        $this->pageTitle($onlyEnglish, self::ENGLISH, 'Only English');
+        $this->pageTitle($blankDefault, self::GERMAN, '');
+        $this->pageTitle($blankDefault, self::ENGLISH, 'English beside an empty German title');
+        $this->service(ResourceReadIndex::class)->invalidate();
+
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $this->loginAsQaAdmin()));
+
+        $pages = $data['pages'] ?? null;
+        self::assertIsArray($pages);
+        $titles = [];
+        foreach ($pages as $row) {
+            self::assertIsArray($row);
+            $keyword = $row['keyword'] ?? null;
+            self::assertIsString($keyword);
+            self::assertArrayHasKey('title', $row, 'The title is null when there is none, not absent.');
+            $titles[$keyword] = $row['title'];
+        }
+        self::assertSame(
+            ['prh3_usage_title_blank' => null, 'prh3_usage_title_de' => 'Aufnahme', 'prh3_usage_title_en' => null],
+            $titles,
+        );
+    }
+
     public function testWithoutViewGrantAnswers403(): void
     {
         $this->itemPage('prh3_usage_deny', self::ITEM, true);
@@ -236,6 +275,23 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
         $this->pages->setSectionField($section, QaItemPluginFixture::FIELD, (string) $itemId);
 
         return $page;
+    }
+
+    private function pageTitle(Page $page, int $languageId, string $content): void
+    {
+        $em = $this->service(\Doctrine\ORM\EntityManagerInterface::class);
+        $field = $em->getRepository(Field::class)->findOneBy(['name' => 'title']);
+        self::assertInstanceOf(Field::class, $field);
+        $language = $em->find(Language::class, $languageId);
+        self::assertInstanceOf(Language::class, $language);
+
+        $row = new PagesFieldsTranslation();
+        $row->setPage($page);
+        $row->setField($field);
+        $row->setLanguage($language);
+        $row->setContent($content);
+        $em->persist($row);
+        $em->flush();
     }
 
     private function publish(Page $page): void

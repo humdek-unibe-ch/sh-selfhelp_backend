@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
 Applies to: SelfHelp2 admin UI (`sh-mail-config`).
-Last verified: 2026-06-29.
+Last verified: 2026-12-01.
 Source of truth: The live admin UI; exact preset/rendering contract in [reference/email-styles.md](../reference/email-styles.md).
 
 The platform sends a few automatic emails: two-factor codes, account
@@ -72,8 +72,11 @@ email.
 - Use **Inline code** for the 2FA code and **Callout box** for a copy-paste URL —
   that is how the default templates are set up, so you have working examples to
   copy.
-- If you want to start over, clear the field and the platform falls back to the
-  built-in default for that email.
+- A subject or body left empty in one language is sent with the text of the
+  instance default language (the CMS preferences' default language; when none is
+  set, the language with the lowest id). Only when no language has a text does
+  the platform use the built-in default for that email. To start over, clear the
+  field in every language.
 
 For the exact list of styles and how they render, see
 [reference/email-styles.md](../reference/email-styles.md).

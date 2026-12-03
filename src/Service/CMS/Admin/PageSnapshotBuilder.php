@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
+use App\Entity\Language;
 use App\Plugin\Resource\ResourceFieldMap;
 use App\Repository\PageRepository;
 use App\Repository\PagesFieldsTranslationRepository;
 use App\Repository\SectionRepository;
 use App\Repository\SectionsFieldsTranslationRepository;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\Core\BaseService;
@@ -54,7 +54,6 @@ class PageSnapshotBuilder extends BaseService
         private readonly SectionRepository $sectionRepository,
         private readonly SectionsFieldsTranslationRepository $translationRepository,
         private readonly SectionUtilityService $sectionUtilityService,
-        private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
         private readonly ResourceFieldMap $resourceFields,
         private readonly RevisionJournal $journal,
@@ -96,26 +95,17 @@ class PageSnapshotBuilder extends BaseService
         // All sections of the page (flat structure from the database)
         $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
 
-        // The nested tree (without applying data), language 1 for property translations
-        $sections = $this->sectionUtilityService->buildNestedSections($flatSections, false, 1);
+        // The nested tree (without applying data), the language-independent row for property translations
+        $sections = $this->sectionUtilityService->buildNestedSections($flatSections, false, Language::INDEPENDENT_ID);
         $sectionIds = $this->sectionUtilityService->extractSectionIds($sections);
 
-        // Default language for fallback translations
-        $defaultLanguageId = null;
-        try {
-            $defaultLanguageId = $this->cmsPreferenceService->getDefaultLanguageId();
-        } catch (\Exception $e) {
-            // Without a default language the fallback is simply not applied.
-        }
+        $propertyTranslations = $this->translationRepository->fetchTranslationsForSections($sectionIds, Language::INDEPENDENT_ID);
 
-        $propertyTranslations = $this->translationRepository->fetchTranslationsForSections($sectionIds, 1);
-        $defaultTranslations = [];
-        if ($defaultLanguageId) {
-            $defaultTranslations = $this->translationRepository->fetchTranslationsForSections($sectionIds, $defaultLanguageId);
-        }
-
-        // Property translations and default values first, then every language's translations
-        $this->sectionUtilityService->applySectionTranslations($sections, [], $defaultTranslations, $propertyTranslations);
+        // Property values and style defaults go on the section; every language's own text goes under
+        // `translations`. The default language's text is NOT copied onto the section: the translation
+        // chain is applied when the version is served, so a change of the default language needs no
+        // republish.
+        $this->sectionUtilityService->applySectionTranslations($sections, [], [], $propertyTranslations);
         $this->applyAllLanguageTranslations($sections, $this->fetchAllLanguageTranslations($sectionIds));
 
         return [

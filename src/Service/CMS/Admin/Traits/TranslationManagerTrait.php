@@ -14,6 +14,7 @@ use App\Entity\Page;
 use App\Entity\PagesFieldsTranslation;
 use App\Entity\Section;
 use App\Entity\SectionsFieldsTranslation;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -39,7 +40,12 @@ trait TranslationManagerTrait
             $page = $entityManager->getRepository(Page::class)->find($pageId);
             $field = $entityManager->getRepository(Field::class)->find($fieldId);
             $language = $entityManager->getRepository(Language::class)->find($languageId);
-            
+
+            // C10: translatable text (a `display = 1` field) is never stored under the language-independent row.
+            if ($field instanceof Field && $field->isDisplay() === true) {
+                TranslatableWriteGuard::assertAllowed($languageId, $content, sprintf('page %d field %s', $pageId, (string) $field->getName()));
+            }
+
             $existingTranslation = $entityManager->getRepository(PagesFieldsTranslation::class)
                 ->findOneBy([
                     'page' => $page,
@@ -116,7 +122,13 @@ trait TranslationManagerTrait
         $section = $entityManager->getRepository(Section::class)->find($sectionId);
         $field = $entityManager->getRepository(Field::class)->find($fieldId);
         $language = $entityManager->getRepository(Language::class)->find($languageId);
-        
+
+        // C10: translatable text (a `display = 1` field) is never stored under the language-independent row, whichever
+        // list the field arrived in (a property row of a display field is written under id 1 too).
+        if ($field instanceof Field && $field->isDisplay() === true) {
+            TranslatableWriteGuard::assertAllowed($languageId, $content, sprintf('section %d field %s', $sectionId, (string) $field->getName()));
+        }
+
         $existingTranslation = $entityManager->getRepository(SectionsFieldsTranslation::class)
             ->findOneBy([
                 'section' => $section,

@@ -11,6 +11,7 @@ namespace App\Tests\Smoke;
 
 use App\Command\Test\AppTestResetDbCommand;
 use App\EventListener\MigrationsCacheInvalidationListener;
+use App\Service\Cache\ApiRouteCacheRefresh;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -119,8 +120,10 @@ final class AppTestResetDbSafetyTest extends TestCase
     private function tester(string $appEnv, string $dbName, string $dbHost): CommandTester
     {
         // Never reached: every case here refuses before the cache clear at the end.
+        $cache = new CacheService(new TagAwareAdapter(new ArrayAdapter()));
         $cacheClearing = new MigrationsCacheInvalidationListener(
-            new CacheService(new TagAwareAdapter(new ArrayAdapter())),
+            new ApiRouteCacheRefresh($cache, sys_get_temp_dir()),
+            $cache,
             new NullLogger(),
         );
         $command = new AppTestResetDbCommand(

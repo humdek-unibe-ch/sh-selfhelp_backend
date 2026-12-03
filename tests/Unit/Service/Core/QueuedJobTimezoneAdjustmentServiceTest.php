@@ -14,6 +14,7 @@ use App\Repository\ScheduledJobRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\QueuedJobTimezoneAdjustmentService;
 use App\Service\Core\TransactionService;
+use App\Service\Core\UserClock;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -51,6 +52,8 @@ final class QueuedJobTimezoneAdjustmentServiceTest extends TestCase
             $this->createStub(TransactionService::class),
             $cache,
             $this->createStub(LoggerInterface::class),
+            // The repository is stubbed, so the clock is only read, never decides anything here.
+            new UserClock($this->createStub(EntityManagerInterface::class)),
         );
     }
 

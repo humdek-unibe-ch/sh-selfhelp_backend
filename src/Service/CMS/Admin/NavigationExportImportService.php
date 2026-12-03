@@ -26,6 +26,8 @@ use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\NavigationMenuService;
+use App\Service\CMS\Translation\TranslatableWriteGuard;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
@@ -83,6 +85,8 @@ class NavigationExportImportService extends BaseService
         private readonly TransactionService $transactionService,
         private readonly SystemInstanceService $instance,
         private readonly CacheService $cache,
+        private readonly TranslationResolver $translationResolver,
+        private readonly NavigationItemJournal $itemJournal,
     ) {
     }
 
@@ -213,6 +217,8 @@ class NavigationExportImportService extends BaseService
     public function importBundle(array $bundle, array $options = []): array
     {
         $validation = $this->validateImport($bundle, $options);
+        // C10: text under the language-independent locale answers 400 with the items, before the generic 422.
+        TranslatableWriteGuard::assertNoRefusedIssues($validation['issues']);
         if (!$validation['valid']) {
             throw new ServiceException(
                 'Navigation import validation failed.',
@@ -697,8 +703,12 @@ class NavigationExportImportService extends BaseService
                     if ($policy === self::POLICY_APPEND) {
                         return null;
                     }
-                    $this->applyImportedItemFields($existing, $row, $parent);
-                    $this->syncImportedTranslations($existing, $row);
+                    // Journal (kind navigation_item), door `import`: the merge is one revision of the existing item.
+                    $this->itemJournal->around((int) $existing->getId(), function () use ($existing, $row, $parent): void {
+                        $this->applyImportedItemFields($existing, $row, $parent);
+                        $this->syncImportedTranslations($existing, $row);
+                        $this->entityManager->flush();
+                    }, LookupService::DATA_REVISION_SOURCES_IMPORT);
 
                     return $existing;
                 }
@@ -717,6 +727,9 @@ class NavigationExportImportService extends BaseService
         $this->entityManager->persist($item);
         $this->entityManager->flush();
         $this->syncImportedTranslations($item, $row);
+        $this->entityManager->flush();
+        // Journal (kind navigation_item), door `import`: the created item starts its history.
+        $this->itemJournal->created($item, LookupService::DATA_REVISION_SOURCES_IMPORT);
         $this->transactionService->logTransaction(
             LookupService::TRANSACTION_TYPES_INSERT,
             LookupService::TRANSACTION_BY_BY_USER,
@@ -815,6 +828,7 @@ class NavigationExportImportService extends BaseService
 
     private function deleteAllMenuItems(NavigationMenu $menu): void
     {
+        $items = [];
         foreach ($this->navigationMenuItemRepository->findActiveByMenu($menu) as $item) {
             // Remove translations through the ORM too: the DB FK cascade would
             // delete the rows anyway, but translation entities hydrated earlier
@@ -826,9 +840,10 @@ class NavigationExportImportService extends BaseService
                     $this->entityManager->remove($translation);
                 }
             }
-            $this->entityManager->remove($item);
+            $items[] = $item;
         }
-        $this->entityManager->flush();
+        // Journal (kind navigation_item), door `import`: every removed item ends with a `delete` revision.
+        $this->itemJournal->remove($items, LookupService::DATA_REVISION_SOURCES_IMPORT);
     }
 
     /**
@@ -978,6 +993,24 @@ class NavigationExportImportService extends BaseService
             $parentRef = $row['parent_ref'] ?? null;
             $parentRefByRef[$ref] = is_string($parentRef) && $parentRef !== '' ? $parentRef : null;
 
+            // C10: menu text is never stored under the language-independent locale. The item is named in the errors.
+            foreach (is_array($row['translations'] ?? null) ? $row['translations'] : [] as $translation) {
+                if (!is_array($translation) || $this->asString($translation['locale'] ?? '') !== Language::INDEPENDENT_LOCALE) {
+                    continue;
+                }
+                $text = '';
+                foreach (['label', 'description', 'aria_label'] as $textKey) {
+                    $text .= is_string($translation[$textKey] ?? null) ? $translation[$textKey] : '';
+                }
+                if (TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $text)) {
+                    $issues[] = $this->issue(self::ISSUE_ERROR, TranslatableWriteGuard::CODE, sprintf(
+                        'Menu item "%s" holds text under the language-independent locale "%s". Move it to a real language.',
+                        $ref,
+                        Language::INDEPENDENT_LOCALE,
+                    ), $menuKey);
+                }
+            }
+
             if ($parentRef !== null && $parentRef !== '' && !is_string($parentRef)) {
                 $issues[] = $this->issue(self::ISSUE_ERROR, 'invalid_parent_ref', sprintf('Item "%s" has an invalid parent_ref.', $ref), $menuKey);
             } elseif (is_string($parentRef) && $parentRef !== '' && $parentRef === $ref) {
@@ -1116,14 +1149,10 @@ class NavigationExportImportService extends BaseService
         return null;
     }
 
+    /** The stored label of an imported item is its label in the effective default language (the resolver's answer). */
     private function resolveDefaultLanguageId(): int
     {
-        $language = $this->languageRepository->findOneBy(['locale' => 'en-GB']);
-        if ($language instanceof Language && $language->getId() !== null) {
-            return $language->getId();
-        }
-
-        return 1;
+        return $this->translationResolver->effectiveDefaultLanguageId();
     }
 
     /**

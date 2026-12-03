@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-11-30 (data routines marked not called, F36; entity tables checked against the list; counts and lookup rows not re-read).
+Last verified: 2026-12-01 (the journal kinds of the `revisions` row; the rest as verified on 2026-11-30: data routines marked not called, F36; entity tables checked against the list; counts and lookup rows not re-read).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -94,7 +94,7 @@ holds 69.
 | `data_cols` | Columns of a data table | `DataCol` | `DataColumnService`, `DataTableService` | used |
 | `data_rows` | Rows (one submission or record) | `DataRow` | `DataService`, `DataTableService`, `UserDataCleanerService`, `JobSchedulerService` | used |
 | `data_cells` | Cell values, one per record, column and language | `DataCell` | `DataService`, `DataQueryEngine`, `UserDataCleanerService` | used |
-| `revisions` | Revision journal header: one row per persisted change of one versioned item (kinds `record`, `page`, `page_access`, `asset`, `group`, `role`, `membership`), with the trace (actor kind, actor, impersonator, job, writer) and the content and page version (added `Version20261128000042`, replaces `data_revisions`) | `Revision` | `RevisionJournal`, `DataRevisionService`, `DataRevisionErasureService`, `UserDataCleanerService` | used |
+| `revisions` | Revision journal header: one row per persisted change of one versioned item (kinds `record`, `page`, `page_access`, `action`, `navigation_item`, `asset`, `group`, `role`, `membership`), with the trace (actor kind, actor, impersonator, job, writer) and the content and page version (added `Version20261128000042`, replaces `data_revisions`) | `Revision` | `RevisionJournal`, `DataRevisionService`, `DataRevisionErasureService`, `UserDataCleanerService` | used |
 | `revision_changes` | What a revision changed per part and language (before/after values), or the snapshot of a checkpoint | `RevisionChange` | `RevisionJournal` | used |
 | `revision_values` | Immutable revision values, stored once per scope | `RevisionValue` | `RevisionJournal`, `FormFileUploadService` (file reachability) | used |
 | `actions` | Actions fired by a trigger (mail, notification, task, job): a table trigger (`finished`, `started`, `updated`, `deleted`) or a platform trigger (`group_joined`, `group_left`, `user_registered`, `user_inactive`, `time`; there is no table then, so `id_data_tables` can be NULL), with `trigger_config`, the draw seed `random_seed` and `paused_at`; `deleted_at` marks it deleted. Every save is an `action` revision (`Version20261128114752`) | `Action` | `ActionPlanner`, `ActionPlanQueue`, `ActionSchedulerService`, `ActionRevisionService`, `ActionRepository`, `AdminActionService` | used |
