@@ -95,6 +95,8 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 - Changed: `PluginDataTableInterface::rightsOn`, `PluginCallerInterface::holds` and the email test of
   `PluginUserDirectoryInterface` read the core's caller holdings (`CallerHoldingsService`) instead of each
   repeating the grant or permission decision (F483). Same answers; no API change.
+- Changed: a GPX file (`application/gpx+xml`) of a core form is now only downloaded, never shown inline, like
+  the other markup documents.
 - Changed: the form file delivery rules (download-only markup, private,
   `no-store`, `nosniff`, sandbox CSP) live in `FormFileDelivery`, used by
   `FormFileController` and plugin files.
