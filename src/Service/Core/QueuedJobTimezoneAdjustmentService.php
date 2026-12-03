@@ -25,7 +25,9 @@ use Psr\Log\LoggerInterface;
  * intended local time, then re-interpreted in the new timezone. A relative job
  * ("after N hours") keeps its instant. Moving the timezone forward can make jobs
  * come due; those are picked up and sent in execution-time order by the runner on
- * its next tick. Already-due and terminal jobs are left untouched.
+ * its next tick. Already-due and terminal jobs are left untouched. "Due" is read on
+ * the person's own clock ({@see UserClock}, contract C11): a test participant whose
+ * test clock already passed a job leaves it where it is.
  */
 class QueuedJobTimezoneAdjustmentService
 {
@@ -35,6 +37,7 @@ class QueuedJobTimezoneAdjustmentService
         private readonly TransactionService $transactionService,
         private readonly CacheService $cache,
         private readonly LoggerInterface $logger,
+        private readonly UserClock $clock,
     ) {
     }
 
@@ -58,8 +61,7 @@ class QueuedJobTimezoneAdjustmentService
         }
 
         $utc = new \DateTimeZone('UTC');
-        $now = new \DateTime('now', $utc);
-        $jobs = $this->scheduledJobRepository->findQueuedFutureJobsForUser($userId, $now);
+        $jobs = $this->scheduledJobRepository->findQueuedFutureJobsForUser($userId, $this->clock->now($userId));
 
         $adjusted = 0;
         foreach ($jobs as $job) {
