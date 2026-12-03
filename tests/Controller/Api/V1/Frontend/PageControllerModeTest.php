@@ -49,7 +49,7 @@ final class PageControllerModeTest extends QaWebTestCase
 
     public function testListPagesAcceptsClientTypeHeader(): void
     {
-        $this->guestRequest('GET', self::BASE, ['HTTP_X_CLIENT_TYPE' => 'mobile']);
+        $this->guestRequest('GET', self::BASE, ['HTTP_X_CLIENT_TYPE' => 'mobile', 'HTTP_X_CLIENT_VERSION' => '0.2.0']);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         $this->assertResponseMatchesSchema('responses/common/_acl_page_definition');
@@ -81,7 +81,7 @@ final class PageControllerModeTest extends QaWebTestCase
     {
         // sh-global-css is a `web`-only page; the mode guard rejects a mobile
         // caller with 404 (no metadata leak) before any ACL check.
-        $this->guestRequest('GET', self::BASE . '/by-keyword/sh-global-css', ['HTTP_X_CLIENT_TYPE' => 'mobile']);
+        $this->guestRequest('GET', self::BASE . '/by-keyword/sh-global-css', ['HTTP_X_CLIENT_TYPE' => 'mobile', 'HTTP_X_CLIENT_VERSION' => '0.2.0']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
     }
