@@ -11,7 +11,7 @@ Every plugin declares two version fields in `plugin.json`:
 ```jsonc
 {
   "version": "0.1.0",
-  "pluginApiVersion": "0.1.0",
+  "pluginApiVersion": "0.3.0",
   "compatibility": {
     "selfhelp": ">=0.1.0",       // open floor: see 26-plugin-compatibility-rules.md
     "pluginApi": "0.1.0",
@@ -21,10 +21,17 @@ Every plugin declares two version fields in `plugin.json`:
 ```
 
 > **Pre-1.0 SemVer.** The core CMS and the plugin API are in the `0.x` series, where
-> **every MINOR bump is breaking**. A `compatibility.selfhelp` range therefore tracks
-> one core MINOR (`>=0.1.0 <0.2.0`), and a "breaking" plugin-API change bumps the
+> **every MINOR bump is breaking**, so a "breaking" plugin-API change bumps the
 > MINOR (`0.1 → 0.2`), not the MAJOR. The rules below describe the general `1.x+`
 > policy; substitute MINOR-for-MAJOR while the platform is pre-release.
+>
+> **Authoring policy for `compatibility.selfhelp`:** an open-ended minimum, the
+> oldest core the plugin supports (`>=0.2.0`), never an upper bound. A closed
+> range such as `>=0.1.0 <0.2.0` blocks every future core minor in the update
+> preflight even when nothing plugin-facing changed; `pluginApiVersion` carries
+> the breakage contract. See
+> [`../developer/26-plugin-compatibility-rules.md`](../developer/26-plugin-compatibility-rules.md)
+> ("Recommended ranges") and the developer guide section 7.
 
 | Field                       | Meaning                                       |
 |-----------------------------|-----------------------------------------------|
@@ -76,7 +83,7 @@ The host applies standard SemVer with one tightened constraint:
   considered breaking. Pre-1.0 that axis is the **MINOR**: a plugin
   pinned to `<0.2.0` is marked `blocking` against a `0.2.0` host even
   if no plugin-API surface changed. (Post-1.0 the same applies to the
-  MAJOR.)
+  MAJOR.) That is why plugins declare an open floor (see the policy above).
 - For `pluginApiVersion` (and `compatibility.pluginApi`), a bare version
   such as `0.1.0` means **at least this version, within the same major**.
   Example on a host at `0.3.0` (core 0.2.0): `0.1.0`, `0.2.0` and `0.2.9` are accepted, `0.3.1` and `0.4.0` are refused,

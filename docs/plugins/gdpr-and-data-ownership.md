@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend >= 0.1.52.
-Last verified: 2026-11-26.
+Last verified: 2026-11-30.
 Source of truth: `UserDataCleanerService`, `UserDataCleanupEvent`, rule 7.6, concepts "Removing data".
 
 The host does not offer plugin-specific GDPR export, cleanup or retention
@@ -21,8 +21,10 @@ plugin's migrations.
 ## Recommended home for user data
 
 Put participant data in the generic store under the plugin's
-`ownedDataTablePrefix`, written through `PluginRecordWriterInterface::saveFor`
-or `DataService::saveData`. Then core export, data access, actions and user
+`ownedDataTablePrefix`: tables through `PluginDataTableInterface`, records
+through `PluginRecordWriterInterface` (`saveFor` for a user's record,
+`saveWithoutOwner` for a visitor's), files through `PluginRecordFilesInterface`
+(host hooks C20, C31, C32). Then core export, data access, actions and user
 cleanup work without plugin-specific GDPR endpoints.
 
 ## Cleaning a user's data

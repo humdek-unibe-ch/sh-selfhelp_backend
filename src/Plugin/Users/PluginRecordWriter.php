@@ -11,8 +11,7 @@ namespace App\Plugin\Users;
 
 use App\Exception\ServiceException;
 use App\Entity\Plugin\Plugin;
-use App\Plugin\Manifest\PluginManifest;
-use App\Plugin\Registry\PluginRegistryService;
+use App\Plugin\Data\PluginOwnedTables;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
@@ -44,7 +43,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class PluginRecordWriter implements PluginRecordWriterInterface
 {
     public function __construct(
-        private readonly PluginRegistryService $registry,
+        private readonly PluginOwnedTables $tables,
         private readonly PluginUserScopeInterface $scope,
         private readonly DataService $dataService,
         private readonly Connection $connection,
@@ -64,6 +63,7 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         ?int $expectedVersion = null,
         ?string $randomSeed = null,
         ?PublicSectionScope $section = null,
+        array $columnLabels = [],
     ): int {
         if ($ownerUserId < 1) {
             throw new \InvalidArgumentException('The owner of a record is a user (id 1 or more).');
@@ -71,32 +71,15 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         if ($actorUserId < self::SYSTEM_ACTOR) {
             throw new \InvalidArgumentException('The actor is a user id, or SYSTEM_ACTOR (0) for the system.');
         }
-        if ($recordId !== null && $recordId < 1) {
-            throw new \InvalidArgumentException('A record id is 1 or more.');
-        }
-        if ($expectedVersion !== null && ($recordId === null || $expectedVersion < 1)) {
-            throw new \InvalidArgumentException('An expected version is 1 or more and belongs to a change of a record that exists.');
-        }
+        $this->assertRecordAndVersion($recordId, $expectedVersion);
         if (array_key_exists('id_users', $data) && $data['id_users'] !== $ownerUserId) {
             throw new \InvalidArgumentException('The owner of the record is the ownerUserId argument; leave id_users out of the data.');
         }
-        $plugin = $this->assertTableOwnedBy($pluginId, $tableName);
+        $plugin = $this->tables->assertOwned($pluginId, $tableName);
         $this->assertActorIsSignedIn($actorUserId);
 
-        // The door is the plugin's, and so is the writer (F289): the host resolves `plugin:<id>@<semver>` from the registry, the plugin never states it.
         // A malformed content reference is a programming error: it is refused here, before the audited check below.
-        $context = (new RecordWriteContext(source: LookupService::DATA_REVISION_SOURCES_PLUGIN, expectedVersion: $expectedVersion))
-            ->withWriter(RevisionTraceResolver::pluginWriter($plugin->getPluginId(), $plugin->getVersion()));
-        if ($contentRef !== null) {
-            $context = $context->withContentRef($contentRef);
-        }
-        // The seed of the draw the write came out of (C14) and the page version the section was served at (C15): the host stores both on the record and its revision.
-        if ($randomSeed !== null) {
-            $context = $context->withRandomSeed($randomSeed);
-        }
-        if ($section !== null) {
-            $context = $context->withPageRef($this->pageRefs->forEffective($section->effective));
-        }
+        $context = $this->context($plugin, $contentRef, $expectedVersion, $randomSeed, $section);
 
         $forSomebodyElse = $actorUserId !== self::SYSTEM_ACTOR && $actorUserId !== $ownerUserId;
         if ($forSomebodyElse && !$this->scope->mayManage($actorUserId, $ownerUserId)) {
@@ -114,21 +97,83 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         }
 
         if ($recordId !== null) {
-            $table = $this->dataService->getDataTableByName($tableName);
-            $row = $table !== null ? $this->dataService->findRecordInTable((int) $table->getId(), $recordId) : null;
-            if ($row === null || $row->getIdUsers() !== $ownerUserId) {
+            $owner = $this->ownerOfRecord($tableName, $recordId);
+            // A visitor's record (no owner) is taken over only by the signed-in user it then belongs to.
+            $takeOver = $owner === null && $actorUserId === $ownerUserId;
+            if ($owner !== $ownerUserId && !$takeOver) {
                 throw new ServiceException('record_not_found', Response::HTTP_NOT_FOUND);
             }
         }
 
         $data['id_users'] = $ownerUserId;
+
+        return $this->save($tableName, $data, $actorUserId, $recordId, $columnLabels, $context);
+    }
+
+    public function saveWithoutOwner(
+        string $pluginId,
+        string $tableName,
+        array $data,
+        ?string $contentRef = null,
+        ?int $recordId = null,
+        ?int $expectedVersion = null,
+        ?string $randomSeed = null,
+        ?PublicSectionScope $section = null,
+        array $columnLabels = [],
+    ): int {
+        $this->assertRecordAndVersion($recordId, $expectedVersion);
+        if (array_key_exists('id_users', $data)) {
+            throw new \InvalidArgumentException('A record without an owner names no user; leave id_users out of the data.');
+        }
+        $plugin = $this->tables->assertOwned($pluginId, $tableName);
+        // The data store gives a new record the signed-in user as owner; that user's record is written with saveFor.
+        $signedIn = $this->userContext->getEffectiveUserId();
+        if ($signedIn !== null) {
+            throw new \InvalidArgumentException(sprintf('User %d is signed in: a record of a signed-in user has them as owner, so a plugin writes it with saveFor.', $signedIn));
+        }
+        $context = $this->context($plugin, $contentRef, $expectedVersion, $randomSeed, $section);
+
+        if ($recordId !== null && $this->ownerOfRecord($tableName, $recordId) !== null) {
+            throw new ServiceException('record_not_found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->save($tableName, $data, self::SYSTEM_ACTOR, $recordId, $columnLabels, $context);
+    }
+
+    public function deleteRecord(string $pluginId, int $actorUserId, string $tableName, int $recordId): void
+    {
+        if ($actorUserId < self::SYSTEM_ACTOR) {
+            throw new \InvalidArgumentException('The actor is a user id, or SYSTEM_ACTOR (0) for the system.');
+        }
+        $this->assertRecordAndVersion($recordId, null);
+        $plugin = $this->tables->assertOwned($pluginId, $tableName);
+        $this->assertActorIsSignedIn($actorUserId);
+
+        $table = $this->dataService->getDataTableByName($tableName);
+        $deleted = $table !== null && $this->dataService->deleteData(
+            (int) $table->getId(),
+            $recordId,
+            false,
+            $this->context($plugin, null, null, null, null),
+        );
+        if (!$deleted) {
+            throw new ServiceException('record_not_found', Response::HTTP_NOT_FOUND);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, string> $columnLabels
+     */
+    private function save(string $tableName, array $data, int $actorUserId, ?int $recordId, array $columnLabels, RecordWriteContext $context): int
+    {
         $saved = $this->dataService->saveData(
             $tableName,
             $data,
             $actorUserId !== self::SYSTEM_ACTOR ? LookupService::TRANSACTION_BY_BY_USER : LookupService::TRANSACTION_BY_BY_SYSTEM,
             $recordId !== null ? ['record_id' => $recordId] : null,
             false,
-            null,
+            $columnLabels === [] ? null : $columnLabels,
             $context,
         );
         if ($saved === false) {
@@ -136,6 +181,54 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
         }
 
         return $saved;
+    }
+
+    /**
+     * The door is the plugin's, and so is the writer (F289): the host resolves `plugin:<id>@<semver>` from the
+     * registry, the plugin never states it. The seed of the draw the write came out of (C14) and the page version the
+     * section was served at (C15) are stored on the record and its revision. A malformed content reference throws.
+     */
+    private function context(Plugin $plugin, ?string $contentRef, ?int $expectedVersion, ?string $randomSeed, ?PublicSectionScope $section): RecordWriteContext
+    {
+        $context = (new RecordWriteContext(source: LookupService::DATA_REVISION_SOURCES_PLUGIN, expectedVersion: $expectedVersion))
+            ->withWriter(RevisionTraceResolver::pluginWriter($plugin->getPluginId(), $plugin->getVersion()));
+        if ($contentRef !== null) {
+            $context = $context->withContentRef($contentRef);
+        }
+        if ($randomSeed !== null) {
+            $context = $context->withRandomSeed($randomSeed);
+        }
+        if ($section !== null) {
+            $context = $context->withPageRef($this->pageRefs->forEffective($section->effective));
+        }
+
+        return $context;
+    }
+
+    /**
+     * The owner of a record of the table (null: the record has none).
+     *
+     * @throws ServiceException 404 `record_not_found` when the table has no such record
+     */
+    private function ownerOfRecord(string $tableName, int $recordId): ?int
+    {
+        $table = $this->dataService->getDataTableByName($tableName);
+        $row = $table !== null ? $this->dataService->findRecordInTable((int) $table->getId(), $recordId) : null;
+        if ($row === null) {
+            throw new ServiceException('record_not_found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $row->getIdUsers();
+    }
+
+    private function assertRecordAndVersion(?int $recordId, ?int $expectedVersion): void
+    {
+        if ($recordId !== null && $recordId < 1) {
+            throw new \InvalidArgumentException('A record id is 1 or more.');
+        }
+        if ($expectedVersion !== null && ($recordId === null || $expectedVersion < 1)) {
+            throw new \InvalidArgumentException('An expected version is 1 or more and belongs to a change of a record that exists.');
+        }
     }
 
     /**
@@ -157,26 +250,5 @@ final class PluginRecordWriter implements PluginRecordWriterInterface
                 $signedIn === null ? 'nobody' : (string) $signedIn,
             ));
         }
-    }
-
-    /**
-     * The table must belong to the plugin: it starts with the prefix the enabled plugin's manifest owns, and continues after it.
-     */
-    private function assertTableOwnedBy(string $pluginId, string $tableName): Plugin
-    {
-        $plugin = $this->registry->findByPluginId($pluginId);
-        if ($plugin === null || !$plugin->isEnabled()) {
-            throw new \InvalidArgumentException(sprintf('Plugin "%s" is not installed and enabled, so it cannot write records.', $pluginId));
-        }
-
-        $prefix = (new PluginManifest($plugin->getManifestJson()))->getOwnedDataTablePrefix();
-        if ($prefix === null) {
-            throw new \InvalidArgumentException(sprintf('Plugin "%s" owns no data table prefix (dataAccess.ownedDataTablePrefix), so it cannot write records.', $pluginId));
-        }
-        if (!str_starts_with($tableName, $prefix) || $tableName === $prefix) {
-            throw new \InvalidArgumentException(sprintf('Table "%s" is not a table of plugin "%s": it must start with "%s" and continue after it.', $tableName, $pluginId, $prefix));
-        }
-
-        return $plugin;
     }
 }

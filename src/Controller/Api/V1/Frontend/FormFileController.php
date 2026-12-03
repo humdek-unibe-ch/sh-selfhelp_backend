@@ -11,6 +11,7 @@ namespace App\Controller\Api\V1\Frontend;
 
 use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\FormFileDelivery;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
@@ -34,17 +35,6 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
  */
 final class FormFileController extends AbstractController
 {
-    /**
-     * Documents that are never shown inline, only downloaded. SVG stays inline
-     * so it can be viewed: the sandbox CSP below blocks its scripts.
-     */
-    private const DOWNLOAD_ONLY_MIME_TYPES = [
-        'text/html',
-        'application/xhtml+xml',
-        'text/xml',
-        'application/xml',
-    ];
-
     public function __construct(
         private readonly FormFileUploadService $formFileUploadService,
         private readonly UserContextService $userContextService,
@@ -61,15 +51,7 @@ final class FormFileController extends AbstractController
             return $denied ?? new Response('File not found', Response::HTTP_NOT_FOUND);
         }
 
-        $response = new BinaryFileResponse($file['absolutePath']);
-        $mimeType = $response->getFile()->getMimeType();
-        $downloadOnly = in_array($mimeType, self::DOWNLOAD_ONLY_MIME_TYPES, true);
-        $response->setContentDisposition(
-            $downloadOnly ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
-            $this->formFileUploadService->originalName($file['absolutePath'])
-        );
-
-        return $this->harden($response);
+        return FormFileDelivery::response($file['absolutePath'], $this->formFileUploadService->originalName($file['absolutePath']));
     }
 
     /**
@@ -133,16 +115,6 @@ final class FormFileController extends AbstractController
         }
 
         return null;
-    }
-
-    private function harden(BinaryFileResponse $response): BinaryFileResponse
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-        $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-
-        return $response;
     }
 
     /** The record's submitter, or a user with READ on the form's data table. */

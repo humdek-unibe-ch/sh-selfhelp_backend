@@ -11,6 +11,7 @@ namespace App\Tests\Integration\Plugin;
 
 use App\Entity\Plugin\Plugin;
 use App\Plugin\Cache\PluginCacheInvalidator;
+use App\Plugin\Service\PluginAdminService;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Tests\Support\Plugin\QaDoubleJsonLogicOperation;
 use App\Tests\Support\Plugin\QaFailingJsonLogicOperation;
@@ -24,6 +25,8 @@ use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
  * builder of the admin UI lists the JSON Logic operations of enabled plugins from it. The endpoint is public and
  * projects fields one by one (no raw manifest), so each plugin entry carries `jsonLogicOperations`: the name and the
  * optional description of every declared operation, and nothing else. A disabled plugin is not in the list at all.
+ * The `featureFlags` of an entry are what the runtime answers `isFeatureEnabled` with: the manifest default, or the
+ * global switch an admin set (F441).
  */
 #[PhpUnitGroup('security')]
 final class PluginManifestOperationsTest extends QaWebTestCase
@@ -167,6 +170,27 @@ final class PluginManifestOperationsTest extends QaWebTestCase
         self::assertNotSame([], $this->schema->validate($response, self::SCHEMA), 'a name is required');
     }
 
+    public function testAFlagSwitchedInTheAdminIsWhatTheManifestSends(): void
+    {
+        $this->declareOperations([]);
+        self::assertSame(['qa_flag' => true], $this->sentFlags(), 'the manifest default');
+
+        $admin = $this->service(PluginAdminService::class);
+        $admin->setFeatureFlag(QaUsersPluginFixture::PLUGIN_ID, ['flagKey' => 'qa_flag', 'enabled' => false]);
+        self::assertSame(['qa_flag' => false], $this->sentFlags(), 'switched off in the admin');
+
+        $admin->setFeatureFlag(QaUsersPluginFixture::PLUGIN_ID, ['flagKey' => 'qa_flag', 'enabled' => true]);
+        self::assertSame(['qa_flag' => true], $this->sentFlags(), 'switched on again');
+
+        $admin->setFeatureFlag(QaUsersPluginFixture::PLUGIN_ID, ['flagKey' => 'qa_undeclared', 'enabled' => true]);
+        $admin->setFeatureFlag(QaUsersPluginFixture::PLUGIN_ID, ['flagKey' => 'qa_flag', 'enabled' => false, 'scope' => 'role', 'scopeValue' => '1']);
+        self::assertSame(
+            ['qa_flag' => true],
+            $this->sentFlags(),
+            'a key the manifest does not declare stays out, and a role switch does not change the public answer',
+        );
+    }
+
     // == helpers ============================================================================
 
     /**
@@ -229,6 +253,14 @@ final class PluginManifestOperationsTest extends QaWebTestCase
         $this->client->request('GET', self::ROUTE);
 
         return $this->decode($this->client->getResponse());
+    }
+
+    /**
+     * The `featureFlags` the public manifest sends for the QA plugin now.
+     */
+    private function sentFlags(): mixed
+    {
+        return $this->entryOf($this->fetch())['featureFlags'] ?? null;
     }
 
     private function responseObject(): \stdClass
