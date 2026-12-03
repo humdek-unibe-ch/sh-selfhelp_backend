@@ -253,7 +253,11 @@ $writer->deleteRecord($pluginId, $actorUserId, $tableName, $recordId);
 
 `saveWithoutOwner` is refused while a user is signed in (their record has them as owner: use `saveFor`), and
 changes only a record without an owner. Only the user it will belong to takes a visitor's record over; with
-another actor, or `SYSTEM_ACTOR`, the record is not found.
+another actor, or `SYSTEM_ACTOR`, the record is not found. The host cannot tell whether that user is the visitor
+who started the record, so the plugin proves it: a take-over names only a record the plugin found through a
+secret it gave that visitor (SurveyJS stores a `guest_key` in the row and looks the row up by it), never a record
+id from the request. Record ids count up; without this, anyone signed in could claim another visitor's answers.
+Plugin reviews check this rule (decided 2026-12-03).
 
 ## C21 — Plugin dependencies
 

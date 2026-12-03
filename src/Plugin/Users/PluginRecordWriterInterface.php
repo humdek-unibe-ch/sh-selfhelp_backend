@@ -41,7 +41,10 @@ use App\Service\CMS\Effective\PublicSectionScope;
  * (for example with a one-time token it issued), never as a default. A visitor can never be the owner of a record
  * written here: the owner is a user that exists. A visitor's record has no owner: {@see self::saveWithoutOwner()},
  * after the plugin checked the visitor may use the page and section it serves (rule 7.7). A visitor who signs in can
- * take that record over with `saveFor` (owner and actor are then the signed-in user).
+ * take that record over with `saveFor` (owner and actor are then the signed-in user). The host cannot tell whether
+ * that person started the record, so a plugin names for a take-over only a record it found through a secret it gave
+ * the visitor (for example a guest key stored in the record), never a record id from the request: record ids count up,
+ * and anyone signed in could claim another visitor's answers (decided 2026-12-03; plugin reviews check it).
  *
  * **The page version (contract C15).** A public plugin endpoint decides like a core form: the call names the page
  * and the section, and the endpoint asks `PublicSectionAccessService::forSection()` (rule 7.7). Pass the scope it
@@ -79,7 +82,8 @@ interface PluginRecordWriterInterface
      * @param string|null $contentRef the content the write was made for (`res:<type>:<id>@v<n>`, contract C19)
      * @param int|null $recordId null creates a record; an id changes that record, which must exist in the table and belong to the
      *        owner. A record without an owner (a visitor's, {@see self::saveWithoutOwner()}) may be taken over when the actor is
-     *        the owner: the signed-in visitor becomes its owner. The plugin decides whether the visitor started that record
+     *        the owner: the signed-in visitor becomes its owner. The plugin proves the visitor started that record: it names only a
+     *        record it found through a secret it gave that visitor, never an id from the request (see "Guests" above)
      * @param int|null $expectedVersion with `$recordId`: the version the change is based on; a newer one is refused with 409
      * @param string|null $randomSeed the seed of a random draw this write came out of ({@see \App\Plugin\Revision\PluginRandomSeedInterface::seedFor()},
      *        contract C14); stored on the revision (`random_seed`) and in the data export (`_random_seed`)
