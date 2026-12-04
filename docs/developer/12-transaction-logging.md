@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -101,7 +101,7 @@ class Transaction
 ```
 
 ### Database Table Structure
-`transactions`: `id`, `transaction_time` (UTC, default now), `id_transaction_types` and `id_transaction_by` (lookups), `id_users` (`SET NULL` when the user is removed), `table_name`, `id_table_name`, `transaction_log` (JSON text). Indexes are listed under Performance below; column detail is in [04-database-design.md](./04-database-design.md).
+`transactions`: `id`, `transaction_time` (UTC, default now), `id_transaction_types` and `id_transaction_by` (lookups), `id_users` (`SET NULL` when the user is removed), `table_name`, `id_table_name`, `transaction_log` (JSON text; for a signed-in user its `url` is the request path without the query string, which may carry a secret such as a plugin's guest key). Indexes are listed under Performance below; column detail is in [04-database-design.md](./04-database-design.md).
 
 ### Transaction Types and Sources (Lookup System)
 - Group `transactionTypes` (`LookupService::TRANSACTION_TYPES_*`): `insert`, `select`, `update`, `delete`, `status_change`, `send_mail_ok`, `send_mail_fail`, `send_mail_skipped`, `send_notification_ok`, `send_notification_fail`, `send_notification_skipped`, `execute_task_ok`, `execute_task_fail`, `check_scheduledJobs`.

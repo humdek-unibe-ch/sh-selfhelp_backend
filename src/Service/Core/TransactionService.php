@@ -53,10 +53,14 @@ class TransactionService
         // Get current user ID
         $userId = $this->userContextService->getCurrentUser()?->getId() ?? null;
         
+        // The path only: a query string may carry a secret (a guest key, a claim token).
+        $request = $this->requestStack->getCurrentRequest();
+        $path = $request !== null ? $request->getBaseUrl() . $request->getPathInfo() : '';
+
         // Create log data
         $log = [
             'verbal_log' => $verbalLog ?: ('Transaction type: `' . $tranType . '` from table: `' . $tableName . '` triggered ' . $tranBy),
-            'url' => $userId > 0 ? ($this->requestStack->getCurrentRequest()?->getRequestUri() ?? '') : '',
+            'url' => $userId > 0 ? $path : '',
             'session' => $userId > 0 ? session_id() : ''
         ];
         
