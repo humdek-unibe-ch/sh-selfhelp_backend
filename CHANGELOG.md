@@ -7,6 +7,13 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Added (plugin API `0.4.0`, decided 2026-12-04): manifest `security.requestHeaders`. The request headers an enabled
+  plugin declares are added to the CORS allow-list by `App\Plugin\Security\PluginCorsOptionsProvider` (a Nelmio
+  `nelmio_cors.options_provider`), so a cross-origin client (the mobile app in a browser) can send a plugin secret as a
+  header instead of in the URL. `PluginManifestValidator` refuses core and forwarding headers and requires
+  `pluginApiVersion` `0.4.0`. `selfhelp_plugin_api_version_default` and `release-manifest.json` `pluginApiVersion` are
+  `0.4.0`; pairs with `@selfhelp/shared` 1.36.0. Tests: `PluginCorsRequestHeadersTest`,
+  `PluginManifestValidatorRequestHeadersTest`.
 - Fixed: guest secrets no longer reach the logs. `transactions` (`transaction_log.url`) and `data_access_audits`
   (`request_uri`) keep the request path without its query string; `api_request_logs` masks secret headers too (a
   plugin's `X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), and credential key names (`guest_key`, `guestKey`,
