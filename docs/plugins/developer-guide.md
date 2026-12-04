@@ -109,14 +109,26 @@ Key rules:
   - **minor** (`1.0.x` → `1.1.0`): must ship at least one migration class
     (the installer enforces this even for "no-op" minor bumps).
   - **major** (`1.x` → `2.x`): breaking. Migration optional.
-- `pluginApiVersion` declares the SDK contract version (currently `0.3.0`).
+- `pluginApiVersion` declares the SDK contract version (currently `0.4.0`).
   Keys such as `resourceFields`, `settings`, `rateLimits` and `listens` need
   `0.2.0` or newer; the revision journal API and the plugin seed need `0.3.0`
-  (section 9). Major SDK bumps break plugins; re-test against the new SDK.
+  (section 9); `security.requestHeaders` needs `0.4.0`. Major SDK bumps break
+  plugins; re-test against the new SDK.
 - `security.capabilities` is **deny-by-default**. You can only use a
   capability that is listed. If you load an external CDN, you must list
   it under `security.externalHosts` and request the `externalNetworkAccess`
   capability.
+- `security.requestHeaders` (plugin API `0.4.0`) lists the request headers
+  your own routes read that a cross-origin client sends, for example the
+  mobile app running in a browser (Expo web, the CMS mobile preview). While
+  the plugin is enabled the host adds them to its CORS allow-list
+  (`App\Plugin\Security\PluginCorsOptionsProvider`, a Nelmio options
+  provider); origins, methods and credentials stay as the instance configures
+  them. Names are `X-` plus letters, digits and dashes, at most 10; a core
+  header (`X-Client-Type`, `X-Page-Version`, `X-Api-Key`, ...) or a forwarding
+  header (`X-Forwarded-*`, `X-Real-IP`, `X-HTTP-Method-Override`) is refused
+  at validation. Send a secret this way, never in the URL: URLs end up in
+  logs. SurveyJS declares `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`.
 - `compatibility.selfhelp` must satisfy the host CMS version range. The
   admin UI shows a clear "blocking" reason when this fails. Declare an
   **open-ended minimum** (`">=0.1.0"`), never a closed range — see
@@ -487,7 +499,7 @@ admin sees the unmet requirement in the install request UI.
 | Thing                | Versioning rule                                                        |
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
-| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.3.0`. A bare version means at least this version within the same major, the patch included: on host `0.3.0`, `0.3.0`, `0.2.0` and `0.2.9` are accepted; `0.3.1`, `0.4.0`, `1.0.0` and `^0.2.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. |
+| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.4.0`. A bare version means at least this version within the same major, the patch included: on host `0.4.0`, `0.4.0`, `0.3.0` and `0.2.9` are accepted; `0.4.1`, `0.5.0`, `1.0.0` and `^0.3.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. |
 | Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 

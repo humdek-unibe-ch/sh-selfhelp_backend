@@ -53,6 +53,20 @@ final class PluginManifestValidator
     /** First plugin API version that knows the keys of contracts C2, C22, C24 and C25. */
     private const HOOKS_API_VERSION = '0.2.0';
 
+    /** The plugin API that added `security.requestHeaders`. */
+    private const REQUEST_HEADERS_API_VERSION = '0.4.0';
+
+    /**
+     * Headers a plugin may not let through CORS: the core's own (the allow-list in
+     * `config/packages/nelmio_cors.yaml`, plus `X-Api-Key`) and those a proxy or
+     * the framework reads for the caller's address or the HTTP method. Compared
+     * lower case; an entry ending in `-` is a prefix.
+     */
+    private const RESERVED_REQUEST_HEADERS = [
+        'x-client-type', 'x-client-version', 'x-page-view', 'x-page-version', 'x-api-key',
+        'x-forwarded-', 'x-real-ip', 'x-http-method-override', 'x-original-url', 'x-rewrite-url',
+    ];
+
     /** Top-level manifest keys that came with {@see HOOKS_API_VERSION}. */
     private const HOOK_TOP_LEVEL_KEYS = ['cacheCategories', 'settings', 'rateLimits', 'jsonLogicOperations', 'listens', 'recurringJobs'];
 
@@ -169,7 +183,41 @@ final class PluginManifestValidator
             $errors,
             $this->validateAdminPagePermissions($data),
             $this->validateHookKeys($data),
+            $this->validateRequestHeaders($data),
         );
+    }
+
+    /**
+     * `security.requestHeaders` (plugin API 0.4.0): never a reserved header, and
+     * only for a plugin that targets 0.4.0 or newer. The schema checks the form.
+     *
+     * @param array<string,mixed> $data
+     * @return list<string>
+     */
+    private function validateRequestHeaders(array $data): array
+    {
+        $security = is_array($data['security'] ?? null) ? $data['security'] : [];
+        if (!array_key_exists('requestHeaders', $security)) {
+            return [];
+        }
+
+        $errors = [];
+        $api = $data['pluginApiVersion'] ?? null;
+        if (is_string($api) && SemverHelper::compare((string) preg_replace('/[-+].*$/', '', $api), self::REQUEST_HEADERS_API_VERSION) < 0) {
+            $errors[] = sprintf('[security.requestHeaders] needs pluginApiVersion %s or newer (the manifest declares %s).', self::REQUEST_HEADERS_API_VERSION, $api);
+        }
+        $headers = is_array($security['requestHeaders']) ? array_filter($security['requestHeaders'], 'is_string') : [];
+        foreach ($headers as $header) {
+            $name = strtolower($header);
+            foreach (self::RESERVED_REQUEST_HEADERS as $reserved) {
+                if ($name === $reserved || (str_ends_with($reserved, '-') && str_starts_with($name, $reserved))) {
+                    $errors[] = sprintf('[security.requestHeaders] "%s" is a core or forwarding header; a plugin cannot declare it.', $header);
+                    break;
+                }
+            }
+        }
+
+        return $errors;
     }
 
     /**

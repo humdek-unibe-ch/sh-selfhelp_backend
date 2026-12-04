@@ -663,6 +663,19 @@ final class PluginManifest
     }
 
     /**
+     * Request headers the host allows through CORS while the plugin is enabled
+     * (`security.requestHeaders`, plugin API 0.4.0).
+     *
+     * @return list<string>
+     */
+    public function getRequestHeaders(): array
+    {
+        $headers = $this->raw('security', 'requestHeaders') ?? [];
+
+        return is_array($headers) ? array_values(array_filter($headers, 'is_string')) : [];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function getDataAccess(): array

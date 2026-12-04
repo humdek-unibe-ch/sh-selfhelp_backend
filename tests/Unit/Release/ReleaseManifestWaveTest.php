@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Release-manifest floor for the current wave (core 0.2.0: the December revision rework; plugin API 0.3.0;
+ * Release-manifest floor for the current wave (core 0.2.0: the December revision rework; plugin API 0.4.0;
  * the frontend that adopts the new screens and routes is 0.2.0).
  * Registry pairing uses supports.frontend (not shared SemVer alone).
  * Mobile pairing is intentionally one-directional via mobile supports.core.
@@ -27,7 +27,7 @@ final class ReleaseManifestWaveTest extends TestCase
     use \App\Tests\Support\NarrowsJson;
 
     private const CORE_VERSION = '0.2.0';
-    private const PLUGIN_API_VERSION = '0.3.0';
+    private const PLUGIN_API_VERSION = '0.4.0';
 
     public function testSupportsFrontendRequires020ForCore020(): void
     {
