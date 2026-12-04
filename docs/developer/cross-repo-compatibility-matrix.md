@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03.
+Last verified: 2026-12-04 (plugin API 0.4.0 row); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -695,7 +695,7 @@ the same change wave:
 | Component | Version | Anchored to |
 |-----------|---------|-------------|
 | Host CMS (`selfhelp.cms_version`) | `0.2.0` | December 2026 revision rework (core 0.2.0) |
-| Host plugin API (`selfhelp.plugin_api_version`) | `0.3.0` | consumed by plugin `compatibility.pluginApi`; 0.3.0 adds the journal API and the plugin seed (additive) |
+| Host plugin API (`selfhelp.plugin_api_version`) | `0.4.0` | consumed by plugin `compatibility.pluginApi`; 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive). The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@selfhelp/shared` (`PluginRuntime`), so a plugin that declares 0.4.0 needs a frontend on shared 1.36.0 or newer |
 | `@selfhelp/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
 | `sh-selfhelp_frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
 | `sh-selfhelp_frontend` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |

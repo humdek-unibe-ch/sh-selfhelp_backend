@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.2.0, plugin API 0.3.0.
-Last verified: 2026-11-30.
+Applies to: SelfHelp2 Symfony backend 0.2.0, plugin API 0.4.0.
+Last verified: 2026-12-04 (plugin API 0.4.0).
 Source of truth: `config/services.yaml`, `release-manifest.json`, `CHANGELOG.md`, `.github/workflows/docker-release.yml`, `migrations/`, `src/Routing/ApiRouteLoader.php`.
 
 This page says which version numbers the backend has, where each one lives and what moves it. How the core, frontend, shared package, manager and plugins line up across repositories is in [cross-repo-compatibility-matrix.md](./cross-repo-compatibility-matrix.md) and [../operations/platform-and-plugin-ecosystem.md](../operations/platform-and-plugin-ecosystem.md).
