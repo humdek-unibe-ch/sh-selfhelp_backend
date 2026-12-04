@@ -242,6 +242,17 @@
                         }
                     }
                 },
+                "requestHeaders": {
+                    "type": "array",
+                    "description": "Request headers of the plugin's own routes that a cross-origin client sends (plugin API 0.4.0). The host adds them to its CORS allow-list while the plugin is enabled. Never a core header or a forwarding header (checked by PluginManifestValidator).",
+                    "uniqueItems": true,
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^[Xx]-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$",
+                        "maxLength": 64
+                    }
+                },
                 "signing": {
                     "type": "object",
                     "description": "Plugin signing policy declared by the author. The host always enforces signature verification according to SELFHELP_PLUGIN_REQUIRE_SIGNATURE + trustLevel; this block exists so the plugin can request a stricter policy than the default.",
