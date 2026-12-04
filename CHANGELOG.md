@@ -7,6 +7,11 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Fixed: guest secrets no longer reach the logs. `transactions` (`transaction_log.url`) and `data_access_audits`
+  (`request_uri`) keep the request path without its query string; `api_request_logs` masks secret headers too (a
+  plugin's `X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), and credential key names (`guest_key`, `guestKey`,
+  `access_key`, ...) in parameters, headers and responses. Tests: `ApiRequestLoggerServiceTest`,
+  `TransactionServiceUrlTest`, `DataAccessSecurityServiceTest`.
 - Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
 
 ## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
