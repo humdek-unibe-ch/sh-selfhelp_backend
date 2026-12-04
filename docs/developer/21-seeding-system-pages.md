@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-11-30 (seed helper name, page ACL is `select` only, cache clearing and publishing after migrations).
+Last verified: 2026-12-04 (page type kind `system` / `settings`; `pages.is_system` removed).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -16,15 +16,24 @@ A system page is a CMS-managed page that
 
 - ships with every install (it is created by a Doctrine migration, not by a
   human in the admin UI),
-- has the `pages.is_system = 1` flag, which makes
-  `AdminPageService::deletePage()` reject any attempt to delete (or mark deleted) it
+- has page type `system` (`page_types.name = 'system'`, `page_types.kind = 'system'`),
+  which makes `AdminPageService::deletePage()` reject any attempt to delete (or
+  mark deleted) it and sets `rights.can_delete` to false for every caller
   (admins can still **edit** the content and translations — they just cannot
   remove the row),
+- is published by `SystemPagePublisher` after migrations (pages of kind `system` only),
 - carries one or more sections that hold the actual content,
 - is fully translatable through the standard
   `pages_fields_translation` / `sections_fields_translation` mechanism, and
 - is reachable from the dynamic slug catch-all (`src/app/[[...slug]]/page.tsx`
   in the frontend) like any other CMS page.
+
+**Settings pages** (kind `settings`: `sh-cms-preferences`, `sh-global-values`,
+`sh-global-css`, `sh-mail-config`, `sh-mobile-config`) are also never deleted
+(`rights.can_delete` false) and are read live without publish. Each has its own
+page type with `kind = settings` and its fields in `rel_fields_page_types`. To
+add a new settings page: create its type (name + kind settings), link its fields,
+seed the page row, all in a generated migration.
 
 The shipped catalogue is:
 
@@ -104,7 +113,7 @@ ORDER BY f.name;
 ### Backend safeguard
 
 `AdminPageService::deletePage()` throws a `ServiceException` with
-`HTTP 403` when the target page has `is_system = 1`:
+`HTTP 403` when the target page's type kind is `system` or `settings`:
 
 ```php
 if ($page->isSystem()) {
@@ -178,7 +187,7 @@ A single migration touches up to four tables:
 1. **`pages`** — only when the page row does not already exist. Use
    `INSERT IGNORE ... WHERE keyword = '<keyword>'` so re-runs are no-ops
    and so a previous `new_create_db.sql` install (where the row was
-   created up-front with `is_system = 1`) is also handled. **For the
+   created up-front with type `system`) is also handled. **For the
    pages already shipped by `new_create_db.sql` (login, home, profile…)
    this step is skipped — only the content is seeded.**
 
@@ -270,10 +279,9 @@ not used at runtime.
 |---|---|
 | `keyword`              | URL-safe identifier (`my-page`)     |
 | `url`                  | `/my-page` (or with router params)  |
-| `id_page_types`        | `core` (resolves to `page_types.core` row) |
+| `id_page_types`        | `system` (resolves to `page_types` row named `system`, kind `system`) |
 | `id_page_access_types` | `mobile_and_web` (lookup `pageAccessTypes`) |
 | `is_open_access`       | `1` for pre-login pages, `0` otherwise |
-| `is_system`            | `1` |
 
 Menu membership is configured through `navigation_menu_items` (menu builder), not page columns.
 
@@ -397,7 +405,7 @@ cache screen or `POST /admin/cache/clear/all` (permission `admin.cache.clear`).
 ```bash
 # 1. Page row + flags
 php bin/console doctrine:query:sql \
-  "SELECT keyword, is_system, is_open_access FROM pages WHERE keyword='<keyword>'"
+  "SELECT p.keyword, pt.kind, p.is_open_access FROM pages p JOIN page_types pt ON pt.id = p.id_page_types WHERE p.keyword='<keyword>'"
 
 # 2. Section count
 php bin/console doctrine:query:sql \
@@ -460,7 +468,7 @@ curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.dat
 - `migrations/Version20260501000600.php` — the system-page bulk seeding
 - `migrations/Version20260501000700.php` — privacy CSS polish (non-destructive follow-up)
 - `migrations/Version20260501000800.php` — publishing flags + cleanup + section CSS polish
-- `AdminPageService::deletePage()` (`src/Service/CMS/Admin/AdminPageService.php`) — `is_system` enforcement
+- `AdminPageService::deletePage()` (`src/Service/CMS/Admin/AdminPageService.php`) — kind `system` / `settings` refusal
 - `src/EventListener/PublishSystemPagesAfterMigrationsListener.php` — publishes system pages after a migration run
 - `src/app/[[...slug]]/page.tsx` (frontend) — slug catch-all + fallback redirect + URL aliasing
 - `src/app/components/cms/admin-shell/admin-navbar/AdminNavbar.tsx` (frontend) — sidebar grouping for footer + system pages

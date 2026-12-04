@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-12-01.
+Last verified: 2026-12-04 (`page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -18,7 +18,7 @@ This page holds the **column-level detail** of the backend schema. For the big p
 ## Naming
 
 - Tables plural `lowercase_snake_case`; primary key `id`; foreign key `id_<target_table>`; explicit self references (`id_parent_page`, `id_parent_section`, `id_parent_item`).
-- Pure relation tables `rel_<a>_<b>` with a composite primary key (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `rel_pages_sections`, `rel_sections_hierarchy`, `rel_fields_styles`, `rel_fields_pages`, `rel_fields_page_types`, `rel_assets_groups`, `rel_styles_allowed_relationships`).
+- Pure relation tables `rel_<a>_<b>` with a composite primary key (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `rel_pages_sections`, `rel_sections_hierarchy`, `rel_fields_styles`, `rel_fields_page_types`, `rel_assets_groups`, `rel_styles_allowed_relationships`).
 - Indexes and constraints `idx_`, `uq_`, `fk_` (Doctrine generates `IDX_<hash>` / `FK_<hash>` names where a mapping gives none).
 - Every datetime is stored in UTC and converted on output.
 - Exceptions kept on purpose: `assets_folders`, `pages_fields_translation`, `sections_fields_translation`, `page_acl_groups`, `role_data_access`, `user_2fa_codes`, `validation_code_groups`, and the time column `data_rows.timestamp`.
@@ -305,7 +305,6 @@ Primary key: `id_api_routes,id_permissions`.
 | `url` | VARCHAR(255) | yes |  |  |
 | `is_headless` | TINYINT | no | `0` |  |
 | `is_open_access` | TINYINT | yes | `0` |  |
-| `is_system` | TINYINT | yes | `0` |  |
 | `published_json` | LONGTEXT | yes |  |  |
 | `published_version` | INT | yes |  |  |
 | `cms_app_role` | VARCHAR(32) | yes |  |  |
@@ -326,6 +325,7 @@ Primary key: `id`. Unique: `(keyword_live)`.
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
 | `name` | VARCHAR(100) | no |  |  |
+| `kind` | VARCHAR(20) | no |  | `content`, `system` or `settings` (`App\Entity\PageKind`) |
 
 Primary key: `id`. Unique: `(name)`.
 
@@ -452,17 +452,6 @@ Primary key: `id`. Unique: `(name)`.
 | `id_fields` | INT | no |  | `fields`, cascade |
 
 Primary key: `id_styles,id_fields`.
-
-#### `rel_fields_pages`
-
-| Column | Type | Null | Default | References |
-| --- | --- | --- | --- | --- |
-| `default_value` | LONGTEXT | yes |  |  |
-| `help` | LONGTEXT | yes |  |  |
-| `id_pages` | INT | no |  | `pages`, cascade |
-| `id_fields` | INT | no |  | `fields`, cascade |
-
-Primary key: `id_pages,id_fields`.
 
 #### `rel_fields_page_types`
 

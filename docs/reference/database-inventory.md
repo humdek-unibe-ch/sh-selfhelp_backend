@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-12-01 (the journal kinds of the `revisions` row; the rest as verified on 2026-11-30: data routines marked not called, F36; entity tables checked against the list; counts and lookup rows not re-read).
+Last verified: 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -30,14 +30,13 @@ holds 69.
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
 | `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`), the live copy `published_json` + `published_version` (what visitors are served, written by publish only), `deleted_at` (marked deleted) | `Page` | `PageService`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
-| `page_types` | Page type catalogue | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository` | used |
+| `page_types` | Page type catalogue (`name` + closed `kind`: content / system / settings) | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository`, `SystemPagePublisher` | used |
 | `page_routes` | Public parameterized route contract of a page | `PageRoute` | `PageRouteService`, `SectionAccessibleRouteService`, `PageRouteRepository` | used |
 | `page_versions` | Saved and published snapshots of a page | none | none: dropped by `Version20261128064938`; a version is a `revisions` row of kind `page` and the live copy is on `pages` | removed (December 2026 rework, part 2) |
 | `page_acl_groups` | Per-group create/read/update/delete rights on one page | `PageAclGroup` | `ACLService`, `AdminGroupService` | used |
 | `page_search_index` | Searchable page text for the navigation search | `PageSearchIndex` | `NavigationSearchIndexService`, `PageSearchIndexRepository` | used |
 | `pages_fields_translation` | Translated field content of pages | `PagesFieldsTranslation` | `PageFieldService`, `AdminPageService`, `PagesFieldsTranslationRepository`, `SectionExportImportService` | used |
-| `rel_fields_page_types` | Which fields a page type has | `PageTypeField` | `PageFieldService`, `AdminPageService`, `FieldValidatorTrait` | used |
-| `rel_fields_pages` | SH1 link of a field to one page (4 rows: `home` description and maintenance fields) | `PagesField` | none: no class reads or writes it | unused, proposed finding DB-1 |
+| `rel_fields_page_types` | Which fields a page type has (the one page field schema) | `PageTypeField` | `PageFieldService`, `AdminPageService`, `FieldValidatorTrait` | used |
 | `rel_pages_sections` | Root sections of a page, with position | `PagesSection` | `AdminSectionService`, `PositionManagementService`, `SectionCreationService`, `NavigationMenuService` | used |
 | `rel_sections_hierarchy` | Section parent/child tree, with position | `SectionsHierarchy` | `SectionRelationshipService`, `RelationshipManagerTrait`, `SectionCreationService`, `SectionExportImportService` | used |
 | `rel_sections_navigation` | SH1 link of a section to a navigation section (0 rows) | `SectionsNavigation` | none | removed in this task |
@@ -231,7 +230,7 @@ finding numbers (`DB-n` here are temporary labels).
 
 | Label | What | Evidence (check) | Suggested fix |
 | --- | --- | --- | --- |
-| DB-1 | Table `rel_fields_pages` and entity `PagesField` (SH1 `pages_fields`); 4 rows (`home`: `description`, `maintenance`, `maintenance_date`, `maintenance_time`) that no code reads. Which fields a page has comes from `rel_fields_page_types`. | `rg -n "PagesField\b\|rel_fields_pages" src config templates` finds only the entity | One migration drops the table, remove the entity and its mentions in `docs/developer/` |
+| DB-1 | ~~Table `rel_fields_pages` and entity `PagesField`~~ | — | done 2026-12-04 (F35 / F495): dropped with page type kinds |
 | DB-2 | Lookup type `actionScheduleJobs` (4 rows: nothing, notification, reminder, task); SH1 leftover | `rg -n "actionScheduleJobs" src config templates ../sh-selfhelp_frontend/src ../sh-selfhelp_mobile` finds nothing; no foreign key points at it | Delete the 4 rows in a migration |
 | DB-3 | Lookup type `navigationSearchVisibilityOverrides` (3 rows: inherit, visible, hidden) and `LookupService::NAVIGATION_SEARCH_VISIBILITY_OVERRIDES`; seeded for a page-level override column that was never created (`docs/archive/menus-refactor-plan.md`) | `rg -n "NAVIGATION_SEARCH_VISIBILITY_OVERRIDES\|navigationSearchVisibilityOverrides" src`; no foreign key points at it | Delete rows and constant, or create the column if page-level override is still wanted |
 | DB-4 | `LookupService::STYLE_TYPE` and the policy entry for a type with no rows; the web mirror `src/constants/lookups.constants.ts` also lists `STYLE_TYPE`, `PLUGINS` and `PAGE_ACTIONS` (not a lookup type) | `rg -n "STYLE_TYPE\|PAGE_ACTIONS" src ../sh-selfhelp_frontend/src` | Remove the dead constants and the policy entry |

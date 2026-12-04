@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (CMS app scaffold uses `entry-form-list` and `data-view`; preview rule; cms-surface ACL; app delete marks).
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -128,8 +128,8 @@ application** pages in the admin UI.
   A `cms` surface page answers 404 at its own path on the public site.
 - The admin pages list groups top-level pages by surface so a builder's internal
   `/cms/...` pages don't clutter the public tree.
-- `page_type` stays an internal classification (not surfaced as an authoring
-  choice); `is_system` is untouched.
+- `page_type` (with its `kind`) stays an internal classification (not surfaced
+  as an authoring choice).
 
 ## Seeded parameterized auth routes
 

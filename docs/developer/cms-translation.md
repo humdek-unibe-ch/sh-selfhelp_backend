@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-03 (`sh-mobile-config` live settings page; earlier: K1a storage `format`; K2a markup by `format`; tag-safe file exchange via `Exchange/InlineMarkup.php`; entry `field_type` / `field_name` / `variables`).
+Last verified: 2026-12-04 (live settings pages = page type kind `settings`, including `sh-global-css`; `global_values` field seeded).
 Source of truth: `src/Service/CMS/Translation/TranslationResolver.php`, `src/Service/CMS/Translation/TranslatableWriteGuard.php`, `src/Service/CMS/Translation/TranslationReader.php`, `src/Service/CMS/Translation/TranslationSaveService.php`, `src/Service/CMS/Translation/Exchange/InlineMarkup.php`, `src/Util/TranslationContentHelper.php`, the readers named below, and the tests `tests/Unit/Service/CMS/Translation/TranslationResolverTest.php`, `tests/Unit/Service/CMS/Translation/Exchange/InlineMarkupTest.php`, `tests/Integration/CMS/TranslationFallbackRenderTest.php`, `tests/Unit/Architecture/TranslationFallbackGuardTest.php`, `tests/Integration/CMS/TranslatableWriteRefusalTest.php`, `tests/Integration/Service/CMS/Translation/TranslationSaveTest.php`.
 
 ## Where translations live

@@ -3,13 +3,13 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
 > classes, tables and commands it names no longer exist (`BaseApiController`,
 > `AdminController`, `SectionController`, `LanguageAdminController`,
-> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/selfhelp_api.yaml`,
+> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../selfhelp_api.yaml`,
 > the tables `users_groups`, `codes_groups`, `styles_fields`, `user_activity`,
 > `users_2fa_codes`, `version`), and it predates roles, data access, the generic data
 > store, the revision journal and plugins. Read instead:
@@ -106,7 +106,7 @@ Controllers are thin request handlers that follow these principles:
 
 To add a new API version (e.g., V2):
 
-1. Create a new directory structure under `src/Controller/Api/V2/`
+1. Create a new directory structure under `src/Controller/Api/V2/...`
 2. Create new JSON schema directories under `/config/schemas/api/v2/`
 3. Add new routes to the `api_routes` table with `version='v2'`
 4. Implement the new version-specific controllers and services
@@ -1393,7 +1393,7 @@ The page deletion functionality is implemented in the `AdminPageService::deleteP
 2. Checks if the current user has delete permissions for the page
 3. Ensures the page has no child pages (preventing orphaned pages)
 4. Marks the page deleted (`deleted_at`, `id_deleted_by_users`); since December 2026 (part 2) nothing is removed: its translations, sections, routes, groups and grants stay, so `POST /admin/pages/{page_id}/restore` brings it back (contract C3)
-5. Refuses system pages (`is_system`)
+5. Refuses system and settings pages (by page type kind)
 6. Logs the transaction using the TransactionService
 
 All operations are wrapped in a database transaction to ensure consistency. If any step fails, the transaction is rolled back.
@@ -1880,20 +1880,14 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `id_page_types`: int (FK to page_types)
 - `id_page_access_types`: int (nullable, FK to lookups, `type_code='pageAccessTypes'`)
 - `is_open_access`: bool (nullable)
-- `is_system`: bool (nullable)
 
 ### page_types
 - `id`: int (PK)
 - `name`: string
+- `kind`: string (`content`, `system` or `settings`; not null)
 
 ### rel_fields_page_types (relation: pure link)
 - `id_page_types`: int (PK, FK to page_types)
-- `id_fields`: int (PK, FK to fields)
-- `default_value`: string (nullable)
-- `help`: text (nullable)
-
-### rel_fields_pages (relation: pure link)
-- `id_pages`: int (PK, FK to pages)
 - `id_fields`: int (PK, FK to fields)
 - `default_value`: string (nullable)
 - `help`: text (nullable)
@@ -2371,8 +2365,8 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 
 ### How to Add a New Version (v2+)
 1. **Database**: Insert new routes into `api_routes` with `version = 'v2'` and update `controller`/`path` as needed.
-2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/` (and `Admin/` subfolder for admin routes).
-3. **Routing Config**: In `config/routes/selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
+2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/...` (and `Admin/` subfolder for admin routes).
+3. **Routing Config**: In `config/routes/.../selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
     ```yaml
     # ── V2 API ROUTES ──
     selfhelp_api_v2:
@@ -2396,7 +2390,7 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 - Foreign keys are exposed via Doctrine ManyToOne associations using the canonical column names: `id_page_types`, `id_page_access_types`, `id_parent_page`, `id_actions`, `id_navigation_section`.
 - Ensured all ORM attributes match the canonical SQL table, including column types, nullability, and relationships:
   - ManyToOne relationships for `action` (Lookup), `navigationSection` (Section), `parentPage` (self-referencing Page), `pageType` (PageType), and `pageAccessType` (Lookup).
-  - All columns (`keyword`, `url`, `protocol`, `is_headless`, `is_open_access`, `is_system`) are present and use correct types. Legacy `nav_position` / `footer_position` were removed in the menu-builder wave; public placement uses `navigation_*` tables instead.
+  - All columns (`keyword`, `url`, `protocol`, `is_headless`, `is_open_access`) are present and use correct types. System vs settings vs content comes from the page type's `kind`, not a column on `pages`. Legacy `nav_position` / `footer_position` were removed in the menu-builder wave; public placement uses `navigation_*` tables instead.
 - All required getters and setters are present and up-to-date, following ENTITY RULE and Symfony best practice.
 - Ready for further use in the application and for Doctrine migrations (manual run only).
 
@@ -2517,7 +2511,7 @@ VALUES (
 - Removes pages of the opposite access type (web/mobile), only returns pages with:
   - `acl_select` == 1
   - `id_actions` == 3 (published)
-  - `id_page_types` in [2, 3, 4] (core, experiment, open)
+  - page types of kind content or system (settings pages are not public-navigable)
   - `url` not empty
 - Implemented in Symfony:
   - Controller: `App\Controller\Api\V1\Frontend\PageController::getPages()`

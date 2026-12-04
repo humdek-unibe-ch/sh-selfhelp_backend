@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (the version routes also need the page grant); 2026-12-01 (the update samples of a page and of a section corrected to their request schemas, and the rule that text is never written under language id 1; the rest as verified on 2026-11-30: route coverage, pointers for versions and page bundles).
+Last verified: 2026-12-04 (page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -157,8 +157,15 @@ may do with this page, so the editor can hide what would be refused:
 Each flag needs the route permission **and** the grant bit on this page
 (`can_update`: `admin.page.update` + update; `can_delete`: `admin.page.delete` +
 delete; `can_publish`: `admin.page_version.publish` + update); the superuser
-role gets all. It is computed per request after the cached page is read and is
-never cached with it. The server still checks every write on its own.
+role gets all — except `can_delete`, which is always `false` for system and
+settings pages (page type kind), for every caller. It is computed per request
+after the cached page is read and is never cached with it. The server still
+checks every write on its own.
+
+List items (`GET /admin/pages`) also carry `is_system` and `is_settings`
+(booleans derived from `page_types.kind`) and `id_page_types` (the FK; clients
+must not compare it with a number). New pages (`POST /admin/pages`, wizard,
+bundle import) always get type `content`.
 
 **Draft version:** the data also carries `draft_version` (integer), and the response header `X-Page-Version` has the same value. Send it back as `X-Page-Version` on the next write to this page (see [Draft Version](#draft-version-x-page-version)).
 
@@ -266,8 +273,10 @@ Update an existing page's properties and field translations.
 
 Mark a page deleted. Nothing is removed (rule 5.6c): the page leaves lists, menus and search, answers `404` and serves
 nothing, while its sections, translations, routes, groups, grants and history stay so that
-[Restore Page](#restore-page) brings it back exactly as it was. A system page (`is_system`) cannot be deleted
-(`403`), and neither can a page that still has live child pages (`400`).
+[Restore Page](#restore-page) brings it back exactly as it was. A system or settings
+page (page type kind `system` or `settings`) cannot be deleted (`403`; grant check
+first, then the kind refusal), and neither can a page that still has live child
+pages (`400`).
 
 **Endpoint:** `DELETE /cms-api/v1/admin/pages/{page_id}`
 

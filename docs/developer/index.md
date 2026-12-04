@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (added missing docs, marked the outdated overview).
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Technical documentation for the SelfHelp Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
@@ -70,7 +70,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [testing-known-slow.md](testing-known-slow.md) - Known slow tests.
 - [testing-troubleshooting.md](testing-troubleshooting.md) - Test environment troubleshooting.
 - [16-deployment-process.md](16-deployment-process.md) - Version management and deployment.
-- [21-seeding-system-pages.md](21-seeding-system-pages.md) - How `is_system` CMS pages are shipped and extended.
+- [21-seeding-system-pages.md](21-seeding-system-pages.md) - How pages of type `system` are shipped and extended.
 - [22-local-debugging-with-production-db.md](22-local-debugging-with-production-db.md) - Restoring a production DB copy locally and rebuilding plugin state.
 - [23-ci-quality-gate.md](23-ci-quality-gate.md) - The `plugin-host-check` workflow.
 - [24-core-phpstan-gate.md](24-core-phpstan-gate.md) - The strict, no-baseline `core-backend-check` PHPStan gate.
