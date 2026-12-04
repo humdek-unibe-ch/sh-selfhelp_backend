@@ -366,10 +366,11 @@ class DataAccessSecurityService
         return $request ? $request->headers->get('User-Agent') : null;
     }
 
+    /** The path without the query string, which may carry a secret (a guest key, a claim token). */
     private function getRequestUri(): ?string
     {
         $request = $this->requestStack->getCurrentRequest();
-        return $request ? $request->getRequestUri() : null;
+        return $request ? $request->getBaseUrl() . $request->getPathInfo() : null;
     }
 
 }

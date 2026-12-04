@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -301,6 +302,27 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
             $ref,
         ));
         self::assertSame($beforeAllowed, $this->auditCountForUser($this->qaUserId), 'An allowed read of a named version writes nothing.');
+    }
+
+    /** The audit keeps the path of a refused request, never its query string, which may carry a guest secret. */
+    public function testARefusalKeepsTheRequestPathWithoutItsQuery(): void
+    {
+        $requests = $this->service(RequestStack::class);
+        $requests->push(Request::create('/cms-api/v1/plugins/qa-plugin/published/SV_1/progress?guest_key=qa-secret-guest&claim_token=qa-secret-claim'));
+        try {
+            self::assertFalse($this->service->hasStoredPermission(
+                $this->qaUserId,
+                LookupService::RESOURCE_TYPES_DATA_TABLE,
+                $this->tableId,
+                DataAccessSecurityService::PERMISSION_DELETE,
+            ));
+        } finally {
+            $requests->pop();
+        }
+
+        $audit = $this->latestAuditForUser($this->qaUserId);
+        self::assertInstanceOf(DataAccessAudit::class, $audit);
+        self::assertSame('/cms-api/v1/plugins/qa-plugin/published/SV_1/progress', $audit->getRequestUri());
     }
 
     public function testInvalidResourceTypeCheckDoesNotSwallowAnAuditError(): void
