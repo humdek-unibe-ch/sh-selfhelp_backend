@@ -13,6 +13,7 @@ use App\Entity\DataTable;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Plugin\Cache\PluginCacheInvalidator;
+use App\Exception\NameTakenException;
 use App\Plugin\Data\PluginDataTableInterface;
 use App\Plugin\Data\PluginRecordFilesInterface;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
@@ -278,6 +279,42 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         self::assertNotNull($db->fetchOne('SELECT deleted_at FROM data_tables WHERE id = :id', ['id' => $tableId]), 'it is marked deleted');
         self::assertSame(1, self::coerceInt($db->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id = :id', ['id' => $recordId])), 'its record stays');
         $this->tables->delete(self::PLUGIN, self::TABLE);
+    }
+
+    public function testADeletedTableComesBackWithItsRecords(): void
+    {
+        $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
+        $recordId = $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'a']);
+        $this->tables->delete(self::PLUGIN, self::TABLE);
+
+        $this->tables->restore(self::PLUGIN, $tableId);
+
+        self::assertSame($tableId, $this->tables->findId(self::PLUGIN, self::TABLE));
+        self::assertSame($recordId, $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'b'], recordId: $recordId), 'its record can be changed again');
+        $this->tables->restore(self::PLUGIN, $tableId);
+        $this->tables->restore(self::PLUGIN, 999999999);
+        self::assertSame($tableId, $this->tables->findId(self::PLUGIN, self::TABLE), 'a live or unknown table is left alone');
+    }
+
+    public function testADeletedTableIsNotRestoredOverALiveOneOfItsName(): void
+    {
+        $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
+        $this->tables->delete(self::PLUGIN, self::TABLE);
+        $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME);
+
+        $this->expectException(NameTakenException::class);
+        $this->tables->restore(self::PLUGIN, $tableId);
+    }
+
+    public function testAnotherPluginsTableIsNotRestored(): void
+    {
+        $core = new DataTable();
+        $core->setName('qa_core_answers');
+        $this->em->persist($core);
+        $this->em->flush();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->tables->restore(self::PLUGIN, (int) $core->getId());
     }
 
     public function testTheReservedColumnKeysAreTheDataStores(): void

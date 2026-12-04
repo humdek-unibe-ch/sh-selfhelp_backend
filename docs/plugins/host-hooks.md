@@ -319,13 +319,15 @@ $tables->markFileColumns($pluginId, $tableName, ['photo']);
 $tables->isReservedColumnKey('id_users');        // true: the data store keeps it
 $tables->rightsOn($pluginId, $tableName, $userId); // ['can_view' => …, 'can_update' => …, 'can_delete' => …]
 $tables->delete($pluginId, $tableName);          // marked deleted like in the data browser; nothing is removed
+$tables->restore($pluginId, $tableId);           // brings a table marked deleted back (keep its id before the delete)
 ```
 
 Only tables under the plugin's `ownedDataTablePrefix`. `rightsOn` is the user's grant on the table (a
 superuser holds all; no table, no rights): a plugin checks it before showing or changing the records of
 other users, as the core does for its own data screens. Read records with `DataQueryEngine` (the table id from
 `findId`); write them with C20. A deleted table keeps its records, history, files and grants until an admin erases
-it; a later `ensure` of the name creates a new table.
+it; a later `ensure` of the name creates a new table. `restore` is refused with `409 name_taken` while such a
+new table is live; it does nothing for a table that is not deleted or does not exist.
 
 ## C32 — Files of records in a plugin's tables
 
