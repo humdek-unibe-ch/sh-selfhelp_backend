@@ -538,7 +538,7 @@ Plugins usually fall into one of these patterns:
 3. **Core data tables** — what users enter goes into core data tables
    named under the plugin's `dataAccess.ownedDataTablePrefix`, so export,
    data access, actions, history and user cleanup work with no plugin code:
-   - create, describe or remove the table with `PluginDataTableInterface`
+   - create, describe, remove or restore the table with `PluginDataTableInterface`
      (C31; optionally giving the editors of a plugin item full rights on it);
    - write records with `PluginRecordWriterInterface` (C20): `saveFor` for a
      user's record (the owner, a manager, or the system), `saveWithoutOwner`

@@ -74,6 +74,16 @@ interface PluginDataTableInterface
     public function delete(string $pluginId, string $tableName): void;
 
     /**
+     * Bring a table marked deleted back, with its records, history, files and
+     * grants. Named by id, not by name: several deleted tables may carry one
+     * name, so keep {@see findId()} before you delete. Nothing happens for a
+     * table that is not deleted or does not exist.
+     *
+     * @throws \App\Exception\NameTakenException 409 when a live table holds its name by now
+     */
+    public function restore(string $pluginId, int $tableId): void;
+
+    /**
      * What a user may do with the table's records, from their roles' grants on
      * the table (the data browser's rights): view is read, update is update,
      * delete is delete. The superuser may do everything; nobody may do anything

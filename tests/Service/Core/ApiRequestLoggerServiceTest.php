@@ -102,6 +102,31 @@ final class ApiRequestLoggerServiceTest extends QaKernelTestCase
         self::assertStringNotContainsString('super-secret-bearer', $headers);
     }
 
+    /**
+     * A plugin's guest secrets (the SurveyJS guest key and claim token) are never logged, whether they come as
+     * headers (web, the app), as query parameters (the app's browser shell) or in the response.
+     */
+    public function testGuestKeysAndClaimTokensAreMaskedInHeadersQueryAndResponse(): void
+    {
+        $request = Request::create(
+            '/cms-api/v1/plugins/qa-plugin/published/SV_1/progress',
+            'GET',
+            ['page_id' => '494', 'guest_key' => 'qa-secret-guest-query', 'claim_token' => 'qa-secret-claim-query'],
+            [],
+            [],
+            ['HTTP_X_SURVEYJS_GUEST_KEY' => 'qa-secret-guest-header', 'HTTP_X_SURVEYJS_CLAIM_TOKEN' => 'qa-secret-claim-header'],
+        );
+        $response = new JsonResponse(['data' => ['state' => ['guestKey' => 'qa-secret-guest-issued', 'claimKey' => 'qa-claim-name']]]);
+
+        $log = $this->logger->logRequest($request, $response, $this->logger->startRequest($request));
+
+        $logged = (string) $log->getRequestHeaders() . (string) $log->getRequestParams() . (string) $log->getResponseData();
+        self::assertStringNotContainsString('qa-secret', $logged, 'Guest keys and claim tokens must never be logged.');
+        self::assertStringContainsString('x-surveyjs-guest-key', strtolower($logged), 'Masked header names stay visible for debugging.');
+        self::assertStringContainsString('494', (string) $log->getRequestParams(), 'Other query parameters are kept.');
+        self::assertStringContainsString('qa-claim-name', (string) $log->getResponseData(), 'A name that is no secret is kept.');
+    }
+
     public function testLogRecordsTheResponseStatusAndMethod(): void
     {
         $request = $this->jsonRequestWithSecrets();

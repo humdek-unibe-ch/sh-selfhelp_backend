@@ -180,7 +180,8 @@ class ApiRequestLoggerService
                 $headers[$key] = $value;
             }
         }
-        return $headers;
+        // Other secrets (a plugin's guest key or claim token) by the same name rule as the parameters.
+        return self::maskSecrets($headers);
     }
     
     /**
@@ -258,10 +259,13 @@ class ApiRequestLoggerService
 
     /**
      * Mask secret values at any depth: keys containing password/token/secret
-     * (refresh_token, new_password, ...) plus the exact key/card names.
+     * (refresh_token, new_password, ...), credential keys (api, guest, access,
+     * private or session key, in any spelling: guest_key, X-Guest-Key,
+     * guestKey) plus the exact key/card names.
      *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
+     * @template TKey of array-key
+     * @param array<TKey, mixed> $data
+     * @return array<TKey, mixed>
      */
     public static function maskSecrets(array $data): array
     {
@@ -269,7 +273,7 @@ class ApiRequestLoggerService
 
         foreach ($data as $key => $value) {
             $name = strtolower((string) $key);
-            if (is_string($key) && (preg_match('/password|token|secret/', $name) === 1 || in_array($name, $exactFields, true))) {
+            if (is_string($key) && (preg_match('/password|token|secret|(?:api|guest|access|private|session)[-_]?key$/', $name) === 1 || in_array($name, $exactFields, true))) {
                 $data[$key] = '********';
             } elseif (is_array($value)) {
                 $data[$key] = self::maskSecrets($value);

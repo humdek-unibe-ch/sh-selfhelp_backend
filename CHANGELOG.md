@@ -7,6 +7,11 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Fixed: guest secrets no longer reach the logs. `transactions` (`transaction_log.url`) and `data_access_audits`
+  (`request_uri`) keep the request path without its query string; `api_request_logs` masks secret headers too (a
+  plugin's `X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), and credential key names (`guest_key`, `guestKey`,
+  `access_key`, ...) in parameters, headers and responses. Tests: `ApiRequestLoggerServiceTest`,
+  `TransactionServiceUrlTest`, `DataAccessSecurityServiceTest`.
 - Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
 
 ## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
@@ -87,7 +92,7 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 - Added: `App\Plugin\Data\PluginDataTableInterface` (C31): create or find a
   plugin table tagged with the plugin, optionally granting the editors of a
   plugin item full rights on it; its id, column names, file columns, delete (marks the table deleted, as the
-  data browser does),
+  data browser does), restore (brings a table marked deleted back, by its id),
   reserved column keys, a user's rights on it (`rightsOn`). Only tables under
   `ownedDataTablePrefix`.
 - Added: `App\Plugin\Access\PluginCallerInterface` (C33): the signed-in user's
@@ -111,6 +116,41 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
   storage pattern on the doors, and grants through `rightsFor`;
   `versioning-and-compatibility.md` follows the open-floor policy;
   `surveyjs-plugin.md` rewritten (F334).
+
+## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
+
+- Added (K1): every Translations entry carries `field_type` (the CMS / editor type), `field_name` (field or global
+  variable name, else `null`) and `variables` (`{ context, id }` for section, page, action or global autocomplete, else
+  `null`). Adapters fill them from the queries they already run; action units take the action's source data table id in
+  the same bounded query.
+- Changed (K1a, fix 1): `format` is the storage kind the server decides — `html` when the item editor writes HTML
+  (RichTextField / TextInputWithMentions, including action subject and body), `markdown` for type `markdown`, `text`
+  for plain identifiers, menus, records, global values, `code` and other plain inputs. Page field units are only those
+  the page's type owns (`rel_fields_page_types`), so orphan rows such as `page:84:field:label` are no longer listed or
+  saved as `invalid_value`.
+- Added (K2): `App\Service\CMS\Translation\Exchange\InlineMarkup` tokenizes HTML tags and `{{variables}}` for file
+  exchange. XLIFF writes pairs as `<g>`, singles as `<x/>`, variables as `<ph>`; CSV writes `{1}…{/1}`, `{2/}` and
+  keeps `{{…}}` (a literal token-looking `{` is `\{`). Import rebuilds stored HTML from the source's exact tag bytes.
+  `rebuild(tokenize(x))` equals `x` byte for byte. Unchanged comparison uses the token form; hashes stay on the stored
+  bytes.
+- Changed (K2a, fix 1): tag tokens and entity decode/escape follow `format` (and never field type `code`), not
+  `field_type` alone. HTML units HTML-escape imported text (a typed `<b>` becomes `&lt;b&gt;`); plain / markdown / code
+  are byte-transparent. Import judgement keeps **unchanged** before the markup check.
+- Fixed (F474, fix 2): XLIFF and CSV import compare decoded text for HTML and exact text for plain, markdown and code
+  units, ignoring line endings. An edit to a literal entity in a non-HTML unit is saved.
+- Added (K3): refusal reasons `tags_mismatch` and `variables_mismatch` on import preview and apply (unknown / missing /
+  crossed tags; variable set differs). Screen `PUT` saves are not refused for a mismatch.
+- Fixed (F468): after `loadXML`, `XliffTranslationReader` also refuses a document that has a doctype node (UTF-16 with
+  a DTD no longer slips past the byte search).
+- Fixed (F473): `cache:clear-api-routes` and `MigrationsCacheInvalidationListener` clear the Redis `api_routes` category
+  and remove the compiled router files (`url_matching_routes.php`, `url_generating_routes.php` and their `.meta`) via
+  `ApiRouteCacheRefresh`, so a new database route matches without a full `cache:clear`.
+- Docs: `docs/reference/api/25-admin-translations.md`, `docs/user/translating-with-an-agency.md`,
+  `docs/developer/cms-translation.md`, `docs/developer/02-dynamic-routing.md`, `docs/developer/17-global-cache-system.md`,
+  `docs/reference/api/11-admin-cache.md`, `docs/developer/testing-troubleshooting.md`,
+  `docs/operations/ecosystem-release-and-update-runbook.md`.
+- Added (tests): `InlineMarkupTest`, `TranslationMarkupImportTest`, `ApiRouteCacheRefreshTest`,
+  `PageTranslationAdapterFormatTest`; extended XLIFF/CSV, import, reader, save and controller tests.
 
 ## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
 

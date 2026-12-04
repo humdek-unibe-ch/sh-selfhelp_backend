@@ -67,6 +67,8 @@ See [data-query-engine.md](./data-query-engine.md) for reads and [record-history
 
 `transactions` (data changes; `id_users` `SET NULL`), `data_access_audits` (refused data-access decisions only; `record_ref` names a record version) and `api_request_logs` (request log; a user's rows are deleted with the user).
 
+No log keeps a secret. `transactions.transaction_log.url` and `data_access_audits.request_uri` hold the request path without its query string. `api_request_logs` drops the `Authorization`, `Cookie` and `X-Api-Key` headers and masks (`********`) every parameter, header and response field whose name contains `password`, `token` or `secret`, ends in an api, guest, access, private or session key (`guest_key`, `X-SurveyJs-Guest-Key`, `guestKey`), or is `key`, `apikey`, `api_key` or a card number (`ApiRequestLoggerService::maskSecrets`).
+
 ## Stored routines
 
 Still installed by the migrations:
