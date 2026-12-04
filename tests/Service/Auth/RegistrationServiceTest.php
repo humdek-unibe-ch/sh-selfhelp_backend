@@ -393,9 +393,9 @@ final class RegistrationServiceTest extends QaKernelTestCase
         ));
 
         $conn->executeStatement(
-            "INSERT INTO `pages` (`keyword`, `url`, `id_page_types`, `is_open_access`, `is_system`)
-             SELECT :keyword, :url, pt.id, 1, 0
-             FROM `page_types` pt WHERE pt.`name` = 'core' LIMIT 1",
+            "INSERT INTO `pages` (`keyword`, `url`, `id_page_types`, `is_open_access`)
+             SELECT :keyword, :url, pt.id, 1
+             FROM `page_types` pt WHERE pt.`name` = 'system' LIMIT 1",
             ['keyword' => $keyword, 'url' => '/' . $keyword]
         );
         $conn->executeStatement(

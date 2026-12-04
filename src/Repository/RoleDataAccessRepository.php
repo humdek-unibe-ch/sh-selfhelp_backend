@@ -208,7 +208,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'p.url',
                 'p.is_headless as is_headless',
                 'p.is_open_access as is_open_access',
-                'p.is_system as is_system',
+                "CASE WHEN pt.kind = 'system' THEN true ELSE false END as is_system",
+                "CASE WHEN pt.kind = 'settings' THEN true ELSE false END as is_settings",
                 'pat.id as id_page_access_types',
                 'pt.id as id_page_types',
                 "COALESCE(psurf.lookupCode, 'public') as page_surface",
@@ -299,13 +300,15 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'p.url',
                 'p.is_headless as is_headless',
                 'p.is_open_access as is_open_access',
-                'p.is_system as is_system',
+                "CASE WHEN pt.kind = 'system' THEN true ELSE false END as is_system",
+                "CASE WHEN pt.kind = 'settings' THEN true ELSE false END as is_settings",
                 'IDENTITY(p.pageAccessType) as id_page_access_types',
                 'IDENTITY(p.pageType) as id_page_types',
                 "COALESCE(psurf.lookupCode, 'public') as page_surface",
                 '15 as crud' // Full permissions for admin
             ])
             ->from(Page::class, 'p')
+            ->leftJoin('p.pageType', 'pt')
             ->leftJoin('p.pageSurface', 'psurf')
             ->orderBy('p.id', 'ASC');
         $deleted->applyTo($qb, 'p');

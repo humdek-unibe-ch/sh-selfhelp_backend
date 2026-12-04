@@ -75,10 +75,10 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
     }
 
     /**
-     * The web client reports every page it renders. A page the caller may open that is not a navigable content page
-     * (here `qa-feedback`, a configuration page type, F276) is not a place to resume: the call succeeds with
+     * The web client reports every page it renders. A page the caller may open that is not public-navigable
+     * (settings kind; here `sh-cms-preferences`) is not a place to resume: the call succeeds with
      * `recorded: false` and the stored last-visited page is unchanged (decided 2026-12-01; the 403 it used to answer
-     * failed the least-privilege walk).
+     * failed the least-privilege walk). `qa-feedback` is content and must remain recordable.
      */
     public function testAPageTheCallerMayOpenButNotNavigateIsAcceptedButNotRecorded(): void
     {
@@ -87,10 +87,12 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
         $first = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $pageId], $admin, ['HTTP_X-Client-Type' => 'web']);
         self::assertTrue($this->assertEnvelopeSuccess($first)['recorded'] ?? null);
 
-        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $this->pageId('qa-feedback'), 'keyword' => 'qa-feedback'], $admin, ['HTTP_X-Client-Type' => 'web']);
+        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', [
+            'page_id' => $this->pageId('sh-cms-preferences'),
+        ], $admin, ['HTTP_X-Client-Type' => 'web']);
 
         $answer = $this->assertEnvelopeSuccess($put);
-        self::assertFalse($answer['recorded'] ?? null, 'a configuration page is not stored as last visited');
+        self::assertFalse($answer['recorded'] ?? null, 'a settings page is not stored as last visited');
         $navigation = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/navigation?language_id=1', null, $admin));
         $startup = $navigation['startup'] ?? null;
         self::assertIsArray($startup);

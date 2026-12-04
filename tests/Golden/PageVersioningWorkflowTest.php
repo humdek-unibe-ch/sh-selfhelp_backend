@@ -40,7 +40,7 @@ final class PageVersioningWorkflowTest extends QaWebTestCase
     {
         $admin = $this->loginAsQaAdmin();
 
-        // 1. Create the page (web access type, default "experiment" page type).
+        // 1. Create the page (web access type, default content page type).
         $created = $this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
             'keyword' => self::KEYWORD,
             'pageAccessTypeCode' => 'web',

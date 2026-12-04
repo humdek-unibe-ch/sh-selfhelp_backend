@@ -128,9 +128,8 @@ final class GlobalVariableServiceTest extends QaKernelTestCase
     /**
      * Stores the `global_values` field of the `sh-global-values` page, and nothing else of that field.
      *
-     * The seeded schema of a fresh instance has no `global_values` field (the page type carries only a title and a
-     * description; instances upgraded from SelfHelp 1 have the field), so the test adds it. The test transaction is
-     * rolled back, which removes the field again.
+     * The `global_values` field is seeded and linked to page type `global_values` (F494). There is no
+     * fallback insert: a missing seed means the test database is stale (rule 8.4).
      *
      * @param array<int, array<string, string>> $valuesByLanguage language id => variable => value
      */
@@ -141,16 +140,22 @@ final class GlobalVariableServiceTest extends QaKernelTestCase
         self::assertGreaterThan(0, $pageId, 'The seeded sh-global-values page is required. Run: composer test:reset-db');
 
         $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'global_values'"));
-        if ($fieldId === 0) {
-            $jsonTypeId = self::coerceInt($db->fetchOne("SELECT id FROM field_types WHERE name = 'json'"));
-            self::assertGreaterThan(0, $jsonTypeId, 'The json field type is required. Run: composer test:reset-db');
-            $db->executeStatement(
-                'INSERT INTO fields (name, id_field_types, display) VALUES (:name, :type, 1)',
-                ['name' => 'global_values', 'type' => $jsonTypeId],
-            );
-            $fieldId = self::coerceInt($db->lastInsertId());
-        }
-        self::assertGreaterThan(0, $fieldId);
+        self::assertGreaterThan(
+            0,
+            $fieldId,
+            'The seeded global_values field is required. Run: composer test:reset-db',
+        );
+        $linked = self::coerceInt($db->fetchOne(
+            "SELECT COUNT(*) FROM rel_fields_page_types r
+             JOIN page_types pt ON pt.id = r.id_page_types AND pt.name = 'global_values'
+             WHERE r.id_fields = :f",
+            ['f' => $fieldId],
+        ));
+        self::assertSame(
+            1,
+            $linked,
+            'global_values must be linked to page type global_values. Run: composer test:reset-db',
+        );
 
         $db->executeStatement(
             'DELETE FROM pages_fields_translation WHERE id_pages = :p AND id_fields = :f',

@@ -7,6 +7,11 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Changed (F35): page types carry a closed `kind` (`content`, `system`, `settings`). Type `experiment` is renamed
+  `content`, `core` becomes `system`; unused types and dead `rel_fields_pages` / `pages.is_system` are removed.
+  Admin payloads keep `is_system` and add `is_settings` (both derived from kind); `rights.can_delete` is false for
+  system and settings pages. Field `global_values` is seeded on type `global_values` (F494). Migration
+  `Version20261204112815`.
 - Added (plugin API `0.4.0`, decided 2026-12-04): manifest `security.requestHeaders`. The request headers an enabled
   plugin declares are added to the CORS allow-list by `App\Plugin\Security\PluginCorsOptionsProvider` (a Nelmio
   `nelmio_cors.options_provider`), so a cross-origin client (the mobile app in a browser) can send a plugin secret as a

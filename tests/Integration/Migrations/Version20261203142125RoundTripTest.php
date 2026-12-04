@@ -33,6 +33,7 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
 
         $this->migrate(self::VERSION);
         $this->assertSeeded();
+        $this->migrate('latest');
         $this->assertSchemaInSync('after the mobile config migration round trip');
     }
 

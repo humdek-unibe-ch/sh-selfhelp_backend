@@ -25,8 +25,8 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * Computed on request, nothing is stored: the draft texts of the pages the caller may read are compared with the live
  * copy of each page (`pages.published_json`), per real language. A page that was never published counts when it holds
- * translatable text. The settings pages that are read live (`sh-global-values`, `sh-mail-config`,
- * `sh-cms-preferences`, `sh-mobile-config`) have no draft and are left out. Publishing uses the existing publish route.
+ * translatable text. Settings pages (page type kind `settings`) are read live, have no draft and are left out.
+ * Publishing uses the existing publish route.
  */
 final class TranslationUnpublishedService
 {
@@ -57,9 +57,14 @@ final class TranslationUnpublishedService
         /** @var array<int, string> $keywords page id => keyword */
         $keywords = [];
         foreach ($connection->fetchAllAssociative(
-            'SELECT id, keyword FROM pages WHERE deleted_at IS NULL AND keyword NOT IN (:live)' . ($readable === null ? '' : ' AND id IN (:ids)') . ' ORDER BY keyword',
-            ['live' => PageTranslationAdapter::LIVE_PAGES] + ($readable === null ? [] : ['ids' => $readable]),
-            ['live' => ArrayParameterType::STRING] + ($readable === null ? [] : ['ids' => ArrayParameterType::INTEGER]),
+            'SELECT p.id, p.keyword
+             FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types
+             WHERE p.deleted_at IS NULL AND pt.kind <> \'settings\''
+                . ($readable === null ? '' : ' AND p.id IN (:ids)')
+                . ' ORDER BY p.keyword',
+            $readable === null ? [] : ['ids' => $readable],
+            $readable === null ? [] : ['ids' => ArrayParameterType::INTEGER],
         ) as $row) {
             $keywords[Rows::int($row['id'] ?? 0)] = Rows::string($row['keyword'] ?? '');
         }

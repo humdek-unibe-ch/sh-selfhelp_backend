@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS;
 
 use App\Entity\Page;
+use App\Entity\PageKind;
 use App\Entity\PageType;
 use App\Repository\PageRepository;
 use App\Repository\PageTypeRepository;
@@ -22,7 +23,7 @@ use PHPUnit\Framework\Attributes\Group as TestGroup;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Covers the public-navigable page-type resolution (by name, not id) and the
+ * Covers public-navigable page types (kind not settings) and the
  * `public_visibility` verdict the admin navigation payload exposes so the
  * builder can explain why an item never shows up in the public menu.
  */
@@ -31,37 +32,46 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
 {
     private const PAGE_NORMAL = 'qa_nav_vis_core';
     private const PAGE_HEADLESS = 'qa_nav_vis_headless';
-    private const PAGE_SYSTEM_TYPE = 'qa_nav_vis_system';
+    private const PAGE_SETTINGS_TYPE = 'qa_nav_vis_settings';
 
     private const QA_PAGE_TYPE_NAME = 'qa_nav_vis_type';
 
     protected function tearDown(): void
     {
         $admin = $this->loginAsQaAdmin();
-        /** @var PageRepository $pageRepo */
-        $pageRepo = self::getContainer()->get(PageRepository::class);
-        foreach ([self::PAGE_NORMAL, self::PAGE_HEADLESS, self::PAGE_SYSTEM_TYPE] as $keyword) {
-            $page = $pageRepo->findOneBy(['keyword' => $keyword]);
-            if ($page instanceof Page) {
-                $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $page->getId(), null, $admin);
-            }
-        }
-
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $qaType = $em->getRepository(PageType::class)->findOneBy(['name' => self::QA_PAGE_TYPE_NAME]);
-        if ($qaType instanceof PageType) {
-            $em->remove($qaType);
-            $em->flush();
+        $contentId = $em->getConnection()->fetchOne(
+            'SELECT id FROM page_types WHERE name = :n',
+            ['n' => PageType::CONTENT],
+        );
+        /** @var PageRepository $pageRepo */
+        $pageRepo = self::getContainer()->get(PageRepository::class);
+        foreach ([self::PAGE_NORMAL, self::PAGE_HEADLESS, self::PAGE_SETTINGS_TYPE] as $keyword) {
+            $page = $pageRepo->findOneBy(['keyword' => $keyword]);
+            if (!$page instanceof Page) {
+                continue;
+            }
+            // Tests may have reassigned the page to a settings type (undeletable): put it back to content in SQL.
+            if (is_numeric($contentId)) {
+                $em->getConnection()->executeStatement(
+                    'UPDATE pages SET id_page_types = :t WHERE id = :id',
+                    ['t' => (int) $contentId, 'id' => (int) $page->getId()],
+                );
+                $em->clear();
+            }
+            $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $page->getId(), null, $admin);
         }
+
+        $em->getConnection()->executeStatement(
+            'DELETE FROM page_types WHERE name = :n',
+            ['n' => self::QA_PAGE_TYPE_NAME],
+        );
 
         parent::tearDown();
     }
 
-    /**
-     * Task 1: the filter keeps content page types and drops system ones.
-     */
-    public function testPublicNavigableTypesCoverContentPagesOnly(): void
+    public function testPublicNavigableTypesCoverContentAndSystemNotSettings(): void
     {
         /** @var PageTypeRepository $pageTypeRepo */
         $pageTypeRepo = self::getContainer()->get(PageTypeRepository::class);
@@ -70,54 +80,41 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
-        foreach (PageType::PUBLIC_NAVIGABLE_PAGE_TYPES as $name) {
+        foreach ([PageType::CONTENT, PageType::SYSTEM] as $name) {
             $type = $em->getRepository(PageType::class)->findOneBy(['name' => $name]);
             self::assertInstanceOf(PageType::class, $type, sprintf('Page type "%s" must exist', $name));
             self::assertContains($type->getId(), $ids, sprintf('"%s" must be public-navigable', $name));
         }
 
-        $intern = $em->getRepository(PageType::class)->findOneBy(['name' => 'intern']);
-        self::assertInstanceOf(PageType::class, $intern);
-        self::assertNotContains($intern->getId(), $ids, 'System type "intern" must not be public-navigable');
+        $settings = $em->getRepository(PageType::class)->findOneBy(['name' => 'mail_config']);
+        self::assertInstanceOf(PageType::class, $settings);
+        self::assertSame(PageKind::Settings, $settings->getKind());
+        self::assertNotContains($settings->getId(), $ids, 'Settings type "mail_config" must not be public-navigable');
     }
 
-    /**
-     * Task 1 regression: the resolution must follow the NAME, not the legacy
-     * ids [2, 3]. A page type seeded outside that id range but named `core`
-     * would previously have been dropped.
-     */
-    public function testPublicNavigableResolutionIsNameBasedNotIdBased(): void
+    public function testPublicNavigableResolutionIsKindBasedNotIdBased(): void
     {
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
-        // A brand new page type gets an auto-increment id far outside [2, 3].
         $qaType = new PageType();
         $qaType->setName(self::QA_PAGE_TYPE_NAME);
+        $qaType->setKind(PageKind::Settings);
         $em->persist($qaType);
         $em->flush();
 
         $newId = $qaType->getId();
         self::assertIsInt($newId);
-        self::assertNotContains($newId, [2, 3], 'Fixture assumes an id outside the legacy range');
 
         /** @var PageTypeRepository $pageTypeRepo */
         $pageTypeRepo = self::getContainer()->get(PageTypeRepository::class);
 
-        // Not named in PUBLIC_NAVIGABLE_PAGE_TYPES -> excluded, purely by name.
         self::assertNotContains($newId, $pageTypeRepo->findPublicNavigableIds());
 
-        // The decisive assertion: the resolved set is exactly the set of ids
-        // whose NAME is public-navigable — never the literal [2, 3]. Seeded
-        // `core`/`experiment` happen to be 2 and 3 today, so compare against
-        // names resolved independently rather than against those constants.
-        $expected = [];
-        foreach (PageType::PUBLIC_NAVIGABLE_PAGE_TYPES as $name) {
-            $type = $em->getRepository(PageType::class)->findOneBy(['name' => $name]);
-            self::assertInstanceOf(PageType::class, $type);
-            $expected[] = $type->getId();
-        }
-
+        $expected = array_merge(
+            $pageTypeRepo->findIdsByKind(PageKind::Content),
+            $pageTypeRepo->findIdsByKind(PageKind::System),
+        );
         sort($expected);
         $actual = $pageTypeRepo->findPublicNavigableIds();
         sort($actual);
@@ -125,13 +122,10 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         self::assertSame(
             $expected,
             $actual,
-            'Resolution must follow page type names, not the hardcoded ids [2, 3]',
+            'Resolution must follow page type kind, not hardcoded type ids',
         );
     }
 
-    /**
-     * Task 2: each reason code is reported on the admin payload.
-     */
     public function testAdminPayloadReportsPublicVisibilityReasons(): void
     {
         $admin = $this->loginAsQaAdmin();
@@ -147,7 +141,7 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         self::assertSame(
             ['rendered' => true, 'reason' => null],
             $visibility[$normalId] ?? null,
-            'A normal core page renders in the public menu',
+            'A normal content page renders in the public menu',
         );
         self::assertSame(
             ['rendered' => false, 'reason' => NavigationMenuService::PUBLIC_VISIBILITY_REASON_HEADLESS],
@@ -156,23 +150,19 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         );
     }
 
-    /**
-     * Task 2: a page whose type is not public-navigable reports
-     * `page_type_excluded`.
-     */
-    public function testSystemTypePageReportsPageTypeExcluded(): void
+    public function testSettingsTypePageReportsPageTypeExcluded(): void
     {
         $admin = $this->loginAsQaAdmin();
-        $pageId = $this->createPage(self::PAGE_SYSTEM_TYPE, false, $admin);
+        $pageId = $this->createPage(self::PAGE_SETTINGS_TYPE, false, $admin);
         $this->addMenuItem($pageId, $admin);
 
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $page = $em->getRepository(Page::class)->find($pageId);
         self::assertInstanceOf(Page::class, $page);
-        $intern = $em->getRepository(PageType::class)->findOneBy(['name' => 'intern']);
-        self::assertInstanceOf(PageType::class, $intern);
-        $page->setPageType($intern);
+        $mailConfig = $em->getRepository(PageType::class)->findOneBy(['name' => 'mail_config']);
+        self::assertInstanceOf(PageType::class, $mailConfig);
+        $page->setPageType($mailConfig);
         $em->flush();
         $this->invalidateNavigationAndPageCaches();
 
@@ -184,10 +174,6 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         );
     }
 
-    /**
-     * The anti-drift test: whatever the admin payload claims about an item must
-     * match whether the public /navigation tree actually contains it.
-     */
     public function testAdminVerdictMatchesActualPublicRendering(): void
     {
         $admin = $this->loginAsQaAdmin();
@@ -217,42 +203,34 @@ final class NavigationPublicVisibilityTest extends QaWebTestCase
         }
     }
 
-    /**
-     * `menu_eligible` answers "may this page EVER be in a public menu?" — page
-     * type only. A headless CORE page is still eligible: headless is a checkbox
-     * an admin can untick, so filtering it out of the picker would hide a page
-     * they can legitimately fix. Conflating the two is the one way this goes
-     * wrong, so it is asserted directly.
-     */
     public function testMenuEligibilityCoversPageTypeOnlyNotHeadless(): void
     {
         $admin = $this->loginAsQaAdmin();
 
-        $corePageId = $this->createPage(self::PAGE_NORMAL, false, $admin);
-        $headlessCoreId = $this->createPage(self::PAGE_HEADLESS, true, $admin);
+        $contentPageId = $this->createPage(self::PAGE_NORMAL, false, $admin);
+        $headlessContentId = $this->createPage(self::PAGE_HEADLESS, true, $admin);
 
         $eligibility = $this->adminPagesMenuEligibility($admin);
 
-        self::assertTrue($eligibility[$corePageId] ?? null, 'A core page is menu-eligible');
+        self::assertTrue($eligibility[$contentPageId] ?? null, 'A content page is menu-eligible');
         self::assertTrue(
-            $eligibility[$headlessCoreId] ?? null,
-            'A headless core page stays menu-eligible — headless is fixable, so it is tagged, not filtered',
+            $eligibility[$headlessContentId] ?? null,
+            'A headless content page stays menu-eligible — headless is fixable, so it is tagged, not filtered',
         );
 
-        // A non-public-navigable page type IS permanently excluded.
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $page = $em->getRepository(Page::class)->find($corePageId);
+        $page = $em->getRepository(Page::class)->find($contentPageId);
         self::assertInstanceOf(Page::class, $page);
-        $intern = $em->getRepository(PageType::class)->findOneBy(['name' => 'intern']);
-        self::assertInstanceOf(PageType::class, $intern);
-        $page->setPageType($intern);
+        $mailConfig = $em->getRepository(PageType::class)->findOneBy(['name' => 'mail_config']);
+        self::assertInstanceOf(PageType::class, $mailConfig);
+        $page->setPageType($mailConfig);
         $em->flush();
         $this->invalidateNavigationAndPageCaches();
 
         self::assertFalse(
-            $this->adminPagesMenuEligibility($admin)[$corePageId] ?? null,
-            'A system-type page is never menu-eligible',
+            $this->adminPagesMenuEligibility($admin)[$contentPageId] ?? null,
+            'A settings-type page is never menu-eligible',
         );
     }
 

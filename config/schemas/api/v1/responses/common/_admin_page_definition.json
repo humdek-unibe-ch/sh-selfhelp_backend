@@ -17,12 +17,19 @@
                 "url": { "type": ["string", "null"] },
                 "is_headless": { "type": "boolean" },
                 "is_open_access": { "type": "boolean" },
-                "is_system": { "type": "boolean" },
+                "is_system": {
+                    "type": "boolean",
+                    "description": "True when the page type's kind is system (derived from page_types.kind)."
+                },
+                "is_settings": {
+                    "type": "boolean",
+                    "description": "True when the page type's kind is settings (derived from page_types.kind)."
+                },
                 "id_page_access_types": { "type": "integer" },
                 "id_page_types": { "type": "integer" },
                 "menu_eligible": {
                     "type": "boolean",
-                    "description": "May this page ever be added to a public menu? Page type only (PageType::PUBLIC_NAVIGABLE_PAGE_TYPES) — the one permanently unfixable exclusion, so menu pickers can filter on it. Headless pages and per-visitor accessibility are NOT folded in here: they stay eligible and are surfaced as tags instead."
+                    "description": "May this page ever be added to a public menu? True when the page type's kind is not settings — the one permanently unfixable exclusion, so menu pickers can filter on it. Headless pages and per-visitor accessibility are NOT folded in here: they stay eligible and are surfaced as tags instead."
                 },
                 "page_surface": {
                     "type": "string",
@@ -82,7 +89,7 @@
             "required": [
                 "id_pages", "id_parent_page", "keyword", "url",
                 "is_headless", "is_open_access",
-                "is_system", "id_page_access_types", "id_page_types", "page_surface", "crud"
+                "is_system", "is_settings", "id_page_access_types", "id_page_types", "page_surface", "crud"
             ]
         }
     },

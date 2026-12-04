@@ -170,9 +170,7 @@ class PageService extends BaseService
                 $removeType = $mode === LookupService::PAGE_ACCESS_TYPES_MOBILE ? LookupService::PAGE_ACCESS_TYPES_WEB : LookupService::PAGE_ACCESS_TYPES_MOBILE;
                 $removeTypeId = $this->lookupService->getLookupIdByCode(LookupService::PAGE_ACCESS_TYPES, $removeType);
 
-                // Public navigation renders content pages only; system page types
-                // (intern, maintenance, emails, global_css, …) never appear.
-                // Resolved by name — see PageType::PUBLIC_NAVIGABLE_PAGE_TYPES.
+                // Public navigation: every kind except settings (content + system).
                 $publicNavigableTypeIds = $this->pageTypeRepository->findPublicNavigableIds();
 
                 // If mode is both, do not remove any type

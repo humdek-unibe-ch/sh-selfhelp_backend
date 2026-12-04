@@ -139,11 +139,11 @@ final class TranslatableWriteRefusalTest extends QaKernelTestCase
         $service->updatePageFields($world['page'], [['fieldId' => $title, 'languageId' => self::TARGET, 'content' => 'Title']]);
         self::assertSame('Title', $this->pageFieldContent($world['pageId'], $title, self::TARGET));
 
-        // A property (`display = 0`) lives under id 1 and still saves.
-        $timezone = $this->fieldId('default_timezone');
-        self::assertFalse($this->field('default_timezone')->isDisplay());
-        $service->updatePageFields($world['page'], [['fieldId' => $timezone, 'languageId' => Language::INDEPENDENT_ID, 'content' => 'Europe/Zurich']]);
-        self::assertSame('Europe/Zurich', $this->pageFieldContent($world['pageId'], $timezone, Language::INDEPENDENT_ID), 'A property under id 1 still saves.');
+        // A property (`display = 0`) on the content page type lives under id 1 and still saves.
+        $openInModal = $this->fieldId('open_in_modal');
+        self::assertFalse($this->field('open_in_modal')->isDisplay());
+        $service->updatePageFields($world['page'], [['fieldId' => $openInModal, 'languageId' => Language::INDEPENDENT_ID, 'content' => '1']]);
+        self::assertSame('1', $this->pageFieldContent($world['pageId'], $openInModal, Language::INDEPENDENT_ID), 'A property under id 1 still saves.');
     }
 
     public function testASectionFieldTakesNoTextUnderTheLanguageIndependentRowButStoresAProperty(): void

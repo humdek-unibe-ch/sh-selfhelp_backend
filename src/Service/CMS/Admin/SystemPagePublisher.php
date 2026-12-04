@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
 /**
  * Publishes the system pages through the journal (F140).
  *
- * The system pages (`pages.is_system = 1`: home, login, impressum, ...) are created and changed by migrations, which
+ * The system pages (page type kind `system`: home, login, impressum, ...) are created and changed by migrations, which
  * write the draft only. Visitors read the live copy of a published page, so after a migration run:
  *  - a system page that was never published is published now, so a fresh install serves a published page with a
  *    `page:<id>@v1` reference like every other page;
@@ -51,7 +51,11 @@ final class SystemPagePublisher
         $result = ['published' => [], 'updated' => [], 'left' => [], 'failed' => []];
 
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT id, keyword, published_version FROM pages WHERE is_system = 1 AND deleted_at IS NULL ORDER BY id',
+            'SELECT p.id, p.keyword, p.published_version
+             FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types AND pt.kind = \'system\'
+             WHERE p.deleted_at IS NULL
+             ORDER BY p.id',
         );
         foreach ($rows as $row) {
             $pageId = is_numeric($row['id'] ?? null) ? (int) $row['id'] : 0;

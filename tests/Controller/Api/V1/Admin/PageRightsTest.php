@@ -140,6 +140,38 @@ final class PageRightsTest extends QaWebTestCase
         );
     }
 
+    public function testCanDeleteIsFalseForSystemAndSettingsPagesEvenForAdmin(): void
+    {
+        $adminToken = $this->loginAsQaAdmin();
+        $db = $this->em->getConnection();
+
+        $loginId = self::asInt($db->fetchOne(
+            "SELECT p.id FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types AND pt.kind = 'system'
+             WHERE p.keyword = 'login' AND p.deleted_at IS NULL",
+        ));
+        self::assertGreaterThan(0, $loginId);
+        self::assertFalse(
+            $this->rightsOf($loginId, $adminToken)['can_delete'] ?? true,
+            'login (system) must never show Delete, even for qa.admin',
+        );
+
+        $mailId = self::asInt($db->fetchOne(
+            "SELECT id FROM pages WHERE keyword = 'sh-mail-config' AND deleted_at IS NULL",
+        ));
+        self::assertGreaterThan(0, $mailId);
+        self::assertFalse(
+            $this->rightsOf($mailId, $adminToken)['can_delete'] ?? true,
+            'sh-mail-config (settings) must never show Delete, even for qa.admin',
+        );
+
+        $contentId = $this->createPage('qa_rights_kind_content', $adminToken);
+        self::assertTrue(
+            $this->rightsOf($contentId, $adminToken)['can_delete'] ?? false,
+            'A content page stays deletable for qa.admin',
+        );
+    }
+
     public function testImportingSectionsNeedsPageUpdateNotExport(): void
     {
         // An export-only role with the full grant on the page: the route refuses it (F237).

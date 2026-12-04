@@ -560,7 +560,6 @@ class PageExportImportService extends BaseService
             'open_access' => $page->isOpenAccess(),
             'url' => $page->getUrl(),
             'parent_keyword' => $page->getParentPage()?->getKeyword(),
-            'is_system' => $page->isSystem(),
             'fields' => $this->exportFields($fields),
             'routes' => $this->exportRoutes($pageId),
             'sections' => $this->sectionExportImportService->exportPageSections($pageId),

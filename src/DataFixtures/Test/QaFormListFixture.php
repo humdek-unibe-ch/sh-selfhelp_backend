@@ -465,9 +465,9 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
     private function page(string $keyword, string $url, bool $openAccess): Page
     {
         // A content page type: the public page tree and the menus list only these, and the mobile app resolves pages through them.
-        $pageType = $this->em->getRepository(PageType::class)->findOneBy(['name' => 'experiment']);
+        $pageType = $this->em->getRepository(PageType::class)->findOneBy(['name' => PageType::CONTENT]);
         if (!$pageType instanceof PageType) {
-            throw new \RuntimeException('Missing page type "experiment". The baseline seed migrations must run first.');
+            throw new \RuntimeException('Missing page type "' . PageType::CONTENT . '". The baseline seed migrations must run first.');
         }
         // The web frontend and the mobile app both drive these pages; a `web` page answers 404 to the mobile client.
         $access = $this->lookupService->findByTypeAndCode(LookupService::PAGE_ACCESS_TYPES, LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB);

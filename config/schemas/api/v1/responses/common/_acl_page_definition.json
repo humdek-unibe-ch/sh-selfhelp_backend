@@ -20,7 +20,16 @@
                 "is_headless": { "type": "integer", "enum": [0, 1] },
                 "id_page_types": { "type": "integer" },
                 "id_page_access_types": { "type": "integer" },
-                "is_system": { "type": "integer", "enum": [0, 1] },
+                "is_system": {
+                    "type": "integer",
+                    "enum": [0, 1],
+                    "description": "1 when the page type's kind is system (derived from page_types.kind)."
+                },
+                "is_settings": {
+                    "type": "integer",
+                    "enum": [0, 1],
+                    "description": "1 when the page type's kind is settings (derived from page_types.kind)."
+                },
                 "title": { "type": ["string", "null"] },
                 "description": { "type": ["string", "null"] },
                 "icon": { "type": ["string", "null"] },
@@ -33,7 +42,7 @@
             "required": [
                 "id_users", "id_pages", "acl_select",
                 "keyword", "url", "id_parent_page", "is_headless",
-                "id_page_types", "id_page_access_types", "is_system", "title", "description", "children"
+                "id_page_types", "id_page_access_types", "is_system", "is_settings", "title", "description", "children"
             ]
         }
     },

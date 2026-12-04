@@ -198,7 +198,7 @@ final class TranslationUnpublishedTest extends QaKernelTestCase
 
     public function testThePagesReadLiveHaveNoDraftAndAreNotListed(): void
     {
-        foreach (['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-mobile-config'] as $keyword) {
+        foreach (['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-mobile-config', 'sh-global-css'] as $keyword) {
             $id = $this->db()->fetchOne('SELECT id FROM pages WHERE keyword = ?', [$keyword]);
             if ($id === false) {
                 continue;

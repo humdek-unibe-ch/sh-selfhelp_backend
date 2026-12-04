@@ -47,7 +47,12 @@ final class SystemPagePublisherTest extends QaKernelTestCase
 
     public function testEverySystemPageOfAnInstallIsPublishedAfterTheMigrations(): void
     {
-        $rows = $this->db->fetchAllAssociative('SELECT id, keyword, published_version, published_json FROM pages WHERE is_system = 1 AND deleted_at IS NULL');
+        $rows = $this->db->fetchAllAssociative(
+            "SELECT p.id, p.keyword, p.published_version, p.published_json
+             FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types AND pt.kind = 'system'
+             WHERE p.deleted_at IS NULL",
+        );
         self::assertNotSame([], $rows);
 
         foreach ($rows as $row) {
@@ -130,7 +135,13 @@ final class SystemPagePublisherTest extends QaKernelTestCase
      */
     private function aSystemPage(): array
     {
-        $row = $this->db->fetchAssociative("SELECT id, keyword FROM pages WHERE is_system = 1 AND deleted_at IS NULL AND keyword = 'login' LIMIT 1");
+        $row = $this->db->fetchAssociative(
+            "SELECT p.id, p.keyword
+             FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types AND pt.kind = 'system'
+             WHERE p.deleted_at IS NULL AND p.keyword = 'login'
+             LIMIT 1",
+        );
         self::assertIsArray($row, 'The install has the system page "login".');
 
         return [$this->coerceInt($row['id']), $this->coerceString($row['keyword'])];

@@ -44,10 +44,10 @@ final class PagesListAdminRoleTest extends QaWebTestCase
         $open = $factory->createPage('qa_pages_list_open', openAccess: true);
 
         // The page lists carry content pages only.
-        $experiment = $em->getRepository(PageType::class)->findOneBy(['name' => 'experiment']);
-        self::assertInstanceOf(PageType::class, $experiment);
+        $content = $em->getRepository(PageType::class)->findOneBy(['name' => PageType::CONTENT]);
+        self::assertInstanceOf(PageType::class, $content);
         foreach ([$closed, $shared, $open] as $page) {
-            $page->setPageType($experiment);
+            $page->setPageType($content);
         }
         $em->flush();
 

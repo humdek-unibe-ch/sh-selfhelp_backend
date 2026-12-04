@@ -67,7 +67,7 @@ class Page
     /**
      * CMS-in-CMS organization axis (issue #30): `public` website pages vs
      * `cms` application pages. NULL is treated as `public`. Independent from
-     * `page_type` (field schema) and `is_system` (delete protection).
+     * `page_type` (field schema + {@see PageKind}).
      */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
     #[ORM\JoinColumn(name: 'id_page_surface', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
@@ -78,9 +78,6 @@ class Page
 
     #[ORM\Column(name: 'is_open_access', type: 'boolean', options: ['default' => 0], nullable: true)]
     private ?bool $is_open_access = false;
-
-    #[ORM\Column(name: 'is_system', type: 'boolean', options: ['default' => 0], nullable: true)]
-    private ?bool $is_system = false;
 
     /**
      * The live published copy of this page (F362): the snapshot of the published version as JSON text (the page, its
@@ -239,16 +236,22 @@ class Page
         return $this;
     }
 
-    public function isSystem(): ?bool
+    /** Kind of this page's type ({@see PageType::getKind()}); null only when the type is missing. */
+    public function getKind(): ?PageKind
     {
-        return $this->is_system;
+        return $this->pageType?->getKind();
     }
 
-    public function setIsSystem(?bool $is_system): static
+    /** True when the page type's kind is {@see PageKind::System}. */
+    public function isSystem(): bool
     {
-        $this->is_system = $is_system;
+        return $this->getKind() === PageKind::System;
+    }
 
-        return $this;
+    /** True when the page type's kind is {@see PageKind::Settings}. */
+    public function isSettings(): bool
+    {
+        return $this->getKind() === PageKind::Settings;
     }
 
     /** The journal version the live copy holds; null when the page is not published. */
