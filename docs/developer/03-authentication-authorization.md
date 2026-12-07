@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -237,19 +237,20 @@ count an address the backend really sees as the visitor's
 
 - a direct call (the peer is not a trusted proxy): the peer address. A
   forged `X-Forwarded-For` header from such a peer is ignored;
-- a call from a trusted proxy (`TRUSTED_PROXIES`) that passed
-  `X-Forwarded-For`: the address it forwarded;
+- a call from a trusted proxy (an address listed in `SYMFONY_TRUSTED_PROXIES`)
+  that passed `X-Forwarded-For`: the address it forwarded;
 - not counted: a trusted proxy that passed no visitor address, and any
   private or reserved address (loopback, LAN, container network). Only the
   per-account limits apply then.
 
 IPv6 is counted per /64 network, so rotating inside one subscriber's block
 does not dodge the limit. The operator must list the proxy in front of the
-backend (the BFF) in `TRUSTED_PROXIES`, and the proxy in front of the BFF must
-pass the visitor address on, otherwise the per-address limit stays inactive
-(private proxy addresses) or counts the proxy as one visitor (public proxy
-address). Intranet instances whose visitors have private addresses rely on
-the per-account limits.
+backend (the BFF) in `SYMFONY_TRUSTED_PROXIES` (the variable Symfony reads for
+`framework.trusted_proxies`; unset, no proxy is trusted), and the proxy in
+front of the BFF must pass the visitor address on, otherwise the per-address
+limit stays inactive (private proxy addresses) or counts the proxy as one
+visitor (public proxy address). Intranet instances whose visitors have private
+addresses rely on the per-account limits.
 
 Tests: `tests/Controller/Api/V1/AuthRateLimitTest.php` (HTTP, counters and
 429s) and `tests/Unit/Service/Auth/AuthThrottleServiceTest.php` (which address
@@ -580,7 +581,7 @@ in three respects:
    {
      "sub": "42",
      "id_users": 42,
-     "act": { "sub": "1", "id_users": 1 },
+     "act": { "sub": "1" },
      "purpose": "impersonation",
      "impersonation": true,
      "exp": 1715170800
@@ -588,10 +589,14 @@ in three respects:
    ```
 
    `act.sub` is the OAuth 2.0 Token Exchange standard for "actor"
-   claims. `purpose: "impersonation"` is the RFC-recommended way of
-   declaring the token type for any introspection gateway. The boolean
-   `impersonation` is redundant on purpose — it's a fast-path flag the
-   `ApiSecurityListener` reads on every request without parsing `act`.
+   claims, and the only claim that names the administrator: the
+   `impersonated_by` claim and `act.id_users` of earlier releases are
+   neither written nor read, so a token that carries only those is no
+   impersonation of anybody. `purpose: "impersonation"` is the
+   RFC-recommended way of declaring the token type for any introspection
+   gateway. The boolean `impersonation` is redundant on purpose — it's a
+   fast-path flag the `ApiSecurityListener` reads on every request without
+   parsing `act`.
 
    `UserContextService` exposes typed accessors so domain code does not
    touch the raw payload:
@@ -702,16 +707,18 @@ mismatch we saw before this rule was made consistent.
 ### Real-time banner via Mercure
 
 The "You are impersonating ..." banner is **not polled**. It rides on
-the same Mercure SSE infrastructure the ACL change push uses:
+the same Mercure SSE infrastructure the live-sync notices use
+([31-live-sync-change-notices.md](31-live-sync-change-notices.md)):
 
 - Every authenticated browser session opens exactly one SSE stream via
   the frontend BFF route `/api/auth/events`.
 - `MercureTopicResolver::userImpersonationTopic($id)` defines the
   topic IRI `https://selfhelp.app/users/{id}/impersonation`.
 - `AuthEventsController::events()` mints a single subscriber JWT scoped
-  to *both* the caller's ACL topic and impersonation topic. The BFF
-  multiplexes both event streams over one upstream Mercure socket
-  (Mercure accepts repeated `topic=` query params).
+  to the caller's impersonation topic together with their other topics
+  (system update, live-sync, plugin topics). The BFF multiplexes the
+  event streams over one upstream Mercure socket (Mercure accepts
+  repeated `topic=` query params).
 - The stream is scoped to the session's **effective identity**:
   normal sessions bootstrap `/auth/events` with `sh_auth`, while active
   impersonation sessions bootstrap it with `sh_impersonate`. That means
@@ -747,7 +754,8 @@ the same Mercure SSE infrastructure the ACL change push uses:
   of high-risk actions during impersonation.
 
 The frontend hook `useAclEventStream` (despite the name — it's the
-single SSE subscription for the user) listens for both events and drives
+single SSE subscription for the user) listens for the
+`impersonation-status`, `system-update` and `changed` events and drives
 the Zustand `impersonation.store.ts`. Net result: clicking "Stop" in one
 admin tab clears the banner in every other open tab and on the target
 user's own sessions within milliseconds, with no polling.
