@@ -54,7 +54,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
         $requester = $this->createStub(User::class);
         $requester->method('getId')->willReturn(7);
 
-        $op = (new SystemUpdateOperation('inst-1', 'op-42', '0.2.0'))
+        $op = (new SystemUpdateOperation('inst-1', 'op-42', '0.2.0', SystemUpdateOperation::KIND_CORE))
             ->setRequestedBy($requester)
             ->setStatus(SystemUpdateOperation::STATUS_BACKUP_RUNNING)
             ->setProgressPercent(40);
@@ -88,7 +88,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
         );
 
         // No `setRequestedBy()` → getRequestedBy() is null → nothing to scope to.
-        $op = (new SystemUpdateOperation('inst-1', 'op-43', '0.2.0'))
+        $op = (new SystemUpdateOperation('inst-1', 'op-43', '0.2.0', SystemUpdateOperation::KIND_CORE))
             ->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED);
 
         $em = $this->emWith(insertions: [], updates: [$op]);

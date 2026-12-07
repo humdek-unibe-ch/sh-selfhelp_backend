@@ -596,7 +596,8 @@ class SystemUpdateService
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
-            $targetVersion
+            $targetVersion,
+            SystemUpdateOperation::KIND_CORE
         );
         // Attach a managed reference (the security-context User may belong to a
         // different unit of work, which would make flush() treat it as new).
@@ -660,14 +661,14 @@ class SystemUpdateService
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
-            $targetVersion
+            $targetVersion,
+            SystemUpdateOperation::KIND_FRONTEND
         );
         $requesterId = $this->userContext->getCurrentUser()?->getId();
         $requestedBy = $requesterId !== null
             ? $this->entityManager->getReference(User::class, $requesterId)
             : null;
         $operation
-            ->setKind(SystemUpdateOperation::KIND_FRONTEND)
             ->setTargetFrontendVersion($targetVersion)
             ->setPreflightId($preflightId)
             // Frontend swaps carry no destructive migrations, so risk is never accepted.
@@ -731,14 +732,14 @@ class SystemUpdateService
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
-            $targetVersion
+            $targetVersion,
+            SystemUpdateOperation::KIND_MOBILE_PREVIEW
         );
         $requesterId = $this->userContext->getCurrentUser()?->getId();
         $requestedBy = $requesterId !== null
             ? $this->entityManager->getReference(User::class, $requesterId)
             : null;
         $operation
-            ->setKind(SystemUpdateOperation::KIND_MOBILE_PREVIEW)
             ->setTargetMobilePreviewVersion($targetVersion)
             ->setPreflightId($preflightId)
             // Preview swaps carry no destructive migrations, so risk is never accepted.
@@ -1032,7 +1033,7 @@ class SystemUpdateService
         $incompatible = [];
         foreach ($this->pluginRepository->findAllOrderedByName() as $plugin) {
             // The CORE-axis compatibility range an installed plugin declares
-            // (manifest `compatibility.selfhelp`, registry `compatibility.core`),
+            // (manifest `compatibility.selfhelp`),
             // resolved through the single backend compatibility helper so the
             // rule matches the version summary, resolver, and validator exactly.
             $range = PluginCompatibility::manifestCoreRange($plugin->getManifestJson());
