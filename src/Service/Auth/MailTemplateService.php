@@ -119,13 +119,12 @@ class MailTemplateService
     /**
      * Build the interpolation context for a mail template (issue #56 v2).
      *
-     * Callers still pass flat `$vars` (`user_name`, `code`, `validation_url`, …);
+     * Callers pass flat `$vars` (`user_name`, `code`, `validation_url`, …);
      * this maps them to the unified CMS namespaces so the mail-config picker
      * (`{{system.user_name}}`, `{{system.user_code}}`, `{{system.special.
-     * activation_link}}`, `{{globals.*}}`) resolves at send time. The original
-     * flat keys are kept at the top level as a safety net so any
-     * admin-customised template still using the old `{{user_name}}` form keeps
-     * working during the transition.
+     * activation_link}}`, `{{globals.*}}`) resolves at send time. Those are the
+     * only places a mail template reads a value from: the flat keys are not part
+     * of the context, so a template that writes `{{user_name}}` renders it empty.
      *
      * @param array<string, mixed> $vars       Flat caller-provided placeholder values.
      * @param int|null             $languageId Language of the mail (for globals); null when the CMS has no real language.
@@ -160,9 +159,7 @@ class MailTemplateService
             $system['special'] = $special;
         }
 
-        // Keep the flat keys too (back-compat for any old `{{user_name}}` copy).
-        $context = $vars;
-        $context['system'] = $system;
+        $context = ['system' => $system];
 
         $globals = $languageId === null ? [] : $this->resolveGlobalValues($languageId);
         if ($globals !== []) {

@@ -270,6 +270,31 @@ class MailTemplateServiceTest extends TestCase
     }
 
     /**
+     * A mail template reads its values from `{{system.*}}` and `{{globals.*}}` only. The flat keys the callers pass
+     * (`user_name`, `validation_url`) are mapped into `system`; they are not a second place to read them from, so a
+     * template that still writes `{{user_name}}` does not get the name.
+     */
+    public function testATemplateReadsTheSystemTokensOnlyNeverTheFlatKeys(): void
+    {
+        $body = MailTemplateDefaults::TYPE_CONFIRM . '_body';
+        $service = $this->serviceWithStoredTexts([
+            [
+                'field_name' => $body,
+                'language_id' => self::DEFAULT_LANGUAGE_ID,
+                'content' => '<p>flat:{{user_name}}|{{validation_url}} system:{{system.user_name}}|{{system.special.activation_link}}</p>',
+            ],
+        ]);
+
+        $config = $this->buildConfirm($service, 'de-CH');
+
+        $this->assertSame(
+            '<p>flat:| system:Stefan|http://localhost:3000/validate/1/token</p>',
+            $config['body'],
+            '{{user_name}} stays unreplaced (empty); {{system.user_name}} is replaced.',
+        );
+    }
+
+    /**
      * The stored subject and body follow the one translation chain (the recipient's language, then the effective default
      * language), part by part: an effectively empty body in the recipient's language falls through to the default's body
      * while the subject the recipient's language does have is kept.

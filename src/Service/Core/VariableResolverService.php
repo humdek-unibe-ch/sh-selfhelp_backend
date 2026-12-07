@@ -275,8 +275,7 @@ class VariableResolverService
      *      preferred for the mobile app.
      *   2. `?platform=…` query / form parameter — used by the mobile dev
      *      preview running in a browser.
-     *   3. Legacy `?mobile` truthy flag — kept for the old Ionic app.
-     *   4. Default: 'web'.
+     *   3. Default: 'web'.
      *
      * `mobile_and_web` is normalised to `mobile` for condition evaluation —
      * the Mantine condition builder offers only the binary (web|mobile)
@@ -312,10 +311,6 @@ class VariableResolverService
             if ($normalised === 'web') {
                 return 'web';
             }
-        }
-
-        if ($request->query->get('mobile') || $request->request->get('mobile')) {
-            return 'mobile';
         }
 
         return 'web';
