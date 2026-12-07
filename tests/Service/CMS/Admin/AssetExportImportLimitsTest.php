@@ -40,9 +40,6 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
     private AdminAssetService $adminAssets;
 
     /** @var list<string> */
-    private array $uuids = [];
-
-    /** @var list<string> */
     private array $tempFiles = [];
 
     protected function setUp(): void
@@ -62,9 +59,6 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
 
     protected function tearDown(): void
     {
-        foreach ($this->uuids as $uuid) {
-            @unlink($this->storage->absolutePath($uuid));
-        }
         foreach ($this->tempFiles as $path) {
             @unlink($path);
         }
@@ -75,6 +69,9 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
     {
         $small = $this->newUuid();
         $big = $this->newUuid();
+        // A stored file is named after its bytes: an earlier test may have stored these ones.
+        $bigBytesPath = $this->storage->contentPath(hash('sha256', '12345678901'));
+        @unlink($bigBytesPath);
         $zip = $this->bundle([$small => '12345', $big => '12345678901']);
 
         $result = $this->bundleService(maxFileBytes: 10)->importFromZip($this->upload($zip));
@@ -83,7 +80,7 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
         self::assertSame([['file' => $big, 'error' => 'File is larger than the 10 bytes a bundle file may have']], $result['errors']);
         self::assertNotNull($this->assets->findOneByUuid($small));
         self::assertNull($this->assets->findOneByUuid($big), 'The oversized asset was not created');
-        self::assertFileDoesNotExist($this->storage->absolutePath($big), 'and its bytes never reached the storage');
+        self::assertFileDoesNotExist($bigBytesPath, 'and its bytes never reached the storage');
     }
 
     public function testTheTotalLimitStopsTheImportWhereItIsCrossedAndKeepsWhatCameBefore(): void
@@ -167,10 +164,7 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
 
     private function newUuid(): string
     {
-        $uuid = $this->storage->generateUuid();
-        $this->uuids[] = $uuid;
-
-        return $uuid;
+        return $this->storage->generateUuid();
     }
 
     private function createAsset(string $bytes, string $name): int
@@ -180,7 +174,6 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
         $this->tempFiles[] = $path;
 
         $created = $this->adminAssets->createAsset(new UploadedFile($path, $name . '.txt', null, null, true), ['name' => $name]);
-        $this->uuids[] = $this->asString($created['uuid']);
 
         return $this->asInt($created['id']);
     }

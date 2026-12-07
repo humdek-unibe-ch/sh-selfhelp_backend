@@ -300,7 +300,6 @@ class AdminAssetService extends BaseService
 
         $staged = null;
         $scope = null;
-        $oldHash = $asset->getContentHash();
         $this->entityManager->beginTransaction();
         try {
             // The state before is read from the rows: they hold nothing of the edits above until the flush.
@@ -329,10 +328,8 @@ class AdminAssetService extends BaseService
 
             // The new bytes get their own file, named after their hash; the old bytes stay where they are, so the
             // version that held them can still be sent or shown (F285). Nothing is moved over a file in use, so a
-            // process killed here leaves no half-written file (F97). Bytes that have only their uuid name get
-            // their hash name first.
+            // process killed here leaves no half-written file (F97).
             if ($staged !== null) {
-                $this->storage->keepLegacyBytes($asset->getUuid(), $oldHash);
                 $this->storage->store($staged, (string) $asset->getContentHash());
             }
             $this->recorder->finish($scope, new RevisionWrite(transactionId: $transaction->getId()));

@@ -99,7 +99,6 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
     public function testAnEditWhoseCommitFailsKeepsTheOldBytesAndTheOldRow(): void
     {
         $created = $this->assets->createAsset($this->upload('old bytes', 'qa-commit-edit.txt'), ['name' => 'qa commit edit', 'alt' => 'old alt']);
-        $uuid = $this->asString($created['uuid']);
         $id = $this->asInt($created['id']);
         $oldHash = hash('sha256', 'old bytes');
         $temporaryBefore = $this->temporaryFilesInStorage();
@@ -121,7 +120,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
         self::assertSame('old alt', $row->getAlt(), 'The row is as it was');
         self::assertSame(strlen('old bytes'), $row->getSize());
         self::assertSame($oldHash, $row->getContentHash(), 'The row still points at the old bytes');
-        $path = $this->storage->resolveForDelivery($uuid, $row->getContentHash());
+        $path = $this->storage->resolveForDelivery($row->getContentHash());
         self::assertNotNull($path, 'The old bytes are still served');
         self::assertSame('old bytes', file_get_contents($path));
         self::assertSame($versionBefore, $this->currentVersionOf($id), 'The failed edit left no version');
@@ -130,7 +129,6 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
     public function testADeleteWhoseCommitFailsLeavesTheAssetLive(): void
     {
         $created = $this->assets->createAsset($this->upload('kept bytes', 'qa-commit-delete.txt'), ['name' => 'qa commit delete']);
-        $uuid = $this->asString($created['uuid']);
         $id = $this->asInt($created['id']);
         $hash = hash('sha256', 'kept bytes');
         $versionBefore = $this->currentVersionOf($id);
@@ -149,7 +147,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
         $row = $this->em->getRepository(Asset::class)->find($id);
         self::assertInstanceOf(Asset::class, $row);
         self::assertFalse($row->isDeleted(), 'The mark was rolled back with the rest');
-        $path = $this->storage->resolveForDelivery($uuid, $hash);
+        $path = $this->storage->resolveForDelivery($hash);
         self::assertNotNull($path);
         self::assertSame('kept bytes', file_get_contents($path), 'The file is still there');
         self::assertSame($versionBefore, $this->currentVersionOf($id), 'The failed delete left no version');
@@ -188,8 +186,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
 
     /**
      * Files in the asset storage that are not stored bytes: a staged upload (`.part`) or a backup that a step that
-     * failed or a killed process would leave. Stored bytes are named after their hash or, before the layout by
-     * hash, after the uuid of the asset.
+     * failed or a killed process would leave. Stored bytes are named after their hash.
      *
      * @return list<string>
      */
@@ -198,7 +195,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
         $root = $this->storage->storageRoot();
         $files = [];
         foreach (array_diff(scandir($root) ?: [], ['.', '..']) as $file) {
-            if (!$this->storage->isHash($file) && !$this->storage->isUuid($file)) {
+            if (!$this->storage->isHash($file)) {
                 $files[] = $file;
             }
         }

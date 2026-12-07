@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
 Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
 
 The endpoint-by-endpoint contract is in
@@ -214,9 +214,9 @@ a missing or half-written file:
   staged file; a staged file a killed process left behind (older than an hour)
   is removed by the next upload. If the commit fails after the rename, the new
   file stays as an unreferenced orphan, which is harmless because its name is
-  its content. Assets stored before this layout have their bytes under
-  `var/assets/<uuid>`; they are read from there until the file is replaced,
-  when `keepLegacyBytes()` gives the old bytes their hash name first. Covered
+  its content. The hash name is the only place bytes are read from: a file named
+  after an asset's uuid is not served, attached, exported or restored
+  (`AssetStorageHashOnlyTest`). Covered
   by `AssetFileReplaceTest` (HTTP) and `AdminAssetCommitFailureTest` (a commit
   that fails on purpose).
 - *Delete.* The asset is only marked deleted (row, bytes, grants and history

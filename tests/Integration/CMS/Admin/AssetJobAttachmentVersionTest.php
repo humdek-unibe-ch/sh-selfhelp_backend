@@ -34,12 +34,6 @@ final class AssetJobAttachmentVersionTest extends QaWebTestCase
 
     private const API = '/cms-api/v1';
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     public function testAJobQueuedBeforeAReplaceSendsTheOldBytes(): void
     {
         $admin = $this->loginAsQaAdmin();

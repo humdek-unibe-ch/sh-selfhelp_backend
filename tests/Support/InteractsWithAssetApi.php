@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Service\CMS\Admin\AssetStorageService;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
@@ -18,24 +17,10 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * Stored files are outside the database transaction the tests roll back. They
  * are named after the SHA-256 of their bytes and may be shared by assets (and
  * by tests that run side by side in one storage folder), so a test never deletes
- * them: the folder (`var/test/assets`) is disposable. `removeUploadedAssetFiles()`
- * (call it from `tearDown()`) removes the uuid-named files of the layout before
- * the hash names, which a test may create to stand in for an older asset.
+ * them: the folder (`var/test/assets`) is disposable.
  */
 trait InteractsWithAssetApi
 {
-    /** @var list<string> */
-    private array $uploadedAssetUuids = [];
-
-    protected function removeUploadedAssetFiles(): void
-    {
-        $storage = $this->service(AssetStorageService::class);
-        foreach ($this->uploadedAssetUuids as $uuid) {
-            @unlink($storage->absolutePath($uuid));
-        }
-        $this->uploadedAssetUuids = [];
-    }
-
     /**
      * @return array<string, string>
      */
@@ -53,14 +38,7 @@ trait InteractsWithAssetApi
     protected function uploadRaw(string $token, UploadedFile $file, array $fields = []): array
     {
         $this->client->request('POST', '/cms-api/v1/admin/assets', $fields, ['file' => $file], $this->assetBearer($token));
-        $envelope = $this->decode($this->client->getResponse());
-
-        $data = $envelope['data'] ?? null;
-        if (is_array($data) && is_string($data['uuid'] ?? null)) {
-            $this->uploadedAssetUuids[] = $data['uuid'];
-        }
-
-        return $envelope;
+        return $this->decode($this->client->getResponse());
     }
 
     /**
