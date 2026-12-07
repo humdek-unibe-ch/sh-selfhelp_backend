@@ -13,7 +13,6 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'validation_codes')]
 #[ORM\Index(name: 'idx_validation_codes_id_users', columns: ['id_users'])]
-#[ORM\Index(name: 'idx_validation_codes_id_groups', columns: ['id_groups'])]
 class ValidationCode
 {
 
@@ -30,10 +29,6 @@ class ValidationCode
     #[ORM\ManyToOne(targetEntity: User::class, inversedBy: 'validationCodes')]
     #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', onDelete: 'CASCADE')]
     private ?User $user = null;
-
-    #[ORM\ManyToOne(targetEntity: Group::class, inversedBy: 'validationCodes')]
-    #[ORM\JoinColumn(name: 'id_groups', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    private ?Group $group = null;
 
     public function __construct()
     {
@@ -97,16 +92,6 @@ class ValidationCode
     {
         $this->user = $user;
 
-        return $this;
-    }
-    public function getGroup(): ?Group
-    {
-        return $this->group;
-    }
-
-    public function setGroup(?Group $group): static
-    {
-        $this->group = $group;
         return $this;
     }
 }

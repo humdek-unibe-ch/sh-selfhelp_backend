@@ -26,7 +26,7 @@ use Symfony\Component\Mercure\Jwt\LcobucciFactory;
  * API V1 Auth Events Controller — Mercure subscriber bootstrap.
  *
  * Returns the discovery payload the frontend BFF needs to subscribe to the
- * authenticated user's private ACL change topic on the Mercure hub:
+ * topics the caller may read on the Mercure hub:
  *
  * ```
  * GET /cms-api/v1/auth/events
@@ -35,7 +35,6 @@ use Symfony\Component\Mercure\Jwt\LcobucciFactory;
  *   "status": 200, "message": "OK", "error": null, "logged_in": true, "meta": {...},
  *   "data": {
  *     "hubUrl": "...",
- *     "topic": "...",                 // ACL topic (kept for compatibility)
  *     "impersonationTopic": "...",    // impersonation-status topic
  *     "systemUpdateTopic": "...",     // system-update progress topic (null for guests)
  *     "syncTopics": ["..."],          // live-sync topics: user, each group, each role, public
@@ -52,18 +51,19 @@ use Symfony\Component\Mercure\Jwt\LcobucciFactory;
  *
  * ## Architecture
  *
- * Real-time ACL push is implemented end-to-end with Mercure
+ * Real-time push is implemented end-to-end with Mercure
  * (`symfony/mercure-bundle` + a dockerised Caddy/Mercure hub):
  *
  *   - **Publisher.** {@see \App\EventListener\AclVersionMercurePublisher}
- *     listens on Doctrine `postFlush` and publishes `acl-changed` to
- *     `https://selfhelp.app/users/{id}/acl` whenever a User row's
- *     `acl_version` column changes.
+ *     listens on Doctrine `postFlush` and queues the `changed` notice with the
+ *     tag `acl` for the user's sync topic whenever a User row's `acl_version`
+ *     column changes (the notice and the access stamp are described in
+ *     `docs/developer/31-live-sync-change-notices.md`).
  *   - **Hub.** Holds the long-lived SSE connection on behalf of every
  *     subscriber. PHP-FPM is *never* used for streaming — Symfony only ever
  *     does cheap fire-and-forget POSTs to the hub.
  *   - **Subscriber bootstrap.** This endpoint. Mints a short-lived JWT
- *     scoped to the caller's per-user topic and returns the public hub URL
+ *     scoped to the caller's topics and returns the public hub URL
  *     so the BFF can open an upstream `Authorization: Bearer …` request to
  *     the hub.
  *   - **BFF proxy.** `frontend/src/app/api/auth/events/route.ts` calls this
@@ -107,7 +107,7 @@ class AuthEventsController extends AbstractController
     }
 
     /**
-     * Issue a Mercure subscriber JWT scoped to the current user's ACL topic.
+     * Issue a Mercure subscriber JWT scoped to the topics the caller may read.
      *
      * Wired to `GET /auth/events` via the `auth_events_stream_v1` row in
      * the `api_routes` table (see `migrations/Version20260601000300.php`,
@@ -127,7 +127,6 @@ class AuthEventsController extends AbstractController
 
         if ($user) {
             $userId = (int) $user->getId();
-            $aclTopic = $this->topics->userAclTopic($userId);
             $impersonationTopic = $this->topics->userImpersonationTopic($userId);
             $systemUpdateTopic = $this->topics->userSystemUpdateTopic($userId);
 
@@ -143,7 +142,6 @@ class AuthEventsController extends AbstractController
             }
             $syncTopics[] = $this->topics->syncPublicTopic();
         } else {
-            $aclTopic = null;
             $impersonationTopic = null;
             $systemUpdateTopic = null;
             $syncTopics = [$this->topics->syncPublicTopic()];
@@ -186,7 +184,7 @@ class AuthEventsController extends AbstractController
         // hub, half the file descriptors per logged-in user.
         $token = $factory->create(
             array_values(array_unique(array_merge(
-                array_values(array_filter([$aclTopic, $impersonationTopic, $systemUpdateTopic], static fn (?string $topic): bool => $topic !== null)),
+                array_values(array_filter([$impersonationTopic, $systemUpdateTopic], static fn (?string $topic): bool => $topic !== null)),
                 $syncTopics,
                 $pluginTopics,
             ))),
@@ -203,7 +201,6 @@ class AuthEventsController extends AbstractController
         $response = $this->responseFormatter->formatSuccess(
             [
                 'hubUrl' => $hubUrl,
-                'topic' => $aclTopic,
                 'impersonationTopic' => $impersonationTopic,
                 'systemUpdateTopic' => $systemUpdateTopic,
                 'syncTopics' => $syncTopics,

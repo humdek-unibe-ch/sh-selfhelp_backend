@@ -44,16 +44,6 @@ class LookupRepository extends ServiceEntityRepository
     }
 
     /**
-     * Get the default user type (used for new users)
-     * 
-     * @return Lookup|null The default user type lookup
-     */
-    public function getDefaultUserType(): ?Lookup
-    {
-        return $this->findByTypeAndValue('userTypes', 'user');
-    }
-
-    /**
      * Get all lookups for a given type.
      *
      * @param string $typeCode

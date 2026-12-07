@@ -169,22 +169,16 @@ class AdminAuditService extends BaseService
                 'id' => $auditLog['idResourceTypes'],
                 'lookupCode' => $auditLog['resourceTypeCode'] ?? null,
                 'lookupValue' => $auditLog['resourceTypeName'] ?? null,
-                'code' => $auditLog['resourceTypeCode'] ?? null,  // User-friendly alias
-                'name' => $auditLog['resourceTypeName'] ?? null,  // User-friendly alias
             ],
             'action' => [
                 'id' => $auditLog['idActions'],
                 'lookupCode' => $auditLog['actionCode'] ?? null,
                 'lookupValue' => $auditLog['actionName'] ?? null,
-                'code' => $auditLog['actionCode'] ?? null,  // User-friendly alias
-                'name' => $auditLog['actionName'] ?? null,  // User-friendly alias
             ],
             'permissionResult' => [
                 'id' => $auditLog['idPermissionResults'],
                 'lookupCode' => $auditLog['permissionResultCode'] ?? null,
                 'lookupValue' => $auditLog['permissionResultName'] ?? null,
-                'code' => $auditLog['permissionResultCode'] ?? null,  // User-friendly alias
-                'name' => $auditLog['permissionResultName'] ?? null,  // User-friendly alias
             ],
         ];
     }

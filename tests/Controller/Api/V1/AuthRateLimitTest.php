@@ -28,7 +28,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * The address counters only count a public address the backend really sees.
  * The test client calls from 127.0.0.1, which is infrastructure and never
  * counted; the address tests call "from" a public documentation address
- * instead (a direct call, so the result does not depend on TRUSTED_PROXIES).
+ * instead (a direct call, so the result does not depend on SYMFONY_TRUSTED_PROXIES).
  * Which address counts in which proxy setup is covered by
  * {@see \App\Tests\Unit\Service\Auth\AuthThrottleServiceTest}.
  */

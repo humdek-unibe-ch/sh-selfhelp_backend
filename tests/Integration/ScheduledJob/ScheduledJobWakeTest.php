@@ -228,7 +228,7 @@ final class ScheduledJobWakeTest extends QaKernelTestCase
         self::assertSame(QaPlatformPluginFixture::SLEEP_JOB, $job->getJobType()->getLookupCode());
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_QUEUED, $job->getStatus()->getLookupCode());
         self::assertSame($user->getId(), $job->getUser()?->getId());
-        self::assertSame(['sleep_seconds' => 0, 'label' => 'now'], $job->getConfig());
+        self::assertSame(['sleep_seconds' => 0, 'label' => 'now'], $this->withoutSchedule($job));
         self::assertLessThanOrEqual(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), $job->getDateToBeExecuted());
         self::assertSame(1, $this->wake->length(), 'A job queued for now wakes the scheduler.');
     }
@@ -254,7 +254,7 @@ final class ScheduledJobWakeTest extends QaKernelTestCase
         $job = $this->em->getRepository(ScheduledJob::class)->find($id);
         self::assertInstanceOf(ScheduledJob::class, $job);
         self::assertSame('2031-03-04 05:06:00', $job->getDateToBeExecuted()->format('Y-m-d H:i:s'));
-        self::assertSame(['label' => 'later'], $job->getConfig());
+        self::assertSame(['label' => 'later'], $this->withoutSchedule($job));
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_QUEUED, $job->getStatus()->getLookupCode());
         self::assertSame(0, $this->wake->length(), 'A job for later waits for its time.');
     }
@@ -298,6 +298,19 @@ final class ScheduledJobWakeTest extends QaKernelTestCase
     }
 
     // -- helpers --------------------------------------------------------------------------
+
+    /**
+     * What the plugin gave a queued job, without the `schedule` intent the host stamps on every job.
+     *
+     * @return array<mixed>
+     */
+    private function withoutSchedule(ScheduledJob $job): array
+    {
+        $config = $job->getConfig() ?? [];
+        unset($config['schedule']);
+
+        return $config;
+    }
 
     private function scheduleDueNow(string $description): ScheduledJob|false
     {

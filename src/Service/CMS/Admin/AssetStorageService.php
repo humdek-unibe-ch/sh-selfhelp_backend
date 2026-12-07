@@ -22,9 +22,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * cannot serve it directly. A file is never changed or removed once it is
  * there: replacing an asset's file stores the new bytes under their own hash and
  * the row points at it, so the bytes of every earlier version stay (F285) and a
- * killed process leaves nothing half done (F97). Assets stored before this
- * layout have their bytes under `<storage dir>/<uuid>`; they are read from
- * there until the file is replaced, when the old bytes get their hash name.
+ * killed process leaves nothing half done (F97). There is no other place a file
+ * is read from: a file named after an asset's uuid is not an asset's bytes.
  *
  * Delivery goes through {@see \App\Controller\Api\V1\AssetController}, which
  * applies {@see AssetAccessService} on every request.
@@ -61,15 +60,6 @@ class AssetStorageService
     public function storageRoot(): string
     {
         return rtrim($this->storageDir, '/\\');
-    }
-
-    /**
-     * Absolute location on disk of the bytes an asset had before the layout by
-     * hash (`<storage dir>/<uuid>`). New bytes never go here.
-     */
-    public function absolutePath(string $uuid): string
-    {
-        return $this->storageRoot() . '/' . $uuid;
     }
 
     /**
@@ -133,26 +123,6 @@ class AssetStorageService
     }
 
     /**
-     * Give bytes that sit under the old name (`<uuid>`) their hash name, as a hard link (a copy where the file
-     * system has none), before a replace moves the asset to other bytes. The old bytes then stay reachable by the
-     * hash of the version that holds them. Nothing happens for bytes that have their hash name already.
-     */
-    public function keepLegacyBytes(string $uuid, ?string $hash): void
-    {
-        if ($hash === null || !$this->isHash($hash)) {
-            return;
-        }
-        $legacy = $this->absolutePath($uuid);
-        $target = $this->contentPath($hash);
-        if (is_file($target) || !is_file($legacy)) {
-            return;
-        }
-        if (!@link($legacy, $target) && !@copy($legacy, $target)) {
-            throw new \RuntimeException('Unable to keep the current file of the asset');
-        }
-    }
-
-    /**
      * Drop a staged file that will not be used (the transaction failed).
      */
     public function discardStaged(?string $stagedPath): void
@@ -175,28 +145,21 @@ class AssetStorageService
      */
     public function resolveAsset(Asset $asset): ?string
     {
-        return $this->resolveForDelivery($asset->getUuid(), $asset->getContentHash());
+        return $this->resolveForDelivery($asset->getContentHash());
     }
 
     /**
-     * Resolve bytes to an existing file inside the storage root, refusing anything that is not a uuid or escapes
-     * the root (symlinks). The file named after the hash is the bytes; an asset stored before the layout by hash
-     * has them under its uuid. Returns null when the file is missing or unsafe.
+     * Resolve bytes to an existing file inside the storage root, refusing anything that is not a SHA-256 or escapes
+     * the root (symlinks). The file named after the hash is the bytes. Returns null when the hash is missing, the
+     * file is missing or it is unsafe.
      */
-    public function resolveForDelivery(string $uuid, ?string $contentHash = null): ?string
+    public function resolveForDelivery(?string $contentHash): ?string
     {
-        if ($contentHash !== null && $this->isHash($contentHash)) {
-            $byHash = $this->safeFile($this->contentPath($contentHash));
-            if ($byHash !== null) {
-                return $byHash;
-            }
-        }
-
-        if (!$this->isUuid($uuid)) {
+        if ($contentHash === null || !$this->isHash($contentHash)) {
             return null;
         }
 
-        return $this->safeFile($this->absolutePath($uuid));
+        return $this->safeFile($this->contentPath($contentHash));
     }
 
     /**

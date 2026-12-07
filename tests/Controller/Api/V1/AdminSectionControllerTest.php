@@ -287,7 +287,7 @@ class AdminSectionControllerTest extends BaseControllerTest
                 [],
                 [],
                 ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
-                (string) json_encode(['childSectionId' => $childId, 'oldParentSectionId' => $p1, 'position' => 0])
+                (string) json_encode(['sections' => [['sectionId' => $childId, 'oldParentSectionId' => $p1, 'position' => 0]]])
             );
             $this->assertSame(
                 Response::HTTP_OK,
@@ -324,7 +324,7 @@ class AdminSectionControllerTest extends BaseControllerTest
                 [],
                 [],
                 ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
-                (string) json_encode(['childSectionId' => 999999])
+                (string) json_encode(['sections' => [['sectionId' => 999999]]])
             );
             $this->assertSame(
                 Response::HTTP_NOT_FOUND,
@@ -1098,8 +1098,7 @@ class AdminSectionControllerTest extends BaseControllerTest
                 'fields' => [
                     'content' => [
                         'en-GB' => [
-                            'content' => 'Test Title',
-                            'meta' => null
+                            'content' => 'Test Title'
                         ]
                     ]
                 ],
@@ -1142,5 +1141,63 @@ class AdminSectionControllerTest extends BaseControllerTest
             [],
             ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]
         );
+    }
+
+    /**
+     * A translation entry of an import holds `content` and nothing else: the retired SelfHelp 1 `meta` key is refused
+     * like any other unknown key (by the request schema, naming the key).
+     * @group admin
+     * @group section-import
+     */
+    public function testImportRefusesTheRetiredMetaKeyOfATranslationEntry(): void
+    {
+        $answer = $this->importRefusalOf(['content' => ['en-GB' => ['content' => 'Test Title', 'meta' => null]]]);
+
+        $this->assertStringContainsString('meta', $answer, 'The refusal names the retired key.');
+    }
+
+    /**
+     * An entry without a text (`content` missing or null) is refused as well: there is no value to import.
+     * @group admin
+     * @group section-import
+     */
+    public function testImportRefusesATranslationEntryWithoutAText(): void
+    {
+        foreach ([['en-GB' => ['content' => null]], ['en-GB' => ['meta' => 'x']], ['en-GB' => new \stdClass()]] as $locales) {
+            $this->importRefusalOf(['content' => $locales]);
+        }
+    }
+
+    /**
+     * Post one `alert` section with the given fields to the import of the home page, expect the refusal of the request
+     * schema and return the answer. The status is only asserted to be an error: the section import controllers
+     * answer a failed request validation with their catch-all 500 today (F278), which this test does not pin.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function importRefusalOf(array $fields): string
+    {
+        $token = $this->getAdminAccessToken();
+
+        $this->client->request(
+            'POST',
+            sprintf('/cms-api/v1/admin/pages/%d/sections/import', $this->homePageId()),
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+            (string) json_encode(['sections' => [[
+                'section_name' => 'qa-import-entry-shape',
+                'style_name' => 'alert',
+                'fields' => $fields,
+                'children' => [],
+            ]]])
+        );
+
+        $response = $this->client->getResponse();
+        $this->assertGreaterThanOrEqual(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), 'The import must be refused: ' . $response->getContent());
+        $error = $this->asString($this->decodeArray()['error'] ?? null, 'The answer carries the error text.');
+        $this->assertStringContainsString('requests/section/import_sections', $error, 'The request schema refused it.');
+
+        return $error;
     }
 }

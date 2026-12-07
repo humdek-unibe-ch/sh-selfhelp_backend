@@ -41,7 +41,7 @@ final class NavigationMenuItemTranslationSupport
             if (!is_array($row)) {
                 continue;
             }
-            $languageId = $row['language_id'] ?? $row['languageId'] ?? null;
+            $languageId = $row['language_id'] ?? null;
             if (!is_numeric($languageId)) {
                 continue;
             }
@@ -120,7 +120,7 @@ final class NavigationMenuItemTranslationSupport
         /** @var array<int, true> $seenLanguageIds */
         $seenLanguageIds = [];
         foreach ($translations as $row) {
-            $languageId = $row['language_id'] ?? $row['languageId'] ?? null;
+            $languageId = $row['language_id'] ?? null;
             $label = $row['label'] ?? null;
             if (!is_int($languageId) && !is_numeric($languageId)) {
                 continue;

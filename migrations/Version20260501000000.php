@@ -19,9 +19,7 @@ use Doctrine\Migrations\AbstractMigration;
  * This is the SQUASHED, MIGRATIONS-ONLY install entry point. A brand-new
  * empty MySQL database boots the backend by running this migration class
  * (and the four seed-data migrations that immediately follow it) — there
- * is NO requirement to load `db/new_create_db.sql` or any other legacy
- * SQL dump first. That older dual-bootstrap contract is intentionally
- * dropped.
+ * is NO requirement to load any SQL dump first.
  *
  * What this migration creates:
  *   - Every runtime-used schema object under canonical
@@ -43,15 +41,13 @@ use Doctrine\Migrations\AbstractMigration;
  *     styles, system pages, api_routes, permissions or default groups —
  *     those rows are added by the four `Version20260501000100`,
  *     `Version20260501000200`, `Version20260501000300` and
- *     `Version20260501000400` seed migrations.
+ *     `Version20260501000400` seed migrations (they read the SelfHelp 2
+ *     seed files in `db/seed/`).
  *   - It does not preserve the legacy mixed-case schema. Pre-release
- *     breaking change: there is no in-place rename of an existing
- *     `db/new_create_db.sql` install; that flow is gone.
+ *     breaking change: there is no in-place rename of an older
+ *     SelfHelp 1 install; that flow is gone.
  *
- * DO NOT add migrations BEFORE this one. The legacy migration history
- * is archived under `db/legacy/` for historical reference only.
- *
- * @see db/legacy/README.md for the deprecated bootstrap files.
+ * DO NOT add migrations BEFORE this one.
  */
 final class Version20260501000000 extends AbstractMigration
 {

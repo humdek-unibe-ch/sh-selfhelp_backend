@@ -34,12 +34,6 @@ final class AssetFolderTreeTest extends QaWebTestCase
     private const EDITOR_EMAIL = 'qa.asset.tree.editor@selfhelp.test';
     private const EDITOR_ROLE = 'qa_asset_tree_role';
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     /** A5 */
     public function testASiblingNameInAnotherLetterCaseIsAConflictAnEmptyNameIsRefusedAndTheSameNameElsewhereIsFine(): void
     {

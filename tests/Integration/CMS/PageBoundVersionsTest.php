@@ -74,7 +74,6 @@ final class PageBoundVersionsTest extends QaWebTestCase
 
     protected function tearDown(): void
     {
-        $this->removeUploadedAssetFiles();
         $this->service(ResourceReadIndex::class)->invalidate();
         QaItemPluginFixture::forgetCaches(
             $this->service(CacheService::class),

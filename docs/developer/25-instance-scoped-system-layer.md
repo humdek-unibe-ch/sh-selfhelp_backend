@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (mobile app version configuration).
+Last verified: 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
 Source of truth: `src/Entity/System/`, `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, and `config/schemas/api/v1`.
 
 The **system layer** lets a CMS admin view this instance's version and health,
@@ -44,7 +44,9 @@ work. Two hard rules follow and are enforced in code:
 ### The operation entity
 
 `system_update_operations` is the audit trail. Key fields: server-derived
-`instance_id`, unique `operation_id`, `target_version`, `status`,
+`instance_id`, unique `operation_id`, `target_version`, `kind` (`core`,
+`frontend` or `mobile-preview`: every operation names it when it is created, the
+column has no default and the constructor refuses any other value), `status`,
 `progress_percent`, `steps_json`, `message`, `accepted_migration_risk`,
 `id_requested_by_users` (`ON DELETE SET NULL`), `requested_at`, `updated_at` (all UTC).
 

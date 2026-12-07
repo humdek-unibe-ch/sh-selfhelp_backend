@@ -208,7 +208,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'p.url',
                 'p.is_headless as is_headless',
                 'p.is_open_access as is_open_access',
-                'p.is_system as is_system',
+                "CASE WHEN pt.kind = 'system' THEN true ELSE false END as is_system",
+                "CASE WHEN pt.kind = 'settings' THEN true ELSE false END as is_settings",
                 'pat.id as id_page_access_types',
                 'pt.id as id_page_types',
                 "COALESCE(psurf.lookupCode, 'public') as page_surface",
@@ -299,13 +300,15 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 'p.url',
                 'p.is_headless as is_headless',
                 'p.is_open_access as is_open_access',
-                'p.is_system as is_system',
+                "CASE WHEN pt.kind = 'system' THEN true ELSE false END as is_system",
+                "CASE WHEN pt.kind = 'settings' THEN true ELSE false END as is_settings",
                 'IDENTITY(p.pageAccessType) as id_page_access_types',
                 'IDENTITY(p.pageType) as id_page_types',
                 "COALESCE(psurf.lookupCode, 'public') as page_surface",
                 '15 as crud' // Full permissions for admin
             ])
             ->from(Page::class, 'p')
+            ->leftJoin('p.pageType', 'pt')
             ->leftJoin('p.pageSurface', 'psurf')
             ->orderBy('p.id', 'ASC');
         $deleted->applyTo($qb, 'p');
@@ -463,8 +466,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * Returns total plus one count per bucket. Because `blocked` wins over
      * status, the buckets are disjoint; they do NOT necessarily sum to total
-     * (a user whose status is outside the counted buckets — e.g. the legacy
-     * `interested` / `auto_created` codes — is in total but no bucket).
+     * (a user without a status — `users.id_status` is nullable — is in total
+     * but no bucket).
      *
      * @param list<int>|null $accessibleGroupIds
      * @param list<string>   $buckets status lookup codes to count (excl. `blocked`)
@@ -505,9 +508,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             if (is_string($statusCode) && array_key_exists($statusCode, $counts)) {
                 $counts[$statusCode] += $n;
             }
-            // A status outside the buckets (legacy `interested` /
-            // `auto_created`) counts toward `total` only — see the contract on
-            // AdminUserService::STATUS_BUCKETS.
+            // A user without a status counts toward `total` only — see the
+            // contract on AdminUserService::STATUS_BUCKETS.
         }
 
         return $counts;

@@ -85,6 +85,13 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         self::assertSame(['recurring' => self::NAME], $jobs[0]['config']);
         self::assertSame('QA recurring sweep', $jobs[0]['description']);
         $this->assertDueAtTheNextFiveMinuteMark($jobs[0]['due']);
+
+        // Every job has its schedule intent: the recurring job of a plugin is stamped with it when it is queued.
+        $schedule = self::asArray($jobs[0]['schedule']);
+        self::assertFalse($schedule['wall_clock'] ?? null, 'A recurring run keeps its instant: it is not a wall-clock schedule.');
+        self::assertSame('cms_default', $schedule['timezone_source'] ?? null, 'The job belongs to nobody: the CMS default timezone applies.');
+        self::assertNotSame('', self::asString($schedule['timezone'] ?? ''));
+        self::assertNotSame('', self::asString($schedule['local_datetime'] ?? ''));
     }
 
     public function testInstallingAnEnabledPluginQueuesTheJobAndInstallingADisabledOneDoesNot(): void
@@ -380,7 +387,9 @@ final class PluginRecurringJobTest extends QaKernelTestCase
     /**
      * The jobs of the sweep type, oldest first.
      *
-     * @return list<array{id: int, status: string, due: \DateTimeImmutable, config: array<string, mixed>, description: string}>
+     * `config` is what the plugin job carries, `schedule` the intent the host stamps on every job.
+     *
+     * @return list<array{id: int, status: string, due: \DateTimeImmutable, config: array<string, mixed>, schedule: mixed, description: string}>
      */
     private function jobs(?string $status = null): array
     {
@@ -395,11 +404,15 @@ final class PluginRecurringJobTest extends QaKernelTestCase
 
         $jobs = [];
         foreach ($rows as $row) {
+            $config = self::asArray(json_decode(self::coerceString($row['config']), true));
+            $schedule = $config['schedule'] ?? null;
+            unset($config['schedule']);
             $job = [
                 'id' => self::coerceInt($row['id']),
                 'status' => self::coerceString($row['status']),
                 'due' => new \DateTimeImmutable(self::coerceString($row['due']), new \DateTimeZone('UTC')),
-                'config' => self::asArray(json_decode(self::coerceString($row['config']), true)),
+                'config' => $config,
+                'schedule' => $schedule,
                 'description' => self::coerceString($row['description']),
             ];
             if ($status === null || $job['status'] === $status) {

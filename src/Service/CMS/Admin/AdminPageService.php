@@ -10,6 +10,7 @@ namespace App\Service\CMS\Admin;
 use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
+use App\Entity\PageType;
 use App\Entity\PageTypeField;
 use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
@@ -126,6 +127,13 @@ class AdminPageService extends BaseService
         foreach (self::RIGHT_PERMISSIONS as $right => $permission) {
             $rights[$right] = $this->callerHoldings->holdsPermission($userId, $permission)
                 && $this->callerHoldings->holdsGrantBits($userId, $pagesTypeId, $pageId, self::RIGHT_GRANT_BITS[$right]);
+        }
+
+        // System and settings pages are never deleted; the server carries the refusal
+        // in can_delete so every caller (superuser included) draws no Delete control.
+        $page = $this->pageRepository->find($pageId);
+        if ($page !== null && ($page->isSystem() || $page->isSettings())) {
+            $rights['can_delete'] = false;
         }
 
         return $rights;
@@ -260,10 +268,10 @@ class AdminPageService extends BaseService
             }
         }
 
-        // Get default page type (experiment)
-        $pageType = $this->pageTypeRepository->findOneBy(['name' => 'experiment']);
+        // New pages are always the content type (was `experiment`).
+        $pageType = $this->pageTypeRepository->findOneBy(['name' => PageType::CONTENT]);
         if (!$pageType) {
-            $this->throwNotFound("Default page type 'experiment' not found");
+            $this->throwNotFound("Default page type '" . PageType::CONTENT . "' not found");
         }
 
         // Create new page entity
@@ -276,7 +284,6 @@ class AdminPageService extends BaseService
         $page->setUrl($url);
         $page->setParentPage($parentPage);
         $page->setPageType($pageType);
-        $page->setIsSystem(false);
 
         $accessScope = null;
         /** @var array<int, RevisionScope> $groupScopes */
@@ -464,25 +471,21 @@ class AdminPageService extends BaseService
             }
 
             if (array_key_exists('pageAccessTypeCode', $pageData)) {
-                if ($pageData['pageAccessTypeCode'] === null) {
-                    // Set to null if explicitly provided as null
-                    $page->setPageAccessType(null);
-                } else {
-                    // Find the page access type lookup
-                    $pageAccessType = $this->lookupService->findByTypeAndCode(
-                        LookupService::PAGE_ACCESS_TYPES,
-                        $this->asString($pageData['pageAccessTypeCode'])
+                // `pages.id_page_access_types` is NOT NULL: the code must name an
+                // existing access type (the request schema allows strings only).
+                $pageAccessType = $this->lookupService->findByTypeAndCode(
+                    LookupService::PAGE_ACCESS_TYPES,
+                    $this->asString($pageData['pageAccessTypeCode'])
+                );
+
+                if (!$pageAccessType) {
+                    throw new ServiceException(
+                        'Invalid page access type',
+                        Response::HTTP_BAD_REQUEST
                     );
-
-                    if (!$pageAccessType) {
-                        throw new ServiceException(
-                            'Invalid page access type',
-                            Response::HTTP_BAD_REQUEST
-                        );
-                    }
-
-                    $page->setPageAccessType($pageAccessType);
                 }
+
+                $page->setPageAccessType($pageAccessType);
             }
 
             // CMS-in-CMS surface (public|cms). NULL clears the FK (resolves to
@@ -683,16 +686,13 @@ class AdminPageService extends BaseService
             // Check if user has delete access to the page
             $this->userContextAwareService->checkAdminAccess((string) $page->getKeyword(), 'delete');
 
-            // Block deletion of system pages. Pages flagged as `is_system = 1`
-            // (e.g. the GDPR `/privacy` notice seeded by migration
-            // Version20260601000500) MUST remain reachable on every install,
-            // because regulators expect a privacy notice to be permanently
-            // available even when admins customise the rest of the CMS.
-            // Admins can still edit / extend / translate the content; only
-            // deleting the page is blocked.
-            if ($page->isSystem()) {
+            // System and settings pages cannot be deleted (F35). Editors can still
+            // change their content; only deleting the page is blocked.
+            if ($page->isSystem() || $page->isSettings()) {
                 throw new ServiceException(
-                    'Cannot delete system pages. This page is marked as a system page and is required for the platform to function correctly.',
+                    $page->isSettings()
+                        ? 'Cannot delete settings pages. Configuration pages are required for the platform to function correctly.'
+                        : 'Cannot delete system pages. This page is a system page and is required for the platform to function correctly.',
                     Response::HTTP_FORBIDDEN
                 );
             }
@@ -1031,10 +1031,12 @@ class AdminPageService extends BaseService
      */
     private function attachMenuEligibility(array $pages): array
     {
-        // Resolved by NAME (see PageType::PUBLIC_NAVIGABLE_PAGE_TYPES).
+        // Kind not settings (content + system); see PageTypeRepository::findPublicNavigableIds().
         $publicNavigableTypeIds = $this->pageTypeRepository->findPublicNavigableIds();
 
         foreach ($pages as &$page) {
+            $page['is_system'] = (bool) ($page['is_system'] ?? false);
+            $page['is_settings'] = (bool) ($page['is_settings'] ?? false);
             $pageTypeId = $page['id_page_types'] ?? null;
             $page['menu_eligible'] = !is_numeric($pageTypeId)
                 || in_array((int) $pageTypeId, $publicNavigableTypeIds, true);

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation\Kind;
 
+use App\Entity\PageKind;
 use App\Exception\ServiceException;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminPageService;
@@ -46,14 +47,11 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see AdminPageService::updatePage()} / {@see AdminSectionService::updateSection()}, so validation, journal and
  * cache clearing are theirs. The caches are cleared again after the commit (the domain services clear inside the
  * transaction), and the `page_draft` notice goes out after it. The edit lock of the page is only read, never taken.
- * The settings pages that are read live (`sh-global-values`, `sh-mail-config`, `sh-cms-preferences`,
- * `sh-mobile-config`) have no draft: their units change the live value and the draft version stays.
+ * Settings pages (page type kind `settings`) are read live: no draft, no publish. Their units change the live
+ * value and the draft version stays.
  */
 final class PageTranslationAdapter implements TranslationKindAdapter
 {
-    /** Settings pages that are read live: no draft, no publish (contract C6). */
-    public const LIVE_PAGES = ['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-mobile-config'];
-
     public const GLOBAL_VALUES_PAGE = 'sh-global-values';
 
     /** The field of the global values page that holds the per-language JSON object. */
@@ -171,15 +169,23 @@ final class PageTranslationAdapter implements TranslationKindAdapter
         $pageId = $writes[0]->unit->itemId;
         $results = [];
         $connection = $this->entityManager->getConnection();
-        $keyword = $connection->fetchOne('SELECT keyword FROM pages WHERE id = :id AND deleted_at IS NULL', ['id' => $pageId], ['id' => ParameterType::INTEGER]);
-        if (!is_string($keyword)) {
+        $pageRow = $connection->fetchAssociative(
+            'SELECT p.keyword, pt.kind
+             FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types
+             WHERE p.id = :id AND p.deleted_at IS NULL',
+            ['id' => $pageId],
+            ['id' => ParameterType::INTEGER],
+        );
+        if (!is_array($pageRow) || !is_string($pageRow['keyword'] ?? null)) {
             foreach ($writes as $write) {
                 $results[$write->unit->unitId] = TranslationRefusal::NOT_FOUND;
             }
 
             return $results;
         }
-        $live = in_array($keyword, self::LIVE_PAGES, true);
+        $keyword = $pageRow['keyword'];
+        $live = ($pageRow['kind'] ?? '') === PageKind::Settings->value;
         $sourceLanguageId = $this->resolver->effectiveDefaultLanguageId();
         $touchedSections = [];
 

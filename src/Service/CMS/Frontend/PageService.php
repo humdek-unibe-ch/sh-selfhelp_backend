@@ -170,9 +170,7 @@ class PageService extends BaseService
                 $removeType = $mode === LookupService::PAGE_ACCESS_TYPES_MOBILE ? LookupService::PAGE_ACCESS_TYPES_WEB : LookupService::PAGE_ACCESS_TYPES_MOBILE;
                 $removeTypeId = $this->lookupService->getLookupIdByCode(LookupService::PAGE_ACCESS_TYPES, $removeType);
 
-                // Public navigation renders content pages only; system page types
-                // (intern, maintenance, emails, global_css, …) never appear.
-                // Resolved by name — see PageType::PUBLIC_NAVIGABLE_PAGE_TYPES.
+                // Public navigation: every kind except settings (content + system).
                 $publicNavigableTypeIds = $this->pageTypeRepository->findPublicNavigableIds();
 
                 // If mode is both, do not remove any type
@@ -196,7 +194,7 @@ class PageService extends BaseService
                         return true;
                     }
 
-                    return ($item['id_page_access_types'] ?? null) != $removeTypeId;
+                    return $this->asInt($item['id_page_access_types']) !== $removeTypeId;
                 }));
 
                 // Extract page IDs for fetching translations
@@ -234,17 +232,10 @@ class PageService extends BaseService
                     $pageId = $this->asInt($page['id_pages']);
                     $translations = $pageTitleTranslations[$pageId] ?? [];
 
-                    $page['title'] = null;
-                    if (isset($translations['title'])) {
-                        $page['title'] = $translations['title'];
-                    } elseif (!empty($translations)) {
-                        // Fallback: first translated display=1 field (legacy behaviour)
-                        $page['title'] = reset($translations) ?: null;
-                    }
-
-                    $page['description'] = isset($translations['description'])
-                        ? $translations['description']
-                        : null;
+                    // A page whose chain finds no title has none: `title` is null and no other field
+                    // (the description, say) stands in for it (F460).
+                    $page['title'] = $translations['title'] ?? null;
+                    $page['description'] = $translations['description'] ?? null;
 
                     $page['children'] = []; // Initialize children array
                     $pagesMap[$pageId] = &$page;
@@ -432,8 +423,7 @@ class PageService extends BaseService
      * - Pages flagged `mobile` only resolve for `mobile` callers.
      * - When `$mode` is null (legacy callers / internal callers), the
      *   check is skipped for back-compat.
-     * - Pages with no `id_page_access_types` are treated as `web` (legacy
-     *   default).
+     * - Every page has an `id_page_access_types` (the column is NOT NULL).
      *
      * Preview enforcement:
      * - Readability is decided first (same 404/403 as without `preview`).
@@ -705,8 +695,10 @@ class PageService extends BaseService
      */
     private function assertPageAccessForMode(\App\Entity\Page $page, string $mode): void
     {
-        $pageType = $page->getPageAccessType();
-        $pageMode = $pageType ? strtolower((string) $pageType->getLookupCode()) : \App\Service\Core\LookupService::PAGE_ACCESS_TYPES_WEB;
+        // `pages.id_page_access_types` is NOT NULL: every page names its platform.
+        $pageAccessType = $page->getPageAccessType()
+            ?? throw new \LogicException(sprintf('Page "%s" has no access type.', (string) $page->getKeyword()));
+        $pageMode = strtolower((string) $pageAccessType->getLookupCode());
 
         if ($pageMode === \App\Service\Core\LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB) {
             return;
@@ -864,10 +856,10 @@ class PageService extends BaseService
      * Extract language-specific translations from multi-language translation data
      * 
      * Converts from:
-     * section['translations'][language_id][field_name] = {content, meta}
+     * section['translations'][language_id][field_name] = {content}
      * 
      * To:
-     * section[field_name] = {content, meta}
+     * section[field_name] = {content}
      * 
      * Each field takes the first language of the chain whose content is not missing
      * ({@see TranslationResolver::pickEntryAlong()}). A field with no value along the chain keeps what
@@ -898,10 +890,7 @@ class PageService extends BaseService
                     }
                     foreach ($fieldsOfLanguage as $fieldName => $fieldData) {
                         if (is_array($fieldData) && array_key_exists('content', $fieldData)) {
-                            $entriesByField[(string) $fieldName][$chainLanguageId] = [
-                                'content' => $fieldData['content'],
-                                'meta' => $fieldData['meta'] ?? null,
-                            ];
+                            $entriesByField[(string) $fieldName][$chainLanguageId] = ['content' => $fieldData['content']];
                         }
                     }
                 }
@@ -1651,8 +1640,7 @@ class PageService extends BaseService
         foreach ($sections as $section) {
             $key = $this->altlessImageKey($section);
             if ($key !== null && isset($alts[$key])) {
-                $meta = is_array($section['alt'] ?? null) ? ($section['alt']['meta'] ?? null) : null;
-                $section['alt'] = ['content' => $alts[$key], 'meta' => $meta];
+                $section['alt'] = ['content' => $alts[$key]];
             }
             if (is_array($section['children'] ?? null)) {
                 $section['children'] = $this->fillAltlessImages(
@@ -1791,7 +1779,7 @@ class PageService extends BaseService
             if ($styleName === StyleNames::STYLE_ENTRY_RECORD_DELETE && !isset($section['record_id'])) {
                 $recordId = $sectionData['record_id'] ?? null;
                 if (is_int($recordId) || is_float($recordId) || (is_string($recordId) && $recordId !== '')) {
-                    $section['record_id'] = ['content' => (string) $recordId, 'meta' => null];
+                    $section['record_id'] = ['content' => (string) $recordId];
                 }
             }
             // A delete is refused without the version of the record it is based on (409 when it is old),
@@ -1801,7 +1789,7 @@ class PageService extends BaseService
                 $boundId = is_array($section['record_id'] ?? null) ? ($section['record_id']['content'] ?? null) : null;
                 if (is_string($boundId) && ctype_digit($boundId) && (int) $boundId > 0) {
                     try {
-                        $section['record_version'] = ['content' => (string) $this->dataService->getRecordVersion((int) $boundId), 'meta' => null];
+                        $section['record_version'] = ['content' => (string) $this->dataService->getRecordVersion((int) $boundId)];
                     } catch (ServiceException) {
                         unset($section['record_version']);
                     }
@@ -1854,7 +1842,7 @@ class PageService extends BaseService
 
                 // Step 9: `retrieved_data` is internal scaffolding for the
                 // interpolation pass that just ran on this section. Once we're
-                // here every `{{var}}` in `content`/`meta`/`css`/etc has been
+                // here every `{{var}}` in `content`/`css`/etc has been
                 // substituted, so the field has no FE consumer (verified by
                 // ripgrep against `sh-selfhelp_frontend/src` — zero hits) and
                 // payload bloat is real for list widgets that load hundreds of
@@ -2601,13 +2589,9 @@ class PageService extends BaseService
             }
         }
 
-        // Interpolate content and meta fields if they exist
+        // Interpolate the content field if it exists
         if (isset($section['content']) && is_array($section['content'])) {
             $section['content'] = $this->interpolationService->interpolateArray($section['content'], $interpolationData);
-        }
-
-        if (isset($section['meta']) && is_array($section['meta'])) {
-            $section['meta'] = $this->interpolationService->interpolateArray($section['meta'], $interpolationData);
         }
 
         // Interpolate only fields that actually exist in this section
@@ -2628,10 +2612,8 @@ class PageService extends BaseService
                 $this->clockBoundaries->noteText($section[$field]);
             }
         }
-        foreach (['content', 'meta'] as $field) {
-            if (isset($section[$field])) {
-                $this->clockBoundaries->noteTexts($section[$field]);
-            }
+        if (isset($section['content'])) {
+            $this->clockBoundaries->noteTexts($section['content']);
         }
         foreach ($section as $fieldValue) {
             if (is_array($fieldValue) && isset($fieldValue['content']) && is_string($fieldValue['content'])) {
@@ -2723,6 +2705,9 @@ class PageService extends BaseService
                 }
                 
                 $section['data_config'] = $dataConfigArray;
+            } else {
+                // The page carries the parsed list of configurations or nothing: a text that is no such list is not passed on as text.
+                $section['data_config'] = null;
             }
         }
     }

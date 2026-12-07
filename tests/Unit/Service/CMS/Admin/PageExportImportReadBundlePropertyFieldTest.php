@@ -90,9 +90,6 @@ final class PageExportImportReadBundlePropertyFieldTest extends TestCase
 
     private function readMethod(): ReflectionMethod
     {
-        $method = new ReflectionMethod(PageExportImportService::class, 'readBundlePropertyField');
-        $method->setAccessible(true);
-
-        return $method;
+        return new ReflectionMethod(PageExportImportService::class, 'readBundlePropertyField');
     }
 }

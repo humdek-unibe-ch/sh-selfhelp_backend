@@ -85,42 +85,26 @@ final class PluginCompatibilityTest extends TestCase
         self::assertSame($accepted, PluginCompatibility::pluginApiSatisfied($host, $declared));
     }
 
-    public function testManifestCoreRangePrefersSelfhelpThenFallsBackToCore(): void
+    public function testManifestCoreRangeReadsCompatibilitySelfhelpOnly(): void
     {
         self::assertSame(
             '>=0.1.0 <0.2.0',
             PluginCompatibility::manifestCoreRange(['compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0']]),
-            'author manifest field compatibility.selfhelp wins',
+            'the manifest field compatibility.selfhelp',
         );
-        self::assertSame(
-            '>=0.1.0 <0.3.0',
+        self::assertNull(
             PluginCompatibility::manifestCoreRange(['compatibility' => ['core' => '>=0.1.0 <0.3.0']]),
-            'registry release field compatibility.core is the fallback',
+            'compatibility.core is the key of a registry release document, not of a manifest',
         );
         self::assertSame(
             '>=0.1.0 <0.2.0',
             PluginCompatibility::manifestCoreRange([
                 'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'core' => '>=0.1.0 <0.9.0'],
             ]),
-            'selfhelp takes precedence when both are present',
+            'selfhelp alone counts when both are present',
         );
         self::assertNull(PluginCompatibility::manifestCoreRange([]));
         self::assertNull(PluginCompatibility::manifestCoreRange(['compatibility' => ['pluginApi' => '>=0.1.0']]));
-    }
-
-    public function testManifestPluginApiRangePrefersTopLevelThenCompatibility(): void
-    {
-        self::assertSame(
-            '>=0.1.0 <0.2.0',
-            PluginCompatibility::manifestPluginApiRange(['pluginApiVersion' => '>=0.1.0 <0.2.0']),
-            'author manifest top-level pluginApiVersion wins',
-        );
-        self::assertSame(
-            '>=0.1.0 <0.5.0',
-            PluginCompatibility::manifestPluginApiRange(['compatibility' => ['pluginApi' => '>=0.1.0 <0.5.0']]),
-            'registry release field compatibility.pluginApi is the fallback',
-        );
-        self::assertNull(PluginCompatibility::manifestPluginApiRange(['compatibility' => ['selfhelp' => '>=0.1.0']]));
     }
 
     public function testIsManifestCoreCompatibleCombinesResolutionAndRangeCheck(): void

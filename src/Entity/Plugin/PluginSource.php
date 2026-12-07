@@ -17,8 +17,8 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Plugin source / registry configuration. The CMS may be configured with
  * one or more public/private registries plus git/local sources. The
- * `RegistryClient` walks every enabled source in order to resolve a
- * plugin id to a list of available versions.
+ * `PluginAdminService` walks every enabled registry source in order to
+ * resolve a plugin id to a list of available versions.
  *
  * Secret values are NEVER stored in this table. The column
  * `authSecretEnvVar` records the name of the env variable holding the

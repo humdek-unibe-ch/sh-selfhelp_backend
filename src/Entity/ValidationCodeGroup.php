@@ -11,12 +11,10 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Per-group binding of a validation code.
+ * Per-group binding of a validation code (`validation_code_groups`).
  *
- * Renamed from `CodesGroup` (legacy `codes_groups` table) to
- * `ValidationCodeGroup` (`validation_code_groups`) under the
- * strict_split policy: this is the lifecycle table for the
- * validation-code → group assignment, not a pure link.
+ * The only link between a registration code and the groups it grants:
+ * `validation_codes` itself carries no group column.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'validation_code_groups')]

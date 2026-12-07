@@ -176,9 +176,8 @@ class SectionRelationshipService extends BaseService
      * @param int   $pageId          The page the parent section belongs to
      * @param int   $parentSectionId The section to nest the child sections under
      * @param list<array<string, mixed>> $sections        Batch of section payloads. Each item must
-     *                               contain `sectionId` (or legacy `childSectionId`)
-     *                               and may include `position`, `oldParentPageId`,
-     *                               and `oldParentSectionId`.
+     *                               contain `sectionId` and may include `position`,
+     *                               `oldParentPageId`, and `oldParentSectionId`.
      * @return array<int, array{id: int, position: int|null, sectionId: int}>
      *         Result for each input section, in the same order.
      * @throws ServiceException If access is denied, the parent section is missing,
@@ -202,7 +201,7 @@ class SectionRelationshipService extends BaseService
 
             $results = [];
             foreach ($sections as $section) {
-                $childSectionId = $this->asInt($section['sectionId'] ?? $section['childSectionId'] ?? null);
+                $childSectionId = $this->asInt($section['sectionId'] ?? null);
                 $position = $this->asIntOrNull($section['position'] ?? null);
                 $oldParentPageId = $this->asIntOrNull($section['oldParentPageId'] ?? null);
                 $oldParentSectionId = $this->asIntOrNull($section['oldParentSectionId'] ?? null);

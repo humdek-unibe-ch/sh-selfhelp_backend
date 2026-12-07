@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
+Last verified: 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Get Section
@@ -68,15 +68,11 @@ Requires `admin.page.read` and the read grant on the page (data access). The sup
         "translations": [
           {
             "language_id": 1,
-            "language_code": "en",
-            "content": "Example Title",
-            "meta": null
+            "content": "Example Title"
           },
           {
             "language_id": 2,
-            "language_code": "fr",
-            "content": "Titre d'exemple",
-            "meta": null
+            "content": "Titre d'exemple"
           }
         ]
       },
@@ -92,12 +88,7 @@ Requires `admin.page.read` and the read grant on the page (data access). The sup
         "translations": [
           {
             "language_id": 1,
-            "language_code": "en",
-            
-            "content": "Example Content",
-            "meta": {
-              "key": "value"
-            }
+            "content": "Example Content"
           }
         ]
       }
@@ -164,6 +155,8 @@ The response follows the standard API envelope pattern and includes the followin
 - `list_source`: only for `entry-form-list` and `data-view` sections whose table is found: the columns, by immutable key and label, that the list editor may offer (the same set the save check accepts).
 
 Each field also carries `scope` (`content`, `common`, `web` or `mobile`, derived by the backend; the inspector groups by it) and `title`. The example above is abridged.
+
+A translation entry is `{language_id, content}` and nothing else (the SelfHelp 1 `meta` of a field value was retired on 2026-12-04). A field whose scope is not `content` has at most one entry, for the language-independent row, with `language_code` `all`.
 
 ### JSON Schema
 

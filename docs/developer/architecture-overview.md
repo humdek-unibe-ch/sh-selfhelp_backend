@@ -3,13 +3,13 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
 > classes, tables and commands it names no longer exist (`BaseApiController`,
 > `AdminController`, `SectionController`, `LanguageAdminController`,
-> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/selfhelp_api.yaml`,
+> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../selfhelp_api.yaml`,
 > the tables `users_groups`, `codes_groups`, `styles_fields`, `user_activity`,
 > `users_2fa_codes`, `version`), and it predates roles, data access, the generic data
 > store, the revision journal and plugins. Read instead:
@@ -106,7 +106,7 @@ Controllers are thin request handlers that follow these principles:
 
 To add a new API version (e.g., V2):
 
-1. Create a new directory structure under `src/Controller/Api/V2/`
+1. Create a new directory structure under `src/Controller/Api/V2/...`
 2. Create new JSON schema directories under `/config/schemas/api/v2/`
 3. Add new routes to the `api_routes` table with `version='v2'`
 4. Implement the new version-specific controllers and services
@@ -427,15 +427,9 @@ CREATE TABLE `api_routes` (
 
 ### Controller Mapping
 
-The system automatically maps controllers from the database to the versioned namespace structure:
-
-```
-Database controller: App\Controller\AuthController::login
-↓
-Actual controller: App\Controller\Api\V1\Auth\AuthController::login
-```
-
-This mapping is handled by the `ApiRouteLoader::mapControllerToVersionedNamespace()` method.
+The `controller` column stores the class and method exactly as they dispatch, for example
+`App\Controller\Api\V1\Auth\AuthController::login`. `ApiRouteLoader` puts it into the route's `_controller` default
+without rewriting it.
 
 ## Security Architecture
 
@@ -506,7 +500,9 @@ The system will automatically load and map the routes to the correct controllers
 
 ### Real-time ACL push (Mercure)
 
-Real-time `acl-changed` events flow through a [Mercure](https://mercure.rocks)
+A change of a user's access reaches open clients as a `changed` notice with the
+tag `acl` (see [31-live-sync-change-notices.md](./31-live-sync-change-notices.md)),
+delivered through a [Mercure](https://mercure.rocks)
 hub (Caddy + Mercure module) running alongside the API. PHP-FPM never holds
 an SSE connection — the hub does. Symfony only does cheap publish POSTs to
 the hub when ACL state actually changes. This eliminates the
@@ -517,20 +513,21 @@ Three moving parts:
 1. **Publisher: `App\EventListener\AclVersionMercurePublisher`.**
    Doctrine listener on `onFlush` + `postFlush`. `onFlush` collects every
    `User` entity whose changeset includes `acl_version`; `postFlush`
-   publishes one Mercure update per buffered user once the SQL has actually
-   committed (so a rolled-back transaction never leaks a stale notification).
-   The published `Update` carries `type=acl-changed`,
-   `topic=https://selfhelp.app/users/{id}/acl` (private, per-user), and
-   `data={"aclVersion":"<new hex>"}`. The topic format is centralised in
-   `App\Service\Mercure\MercureTopicResolver` so emitter and subscribers
-   stay in lock-step.
+   queues one `changed` notice with the tag `acl` per buffered user once the
+   SQL has actually committed (so a rolled-back transaction never leaks a
+   stale notification). The notice goes to the private per-user sync topic
+   `https://selfhelp.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
+   and is sent once when the request or job is done. The topic format is
+   centralised in `App\Service\Mercure\MercureTopicResolver` so emitter and
+   subscribers stay in lock-step.
 
 2. **Subscriber bootstrap:
    `GET /cms-api/v1/auth/events` →
    `App\Controller\Api\V1\Auth\AuthEventsController::events`.**
    Mints a short-lived HMAC-SHA256 JWT (via
-   `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the caller's
-   per-user topic. Returns `{ hubUrl, topic, token, expiresIn }` —
+   `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the topics
+   the caller may read. Returns `{ hubUrl, impersonationTopic,
+   systemUpdateTopic, syncTopics, pluginTopics, token, expiresIn }` —
    the discovery payload the frontend BFF needs to subscribe. Endpoint is
    registered in `api_routes` by a Doctrine migration and authenticates
    manually via `UserContextService` (no `rel_api_routes_permissions` row).
@@ -543,23 +540,24 @@ Three moving parts:
    `mercure-bundle` when Symfony POSTs publishes) and subscriber tokens
    (issued by the bootstrap endpoint).
 
-The trigger for an `acl-changed` push is `User::bumpAclVersion()` — called
+The trigger for the `acl` notice is `User::bumpAclVersion()` — called
 by `AdminGroupService`, `AdminRoleService`, `AdminUserService`,
 `ProfileService`, and `TaskJobExecutorService` whenever an ACL-relevant
 mutation happens. Because the publisher is a Doctrine listener,
-*anything* that bumps `acl_version` and flushes is automatically pushed
+*anything* that bumps `acl_version` and flushes is automatically notified
 to the hub — no Mercure wiring required at the call site.
 
 Frontend wire contract: `useAclEventStream` opens a same-origin
 `EventSource('/api/auth/events')`; the BFF route there calls the bootstrap
-endpoint, opens an upstream `${hubUrl}?topic=${topic}` request with
-`Authorization: Bearer ${token}`, and pipes the bytes back to the browser.
-The hook listens for `acl-changed` events and invalidates `['user-data']`,
-which cascades through `useAclVersionWatcher` into navigation, admin
-sidebar, and page-content invalidations.
+endpoint, opens one upstream `${hubUrl}?topic=…` request (one `topic` per
+entry of the payload) with `Authorization: Bearer ${token}`, and pipes the
+bytes back to the browser. The hook listens for the `changed` notice, and
+for a notice with the tag `acl` invalidates `['user-data']`, which cascades
+through `useAclVersionWatcher` into navigation, admin sidebar, and
+page-content invalidations.
 
 Detailed wire contract: see
-[`docs/api-usage/01-authentication.md`](../reference/api/01-authentication.md#real-time-acl-events-stream-mercure-subscriber-bootstrap)
+[`docs/api-usage/01-authentication.md`](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap)
 and [`docs/developer/13-acl-system.md`](./13-acl-system.md#real-time-acl-push-mercure).
 
 ## JWT Key Generation and Configuration
@@ -1393,7 +1391,7 @@ The page deletion functionality is implemented in the `AdminPageService::deleteP
 2. Checks if the current user has delete permissions for the page
 3. Ensures the page has no child pages (preventing orphaned pages)
 4. Marks the page deleted (`deleted_at`, `id_deleted_by_users`); since December 2026 (part 2) nothing is removed: its translations, sections, routes, groups and grants stay, so `POST /admin/pages/{page_id}/restore` brings it back (contract C3)
-5. Refuses system pages (`is_system`)
+5. Refuses system and settings pages (by page type kind)
 6. Logs the transaction using the TransactionService
 
 All operations are wrapped in a database transaction to ensure consistency. If any step fails, the transaction is rolled back.
@@ -1721,7 +1719,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 ### Asset
 - `id`: int (PK)
 - `id_asset_types`: int (FK to lookups, `type_code='assetTypes'`)
-- `uuid`: string (unique; the stored file is `var/assets/<uuid>`)
+- `uuid`: string (unique; the identity clients use), `content_hash`: SHA-256 of the bytes (the stored file is `var/assets/<content_hash>`, see [09-asset-management.md](./09-asset-management.md))
 - `name`, `mime_type`, `size`, `alt`: nullable
 - `id_assets_folders`: int (nullable FK to `assets_folders`)
 - `created_at`, `updated_at`: datetime
@@ -1878,22 +1876,16 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `id_parent_page`: int (nullable, self-FK to pages)
 - `is_headless`: bool
 - `id_page_types`: int (FK to page_types)
-- `id_page_access_types`: int (nullable, FK to lookups, `type_code='pageAccessTypes'`)
+- `id_page_access_types`: int (NOT NULL, FK to lookups, `type_code='pageAccessTypes'`)
 - `is_open_access`: bool (nullable)
-- `is_system`: bool (nullable)
 
 ### page_types
 - `id`: int (PK)
 - `name`: string
+- `kind`: string (`content`, `system` or `settings`; not null)
 
 ### rel_fields_page_types (relation: pure link)
 - `id_page_types`: int (PK, FK to page_types)
-- `id_fields`: int (PK, FK to fields)
-- `default_value`: string (nullable)
-- `help`: text (nullable)
-
-### rel_fields_pages (relation: pure link)
-- `id_pages`: int (PK, FK to pages)
 - `id_fields`: int (PK, FK to fields)
 - `default_value`: string (nullable)
 - `help`: text (nullable)
@@ -2017,7 +2009,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `id_fields`: int (PK, FK to fields)
 - `id_languages`: int (PK, FK to languages)
 - `content`: text
-- `meta`: string (nullable)
 
 ### rel_sections_hierarchy (relation: pure link, parent/child sections)
 - `id_parent_section`: int (PK, FK to sections)
@@ -2308,7 +2299,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `is_reminded`: bool
 - `token`: string (nullable)
 - `twoFactorRequired`: bool
-- `id_user_types`: int (nullable, FK to lookups, `type_code='userTypes'`)
+- `id_user_types`: int (NOT NULL, no default, FK to lookups, `type_code='userTypes'`)
 
 
 ### Canonical ACL Source: get_user_acl Stored Procedure
@@ -2371,8 +2362,8 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 
 ### How to Add a New Version (v2+)
 1. **Database**: Insert new routes into `api_routes` with `version = 'v2'` and update `controller`/`path` as needed.
-2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/` (and `Admin/` subfolder for admin routes).
-3. **Routing Config**: In `config/routes/selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
+2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/...` (and `Admin/` subfolder for admin routes).
+3. **Routing Config**: In `config/routes/.../selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
     ```yaml
     # ── V2 API ROUTES ──
     selfhelp_api_v2:
@@ -2396,7 +2387,7 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 - Foreign keys are exposed via Doctrine ManyToOne associations using the canonical column names: `id_page_types`, `id_page_access_types`, `id_parent_page`, `id_actions`, `id_navigation_section`.
 - Ensured all ORM attributes match the canonical SQL table, including column types, nullability, and relationships:
   - ManyToOne relationships for `action` (Lookup), `navigationSection` (Section), `parentPage` (self-referencing Page), `pageType` (PageType), and `pageAccessType` (Lookup).
-  - All columns (`keyword`, `url`, `protocol`, `is_headless`, `is_open_access`, `is_system`) are present and use correct types. Legacy `nav_position` / `footer_position` were removed in the menu-builder wave; public placement uses `navigation_*` tables instead.
+  - All columns (`keyword`, `url`, `protocol`, `is_headless`, `is_open_access`) are present and use correct types. System vs settings vs content comes from the page type's `kind`, not a column on `pages`. Legacy `nav_position` / `footer_position` were removed in the menu-builder wave; public placement uses `navigation_*` tables instead.
 - All required getters and setters are present and up-to-date, following ENTITY RULE and Symfony best practice.
 - Ready for further use in the application and for Doctrine migrations (manual run only).
 
@@ -2517,7 +2508,7 @@ VALUES (
 - Removes pages of the opposite access type (web/mobile), only returns pages with:
   - `acl_select` == 1
   - `id_actions` == 3 (published)
-  - `id_page_types` in [2, 3, 4] (core, experiment, open)
+  - page types of kind content or system (settings pages are not public-navigable)
   - `url` not empty
 - Implemented in Symfony:
   - Controller: `App\Controller\Api\V1\Frontend\PageController::getPages()`

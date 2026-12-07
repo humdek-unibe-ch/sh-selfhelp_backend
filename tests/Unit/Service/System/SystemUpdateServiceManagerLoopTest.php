@@ -116,7 +116,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusRejectsCrossInstanceOperation(): void
     {
-        $foreign = new SystemUpdateOperation('inst-other', 'op_1', '0.1.1');
+        $foreign = new SystemUpdateOperation('inst-other', 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($foreign);
 
@@ -131,7 +131,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusRejectsTerminalOperation(): void
     {
-        $done = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1');
+        $done = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $done->setStatus(SystemUpdateOperation::STATUS_SUCCEEDED);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($done);
@@ -147,7 +147,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testRecordManagerStatusUpdatesAnInScopeOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_1', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findByOperationId')->willReturn($operation);
 
@@ -177,7 +177,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testClaimPendingExposesDestructiveFlagFromRegistry(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_42', '0.1.1');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_42', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $operation->setAcceptedMigrationRisk(true)->setPreflightId('pf_42');
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestClaimableForInstance')->willReturn($operation);
@@ -232,7 +232,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
     {
         // requestedAt = real now (entity constructor); the service clock runs
         // 10 minutes later, far beyond the 2-minute staleness budget.
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_stale', '0.1.1');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_stale', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 
@@ -251,7 +251,7 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
 
     public function testStatusDoesNotFlagAFreshRequestedOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fresh', '0.1.1');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fresh', '0.1.1', SystemUpdateOperation::KIND_CORE);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 

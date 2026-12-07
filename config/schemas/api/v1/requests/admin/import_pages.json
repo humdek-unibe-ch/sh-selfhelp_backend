@@ -16,10 +16,6 @@
                     "type": ["string", "integer", "null"],
                     "description": "Bundle format version written by the exporter, e.g. '1.0'."
                 },
-                "bundle_version": {
-                    "type": ["string", "integer", "null"],
-                    "description": "Deprecated legacy alias for 'version'; tolerated for older hand-written bundles. Prefer 'version'."
-                },
                 "core_version": { "type": ["string", "null"] },
                 "exported_at": { "type": ["string", "null"] },
                 "data_tables": {

@@ -29,7 +29,6 @@ use App\Plugin\Lifecycle\PluginUpdater;
 use App\Plugin\Manifest\ManifestResolver;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Manifest\ResolvedSource;
-use App\Plugin\Registry\RegistryClient;
 use App\Plugin\Registry\PluginSourceUrlResolver;
 use App\Plugin\Registry\Unified\MalformedRegistryException;
 use App\Plugin\Registry\Unified\PluginRelease;
@@ -94,7 +93,6 @@ final class PluginAdminService extends BaseService
         private readonly PluginLockFileReader $lockFileReader,
         private readonly PluginCompatibilityValidator $compatibility,
         private readonly InstallModeResolver $installModeResolver,
-        private readonly RegistryClient $registryClient,
         private readonly UnifiedRegistryClient $unifiedRegistryClient,
         private readonly PluginReleaseResolver $releaseResolver,
         private readonly PluginSourceUrlResolver $sourceUrlResolver,
@@ -119,9 +117,9 @@ final class PluginAdminService extends BaseService
      * multi-version picture (`versions[]` with per-version compatibility +
      * the standardized {@see \App\Plugin\Registry\Unified\CompatibilityError}),
      * the newest-compatible `selectedVersion`, and a ready-to-install
-     * `registryEntry` (carrying `releaseUrl`) for each version. Sources still
-     * publishing the legacy single-version inline format fall back to the
-     * legacy {@see RegistryClient} so pre-migration registries keep working.
+     * `registryEntry` (carrying `releaseUrl`) for each version. A source whose
+     * `registry.json` is not a unified index (the old single-version inline
+     * format) is skipped with a logged warning.
      *
      * Already-installed plugins are filtered out so admins do not
      * re-install something that is already managed.
@@ -135,23 +133,13 @@ final class PluginAdminService extends BaseService
             $installedIds[$p->getPluginId()] = true;
         }
 
-        $aggregated = $this->aggregateRegistrySources();
         $available = [];
 
-        foreach ($aggregated['unified'] as $pluginId => $items) {
+        foreach ($this->aggregateRegistrySources() as $pluginId => $items) {
             if (isset($installedIds[$pluginId])) {
                 continue;
             }
             $available[] = $this->buildUnifiedAvailableEntry((string) $pluginId, $items);
-        }
-
-        foreach ($aggregated['legacy'] as $pluginId => $entriesBySource) {
-            if (isset($installedIds[$pluginId])) {
-                continue;
-            }
-            foreach ($entriesBySource as $sourceName => $entry) {
-                $available[] = $this->buildLegacyAvailableEntry((string) $pluginId, (string) $sourceName, $entry);
-            }
         }
 
         return $available;
@@ -162,21 +150,16 @@ final class PluginAdminService extends BaseService
      * model. Each registry source's `registry.json` is read with the
      * {@see UnifiedRegistryClient} (index of release refs -> signed
      * `PluginRelease` docs, Ed25519-verified). A source whose `registry.json`
-     * is still the legacy single-version inline format (no unified index shape)
-     * falls back to the legacy {@see RegistryClient} so existing registries keep
-     * working during migration. Transport failures skip the source (best-effort,
-     * matching the previous behaviour). Per plugin id the unified releases are
-     * sorted newest-first.
+     * is not a unified index (the old single-version inline format) is skipped
+     * with a logged warning, and so is a source that cannot be reached
+     * (best-effort: one broken source never hides the others). Per plugin id the
+     * releases are sorted newest-first.
      *
-     * @return array{
-     *     unified: array<string, list<array{release: PluginRelease, releaseUrl: string, sourceName: string}>>,
-     *     legacy: array<string, array<string, array<string,mixed>>>
-     * }
+     * @return array<string, list<array{release: PluginRelease, releaseUrl: string, sourceName: string}>>
      */
     private function aggregateRegistrySources(): array
     {
         $unified = [];
-        $legacy = [];
 
         foreach ($this->sources->findEnabled() as $source) {
             if (!in_array($source->getKind(), [PluginSource::KIND_PUBLIC_REGISTRY, PluginSource::KIND_PRIVATE_REGISTRY], true)) {
@@ -190,9 +173,13 @@ final class PluginAdminService extends BaseService
 
             try {
                 $index = $this->unifiedRegistryClient->fetchIndex($registryJsonUrl, $headers);
-            } catch (MalformedRegistryException) {
-                // Not a unified index -> try the legacy inline format.
-                $this->collectLegacySource($source, $legacy);
+            } catch (MalformedRegistryException $e) {
+                // Not a unified index (for example the old inline single-version format): this source offers nothing.
+                $this->logger->warning('Plugin registry source skipped: its registry.json cannot be read as a unified index.', [
+                    'source' => $source->getName(),
+                    'url' => $registryJsonUrl,
+                    'reason' => $e->getMessage(),
+                ]);
                 continue;
             } catch (\Throwable) {
                 // Transport/DNS/5xx -> skip this source (best-effort).
@@ -226,47 +213,12 @@ final class PluginAdminService extends BaseService
             $unified[$pid] = $items;
         }
 
-        return ['unified' => $unified, 'legacy' => $legacy];
-    }
-
-    /**
-     * Read ONE source's legacy single-version inline registry index and merge
-     * its entries (with manifestUrl resolved to absolute) into the aggregate.
-     *
-     * @param array<string, array<string, array<string,mixed>>> $legacy
-     */
-    private function collectLegacySource(PluginSource $source, array &$legacy): void
-    {
-        try {
-            $index = $this->registryClient->fetchIndex($source);
-        } catch (\Throwable) {
-            return;
-        }
-        $plugins = $index['plugins'] ?? null;
-        if (!is_array($plugins)) {
-            return;
-        }
-        $base = rtrim($this->sourceUrlResolver->resolve($source), '/') . '/';
-        foreach ($plugins as $entry) {
-            if (!is_array($entry) || !isset($entry['id']) || !is_scalar($entry['id'])) {
-                continue;
-            }
-            $assoc = [];
-            foreach ($entry as $k => $v) {
-                $assoc[(string) $k] = $v;
-            }
-            $resolvedManifestUrl = $this->resolveManifestUrl($assoc['manifestUrl'] ?? null, $base);
-            if ($resolvedManifestUrl !== null && $resolvedManifestUrl !== '') {
-                $assoc['manifestUrl'] = $resolvedManifestUrl;
-            }
-            $legacy[(string) $entry['id']][$source->getName()] = $assoc;
-        }
+        return $unified;
     }
 
     /**
      * Optional registry auth header for a private source, read from the env var
-     * named by the source (the secret never lives in the DB). Mirrors
-     * {@see RegistryClient}.
+     * named by the source (the secret never lives in the DB).
      *
      * @return array<string,string>
      */
@@ -437,65 +389,6 @@ final class PluginAdminService extends BaseService
     }
 
     /**
-     * Build an "Available" entry for a legacy single-version inline registry
-     * source. Mirrors the historical shape and adds the multi-version fields as
-     * a single-version list so the frontend renders both formats uniformly.
-     *
-     * @param array<string,mixed> $entry
-     * @return array<string,mixed>
-     */
-    private function buildLegacyAvailableEntry(string $pluginId, string $sourceName, array $entry): array
-    {
-        $manifestUrl = isset($entry['manifestUrl']) && is_string($entry['manifestUrl']) ? $entry['manifestUrl'] : null;
-        $manifest = isset($entry['manifest']) && is_array($entry['manifest']) ? $this->asAssocArray($entry['manifest']) : null;
-        if ($manifest === null && is_string($manifestUrl) && $manifestUrl !== '') {
-            $manifest = $this->tryFetchManifest($manifestUrl);
-        }
-        $registryEntry = $entry;
-        if ($manifest !== null) {
-            $registryEntry['manifest'] = $manifest;
-        }
-        $version = isset($entry['version']) && is_string($entry['version']) ? $entry['version'] : '0.0.0';
-        $channel = isset($entry['channel']) && is_string($entry['channel']) ? $entry['channel'] : 'stable';
-        $trustLevel = isset($entry['trustLevel']) && is_string($entry['trustLevel']) ? $entry['trustLevel'] : 'untrusted';
-
-        return [
-            'sourceName' => $sourceName,
-            'pluginId' => $pluginId,
-            'name' => isset($entry['name']) && is_string($entry['name']) ? $entry['name'] : $pluginId,
-            'description' => isset($entry['description']) && is_string($entry['description']) ? $entry['description'] : null,
-            'version' => $version,
-            'trustLevel' => $trustLevel,
-            'homepage' => isset($entry['homepage']) && is_string($entry['homepage']) ? $entry['homepage'] : null,
-            'manifest' => $manifest,
-            'manifestUrl' => $manifestUrl,
-            'registryEntry' => $registryEntry,
-            'installed' => false,
-            'pinned' => false,
-            'latestVersion' => $version,
-            'latestCompatibleVersion' => $version,
-            'selectedVersion' => $version,
-            'hasCompatibleVersion' => true,
-            'newerExistsButIncompatible' => false,
-            'compatibilityError' => null,
-            'versions' => [[
-                'version' => $version,
-                'channel' => $channel,
-                'official' => $trustLevel === 'official',
-                'compatible' => true,
-                'blocking' => false,
-                'selected' => true,
-                'requiredRange' => '*',
-                'requiredPluginApiRange' => '*',
-                'reason' => null,
-                'releaseUrl' => null,
-                'state' => 'selected',
-                'registryEntry' => $registryEntry,
-            ]],
-        ];
-    }
-
-    /**
      * @param array<string,mixed>|null $manifest
      */
     private function manifestStringValue(?array $manifest, string $key): ?string
@@ -612,8 +505,7 @@ final class PluginAdminService extends BaseService
      * available updates. For unified sources the newest-COMPATIBLE release is
      * selected via {@see PluginReleaseResolver} (never "latest overall"); a row
      * is returned only when that release is strictly newer than the installed
-     * version. Pinned plugins are skipped (audit finding #52). Legacy
-     * single-version sources keep their historical newest-entry behaviour.
+     * version. Pinned plugins are skipped (audit finding #52).
      *
      * @return array<int, array<string,mixed>>
      */
@@ -631,15 +523,8 @@ final class PluginAdminService extends BaseService
             }
             $pluginId = $installed->getPluginId();
 
-            if (isset($aggregated['unified'][$pluginId])) {
-                $row = $this->buildUnifiedUpdateRow($installed, $aggregated['unified'][$pluginId]);
-                if ($row !== null) {
-                    $rows[] = $row;
-                }
-                continue;
-            }
-            if (isset($aggregated['legacy'][$pluginId])) {
-                $row = $this->buildLegacyUpdateRow($installed, $aggregated['legacy'][$pluginId]);
+            if (isset($aggregated[$pluginId])) {
+                $row = $this->buildUnifiedUpdateRow($installed, $aggregated[$pluginId]);
                 if ($row !== null) {
                     $rows[] = $row;
                 }
@@ -700,61 +585,6 @@ final class PluginAdminService extends BaseService
             'latestVersion' => $resolution->latestOverall?->version,
             'latestCompatibleVersion' => $resolution->latestCompatible?->version,
             'newerExistsButIncompatible' => $resolution->newerExistsButIncompatible(),
-        ];
-    }
-
-    /**
-     * Build a legacy update row (single-version inline registry source). Mirrors
-     * the historical newest-entry behaviour.
-     *
-     * @param array<string, array<string,mixed>> $entriesBySource
-     * @return array<string,mixed>|null
-     */
-    private function buildLegacyUpdateRow(Plugin $installed, array $entriesBySource): ?array
-    {
-        $best = null;
-        $bestSource = null;
-        foreach ($entriesBySource as $sourceName => $entry) {
-            $candidateVersion = is_string($entry['version'] ?? null) ? (string) $entry['version'] : null;
-            if ($candidateVersion === null || $candidateVersion === '') {
-                continue;
-            }
-            if (SemverHelper::compare($candidateVersion, $installed->getVersion()) <= 0) {
-                continue;
-            }
-            if ($best === null || SemverHelper::compare($candidateVersion, $this->asString($best['version'] ?? '0.0.0')) > 0) {
-                $best = $entry;
-                $bestSource = $sourceName;
-            }
-        }
-        if ($best === null || $bestSource === null) {
-            return null;
-        }
-
-        $manifestUrl = isset($best['manifestUrl']) && is_string($best['manifestUrl']) ? $best['manifestUrl'] : null;
-        $manifest = is_array($best['manifest'] ?? null) ? $this->asAssocArray($best['manifest']) : null;
-        if ($manifest === null && is_string($manifestUrl) && $manifestUrl !== '') {
-            $manifest = $this->tryFetchManifest($manifestUrl);
-        }
-        $registryEntry = $best;
-        if ($manifest !== null) {
-            $registryEntry['manifest'] = $manifest;
-        }
-
-        return [
-            'pluginId' => $installed->getPluginId(),
-            'name' => $installed->getName(),
-            'installedVersion' => $installed->getVersion(),
-            'availableVersion' => $this->asString($best['version']),
-            'diffKind' => SemverHelper::diffKind($installed->getVersion(), $this->asString($best['version'])),
-            'sourceName' => $bestSource,
-            'trustLevel' => is_string($best['trustLevel'] ?? null) ? $best['trustLevel'] : $installed->getTrustLevel(),
-            'manifestUrl' => $manifestUrl,
-            'manifest' => $manifest,
-            'registryEntry' => $registryEntry,
-            'latestVersion' => $this->asString($best['version']),
-            'latestCompatibleVersion' => $this->asString($best['version']),
-            'newerExistsButIncompatible' => false,
         ];
     }
 
@@ -969,19 +799,18 @@ final class PluginAdminService extends BaseService
                 }
                 $entry = $this->asAssocArray($input['registryEntry']);
                 $sourceName = isset($input['sourceName']) ? $this->asString($input['sourceName']) : 'registry';
-                // Unified registry: the entry carries a `releaseUrl` -> follow the
-                // signed PluginRelease, download + checksum-verify the .shplugin,
+                // The entry carries a `releaseUrl` -> follow the signed
+                // PluginRelease, download + checksum-verify the .shplugin,
                 // and install it through the archive trust path.
                 $releaseUrl = isset($entry['releaseUrl']) && is_string($entry['releaseUrl']) ? $entry['releaseUrl'] : '';
-                if ($releaseUrl !== '') {
-                    return $this->manifestResolver->resolveRegistryRelease(
-                        $releaseUrl,
-                        $sourceName,
-                        $this->headersForSourceName($sourceName),
-                    );
+                if ($releaseUrl === '') {
+                    $this->throwValidationError('install.source=registry requires `registryEntry.releaseUrl` (the signed release document of the version to install).');
                 }
-                // Legacy inline registry entry (single-version, connected install).
-                return $this->manifestResolver->resolveRegistry($entry, $sourceName);
+                return $this->manifestResolver->resolveRegistryRelease(
+                    $releaseUrl,
+                    $sourceName,
+                    $this->headersForSourceName($sourceName),
+                );
 
             case ResolvedSource::KIND_URL:
                 if (!isset($input['manifestUrl']) || !is_string($input['manifestUrl']) || $input['manifestUrl'] === '') {
@@ -1481,20 +1310,4 @@ final class PluginAdminService extends BaseService
         ];
     }
 
-    private function resolveManifestUrl(mixed $manifestUrl, ?string $sourceBaseUrl): ?string
-    {
-        if (!is_string($manifestUrl) || $manifestUrl === '') {
-            return null;
-        }
-
-        if (preg_match('#^https?://#i', $manifestUrl) === 1) {
-            return $manifestUrl;
-        }
-
-        if ($sourceBaseUrl === null) {
-            return $manifestUrl;
-        }
-
-        return $sourceBaseUrl . ltrim($manifestUrl, '/');
-    }
 }

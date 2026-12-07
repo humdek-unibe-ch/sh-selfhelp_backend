@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Per-migration round-trip for `Version20260619090609` (style field cleanup
- * slice 1: remove use_web_style/is_log/security-question/email-leftover fields,
+ * slice 1: remove use_web_style/is_log/email-leftover fields,
  * unlink alert.value, drop the alert close-button twin, rename alert title +
  * datepicker typo).
  *

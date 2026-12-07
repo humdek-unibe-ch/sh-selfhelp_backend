@@ -47,9 +47,10 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  *   asset       not seeded: no QA fixture creates an asset.
  *
  * Lock-walk personas (F259 / fix-1): grants on the content page `qa-events`
- * ({@see QaFormListFixture}, page type experiment) so the editor shows the
- * Actions block (F276 hides it on configuration pages such as `qa-feedback`):
- * `qa_page_delete` gets read + delete; `qa_page_publish` gets read + update.
+ * ({@see QaFormListFixture}, page type `content`) so the editor shows the
+ * Actions block (F276 hides it on settings pages; `qa-feedback` is also a
+ * content page): `qa_page_delete` gets read + delete; `qa_page_publish` gets
+ * read + update.
  *
  * December walk personas (P10): `qa_interviewer` gets update on
  * `qa_access_group`; `qa_blinded` gets read on it; `qa.participant` joins the

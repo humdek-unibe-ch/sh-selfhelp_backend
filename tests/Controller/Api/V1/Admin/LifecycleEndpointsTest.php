@@ -89,12 +89,6 @@ final class LifecycleEndpointsTest extends QaWebTestCase
         $this->tables = new DataTableFactory($this->em, $this->service(DataService::class));
     }
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     // -- the matrix ---------------------------------------------------------------
 
     /**

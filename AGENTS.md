@@ -36,7 +36,7 @@ This repository is the Symfony backend for the SelfHelp platform. It provides CM
 - `src/Routing/ApiRouteLoader.php`: loads database-backed API routes under `/cms-api`.
 - `config/schemas/api/v1`: JSON request/response schemas.
 - `migrations`: Doctrine migration classes.
-- `db`: baseline SQL, structure SQL, stored procedures, and update scripts.
+- `db`: the SelfHelp 2 seed files `db/seed/<table>.sql`, one per table, loaded by the seed migrations.
 - `docs/developer`: architecture, API, auth, database, CMS, workflow, and testing documentation.
 - `tests`: PHPUnit controller, service, unit, and API tests.
 
@@ -72,7 +72,7 @@ CMS styles are a cross-repo contract (backend field seeds + `@selfhelp/shared` t
 - Documentation layout: the **auth flow styles** get a dedicated page under `docs/reference/styles/auth/<style>.md` (they carry lots of CMS copy). The **atomic component styles** (layout, typography, media, interactive, forms, composite) are documented in their **per-category page** `docs/reference/styles/<category>.md`, one `## <style>` section each.
 - When you **add a new style**, you MUST document it in the same change — either a new `auth/<style>.md` page (from `_template.md`) for an auth flow style, or a new `## <style>` section in the matching `<category>.md` page — and update its `index.md` row to link the docs. Cover the distinctive fields (the common/spacing/Mantine props are in `_conventions.md`), the behaviour, the children rule, and the renderer + backend references.
 - When you **change an existing style** (add/remove/rename a field, change behaviour or defaults, change the renderer contract), you MUST update its documentation (its dedicated page or its section in the category page) in the same change.
-- Keep `Last verified` current and (for dedicated pages) the `Change history`, and keep the field list aligned with the `styles` / `fields` / `rel_fields_styles` seed migrations, the `admin/styles/schema` endpoint, and the shared `I<Name>Style` type.
+- Keep `Last verified` current and (for dedicated pages) the `Change history`, and keep the field list aligned with the `styles` / `fields` / `rel_fields_styles` seed files and the migrations that change them, the `admin/styles/schema` endpoint, and the shared `I<Name>Style` type.
 - Treat a style code change with no matching `docs/reference/styles/` update as an incomplete change during review.
 
 ## Implementation Principles
@@ -209,9 +209,9 @@ When making changes, explain:
 
 ## Database Rules
 
-- The canonical schema lives in the Doctrine migrations under `migrations/`. Fresh installs run the `Version20260501000000` baseline, the `Version20260501000100..000900` seed/system-page migrations, and every later follow-up migration. They do not load `db/legacy/new_create_db.sql` or any other SQL dump.
-- `db/legacy/new_create_db.sql` is the SelfHelp 1 dump the seed migrations read through `migrations/LegacySeedTrait.php` on every fresh install (and every test database reset): they copy its rows into the canonical tables, renamed on the way in. Keep the file; never edit it for new features, and never load it directly. The other SelfHelp 1 files (`structure_db.sql`, `update_scripts/`) were removed on 2026-12-01.
-- Symfony/Doctrine migration classes in `migrations` are the primary and only migration mechanism. Schema changes require a new Doctrine migration generated after the canonical baseline. Never modify baseline or seed migrations for new work.
+- The canonical schema lives in the Doctrine migrations under `migrations/`. Fresh installs run the `Version20260501000000` baseline, the `Version20260501000100..000900` seed/system-page migrations, and every later follow-up migration. They do not load any SQL dump.
+- The seed rows of a fresh install are the SelfHelp 2 seed files `db/seed/<table>.sql` (SelfHelp 2 table and column names, one `INSERT` per file, one row per line, ids written out), loaded by `Version20260501000100..000400` through `migrations/SeedFilesTrait.php`. No SelfHelp 1 dump exists. A row nothing in SelfHelp 2 uses does not belong in a seed file: edit its line out. Before 1.0 (`concepts/rules.md` 8.4) a seed file and a seed migration may be edited in place, because every database is rebuilt from scratch.
+- Symfony/Doctrine migration classes in `migrations` are the primary and only migration mechanism. Schema changes require a new Doctrine migration generated after the canonical baseline. Never modify the baseline, the seed files or the seed migrations for new work. Exception before 1.0 (decided 2026-12-04, task `2026-12-04-sh1-leftovers`): an in-place edit that only removes or corrects what a fresh install should not carry.
 - For new API routes, add a generated follow-up migration that inserts into `api_routes` and `rel_api_routes_permissions`. Do not edit the baseline/seed migrations.
 - Existing editor rules say not to run Doctrine migrations automatically; generate migration files and let the team execute them manually.
 - Store datetimes in UTC. Convert output times to the CMS preference timezone where the existing API does this.
@@ -314,8 +314,8 @@ mobile renderers, so a rename must land in every repo at once.
 - Before the first official release, breaking schema/API/structure changes are allowed when they simplify the system or match the requested work, but they must still be deliberate, documented, and covered by the correct migrations/scripts.
 - Once the project reaches an official release version (`1.0.0` or higher), backward compatibility becomes required for schema, API, and data changes unless the team approves a breaking change.
 - Prefer additive schema changes only when compatibility, staged rollout, or data safety requires it.
-- Check the baseline and seed migrations and the later Doctrine migrations before changing schema behavior.
-- Do not edit an already-applied migration for a follow-up behavior change; add a new migration unless the team explicitly decides otherwise.
+- Check the baseline, the seed files in `db/seed/`, the seed migrations and the later Doctrine migrations before changing schema behavior.
+- Do not edit an already-applied migration for a follow-up behavior change; add a new migration unless the team explicitly decides otherwise. Before 1.0 the team decided (2026-12-04) that seed files, seed migrations and later migrations may be edited in place when they only write or undo rows a fresh install should not have; the round-trip test of the migration must still pass.
 - For API route changes, add/modify rows via a new Doctrine migration that inserts into `api_routes` and `rel_api_routes_permissions`.
 
 ## Testing Rules
@@ -381,7 +381,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 - New plugin lifecycle behaviour extends `tests/Controller/Api/V1/Admin/Plugin/ManagedModeInstallTest.php` — do not invent a parallel pattern.
 - Action services, scheduled-job types, and Mercure publishers each require an integration test under `tests/Service/<domain>/` plus a `tests/Golden/` extension if they introduce a workflow.
 - All new controller/permission tests extend `tests/Support/QaWebTestCase` and use the `PermissionMatrixProvider` trait (`assertAdminOnlyMatrix()` for read routes, `assertForbiddenForNonAdmins()` for write/destructive routes). Tag them `#[Group('security')]` so the CI `--group=security` gate runs them.
-- The **post-deploy tier** (Testing Rule 18.3) is `tests/Smoke/HealthSmokeTest.php`, run by `.github/workflows/post-deploy-smoke.yml` after a release is promoted. It hits the public readiness probe `GET /cms-api/v1/health` (`src/Controller/Api/V1/HealthController.php`, seeded as a permission-less route by `migrations/Version20260602091045.php`), does a real qa.admin login, round-trips a throwaway `qa_`-prefixed page (create → delete **by numeric id** — `DELETE /admin/pages/{page_id}`), executes a due scheduled job to `done`, and asserts one `acl-changed` Mercure publish — all under a 60s budget. Keep the probe minimal and secret-free; do not require auth on it.
+- The **post-deploy tier** (Testing Rule 18.3) is `tests/Smoke/HealthSmokeTest.php`, run by `.github/workflows/post-deploy-smoke.yml` after a release is promoted. It hits the public readiness probe `GET /cms-api/v1/health` (`src/Controller/Api/V1/HealthController.php`, seeded as a permission-less route by `migrations/Version20260602091045.php`), does a real qa.admin login, round-trips a throwaway `qa_`-prefixed page (create → delete **by numeric id** — `DELETE /admin/pages/{page_id}`), executes a due scheduled job to `done`, and asserts one `changed` notice with the tag `acl` on Mercure — all under a 60s budget. Keep the probe minimal and secret-free; do not require auth on it.
 - Coverage gate state (Testing Rule 20): the **shared** repo enforces it as a **blocking** Vitest gate (`sh-selfhelp_shared/vitest.config.ts`, istanbul provider, ≥ 60% on the runtime-helper bundle, run via `npm run test:coverage` in `shared-tests.yml`). The backend 70% target on `src/Service`/`src/Controller` is **staged**: generate reports with `composer test:coverage` and do not regress changed-file coverage; the absolute blocking gate is enabled once the baseline reaches the target. Branch-protection required-check configuration is documented in `docs/developer/15-testing-guidelines.md`.
 
 ## Static Analysis (PHPStan) Rules
@@ -438,7 +438,7 @@ static-analysis gate green.
 - Add service: place it under the matching `src/Service` domain, inject dependencies via constructor, keep transactions/cache invalidation explicit.
 - Add migration: inspect schema first, create the migration with the Symfony/Doctrine generate command so the timestamp-based file/class name is automatic, update relevant SQL scripts if required, and do not run migrations automatically.
 - Add frontend page behavior: inspect `PageService`, section/field processing, interpolation, conditions, ACL, and cache effects.
-- Add/change a CMS style: update the field seed migration (`styles`/`fields`/`rel_fields_styles`), the shared `I<Name>Style` type + registry entry, the renderer, and the style's documentation (its `auth/<style>.md` page or its `## <style>` section in `docs/reference/styles/<category>.md`; see "Style Documentation Rules").
+- Add/change a CMS style: add a generated migration that inserts or changes the `styles`, `fields` and `rel_fields_styles` rows (a style row names its render target: `styles.id_render_target` is NOT NULL and has no default), the shared `I<Name>Style` type + registry entry, the renderer, and the style's documentation (its `auth/<style>.md` page or its `## <style>` section in `docs/reference/styles/<category>.md`; see "Style Documentation Rules").
 - Add permission-sensitive feature: update route permissions and verify `ApiSecurityListener`, `UserPermissionService`, ACL, and data-access rules.
 - Update tests: prefer focused PHPUnit tests and keep fixtures/test database assumptions explicit.
 

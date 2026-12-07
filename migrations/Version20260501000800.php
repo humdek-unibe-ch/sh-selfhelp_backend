@@ -30,13 +30,7 @@ use Doctrine\Migrations\AbstractMigration;
  *      already do. A 404 wrapped in the navigation skin is jarring and
  *      makes admins doubt whether the platform actually broke.
  *
- *   3. Delete the `profile-link` and `logout` page rows. Both are pure
- *      navigation actions — `profile-link` is the avatar dropdown label
- *      and `logout` triggers the sign-out flow + redirect. Neither
- *      renders body content, so leaving an empty page row in the DB
- *      only confuses admins who see them in the System Pages menu.
- *
- *   4. Polish the on-page styling of every system page by writing
+ *   3. Polish the on-page styling of every system page by writing
  *      `sections.css` (a *direct column* on `sections`, not a translatable
  *      field — this is also the bug fix for the dead-letter
  *      `Version20260425100100` migration which mistakenly tried to insert
@@ -44,10 +38,11 @@ use Doctrine\Migrations\AbstractMigration;
  *      utility tokens + Mantine variants that the rest of the project
  *      already uses, so no new dependency or build step is involved.
  *
- * The `down()` method reverts every step except the `profile-link` /
- * `logout` deletion (those rows are intentionally one-way; the user
- * confirmed they should disappear from the catalogue and any future
- * migration can recreate them via the standard install seed).
+ * The `down()` method reverts every step.
+ *
+ * The pure navigation pages `profile-link` (the avatar dropdown label) and
+ * `logout` are not seeded any more (`db/seed/pages.sql` leaves them out), so
+ * nothing deletes them here.
  */
 final class Version20260501000800 extends AbstractMigration
 {
@@ -71,26 +66,14 @@ final class Version20260501000800 extends AbstractMigration
 
     /**
      * Pages that should render without the website chrome (header / footer
-     * / locale switcher). The auth pages were already headless via
-     * `new_create_db.sql`; the error pages picked up the website shell
-     * by default which made admins think the platform was broken when a
-     * 404 actually rendered.
+     * / locale switcher). The auth pages were already headless in the seed;
+     * the error pages picked up the website shell by default which made
+     * admins think the platform was broken when a 404 actually rendered.
      */
     private const HEADLESS_KEYWORDS = [
         'missing',
         'no_access',
         'no_access_guest',
-    ];
-
-    /**
-     * Page keywords to physically delete (they are pure nav actions, not
-     * content pages). Their `page_acl_groups` and `pages_fields_translation`
-     * children are removed first to satisfy the FK constraints on the
-     * `pages` row.
-     */
-    private const KEYWORDS_TO_DELETE = [
-        'profile-link',
-        'logout',
     ];
 
     /**
@@ -190,23 +173,18 @@ final class Version20260501000800 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Publish system pages (open access + headless), drop profile-link/logout, polish section CSS.';
+        return 'Publish system pages (open access + headless), polish section CSS.';
     }
 
     public function up(Schema $schema): void
     {
         $this->setOpenAccessFlags(true);
         $this->setHeadlessFlags(true);
-        $this->deleteRetiredPages();
         $this->applyCssClasses();
     }
 
     public function down(Schema $schema): void
     {
-        // Reverse-only what we changed. Deleted pages are intentionally
-        // not restored — re-running the original install seed will
-        // recreate them in the (unlikely) case an operator wants the
-        // dropdown labels back as page rows.
         $this->setOpenAccessFlags(false);
         $this->setHeadlessFlags(false);
         $this->clearCssClasses();
@@ -234,35 +212,7 @@ final class Version20260501000800 extends AbstractMigration
     }
 
     // ----------------------------------------------------------------------
-    // Step 3 — physically delete the pages we no longer want in the
-    // catalogue. Children are removed first to satisfy FK constraints.
-    // ----------------------------------------------------------------------
-    private function deleteRetiredPages(): void
-    {
-        $list = $this->quoteList(self::KEYWORDS_TO_DELETE);
-
-        $this->addSql(<<<SQL
-            DELETE ag FROM `page_acl_groups` ag
-            JOIN `pages` p ON p.`id` = ag.`id_pages`
-            WHERE p.`keyword` IN ({$list})
-        SQL);
-        $this->addSql(<<<SQL
-            DELETE pft FROM `pages_fields_translation` pft
-            JOIN `pages` p ON p.`id` = pft.`id_pages`
-            WHERE p.`keyword` IN ({$list})
-        SQL);
-        $this->addSql(<<<SQL
-            DELETE pf FROM `rel_fields_pages` pf
-            JOIN `pages` p ON p.`id` = pf.`id_pages`
-            WHERE p.`keyword` IN ({$list})
-        SQL);
-        $this->addSql(<<<SQL
-            DELETE FROM `pages` WHERE `keyword` IN ({$list})
-        SQL);
-    }
-
-    // ----------------------------------------------------------------------
-    // Step 4 — write `sections.css` directly on the matching section rows.
+    // Step 3 — write `sections.css` directly on the matching section rows.
     // ----------------------------------------------------------------------
     private function applyCssClasses(): void
     {

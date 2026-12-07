@@ -12,7 +12,7 @@
 #   - a REAL qa.admin JWT login;
 #   - a throwaway qa page create -> delete (CMS write path + cache);
 #   - a due scheduled job executed to `done` via the cron command;
-#   - one acl-changed Mercure publish (captured in-memory, no real outbound);
+#   - one `changed` notice (tag `acl`) on Mercure (captured in-memory, no real outbound);
 #   - and it prints the seeded QA_FIXTURE_VERSION for triage.
 #
 # Trigger model: this is meant to be invoked by the deployment pipeline

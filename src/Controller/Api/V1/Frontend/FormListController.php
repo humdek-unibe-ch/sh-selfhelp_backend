@@ -435,7 +435,7 @@ class FormListController extends AbstractController
 
     /**
      * The platform the caller renders for, as the page endpoints read it:
-     * `X-Client-Type` header, then `?platform`, then the legacy `?mobile` flag.
+     * `X-Client-Type` header, then `?platform`, else web.
      */
     private function platformOf(Request $request): string
     {
@@ -454,7 +454,7 @@ class FormListController extends AbstractController
             }
         }
 
-        return $request->query->get('mobile') ? LookupService::PAGE_ACCESS_TYPES_MOBILE : LookupService::PAGE_ACCESS_TYPES_WEB;
+        return LookupService::PAGE_ACCESS_TYPES_WEB;
     }
 
     // -- responses --------------------------------------------------------------------------

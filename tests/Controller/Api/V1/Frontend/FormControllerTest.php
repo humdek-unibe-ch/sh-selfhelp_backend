@@ -359,6 +359,22 @@ final class FormControllerTest extends QaWebTestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $envelope['status'] ?? null);
     }
 
+    public function testUpdateRefusesAListOfPlainStringsAsAFieldValue(): void
+    {
+        // A field of an update is a scalar, a list of `{language_id, value}` translations or a file instruction. The bare
+        // `string[]` an older client sent for a multi-value has no arm in the schema any more: 400, nothing is written.
+        [$page, $section] = $this->pages->createFormPage('qa_form_update_string_list', openAccess: false);
+        $this->pages->grantGroupAcl($page, $this->subjectGroup(), affectedUserIds: [$this->qaUserId()]);
+
+        $envelope = $this->jsonRequest('PUT', self::UPDATE, [
+            'page_id' => (int) $page->getId(),
+            'section_id' => (int) $section->getId(),
+            'form_data' => ['qa_answer' => ['first', 'second']],
+            'expected_version' => 1,
+        ], $this->loginAsQaUser());
+        $this->assertEnvelope400($envelope);
+    }
+
     public function testDeleteFormRequiresAuthentication(): void
     {
         $envelope = $this->jsonRequest('DELETE', self::DELETE, [
@@ -533,7 +549,8 @@ final class FormControllerTest extends QaWebTestCase
         $table = $this->em->find(DataTable::class, $tableId);
         self::assertInstanceOf(DataTable::class, $table);
         $never = ActionFactory::immediateEmailConfig('Never mail', 'Should not send.', 'qaformnevblock01', 'qaformnevjob0001');
-        $never[ActionConfig::CONDITION] = ['==' => [['var' => 'language'], 99999]];
+        // A condition is the JSON text of the rule, as the action editor saves it.
+        $never[ActionConfig::CONDITION] = json_encode(['==' => [['var' => 'language'], 99999]], JSON_THROW_ON_ERROR);
         $conditioned = (new ActionFactory($this->em))->createAction(
             $table,
             LookupService::ACTION_TRIGGER_TYPES_FINISHED,

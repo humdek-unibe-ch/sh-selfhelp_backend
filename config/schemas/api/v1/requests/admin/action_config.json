@@ -2,80 +2,14 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "definitions": {
     "condition_ref": {
-      "type": "object",
-      "options": {
-        "disable_collapse": true,
-        "disable_edit_json": true,
-        "disable_properties": true,
-        "compact": true
-      },
-      "properties": {
-        "jsonLogic": {
-          "type": "object",
-          "title": "jsonLogic",
-          "options": {
-            "hidden": true
-          }
-        },
-        "builder": {
-          "type": "object",
-          "title": "Builder",
-          "options": {
-            "hidden": true
-          }
-        },
-        "condition_btn": {
-          "type": "button",
-          "title": "Add condition",
-          "options": {
-            "button": {
-              "action": "showConditionBuilder"
-            },
-            "inputAttributes": {
-              "data-container": "condition-btn",
-              "class": "btn btn-primary btn-sm json-editor-btn-"
-            }
-          }
-        }
-      }
+      "type": "string",
+      "title": "Condition",
+      "description": "The text the condition builder saves: an empty string for no condition, otherwise the JSON of the rule it made. Nothing else is accepted (the admin API answers 400)."
     },
     "condition_ref_on_execute": {
-      "type": "object",
-      "options": {
-        "disable_collapse": true,
-        "disable_edit_json": true,
-        "disable_properties": true,
-        "compact": true
-      },
-      "properties": {
-        "jsonLogic": {
-          "type": "object",
-          "title": "jsonLogic",
-          "options": {
-            "hidden": true
-          }
-        },
-        "builder": {
-          "type": "object",
-          "title": "Builder",
-          "options": {
-            "hidden": true
-          }
-        },
-        "condition_btn": {
-          "type": "button",
-          "title": "Add condition on execute",
-          "options": {
-            "button": {
-              "action": "showConditionBuilder"
-            },
-            "inputAttributes": {
-              "data-container": "condition-btn",
-              "class": "btn btn-primary btn-sm json-editor-btn-"
-            }
-          }
-        }
-      }
+      "type": "string",
+      "title": "Condition on execute",
+      "description": "The text the condition builder saves: an empty string for no condition, otherwise the JSON of the rule it made. Nothing else is accepted (the admin API answers 400)."
     },
     "block_ref": {
       "type": "object",

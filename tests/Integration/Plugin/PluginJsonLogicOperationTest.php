@@ -15,7 +15,6 @@ use App\Plugin\Logic\JsonLogicOperationInterface;
 use App\Plugin\Logic\JsonLogicOperationRegistrar;
 use App\Plugin\Registry\PluginRegistryService;
 use App\Service\Action\ActionConditionEvaluatorService;
-use App\Service\Action\ActionConfig;
 use App\Service\Core\ConditionService;
 use App\Tests\Support\Plugin\QaDoubleJsonLogicOperation;
 use App\Tests\Support\Plugin\QaFailingJsonLogicOperation;
@@ -89,10 +88,15 @@ final class PluginJsonLogicOperationTest extends QaKernelTestCase
     {
         $this->install();
 
-        self::assertTrue($this->actionConditions->passes(self::DOUBLES_TO_42, null, 'qa_p12_action'), 'a bare JSON Logic array');
-        self::assertTrue($this->actionConditions->passes([ActionConfig::JSON_LOGIC => self::DOUBLES_TO_42], null, 'qa_p12_action'), 'the wrapped form of the action config');
-        self::assertTrue($this->actionConditions->passes(json_encode(self::DOUBLES_TO_42, JSON_THROW_ON_ERROR), null, 'qa_p12_action'), 'a JSON string, as stored in a job');
-        self::assertFalse($this->actionConditions->passes(['==' => [['qa.double' => [21]], 43]], null, 'qa_p12_action'));
+        self::assertTrue($this->actionConditions->passes($this->text(self::DOUBLES_TO_42), null, 'qa_p12_action'), 'the JSON text of the condition builder');
+        self::assertTrue($this->actionConditions->passes(json_encode($this->text(self::DOUBLES_TO_42), JSON_THROW_ON_ERROR), null, 'qa_p12_action'), 'the same text wrapped in a JSON string once more, as the editor saves it');
+        self::assertFalse($this->actionConditions->passes($this->text(['==' => [['qa.double' => [21]], 43]]), null, 'qa_p12_action'));
+    }
+
+    /** A condition as an action config stores it: the JSON text of the rule. */
+    private function text(mixed $rule): string
+    {
+        return json_encode($rule, JSON_THROW_ON_ERROR);
     }
 
     // == unknown when not declared, or not enabled ==========================================
@@ -102,7 +106,7 @@ final class PluginJsonLogicOperationTest extends QaKernelTestCase
         $this->install(operations: []);
 
         $this->assertUnknown($this->conditions->evaluateCondition(self::DOUBLES_TO_42, null, 'qa_p12_section'), 'qa.double');
-        self::assertFalse($this->actionConditions->passes(self::DOUBLES_TO_42, null, 'qa_p12_action'));
+        self::assertFalse($this->actionConditions->passes($this->text(self::DOUBLES_TO_42), null, 'qa_p12_action'));
     }
 
     public function testADeclaredOperationNobodyImplementsIsUnknown(): void
@@ -127,7 +131,7 @@ final class PluginJsonLogicOperationTest extends QaKernelTestCase
         QaUsersPluginFixture::setEnabled($plugin, false, $this->em, $this->invalidator);
         // The engine's map is static and still holds the closure of the first call: it must have been replaced.
         $this->assertUnknown($this->conditions->evaluateCondition(self::DOUBLES_TO_42, null, 'qa_p12_section'), 'qa.double');
-        self::assertFalse($this->actionConditions->passes(self::DOUBLES_TO_42, null, 'qa_p12_action'));
+        self::assertFalse($this->actionConditions->passes($this->text(self::DOUBLES_TO_42), null, 'qa_p12_action'));
 
         QaUsersPluginFixture::setEnabled($plugin, true, $this->em, $this->invalidator);
         $this->assertMet($this->conditions->evaluateCondition(self::DOUBLES_TO_42, null, 'qa_p12_section'), 'enabled again: known again');
@@ -157,7 +161,7 @@ final class PluginJsonLogicOperationTest extends QaKernelTestCase
         self::assertIsString($result['fields']);
         self::assertStringContainsString("section 'qa_p12_section'", $result['fields']);
         self::assertStringContainsString('qa.fail always fails', $result['fields']);
-        self::assertFalse($this->actionConditions->passes(['qa.fail' => [1]], null, 'qa_p12_action'));
+        self::assertFalse($this->actionConditions->passes($this->text(['qa.fail' => [1]]), null, 'qa_p12_action'));
     }
 
     public function testAPluginCanNeverTakeOverACoreOperator(): void

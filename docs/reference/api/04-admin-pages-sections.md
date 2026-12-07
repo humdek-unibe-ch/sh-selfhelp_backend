@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (the version routes also need the page grant); 2026-12-01 (the update samples of a page and of a section corrected to their request schemas, and the rule that text is never written under language id 1; the rest as verified on 2026-11-30: route coverage, pointers for versions and page bundles).
+Last verified: 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -157,8 +157,15 @@ may do with this page, so the editor can hide what would be refused:
 Each flag needs the route permission **and** the grant bit on this page
 (`can_update`: `admin.page.update` + update; `can_delete`: `admin.page.delete` +
 delete; `can_publish`: `admin.page_version.publish` + update); the superuser
-role gets all. It is computed per request after the cached page is read and is
-never cached with it. The server still checks every write on its own.
+role gets all — except `can_delete`, which is always `false` for system and
+settings pages (page type kind), for every caller. It is computed per request
+after the cached page is read and is never cached with it. The server still
+checks every write on its own.
+
+List items (`GET /admin/pages`) also carry `is_system` and `is_settings`
+(booleans derived from `page_types.kind`) and `id_page_types` (the FK; clients
+must not compare it with a number). New pages (`POST /admin/pages`, wizard,
+bundle import) always get type `content`.
 
 **Draft version:** the data also carries `draft_version` (integer), and the response header `X-Page-Version` has the same value. Send it back as `X-Page-Version` on the next write to this page (see [Draft Version](#draft-version-x-page-version)).
 
@@ -266,8 +273,10 @@ Update an existing page's properties and field translations.
 
 Mark a page deleted. Nothing is removed (rule 5.6c): the page leaves lists, menus and search, answers `404` and serves
 nothing, while its sections, translations, routes, groups, grants and history stay so that
-[Restore Page](#restore-page) brings it back exactly as it was. A system page (`is_system`) cannot be deleted
-(`403`), and neither can a page that still has live child pages (`400`).
+[Restore Page](#restore-page) brings it back exactly as it was. A system or settings
+page (page type kind `system` or `settings`) cannot be deleted (`403`; grant check
+first, then the kind refusal), and neither can a page that still has live child
+pages (`400`).
 
 **Endpoint:** `DELETE /cms-api/v1/admin/pages/{page_id}`
 
@@ -527,9 +536,9 @@ Create a new section and add it directly to a page.
 
 **Permissions:** `admin.page.update`
 
-### Add Existing Section to Page
+### Add Existing Sections to Page
 
-Add an existing section to a page at a specific position.
+Add one or more existing sections to a page, each at a position, in one transaction. The body is always the batch `{sections: [...]}`; a body that names a single section (`{sectionId, ...}`) is refused with `400`.
 
 **Endpoint:** `PUT /cms-api/v1/admin/pages/{page_id}/sections`
 
@@ -539,15 +548,35 @@ Add an existing section to a page at a specific position.
 - `page_id`: ID of the page
 
 **Request Body:**
+[View JSON Schema](../../../config/schemas/api/v1/requests/page/add_section_to_page.json)
 ```json
 {
-  "sectionId": 15,
-  "position": 2,
-  "oldParentSectionId": null
+  "sections": [
+    { "sectionId": 15, "position": 2, "oldParentSectionId": null },
+    { "sectionId": 16, "position": 3 }
+  ]
 }
 ```
 
-**Response:** Same format as create section
+`sections` holds 1 to 20 items. Each item has `sectionId` (required) and may have `position`, `oldParentSectionId` and `oldParentPageId` (the link to the old parent is removed in the same transaction, which is how a section is moved).
+
+**Response:** `200 OK`; `data` is always the array of results, one per item, in the order of the request:
+```json
+{
+  "status": 200,
+  "message": "OK",
+  "error": null,
+  "logged_in": true,
+  "meta": {
+    "version": "v1",
+    "timestamp": "2025-01-23T10:30:00Z"
+  },
+  "data": [
+    { "id": 12, "position": 2 },
+    { "id": 13, "position": 3 }
+  ]
+}
+```
 
 **Permissions:** `admin.page.update`
 
@@ -667,9 +696,9 @@ Create a new section and add it as a child to an existing section.
 
 **Permissions:** `admin.page.update`
 
-### Add Section to Section
+### Add Sections to Section
 
-Move an existing section to be a child of another section.
+Add one or more existing sections as children of another section, or move them there, in one transaction. The body is always the batch `{sections: [...]}`; a body that names a single section (`{sectionId, ...}` or the former `{childSectionId, ...}`) is refused with `400`.
 
 **Endpoint:** `PUT /cms-api/v1/admin/pages/{page_id}/sections/{parent_section_id}/sections`
 
@@ -680,16 +709,18 @@ Move an existing section to be a child of another section.
 - `parent_section_id`: ID of the new parent section
 
 **Request Body:**
+[View JSON Schema](../../../config/schemas/api/v1/requests/section/add_section_to_section.json)
 ```json
 {
-  "childSectionId": 20,
-  "position": 1,
-  "oldParentPageId": 1,
-  "oldParentSectionId": 5
+  "sections": [
+    { "sectionId": 20, "position": 1, "oldParentPageId": 1, "oldParentSectionId": 5 }
+  ]
 }
 ```
 
-**Response:** Same format as create section
+`sections` holds 1 to 20 items. Each item has `sectionId` (required) and may have `position`, `oldParentPageId` and `oldParentSectionId` (the link to the old parent is removed in the same transaction).
+
+**Response:** `200 OK`; `data` is always the array of results, one per item, in the order of the request (`[{ "id": 14, "position": 1 }]`).
 
 **Permissions:** `admin.page.update`
 

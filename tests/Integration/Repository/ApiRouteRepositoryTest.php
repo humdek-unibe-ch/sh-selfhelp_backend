@@ -62,7 +62,7 @@ final class ApiRouteRepositoryTest extends QaKernelTestCase
         self::assertContains('health', $routeNames, 'The seeded health route must be present.');
     }
 
-    public function testFindPermissionsForRouteResolvesAndIsEmptyForUnknown(): void
+    public function testRoutesByVersionCarryTheirPermissionsEagerlyLoaded(): void
     {
         $routeWithPermission = null;
         foreach ($this->repository->findAllRoutesByVersion('v1') as $route) {
@@ -73,9 +73,9 @@ final class ApiRouteRepositoryTest extends QaKernelTestCase
         }
         self::assertInstanceOf(ApiRoute::class, $routeWithPermission, 'At least one v1 route must require a permission.');
 
-        $permissions = $this->repository->findPermissionsForRoute((int) $routeWithPermission->getId());
-        self::assertNotEmpty($permissions);
-
-        self::assertSame([], $this->repository->findPermissionsForRoute(999999999), 'Unknown route id must yield no permissions.');
+        foreach ($routeWithPermission->getPermissions() as $permission) {
+            self::assertInstanceOf(Permission::class, $permission);
+            self::assertNotSame('', $permission->getName());
+        }
     }
 }

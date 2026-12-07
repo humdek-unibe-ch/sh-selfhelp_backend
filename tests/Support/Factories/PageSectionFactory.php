@@ -212,9 +212,9 @@ final class PageSectionFactory
 
     private function anyPageType(): PageType
     {
-        $pageType = $this->em->getRepository(PageType::class)->findOneBy([]);
+        $pageType = $this->em->getRepository(PageType::class)->findOneBy(['name' => PageType::CONTENT]);
         if (!$pageType instanceof PageType) {
-            throw new \RuntimeException('No PageType seeded. Run: composer test:reset-db');
+            throw new \RuntimeException('Missing page type "' . PageType::CONTENT . '". Run: composer test:reset-db');
         }
 
         return $pageType;

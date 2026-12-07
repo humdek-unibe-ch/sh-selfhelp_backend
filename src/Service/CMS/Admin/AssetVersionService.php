@@ -99,28 +99,17 @@ final class AssetVersionService
             return null;
         }
 
-        $row = $this->entityManager->getConnection()->fetchAssociative(
-            'SELECT uuid, content_hash FROM assets WHERE id = :id',
+        $exists = $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM assets WHERE id = :id',
             ['id' => $parsed['id']],
         );
-        if ($row === false || !is_string($row['uuid'])) {
+        if ($exists === false) {
             return null;
         }
 
+        // A version is only ever read by the hash it recorded: the bytes are the file named after it.
         $hash = $state[RevisionPart::identityOf(AssetRevisionAdapter::PART_HASH, null)] ?? null;
-        $hash = $hash?->value;
-        if ($hash === null) {
-            // The version records no bytes: an asset stored before hashes were kept, still under its uuid.
-            return $this->storage->resolveForDelivery($row['uuid']);
-        }
 
-        // An old version is only ever read by its hash; the file under the uuid is the bytes the asset had when it was
-        // first replaced, which is only that version's when it is still the asset's current one.
-        $byHash = $this->storage->resolveForDelivery('', $hash);
-        if ($byHash !== null) {
-            return $byHash;
-        }
-
-        return $row['content_hash'] === $hash ? $this->storage->resolveForDelivery($row['uuid']) : null;
+        return $this->storage->resolveForDelivery($hash?->value);
     }
 }

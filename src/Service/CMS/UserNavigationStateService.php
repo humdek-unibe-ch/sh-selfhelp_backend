@@ -40,7 +40,7 @@ class UserNavigationStateService extends BaseService
      */
     public function recordLastVisited(User $user, string $platformCode, array $payload): array
     {
-        $pageId = $payload['page_id'] ?? $payload['pageId'] ?? null;
+        $pageId = $payload['page_id'] ?? null;
         if (!is_int($pageId) && !is_numeric($pageId)) {
             $this->throwBadRequest('page_id is required');
         }
@@ -63,9 +63,9 @@ class UserNavigationStateService extends BaseService
         $accessible = $this->pageService->getAllAccessiblePagesForUser($mode, false);
         $accessibleIds = $this->collectIds($accessible);
         if (!isset($accessibleIds[(int) $page->getId()])) {
-            // A page the caller may open but that is not a navigable content page (login, profile and the
-            // other system page types) is not a place to resume: nothing is stored, and the answer says so.
-            // Clients report every page they render and cannot tell the page type (decided 2026-12-01).
+            // A page the caller may open but that is not public-navigable (settings kind) is not a place
+            // to resume: nothing is stored, and the answer says so. Clients report every page they render
+            // and cannot tell the page type (decided 2026-12-01; F35 page kinds).
             $visible = $this->collectIds($this->pageService->getAllAccessiblePagesForUser($mode, true));
             if (!isset($visible[(int) $page->getId()])) {
                 $this->throwForbidden('Page is not accessible');
@@ -156,7 +156,7 @@ class UserNavigationStateService extends BaseService
                 if (!is_array($node)) {
                     continue;
                 }
-                $id = $node['id_pages'] ?? $node['id'] ?? null;
+                $id = $node['id_pages'] ?? null;
                 if (is_numeric($id)) {
                     $ids[(int) $id] = true;
                 }

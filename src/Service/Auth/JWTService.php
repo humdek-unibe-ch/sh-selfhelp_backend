@@ -341,7 +341,6 @@ class JWTService
      *   - `id_users`     : same value, the project-internal alias every
      *                       Symfony service already reads
      *   - `act.sub`      : admin user id  (actual party — the "actor")
-     *   - `act.id_users` : same value, kept for in-house consumers
      *   - `purpose`      : the literal string "impersonation" — RFC-compliant
      *                       way of declaring this token is NOT a regular
      *                       access token, useful for token-introspection
@@ -366,8 +365,7 @@ class JWTService
             'sub'           => (string) $targetUser->getId(),
             'id_users'      => $targetUser->getId(),
             'act'           => [
-                'sub'      => (string) $adminUserId,
-                'id_users' => $adminUserId,
+                'sub' => (string) $adminUserId,
             ],
             'purpose'       => 'impersonation',
             'impersonation' => true,
@@ -466,10 +464,9 @@ class JWTService
      * Extract the *original* admin user id from an impersonation payload.
      * Returns `null` for regular tokens.
      *
-     * Reads the standard RFC 8693 `act.sub` claim first, falls back to the
-     * legacy `act.id_users` shape we emit for in-house consumers, and
-     * finally to the deprecated `impersonated_by` claim used by the v1
-     * implementation so old tokens still work during a rolling deploy.
+     * Reads the standard RFC 8693 `act.sub` claim and nothing else: a token
+     * with only the retired `impersonated_by` or `act.id_users` claim is not
+     * an impersonation token.
      *
      * @param array<string, mixed> $payload
      */
@@ -477,16 +474,9 @@ class JWTService
     {
         if (isset($payload['act']) && is_array($payload['act'])) {
             $act = $payload['act'];
-            if (isset($act['id_users']) && is_scalar($act['id_users'])) {
-                return (int) $act['id_users'];
-            }
             if (isset($act['sub']) && is_scalar($act['sub'])) {
                 return (int) $act['sub'];
             }
-        }
-
-        if (isset($payload['impersonated_by']) && is_scalar($payload['impersonated_by'])) {
-            return (int) $payload['impersonated_by'];
         }
 
         return null;

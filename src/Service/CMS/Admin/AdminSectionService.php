@@ -282,9 +282,8 @@ class AdminSectionService extends BaseService
      * @param int   $pageId          The page the parent section belongs to
      * @param int   $parentSectionId The section to nest the child sections under
      * @param list<array<string, mixed>> $sections        Batch of section payloads. Each item must
-     *                               contain `sectionId` (or legacy `childSectionId`)
-     *                               and may include `position`, `oldParentPageId`,
-     *                               and `oldParentSectionId`.
+     *                               contain `sectionId` and may include `position`,
+     *                               `oldParentPageId`, and `oldParentSectionId`.
      * @return array<int, array{id: int, position: int|null}> Result for each
      *         input section, in the same order. Internal `sectionId` is stripped.
      * @throws ServiceException If access is denied, the parent section is missing,

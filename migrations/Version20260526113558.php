@@ -17,9 +17,6 @@ use Doctrine\Migrations\AbstractMigration;
  * (login, register, resetPassword, entryRecordDelete), matching the same
  * color-picker setup used by the button style.
  *
- * Also changes `anonymous_users_registration` on the register style from
- * `markdown` to `textarea`.
- *
  * The `type` field itself is left untouched; only the rel_fields_styles links
  * are swapped.
  *
@@ -32,7 +29,7 @@ final class Version20260526113558 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Replace `type` field with `mantine_color` in auth/entry styles; change anonymous_users_registration to textarea on register style.';
+        return 'Replace `type` field with `mantine_color` in auth/entry styles.';
     }
 
     public function up(Schema $schema): void
@@ -57,13 +54,6 @@ final class Version20260526113558 extends AbstractMigration
                 rfs.`help`  = 'Select the color for the submit button. For more information check https://mantine.dev/theming/colors/'
             WHERE s.`name` IN ('login', 'register', 'resetPassword')
               AND f.`name` = 'mantine_color'
-        SQL);
-
-        $this->addSql(<<<SQL
-            UPDATE `fields` f
-            JOIN `field_types` ft ON ft.`name` = 'textarea'
-            SET f.`id_field_types` = ft.id
-            WHERE f.`name` = 'anonymous_users_registration'
         SQL);
 
         // Seed use_mantine_style = 1 (hidden) on the affected styles so the
@@ -97,12 +87,5 @@ final class Version20260526113558 extends AbstractMigration
                 WHERE s.`name` = '{$style}' AND f.`name` = 'mantine_color'
             SQL);
         }
-
-        $this->addSql(<<<SQL
-            UPDATE `fields` f
-            JOIN `field_types` ft ON ft.`name` = 'markdown'
-            SET f.`id_field_types` = ft.id
-            WHERE f.`name` = 'anonymous_users_registration'
-        SQL);
     }
 }

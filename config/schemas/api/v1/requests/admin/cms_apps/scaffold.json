@@ -20,15 +20,9 @@
             "type": "boolean",
             "description": "Put the inline form (and the fresh data table it owns) into the CMS list /cms/<base>. Requires create_admin. Default false."
         },
-        "form_field_name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$"
-        },
-        "form_field_label": {
-            "type": "string"
-        },
         "form_fields": {
             "type": "array",
+            "description": "The inputs of the inline form. Required (at least one) when create_form is true; over an existing table the detail page shows its columns.",
             "items": {
                 "type": "object",
                 "properties": {

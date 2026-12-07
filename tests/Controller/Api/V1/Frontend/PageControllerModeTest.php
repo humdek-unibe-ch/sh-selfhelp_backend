@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * HTTP coverage for {@see \App\Controller\Api\V1\Frontend\PageController}:
  * the public page list / by-keyword endpoints, platform-mode resolution
- * (header > query > legacy flag), published-page rendering, the cross-platform
+ * (header > query; a `?mobile` flag names nothing), published-page rendering, the cross-platform
  * 404 guard, and the preview no-cache headers + preview auth gate.
  *
  * Page content is resolved exclusively by keyword (the legacy numeric-id route
@@ -61,10 +61,20 @@ final class PageControllerModeTest extends QaWebTestCase
         $this->assertEnvelopeSuccess($envelope);
     }
 
-    public function testListPagesAcceptsLegacyMobileFlag(): void
+    public function testListPagesIgnoresTheRemovedMobileFlag(): void
     {
-        $envelope = $this->jsonRequest('GET', self::BASE . '?mobile=1');
-        $this->assertEnvelopeSuccess($envelope);
+        // `?mobile` is not a way to name the platform any more (F499): the list is the web one,
+        // the same as without any platform hint, and `?platform=mobile` is the only query spelling.
+        $web = $this->jsonRequest('GET', self::BASE);
+        $this->assertEnvelopeSuccess($web);
+        $flagged = $this->jsonRequest('GET', self::BASE . '?mobile=1');
+        $this->assertEnvelopeSuccess($flagged);
+
+        self::assertSame(
+            $this->pageKeywords($web),
+            $this->pageKeywords($flagged),
+            'A `?mobile` flag must not switch the page list to the mobile platform.',
+        );
     }
 
     // -- single page (by keyword) ------------------------------------------
@@ -136,6 +146,23 @@ final class PageControllerModeTest extends QaWebTestCase
     }
 
     // -- helpers ------------------------------------------------------------
+
+    /**
+     * The keywords of the pages in a page-list envelope, sorted.
+     *
+     * @param array<array-key, mixed> $envelope
+     * @return list<string>
+     */
+    private function pageKeywords(array $envelope): array
+    {
+        $keywords = [];
+        foreach ($this->asList($envelope['data'] ?? []) as $page) {
+            $keywords[] = $this->asString($this->asArray($page)['keyword'] ?? '');
+        }
+        sort($keywords);
+
+        return $keywords;
+    }
 
     /**
      * @param array<string, string> $server

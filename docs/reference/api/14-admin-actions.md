@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
+Last verified: 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -177,6 +177,13 @@ Conditions can exist on:
 - reminder
 
 If a condition fails, that level is skipped.
+
+A condition has one shape: the text the action editor saves. It is an empty string for none, otherwise the JSON text of the
+rule the condition builder made (the builder may wrap that text in a JSON string once more). The job and reminder
+`on_job_execute.condition` is the same text. Saving an action with a condition in any other shape (an object such as
+`{ "jsonLogic": … }`, a list, `null`, a number), or with text that is not the JSON of a rule, answers `400` naming where it sits,
+for example `blocks.0.jobs.1.condition`. The planner and the job runner read only that text; a stored condition they cannot read
+is an error (`condition_error`), never a pass.
 
 A condition that cannot be judged (a malformed rule, an unknown field) is an error, not a pass: that level is skipped, the
 trigger log says `condition_error` and the [needs-attention list](#needs-attention) gets an item. A condition that decided

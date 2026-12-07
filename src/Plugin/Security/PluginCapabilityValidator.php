@@ -42,8 +42,8 @@ use App\Plugin\Manifest\ResolvedSource;
  *      - scheduled jobs → `scheduledJobs` and `backendBundle`
  *      - lookups.extends → `lookupExtend` and/or `lookupOwnGroup`
  *   5. Frontend runtime URL is HTTPS-only unless the source is a
- *      `.shplugin` archive (host-promoted to `/plugin-artifacts/...`),
- *      a humdek-public registry entry, an `untrusted` plugin, or the
+ *      `.shplugin` archive (host-promoted to `/plugin-artifacts/...`;
+ *      a registry install is one), an `untrusted` plugin, or the
  *      host is running in `dev` env (`devEntrypointUrl` allowed).
  */
 final class PluginCapabilityValidator
@@ -109,9 +109,9 @@ final class PluginCapabilityValidator
 
     /**
      * HTTPS-only for `frontend.runtime.entrypoint` unless the source
-     * is a `.shplugin` archive (promoted to a host-served path), a
-     * humdek-public registry entry, the plugin is `untrusted`, or the
-     * host is running in dev.
+     * is a `.shplugin` archive (promoted to a host-served path; a registry
+     * install is one), the plugin is `untrusted`, or the host is running
+     * in dev.
      */
     private function assertFrontendRuntimeUrlScheme(PluginManifest $manifest, ?ResolvedSource $source): void
     {
@@ -145,9 +145,6 @@ final class PluginCapabilityValidator
         }
         if ($source !== null) {
             if (in_array($source->kind, self::TRUSTED_RUNTIME_SOURCE_KINDS, true)) {
-                return;
-            }
-            if ($source->kind === ResolvedSource::KIND_REGISTRY && $source->sourceName === 'humdek-public') {
                 return;
             }
         }

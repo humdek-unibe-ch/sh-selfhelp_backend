@@ -45,8 +45,8 @@ three by default (see *Cross-platform authoring*).
 3. **Omit any field equal to its catalog `default`.** The importer restores
    defaults. Smaller is better — a compact page is a correct page.
 4. `fields` is an object keyed by CMS field name. Each field is keyed by
-   **locale**, and each locale holds `{ "content": "…", "meta": "…" }`. Omit
-   `meta` when empty.
+   **locale**, and each locale holds `{ "content": "…" }` and nothing else
+   (any other key, `meta` included, is refused by the importer).
 5. **Field scope decides the locale key** (the catalog prints the scope of
    every field — never guess it from the name):
    - `content` → translatable copy. Author **one entry per content language

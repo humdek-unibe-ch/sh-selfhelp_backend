@@ -50,15 +50,16 @@ class PageRouteService extends BaseService
      * created page is reachable by URL immediately (used by
      * {@see AdminPageService::createPage()} for the create-page modal).
      *
-     * Accepts both the modern Symfony `{param}` syntax and the legacy AltoRouter
-     * tokens (`[i:nav]`, `[a:slug]`, `[h:hash]`, `[*:path]`, `[name]`), converting
-     * the latter to `{param}` placeholders and collecting matching requirement
-     * regexes. Params named `nav`/`id` or ending in `_id` default to a numeric
-     * (`\d+`) requirement when none is supplied. Returns `null` for an empty URL.
+     * Accepts the Symfony `{param}` syntax only; a URL written with SelfHelp 1
+     * tokens (`[i:nav]`, `[a:slug]`, `[h:hash]`, `[*:path]`, `[name]`) is refused
+     * with a 400 that names `{param}` (see {@see assertParamSyntax()}). Params
+     * named `nav`/`id` or ending in `_id` get a numeric (`\d+`) requirement.
+     * Returns `null` for an empty URL.
      *
      * Pure/stateless so it is unit-testable without the service container.
      *
      * @return array{path_pattern: string, requirements: array<string, string>|null, is_canonical: bool, is_active: bool, priority: int}|null
+     * @throws \App\Exception\ServiceException 400 when the URL uses a SelfHelp 1 token
      */
     public static function buildCanonicalRouteFromUrl(string $url): ?array
     {
@@ -66,41 +67,42 @@ class PageRouteService extends BaseService
         if ($url === '') {
             return null;
         }
+        self::assertParamSyntax($url);
 
         /** @var array<string, string> $requirements */
         $requirements = [];
-
-        $pattern = preg_replace_callback(
-            '/\[(?:([ia*h]):)?([a-zA-Z_][a-zA-Z0-9_]*)\]/',
-            static function (array $matches) use (&$requirements): string {
-                $type = $matches[1];
-                $name = $matches[2];
-                $byType = ['i' => '\\d+', 'a' => '[0-9A-Za-z]+', 'h' => '[0-9A-Fa-f]+', '*' => '.+'];
-                if (isset($byType[$type])) {
-                    $requirements[$name] = $byType[$type];
-                }
-
-                return '{' . $name . '}';
-            },
-            $url
-        );
-        $pattern = is_string($pattern) ? $pattern : $url;
-
-        if (preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $pattern, $found) > 0) {
+        if (preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $url, $found) > 0) {
             foreach ($found[1] as $name) {
-                if (!isset($requirements[$name]) && ($name === 'nav' || $name === 'id' || str_ends_with($name, '_id'))) {
+                if ($name === 'nav' || $name === 'id' || str_ends_with($name, '_id')) {
                     $requirements[$name] = '\\d+';
                 }
             }
         }
 
         return [
-            'path_pattern' => $pattern,
+            'path_pattern' => $url,
             'requirements' => $requirements === [] ? null : $requirements,
             'is_canonical' => true,
             'is_active' => true,
             'priority' => 0,
         ];
+    }
+
+    /**
+     * A route pattern names a parameter `{param}`. The SelfHelp 1 tokens (`[i:id]`, `[a:slug]`,
+     * `[h:hash]`, `[*:path]`, `[name]`) are not read: a pattern that carries one is refused (400)
+     * with a message that names `{param}`.
+     *
+     * @throws \App\Exception\ServiceException
+     */
+    public static function assertParamSyntax(string $pattern): void
+    {
+        if (preg_match('/\[(?:[ia*h]:)?[a-zA-Z_][a-zA-Z0-9_]*\]/', $pattern, $token) === 1) {
+            throw new \App\Exception\ServiceException(
+                sprintf('The route pattern "%s" uses the token "%s"; write a parameter as {param}, for example {id}.', $pattern, $token[0]),
+                Response::HTTP_BAD_REQUEST,
+            );
+        }
     }
 
     /**
@@ -325,6 +327,7 @@ class PageRouteService extends BaseService
         if ($pattern === '') {
             return '';
         }
+        self::assertParamSyntax($pattern);
         if ($pattern[0] !== '/') {
             $pattern = '/' . $pattern;
         }

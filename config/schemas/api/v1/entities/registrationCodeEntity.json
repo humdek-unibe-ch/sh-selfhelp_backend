@@ -12,23 +12,15 @@
             "type": "string",
             "description": "The one-time registration code value."
         },
-        "id_groups": {
-            "type": ["integer", "null"],
-            "description": "ID of the primary (first) group the code grants membership to once consumed. See group_ids for the full set."
-        },
-        "group_name": {
-            "type": ["string", "null"],
-            "description": "Name of the primary (first) linked group. See group_names for the full set."
-        },
         "group_ids": {
             "type": "array",
             "items": { "type": "integer" },
-            "description": "IDs of every group the code grants membership to once consumed."
+            "description": "IDs of every group the code grants membership to once consumed (may be empty)."
         },
         "group_names": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Names of every group the code grants membership to once consumed."
+            "description": "Names of every group the code grants membership to once consumed, aligned index by index with group_ids."
         },
         "created_at": {
             "type": "string",
@@ -54,8 +46,6 @@
     "required": [
         "id",
         "code",
-        "id_groups",
-        "group_name",
         "group_ids",
         "group_names",
         "created_at",

@@ -357,8 +357,7 @@ class SectionExportImportService extends BaseService
      * Add field translations to sections recursively and build the minimized export shape.
      *
      * Rules (see `docs/section-export-import.md`):
-     * - A field entry is emitted only when `content !== rel_fields_styles.default_value` OR `meta !== null`.
-     * - `meta` is omitted from the entry when null.
+     * - A field entry is emitted only when `content !== rel_fields_styles.default_value`.
      * - `global_fields` keys are omitted when null; `debug` is omitted when false.
      *   The entire `global_fields` object is omitted when all keys would be omitted.
      * - `children` is omitted when empty.
@@ -409,18 +408,14 @@ class SectionExportImportService extends BaseService
                 $fieldName = (string) $field->getName();
                 $locale = (string) $language->getLocale();
                 $content = $translation->getContent();
-                $meta = $translation->getMeta();
                 $default = $styleDefaults[$fieldName] ?? null;
 
-                // Minimize: skip the entry when it matches the DB default AND has no meta.
-                if ($this->isSameAsDefault($content, $default) && ($meta === null || $meta === '')) {
+                // Minimize: skip the entry when it matches the DB default.
+                if ($this->isSameAsDefault($content, $default)) {
                     continue;
                 }
 
                 $entry = ['content' => $content];
-                if ($meta !== null && $meta !== '') {
-                    $entry['meta'] = $meta;
-                }
 
                 if (!isset($fields[$fieldName])) {
                     $fields[$fieldName] = [];
@@ -845,32 +840,12 @@ class SectionExportImportService extends BaseService
                     );
                 }
 
-                // `content` is intentionally coerced to '' when `null`. Reasons:
-                //   - The DB column `sections_fields_translation.content` is
-                //     `TEXT NOT NULL`, and the entity setter takes `string`.
-                //   - The export filter (`isSameAsDefault`) already drops
-                //     entries that match defaults, so a hand-edited payload
-                //     with `content: null` was likely meant as "blank". We
-                //     normalize once here instead of forcing every consumer
-                //     to handle null specially.
-                //   - The JSON schema still allows `["string","null"]` to
-                //     stay tolerant of payloads emitted by older exporters.
+                // The request schema and the pre-validation guarantee that `content` is text (an empty string is
+                // a blank value): the column `sections_fields_translation.content` is `TEXT NOT NULL`.
                 $content = $this->asString($translationData['content'] ?? '');
                 // C10 (the write itself; the dry run lists the item first): translatable text never goes to id 1.
                 if ($field->isDisplay() === true) {
                     TranslatableWriteGuard::assertAllowed((int) $language->getId(), $content, sprintf('section field %s', $fieldName));
-                }
-                $meta = $translationData['meta'] ?? null;
-
-                // Convert meta to JSON string if it's an array or object
-                $metaString = null;
-                if ($meta !== null) {
-                    if (is_array($meta) || is_object($meta)) {
-                        $encoded = json_encode($meta);
-                        $metaString = $encoded !== false ? $encoded : null;
-                    } else {
-                        $metaString = $this->asString($meta);
-                    }
                 }
 
                 // Check if translation already exists
@@ -884,7 +859,6 @@ class SectionExportImportService extends BaseService
                 if ($existingTranslation) {
                     // Update existing translation
                     $existingTranslation->setContent($content);
-                    $existingTranslation->setMeta($metaString);
                 } else {
                     // Create new translation
                     $translation = new SectionsFieldsTranslation();
@@ -892,7 +866,6 @@ class SectionExportImportService extends BaseService
                     $translation->setField($field);
                     $translation->setLanguage($language);
                     $translation->setContent($content);
-                    $translation->setMeta($metaString);
 
                     $this->entityManager->persist($translation);
                 }
@@ -1381,7 +1354,6 @@ class SectionExportImportService extends BaseService
                     $translation->setField($field);
                     $translation->setLanguage($language);
                     $translation->setContent($this->asString($fieldData['content'] ?? ''));
-                    $translation->setMeta($this->asStringOrNull($fieldData['meta'] ?? null));
 
                     $this->entityManager->persist($translation);
                 }
@@ -1565,12 +1537,23 @@ class SectionExportImportService extends BaseService
                             continue;
                         }
 
-                        if (!is_array($translation) || !array_key_exists('content', $translation)) {
+                        if (!is_array($translation) || !is_string($translation['content'] ?? null)) {
                             $errors[] = [
                                 'path' => $fieldPath . '.' . $locale,
                                 'type' => 'missing_content',
-                                'detail' => "Translation entry must include a 'content' key.",
+                                'detail' => "Translation entry must include a 'content' text.",
                             ];
+                        } else {
+                            // A translation entry holds `content` and nothing else (the retired `meta` is refused like any other key).
+                            foreach (array_keys($translation) as $key) {
+                                if ($key !== 'content') {
+                                    $errors[] = [
+                                        'path' => $fieldPath . '.' . $locale . '.' . $key,
+                                        'type' => 'unknown_key',
+                                        'detail' => "'{$key}' is not a key of a translation entry; an entry holds 'content' only.",
+                                    ];
+                                }
+                            }
                         }
 
                         // C10: the text of a translatable field belongs to a real language, never to locale `all`.

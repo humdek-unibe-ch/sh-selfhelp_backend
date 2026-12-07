@@ -80,7 +80,7 @@ final class QaFormListFixtureSmokeTest extends QaKernelTestCase
         self::assertTrue((bool) $events->isOpenAccess(), 'The data view page must be public.');
         foreach ([$entries, $events] as $page) {
             self::assertSame(LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB, $page->getPageAccessType()?->getLookupCode(), 'The QA list pages must be served to the web frontend and to the mobile app.');
-            self::assertContains($page->getPageType()?->getName(), PageType::PUBLIC_NAVIGABLE_PAGE_TYPES, 'The QA list pages must be content pages, or the page tree and the menus leave them out.');
+            self::assertSame(PageType::CONTENT, $page->getPageType()?->getName(), 'The QA list pages must be content pages, or the page tree and the menus leave them out.');
         }
 
         $subject = $this->em->getRepository(Group::class)->findOneBy(['name' => 'subject']);

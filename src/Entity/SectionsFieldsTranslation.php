@@ -20,9 +20,6 @@ class SectionsFieldsTranslation
     #[ORM\Column(name: 'content', type: 'text')]
     private string $content;
 
-    #[ORM\Column(name: 'meta', type: 'string', length: 10000, nullable: true)]
-    private ?string $meta = null;
-
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: Section::class)]
     #[ORM\JoinColumn(name: 'id_sections', referencedColumnName: 'id', onDelete: 'CASCADE')]
@@ -46,18 +43,6 @@ class SectionsFieldsTranslation
     public function setContent(string $content): static
     {
         $this->content = $content;
-
-        return $this;
-    }
-
-    public function getMeta(): ?string
-    {
-        return $this->meta;
-    }
-
-    public function setMeta(?string $meta): static
-    {
-        $this->meta = $meta;
 
         return $this;
     }

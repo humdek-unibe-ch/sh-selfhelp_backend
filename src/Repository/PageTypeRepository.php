@@ -8,6 +8,7 @@
 
 namespace App\Repository;
 
+use App\Entity\PageKind;
 use App\Entity\PageType;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -17,8 +18,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class PageTypeRepository extends ServiceEntityRepository
 {
-    /** @var list<int>|null */
-    private ?array $publicNavigableIds = null;
+    /** @var array<string, list<int>> */
+    private array $idsByKind = [];
 
     public function __construct(ManagerRegistry $registry)
     {
@@ -26,25 +27,38 @@ class PageTypeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Ids of the page types public navigation may render, resolved from
-     * PageType::PUBLIC_NAVIGABLE_PAGE_TYPES by name. Memoized per request.
+     * Ids of page types with the given kind. Memoized per request.
      *
      * @return list<int>
      */
-    public function findPublicNavigableIds(): array
+    public function findIdsByKind(PageKind $kind): array
     {
-        if ($this->publicNavigableIds !== null) {
-            return $this->publicNavigableIds;
+        $key = $kind->value;
+        if (isset($this->idsByKind[$key])) {
+            return $this->idsByKind[$key];
         }
 
         /** @var list<array{id: int}> $rows */
         $rows = $this->createQueryBuilder('pt')
             ->select('pt.id')
-            ->andWhere('pt.name IN (:names)')
-            ->setParameter('names', PageType::PUBLIC_NAVIGABLE_PAGE_TYPES)
+            ->andWhere('pt.kind = :kind')
+            ->setParameter('kind', $kind)
             ->getQuery()
             ->getArrayResult();
 
-        return $this->publicNavigableIds = array_map(static fn (array $row): int => $row['id'], $rows);
+        return $this->idsByKind[$key] = array_map(static fn (array $row): int => $row['id'], $rows);
+    }
+
+    /**
+     * Ids of page types that may appear in a public menu (every kind except settings).
+     *
+     * @return list<int>
+     */
+    public function findPublicNavigableIds(): array
+    {
+        return [
+            ...$this->findIdsByKind(PageKind::Content),
+            ...$this->findIdsByKind(PageKind::System),
+        ];
     }
 }

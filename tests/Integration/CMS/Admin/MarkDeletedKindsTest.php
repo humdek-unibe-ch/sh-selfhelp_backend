@@ -66,12 +66,6 @@ final class MarkDeletedKindsTest extends QaWebTestCase
         $this->tables = new DataTableFactory($this->em, $this->service(DataService::class));
     }
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     public function testADeletedPageIsMarkedHiddenNotServedAndRestorable(): void
     {
         [$page] = $this->pages->createFormPage('qa_md_page', openAccess: true);
@@ -103,7 +97,12 @@ final class MarkDeletedKindsTest extends QaWebTestCase
     public function testASystemPageStaysUndeletable(): void
     {
         $admin = $this->loginAsQaAdmin();
-        $systemPageId = $this->em->getConnection()->fetchOne('SELECT id FROM pages WHERE is_system = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1');
+        $systemPageId = $this->em->getConnection()->fetchOne(
+            "SELECT p.id FROM pages p
+             JOIN page_types pt ON pt.id = p.id_page_types AND pt.kind = 'system'
+             WHERE p.deleted_at IS NULL
+             ORDER BY p.id LIMIT 1",
+        );
         self::assertNotFalse($systemPageId, 'The migrations seed the system pages.');
         $systemPageId = $this->coerceInt($systemPageId);
 

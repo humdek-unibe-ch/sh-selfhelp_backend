@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-12-01 (the journal kinds of the `revisions` row; the rest as verified on 2026-11-30: data routines marked not called, F36; entity tables checked against the list; counts and lookup rows not re-read).
+Last verified: 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495; dead SelfHelp 1 lookup rows, `validation_codes.id_groups`, `sections_fields_translation.meta` and unread env keys removed; `users.id_user_types` without default; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; the retired `RegistryClient` is no reader of `plugin_sources`).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -30,14 +30,13 @@ holds 69.
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
 | `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`), the live copy `published_json` + `published_version` (what visitors are served, written by publish only), `deleted_at` (marked deleted) | `Page` | `PageService`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
-| `page_types` | Page type catalogue | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository` | used |
+| `page_types` | Page type catalogue (`name` + closed `kind`: content / system / settings) | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository`, `SystemPagePublisher` | used |
 | `page_routes` | Public parameterized route contract of a page | `PageRoute` | `PageRouteService`, `SectionAccessibleRouteService`, `PageRouteRepository` | used |
 | `page_versions` | Saved and published snapshots of a page | none | none: dropped by `Version20261128064938`; a version is a `revisions` row of kind `page` and the live copy is on `pages` | removed (December 2026 rework, part 2) |
 | `page_acl_groups` | Per-group create/read/update/delete rights on one page | `PageAclGroup` | `ACLService`, `AdminGroupService` | used |
 | `page_search_index` | Searchable page text for the navigation search | `PageSearchIndex` | `NavigationSearchIndexService`, `PageSearchIndexRepository` | used |
 | `pages_fields_translation` | Translated field content of pages | `PagesFieldsTranslation` | `PageFieldService`, `AdminPageService`, `PagesFieldsTranslationRepository`, `SectionExportImportService` | used |
-| `rel_fields_page_types` | Which fields a page type has | `PageTypeField` | `PageFieldService`, `AdminPageService`, `FieldValidatorTrait` | used |
-| `rel_fields_pages` | SH1 link of a field to one page (4 rows: `home` description and maintenance fields) | `PagesField` | none: no class reads or writes it | unused, proposed finding DB-1 |
+| `rel_fields_page_types` | Which fields a page type has (the one page field schema) | `PageTypeField` | `PageFieldService`, `AdminPageService`, `FieldValidatorTrait` | used |
 | `rel_pages_sections` | Root sections of a page, with position | `PagesSection` | `AdminSectionService`, `PositionManagementService`, `SectionCreationService`, `NavigationMenuService` | used |
 | `rel_sections_hierarchy` | Section parent/child tree, with position | `SectionsHierarchy` | `SectionRelationshipService`, `RelationshipManagerTrait`, `SectionCreationService`, `SectionExportImportService` | used |
 | `rel_sections_navigation` | SH1 link of a section to a navigation section (0 rows) | `SectionsNavigation` | none | removed in this task |
@@ -80,8 +79,8 @@ holds 69.
 | `api_routes` | DB-backed API routes (see [api-routes-table.md](api-routes-table.md)) | `ApiRoute` | `ApiRouteLoader`, `ApiRouteRepository`, `PluginApiRouteSynchronizer` | used |
 | `refresh_tokens` | Refresh tokens of sessions | `RefreshToken` | `JWTService`, `AdminUserService`, `AuthController` | used |
 | `user_2fa_codes` | Two-factor login codes | `Users2faCode` | `AuthRepository` (through `User2faCodeRepository`), `AdminUserService` | used |
-| `validation_codes` | Registration (validation) codes | `ValidationCode` | `RegistrationService`, `RegistrationCodeService`, `AdminUserService` | used |
-| `validation_code_groups` | Groups a validation code enrols a user into | `ValidationCodeGroup` | `RegistrationService`, `RegistrationCodeService` (raw SQL) | used |
+| `validation_codes` | Registration (validation) codes; the table has no group column | `ValidationCode` | `RegistrationService`, `RegistrationCodeService`, `AdminUserService` | used |
+| `validation_code_groups` | Groups a validation code enrols a user into: the only link between a code and its groups | `ValidationCodeGroup` | `RegistrationService`, `RegistrationCodeService` (raw SQL) | used |
 | `role_data_access` | Which role may read, edit or delete which data table or resource | `RoleDataAccess` | `RoleDataAccessRepository`, `AdminDataAccessService`, `AssetAccessService`, `DataTableAdminAccessListener` | used |
 | `data_access_audits` | Audit log of **refused** data access decisions (allowed decisions are not written, F26); a refusal that names a record version carries `record_ref` (`record:<id>@v<n>`) | `DataAccessAudit` | `DataAccessSecurityService`, `DataAccessAuditRepository`, `UserDataCleanerService` | used |
 | `api_request_logs` | Log of API requests (admin diagnostics) | `ApiRequestLog` | `ApiRequestLoggerService`, `ApiRequestLogRepository`, `UserDataCleanerService` | used |
@@ -116,7 +115,7 @@ holds 69.
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
 | `plugins` | Installed plugin records | `Plugin` | `PluginAdminService`, `SystemVersionService`, `SystemUpdateService`, `MaintenanceModeService` | used |
-| `plugin_sources` | Plugin registry sources | `PluginSource` | `PluginAdminService`, `RegistryClient`, `PluginSourceUrlResolver`, `PluginSourceRepository` | used |
+| `plugin_sources` | Plugin registry sources | `PluginSource` | `PluginAdminService`, `UnifiedRegistryClient`, `PluginSourceUrlResolver`, `PluginSourceRepository` | used |
 | `plugin_operations` | One row per plugin lifecycle event | `PluginOperation` | `PluginAdminService`, `PluginCliFinalizer`, `UpdatePluginHandler`, `UninstallPluginHandler` | used |
 | `plugin_feature_flags` | Feature flag toggles of a plugin | `PluginFeatureFlag` | `PluginAdminService`, `PluginFeatureFlagRepository` | used |
 | `plugin_settings` | Values and encrypted secrets of the settings a plugin declares (contract C14); keyed by the plugin's manifest id with no foreign key to `plugins`: an uninstall keeps the rows, the purge deletes them. Added by migration `Version20261126133108`, after the snapshot of this document. | `PluginSetting` | `PluginSettingsService`, `PluginSettingRepository`, `PluginSettingsPurgeListener` | used |
@@ -156,17 +155,18 @@ and `Version20260710093048.php`. There are no triggers, views or events.
 
 ## Lookup types
 
-37 type codes, 210 rows. "FK" means a column holds the lookup id. "Code reads"
+35 type codes are listed (37 type codes, 210 rows on 2026-11-12; `actionScheduleJobs`
+and `navigationSearchVisibilityOverrides` have not been seeded since 2026-12-04, and
+later migrations added types this table does not list). "FK" means a column holds the lookup id. "Code reads"
 means `src` uses the `LookupService` constants of the type or its values.
 "Client" means the web frontend reads the type list. The mobile app and the
 shared package read no lookup type by name.
 
 | Type code | Rows | How it is used | Status |
 | --- | --- | --- | --- |
-| `actionScheduleJobs` | 4 | nothing: no constant, no foreign key, no client | unused, proposed finding DB-2 |
 | `actionScheduleTypes` | 5 | code reads (`ACTION_SCHEDULE_TYPES_*`); client (action builder); `from_record_field` added by `Version20261128114752` | used |
 | `actionTriggerTypes` | 9 | FK `actions.id_action_trigger_types`; code reads; client (actions page); `group_joined`, `group_left`, `user_registered`, `user_inactive` and `time` added by `Version20261128114752` | used |
-| `assetTypes` | 3 | FK `assets.id_asset_types`; code reads | used |
+| `assetTypes` | 2 | FK `assets.id_asset_types`; code reads | used |
 | `auditActions` | 5 | FK `data_access_audits.id_audit_actions`; code reads | used |
 | `dataColDisplayNameSource` | 2 | FK `data_cols.id_display_name_source`, `data_tables.id_display_name_source`; code reads | used |
 | `hookTypes` | 2 | nothing: the SH1 `hooks` table is gone; only the constant and a policy entry remained | removed in this task |
@@ -181,30 +181,29 @@ shared package read no lookup type by name.
 | `navigationSearchFieldPolicies` | 2 | FK `navigation_settings.id_search_field_policy`; code reads | used |
 | `navigationSearchModes` | 4 | FK `navigation_settings.id_web_header_search_mode`; code reads | used |
 | `navigationSearchVisibility` | 1 | FK `navigation_settings.id_search_default_visibility`; code reads | used |
-| `navigationSearchVisibilityOverrides` | 3 | constant only; the page column it was planned for was never created | unused, proposed finding DB-3 |
 | `navigationStartModes` | 2 | FK `navigation_settings.id_web_user_start_mode`, `id_mobile_user_start_mode`; code reads | used |
 | `navigationSurfaces` | 4 | FK `navigation_menus.id_surface`; read through the entity (`getSurface()->getLookupCode()`), constants not read | used |
 | `notificationTypes` | 2 | code reads (`NOTIFICATION_TYPES_*`) | used |
-| `pageAccessTypes` | 3 | FK `pages.id_page_access_types`; code reads; client (condition builder) | used |
+| `pageAccessTypes` | 3 | FK `pages.id_page_access_types` (NOT NULL: every page names the platforms it is served to); code reads; client (condition builder) | used |
 | `pageSurface` | 2 | FK `pages.id_page_surface`; code reads; client | used |
 | `permissionResults` | 2 | FK `data_access_audits.id_permission_results`; code reads | used |
 | `resourceTypes` | 5 | FK `data_access_audits.id_resource_types`, `role_data_access.id_resource_types`; code reads; client (audit filters); `action` added by `Version20261128114752` (grants per action) | used |
 | `scheduledJobDeliveryPolicies` | 2 | code reads (`SCHEDULED_JOB_DELIVERY_POLICY_*` in `JobSchedulerService`, `MailTemplateService`, `ActionSchedulerService`) | used |
 | `scheduledJobsSearchDateTypes` | 3 | client only (job filters); the repository takes the column name as text | used |
 | `scheduledJobsStatus` | 10 | FK `scheduled_jobs.id_job_status`; code reads; client (job filters); `skipped` and `delivery_unknown` added by `Version20261128114752` | used |
-| `styleRenderTargets` | 3 | FK `styles.id_render_target`; read in SQL by `StyleRepository`, constants not read | used |
+| `styleRenderTargets` | 3 | FK `styles.id_render_target` (NOT NULL: every style names its platform); read in SQL by `StyleRepository`; `PluginCatalogueSynchronizer` writes `both` for a plugin style | used |
 | `timePeriod` | 6 | code reads (`TIME_PERIOD_*`); client (action builder) | used |
 | `timezones` | 75 | FK `users.id_timezones`; read through the user (`getTimezone()->getLookupCode()`); client (profile, field renderer) | used |
 | `transactionBy` | 4 | FK `transactions.id_transaction_by`; code reads | used |
 | `transactionTypes` | 14 | FK `transactions.id_transaction_types`; code reads | used |
-| `userStatus` | 5 | FK `users.id_status`; code reads | used |
-| `userTypes` | 1 | FK `users.id_user_types`; code reads | used |
+| `userStatus` | 3 | FK `users.id_status`; code reads | used |
+| `userTypes` | 1 | FK `users.id_user_types` (NOT NULL, no default: every user-create path sets `user` by code through `LookupService::getDefaultUserType()`); code reads | used |
 | `weekdays` | 7 | client only (action builder weekday picker); the backend reads weekday names as text from the action config, `WEEKDAYS_*` constants are never read | used |
 
 Constants and policy entries without rows (nothing to count above):
 `LookupService::PLUGINS` (policy `PLUGIN_EXTENDABLE`: rows are added by installed
-plugins, none locally; used) and `LookupService::STYLE_TYPE` (policy `CLOSED`, no
-rows, read by nothing but the policy registry; see DB-4).
+plugins, none locally; used). `LookupService::STYLE_TYPE` and its policy entry were
+removed on 2026-12-04 (DB-4).
 
 ## Messenger and environment
 
@@ -213,7 +212,7 @@ rows, read by nothing but the policy registry; see DB-4).
 | `MESSENGER_PLUGIN_OPS_DSN` | `config/packages/messenger.yaml`, `config/services.yaml` (health probe) | used: the single worker transport (`plugin_ops`); default `doctrine://default?queue_name=plugin_ops&auto_setup=true` |
 | `messenger_messages` table | see Tables | used |
 | `MESSENGER_TRANSPORT_DSN` | `.env` (symfony/messenger block), `.env.test`, comment in `config/services.yaml` | removed in this task: no config, code or test read it (`messenger.yaml` uses `MESSENGER_PLUGIN_OPS_DSN`) |
-| 14 other `.env` keys | `.env` | unused, proposed finding DB-5 |
+| `.env` keys that nothing read (DB-5) | `.env.default` | removed 2026-12-04: `APP_LOCALE`, `APP_TIMEZONE`, `SESSION_HANDLER_ID`, `SESSION_SAVE_PATH`, `TRUSTED_HOSTS`, `TRUSTED_PROXIES`; `API_PLATFORM_DEV_MODE`, `DOCTRINE_LOG_QUERIES`, `DOCTRINE_PROFILING`, `MAX_FILE_UPLOADS`, `UPLOAD_MAX_SIZE` and `WEB_PROFILER_ENABLED` were in no committed env file. Not unread: Symfony reads `SYMFONY_TRUSTED_HOSTS`, `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS` as the defaults of `framework.trusted_hosts`, `trusted_proxies` and `trusted_headers` (`vendor/symfony/framework-bundle/DependencyInjection/Configuration.php`), so `.env.default` keeps `SYMFONY_TRUSTED_HOSTS` and `SYMFONY_TRUSTED_PROXIES` |
 
 ## Columns found unused
 
@@ -222,6 +221,8 @@ Only the columns met while doing this inventory (no column audit was done).
 | Column | Where | Status |
 | --- | --- | --- |
 | `users.intern` | `User::$intern` with getter and setter; SH1 flag, no reader | removed in this task |
+| `validation_codes.id_groups` | `ValidationCode::$group`; duplicated `validation_code_groups` | removed 2026-12-04 (task `2026-12-04-sh1-leftovers`) |
+| `sections_fields_translation.meta` | `SectionsFieldsTranslation::$meta`; SH1 field meta, no editor and no client used it | removed 2026-12-04 (task `2026-12-04-sh1-leftovers`) |
 
 ## Proposed findings
 
@@ -231,11 +232,11 @@ finding numbers (`DB-n` here are temporary labels).
 
 | Label | What | Evidence (check) | Suggested fix |
 | --- | --- | --- | --- |
-| DB-1 | Table `rel_fields_pages` and entity `PagesField` (SH1 `pages_fields`); 4 rows (`home`: `description`, `maintenance`, `maintenance_date`, `maintenance_time`) that no code reads. Which fields a page has comes from `rel_fields_page_types`. | `rg -n "PagesField\b\|rel_fields_pages" src config templates` finds only the entity | One migration drops the table, remove the entity and its mentions in `docs/developer/` |
-| DB-2 | Lookup type `actionScheduleJobs` (4 rows: nothing, notification, reminder, task); SH1 leftover | `rg -n "actionScheduleJobs" src config templates ../sh-selfhelp_frontend/src ../sh-selfhelp_mobile` finds nothing; no foreign key points at it | Delete the 4 rows in a migration |
-| DB-3 | Lookup type `navigationSearchVisibilityOverrides` (3 rows: inherit, visible, hidden) and `LookupService::NAVIGATION_SEARCH_VISIBILITY_OVERRIDES`; seeded for a page-level override column that was never created (`docs/archive/menus-refactor-plan.md`) | `rg -n "NAVIGATION_SEARCH_VISIBILITY_OVERRIDES\|navigationSearchVisibilityOverrides" src`; no foreign key points at it | Delete rows and constant, or create the column if page-level override is still wanted |
-| DB-4 | `LookupService::STYLE_TYPE` and the policy entry for a type with no rows; the web mirror `src/constants/lookups.constants.ts` also lists `STYLE_TYPE`, `PLUGINS` and `PAGE_ACTIONS` (not a lookup type) | `rg -n "STYLE_TYPE\|PAGE_ACTIONS" src ../sh-selfhelp_frontend/src` | Remove the dead constants and the policy entry |
-| DB-5 | 14 `.env` keys that nothing in code, config, docker files or tests reads: `API_PLATFORM_DEV_MODE`, `APP_LOCALE`, `APP_TIMEZONE`, `DOCTRINE_LOG_QUERIES`, `DOCTRINE_PROFILING`, `MAX_FILE_UPLOADS`, `SESSION_HANDLER_ID`, `SESSION_SAVE_PATH`, `SYMFONY_TRUSTED_HEADERS`, `SYMFONY_TRUSTED_HOSTS`, `TRUSTED_HOSTS`, `TRUSTED_PROXIES`, `UPLOAD_MAX_SIZE`, `WEB_PROFILER_ENABLED`. `docs/developer/03-authentication-authorization.md` tells operators to set `TRUSTED_PROXIES`, but no config reads it. | `rg -n --hidden -w "<KEY>" . --glob '!vendor' --glob '!var' --glob '!.env*'` per key | Remove the unread keys; wire `TRUSTED_PROXIES` into `framework.trusted_proxies` or correct the doc |
+| DB-1 | ~~Table `rel_fields_pages` and entity `PagesField`~~ | — | done 2026-12-04 (F35 / F495): dropped with page type kinds |
+| DB-2 | ~~Lookup type `actionScheduleJobs` (4 rows: nothing, notification, reminder, task); SH1 leftover~~ | — | done 2026-12-04 (F129, task `2026-12-04-sh1-leftovers`): the seed no longer writes the rows |
+| DB-3 | ~~Lookup type `navigationSearchVisibilityOverrides` (3 rows: inherit, visible, hidden) and `LookupService::NAVIGATION_SEARCH_VISIBILITY_OVERRIDES`; seeded for a page-level override column that was never created (`docs/archive/menus-refactor-plan.md`)~~ | — | done 2026-12-04 (F130, task `2026-12-04-sh1-leftovers`): rows and constant removed |
+| DB-4 | ~~`LookupService::STYLE_TYPE` and the policy entry for a type with no rows; the web mirror `src/constants/lookups.constants.ts` also lists `STYLE_TYPE`, `PLUGINS` and `PAGE_ACTIONS` (not a lookup type)~~ | — | done 2026-12-04 (F131, task `2026-12-04-sh1-leftovers`) for the backend: the constant and the policy entry are removed; the web mirror is the web part's task |
+| DB-5 | ~~14 `.env` keys that nothing in code, config, docker files or tests reads: `API_PLATFORM_DEV_MODE`, `APP_LOCALE`, `APP_TIMEZONE`, `DOCTRINE_LOG_QUERIES`, `DOCTRINE_PROFILING`, `MAX_FILE_UPLOADS`, `SESSION_HANDLER_ID`, `SESSION_SAVE_PATH`, `SYMFONY_TRUSTED_HEADERS`, `SYMFONY_TRUSTED_HOSTS`, `TRUSTED_HOSTS`, `TRUSTED_PROXIES`, `UPLOAD_MAX_SIZE`, `WEB_PROFILER_ENABLED`~~ | — | done 2026-12-04 (F132, task `2026-12-04-sh1-leftovers`) for the keys nothing reads; the authentication doc now names `SYMFONY_TRUSTED_PROXIES`. The check missed the framework: `SYMFONY_TRUSTED_HOSTS`, `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS` are read by Symfony (the search excluded `vendor`), so `SYMFONY_TRUSTED_HOSTS` stays in `.env.default` |
 
 ## Count check
 

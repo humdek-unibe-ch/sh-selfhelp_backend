@@ -191,12 +191,12 @@ JWT_PUBLIC_KEY=%kernel.project_dir%/config/jwt/public.pem
 ## Database Bootstrap (migrations-only)
 
 > **Heads up — pre-release breaking cutover.** Fresh installs no longer load
-> `db/new_create_db.sql` or any other SQL dump. The full schema, all stored
+> a SelfHelp 1 SQL dump or any other SQL dump. The full schema, all stored
 > procedures, and every seed row (lookups, languages, fields, styles, API
 > routes, system pages, default groups, …) are built end-to-end by Doctrine
-> migrations. The seed migrations read their rows from the SelfHelp 1 dump
-> `db/legacy/new_create_db.sql` (through `migrations/LegacySeedTrait.php`); it is
-> never loaded directly.
+> migrations. The seed migrations read their rows from the SelfHelp 2 seed files
+> `db/seed/<table>.sql` (through `migrations/SeedFilesTrait.php`), one file per
+> table; no SelfHelp 1 dump is part of the repository.
 
 ```bash
 # 1) Create an empty database (see "Database Setup" above for grants).
@@ -263,10 +263,10 @@ command doubles as a password-reset for the bootstrap admin.
 
 ## Real-time push (Mercure)
 
-The backend uses [Mercure](https://mercure.rocks) (Caddy + the Mercure module) to push live `acl-changed` events to clients the moment a user's effective permission set changes — no polling, no PHP-FPM workers held open. The flow is:
+The backend uses [Mercure](https://mercure.rocks) (Caddy + the Mercure module) to push live `changed` notices to clients the moment something they show changes, among them a user's effective permission set (tag `acl`) — no polling, no PHP-FPM workers held open. The flow is:
 
 1. `User::bumpAclVersion()` is called somewhere in a service (group/role mutation, async job grant, profile edit, etc.).
-2. `App\EventListener\AclVersionMercurePublisher` fires on Doctrine `postFlush`, sees `acl_version` in the changeset, and publishes an `acl-changed` update to the user's private topic on the hub.
+2. `App\EventListener\AclVersionMercurePublisher` fires on Doctrine `postFlush`, sees `acl_version` in the changeset, and queues a `changed` notice with the tag `acl` for the user's private sync topic; it is sent to the hub once the request or job is done.
 3. The Next.js frontend subscribes through its BFF (`/api/auth/events`). Expo native iOS/Android subscribes directly with a bearer token after calling `GET /cms-api/v1/auth/events`, while Expo Web preview can request `transport=cookie` and subscribe with browser-native `EventSource`.
 
 ### Setup (Docker)

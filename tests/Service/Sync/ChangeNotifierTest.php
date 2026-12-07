@@ -45,23 +45,11 @@ final class ChangeNotifierTest extends QaKernelTestCase
     private MercureTestRecorder $hub;
     private ChangeNotifier $notifier;
 
-    /** @var list<string> */
-    private array $createdFiles = [];
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->hub = new MercureTestRecorder();
         $this->notifier = new ChangeNotifier($this->hub, new NullLogger());
-    }
-
-    protected function tearDown(): void
-    {
-        $storage = $this->service(AssetStorageService::class);
-        foreach ($this->createdFiles as $uuid) {
-            @unlink($storage->absolutePath($uuid));
-        }
-        parent::tearDown();
     }
 
     public function testNothingIsSentBeforeTheFlush(): void
@@ -133,7 +121,6 @@ final class ChangeNotifierTest extends QaKernelTestCase
         $failing = new FailingCommitEntityManager($this->em);
         $assets = $this->assetService($failing);
         $created = $assets->createAsset($this->upload('old'), ['name' => 'qa notifier rollback']);
-        $this->createdFiles[] = $this->asString($created['uuid']);
         $id = $this->asInt($created['id']);
         $notifier->reset();
 
@@ -155,7 +142,6 @@ final class ChangeNotifierTest extends QaKernelTestCase
 
         $assets = $this->assetService($this->em);
         $created = $assets->createAsset($this->upload('bytes'), ['name' => 'qa notifier commit']);
-        $this->createdFiles[] = $this->asString($created['uuid']);
         $id = $this->asInt($created['id']);
         $notifier->reset();
 

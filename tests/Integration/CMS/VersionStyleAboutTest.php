@@ -340,7 +340,6 @@ final class VersionStyleAboutTest extends QaWebTestCase
                     'id_fields' => $fieldId,
                     'id_languages' => $langId,
                     'content' => 'Operator rewrote the SH1 intro on purpose.',
-                    'meta' => null,
                 ]);
             }
         }
@@ -465,7 +464,7 @@ final class VersionStyleAboutTest extends QaWebTestCase
     }
 
     /**
-     * Text of a translatable field of the version section (`{content, meta}`).
+     * Text of a translatable field of the version section (`{content}`).
      *
      * @param array<string, mixed> $data
      */

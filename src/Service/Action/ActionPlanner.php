@@ -193,7 +193,7 @@ final class ActionPlanner
             return ['planned' => false, 'reason' => 'error', 'blocks' => []];
         }
 
-        $root = $this->conditions->evaluate($this->conditionOf($runtimeConfig[ActionConfig::CONDITION] ?? null), $request->subjectUserId, 'action.root');
+        $root = $this->conditions->evaluate($runtimeConfig[ActionConfig::CONDITION] ?? null, $request->subjectUserId, 'action.root');
         if (!$root->passed) {
             $outcome = ['planned' => false, 'reason' => $root->isError() ? 'condition_error' : 'condition_false', 'blocks' => []];
             if ($root->inputs !== []) {
@@ -334,24 +334,5 @@ final class ActionPlanner
         }
 
         return $values;
-    }
-
-    /**
-     * @return array<string, mixed>|string|null
-     */
-    private function conditionOf(mixed $condition): array|string|null
-    {
-        if ($condition === null || is_string($condition)) {
-            return $condition;
-        }
-        if (!is_array($condition)) {
-            return null;
-        }
-        $out = [];
-        foreach ($condition as $key => $value) {
-            $out[(string) $key] = $value;
-        }
-
-        return $out;
     }
 }

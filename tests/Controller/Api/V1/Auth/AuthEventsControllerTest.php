@@ -23,9 +23,9 @@ use Symfony\Component\HttpFoundation\Response;
  * the Mercure subscriber-bootstrap endpoint `GET /auth/events`.
  *
  * Asserts that a guest is served with the public sync topic only (never 401), the bearer-transport payload (hub URL +
- * per-user ACL/impersonation topics + a short-lived subscriber JWT, validated
- * against `responses/auth/events`), and the cookie-transport variant (token
- * moves into the `mercureAuthorization` cookie and is omitted from the body).
+ * per-user impersonation/system-update topics + a short-lived subscriber JWT, validated
+ * against `responses/auth/events`; the retired `topic` key of the per-user ACL topic is not part of it), and the
+ * cookie-transport variant (token moves into the `mercureAuthorization` cookie and is omitted from the body).
  */
 final class AuthEventsControllerTest extends QaWebTestCase
 {
@@ -48,8 +48,7 @@ final class AuthEventsControllerTest extends QaWebTestCase
 
         $public = $this->topics()->syncPublicTopic();
         self::assertSame([$public], $data['syncTopics'] ?? null);
-        self::assertArrayHasKey('topic', $data);
-        self::assertNull($data['topic']);
+        self::assertArrayNotHasKey('topic', $data);
         self::assertArrayHasKey('impersonationTopic', $data);
         self::assertNull($data['impersonationTopic']);
         self::assertArrayHasKey('systemUpdateTopic', $data);
@@ -80,7 +79,7 @@ final class AuthEventsControllerTest extends QaWebTestCase
         self::assertSame($expected, $data['syncTopics'] ?? null);
         self::assertStringContainsString("/sync/users/{$userId}", $this->coerceString($expected[0]));
         self::assertSame([], array_diff($expected, $this->subscribeClaim($this->coerceString($data['token'] ?? ''))), 'The token authorises every sync topic.');
-        self::assertContains($this->coerceString($data['topic'] ?? ''), $this->subscribeClaim($this->coerceString($data['token'] ?? '')));
+        self::assertContains($this->coerceString($data['impersonationTopic'] ?? ''), $this->subscribeClaim($this->coerceString($data['token'] ?? '')));
     }
 
     public function testNoSyncTopicOfAnotherUserIsListed(): void
@@ -106,14 +105,16 @@ final class AuthEventsControllerTest extends QaWebTestCase
 
         self::assertIsString($data['hubUrl'] ?? null);
         self::assertNotSame('', $data['hubUrl']);
-        self::assertIsString($data['topic'] ?? null);
-        self::assertStringContainsString("/users/{$userId}/acl", $data['topic']);
+        self::assertArrayNotHasKey('topic', $data, 'The per-user ACL topic is retired: the access stamp and the `acl` notice replace it.');
         self::assertStringContainsString("/users/{$userId}/impersonation", $this->coerceString($data['impersonationTopic'] ?? ''));
         self::assertStringContainsString("/users/{$userId}/system-update", $this->coerceString($data['systemUpdateTopic'] ?? ''));
         self::assertIsArray($data['pluginTopics'] ?? null);
         self::assertIsString($data['token'] ?? null);
         self::assertNotSame('', $data['token'], 'Bearer transport must return a non-empty subscriber JWT.');
         self::assertGreaterThan(0, $this->coerceInt($data['expiresIn'] ?? 0));
+        foreach ($this->subscribeClaim($this->coerceString($data['token'])) as $topic) {
+            self::assertStringEndsNotWith('/acl', $topic, 'The token no longer authorises a per-user ACL topic.');
+        }
     }
 
     public function testEventsCookieTransportMovesTokenIntoCookie(): void

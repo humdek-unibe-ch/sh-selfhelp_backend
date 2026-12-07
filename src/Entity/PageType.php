@@ -15,18 +15,11 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uq_page_types_name', columns: ['name'])]
 class PageType
 {
-    /**
-     * Page types that public navigation may render. Content pages only —
-     * system types (`intern`, `maintenance`, `emails`, `global_css`, …) never
-     * appear in a public menu.
-     *
-     * Resolved by name rather than id: `page_types` uses auto-increment ids
-     * (no stable lookup codes), so the ids behind these names depend on seed
-     * order and can shift on a fresh install or when a plugin inserts a type.
-     *
-     * @var list<string>
-     */
-    public const PUBLIC_NAVIGABLE_PAGE_TYPES = ['core', 'experiment'];
+    /** Name of the single content page type (was `experiment`). */
+    public const CONTENT = 'content';
+
+    /** Name of the single system page type (was `core`). */
+    public const SYSTEM = 'system';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -35,6 +28,9 @@ class PageType
 
     #[ORM\Column(type: 'string', length: 100)]
     private ?string $name = null;
+
+    #[ORM\Column(name: 'kind', type: 'string', length: 20, enumType: PageKind::class)]
+    private PageKind $kind = PageKind::Content;
 
     public function getId(): ?int
     {
@@ -49,6 +45,18 @@ class PageType
     public function setName(string $name): static
     {
         $this->name = $name;
+
+        return $this;
+    }
+
+    public function getKind(): PageKind
+    {
+        return $this->kind;
+    }
+
+    public function setKind(PageKind $kind): static
+    {
+        $this->kind = $kind;
 
         return $this;
     }

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
+Last verified: 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
@@ -390,11 +390,11 @@ Consume the one-time recovery token from the reset email and set a new password.
 
 `GET /cms-api/v1/auth/user-data` returns the signed-in user with roles, permissions, groups, language, timezone and the access stamp. Shape and fields: [02-user-profile.md](./02-user-profile.md#get-current-user-data).
 
-### Real-time ACL Events Stream (Mercure subscriber bootstrap)
+### Real-time Events Stream (Mercure subscriber bootstrap)
 
-Real-time `acl-changed` events are delivered through a [Mercure](https://mercure.rocks)
+Real-time events (the `changed` notices, `impersonation-status`, `system-update`) are delivered through a [Mercure](https://mercure.rocks)
 hub (Caddy + Mercure module) running alongside the API. PHP-FPM never holds an
-SSE connection — it only POSTs publishes to the hub when ACL state actually
+SSE connection — it only POSTs publishes to the hub when state actually
 changes. The `/auth/events` endpoint described below returns the *discovery
 payload* clients use to subscribe to the hub, either directly or through a BFF.
 
@@ -422,7 +422,6 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
   "meta": { "version": "v1", "timestamp": "2026-04-25T02:14:00+00:00" },
   "data": {
     "hubUrl": "https://app.example.com/.well-known/mercure",
-    "topic": "https://selfhelp.app/users/123/acl",
     "impersonationTopic": "https://selfhelp.app/users/123/impersonation",
     "systemUpdateTopic": "https://selfhelp.app/users/123/system-update",
     "pluginTopics": ["https://selfhelp.app/admin/plugins"],
@@ -441,17 +440,16 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
 | `data` field         | Type    | Meaning                                                                                                                       |
 |----------------------|---------|-------------------------------------------------------------------------------------------------------------------------------|
 | `hubUrl`             | string  | Public URL of the Mercure hub (`MERCURE_PUBLIC_URL`).                                                                         |
-| `topic`              | string  | Per-user ACL topic IRI (`acl-changed` events).                                                                                |
 | `impersonationTopic` | string  | Per-user impersonation-lifecycle topic IRI (`impersonation-status` events).                                                   |
 | `systemUpdateTopic`  | string  | Per-user system-update progress topic IRI (`system-update` events) — fired when an update operation this user requested changes state (CMS request or manager write-back), so the System Maintenance page tracks progress live instead of polling. |
 | `pluginTopics`       | array   | Admin plugin-manager topic IRIs the user may subscribe to (empty for non-admins).                                            |
-| `syncTopics`         | array   | Live-sync topics (`changed` events): `[user, each group, each role, public]` for a signed-in user, `[public]` for a guest. The token's subscribe claim equals this list. For a guest `topic`, `impersonationTopic` and `systemUpdateTopic` are `null` (never `401`). See [live sync](../../developer/31-live-sync-change-notices.md). |
+| `syncTopics`         | array   | Live-sync topics (`changed` events): `[user, each group, each role, public]` for a signed-in user, `[public]` for a guest. The token's subscribe claim covers this list. For a guest `impersonationTopic` and `systemUpdateTopic` are `null` (never `401`). See [live sync](../../developer/31-live-sync-change-notices.md). |
 | `token`              | string  | One HMAC-SHA256 JWT scoped to **all** the topics above; send as `Authorization: Bearer …`. One JWT ⇒ one upstream socket.    |
 | `expiresIn`          | integer | Lifetime of `token` in seconds. The frontend should treat this as an upper bound and re-call `/auth/events` on every reconnect. |
 
 **Subscribing:** open a single `text/event-stream` request and pass each topic
 as a repeated `topic` query parameter
-(`${hubUrl}?topic=${enc(topic)}&topic=${enc(impersonationTopic)}&topic=${enc(systemUpdateTopic)}…`)
+(`${hubUrl}?topic=${enc(impersonationTopic)}&topic=${enc(systemUpdateTopic)}&topic=${enc(syncTopics[0])}…`)
 with the `Authorization` header set to `Bearer ${token}` — the one JWT authorises
 all of them, so the client holds **one** connection.
 
@@ -470,7 +468,7 @@ all of them, so the client holds **one** connection.
 
 | Event                  | Payload                                                              | Meaning                                                                                                                                                                |
 |------------------------|---------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `acl-changed`          | `{ "aclVersion": "<hex string>" }`                                  | The user's `users.acl_version` changed. The client should re-fetch `/auth/user-data` and any nav/permission-gated data caches.                                          |
+| `changed`              | `{ "v": 1, "tags": ["acl", …] }`                                    | A change notice (names and ids, never content). The tag `acl` says the user's `users.acl_version` changed: the client reads the access stamp (`X-Acl-Stamp`) and fetches what it shows again (`/auth/user-data`, navigation and permission-gated data). See [live sync](../../developer/31-live-sync-change-notices.md). |
 | `impersonation-status` | `{ "active": bool, … }`                                             | An admin started or stopped impersonating this user.                                                                                                                   |
 | `system-update`        | `{ "operationId": string, "status": string, "progressPercent": int }` | An update operation **this user requested** changed state (CMS request or manager write-back). The System Maintenance page refetches the update status to repaint its live step tracker. |
 
@@ -484,19 +482,20 @@ browser's `EventSource` handles transparently.
   short publish POSTs. Subscribers can stay connected indefinitely
   (no 5-minute self-termination, no PHP-FPM worker held open).
 - A guest gets `200` with `syncTopics: [public]` and a token for the public
-  topic only; `topic`, `impersonationTopic` and `systemUpdateTopic` are `null`.
+  topic only; `impersonationTopic` and `systemUpdateTopic` are `null`.
 - If `MERCURE_JWT_SECRET` is not configured, the endpoint returns
   `500 Internal Server Error` so the misconfiguration is obvious.
 
-**What triggers `acl-changed`:** any code path that calls
+**What triggers the `acl` notice:** any code path that calls
 `User::bumpAclVersion()` and flushes — Doctrine listener
-`App\EventListener\AclVersionMercurePublisher` publishes the Mercure
-update on `postFlush`. As of v8.0.0 those code paths are
+`App\EventListener\AclVersionMercurePublisher` queues the `changed` notice
+with the tag `acl` for the user's sync topic on `postFlush`. Those code paths are
 `AdminGroupService`, `AdminRoleService`, `AdminUserService`,
 `ProfileService` and the task job executor (group changes by a job).
 Group and role changes also send the `acl` change notice to the group or role topic.
 New ACL-mutating code only needs to bump `acl_version` and flush the
-entity — no Mercure wiring required.
+entity — no Mercure wiring required. The former per-user `acl-changed` event
+and its `topic` field are gone: the notice and the access stamp replace them.
 
 **What triggers `system-update`:** any insert/update of a
 `SystemUpdateOperation` row — Doctrine listener

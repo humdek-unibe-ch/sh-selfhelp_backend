@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -97,7 +97,7 @@ class Page
     private ?PageType $pageType = null;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Lookup $pageAccessType = null;
 
     #[ORM\Column(name: 'is_headless', type: 'boolean', options: ['default' => 0])]
@@ -105,9 +105,6 @@ class Page
 
     #[ORM\Column(name: 'is_open_access', type: 'boolean', options: ['default' => 0], nullable: true)]
     private ?bool $is_open_access = false;
-
-    #[ORM\Column(name: 'is_system', type: 'boolean', options: ['default' => 0], nullable: true)]
-    private ?bool $is_system = false;
 
     /** The live copy: the snapshot visitors are served, and the journal version it copies (both null: not published) */
     #[ORM\Column(name: 'published_json', type: 'text', nullable: true)]
@@ -125,7 +122,7 @@ class Page
 ```
 
 ### Page Types
-A page type decides which page-level fields a page has (`rel_fields_page_types`). `page_types` holds only `id` and a unique `name`; code resolves a type by name, never by id. The seeded names include `core`, `experiment`, `emails`, `maintenance`, `global_values` and `cms_preferences` (the settings pages use their own types). `PageType::PUBLIC_NAVIGABLE_PAGE_TYPES` lists the types a public menu may link to.
+A page type declares which page-level fields a page has (`rel_fields_page_types`) and a closed `kind` (`content`, `system` or `settings` on `page_types.kind`, PHP enum `App\Entity\PageKind`). `page_types` holds `id`, unique `name` and `kind`; code resolves a type by name or by kind, never by id. Seeded types: `content` (every editor page, was `experiment`), `system` (platform pages, was `core`), and one settings type each (`global_values`, `global_css`, `cms_preferences`, `mail_config`, `mobile_config`). A public menu may link to any page whose kind is not `settings`.
 
 ### Page Features
 - **Hierarchical Structure**: Pages can have parent-child relationships
@@ -133,11 +130,12 @@ A page type decides which page-level fields a page has (`rel_fields_page_types`)
 - **Access Control**: Open access vs. authenticated access
 - **Navigation Integration**: Position in navigation and footer menus
 - **Headless Support**: API-only pages without header and footer rendering (content only)
-- **System Pages**: Special pages managed by the system
+- **System Pages**: pages of kind `system` (seeded and published by the platform)
+- **Settings Pages**: pages of kind `settings` (live configuration; never deleted)
 
 #### Rendering flags
 - **Headless Pages** (`is_headless`): content-only rendering without header/footer (for modals, embedded content)
-- **System Pages** (`is_system`): pages the platform seeds and publishes (login, profile, settings pages)
+- **System / settings**: derived from the page type's `kind` (`Page::isSystem()`, `Page::isSettings()`); payloads expose `is_system` and `is_settings`
 - **Surface** (`id_page_surface`): `public` pages are served on the site; `cms` pages (CMS apps) answer 404 at their own public path
 
 ## Section Management
@@ -316,15 +314,15 @@ This logic is implemented in:
 
 ## Style System
 
-A style is the component type of a section (`button`, `form-record`, `entry-form-list`, `login`). Columns of `styles`: `id`, `name` (kebab-case, unique), `description`, `can_have_children`, `id_style_groups` (palette group in `style_groups`), `id_render_target` (lookup: which platform renders it) and `id_plugins` (set for plugin styles). `rel_styles_allowed_relationships` (`id_parent_style`, `id_child_style`) restricts which styles may nest. The same catalogue exists in `@selfhelp/shared` (`STYLE_REGISTRY`), so web and mobile fail to compile when a renderer is missing; plugins add styles through their manifest. The editor reads the whole catalogue from `GET /admin/styles/schema` ([style-schema-endpoint.md](./style-schema-endpoint.md)); every core style is documented in [../reference/styles/index.md](../reference/styles/index.md).
+A style is the component type of a section (`button`, `form-record`, `entry-form-list`, `login`). Columns of `styles`: `id`, `name` (kebab-case, unique), `description`, `can_have_children`, `id_style_groups` (palette group in `style_groups`), `id_render_target` (lookup, NOT NULL: which platform renders it) and `id_plugins` (set for plugin styles). `rel_styles_allowed_relationships` (`id_parent_style`, `id_child_style`) restricts which styles may nest. The same catalogue exists in `@selfhelp/shared` (`STYLE_REGISTRY`), so web and mobile fail to compile when a renderer is missing; plugins add styles through their manifest. The editor reads the whole catalogue from `GET /admin/styles/schema` ([style-schema-endpoint.md](./style-schema-endpoint.md)); every core style is documented in [../reference/styles/index.md](../reference/styles/index.md).
 
 ## Field Management
 
 A field is a named property of a style or a page (`fields`: `id`, `name` in snake_case, `display` = translatable content or a property, `config` JSON, `id_field_types`, `id_plugins`). Its field type (`field_types`: `id`, kebab-case `name`, `position`, `id_plugins`) picks the editor widget, for example `text`, `textarea`, `markdown-inline`, `json`, `code`, `select`, `checkbox`, `color-picker`, `select-group`. Prefixes `web_` and `mobile_` mark platform-specific fields.
 
 - **Which fields a style has:** `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `help`, `title`, `disabled`, `hidden`).
-- **Which fields a page type has:** `rel_fields_page_types`; a page can add its own through `rel_fields_pages`.
-- **Values of a section:** `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`, `meta`), one row per section, field and language. There is no `sections_fields` link table.
+- **Which fields a page type has:** `rel_fields_page_types` only (the one page field schema).
+- **Values of a section:** `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`), one row per section, field and language. There is no `sections_fields` link table.
 - **Values of a page:** `pages_fields_translation` (`id_pages`, `id_fields`, `id_languages`, `content`), for example the page title and description.
 
 ## Multi-language Support

@@ -29,12 +29,6 @@ final class AssetFileTypeTest extends QaWebTestCase
 {
     use InteractsWithAssetApi;
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     /** A1 */
     public function testACsvIsAcceptedAsTextCsvAndDeliveredAsADownloadUnderItsDownloadName(): void
     {

@@ -114,7 +114,7 @@ class ActionSchedulerService extends BaseService
                     continue;
                 }
 
-                $blockCondition = $this->conditionEvaluator->evaluate($this->conditionArg($block[ActionConfig::CONDITION] ?? null), $context->userId, 'action.block');
+                $blockCondition = $this->conditionEvaluator->evaluate($block[ActionConfig::CONDITION] ?? null, $context->userId, 'action.block');
                 if (!$blockCondition->passed) {
                     $outcomes->blockSkipped($blockIndex, $blockCondition->isError() ? 'condition_error' : 'condition_false', $blockCondition->inputs);
                     if ($blockCondition->isError()) {
@@ -135,7 +135,7 @@ class ActionSchedulerService extends BaseService
                     $jobKey = $this->asString($job[ActionConfig::KEY] ?? '');
 
                     foreach ($recipientUserIds as $recipientUserId) {
-                        $jobCondition = $this->conditionEvaluator->evaluate($this->conditionArg($job[ActionConfig::CONDITION] ?? null), $recipientUserId, 'action.job');
+                        $jobCondition = $this->conditionEvaluator->evaluate($job[ActionConfig::CONDITION] ?? null, $recipientUserId, 'action.job');
                         if (!$jobCondition->passed) {
                             $outcomes->jobSkipped($blockIndex, $jobIndex, $recipientUserId, $jobCondition->isError() ? 'condition_error' : 'condition_false', $jobCondition->inputs);
                             if ($jobCondition->isError()) {
@@ -314,7 +314,7 @@ class ActionSchedulerService extends BaseService
             'reminder_data_table' => $reminderDataTable,
             'reminder_session_start' => $reminderSessionStart,
             'reminder_session_end' => $reminderSessionEnd,
-            'condition' => $this->normalizeExecutionCondition($this->conditionArg($onJobExecute[ActionConfig::CONDITION] ?? null)),
+            'condition' => $this->normalizeExecutionCondition($onJobExecute[ActionConfig::CONDITION] ?? null),
             'schedule' => $this->buildScheduleMetadata($job, $user, $scheduleContext, $executionDate),
             'action_job_type' => $actionJobType,
             'is_reminder' => $parentJob !== null,
@@ -556,7 +556,7 @@ class ActionSchedulerService extends BaseService
             }
             $reminder = $this->toConfigArray($reminder);
 
-            $condition = $this->conditionEvaluator->evaluate($this->conditionArg($reminder[ActionConfig::CONDITION] ?? null), $recipientUserId, 'action.reminder');
+            $condition = $this->conditionEvaluator->evaluate($reminder[ActionConfig::CONDITION] ?? null, $recipientUserId, 'action.reminder');
             if (!$condition->passed) {
                 $outcomes->reminderSkipped(
                     $blockIndex,
@@ -706,20 +706,6 @@ class ActionSchedulerService extends BaseService
         }
 
         return $result;
-    }
-
-    /**
-     * Coerce a mixed condition payload into the shape accepted by the evaluator.
-     *
-     * @return array<string, mixed>|string|null
-     */
-    private function conditionArg(mixed $condition): array|string|null
-    {
-        if ($condition === null || is_string($condition)) {
-            return $condition;
-        }
-
-        return is_array($condition) ? $this->toConfigArray($condition) : null;
     }
 
     /**
@@ -1026,33 +1012,19 @@ class ActionSchedulerService extends BaseService
     }
 
     /**
-     * @param array<string, mixed>|string|null $condition
-     *   The raw `on_job_execute.condition` payload from action config.
+     * @param mixed $condition
+     *   The raw `on_job_execute.condition` of the action config: the condition builder's text, or `null`.
      *
-     * @return array<string, mixed>|string|null
-     *   A normalized condition value suitable for persistence and later execution checks.
+     * @return mixed
+     *   The text trimmed, `null` for none; a value of another shape is kept as it is, so the job fails its condition
+     *   check (`condition_error`) instead of running unconditioned.
      */
-    private function normalizeExecutionCondition(array|string|null $condition): array|string|null
+    private function normalizeExecutionCondition(mixed $condition): mixed
     {
-        if ($condition === null) {
-            return null;
-        }
-
         if (is_string($condition)) {
             $condition = trim($condition);
+
             return $condition === '' ? null : $condition;
-        }
-
-        if ($condition === []) {
-            return null;
-        }
-
-        $jsonLogic = $condition[ActionConfig::JSON_LOGIC] ?? null;
-        if (is_array($jsonLogic)) {
-            return $this->toConfigArray($jsonLogic);
-        }
-        if (is_string($jsonLogic)) {
-            return $jsonLogic;
         }
 
         return $condition;

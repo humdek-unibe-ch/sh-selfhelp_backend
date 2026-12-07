@@ -83,18 +83,6 @@ final class AssetManagingRolesTest extends QaWebTestCase
         $users->createUser(self::PEER_EMAIL, 'QA Asset Peer', roles: [$peer]);
     }
 
-    protected function tearDown(): void
-    {
-        // Files are outside the database transaction the tests roll back.
-        foreach ($this->uploadedUuids as $uuid) {
-            @unlink($this->service(AssetStorageService::class)->absolutePath($uuid));
-        }
-        parent::tearDown();
-    }
-
-    /** @var list<string> */
-    private array $uploadedUuids = [];
-
     public function testAnUploadIsManagedOnlyByTheUploadersRolesThatMayCreateAssets(): void
     {
         $multi = $this->token(self::MULTI_EMAIL);
@@ -429,7 +417,6 @@ final class AssetManagingRolesTest extends QaWebTestCase
         self::assertSame(201, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
         $asset = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()), 201);
-        $this->uploadedUuids[] = $this->asString($asset['uuid']);
 
         return $asset;
     }

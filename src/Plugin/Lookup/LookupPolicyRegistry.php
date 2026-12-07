@@ -49,7 +49,6 @@ final class LookupPolicyRegistry
         LookupService::ASSET_TYPES => LookupExtensionPolicy::CLOSED,
         LookupService::USER_TYPES => LookupExtensionPolicy::CLOSED,
         LookupService::USER_STATUS => LookupExtensionPolicy::CLOSED,
-        LookupService::STYLE_TYPE => LookupExtensionPolicy::CLOSED,
         LookupService::WEEKDAYS => LookupExtensionPolicy::CLOSED,
         LookupService::TIME_PERIOD => LookupExtensionPolicy::CLOSED,
         LookupService::TIMEZONES => LookupExtensionPolicy::CLOSED,

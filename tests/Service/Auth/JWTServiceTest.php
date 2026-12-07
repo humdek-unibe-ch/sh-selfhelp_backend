@@ -222,6 +222,18 @@ final class JWTServiceTest extends QaKernelTestCase
         self::assertTrue($this->jwt->isImpersonationPayload($payload));
         self::assertSame($adminId, $this->jwt->getImpersonatorUserId($payload));
         self::assertSame($target->getId(), $this->coerceInt($payload['id_users'] ?? 0));
+        self::assertSame(['sub' => (string) $adminId], $payload['act'] ?? null, 'The actor is named by `act.sub` and nothing else.');
+        self::assertArrayNotHasKey('impersonated_by', $payload);
+    }
+
+    public function testOnlyActSubNamesTheImpersonator(): void
+    {
+        self::assertSame(7, $this->jwt->getImpersonatorUserId(['impersonation' => true, 'act' => ['sub' => '7']]));
+
+        // The retired claims of earlier releases name nobody, and a token that has only one of them is no impersonation.
+        self::assertNull($this->jwt->getImpersonatorUserId(['impersonation' => true, 'impersonated_by' => 7]));
+        self::assertNull($this->jwt->getImpersonatorUserId(['impersonation' => true, 'act' => ['id_users' => 7]]));
+        self::assertFalse($this->jwt->isImpersonationPayload(['sub' => '5', 'impersonated_by' => 7]));
     }
 
     /**

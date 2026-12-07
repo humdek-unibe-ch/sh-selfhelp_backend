@@ -381,9 +381,6 @@ final class PluginApiRouteSynchronizer
                 }
             }
         }
-        if (isset($raw['permission']) && is_string($raw['permission']) && trim($raw['permission']) !== '') {
-            $names[] = trim($raw['permission']);
-        }
         return array_values(array_unique($names));
     }
 
@@ -527,12 +524,11 @@ final class PluginApiRouteSynchronizer
     }
 
     /**
-     * Accept either a single `permission` string (manifest shorthand
-     * for the common one-permission case) or a `permissions` array.
-     * Both shapes resolve to `Permission` entities looked up by name;
-     * unknown names abort the operation up-front so we never persist
-     * an `api_routes` row whose `ApiSecurityListener` gate would be
-     * effectively missing.
+     * Read the route's `permissions` array (the only key; a one-permission
+     * route lists one entry). Each name resolves to a `Permission` entity
+     * looked up by name; unknown names abort the operation up-front so we
+     * never persist an `api_routes` row whose `ApiSecurityListener` gate
+     * would be effectively missing.
      *
      * @param array<string,mixed> $raw
      * @return list<Permission>

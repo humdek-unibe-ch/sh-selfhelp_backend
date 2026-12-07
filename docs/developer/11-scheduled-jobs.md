@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-02.
+Last verified: 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -378,12 +378,17 @@ Enforcement lives in `JobSchedulerService::executeEmailJob()` /
 
 ### Recipient snapshots and fan-out
 
-`scheduled_job_recipients` is the authoritative recipient source. When a job is
-created with an explicit `recipients` list (or a single email config),
-`JobSchedulerService::scheduleJob()` persists one snapshot per recipient
-(`channel`, `recipient_type`, `recipient_email`, `id_users`, `delivery_policy`,
-`resolved_from`). The executor prefers the snapshot and falls back to
-`config.email.recipient_emails` + `ScheduledJob::getUser()` for legacy rows.
+`scheduled_job_recipients` is the only recipient source of an email job. Every
+producer brings the `recipients` list: the action planner (one job per resolved
+recipient) and the mails the system sends (validation, password reset, 2FA).
+`JobSchedulerService::scheduleJobStrict()` (which
+`scheduleJob()` wraps) refuses an email job without one before the job row
+exists (`InvalidArgumentException`, so a refused job leaves nothing behind) and
+persists one snapshot per recipient (`channel`, `recipient_type`,
+`recipient_email`, `id_users`, `delivery_policy`, `resolved_from`). The
+executor reads the first email snapshot; nothing derives a recipient from
+`config.email.recipient_emails` or `ScheduledJob::getUser()` any more, and a job
+without a snapshot fails on the empty address.
 
 `ActionSchedulerService` **fans out**: a multi-recipient action email schedules
 one job per resolved recipient user, so each job has exactly one primary
@@ -404,6 +409,12 @@ different timezones get different UTC instants for the same local rule.
 `timezone_source`, and the original `rule`. The `wall_clock` flag records the
 kind of the schedule: an absolute local time ("at 07:00", "2 days before at
 09:00", a time on a day) or a relative one ("after 2 hours", "after 30 minutes").
+Every job has it: an action job brings the one it was planned with, and any
+other job (a mail the system sends, a plugin job, a recurring or planning job)
+is stamped when it is created (`JobSchedulerService::storeJobConfig()`) with its
+execution instant in the timezone of the person it belongs to, or the CMS
+default (`wall_clock` false, `kind` `relative`). Nothing reads a job without
+`config.schedule`.
 
 When a user changes timezone, `ProfileService::updateTimezone()` calls
 `QueuedJobTimezoneAdjustmentService::adjustForUser()`, which moves **only** the

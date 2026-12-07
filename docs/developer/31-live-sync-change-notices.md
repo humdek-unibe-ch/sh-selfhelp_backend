@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-11-30 (tag `attention` added).
+Last verified: 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
 Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
@@ -41,7 +41,7 @@ A message carries names and ids only, never content. A client ignores tags it do
 
 ## Topics and audiences
 
-Topics (all under `MERCURE_TOPIC_PREFIX`, built by `MercureTopicResolver`): `<prefix>/sync/public`, `<prefix>/sync/users/<id>`, `<prefix>/sync/groups/<id>`, `<prefix>/sync/roles/<id>`. The older topics and the `acl-changed` event stay.
+Topics (all under `MERCURE_TOPIC_PREFIX`, built by `MercureTopicResolver`): `<prefix>/sync/public`, `<prefix>/sync/users/<id>`, `<prefix>/sync/groups/<id>`, `<prefix>/sync/roles/<id>`. The per-user topics of the impersonation banner and of system updates (`<prefix>/users/<id>/impersonation`, `<prefix>/users/<id>/system-update`) and the plugin topics stay. The former per-user ACL topic (`<prefix>/users/<id>/acl`) and its `acl-changed` event are gone: the `acl` notice above is the only message a change of a user's access sends, and the access stamp is the safety net.
 
 Groups see, roles edit. `ChangeNoticeService` is the one place that decides who gets what; `SyncAudienceResolver` reads the grants.
 
@@ -77,7 +77,7 @@ Never put content in a notice, and never send to a topic the table above does no
 
 `GET /cms-api/v1/auth/events` also answers **guests** (200, never 401). The data gains `syncTopics`:
 
-- guest: `[<prefix>/sync/public]`; `topic`, `impersonationTopic` and `systemUpdateTopic` are `null`;
+- guest: `[<prefix>/sync/public]`; `impersonationTopic` and `systemUpdateTopic` are `null`;
 - signed in: `[user, each group, each role, public]`.
 
 The token's `mercure.subscribe` equals the list. When a client receives `acl`, it fetches a new bootstrap and reconnects, so its topic list follows its groups and roles.

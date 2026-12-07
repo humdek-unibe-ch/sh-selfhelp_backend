@@ -87,11 +87,9 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
     }
 
     /**
-     * A due email job to qa.user with an execution condition.
-     *
-     * @param array<string, mixed>|string $condition
+     * A due email job to qa.user with an execution condition: the text of the condition builder, as an action stores it.
      */
-    private function emailJobWith(array|string $condition, string $description): int
+    private function emailJobWith(string $condition, string $description): int
     {
         $user = $this->qaUser();
         $job = $this->jobs->create(
@@ -169,7 +167,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
     public function testAFalseExecutionConditionEndsTheJobSkippedAndSendsNothing(): void
     {
         // The shape of the condition builder: the field first, the groups to look for second.
-        $jobId = $this->emailJobWith(['in' => [['var' => 'user_group'], ['qa_never_member']]], 'qa_condition_false_job');
+        $jobId = $this->emailJobWith(json_encode(['in' => [['var' => 'user_group'], ['qa_never_member']]], JSON_THROW_ON_ERROR), 'qa_condition_false_job');
 
         $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
@@ -184,7 +182,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
 
     public function testAConditionThatRaisesAnErrorEndsTheJobFailedAsAConditionError(): void
     {
-        foreach (['an operation that does not exist' => ['qa_no_such_operation' => [1, 2]], 'text that is not JSON' => '{not json'] as $label => $condition) {
+        foreach (['an operation that does not exist' => json_encode(['qa_no_such_operation' => [1, 2]], JSON_THROW_ON_ERROR), 'text that is not JSON' => '{not json'] as $label => $condition) {
             $jobId = $this->emailJobWith($condition, 'qa_condition_error_job_' . md5($label));
 
             $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
@@ -201,7 +199,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
 
     public function testAJobWhoseConditionHoldsIsSent(): void
     {
-        $jobId = $this->emailJobWith(['==' => [1, 1]], 'qa_condition_true_job');
+        $jobId = $this->emailJobWith(json_encode(['==' => [1, 1]], JSON_THROW_ON_ERROR), 'qa_condition_true_job');
 
         $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 

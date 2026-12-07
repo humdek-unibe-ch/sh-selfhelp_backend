@@ -49,7 +49,7 @@ final class PluginApiRouteSynchronizerPublicTest extends QaKernelTestCase
                 'path' => '/plugins/qa-route-public-test/ping',
                 'methods' => ['GET'],
                 'controller' => 'App\\Controller\\Api\\V1\\HealthController::health',
-                'permission' => 'admin.page.read',
+                'permissions' => ['admin.page.read'],
                 'public' => true,
             ],
         ]));
@@ -110,9 +110,9 @@ final class PluginApiRouteSynchronizerPublicTest extends QaKernelTestCase
             'name' => 'QA Route Public Test',
             'version' => '0.0.1',
             'pluginApiVersion' => '0.1.0',
-            'cmsCompatibility' => '>=0.1.0',
+            'compatibility' => ['selfhelp' => '>=0.1.0'],
             'permissions' => [
-                ['key' => 'admin.page.read', 'label' => 'Read pages'],
+                ['key' => 'admin.page.read', 'description' => 'Read pages'],
             ],
             'apiRoutes' => $apiRoutes,
         ];

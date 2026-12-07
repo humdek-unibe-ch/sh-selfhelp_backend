@@ -28,15 +28,12 @@
                                 "type": "object",
                                 "properties": {
                                     "content": {
-                                        "type": ["string", "null"],
-                                        "description": "Field content. Omit the entire entry when equal to the style default. NOTE: `null` is accepted by the schema for forward-compat with older exporters, but the backend normalizes it to an empty string before persisting (the underlying column is NOT NULL)."
-                                    },
-                                    "meta": {
-                                        "type": ["string", "null"],
-                                        "description": "Optional meta payload (JSON-encoded). Omit when null."
+                                        "type": "string",
+                                        "description": "Field content as text (an empty string is a blank value). Omit the entire entry when equal to the style default."
                                     }
                                 },
-                                "required": ["content"]
+                                "required": ["content"],
+                                "additionalProperties": false
                             }
                         }
                     },

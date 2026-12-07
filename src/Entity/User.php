@@ -206,10 +206,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(name: 'receives_emails', type: 'boolean', options: ['default' => 1])]
     private bool $receives_emails = true;
 
+    /**
+     * `userTypes` lookup of the account. NOT NULL with no database default:
+     * every create path sets it by code through
+     * {@see \App\Service\Core\LookupService::getDefaultUserType()}.
+     */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_user_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE', options: ['default' => 72])] //TODO: set default value to user type dynamically
+    #[ORM\JoinColumn(name: 'id_user_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Lookup $userType = null;
-
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
     #[ORM\JoinColumn(name: 'id_status', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]

@@ -38,8 +38,7 @@
                                     "properties": {
                                         "language_id": { "type": "integer", "description": "ID of the language" },
                                         "language_code": { "type": ["string", "null"], "description": "Language code or 'property' for property fields" },
-                                        "content": { "type": ["string", "null"], "description": "Translated content" },
-                                        "meta": { "type": ["string", "null", "object"], "description": "Additional metadata for the translation" }
+                                        "content": { "type": ["string", "null"], "description": "Translated content" }
                                     },
                                     "required": ["language_id", "content"]
                                 }

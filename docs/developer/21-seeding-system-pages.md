@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-11-30 (seed helper name, page ACL is `select` only, cache clearing and publishing after migrations).
+Last verified: 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -16,15 +16,24 @@ A system page is a CMS-managed page that
 
 - ships with every install (it is created by a Doctrine migration, not by a
   human in the admin UI),
-- has the `pages.is_system = 1` flag, which makes
-  `AdminPageService::deletePage()` reject any attempt to delete (or mark deleted) it
+- has page type `system` (`page_types.name = 'system'`, `page_types.kind = 'system'`),
+  which makes `AdminPageService::deletePage()` reject any attempt to delete (or
+  mark deleted) it and sets `rights.can_delete` to false for every caller
   (admins can still **edit** the content and translations — they just cannot
   remove the row),
+- is published by `SystemPagePublisher` after migrations (pages of kind `system` only),
 - carries one or more sections that hold the actual content,
 - is fully translatable through the standard
   `pages_fields_translation` / `sections_fields_translation` mechanism, and
 - is reachable from the dynamic slug catch-all (`src/app/[[...slug]]/page.tsx`
   in the frontend) like any other CMS page.
+
+**Settings pages** (kind `settings`: `sh-cms-preferences`, `sh-global-values`,
+`sh-global-css`, `sh-mail-config`, `sh-mobile-config`) are also never deleted
+(`rights.can_delete` false) and are read live without publish. Each has its own
+page type with `kind = settings` and its fields in `rel_fields_page_types`. To
+add a new settings page: create its type (name + kind settings), link its fields,
+seed the page row, all in a generated migration.
 
 The shipped catalogue is:
 
@@ -33,12 +42,12 @@ The shipped catalogue is:
 | `home`                      | landing page                    | open access (`is_open_access = 1`) |
 | `login`                     | login form                      | open access; uses `login` style component |
 | `two-factor-authentication` | 2FA verification                | open access; uses `two-factor-auth` style |
-| `reset_password`            | password-reset flow             | open access; uses `reset-password` style for both `/reset` and `/reset/[i:uid]/[a:token]` |
-| `validate`                  | account-activation form         | open access; uses `validate` style. URL pattern is `/validate/[i:uid]/[a:token]` — the slug catch-all special-cases this so `slug = ['validate', uid, token]` resolves to keyword `validate` and `ValidateStyle` reads `uid` + `token` from `params.slug`. |
+| `reset_password`            | password-reset flow             | open access; uses `reset-password` style for both `/reset` and `/reset/{user_id}/{token}` |
+| `validate`                  | account-activation form         | open access; uses `validate` style. URL pattern is `/validate/{user_id}/{token}`, the page's seeded canonical route (`page_routes`): `GET /pages/resolve` maps the path to keyword `validate` and `ValidateStyle` reads `user_id` + `token` from the resolved `route_params`. |
 | `profile`                   | full profile management         | authenticated; uses `profile` style |
 | `missing`                   | friendly 404                    | open access; **headless**; rich content |
-| `no_access`                 | "access denied" for signed-in   | open access; **headless**; rich content + button. URL is `/no-access` while the keyword is `no_access`; the slug catch-all has a `SLUG_TO_KEYWORD` alias so the lookup uses the canonical keyword. |
-| `no_access_guest`           | "access denied" for guests      | open access; **headless**; URL `/no-access-guest`, same alias treatment as `no_access`. |
+| `no_access`                 | "access denied" for signed-in   | open access; **headless**; rich content + button. URL `/no-access`; the page's route (`page_routes`) maps the URL to the page. |
+| `no_access_guest`           | "access denied" for guests      | open access; **headless**; URL `/no-access-guest`, same routing as `no_access`. |
 | `agb`                       | Terms & Conditions              | operator-specific text; default scaffolding shipped |
 | `impressum`                 | Imprint / version + license info | shipped with default version table; operators add legal contact |
 | `disclaimer`                | Disclaimer                      | operator-specific text; default scaffolding shipped |
@@ -48,12 +57,16 @@ As of the pre-release DB cutover, system pages are seeded entirely by
 `migrations/Version20260501000400.php` — the page rows, the page-level
 field translations (privacy notice URL, title, headless flag, …), the
 sections, the per-locale section translations, and the page ACL rows are
-all inserted by that single seed migration via the
-`LegacySeedTrait::seedFromLegacy()` helper (`migrations/LegacySeedTrait.php`), which reads
-`db/legacy/new_create_db.sql` and applies the canonical rename map. The
-older statement that "page rows come from `new_create_db.sql` and only
-content comes from migrations" no longer applies — there is no
-`new_create_db.sql` execution at install time anymore.
+all inserted by that single seed migration. It calls
+`SeedFilesTrait::seedTable()` (`migrations/SeedFilesTrait.php`) once per
+table, which loads the SelfHelp 2 seed files `db/seed/pages.sql`,
+`sections.sql`, `rel_pages_sections.sql`, `sections_fields_translation.sql`,
+`pages_fields_translation.sql` and `page_acl_groups.sql`. Seed files use
+SelfHelp 2 table and column names only: one `INSERT` per file, one row per
+line, ids written out. No SelfHelp 1 dump is read, and rows nothing in
+SelfHelp 2 uses are not seeded. Before 1.0 a seeded row changes by editing
+its line in the file; the later migrations (`Version20260501000500..000900`
+and every follow-up) apply on top of the seeded state.
 
 ## 2. The components in play
 
@@ -104,7 +117,7 @@ ORDER BY f.name;
 ### Backend safeguard
 
 `AdminPageService::deletePage()` throws a `ServiceException` with
-`HTTP 403` when the target page has `is_system = 1`:
+`HTTP 403` when the target page's type kind is `system` or `settings`:
 
 ```php
 if ($page->isSystem()) {
@@ -147,13 +160,15 @@ Some shipped pages keep a kebab-case URL but a snake-case CMS keyword:
 | `/no-access-guest` | `no_access_guest`   |
 | `/reset`           | `reset_password`    |
 
-The slug catch-all has a small `SLUG_TO_KEYWORD` map for this, so
-`slug.join('/')` is rewritten to the canonical keyword before the
-backend lookup. It also special-cases the tokenised auth pages:
-`/validate/[i:uid]/[a:token]` resolves to keyword `validate`, and
-`/reset/[i:uid]/[a:token]` resolves to keyword `reset_password`.
-Their style renderers read the trailing path parts from `params.slug`
-to switch into activation / set-password mode.
+No client keeps a map for this: each page owns the routes that point at it
+(`page_routes`, see [27-db-driven-public-routing.md](./27-db-driven-public-routing.md)),
+and the slug catch-all resolves the path with `GET /pages/resolve`. The
+parameterised auth pages are the routes `/validate/{user_id}/{token}`
+(the `validate` page) and `/reset/{user_id}/{token}` (the reset-password page);
+a route pattern names a parameter `{param}`, and the SelfHelp 1 tokens such as
+`[i:uid]` are refused with a 400. The style renderers read `user_id` and
+`token` from the resolved `route_params` to switch into activation /
+set-password mode.
 
 ### `is_headless` and the error pages
 
@@ -176,11 +191,9 @@ same skeleton.
 A single migration touches up to four tables:
 
 1. **`pages`** — only when the page row does not already exist. Use
-   `INSERT IGNORE ... WHERE keyword = '<keyword>'` so re-runs are no-ops
-   and so a previous `new_create_db.sql` install (where the row was
-   created up-front with `is_system = 1`) is also handled. **For the
-   pages already shipped by `new_create_db.sql` (login, home, profile…)
-   this step is skipped — only the content is seeded.**
+   `INSERT IGNORE ... WHERE keyword = '<keyword>'` so re-runs are no-ops.
+   **For the pages already shipped by `db/seed/pages.sql` (login, home,
+   profile…) this step is skipped — only the content is seeded.**
 
 2. **`pages_fields_translation`** — page-level `title` and `description`
    per locale (used for the `<title>` tab text, the meta description, and
@@ -230,7 +243,7 @@ public function down(Schema $schema): void
 ```
 
 If the page row already existed before the migration (e.g. seeded by
-`new_create_db.sql`), `down()` only deletes the **sections** — not the
+`db/seed/pages.sql`), `down()` only deletes the **sections** — not the
 page row itself — so the catalogue stays consistent across rollbacks.
 
 ### 3.3 Idempotency
@@ -270,10 +283,9 @@ not used at runtime.
 |---|---|
 | `keyword`              | URL-safe identifier (`my-page`)     |
 | `url`                  | `/my-page` (or with router params)  |
-| `id_page_types`        | `core` (resolves to `page_types.core` row) |
+| `id_page_types`        | `system` (resolves to `page_types` row named `system`, kind `system`) |
 | `id_page_access_types` | `mobile_and_web` (lookup `pageAccessTypes`) |
 | `is_open_access`       | `1` for pre-login pages, `0` otherwise |
-| `is_system`            | `1` |
 
 Menu membership is configured through `navigation_menu_items` (menu builder), not page columns.
 
@@ -351,7 +363,7 @@ Filename: `migrations/Version<timestamp>.php`. Copy the structure of
 2. A `SECTIONS` constant array describing every section in display order.
    Each entry: `key`, `style`, optional `parent`, `fields`, `translations`.
 3. `up()` calls helper methods: `insertPageRow()` (skip if the page row
-   already ships in `new_create_db.sql`), `insertPageTranslations()`,
+   already ships in `db/seed/pages.sql`), `insertPageTranslations()`,
    `insertAclRows()`, `insertSections()`.
 4. `down()` deletes sections by `name LIKE '<prefix>-%'` and (when the
    migration also created the page row) deletes the page by keyword.
@@ -397,7 +409,7 @@ cache screen or `POST /admin/cache/clear/all` (permission `admin.cache.clear`).
 ```bash
 # 1. Page row + flags
 php bin/console doctrine:query:sql \
-  "SELECT keyword, is_system, is_open_access FROM pages WHERE keyword='<keyword>'"
+  "SELECT p.keyword, pt.kind, p.is_open_access FROM pages p JOIN page_types pt ON pt.id = p.id_page_types WHERE p.keyword='<keyword>'"
 
 # 2. Section count
 php bin/console doctrine:query:sql \
@@ -460,7 +472,7 @@ curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.dat
 - `migrations/Version20260501000600.php` — the system-page bulk seeding
 - `migrations/Version20260501000700.php` — privacy CSS polish (non-destructive follow-up)
 - `migrations/Version20260501000800.php` — publishing flags + cleanup + section CSS polish
-- `AdminPageService::deletePage()` (`src/Service/CMS/Admin/AdminPageService.php`) — `is_system` enforcement
+- `AdminPageService::deletePage()` (`src/Service/CMS/Admin/AdminPageService.php`) — kind `system` / `settings` refusal
 - `src/EventListener/PublishSystemPagesAfterMigrationsListener.php` — publishes system pages after a migration run
 - `src/app/[[...slug]]/page.tsx` (frontend) — slug catch-all + fallback redirect + URL aliasing
 - `src/app/components/cms/admin-shell/admin-navbar/AdminNavbar.tsx` (frontend) — sidebar grouping for footer + system pages

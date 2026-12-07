@@ -32,18 +32,12 @@ final class AssetBundleTest extends QaWebTestCase
 {
     private ?string $token = null;
 
-    /** @var list<string> uuids whose files the test may have written */
-    private array $uuids = [];
-
     /** @var list<string> */
     private array $tempFiles = [];
 
     protected function tearDown(): void
     {
         $storage = $this->service(AssetStorageService::class);
-        foreach ($this->uuids as $uuid) {
-            @unlink($storage->absolutePath($uuid));
-        }
         // Every file here holds the same bytes, which are stored once under their hash.
         @unlink($storage->contentPath(hash('sha256', AssetFixtures::png('qa-bytes'))));
         foreach ($this->tempFiles as $path) {
@@ -343,10 +337,7 @@ final class AssetBundleTest extends QaWebTestCase
 
     private function newUuid(): string
     {
-        $uuid = $this->service(AssetStorageService::class)->generateUuid();
-        $this->uuids[] = $uuid;
-
-        return $uuid;
+        return $this->service(AssetStorageService::class)->generateUuid();
     }
 
     private function tempFile(string $bytes): string
@@ -368,7 +359,6 @@ final class AssetBundleTest extends QaWebTestCase
         self::assertSame(201, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
         $asset = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()), 201);
-        $this->uuids[] = $this->asString($asset['uuid']);
 
         return $asset;
     }

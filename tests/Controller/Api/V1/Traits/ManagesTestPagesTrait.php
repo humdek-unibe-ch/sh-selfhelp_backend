@@ -57,7 +57,7 @@ trait ManagesTestPagesTrait
             'openAccess' => true, // Defaulting to true as seen in AdminPageControllerTest
             'url' => '/' . $pageKeyword,
             'parent' => null,
-            // 'pageTypeId' is intentionally omitted as AdminPageService hardcodes it to 'experiment'
+            // 'pageTypeId' is intentionally omitted as AdminPageService hardcodes it to content
         ];
         
         $payload = array_merge($defaultPayload, $overridePayload);

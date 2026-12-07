@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend (SelfHelp Manager / Docker Distribution MVP).
-Last verified: 2026-11-30 (routes checked; advisories, health and maintenance are listed in the developer page).
+Last verified: 2026-12-04 (an update operation always has a `kind` and the unused statuses `approved` and `running` are gone; routes checked 2026-11-30; advisories, health and maintenance are listed in the developer page).
 Source of truth: `src/Controller/Api/V1/Admin/SystemController.php`, `src/Service/System/*`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/`, and the `api_routes` rows seeded by `migrations/Version20260608160348.php` (plus `migrations/Version20260610124237.php` for `update/releases`, `migrations/Version20260615130915.php` for the `update/frontend/*` routes, and `migrations/Version20260623180726.php` for the `update/mobile-preview/*` routes; the `kind` + `target_frontend_version` columns come from `migrations/Version20260615130842.php`, and `target_mobile_preview_version` from `migrations/Version20260623180726.php`).
 
 ## Overview
@@ -194,8 +194,9 @@ Response `data` (schema: `responses/admin/update_request.json`):
 ### GET /admin/system/update/status
 
 Returns the latest operation for this instance. When no operation has ever been
-requested, `operation_id` is an empty string and `status` is `succeeded` (a
-benign "nothing in flight" default).
+requested, `operation_id` is an empty string, `status` is the synthetic `idle`
+and `kind` is `core` (nothing is in flight, and nothing pretends an update
+succeeded).
 
 Response `data` (schema: `responses/admin/update_status.json`):
 
@@ -203,7 +204,7 @@ Response `data` (schema: `responses/admin/update_status.json`):
 {
   "instance_id": "selfhelp-prod-01",
   "operation_id": "op_9f8e7d6c",
-  "status": "running",
+  "status": "migration_running",
   "kind": "core",
   "target_version": "0.1.1",
   "target_frontend_version": null,
@@ -219,7 +220,8 @@ Response `data` (schema: `responses/admin/update_status.json`):
 }
 ```
 
-`kind` is `core` (default, full-stack update), `frontend` (a frontend-only swap
+`kind` is always present and names what the operation updates: `core` (the
+full-stack update), `frontend` (a frontend-only swap
 requested via `update/frontend/request`), or `mobile-preview` (a preview-only
 swap/enable requested via `update/mobile-preview/request`).
 `target_frontend_version` / `target_mobile_preview_version` carry the targeted

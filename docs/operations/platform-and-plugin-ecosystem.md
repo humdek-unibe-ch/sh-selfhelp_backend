@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Operators, deployers, and backend developers.
 Status: active.
 Applies to: SelfHelp2 platform (backend `0.1.1`, plugin API `0.1.0`).
-Last verified: 2026-06-10.
+Last verified: 2026-12-04 (the admin plugin endpoints read the unified registry only); the rest 2026-06-10.
 Source of truth: `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, the plugin layer under `src/Plugin/`, the `sh-manager` repository (`packages/*`, `apps/cli`, `apps/web`), and the unified registry contract in `docs/plugins/`.
 
 This is the **one big map** of how a SelfHelp deployment is installed, updated, and
@@ -130,12 +130,14 @@ follows `releaseUrl`, Ed25519-verifies each release document, downloads the
 `CrossInstallerArchitectureSmokeTest` proves both halves consume the **same** signed
 fixture (`tests/fixtures/registry/unified/`).
 
-What remains **tracked for completion**: wiring the live admin
-`/available|/updates|/install` endpoints onto `UnifiedRegistryClient` +
-`PluginReleaseResolver` (the consumer subsystem is built and tested; the admin
-endpoints still read the legacy inline path), and the frontend "Available" version
-picker (installed / pinned / updateable / incompatible / blocked / latest-compatible).
-Tracked under epic [#43](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/issues/43)
+The live admin `/available|/updates|/install` endpoints run on
+`UnifiedRegistryClient` + `PluginReleaseResolver` only: the old inline
+single-version `registry.json` is no longer read. A source still publishing it is
+skipped with a logged warning, and an install with `source: registry` needs the
+`releaseUrl` of the signed release document in its `registryEntry`. What remains
+**tracked for completion** is the frontend "Available" version picker (installed /
+pinned / updateable / incompatible / blocked / latest-compatible), tracked under epic
+[#43](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/issues/43)
 and [#49](https://github.com/humdek-unibe-ch/sh-selfhelp_backend/issues/49).
 
 ## Version axes and how they reconcile (`0.1.0`)
@@ -314,8 +316,9 @@ Messenger-driven path:
 
 The backend reads plugin metadata from the unified registry, downloads the `.shplugin`
 artifact (or resolves the registry/url runtime entrypoint), verifies signature +
-checksum, checks `compatibility.selfhelp` + `compatibility.pluginApi` against this
-host, and only then installs. The complete contract is the plugin docs set under
+checksum, checks the core range (`compatibility.core` of the release document, `compatibility.selfhelp`
+of the manifest) and the plugin-API range (`compatibility.pluginApi` of the release document,
+`pluginApiVersion` of the manifest) against this host, and only then installs. The complete contract is the plugin docs set under
 [`../plugins/`](../plugins/index.md) (`architecture.md`, `install-modes.md`,
 `lock-file.md`, `security-model.md`, `plugin-operations-and-rollback.md`,
 `signing.md`).

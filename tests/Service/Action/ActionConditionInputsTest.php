@@ -25,10 +25,10 @@ final class ActionConditionInputsTest extends QaKernelTestCase
 {
     use InteractsWithActionPlanning;
 
-    /** @return array<string, mixed> a condition that is false for every participant */
-    private static function neverTrue(): array
+    /** @return string a condition, as the action editor saves it (the JSON text of the rule), that is false for every participant */
+    private static function neverTrue(): string
     {
-        return ['==' => [['var' => 'language'], 99999]];
+        return '{"==":[{"var":"language"},99999]}';
     }
 
     /** @return array<string, mixed> the outcome the one trigger of the action left in its log */

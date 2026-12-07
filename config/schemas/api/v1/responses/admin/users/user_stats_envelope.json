@@ -9,7 +9,7 @@
     "properties": {
         "data": {
             "type": "object",
-            "description": "User counts. PRECEDENCE: `blocked` wins over status, so a blocked+invited user is counted under `blocked` only and the buckets are mutually exclusive. NOT EXHAUSTIVE: the userStatus lookup group also contains the legacy `interested` and `auto_created` codes, whose users are counted in `total` but in no bucket — therefore active + invited + imported + blocked <= total. Do not render the tiles as a breakdown that must sum.",
+            "description": "User counts. PRECEDENCE: `blocked` wins over status, so a blocked+invited user is counted under `blocked` only and the buckets are mutually exclusive. NOT EXHAUSTIVE: a user without a status (id_status is nullable) is counted in `total` but in no bucket — therefore active + invited + imported + blocked <= total. Do not render the tiles as a breakdown that must sum.",
             "properties": {
                 "total": {
                     "type": "integer",

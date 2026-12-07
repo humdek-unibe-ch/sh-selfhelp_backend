@@ -134,8 +134,7 @@
                 "path": "",
                 "children": [],
                 "content": {
-                  "content": "Event 01",
-                  "meta": null
+                  "content": "Event 01"
                 },
                 "section_data": []
               },
@@ -155,8 +154,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Bern | #N | row 0",
-                  "meta": null
+                  "content": "Bern | #N | row 0"
                 },
                 "section_data": []
               },
@@ -176,8 +174,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Still reads the visitor",
-                  "meta": null
+                  "content": "Still reads the visitor"
                 },
                 "section_data": []
               }
@@ -233,8 +230,7 @@
                 "path": "",
                 "children": [],
                 "content": {
-                  "content": "Event 03",
-                  "meta": null
+                  "content": "Event 03"
                 },
                 "section_data": []
               },
@@ -254,8 +250,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Basel | #N | row 1",
-                  "meta": null
+                  "content": "Basel | #N | row 1"
                 },
                 "section_data": []
               },
@@ -275,8 +270,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Roomy: 15 seats",
-                  "meta": null
+                  "content": "Roomy: 15 seats"
                 },
                 "section_data": []
               },
@@ -296,8 +290,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Held in Basel",
-                  "meta": null
+                  "content": "Held in Basel"
                 },
                 "section_data": []
               },
@@ -317,8 +310,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Not in Bern",
-                  "meta": null
+                  "content": "Not in Bern"
                 },
                 "section_data": []
               },
@@ -338,8 +330,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Roomy and not Zurich",
-                  "meta": null
+                  "content": "Roomy and not Zurich"
                 },
                 "section_data": []
               },
@@ -359,8 +350,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Still reads the visitor",
-                  "meta": null
+                  "content": "Still reads the visitor"
                 },
                 "section_data": []
               },
@@ -380,8 +370,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Stored as text",
-                  "meta": null
+                  "content": "Stored as text"
                 },
                 "section_data": []
               }
@@ -404,8 +393,7 @@
             "path": "5013",
             "children": [],
             "text": {
-              "content": "Roomy banner",
-              "meta": null
+              "content": "Roomy banner"
             },
             "section_data": []
           }
@@ -458,8 +446,7 @@
                 "path": "",
                 "children": [],
                 "content": {
-                  "content": "Event 05",
-                  "meta": null
+                  "content": "Event 05"
                 },
                 "section_data": []
               },
@@ -479,8 +466,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Zurich | #N | row 2",
-                  "meta": null
+                  "content": "Zurich | #N | row 2"
                 },
                 "section_data": []
               },
@@ -500,8 +486,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Roomy: 25 seats",
-                  "meta": null
+                  "content": "Roomy: 25 seats"
                 },
                 "section_data": []
               },
@@ -521,8 +506,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Not in Bern",
-                  "meta": null
+                  "content": "Not in Bern"
                 },
                 "section_data": []
               },
@@ -542,8 +526,7 @@
                 "path": "",
                 "children": [],
                 "text": {
-                  "content": "Still reads the visitor",
-                  "meta": null
+                  "content": "Still reads the visitor"
                 },
                 "section_data": []
               }
@@ -566,8 +549,7 @@
             "path": "5020",
             "children": [],
             "text": {
-              "content": "Roomy banner",
-              "meta": null
+              "content": "Roomy banner"
             },
             "section_data": []
           }

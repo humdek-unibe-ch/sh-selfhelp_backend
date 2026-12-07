@@ -959,7 +959,7 @@ class AdminUserController extends AbstractController
             }
 
             $act = is_array($payload['act'] ?? null) ? $payload['act'] : [];
-            $adminRaw = $act['id_users'] ?? $act['sub'] ?? $payload['impersonated_by'] ?? 0;
+            $adminRaw = $act['sub'] ?? 0;
             $adminUserId = is_numeric($adminRaw) ? (int) $adminRaw : 0;
             $targetRaw = $payload['id_users'] ?? $currentUser->getId();
             $targetUserId = is_numeric($targetRaw) ? (int) $targetRaw : 0;

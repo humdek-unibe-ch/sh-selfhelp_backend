@@ -69,7 +69,7 @@ final class RegistrationCodeWorkflowTest extends QaWebTestCase
         self::assertIsArray($first);
         $code = $first['code'] ?? null;
         self::assertIsString($code);
-        self::assertSame($qaGroupId, $first['id_groups'] ?? null, 'The first selected group is the primary group.');
+        self::assertArrayNotHasKey('id_groups', $first, 'A code has no primary group: group_ids is the only group list.');
         self::assertSame([$qaGroupId], $first['group_ids'] ?? null, 'group_ids lists every granted group.');
         self::assertFalse($first['is_consumed'] ?? null, 'A freshly generated code is not consumed.');
 

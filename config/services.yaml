@@ -97,7 +97,7 @@ parameters:
     # Plugin SDK contract version exposed to plugin compatibility
     # checks. Mirrors `PLUGIN_API_VERSION` in @selfhelp/shared/plugin-sdk.
     selfhelp.plugin_api_version: '%env(default:selfhelp_plugin_api_version_default:SELFHELP_PLUGIN_API_VERSION)%'
-    selfhelp_plugin_api_version_default: '0.4.0'
+    selfhelp_plugin_api_version_default: '0.5.0'
     # Default official plugin registry URL. Plugin sources remain
     # DB-backed via `plugin_sources`; this env var only overrides the
     # seeded system source `humdek-public` so an operator can point the
@@ -490,13 +490,10 @@ services:
             $cmsVersion: '%selfhelp.cms_version%'
             $sdkApiVersion: '%selfhelp.plugin_api_version%'
 
-    # Plugin registry client â€” uses the optional auth header from
-    # PluginSource and reads its secret from the environment.
+    # Resolves the base URL of a plugin registry source (the default registry unless the source sets its own).
     App\Plugin\Registry\PluginSourceUrlResolver:
         arguments:
             $defaultRegistryUrl: '%selfhelp.plugin_default_registry_url%'
-
-    App\Plugin\Registry\RegistryClient: ~
 
     # API Request Logger Services
     App\Service\Core\ApiRequestLoggerService:

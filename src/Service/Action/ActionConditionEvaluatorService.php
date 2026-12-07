@@ -12,9 +12,10 @@ use App\Service\Core\ConditionService;
 /**
  * Evaluates action-runtime conditions across root actions, blocks, jobs, and reminders.
  *
- * This service keeps legacy condition payloads compatible with the Symfony
- * scheduler by accepting empty strings, raw JSON strings, direct JsonLogic
- * arrays, and wrapped `jsonLogic` payloads.
+ * A condition has one shape, the one the action editor saves and the admin API accepts
+ * ({@see \App\Service\CMS\Admin\ActionConditionValidator}): an empty string for none, otherwise the JSON text of the
+ * rule the condition builder made. `null` (no condition configured) passes too. Anything else is an error, never a
+ * pass: a condition the planner cannot read must not let the level through.
  *
  * {@see evaluate()} answers with the values the expression was judged on and tells "not met" from "could not be
  * evaluated" (F330, F342); {@see passes()} is the boolean shortcut for callers that need neither.
@@ -29,8 +30,8 @@ class ActionConditionEvaluatorService
     /**
      * Determine whether a configured condition passes for the supplied user context.
      *
-     * @param array<string, mixed>|string|null $condition
-     *   The condition payload read from action configuration or scheduled-job metadata.
+     * @param mixed $condition
+     *   The condition read from action configuration or scheduled-job metadata.
      * @param int|null $userId
      *   The user id used to resolve condition variables.
      * @param string $section
@@ -39,7 +40,7 @@ class ActionConditionEvaluatorService
      * @return bool
      *   `true` when the condition is empty or evaluates truthy, otherwise `false`.
      */
-    public function passes(array|string|null $condition, ?int $userId, string $section): bool
+    public function passes(mixed $condition, ?int $userId, string $section): bool
     {
         return $this->evaluate($condition, $userId, $section)->passed;
     }
@@ -47,48 +48,28 @@ class ActionConditionEvaluatorService
     /**
      * Evaluate a configured condition and report what it was judged on.
      *
-     * @param array<string, mixed>|string|null $condition
-     *   The condition payload read from action configuration or scheduled-job metadata.
+     * @param mixed $condition
+     *   The condition read from action configuration or scheduled-job metadata: the editor's text, or `null`.
      */
-    public function evaluate(array|string|null $condition, ?int $userId, string $section): ConditionOutcome
+    public function evaluate(mixed $condition, ?int $userId, string $section): ConditionOutcome
     {
         if ($condition === null) {
             return ConditionOutcome::ok();
         }
 
-        if (is_string($condition)) {
-            $condition = trim($condition);
-            if ($condition === '') {
-                return ConditionOutcome::ok();
-            }
-
-            $decoded = json_decode($condition, true);
-            if (json_last_error() === JSON_ERROR_NONE) {
-                $condition = $decoded;
-            } else {
-                return $this->outcomeOf($this->conditionService->evaluateCondition($condition, $userId, $section));
-            }
+        if (!is_string($condition)) {
+            return ConditionOutcome::failed(
+                'The condition is not the text the condition builder saves (JSON text, or an empty string for none).',
+                []
+            );
         }
 
-        if (!is_array($condition)) {
-            $scalarCondition = is_string($condition) ? $condition : null;
-
-            return $this->outcomeOf($this->conditionService->evaluateCondition($scalarCondition, $userId, $section));
-        }
-
-        if ($condition === []) {
+        $condition = trim($condition);
+        if ($condition === '') {
             return ConditionOutcome::ok();
         }
 
-        $jsonLogic = $condition[ActionConfig::JSON_LOGIC] ?? $condition;
-        if ($jsonLogic === null || $jsonLogic === '' || $jsonLogic === []) {
-            return ConditionOutcome::ok();
-        }
-        if (!is_array($jsonLogic) && !is_string($jsonLogic)) {
-            return ConditionOutcome::ok();
-        }
-
-        return $this->outcomeOf($this->conditionService->evaluateCondition($jsonLogic, $userId, $section));
+        return $this->outcomeOf($this->conditionService->evaluateCondition($condition, $userId, $section));
     }
 
     /**

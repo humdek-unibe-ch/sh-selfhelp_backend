@@ -186,7 +186,7 @@ final class AssetDeliveryAclTest extends QaWebTestCase
     }
 
     /**
-     * Persist an asset stored under its uuid, as an upload would.
+     * Persist an asset with its bytes stored under their SHA-256, as an upload would.
      *
      * @param list<string> $groupNames
      */
@@ -205,6 +205,7 @@ final class AssetDeliveryAclTest extends QaWebTestCase
         $asset->setAssetType($type);
         $asset->setName($fileName);
         $asset->setMimeType($mimeType);
+        $asset->setContentHash(hash('sha256', $body));
         foreach ($groupNames as $name) {
             $group = $this->entityManager->getRepository(Group::class)->findOneBy(['name' => $name]);
             self::assertInstanceOf(Group::class, $group, sprintf('Group "%s" must exist (seeded `subject` or created by the test)', $name));
@@ -217,7 +218,7 @@ final class AssetDeliveryAclTest extends QaWebTestCase
         if (!is_dir($root)) {
             mkdir($root, 0755, true);
         }
-        $path = $this->storage->absolutePath($uuid);
+        $path = $this->storage->contentPath(hash('sha256', $body));
         file_put_contents($path, $body);
         $this->writtenFiles[] = $path;
 

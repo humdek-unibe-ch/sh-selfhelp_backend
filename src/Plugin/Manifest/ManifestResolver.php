@@ -22,7 +22,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Single normaliser for every plugin install source:
  *
- *   - `registry` — embedded entry from `RegistryClient::fetchAllIndexes()`
+ *   - `registry` — a signed release document of the unified registry
  *   - `url` — direct `plugin.json` URL
  *   - `paste` — raw pasted JSON (developer/debug)
  *   - `archive` — uploaded `.shplugin` file
@@ -128,24 +128,6 @@ final class ManifestResolver
     }
 
     /**
-     * @param array<string,mixed> $registryEntry
-     * @return array{manifest: PluginManifest, resolved: ResolvedSource}
-     */
-    public function resolveRegistry(array $registryEntry, string $sourceName): array
-    {
-        $manifestData = $this->loadManifestFromRegistryEntry($registryEntry);
-        $manifest = $this->manifestLoader->loadFromArray($manifestData);
-        $resolved = $this->buildResolvedFromCanonical(
-            kind: ResolvedSource::KIND_REGISTRY,
-            sourceName: $sourceName,
-            manifestUrl: isset($registryEntry['manifestUrl']) && is_string($registryEntry['manifestUrl']) ? $registryEntry['manifestUrl'] : null,
-            entry: $registryEntry,
-            manifest: $manifest,
-        );
-        return ['manifest' => $manifest, 'resolved' => $resolved];
-    }
-
-    /**
      * @param array<string,mixed>|null $registryEntry
      * @return array{manifest: PluginManifest, resolved: ResolvedSource}
      */
@@ -181,21 +163,6 @@ final class ManifestResolver
             manifest: $manifest,
         );
         return ['manifest' => $manifest, 'resolved' => $resolved];
-    }
-
-    /**
-     * @param array<string,mixed> $registryEntry
-     * @return array<string,mixed>
-     */
-    private function loadManifestFromRegistryEntry(array $registryEntry): array
-    {
-        if (isset($registryEntry['manifest']) && is_array($registryEntry['manifest'])) {
-            return $this->assocArray($registryEntry['manifest']);
-        }
-        if (isset($registryEntry['manifestUrl']) && is_string($registryEntry['manifestUrl']) && $registryEntry['manifestUrl'] !== '') {
-            return $this->fetchManifest($registryEntry['manifestUrl']);
-        }
-        throw new \RuntimeException('Registry entry must include `manifest` or `manifestUrl`.');
     }
 
     /**

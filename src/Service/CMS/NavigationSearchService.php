@@ -99,7 +99,8 @@ class NavigationSearchService extends BaseService
             if (is_array($page)) {
                 /** @var array<string, mixed> $pageData */
                 $pageData = $page;
-                $pageId = $pageData['id'] ?? $pageData['id_pages'] ?? null;
+                // A menu item's page reference carries `id` (the page rows of the ACL tree carry `id_pages`).
+                $pageId = $pageData['id'] ?? null;
                 $pageKey = is_numeric($pageId) ? (int) $pageId : null;
                 if ($pageKey === null || !isset($seenPageIds[$pageKey])) {
                     $label = isset($item['label']) && is_string($item['label']) ? $item['label'] : null;
@@ -111,7 +112,7 @@ class NavigationSearchService extends BaseService
                     ];
                     foreach ($haystacks as $haystack) {
                         if ($haystack !== '' && str_contains(mb_strtolower($haystack), $needle)) {
-                            $results[] = $this->formatHit($pageData, $label, 'menu');
+                            $results[] = $this->formatHit($pageKey, $pageData, $label, 'menu');
                             if ($pageKey !== null) {
                                 $seenPageIds[$pageKey] = true;
                             }
@@ -154,7 +155,7 @@ class NavigationSearchService extends BaseService
                 }
                 /** @var array<string, mixed> $pageNode */
                 $pageNode = $node;
-                $pageId = $pageNode['id_pages'] ?? $pageNode['id'] ?? null;
+                $pageId = $pageNode['id_pages'] ?? null;
                 if (!is_numeric($pageId) || !$this->isPageSearchable((int) $pageId, $visibilityOverrides, $searchConfig['default_visibility'])) {
                     $children = $node['children'] ?? [];
                     if (is_array($children) && $children !== []) {
@@ -182,7 +183,7 @@ class NavigationSearchService extends BaseService
                     implode(' ', $allLanguageTexts[$pageKey] ?? []),
                 ]));
                 if (str_contains($blob, $needle)) {
-                    $results[] = $this->formatHit($pageNode, $title !== '' ? $title : null, 'page_metadata');
+                    $results[] = $this->formatHit($pageKey, $pageNode, $title !== '' ? $title : null, 'page_metadata');
                     $seenPageIds[$pageKey] = true;
                 }
                 $children = $node['children'] ?? [];
@@ -257,10 +258,10 @@ class NavigationSearchService extends BaseService
      *
      * @return array<string, mixed>
      */
-    private function formatHit(array $page, ?string $label, string $source): array
+    private function formatHit(?int $pageId, array $page, ?string $label, string $source): array
     {
         return [
-            'page_id' => $page['id'] ?? $page['id_pages'] ?? null,
+            'page_id' => $pageId,
             'keyword' => $page['keyword'] ?? '',
             'url' => $page['url'] ?? null,
             'title' => $label ?? $page['title'] ?? $page['keyword'] ?? '',
@@ -282,7 +283,7 @@ class NavigationSearchService extends BaseService
                 if (!is_array($node)) {
                     continue;
                 }
-                $id = $node['id_pages'] ?? $node['id'] ?? null;
+                $id = $node['id_pages'] ?? null;
                 if (is_numeric($id)) {
                     $ids[(int) $id] = true;
                 }

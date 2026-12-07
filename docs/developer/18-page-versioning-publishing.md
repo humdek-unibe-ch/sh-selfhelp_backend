@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (`sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
+Last verified: 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -69,12 +69,12 @@ Published versions store complete page structures with all language translations
         "condition": "{...}",
         "translations": {
           "2": {
-            "text": {"content": "English text", "meta": null},
-            "label": {"content": "Label", "meta": null}
+            "text": {"content": "English text"},
+            "label": {"content": "Label"}
           },
           "3": {
-            "text": {"content": "French text", "meta": null},
-            "label": {"content": "Étiquette", "meta": null}
+            "text": {"content": "French text"},
+            "label": {"content": "Étiquette"}
           }
         }
       }

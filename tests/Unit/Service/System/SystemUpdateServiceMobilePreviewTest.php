@@ -298,8 +298,8 @@ final class SystemUpdateServiceMobilePreviewTest extends TestCase
 
     public function testClaimEmitsMobilePreviewKindAndTargetWithoutTouchingTheCoreRegistry(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_mp', '0.2.3');
-        $operation->setKind(SystemUpdateOperation::KIND_MOBILE_PREVIEW)->setTargetMobilePreviewVersion('0.2.3')->setPreflightId('pfm_x');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_mp', '0.2.3', SystemUpdateOperation::KIND_MOBILE_PREVIEW);
+        $operation->setTargetMobilePreviewVersion('0.2.3')->setPreflightId('pfm_x');
 
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestClaimableForInstance')->willReturn($operation);
@@ -319,8 +319,8 @@ final class SystemUpdateServiceMobilePreviewTest extends TestCase
 
     public function testStatusCarriesTheKindForAMobilePreviewOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_mp', '0.2.3');
-        $operation->setKind(SystemUpdateOperation::KIND_MOBILE_PREVIEW)->setTargetMobilePreviewVersion('0.2.3');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_mp', '0.2.3', SystemUpdateOperation::KIND_MOBILE_PREVIEW);
+        $operation->setTargetMobilePreviewVersion('0.2.3');
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 

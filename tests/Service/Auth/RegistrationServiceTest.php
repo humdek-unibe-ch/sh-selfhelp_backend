@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Auth;
 
 use App\Entity\Group;
+use App\Entity\Lookup;
 use App\Entity\User;
 use App\Entity\UsersGroup;
 use App\Entity\ValidationCode;
@@ -77,6 +78,22 @@ final class RegistrationServiceTest extends QaKernelTestCase
         $row = $this->codeRow($code);
         self::assertNotNull($row['consumed'], 'A successful registration consumes the code.');
         self::assertSame((int) $user->getId(), (int) $row['id_users'], 'validation_codes.id_users must be the new user id.');
+    }
+
+    public function testRegisteredUserHasTheUserTypeSetByCode(): void
+    {
+        // `users.id_user_types` has no database default: registration sets the type by code.
+        $code = $this->seedCode('QAREGTYPE01', $this->qaGroup);
+        $email = 'qa_register_type@selfhelp.test';
+
+        $this->service->register($this->registerPageId, $email, $code);
+
+        $user = $this->findUser($email);
+        self::assertInstanceOf(User::class, $user, 'A user must be created.');
+        $userType = $user->getUserType();
+        self::assertInstanceOf(Lookup::class, $userType, 'A registered user has a user type.');
+        self::assertSame(LookupService::USER_TYPES, $userType->getTypeCode());
+        self::assertSame(LookupService::USER_TYPES_USER, $userType->getLookupCode(), 'A registered user has the user type.');
     }
 
     public function testRegisterWithoutCodeInCodeRequiredModeIsRejected(): void
@@ -207,10 +224,15 @@ final class RegistrationServiceTest extends QaKernelTestCase
         self::assertSame(1, $this->groupMembershipCount($user, $sectionGroup), 'The user joins the register-section group.');
         self::assertSame(3, $this->totalGroupMembershipCount($user), 'The user joins the deduplicated union of every code group and the section group.');
 
-        // The primary (first) group is still mirrored onto validation_codes.id_groups.
+        // validation_code_groups is the only link between a code and its groups.
         $row = $this->codeRow($code);
         self::assertNotNull($row['consumed'], 'The multi-group code is consumed.');
         self::assertSame((int) $user->getId(), (int) $row['id_users'], 'The code is linked to the new user.');
+        self::assertSame(
+            [(int) $codeGroupA->getId(), (int) $codeGroupB->getId()],
+            $this->codeGroupIds($code),
+            'The consumed code keeps both group links.'
+        );
     }
 
     // -- open registration --------------------------------------------------
@@ -236,7 +258,11 @@ final class RegistrationServiceTest extends QaKernelTestCase
         // A unique code is minted, consumed immediately and linked to the user.
         $row = $this->codeRowForUser((int) $user->getId());
         self::assertNotNull($row['consumed'], 'The minted code is immediately consumed.');
-        self::assertSame((int) $this->qaGroup->getId(), $row['id_groups'], 'The minted code carries the section group.');
+        self::assertSame(
+            [(int) $this->qaGroup->getId()],
+            $this->codeGroupIds($row['code']),
+            'The minted code carries the section group through validation_code_groups.'
+        );
         self::assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $row['code'], 'The code is 8 uppercase alphanumerics.');
     }
 
@@ -298,26 +324,30 @@ final class RegistrationServiceTest extends QaKernelTestCase
     {
         $entity = new ValidationCode();
         $entity->setCode($code);
-        $entity->setGroup($group);
         if ($consumed) {
             $entity->setConsumed(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
         }
         $this->em->persist($entity);
+        if ($group !== null) {
+            $link = new ValidationCodeGroup();
+            $link->setCode($entity);
+            $link->setGroup($group);
+            $this->em->persist($link);
+        }
         $this->em->flush();
 
         return $code;
     }
 
     /**
-     * Seed a multi-group code: the ValidationCode primary group mirrors the
-     * first group (validation_codes.id_groups) and every group is linked via
-     * validation_code_groups, exactly as RegistrationCodeService::generate does.
+     * Seed a multi-group code: every group is linked via validation_code_groups
+     * (the only link between a code and its groups), exactly as
+     * RegistrationCodeService::generate does.
      */
     private function seedCodeWithGroups(string $code, Group ...$groups): string
     {
         $entity = new ValidationCode();
         $entity->setCode($code);
-        $entity->setGroup($groups[0] ?? null);
         $this->em->persist($entity);
 
         foreach ($groups as $group) {
@@ -393,9 +423,10 @@ final class RegistrationServiceTest extends QaKernelTestCase
         ));
 
         $conn->executeStatement(
-            "INSERT INTO `pages` (`keyword`, `url`, `id_page_types`, `is_open_access`, `is_system`)
-             SELECT :keyword, :url, pt.id, 1, 0
-             FROM `page_types` pt WHERE pt.`name` = 'core' LIMIT 1",
+            "INSERT INTO `pages` (`keyword`, `url`, `id_page_types`, `id_page_access_types`, `is_open_access`)
+             SELECT :keyword, :url, pt.id, lat.id, 1
+             FROM `page_types` pt, `lookups` lat
+             WHERE pt.`name` = 'system' AND lat.`type_code` = 'pageAccessTypes' AND lat.`lookup_code` = 'web' LIMIT 1",
             ['keyword' => $keyword, 'url' => '/' . $keyword]
         );
         $conn->executeStatement(
@@ -410,15 +441,15 @@ final class RegistrationServiceTest extends QaKernelTestCase
             ['keyword' => $keyword, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`, `meta`)
-             SELECT s.id, f.id, 1, :open, NULL
+            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
+             SELECT s.id, f.id, 1, :open
              FROM `sections` s JOIN `fields` f ON f.`name` = 'open_registration'
              WHERE s.`name` = :section",
             ['open' => $openFlag, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`, `meta`)
-             SELECT s.id, f.id, 1, :gid, NULL
+            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
+             SELECT s.id, f.id, 1, :gid
              FROM `sections` s JOIN `fields` f ON f.`name` = 'group'
              WHERE s.`name` = :section",
             ['gid' => $groupIds, 'section' => $sectionName]
@@ -431,26 +462,39 @@ final class RegistrationServiceTest extends QaKernelTestCase
     }
 
     /**
-     * @return array{code: string, consumed: ?string, id_groups: ?int, id_users: ?int}
+     * @return array{code: string, consumed: ?string, id_users: ?int}
      */
     private function codeRowForUser(int $userId): array
     {
         $row = $this->em->getConnection()->fetchAssociative(
-            'SELECT code, consumed, id_groups, id_users FROM validation_codes WHERE id_users = :uid',
+            'SELECT code, consumed, id_users FROM validation_codes WHERE id_users = :uid',
             ['uid' => $userId]
         );
         self::assertIsArray($row, "A validation code must be linked to user {$userId}.");
 
         $consumed = $row['consumed'] ?? null;
-        $idGroups = $row['id_groups'] ?? null;
         $idUsers = $row['id_users'] ?? null;
 
         return [
             'code'      => is_string($row['code'] ?? null) ? $row['code'] : '',
             'consumed'  => is_string($consumed) ? $consumed : null,
-            'id_groups' => is_numeric($idGroups) ? (int) $idGroups : null,
             'id_users'  => is_numeric($idUsers) ? (int) $idUsers : null,
         ];
+    }
+
+    /**
+     * Group ids linked to a code through validation_code_groups, ascending.
+     *
+     * @return list<int>
+     */
+    private function codeGroupIds(string $code): array
+    {
+        $ids = $this->em->getConnection()->fetchFirstColumn(
+            'SELECT id_groups FROM validation_code_groups WHERE code = :code ORDER BY id_groups',
+            ['code' => $code]
+        );
+
+        return array_map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0, $ids);
     }
 
     /**

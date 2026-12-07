@@ -116,11 +116,10 @@ class ApiRouteLoader extends Loader
             // Always prepend version to the path
             $path = '/' . $version . $pathValue;
             
-            // Map controller to versioned namespace
-            $controller = $this->mapControllerToVersionedNamespace($controllerValue, $version);
-            
+            // The stored value is the controller as it dispatches: `Class::method`, the class autoloadable
+            // (core controllers live in `App\Controller\Api\V1\...`, a plugin's in its own namespace).
             $defaults = [
-                '_controller' => $controller,
+                '_controller' => $controllerValue,
                 '_version' => $version,
             ];
             
@@ -167,61 +166,6 @@ class ApiRouteLoader extends Loader
         }
 
         return $routes;
-    }
-
-    /**
-     * Maps a controller from the database to the versioned namespace
-     *
-     * Legacy core route rows ship a flat controller string like
-     * `App\Controller\AuthController::login`; the loader rewrites that
-     * to the versioned namespace (`App\Controller\Api\V1\Auth\AuthController::login`).
-     * Plugin-owned and already-versioned rows ship a fully-qualified
-     * controller string that resolves directly — for those we keep the
-     * stored value untouched so plugin controllers in any namespace
-     * (e.g. `Humdek\SurveyJsBundle\Controller\SurveyController::list`)
-     * are dispatched as-is.
-     *
-     * @param string $controller The controller string from the database (e.g., App\Controller\AuthController::login)
-     * @param string $version The API version (e.g., v1)
-     * @return string The mapped controller string
-     */
-    private function mapControllerToVersionedNamespace(string $controller, string $version): string
-    {
-        // Skip if already using the versioned namespace
-        if (str_contains($controller, '\\Controller\\Api\\')) {
-            return $controller;
-        }
-
-        // If the controller class as stored is autoloadable, dispatch
-        // to it directly. This covers plugin controllers (any vendor
-        // namespace) and any non-`App\\` core controller that doesn't
-        // need the legacy versioned-namespace rewrite.
-        $separator = strpos($controller, '::');
-        if ($separator !== false) {
-            $controllerClass = substr($controller, 0, $separator);
-            if ($controllerClass !== '' && class_exists($controllerClass)) {
-                return $controller;
-            }
-        }
-
-        // Parse controller string (e.g., "App\Controller\AuthController::login")
-        [$controllerClass, $method] = explode('::', $controller);
-        
-        // Extract controller name and domain
-        $parts = explode('\\', $controllerClass);
-        $controllerName = end($parts);
-        
-        // Determine domain from controller name
-        $domain = str_replace('Controller', '', $controllerName);
-        
-        // Map to versioned namespace
-        $versionedClass = sprintf('App\\Controller\\Api\\%s\\%s\\%sController', 
-            ucfirst(strtolower($version)),
-            ucfirst($domain),
-            ucfirst($domain)
-        );
-        
-        return $versionedClass . '::' . $method;
     }
 
     /**

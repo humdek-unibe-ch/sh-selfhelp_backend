@@ -379,8 +379,8 @@ final class SystemUpdateServiceFrontendTest extends TestCase
 
     public function testClaimEmitsFrontendKindAndTargetWithoutTouchingTheCoreRegistry(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fe', '0.1.7');
-        $operation->setKind(SystemUpdateOperation::KIND_FRONTEND)->setTargetFrontendVersion('0.1.7')->setPreflightId('pff_x');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fe', '0.1.7', SystemUpdateOperation::KIND_FRONTEND);
+        $operation->setTargetFrontendVersion('0.1.7')->setPreflightId('pff_x');
 
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestClaimableForInstance')->willReturn($operation);
@@ -401,7 +401,7 @@ final class SystemUpdateServiceFrontendTest extends TestCase
 
     public function testClaimEmitsCoreKindAndNullFrontendForACoreOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_core', '0.1.5');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_core', '0.1.5', SystemUpdateOperation::KIND_CORE);
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestClaimableForInstance')->willReturn($operation);
 
@@ -419,8 +419,8 @@ final class SystemUpdateServiceFrontendTest extends TestCase
 
     public function testStatusCarriesTheKindForAFrontendOperation(): void
     {
-        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fe', '0.1.7');
-        $operation->setKind(SystemUpdateOperation::KIND_FRONTEND)->setTargetFrontendVersion('0.1.7');
+        $operation = new SystemUpdateOperation(self::INSTANCE, 'op_fe', '0.1.7', SystemUpdateOperation::KIND_FRONTEND);
+        $operation->setTargetFrontendVersion('0.1.7');
         $operations = $this->createStub(SystemUpdateOperationRepository::class);
         $operations->method('findLatestForInstance')->willReturn($operation);
 

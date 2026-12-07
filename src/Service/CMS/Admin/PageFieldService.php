@@ -188,7 +188,9 @@ class PageFieldService extends BaseService
             $formattedFields[] = $fieldData;
         }
 
-        $pageAccessType = $page->getPageAccessType();
+        // `pages.id_page_access_types` is NOT NULL: every page has a type.
+        $pageAccessType = $page->getPageAccessType()
+            ?? throw new \LogicException(sprintf('Page "%s" has no access type.', (string) $page->getKeyword()));
         $pageSurface = $page->getPageSurface();
 
         // Return page data with fields and their translations
@@ -203,13 +205,13 @@ class PageFieldService extends BaseService
                     "name" => $pageType->getName()
                 ],
                 "idType" => $page->getIdType(),
-                "pageAccessType" => $pageAccessType ? [
+                "pageAccessType" => [
                     "id" => $pageAccessType->getId(),
                     "typeCode" => "pageAccessTypes",
                     "lookupCode" => $pageAccessType->getLookupCode(),
                     "lookupValue" => $pageAccessType->getLookupValue(),
                     "lookupDescription" => $pageAccessType->getLookupDescription()
-                ] : null,
+                ],
                 // CMS-in-CMS surface axis (issue #30). NULL FK resolves to
                 // `public`; `pageSurface` carries the full lookup for editors.
                 "pageSurface" => $pageSurface ? [

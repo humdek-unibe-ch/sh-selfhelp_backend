@@ -47,8 +47,8 @@ final class Version20260623180726 extends AbstractMigration
         $this->addSql(
             "ALTER TABLE system_update_operations "
             . "ADD target_mobile_preview_version VARCHAR(50) DEFAULT NULL, "
-            . "CHANGE kind kind VARCHAR(16) DEFAULT 'core' NOT NULL "
-            . "COMMENT 'What the operation updates: core (default), frontend (stateless frontend-only swap) or mobile-preview (stateless preview-only swap)'"
+            . "CHANGE kind kind VARCHAR(16) NOT NULL "
+            . "COMMENT 'What the operation updates: core (full-stack), frontend (stateless frontend-only swap) or mobile-preview (stateless preview-only swap)'"
         );
 
         $routes = [
@@ -89,8 +89,8 @@ final class Version20260623180726 extends AbstractMigration
         $this->addSql(
             "ALTER TABLE system_update_operations "
             . "DROP target_mobile_preview_version, "
-            . "CHANGE kind kind VARCHAR(16) DEFAULT 'core' NOT NULL "
-            . "COMMENT 'What the operation updates: core (default) or frontend (stateless frontend-only swap)'"
+            . "CHANGE kind kind VARCHAR(16) NOT NULL "
+            . "COMMENT 'What the operation updates: core (full-stack) or frontend (stateless frontend-only swap)'"
         );
     }
 }

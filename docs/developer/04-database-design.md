@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-12-01.
+Last verified: 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` and `sections_fields_translation.meta` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -11,14 +11,14 @@ This page holds the **column-level detail** of the backend schema. For the big p
 ## Where the schema comes from
 
 - A fresh install runs the baseline `migrations/Version20260501000000.php`, the seed and system-page migrations `Version20260501000100` to `Version20260501000900`, then every later migration in `migrations/`. Nothing else creates tables.
-- `db/legacy/new_create_db.sql` is a SelfHelp 1 dump. Its mixed-case names (`dataTables`, `users_groups`, `acl_groups`, ...) do not exist in a SelfHelp 2 database. It is not loaded directly: the seed migrations read their rows from it through `migrations/LegacySeedTrait.php` and rename them on the way in, so the file must stay (a missing file makes the seeds insert nothing). The rest of the SelfHelp 1 SQL was removed on 2026-12-01.
+- The seed rows come from the SelfHelp 2 seed files `db/seed/<table>.sql` (one `INSERT` per file, SelfHelp 2 table and column names, ids written out), which the seed migrations load through `migrations/SeedFilesTrait.php`. No SelfHelp 1 dump is part of the repository, and rows nothing in SelfHelp 2 uses are not seeded. Before 1.0 a migration may be edited in place; every database is rebuilt from scratch.
 - A schema change is a generated Doctrine migration (`php bin/console make:migration`), never a hand-named one. Before 1.0 no data is migrated: a change drops and recreates what it changes.
 - Plugin tables are created by the plugin's own migrations and are not listed here.
 
 ## Naming
 
 - Tables plural `lowercase_snake_case`; primary key `id`; foreign key `id_<target_table>`; explicit self references (`id_parent_page`, `id_parent_section`, `id_parent_item`).
-- Pure relation tables `rel_<a>_<b>` with a composite primary key (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `rel_pages_sections`, `rel_sections_hierarchy`, `rel_fields_styles`, `rel_fields_pages`, `rel_fields_page_types`, `rel_assets_groups`, `rel_styles_allowed_relationships`).
+- Pure relation tables `rel_<a>_<b>` with a composite primary key (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `rel_pages_sections`, `rel_sections_hierarchy`, `rel_fields_styles`, `rel_fields_page_types`, `rel_assets_groups`, `rel_styles_allowed_relationships`).
 - Indexes and constraints `idx_`, `uq_`, `fk_` (Doctrine generates `IDX_<hash>` / `FK_<hash>` names where a mapping gives none).
 - Every datetime is stored in UTC and converted on output.
 - Exceptions kept on purpose: `assets_folders`, `pages_fields_translation`, `sections_fields_translation`, `page_acl_groups`, `role_data_access`, `user_2fa_codes`, `validation_code_groups`, and the time column `data_rows.timestamp`.
@@ -108,7 +108,7 @@ Generated on 2026-11-30 from the Doctrine mapping; "References" names the target
 | `receives_emails` | TINYINT | no | `1` |  |
 | `user_name` | VARCHAR(100) | yes |  |  |
 | `acl_version` | VARCHAR(36) | yes |  |  |
-| `id_user_types` | INT | no | `72` | `lookups`, cascade |
+| `id_user_types` | INT | no |  | `lookups`, cascade |
 | `id_timezones` | INT | yes |  | `lookups`, cascade |
 
 Primary key: `id`. Unique: `(email)`, `(user_name)`.
@@ -238,9 +238,8 @@ Primary key: `id`.
 | `created` | DATETIME | no |  |  |
 | `consumed` | DATETIME | yes |  |  |
 | `id_users` | INT | yes |  | `users`, cascade |
-| `id_groups` | INT | yes |  | `groups`, cascade |
 
-Primary key: `code`.
+Primary key: `code`. The groups of a code are rows of `validation_code_groups`; the table has no group column.
 
 #### `validation_code_groups`
 
@@ -305,7 +304,6 @@ Primary key: `id_api_routes,id_permissions`.
 | `url` | VARCHAR(255) | yes |  |  |
 | `is_headless` | TINYINT | no | `0` |  |
 | `is_open_access` | TINYINT | yes | `0` |  |
-| `is_system` | TINYINT | yes | `0` |  |
 | `published_json` | LONGTEXT | yes |  |  |
 | `published_version` | INT | yes |  |  |
 | `cms_app_role` | VARCHAR(32) | yes |  |  |
@@ -313,7 +311,7 @@ Primary key: `id_api_routes,id_permissions`.
 | `deleted_at` | DATETIME | yes |  |  |
 | `id_parent_page` | INT | yes |  | `pages`, cascade |
 | `id_page_types` | INT | no |  | `page_types`, cascade |
-| `id_page_access_types` | INT | yes |  | `lookups`, cascade |
+| `id_page_access_types` | INT | no |  | `lookups`, cascade |
 | `id_page_surface` | INT | yes |  | `lookups`, set null |
 | `id_cms_app` | INT | yes |  | `cms_apps`, set null |
 | `id_deleted_by_users` | INT | yes |  | `users`, set null |
@@ -326,6 +324,7 @@ Primary key: `id`. Unique: `(keyword_live)`.
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
 | `name` | VARCHAR(100) | no |  |  |
+| `kind` | VARCHAR(20) | no |  | `content`, `system` or `settings` (`App\Entity\PageKind`) |
 
 Primary key: `id`. Unique: `(name)`.
 
@@ -390,7 +389,7 @@ Primary key: `id_parent_section,id_child_section`.
 | `description` | LONGTEXT | yes |  |  |
 | `id_style_groups` | INT | no |  | `style_groups`, cascade |
 | `id_plugins` | INT | yes |  | `plugins`, set null |
-| `id_render_target` | INT | yes |  | `lookups`, set null |
+| `id_render_target` | INT | no |  | `lookups`, restrict |
 
 Primary key: `id`. Unique: `(name)`.
 
@@ -453,17 +452,6 @@ Primary key: `id`. Unique: `(name)`.
 
 Primary key: `id_styles,id_fields`.
 
-#### `rel_fields_pages`
-
-| Column | Type | Null | Default | References |
-| --- | --- | --- | --- | --- |
-| `default_value` | LONGTEXT | yes |  |  |
-| `help` | LONGTEXT | yes |  |  |
-| `id_pages` | INT | no |  | `pages`, cascade |
-| `id_fields` | INT | no |  | `fields`, cascade |
-
-Primary key: `id_pages,id_fields`.
-
 #### `rel_fields_page_types`
 
 | Column | Type | Null | Default | References |
@@ -481,7 +469,6 @@ Primary key: `id_page_types,id_fields`.
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
 | `content` | LONGTEXT | no |  |  |
-| `meta` | VARCHAR(10000) | yes |  |  |
 | `id_sections` | INT | no |  | `sections`, cascade |
 | `id_fields` | INT | no |  | `fields`, cascade |
 | `id_languages` | INT | no |  | `languages`, cascade |
@@ -1216,7 +1203,7 @@ Primary key: `id`. Unique: `(plugin_id,setting_key)`.
 | `instance_id` | VARCHAR(190) | no |  |  |
 | `operation_id` | VARCHAR(64) | no |  |  |
 | `target_version` | VARCHAR(50) | no |  |  |
-| `kind` | VARCHAR(16) | no | `'core'` |  |
+| `kind` | VARCHAR(16) | no |  |  |
 | `target_frontend_version` | VARCHAR(50) | yes |  |  |
 | `target_mobile_preview_version` | VARCHAR(50) | yes |  |  |
 | `preflight_id` | VARCHAR(64) | yes |  |  |

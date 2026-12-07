@@ -62,11 +62,12 @@ class PageExportImportService extends BaseService
 
     /**
      * Symbolic owner token written into a portable bundle in place of a numeric
-     * `fields.data_table` (or legacy `data_config.table`) reference that points at
-     * an in-bundle form section. The numeric section id is install-specific and
-     * section id is install-specific and changes on import, so the export rewrites
-     * `"table":"123"` to `"table":"@section:<owner section name>"` and the import
-     * resolves it back to the freshly-created form section's id (issue #30).
+     * `fields.data_table` reference, or of the `table` of a `data_config` entry of
+     * a section that is not an entry style, that points at an in-bundle form
+     * section. The numeric section id is install-specific and changes on import,
+     * so the export rewrites `"table":"123"` to `"table":"@section:<owner section name>"`
+     * and the import resolves it back to the freshly-created form section's id
+     * (issue #30).
      */
     public const OWNER_TOKEN_PREFIX = '@section:';
 
@@ -119,7 +120,7 @@ class PageExportImportService extends BaseService
      * `entry-table` sections rewrite their `fields.data_table` when it points at
      * an in-bundle form section from the install-specific numeric id to the
      * `@section:<owner name>` token so the import can relink it (issue #30).
-     * Entry holders no longer bind rows through `data_config`.
+     * An entry style binds its rows through `data_table` only; its `data_config` is exported as it is.
      *
      * Data is opt-in: with `includeDataTables` the bundle also carries each owned
      * table's column list (so the importer can pre-create an empty table), and
@@ -235,7 +236,7 @@ class PageExportImportService extends BaseService
     {
         foreach ($sections as $section) {
             $id = $section['id'] ?? null;
-            $name = $this->asString($section['section_name'] ?? ($section['name'] ?? ''));
+            $name = $this->asString($section['section_name'] ?? '');
             if (is_numeric($id) && $name !== '') {
                 // A section may legitimately appear on several bundle pages
                 // (e.g. the wizard reuses the form section on the admin detail
@@ -560,7 +561,6 @@ class PageExportImportService extends BaseService
             'open_access' => $page->isOpenAccess(),
             'url' => $page->getUrl(),
             'parent_keyword' => $page->getParentPage()?->getKeyword(),
-            'is_system' => $page->isSystem(),
             'fields' => $this->exportFields($fields),
             'routes' => $this->exportRoutes($pageId),
             'sections' => $this->sectionExportImportService->exportPageSections($pageId),
@@ -863,7 +863,7 @@ class PageExportImportService extends BaseService
         }
 
         $this->validateBundleDataTables($bundle, $bundleSectionNames, $issues);
-        $this->validateLegacyBundleNavigationIgnored($bundle, $issues);
+        $this->validateBundleCarriesNoNavigationAssignments($bundle, $issues);
 
         if ($isCmsInCmsBundle) {
             $this->validateCmsAppTemplateSections($pages, $issues);
@@ -2260,9 +2260,8 @@ class PageExportImportService extends BaseService
     private function collectOwnerTokens(array $sections, array &$owners): void
     {
         foreach ($sections as $section) {
-            $style = $this->asString($section['style_name'] ?? '');
             $globalFields = $section['global_fields'] ?? null;
-            if (is_array($globalFields) && !$this->isEntryHolderStyle($style)) {
+            if (is_array($globalFields)) {
                 $dataConfig = $globalFields['data_config'] ?? null;
                 if (is_string($dataConfig) && str_contains($dataConfig, self::OWNER_TOKEN_PREFIX)) {
                     if (preg_match_all('/"table"\s*:\s*"' . preg_quote(self::OWNER_TOKEN_PREFIX, '/') . '([^"]+)"/', $dataConfig, $matches)) {
@@ -2729,22 +2728,17 @@ class PageExportImportService extends BaseService
      * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      * @param-out list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      */
-    private function validateLegacyBundleNavigationIgnored(array $bundle, array &$issues): void
+    private function validateBundleCarriesNoNavigationAssignments(array $bundle, array &$issues): void
     {
         $navigation = $bundle['navigation'] ?? null;
-        if (!is_array($navigation)) {
-            return;
-        }
-
-        $assignments = $navigation['assignments'] ?? null;
-        if (!is_array($assignments) || $assignments === []) {
+        if (!is_array($navigation) || !array_key_exists('assignments', $navigation)) {
             return;
         }
 
         $issues[] = $this->issue(
-            self::ISSUE_WARNING,
-            'navigation_membership_ignored',
-            'This bundle contains legacy navigation assignments. Menu membership is not imported; assign pages to menus in the Navigation builder after import.',
+            self::ISSUE_ERROR,
+            'navigation_assignments_not_supported',
+            'The bundle carries "navigation.assignments". A page bundle has no menu membership (the export never writes it): remove the key, and assign the pages to menus in the Navigation builder after the import.',
             null,
         );
     }

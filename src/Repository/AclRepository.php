@@ -84,8 +84,10 @@ class AclRepository extends ServiceEntityRepository
                 p.is_headless,
                 p.id_page_types,
                 p.id_page_access_types,
-                p.is_system
+                CASE WHEN pt.kind = 'system' THEN 1 ELSE 0 END AS is_system,
+                CASE WHEN pt.kind = 'settings' THEN 1 ELSE 0 END AS is_settings
             FROM pages p
+            JOIN page_types pt ON pt.id = p.id_page_types
             WHERE p.deleted_at IS NULL
             SQL;
 

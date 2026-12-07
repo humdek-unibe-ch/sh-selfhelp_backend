@@ -28,7 +28,7 @@
         "pluginApiVersion": {
             "type": "string",
             "pattern": "^\\d+\\.\\d+(?:\\.\\d+)?(?:-[0-9A-Za-z.-]+)?$",
-            "description": "SDK contract version this plugin targets (SemVer, e.g. \"0.1.0\")."
+            "description": "SDK contract version this plugin targets (SemVer, e.g. \"0.1.0\"). The only key a manifest declares its plugin-API version by (a registry release document carries it as `compatibility.pluginApi`)."
         },
         "author": {
             "type": "object",
@@ -47,7 +47,7 @@
             "required": ["selfhelp"],
             "additionalProperties": false,
             "properties": {
-                "selfhelp": {"type": "string"},
+                "selfhelp": {"type": "string", "description": "SelfHelp core version range this plugin supports. The only key a manifest declares its core range by (a registry release document carries it as `compatibility.core`)."},
                 "php": {"type": "string"},
                 "node": {"type": "string"},
                 "react": {"type": "string"},
@@ -506,14 +506,10 @@
                         "type": "object",
                         "description": "Expected query / body params: `name → {in: body|query|path, required: bool}`. Mirrors the core `api_routes.params` JSON shape."
                     },
-                    "permission": {
-                        "type": "string",
-                        "description": "Single-permission shorthand. Looked up by name in `permissions` (which the plugin's migration must have inserted)."
-                    },
                     "permissions": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Required permissions, looked up by name in `permissions`. Use this when a route needs more than one permission; otherwise prefer the `permission` shorthand."
+                        "description": "Required permissions, looked up by name in `permissions` (which the plugin's migration must have inserted). The only key a route declares its permissions by: a route with one permission lists one entry."
                     },
                     "public": {
                         "type": "boolean",
@@ -704,14 +700,14 @@
         },
         "archive": {
             "type": "object",
-            "description": "Required metadata describing how this manifest's `.shplugin` archive bundles the plugin. `mode=connected` means the backend Composer package is resolved from Packagist / the configured Composer repository; the archive ships only the frontend artifacts. `mode=standalone` means the `.shplugin` carries the plugin backend package under `backend/package/` and the host installs it via a Composer path repository. Note: standalone archives still resolve third-party Composer dependencies (symfony/*, doctrine/*, …) via Composer at install time; only the plugin's own backend bundle is inlined.",
+            "description": "Required metadata describing how this manifest's `.shplugin` archive bundles the plugin (the host's archive validator refuses an archive whose plugin.json has no block). `mode=connected` means the backend Composer package is resolved from Packagist / the configured Composer repository; the archive ships only the frontend artifacts. `mode=standalone` means the `.shplugin` carries the plugin backend package under `backend/package/` and the host installs it via a Composer path repository. Note: standalone archives still resolve third-party Composer dependencies (symfony/*, doctrine/*, …) via Composer at install time; only the plugin's own backend bundle is inlined.",
             "additionalProperties": false,
             "required": ["mode"],
             "properties": {
                 "mode": {
                     "type": "string",
                     "enum": ["connected", "standalone"],
-                    "description": "How the host should install the plugin's backend bundle. `connected` (default) → `composer require` from Packagist / VCS. `standalone` → register a Composer path repository pointing at the staged `backend/package/` and require from there."
+                    "description": "How the host should install the plugin's backend bundle. `connected` → `composer require` from Packagist / VCS. `standalone` → register a Composer path repository pointing at the staged `backend/package/` and require from there."
                 },
                 "backend": {
                     "type": "object",

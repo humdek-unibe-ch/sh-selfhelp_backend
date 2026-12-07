@@ -201,14 +201,14 @@
             "path": "/admin/plugins/sh2-qa-live/items",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::list",
             "methods": ["GET"],
-            "permission": "qa_live.items.read"
+            "permissions": ["qa_live.items.read"]
         },
         {
             "name": "qa_live_admin_create",
             "path": "/admin/plugins/sh2-qa-live/items",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::create",
             "methods": ["POST"],
-            "permission": "qa_live.items.create"
+            "permissions": ["qa_live.items.create"]
         },
         {
             "name": "qa_live_admin_update",
@@ -216,7 +216,7 @@
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::updateTitle",
             "methods": ["PUT"],
             "requirements": { "id": "\\d+" },
-            "permission": "qa_live.items.update"
+            "permissions": ["qa_live.items.update"]
         },
         {
             "name": "qa_live_admin_publish",
@@ -224,7 +224,7 @@
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::publish",
             "methods": ["POST"],
             "requirements": { "id": "\\d+" },
-            "permission": "qa_live.items.update"
+            "permissions": ["qa_live.items.update"]
         },
         {
             "name": "qa_live_admin_delete",
@@ -232,14 +232,14 @@
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::delete",
             "methods": ["DELETE"],
             "requirements": { "id": "\\d+" },
-            "permission": "qa_live.items.update"
+            "permissions": ["qa_live.items.update"]
         },
         {
             "name": "qa_live_write_for",
             "path": "/admin/plugins/sh2-qa-live/write-for",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveWriteForController::writeFor",
             "methods": ["POST"],
-            "permission": "qa_live.items.update"
+            "permissions": ["qa_live.items.update"]
         }
     ]
 }

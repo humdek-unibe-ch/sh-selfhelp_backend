@@ -35,12 +35,12 @@ use Doctrine\ORM\Mapping as ORM;
 class SystemUpdateOperation
 {
     /**
-     * What the operation updates. `core` (default, back-compat) updates the core
-     * stack and its compatible frontend; `frontend` is the lightweight,
-     * stateless frontend-only swap; `mobile-preview` is the equally lightweight,
-     * stateless swap of the optional `selfhelp-mobile-preview` web image. Both
-     * lightweight kinds are performed by the SelfHelp Manager. A row without an
-     * explicit kind is a `core` operation.
+     * What the operation updates. `core` updates the core stack and its
+     * compatible frontend; `frontend` is the lightweight, stateless
+     * frontend-only swap; `mobile-preview` is the equally lightweight, stateless
+     * swap of the optional `selfhelp-mobile-preview` web image. Both lightweight
+     * kinds are performed by the SelfHelp Manager. Every operation names its
+     * kind when it is created: nothing infers one.
      */
     public const KIND_CORE = 'core';
     public const KIND_FRONTEND = 'frontend';
@@ -50,8 +50,6 @@ class SystemUpdateOperation
     public const KINDS = [self::KIND_CORE, self::KIND_FRONTEND, self::KIND_MOBILE_PREVIEW];
 
     public const STATUS_REQUESTED = 'requested';
-    public const STATUS_APPROVED = 'approved';
-    public const STATUS_RUNNING = 'running';
     public const STATUS_SUCCEEDED = 'succeeded';
     public const STATUS_FAILED = 'failed';
     public const STATUS_ROLLED_BACK = 'rolled_back';
@@ -122,12 +120,9 @@ class SystemUpdateOperation
     #[ORM\Column(name: 'target_version', type: Types::STRING, length: 50)]
     private string $targetVersion;
 
-    /**
-     * Operation kind. Defaults to `core` so existing rows (and any backend that
-     * never requests a lightweight update) keep their original meaning.
-     */
-    #[ORM\Column(name: 'kind', type: Types::STRING, length: 16, options: ['default' => self::KIND_CORE, 'comment' => 'What the operation updates: core (default), frontend (stateless frontend-only swap) or mobile-preview (stateless preview-only swap)'])]
-    private string $kind = self::KIND_CORE;
+    /** Operation kind, one of {@see KINDS}; set when the operation is created and never changed. */
+    #[ORM\Column(name: 'kind', type: Types::STRING, length: 16, options: ['comment' => 'What the operation updates: core (full-stack), frontend (stateless frontend-only swap) or mobile-preview (stateless preview-only swap)'])]
+    private string $kind;
 
     /**
      * The frontend version a `frontend`-kind operation targets. Null for `core`
@@ -173,11 +168,21 @@ class SystemUpdateOperation
     #[ORM\Column(name: 'updated_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $updatedAt;
 
-    public function __construct(string $instanceId, string $operationId, string $targetVersion)
+    /**
+     * @param string $kind one of {@see KINDS}
+     *
+     * @throws \InvalidArgumentException when the kind is not one of {@see KINDS}
+     */
+    public function __construct(string $instanceId, string $operationId, string $targetVersion, string $kind)
     {
+        if (!in_array($kind, self::KINDS, true)) {
+            throw new \InvalidArgumentException(sprintf('An update operation needs a kind: one of "%s", got "%s".', implode('", "', self::KINDS), $kind));
+        }
+
         $this->instanceId = $instanceId;
         $this->operationId = $operationId;
         $this->targetVersion = $targetVersion;
+        $this->kind = $kind;
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->requestedAt = $now;
         $this->updatedAt = $now;
@@ -206,12 +211,6 @@ class SystemUpdateOperation
     public function getKind(): string
     {
         return $this->kind;
-    }
-
-    public function setKind(string $kind): self
-    {
-        $this->kind = in_array($kind, self::KINDS, true) ? $kind : self::KIND_CORE;
-        return $this;
     }
 
     public function isFrontendUpdate(): bool

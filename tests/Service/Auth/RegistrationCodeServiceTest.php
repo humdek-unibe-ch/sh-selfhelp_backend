@@ -11,6 +11,7 @@ namespace App\Tests\Service\Auth;
 
 use App\Entity\Group;
 use App\Entity\ValidationCode;
+use App\Entity\ValidationCodeGroup;
 use App\Service\Auth\RegistrationCodeService;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -49,8 +50,8 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
 
         foreach ($codes as $code) {
             self::assertSame($code['id'], $code['code'], 'Entity id mirrors the code value.');
-            self::assertSame($this->qaGroupId(), $code['id_groups']);
-            self::assertSame($this->qaGroup->getName(), $code['group_name']);
+            self::assertArrayNotHasKey('id_groups', $code, 'A code has no primary group column.');
+            self::assertArrayNotHasKey('group_name', $code, 'A code reports group_names only.');
             self::assertSame([$this->qaGroupId()], $code['group_ids'], 'A single-group code reports exactly its one group id.');
             self::assertSame([$this->qaGroup->getName()], $code['group_names']);
             self::assertFalse($code['is_consumed'], 'A freshly generated code is not consumed.');
@@ -64,7 +65,12 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
             $row = $this->em->getRepository(ValidationCode::class)->find($value);
             self::assertInstanceOf(ValidationCode::class, $row, "Code {$value} must be persisted.");
             self::assertNull($row->getConsumed());
-            self::assertSame($this->qaGroupId(), (int) $row->getGroup()?->getId());
+
+            $linked = $this->em->getConnection()->fetchFirstColumn(
+                'SELECT id_groups FROM validation_code_groups WHERE code = :code',
+                ['code' => $value]
+            );
+            self::assertSame([$this->qaGroupId()], array_map(static fn ($v): int => is_numeric($v) ? (int) $v : 0, $linked), "Code {$value} is linked to the group through validation_code_groups.");
         }
     }
 
@@ -110,9 +116,9 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
 
     public function testGenerateAssignsEverySelectedGroupToEachCode(): void
     {
-        // Generating with several groups must store the first as the primary
-        // (validation_codes.id_groups) and link ALL of them via
-        // validation_code_groups, so each code can enrol a user into every group.
+        // Generating with several groups must link ALL of them via
+        // validation_code_groups (the only link between a code and its groups),
+        // so each code can enrol a user into every group.
         $groupB = (new GroupFactory($this->em))->createGroup('qa_regcode_group_b');
         $service = $this->service(RegistrationCodeService::class);
 
@@ -126,7 +132,8 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
         sort($expectedIds);
 
         foreach ($codes as $code) {
-            self::assertSame($this->qaGroupId(), $code['id_groups'], 'The first selected group is the primary group.');
+            self::assertArrayNotHasKey('id_groups', $code, 'A code has no primary group column.');
+            self::assertArrayNotHasKey('group_name', $code, 'A code reports group_names only.');
             self::assertSame($expectedIds, $this->sortedInts($code['group_ids']), 'Every selected group id is reported.');
             self::assertEqualsCanonicalizing($expectedNames, $code['group_names'], 'Every selected group name is reported.');
 
@@ -201,8 +208,12 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
     {
         $entity = new ValidationCode();
         $entity->setCode($code);
-        $entity->setGroup($this->qaGroup);
         $this->em->persist($entity);
+
+        $link = new ValidationCodeGroup();
+        $link->setCode($entity);
+        $link->setGroup($this->qaGroup);
+        $this->em->persist($link);
         $this->em->flush();
 
         return $code;

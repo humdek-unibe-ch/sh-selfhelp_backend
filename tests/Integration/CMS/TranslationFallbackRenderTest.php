@@ -464,7 +464,7 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
             $name = is_string($node['section_name'] ?? null) ? $node['section_name'] : '';
             $short = str_starts_with($name, self::SECTION_PREFIX) ? substr($name, strlen(self::SECTION_PREFIX)) : $name;
             if (isset($baked[$short])) {
-                $node['text'] = ['content' => $baked[$short], 'meta' => null];
+                $node['text'] = ['content' => $baked[$short]];
             }
             $nodes[] = $node;
         }

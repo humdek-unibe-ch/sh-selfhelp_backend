@@ -202,20 +202,13 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         /** @var AssetStorageService $storage */
         $storage = $this->service(AssetStorageService::class);
         $uuid = $this->createStoredAsset($storage, 'qa-attachment.pdf', 'application/pdf', 'qa attachment body');
-        $path = $storage->absolutePath($uuid);
 
-        try {
-            $email = $this->sendAttachmentEmail([['filename' => $uuid, 'path' => $storage->publicUrl($uuid)]]);
+        $email = $this->sendAttachmentEmail([['filename' => $uuid, 'path' => $storage->publicUrl($uuid)]]);
 
-            $attachments = $email->getAttachments();
-            self::assertCount(1, $attachments, 'The asset URL must resolve to the stored file and be attached.');
-            self::assertSame('qa-attachment.pdf-' . $uuid . '.pdf', $attachments[0]->getFilename(), 'Attached under the download name: the label, the uuid and the extension.');
-            self::assertSame('qa attachment body', $attachments[0]->getBody());
-        } finally {
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
+        $attachments = $email->getAttachments();
+        self::assertCount(1, $attachments, 'The asset URL must resolve to the stored file and be attached.');
+        self::assertSame('qa-attachment.pdf-' . $uuid . '.pdf', $attachments[0]->getFilename(), 'Attached under the download name: the label, the uuid and the extension.');
+        self::assertSame('qa attachment body', $attachments[0]->getBody());
     }
 
     /**
@@ -230,7 +223,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         /** @var AssetStorageService $storage */
         $storage = $this->service(AssetStorageService::class);
         $uuid = $this->createStoredAsset($storage, 'qa-restricted.pdf', 'application/pdf', 'qa restricted asset body');
-        $assetPath = $storage->absolutePath($uuid);
+        $assetPath = $storage->contentPath(hash('sha256', 'qa restricted asset body'));
         $secretPath = (string) tempnam(sys_get_temp_dir(), 'qa_secret');
         file_put_contents($secretPath, 'qa secret body');
 
@@ -243,16 +236,15 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
 
             self::assertCount(0, $email->getAttachments(), 'A server file path must never be attached.');
         } finally {
-            foreach ([$assetPath, $secretPath] as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
+            if (is_file($secretPath)) {
+                unlink($secretPath);
             }
         }
     }
 
     /**
-     * Stores an asset row and its file the way an upload does, and returns its uuid.
+     * Stores an asset row and its file the way an upload does (the file is named after the SHA-256 of its bytes), and
+     * returns its uuid.
      */
     private function createStoredAsset(AssetStorageService $storage, string $name, string $mimeType, string $body): string
     {
@@ -268,13 +260,14 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         $asset->setAssetType($type);
         $asset->setName($name);
         $asset->setMimeType($mimeType);
+        $asset->setContentHash(hash('sha256', $body));
         $this->em->persist($asset);
         $this->em->flush();
 
         if (!is_dir($storage->storageRoot())) {
             mkdir($storage->storageRoot(), 0755, true);
         }
-        file_put_contents($storage->absolutePath($uuid), $body);
+        file_put_contents($storage->contentPath(hash('sha256', $body)), $body);
 
         return $uuid;
     }

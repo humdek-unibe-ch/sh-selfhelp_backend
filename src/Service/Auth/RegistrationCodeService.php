@@ -37,7 +37,7 @@ class RegistrationCodeService extends BaseService
 
     /**
      * @param array{search?: string|null, id_groups?: int|null, status?: string|null, sort?: string|null, sortDirection?: string|null} $filters
-     * @return array{codes: list<array{id: string, code: string, id_groups: int|null, group_name: string|null, group_ids: list<int>, group_names: list<string>, created_at: string, consumed_at: string|null, is_consumed: bool, id_users: int|null, user_email: string|null}>, pagination: array{page: int, pageSize: int, totalCount: int, totalPages: int, hasNext: bool, hasPrevious: bool}, config: array{generate_min: int, generate_max: int}}
+     * @return array{codes: list<array{id: string, code: string, group_ids: list<int>, group_names: list<string>, created_at: string, consumed_at: string|null, is_consumed: bool, id_users: int|null, user_email: string|null}>, pagination: array{page: int, pageSize: int, totalCount: int, totalPages: int, hasNext: bool, hasPrevious: bool}, config: array{generate_min: int, generate_max: int}}
      */
     public function getAll(array $filters = [], int $page = 1, int $pageSize = 20): array
     {
@@ -50,9 +50,9 @@ class RegistrationCodeService extends BaseService
         }
 
         if (!empty($filters['id_groups'])) {
-            // Match the code's primary group OR any of its granted groups, so
-            // filtering by a group also finds multi-group codes that include it.
-            $where[] = '(vc.id_groups = :id_groups OR EXISTS (SELECT 1 FROM validation_code_groups vcg WHERE vcg.code = vc.code AND vcg.id_groups = :id_groups))';
+            // The groups of a code live in `validation_code_groups` only, so
+            // filtering by a group finds every code that grants it.
+            $where[] = 'EXISTS (SELECT 1 FROM validation_code_groups vcg WHERE vcg.code = vc.code AND vcg.id_groups = :id_groups)';
             $params['id_groups'] = $filters['id_groups'];
         }
 
@@ -76,9 +76,8 @@ class RegistrationCodeService extends BaseService
 
         $offset = ($page - 1) * $pageSize;
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT vc.code, vc.id_groups, g.name as group_name, vc.created, vc.consumed, vc.id_users, u.email AS user_email
+            'SELECT vc.code, vc.created, vc.consumed, vc.id_users, u.email AS user_email
                FROM validation_codes vc
-               LEFT JOIN `groups` g ON g.id = vc.id_groups
                LEFT JOIN `users` u ON u.id = vc.id_users'
             . $whereClause
             . " ORDER BY $sortCol $sortDir"
@@ -99,18 +98,14 @@ class RegistrationCodeService extends BaseService
 
         return [
             'codes' => array_map(function (array $row) use ($groupsByCode) {
-                $code        = is_string($row['code']) ? $row['code'] : '';
-                $primaryId   = is_numeric($row['id_groups']) ? (int) $row['id_groups'] : null;
-                $primaryName = is_string($row['group_name']) ? $row['group_name'] : null;
-                $multi       = $groupsByCode[$code] ?? null;
+                $code   = is_string($row['code']) ? $row['code'] : '';
+                $groups = $groupsByCode[$code] ?? null;
 
                 return [
                     'id'          => $code,
                     'code'        => $code,
-                    'id_groups'   => $primaryId,
-                    'group_name'  => $primaryName,
-                    'group_ids'   => $multi['ids'] ?? ($primaryId !== null ? [$primaryId] : []),
-                    'group_names' => $multi['names'] ?? ($primaryName !== null ? [$primaryName] : []),
+                    'group_ids'   => $groups['ids'] ?? [],
+                    'group_names' => $groups['names'] ?? [],
                     'created_at'  => is_string($row['created']) ? $row['created'] : '',
                     'consumed_at' => is_string($row['consumed']) ? $row['consumed'] : null,
                     'is_consumed' => $row['consumed'] !== null,
@@ -164,7 +159,7 @@ class RegistrationCodeService extends BaseService
 
     /**
      * @param array{search?: string|null, id_groups?: int|null, status?: string|null, sort?: string|null, sortDirection?: string|null} $filters
-     * @return list<array{code: string, group_name: string|null, status: string, created_at: string, consumed_at: string, user_email: string}>
+     * @return list<array{code: string, group_name: string, status: string, created_at: string, consumed_at: string, user_email: string}>
      */
     public function export(array $filters = []): array
     {
@@ -177,9 +172,9 @@ class RegistrationCodeService extends BaseService
         }
 
         if (!empty($filters['id_groups'])) {
-            // Match the code's primary group OR any of its granted groups, so
-            // filtering by a group also finds multi-group codes that include it.
-            $where[] = '(vc.id_groups = :id_groups OR EXISTS (SELECT 1 FROM validation_code_groups vcg WHERE vcg.code = vc.code AND vcg.id_groups = :id_groups))';
+            // The groups of a code live in `validation_code_groups` only, so
+            // filtering by a group finds every code that grants it.
+            $where[] = 'EXISTS (SELECT 1 FROM validation_code_groups vcg WHERE vcg.code = vc.code AND vcg.id_groups = :id_groups)';
             $params['id_groups'] = $filters['id_groups'];
         }
 
@@ -191,20 +186,15 @@ class RegistrationCodeService extends BaseService
 
         $whereClause = $where ? ' WHERE ' . implode(' AND ', $where) : '';
 
-        // group_name aggregates every granted group (multi-group codes), joined
-        // by "; ", and falls back to the primary group for legacy single codes.
+        // group_name aggregates every granted group of the code, joined by "; ".
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
             "SELECT vc.code,
-                    COALESCE(
-                        (SELECT GROUP_CONCAT(g2.name ORDER BY g2.name SEPARATOR '; ')
-                           FROM validation_code_groups vcg
-                           JOIN `groups` g2 ON g2.id = vcg.id_groups
-                          WHERE vcg.code = vc.code),
-                        g.name
-                    ) AS group_name,
+                    (SELECT GROUP_CONCAT(g2.name ORDER BY g2.name SEPARATOR '; ')
+                       FROM validation_code_groups vcg
+                       JOIN `groups` g2 ON g2.id = vcg.id_groups
+                      WHERE vcg.code = vc.code) AS group_name,
                     vc.created, vc.consumed, u.email AS user_email
                FROM validation_codes vc
-               LEFT JOIN `groups` g ON g.id = vc.id_groups
                LEFT JOIN `users` u ON u.id = vc.id_users"
             . $whereClause
             . ' ORDER BY vc.created DESC',
@@ -223,8 +213,8 @@ class RegistrationCodeService extends BaseService
 
     /**
      * Load every granted group (id + name) for the given codes from
-     * `validation_code_groups`, keyed by code. Codes without link rows are
-     * simply absent (callers fall back to the primary `id_groups`).
+     * `validation_code_groups`, keyed by code. A code without link rows is
+     * simply absent (it grants no group).
      *
      * @param list<string> $codes
      * @return array<string, array{ids: list<int>, names: list<string>}>
@@ -270,17 +260,15 @@ class RegistrationCodeService extends BaseService
      * Generates $count unique random 8-character alphanumeric codes and persists them in one transaction.
      *
      * Each code may grant several groups: the full set is written to
-     * `validation_code_groups`, while `validation_codes.id_groups` keeps the
-     * first selected group as the primary (for backward-compatible listing,
-     * filtering and CSV export).
+     * `validation_code_groups`, the only link between a code and its groups.
      *
      * Collisions are accounted for exactly: each candidate batch is first checked against the table with
      * a SELECT, only the genuinely new codes are inserted (INSERT IGNORE guards the rare race), and the
      * surrounding loop regenerates any shortfall until exactly $count codes have landed. At ~2.8 trillion
      * combinations this almost never loops.
      *
-     * @param list<int> $groupIds Group IDs to grant; the first is stored as the primary group. Must contain at least one id.
-     * @return array{codes: list<array{id: string, code: string, id_groups: int, group_name: string|null, group_ids: list<int>, group_names: list<string>, created_at: string, consumed_at: string|null, is_consumed: bool, id_users: int|null, user_email: string|null}>}
+     * @param list<int> $groupIds Group IDs to grant. Must contain at least one id.
+     * @return array{codes: list<array{id: string, code: string, group_ids: list<int>, group_names: list<string>, created_at: string, consumed_at: string|null, is_consumed: bool, id_users: int|null, user_email: string|null}>}
      */
     public function generate(int $count, array $groupIds): array
     {
@@ -307,9 +295,6 @@ class RegistrationCodeService extends BaseService
             $resolvedGroupIds[]   = $group->getId() ?? 0;
             $resolvedGroupNames[] = (string) ($group->getName() ?? '');
         }
-
-        $primaryGroupId   = $resolvedGroupIds[0];
-        $primaryGroupName = $resolvedGroupNames[0];
 
         // The overall cap limits how many AVAILABLE (unconsumed) codes may exist
         // at once. Consumed codes are historical records linked to a user and do
@@ -383,16 +368,15 @@ class RegistrationCodeService extends BaseService
                         continue;
                     }
 
-                    $placeholders = implode(', ', array_fill(0, count($toInsert), '(?, ?, ?)'));
+                    $placeholders = implode(', ', array_fill(0, count($toInsert), '(?, ?)'));
                     $values       = [];
                     foreach ($toInsert as $code) {
                         $values[] = $code;
-                        $values[] = $primaryGroupId;
                         $values[] = $now;
                     }
 
                     $conn->executeStatement(
-                        "INSERT IGNORE INTO validation_codes (code, id_groups, created) VALUES $placeholders",
+                        "INSERT IGNORE INTO validation_codes (code, created) VALUES $placeholders",
                         $values
                     );
 
@@ -431,8 +415,6 @@ class RegistrationCodeService extends BaseService
             $results[] = [
                 'id'          => $code,
                 'code'        => $code,
-                'id_groups'   => $primaryGroupId,
-                'group_name'  => $primaryGroupName !== '' ? $primaryGroupName : null,
                 'group_ids'   => $resolvedGroupIds,
                 'group_names' => $resolvedGroupNames,
                 'created_at'  => $now,

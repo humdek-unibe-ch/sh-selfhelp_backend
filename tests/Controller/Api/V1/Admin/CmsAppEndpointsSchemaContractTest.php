@@ -80,7 +80,7 @@ final class CmsAppEndpointsSchemaContractTest extends QaWebTestCase
                     'create_form' => true,
                     'create_public' => false,
                     'create_admin' => true,
-                    'form_field_name' => 'title',
+                    'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
                 ],
                 $admin
             );

@@ -148,15 +148,12 @@ class CmsAppWizardService extends BaseService
             $this->throwBadRequest('record_id_param must be a snake_case identifier.');
         }
 
-        $formFieldName = $this->asString($input['form_field_name'] ?? 'title');
-        if (!preg_match('/^[a-z][a-z0-9_]*$/', $formFieldName)) {
-            $this->throwBadRequest('form_field_name must be a snake_case identifier.');
+        // Multi-field builder: a normalized list of {name, style, label, translatable}. The form is
+        // the inline form of the CMS list, so `create_form` needs at least one field.
+        $formFields = $this->parseFormFields($input['form_fields'] ?? null);
+        if ($createForm && $formFields === []) {
+            $this->throwBadRequest('create_form needs at least one entry in form_fields.');
         }
-        $formFieldLabel = $this->asString($input['form_field_label'] ?? '') ?: ucfirst(str_replace('_', ' ', $formFieldName));
-
-        // Multi-field builder: a normalized list of {name, style, label, translatable}.
-        // Falls back to the single legacy field so existing callers are unaffected.
-        $formFields = $this->parseFormFields($input['form_fields'] ?? null, $formFieldName, $formFieldLabel);
 
         // Draft/published status field (default on). Editors prepare as draft,
         // then publish; the public list/detail only show published records.
@@ -291,7 +288,8 @@ class CmsAppWizardService extends BaseService
                         $dataTableName,
                         $recordParam,
                         $detailTitle,
-                        $formFields,
+                        // Over an existing table there is no form to name the fields: the columns are the fields.
+                        $formFields !== [] ? $formFields : $this->tableFields($dataTableName),
                         $withStatus,
                         $contentLocales,
                         $propertyLocale
@@ -490,15 +488,14 @@ class CmsAppWizardService extends BaseService
 
     /**
      * Normalize the requested form fields into a validated list of
-     * {name, style, label, kind?}. When the caller sends no `form_fields`, fall
-     * back to the single legacy field so older callers keep working unchanged.
-     * Styles `image` and `files` scaffold a `file-input` with the right accept /
-     * multiple / files_public flags.
+     * {name, style, label, kind?}. No `form_fields` is an empty list: the caller
+     * decides whether a form needs fields. Styles `image` and `files` scaffold a
+     * `file-input` with the right accept / multiple / files_public flags.
      *
      * @param mixed $raw
      * @return list<array{name: string, style: string, label: string, translatable: bool, kind?: string}>
      */
-    private function parseFormFields(mixed $raw, string $legacyName, string $legacyLabel): array
+    private function parseFormFields(mixed $raw): array
     {
         $fields = [];
         if (is_array($raw)) {
@@ -539,10 +536,6 @@ class CmsAppWizardService extends BaseService
                 }
                 $fields[] = $field;
             }
-        }
-
-        if ($fields === []) {
-            $fields[] = ['name' => $legacyName, 'style' => 'text-input', 'label' => $legacyLabel, 'translatable' => false];
         }
 
         $names = array_column($fields, 'name');
@@ -641,6 +634,26 @@ class CmsAppWizardService extends BaseService
         }
 
         return $columns;
+    }
+
+    /**
+     * The fields of the detail page over an existing table: one text field per
+     * stored column, named like the list columns (the input name when the table
+     * belongs to a form, else the key).
+     *
+     * @return list<array{name: string, style: string, label: string, translatable: bool}>
+     */
+    private function tableFields(string $dataTableName): array
+    {
+        return array_map(
+            static fn (array $column): array => [
+                'name' => $column['label'],
+                'style' => 'text-input',
+                'label' => $column['label'],
+                'translatable' => false,
+            ],
+            $this->tableColumns($dataTableName),
+        );
     }
 
     /**

@@ -73,7 +73,7 @@ final class RefContainerSharedSectionWorkflowTest extends QaWebTestCase
         //    The DB-backed route table is authoritative: add-existing-section is
         //    PUT /admin/pages/{id}/sections (the controller @method doc is stale).
         $this->assertEnvelopeSuccess(
-            $this->jsonRequest('PUT', sprintf('/cms-api/v1/admin/pages/%d/sections', $pageB), ['sectionId' => $shared], $admin)
+            $this->jsonRequest('PUT', sprintf('/cms-api/v1/admin/pages/%d/sections', $pageB), ['sections' => [['sectionId' => $shared]]], $admin)
         );
 
         self::assertContains($shared, $this->pageSectionIds($pageA, $admin), 'Shared section must be on page A.');
@@ -91,7 +91,7 @@ final class RefContainerSharedSectionWorkflowTest extends QaWebTestCase
         // 3. Re-attach to A so the section sits on two pages again, warm both
         //    admin trees, then permanently destroy it.
         $this->assertEnvelopeSuccess(
-            $this->jsonRequest('PUT', sprintf('/cms-api/v1/admin/pages/%d/sections', $pageA), ['sectionId' => $shared], $admin)
+            $this->jsonRequest('PUT', sprintf('/cms-api/v1/admin/pages/%d/sections', $pageA), ['sections' => [['sectionId' => $shared]]], $admin)
         );
         self::assertContains($shared, $this->pageSectionIds($pageA, $admin), 'Section re-attached to page A.');
         self::assertContains($shared, $this->pageSectionIds($pageB, $admin), 'Section still on page B before destroy.');

@@ -17,7 +17,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Seed the public `maintenance` CMS page.
  *
  * Unlike the other system pages (login, missing, no_access, …) there is no
- * `maintenance` row in `new_create_db.sql`, so this migration creates the
+ * `maintenance` row in the seed (`db/seed/pages.sql`), so this migration creates the
  * page itself AND its content. It mirrors the section-seeding approach
  * introduced by `Version20260501000600`.
  *

@@ -26,9 +26,6 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 final class AssetFileReplaceTest extends QaWebTestCase
 {
-    /** @var list<string> */
-    private array $uuids = [];
-
     /** @var list<string> hidden files that were there before the test (a crashed earlier run may leave some) */
     private array $hiddenBefore = [];
 
@@ -36,15 +33,6 @@ final class AssetFileReplaceTest extends QaWebTestCase
     {
         parent::setUp();
         $this->hiddenBefore = $this->temporaryFiles();
-    }
-
-    protected function tearDown(): void
-    {
-        $storage = $this->service(AssetStorageService::class);
-        foreach ($this->uuids as $uuid) {
-            @unlink($storage->absolutePath($uuid));
-        }
-        parent::tearDown();
     }
 
     public function testReplacingTheFileSwapsTheBytesUnderTheSameUuidAndLeavesNothingTemporary(): void
@@ -130,7 +118,6 @@ final class AssetFileReplaceTest extends QaWebTestCase
         self::assertSame(201, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
         $asset = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()), 201);
-        $this->uuids[] = $this->asString($asset['uuid']);
 
         return $asset;
     }

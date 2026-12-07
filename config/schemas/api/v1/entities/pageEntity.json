@@ -84,8 +84,8 @@
             "required": ["id", "name"]
         },
         "pageAccessType": {
-            "type": ["object", "null"],
-            "description": "Access type of the page",
+            "type": "object",
+            "description": "Access type of the page (always set: pages.id_page_access_types is NOT NULL)",
             "allOf": [
                 {
                     "$ref": "./lookupEntity.json"

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
@@ -377,7 +377,7 @@ The core is pre-1.0 (`0.x`): every minor may break. See [07-versioning-strategy.
 
 ### Database
 - `migrations/` - Doctrine migrations (the canonical schema: baseline + seed migrations)
-- `db/legacy/new_create_db.sql` - SelfHelp 1 dump the seed migrations read through `LegacySeedTrait` (keep it; do not edit)
+- `db/seed/` - SelfHelp 2 seed files, one `<table>.sql` per table, loaded by the seed migrations through `migrations/SeedFilesTrait.php`
 
 ### Schemas
 - `config/schemas/api/v1/` - JSON validation schemas

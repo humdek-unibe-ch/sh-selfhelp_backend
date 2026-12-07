@@ -1266,7 +1266,7 @@ class NavigationExportImportService extends BaseService
             'skipConflictingRoutes' => (bool) ($options['skip_conflicting_routes'] ?? false),
             'activateRoutes' => !array_key_exists('activate_routes', $options) || (bool) $options['activate_routes'],
         ];
-        $accessGroups = $this->intList($options['access_groups'] ?? $options['accessGroups'] ?? null);
+        $accessGroups = $this->intList($options['access_groups'] ?? null);
         if ($accessGroups !== []) {
             $pageOptions['accessGroups'] = $accessGroups;
         }

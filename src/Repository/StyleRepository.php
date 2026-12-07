@@ -41,11 +41,11 @@ class StyleRepository extends ServiceEntityRepository
                 'sg.position AS style_group_position'
             )
             ->leftJoin('s.group', 'sg')
-            ->leftJoin('s.renderTarget', 'lp')
+            ->innerJoin('s.renderTarget', 'lp')
             ->orderBy('sg.position', 'ASC')
             ->addOrderBy('s.name', 'ASC');
 
-        /** @var list<array{style_id: int, style_name: mixed, style_description: mixed, can_have_children: mixed, render_target: string|null, style_group_id: int, style_group: mixed, style_group_description: mixed, style_group_position: mixed}> $styles */
+        /** @var list<array{style_id: int, style_name: mixed, style_description: mixed, can_have_children: mixed, render_target: string, style_group_id: int, style_group: mixed, style_group_description: mixed, style_group_position: mixed}> $styles */
         $styles = $qb->getQuery()->getArrayResult();
 
         // Get relationship information for all styles
@@ -71,8 +71,7 @@ class StyleRepository extends ServiceEntityRepository
                 'id' => $style['style_id'],
                 'name' => $style['style_name'],
                 'description' => $style['style_description'],
-                // NULL render target = legacy/core row that targets every platform.
-                'renderTarget' => $style['render_target'] ?? 'both',
+                'renderTarget' => $style['render_target'],
                 'relationships' => [
                     // If can_have_children is 1 (true), return empty array (can have all children)
                     // If can_have_children is 0 (false), return custom allowed children from relationships
@@ -164,7 +163,7 @@ class StyleRepository extends ServiceEntityRepository
      *       'group' => string,
      *       'can_have_children' => bool,
      *       'description' => string|null,
-     *       'renderTarget' => string,    // 'web' | 'mobile' | 'both' ('both' when id_render_target is NULL)
+     *       'renderTarget' => string,    // 'web' | 'mobile' | 'both' (styles.id_render_target is NOT NULL)
      *       'fields' => [
      *         'fieldName' => [
      *           'type' => string,
@@ -212,13 +211,13 @@ class StyleRepository extends ServiceEntityRepository
                 sf.hidden          AS hidden
             FROM styles s
             INNER JOIN style_groups sg ON sg.id = s.id_style_groups
-            LEFT JOIN lookups lp ON lp.id = s.id_render_target
+            INNER JOIN lookups lp ON lp.id = s.id_render_target
             LEFT JOIN rel_fields_styles sf ON sf.id_styles = s.id
             LEFT JOIN fields f ON f.id = sf.id_fields
             LEFT JOIN field_types ft ON ft.id = f.id_field_types
             ORDER BY s.name ASC, f.name ASC
         ')->fetchAllAssociative();
-        /** @var list<array{style_id: int|string, style_name: string, style_description: string|null, can_have_children: int|string, render_target: string|null, style_group: string, field_id: int|string|null, field_name: string|null, field_display: int|string|null, field_config: string|null, field_type: string|null, default_value: string|null, help: string|null, title: string|null, disabled: int|string|null, hidden: int|string|null}> $rows */
+        /** @var list<array{style_id: int|string, style_name: string, style_description: string|null, can_have_children: int|string, render_target: string, style_group: string, field_id: int|string|null, field_name: string|null, field_display: int|string|null, field_config: string|null, field_type: string|null, default_value: string|null, help: string|null, title: string|null, disabled: int|string|null, hidden: int|string|null}> $rows */
 
         // Group into styleName => { ...meta, fields: { fieldName => fieldMeta } }
         $schema = [];
@@ -230,8 +229,7 @@ class StyleRepository extends ServiceEntityRepository
                     'group' => $row['style_group'],
                     'can_have_children' => (bool) $row['can_have_children'],
                     'description' => $row['style_description'],
-                    // NULL render target = legacy/core row that targets every platform.
-                    'renderTarget' => $row['render_target'] ?? 'both',
+                    'renderTarget' => $row['render_target'],
                     'fields' => [],
                     'allowed_children' => [],
                     'allowed_parents' => [],

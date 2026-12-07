@@ -3,7 +3,7 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-12-01 (command name `app:examples:seed-hero-home`; the history of a menu item and the refusal of a text under the language-independent row added; what an update's `translations[]` does stated).
+Last verified: 2026-12-04 (public menu: kind not settings; `PUBLIC_NAVIGABLE_PAGE_TYPES` removed; a page bundle with `navigation.assignments` is refused).
 Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
@@ -91,9 +91,8 @@ Menu builder supports **drag-and-drop** and **Up/Down** controls among siblings 
 
 ### Public visibility
 
-The public menu renders content page types only, resolved by name
-(`PageType::PUBLIC_NAVIGABLE_PAGE_TYPES = ['core', 'experiment']`). So the
-builder can show why an item will not render:
+The public menu accepts pages whose type kind is not `settings` (content and
+system). So the builder can show why an item will not render:
 
 - every admin navigation item carries `public_visibility { rendered, reason }`,
   where `reason` is `headless` or `page_type_excluded` (per-visitor ACL denial
@@ -248,7 +247,7 @@ refetches on open so newly uploaded assets appear without a page reload.
 - `fixed_page` — always use configured start page
 - `last_visited_then_fixed_page` — resume last visited when still accessible, else fall back
 
-Authenticated clients record visits via `PUT /navigation/last-visited` (`page_id`, optional `url`/`keyword`, `X-Client-Type: web|mobile`); the answer carries `recorded: true|false`. Clients report every page they render, so a page the caller may open that is not a navigable content page (a system or configuration page type, outside `PageType::PUBLIC_NAVIGABLE_PAGE_TYPES`) answers 200 with `recorded: false` and changes nothing (decided 2026-12-01). A page the caller may not see answers 403, a headless page 400, an unknown page 404; deleted or no longer accessible pages are omitted from startup payloads (`UserNavigationStateService`).
+Authenticated clients record visits via `PUT /navigation/last-visited` (`page_id`, optional `url`/`keyword`, `X-Client-Type: web|mobile`); the answer carries `recorded: true|false`. Clients report every page they render, so a page the caller may open that is not a navigable content page (settings kind, or otherwise excluded) answers 200 with `recorded: false` and changes nothing (decided 2026-12-01). A page the caller may not see answers 403, a headless page 400, an unknown page 404; deleted or no longer accessible pages are omitted from startup payloads (`UserNavigationStateService`).
 
 Per-user state lives in `user_navigation_state` (one row per user + platform).
 
@@ -262,7 +261,7 @@ Admin page create/update accepts `navigationAssignments` to add the new page to 
 
 ## Page bundle import/export
 
-Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v2.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. Legacy `navigation.assignments` in page bundles is warned and ignored.
+Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v2.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. A page bundle that carries `navigation.assignments` is refused by the validation (code `navigation_assignments_not_supported`): the export never writes it, so remove the key and assign the pages in the Navigation builder.
 
 ### Navigation bundle export/import
 

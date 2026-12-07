@@ -18,19 +18,18 @@ use Doctrine\Migrations\AbstractMigration;
  * (Slice 4 / plan §26 risk mitigation).
  *
  * `POST /forms/submit`, `PUT /forms/update`, and `DELETE /forms/delete` are
- * currently materialized by the legacy `api_routes` seed sweep in
- * Version20260501000300 (`LegacySeedTrait::seedFromLegacy`). That legacy file
- * is slated for retirement. This migration re-registers the three form routes
+ * also materialized by the `api_routes` seed in Version20260501000300
+ * (`db/seed/api_routes.sql`). This migration re-registers the three form routes
  * AUTHORITATIVELY and idempotently (delete-then-insert by route_name+version)
- * so the legacy seed can be dropped without the form-submission workflow — and
- * the golden FormActionJobChainTest — losing its route.
+ * so the form-submission workflow — and the golden FormActionJobChainTest —
+ * never depends on those seed rows.
  *
  * The form routes carry no entries in `rel_api_routes_permissions` (they are
  * public frontend routes guarded by ACL/page access, not route permissions),
  * so this migration only manages `api_routes` rows.
  *
  * Idempotent: re-running up() yields the same three rows whether or not the
- * legacy seed already created them.
+ * seed already created them.
  */
 final class Version20260602081706 extends AbstractMigration
 {

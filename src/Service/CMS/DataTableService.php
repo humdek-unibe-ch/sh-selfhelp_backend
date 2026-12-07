@@ -1071,7 +1071,7 @@ class DataTableService extends BaseService
             return [
                 'id' => $table['id'],
                 'name' => $table['name'],
-                'displayName' => $table['displayName'] ?? $table['display_name'] ?? null,
+                'displayName' => $table['displayName'] ?? null,
                 // NULL provenance FK == auto; any non-null value is the `manual`
                 // lock (issue #56).
                 'locked' => ($table['displayNameSourceId'] ?? null) !== null,

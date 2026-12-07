@@ -61,12 +61,6 @@ final class AssetFolderAccessTest extends QaWebTestCase
         $this->groupB = (int) $groups->createGroup('qa_asset_access_group_b')->getId();
     }
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     /** A8 */
     public function testGroupsAreSetOnEveryAssetInTheFolderAndBelowAndNothingOutsideChanges(): void
     {

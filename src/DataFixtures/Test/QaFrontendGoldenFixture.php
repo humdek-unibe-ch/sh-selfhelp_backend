@@ -293,9 +293,9 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
 
     private function anyPageType(): PageType
     {
-        $pageType = $this->em->getRepository(PageType::class)->findOneBy([]);
+        $pageType = $this->em->getRepository(PageType::class)->findOneBy(['name' => PageType::CONTENT]);
         if (!$pageType instanceof PageType) {
-            throw new \RuntimeException('No PageType seeded. The baseline seed migrations must run first.');
+            throw new \RuntimeException('Missing page type "' . PageType::CONTENT . '". The baseline seed migrations must run first.');
         }
 
         return $pageType;

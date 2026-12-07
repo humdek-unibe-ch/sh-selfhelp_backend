@@ -11,6 +11,7 @@ namespace App\Tests\Support\Factories;
 
 use App\Entity\Lookup;
 use App\Entity\ScheduledJob;
+use App\Entity\ScheduledJobRecipient;
 use App\Entity\User;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -59,7 +60,7 @@ final class ScheduledJobFactory
 
     /**
      * Create a queued email job due `now` that is GUARANTEED to fail on
-     * execution: the email config carries an explicit empty recipient list, so
+     * execution: its recipient snapshot has no address, so
      * {@see \App\Service\Core\JobSchedulerService::executeEmailJob()} resolves no
      * recipients and returns false (status -> failed, send_mail_fail logged).
      *
@@ -80,8 +81,8 @@ final class ScheduledJobFactory
             $dueAt ?? new \DateTime('now', new \DateTimeZone('UTC')),
             $description,
             ['email' => [
-                // Explicit empty string (not null) so the executor does not fall
-                // back to the user's email — this forces a deterministic failure.
+                // An empty address: the snapshot `create()` writes for it has no
+                // address either, which forces a deterministic failure.
                 'recipient_emails' => '',
                 'subject' => 'QA failing email',
                 'body' => 'QA failing email body',
@@ -93,6 +94,10 @@ final class ScheduledJobFactory
     }
 
     /**
+     * Create a job the way a producer does: every job has its `config.schedule` (taken from `$config` when it brings
+     * one, else the plain instant of `$dueAt`), and an email job its recipient snapshot (one row, with the address
+     * of `config.email.recipient_emails`; empty when that is empty).
+     *
      * @param array<string, mixed> $config
      */
     public function create(
@@ -103,6 +108,17 @@ final class ScheduledJobFactory
         string $description,
         array $config = [],
     ): ScheduledJob {
+        if (!is_array($config['schedule'] ?? null)) {
+            $config['schedule'] = [
+                'wall_clock' => false,
+                'kind' => 'relative',
+                'local_datetime' => \DateTimeImmutable::createFromInterface($dueAt)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s'),
+                'timezone' => 'UTC',
+                'timezone_source' => 'cms_default',
+                'rule' => [],
+            ];
+        }
+
         $job = new ScheduledJob();
         $job->setUser($user);
         $job->setJobType($this->lookup(LookupService::JOB_TYPES, $jobTypeCode));
@@ -112,9 +128,36 @@ final class ScheduledJobFactory
         $job->setConfig($config);
 
         $this->em->persist($job);
+        if ($jobTypeCode === LookupService::JOB_TYPES_EMAIL) {
+            $this->addRecipientSnapshot($job, $user, $config);
+        }
         $this->em->flush();
 
         return $job;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function addRecipientSnapshot(ScheduledJob $job, ?User $user, array $config): void
+    {
+        $emailConfig = is_array($config['email'] ?? null) ? $config['email'] : [];
+        $email = $emailConfig['recipient_emails'] ?? null;
+        $address = is_string($email) ? trim($email) : '';
+        $linked = $address !== '' && $user instanceof User && strcasecmp($address, (string) $user->getEmail()) === 0 ? $user : null;
+        $policy = $emailConfig['delivery_policy'] ?? null;
+
+        $snapshot = new ScheduledJobRecipient();
+        $snapshot->setScheduledJob($job);
+        $snapshot->setUser($linked);
+        $snapshot->setChannel(ScheduledJobRecipient::CHANNEL_EMAIL);
+        $snapshot->setRecipientType(ScheduledJobRecipient::RECIPIENT_TYPE_TO);
+        $snapshot->setRecipientEmail($address === '' ? null : $address);
+        $snapshot->setDeliveryPolicy(is_string($policy) && $policy !== '' ? $policy : LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES);
+        $snapshot->setResolvedFrom($linked !== null ? ScheduledJobRecipient::RESOLVED_FROM_USER : ScheduledJobRecipient::RESOLVED_FROM_EXTERNAL_EMAIL);
+
+        $job->addRecipient($snapshot);
+        $this->em->persist($snapshot);
     }
 
     private function lookup(string $typeCode, string $lookupCode): Lookup

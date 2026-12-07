@@ -28,7 +28,7 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
      *
      * @param list<int> $sectionIds Array of section IDs
      * @param int $languageId Language ID
-     * @return array<int|string, array<string, array{content: mixed, meta: mixed}>> Associative array with section_id as key and translations as values
+     * @return array<int|string, array<string, array{content: mixed}>> Associative array with section_id as key and translations as values
      */
     public function fetchTranslationsForSections(array $sectionIds, int $languageId): array
     {
@@ -37,7 +37,7 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
         }
 
         $qb = $this->createQueryBuilder('sft')
-            ->select('s.id AS section_id, f.id AS field_id, f.name AS field_name, l.locale AS locale, sft.content, sft.meta')
+            ->select('s.id AS section_id, f.id AS field_id, f.name AS field_name, l.locale AS locale, sft.content')
             ->leftJoin('sft.section', 's')
             ->leftJoin('sft.field', 'f')
             ->leftJoin('sft.language', 'l')
@@ -46,7 +46,7 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
             ->setParameter('sectionIds', $sectionIds)
             ->setParameter('languageId', $languageId);
 
-        /** @var list<array{section_id: int|string, field_id: int|string, field_name: string, locale: string, content: mixed, meta: mixed}> $results */
+        /** @var list<array{section_id: int|string, field_id: int|string, field_name: string, locale: string, content: mixed}> $results */
         $results = $qb->getQuery()->getResult();
         
         // Organize results by section_id
@@ -57,10 +57,7 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
                 $translations[$sectionId] = [];
             }
             
-            $translations[$sectionId][$result['field_name']] = [
-                'content' => $result['content'],
-                'meta' => $result['meta']
-            ];
+            $translations[$sectionId][$result['field_name']] = ['content' => $result['content']];
         }
         
         return $translations;
@@ -81,7 +78,7 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
      *
      * @param list<int> $sectionIds Array of section IDs
      * @param list<int> $chain Language ids to read, in order
-     * @return array<int|string, array<string, array{content: mixed, meta: mixed}>> Associative array with section_id as key and translations as values
+     * @return array<int|string, array<string, array{content: mixed}>> Associative array with section_id as key and translations as values
      */
     public function fetchTranslationsForSectionsWithFallback(array $sectionIds, array $chain): array
     {
@@ -90,23 +87,20 @@ class SectionsFieldsTranslationRepository extends ServiceEntityRepository
         }
 
         $qb = $this->createQueryBuilder('sft')
-            ->select('IDENTITY(sft.section) AS section_id, f.name AS field_name, IDENTITY(sft.language) AS language_id, sft.content, sft.meta')
+            ->select('IDENTITY(sft.section) AS section_id, f.name AS field_name, IDENTITY(sft.language) AS language_id, sft.content')
             ->innerJoin('sft.field', 'f')
             ->where('IDENTITY(sft.section) IN (:sectionIds)')
             ->andWhere('IDENTITY(sft.language) IN (:chain)')
             ->setParameter('sectionIds', $sectionIds)
             ->setParameter('chain', $chain);
 
-        /** @var list<array{section_id: int|string, field_name: string, language_id: int|string, content: mixed, meta: mixed}> $rows */
+        /** @var list<array{section_id: int|string, field_name: string, language_id: int|string, content: mixed}> $rows */
         $rows = $qb->getQuery()->getResult();
 
-        /** @var array<int|string, array<string, array<int, array{content: mixed, meta: mixed}>>> $bySection */
+        /** @var array<int|string, array<string, array<int, array{content: mixed}>>> $bySection */
         $bySection = [];
         foreach ($rows as $row) {
-            $bySection[$row['section_id']][$row['field_name']][(int) $row['language_id']] = [
-                'content' => $row['content'],
-                'meta' => $row['meta'],
-            ];
+            $bySection[$row['section_id']][$row['field_name']][(int) $row['language_id']] = ['content' => $row['content']];
         }
 
         $translations = [];

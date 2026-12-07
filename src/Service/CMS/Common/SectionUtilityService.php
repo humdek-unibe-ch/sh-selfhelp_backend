@@ -236,10 +236,7 @@ class SectionUtilityService
                             !is_array($section[$fieldName]) ||
                             $section[$fieldName]['content'] === null ||
                             $section[$fieldName]['content'] === '') {
-                            $section[$fieldName] = [
-                                'content' => $defaultValue,
-                                'meta' => null
-                            ];
+                            $section[$fieldName] = ['content' => $defaultValue];
                         }
                     }
                 }

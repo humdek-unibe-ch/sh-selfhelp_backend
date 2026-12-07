@@ -65,9 +65,10 @@ class Style
 
     /**
      * Render target for this style, lookup-backed by `styleRenderTargets`
-     * (`web` | `mobile` | `both`). NULL is treated as `both` by the catalog
-     * serializer, so legacy rows keep rendering on every platform.
-     * `ON DELETE SET NULL` matches the other lookup FKs.
+     * (`web` | `mobile` | `both`). NOT NULL: every style row names its target
+     * explicitly (core styles through the seed, plugin styles through
+     * {@see \App\Plugin\Lifecycle\PluginCatalogueSynchronizer}), and a lookup
+     * row that a style still uses cannot be deleted (`ON DELETE RESTRICT`).
      *
      * This is distinct from the request *client* platform (resolved by
      * {@see \App\Service\Core\VariableResolverService::getPlatform()}) and from
@@ -75,7 +76,7 @@ class Style
      * where a style is intentionally renderable.
      */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_render_target', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: 'id_render_target', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private ?Lookup $renderTarget = null;
 
     public function getId(): ?int
@@ -150,7 +151,7 @@ class Style
         return $this->renderTarget;
     }
 
-    public function setRenderTarget(?Lookup $renderTarget): static
+    public function setRenderTarget(Lookup $renderTarget): static
     {
         $this->renderTarget = $renderTarget;
 
