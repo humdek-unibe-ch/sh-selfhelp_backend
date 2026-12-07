@@ -66,7 +66,7 @@ final class PluginCaller implements PluginCallerInterface
             throw new \InvalidArgumentException(sprintf('Plugin "%s" is not installed and enabled.', $pluginId));
         }
         foreach ((new PluginManifest($plugin->getManifestJson()))->getPermissions() as $declared) {
-            if (($declared['key'] ?? $declared['name'] ?? null) === $permission) {
+            if (($declared['key'] ?? null) === $permission) {
                 return;
             }
         }

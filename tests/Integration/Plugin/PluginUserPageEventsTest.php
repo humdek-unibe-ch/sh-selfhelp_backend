@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Group;
 use App\Entity\User;
 use App\Entity\ValidationCode;
+use App\Entity\ValidationCodeGroup;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Event\Domain\PagePublishedEvent;
 use App\Plugin\Event\Domain\UserCreatedEvent;
@@ -368,8 +369,12 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     {
         $entity = new ValidationCode();
         $entity->setCode($code);
-        $entity->setGroup($group);
         $this->em->persist($entity);
+
+        $link = new ValidationCodeGroup();
+        $link->setCode($entity);
+        $link->setGroup($group);
+        $this->em->persist($link);
         $this->em->flush();
 
         return $code;

@@ -63,6 +63,13 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         self::assertSame($pluginRowId, $this->owner('styles', 'qa-catalogue-style'));
         self::assertSame($pluginRowId, $this->owner('permissions', 'qa.catalogue.manage'));
 
+        // `styles.id_render_target` is NOT NULL: a new plugin style always gets a target, `both` unless narrowed.
+        self::assertSame(
+            $this->renderTargetId(LookupService::STYLE_RENDER_TARGETS_BOTH),
+            self::coerceInt($this->connection->fetchOne('SELECT id_render_target FROM styles WHERE name = :name', ['name' => 'qa-catalogue-style'])),
+            'a new plugin style is renderable everywhere'
+        );
+
         self::assertSame(
             ['qa_catalogue_field', 'title'],
             $this->styleFieldNames('qa-catalogue-style'),
@@ -259,7 +266,12 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         // A style of core that the plugin's next release wants to take over.
         $this->connection->insert('style_groups', ['name' => 'qa-catalogue-core-group', 'position' => 995]);
         $groupId = $this->idOf('style_groups', 'qa-catalogue-core-group');
-        $this->connection->insert('styles', ['name' => 'qa-core-style', 'id_style_groups' => $groupId, 'can_have_children' => 0]);
+        $this->connection->insert('styles', [
+            'name' => 'qa-core-style',
+            'id_style_groups' => $groupId,
+            'can_have_children' => 0,
+            'id_render_target' => $this->renderTargetId(LookupService::STYLE_RENDER_TARGETS_BOTH),
+        ]);
 
         $reinstalled = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.1.0', '0.2.0');
         $this->em->persist($reinstalled);
@@ -399,6 +411,17 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
     {
         $value = $this->connection->fetchOne(sprintf('SELECT id_plugins FROM %s WHERE %s = :name', $table, $nameColumn), ['name' => $name]);
         return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function renderTargetId(string $code): int
+    {
+        $value = $this->connection->fetchOne(
+            'SELECT id FROM lookups WHERE type_code = :type AND lookup_code = :code',
+            ['type' => LookupService::STYLE_RENDER_TARGETS, 'code' => $code]
+        );
+        self::assertIsNumeric($value, 'The styleRenderTargets lookup must be seeded.');
+
+        return (int) $value;
     }
 
     private function idOf(string $table, string $name): ?int

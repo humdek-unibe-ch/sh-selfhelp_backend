@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-23.
+Last verified: 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document is the system-level overview of the SelfHelp plugin
@@ -113,7 +113,8 @@ sh-selfhelp_backend/
 │   │                     PluginAutoloaderRegistry, PluginAutoloaderBootstrap (registers
 │   │                     the secondary ClassLoader at boot)
 │   ├── Realtime/         PluginRealtimePublisher (Mercure-backed)
-│   ├── Registry/         RegistryClient (private + public sources with auth headers),
+│   ├── Registry/         Unified/ (UnifiedRegistryClient: the unified registry.json, signed
+│   │                     release documents, auth headers of private sources),
 │   │                     PluginSourceUrlResolver
 │   ├── Security/         PluginCapabilityValidator, PluginCapabilityViolationException,
 │   │                     PluginDataAccessGuard, PluginMigrationGuard,

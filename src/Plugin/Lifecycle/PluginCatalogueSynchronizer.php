@@ -218,7 +218,11 @@ final class PluginCatalogueSynchronizer
                         $name
                     ));
                 }
-                $this->connection->insert('styles', ['name' => $name, 'id_plugins' => $context->pluginRowId] + $values + ['can_have_children' => 0]);
+                $this->connection->insert('styles', [
+                    'name' => $name,
+                    'id_plugins' => $context->pluginRowId,
+                    'id_render_target' => $this->defaultRenderTargetId(),
+                ] + $values + ['can_have_children' => 0]);
                 $styleId = (int) $this->connection->lastInsertId();
             } else {
                 $this->assertOwned($context, 'style', $name, $row);
@@ -233,6 +237,28 @@ final class PluginCatalogueSynchronizer
             }
         }
         return count($styles);
+    }
+
+    /**
+     * `styles.id_render_target` is NOT NULL and the manifest does not narrow a
+     * style, so a new plugin style is renderable on every platform: its target
+     * is the `both` row of `styleRenderTargets`, looked up by code.
+     */
+    private function defaultRenderTargetId(): int
+    {
+        $id = $this->fetchId(
+            'SELECT id FROM lookups WHERE type_code = :type AND lookup_code = :code',
+            ['type' => LookupService::STYLE_RENDER_TARGETS, 'code' => LookupService::STYLE_RENDER_TARGETS_BOTH]
+        );
+        if ($id === null) {
+            throw new \LogicException(sprintf(
+                'Lookup %s/%s not found. Run the migrations: php bin/console doctrine:migrations:migrate.',
+                LookupService::STYLE_RENDER_TARGETS,
+                LookupService::STYLE_RENDER_TARGETS_BOTH
+            ));
+        }
+
+        return $id;
     }
 
     /** @param array<mixed> $links */
