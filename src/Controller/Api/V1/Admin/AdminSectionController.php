@@ -64,14 +64,14 @@ class AdminSectionController extends AbstractController
     /**
      * Add one or more child sections to a parent section in a single atomic operation.
      *
-     * Accepts either a single-section payload (legacy shape, with
-     * `childSectionId` or `sectionId`) or a `{sections: [...]}` batch. Both
-     * are normalized into the same array and persisted in one transaction
-     * by the service. Returns either a single object (legacy shape) or an
-     * array (batch shape) to match the input.
+     * The body is `{sections: [...]}` (1 to 20 items, schema
+     * `requests/section/add_section_to_section`); a single-section body is
+     * refused with 400. The batch is persisted in one transaction by the
+     * service and the answer is always the array of results, one per input
+     * section, in the same order.
      *
      * @route /admin/pages/{page_id}/sections/{parent_section_id}/sections
-     * @method POST
+     * @method PUT
      */
     public function addSectionToSection(
         Request $request,
@@ -84,20 +84,13 @@ class AdminSectionController extends AbstractController
             $this->jsonSchemaValidationService
         );
 
-        $isBulkRequest = isset($data['sections']);
-        $sections = $isBulkRequest ? $this->asListOfArrays($data['sections']) : [$this->toAssocArray($data)];
-
         $results = $this->adminSectionService->addSectionToSection(
             $page_id,
             $parent_section_id,
-            $sections
+            $this->asListOfArrays($data['sections'] ?? null)
         );
 
-        return $this->apiResponseFormatter->formatSuccess(
-            $isBulkRequest ? $results : $results[0],
-            null,
-            Response::HTTP_OK
-        );
+        return $this->apiResponseFormatter->formatSuccess($results, null, Response::HTTP_OK);
     }
 
     public function removeSectionFromSection(int $page_id, int $parent_section_id, int $child_section_id): Response
