@@ -18,7 +18,7 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * The privacy migration (`Version20260425090000`) introduced the pattern.
  * This follow-up migration applies the same approach to every other
- * `is_system = 1` page that ships with `new_create_db.sql` so a fresh
+ * `is_system = 1` page that ships with the seed (`db/seed/pages.sql`) so a fresh
  * install boots with a complete, branded surface — login, 2FA, reset
  * password, validate, profile, home, missing, access-denied screens, and
  * the legal triplet (agb / impressum / disclaimer).
@@ -104,7 +104,7 @@ final class Version20260501000600 extends AbstractMigration
         }
 
         // Page-level translations + ACL rows cascade off page id, but the
-        // page rows themselves were created by `new_create_db.sql` and
+        // page rows themselves were created by the seed (`db/seed/pages.sql`) and
         // must NOT be deleted here.
     }
 
@@ -1499,7 +1499,7 @@ final class Version20260501000600 extends AbstractMigration
     /**
      * Insert page-level `description` translations. We do not touch the
      * `title` field here because every system page already has a title
-     * translated in `new_create_db.sql` (and the `backfillPageTitleTranslations`
+     * translated in the seed (`db/seed/pages_fields_translation.sql`, and the `backfillPageTitleTranslations`
      * pass at the start of `up()` covers the few exceptions).
      *
      * @param array<string, string> $descriptions  locale => description

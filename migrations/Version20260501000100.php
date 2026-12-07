@@ -13,16 +13,16 @@ namespace DoctrineMigrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
-require_once __DIR__ . '/LegacySeedTrait.php';
+require_once __DIR__ . '/SeedFilesTrait.php';
 
 /**
  * Seed migration: reference data.
  *
- * Loads the small, low-churn reference rows that everything else
+ * Inserts the small, low-churn reference rows that everything else
  * depends on (lookup categories, languages, field types, style groups,
- * permissions, roles, role/permission links, page types). Sourced
- * directly from `db/legacy/new_create_db.sql` via the LegacySeedTrait
- * with table + column renames applied.
+ * permissions, roles, role/permission links, page types, groups). The rows
+ * live in the SelfHelp 2 seed files `db/seed/<table>.sql`, loaded through
+ * {@see SeedFilesTrait}.
  *
  * Order rationale:
  *   - lookups must exist before fields/styles/page_types/api_routes
@@ -33,31 +33,29 @@ require_once __DIR__ . '/LegacySeedTrait.php';
  */
 final class Version20260501000100 extends AbstractMigration
 {
-    use LegacySeedTrait;
+    use SeedFilesTrait;
 
     public function getDescription(): string
     {
-        return 'Seed reference data: lookups, languages, field_types, style_groups, permissions, roles, page_types.';
+        return 'Seed reference data: lookups, languages, field_types, style_groups, permissions, roles, page_types, groups.';
     }
 
     public function up(Schema $schema): void
     {
-        $this->seedFromLegacy('lookups');
-        $this->seedFromLegacy('languages');
-        $this->seedFromLegacy('fieldType');
-        $this->seedFromLegacy('styleGroup');
-        $this->seedFromLegacy('permissions');
-        $this->seedFromLegacy('roles');
-        $this->seedFromLegacy('roles_permissions');
-        $this->seedFromLegacy('pageType');
-        $this->seedFromLegacy('libraries');
-        $this->seedFromLegacy('groups');
+        $this->seedTable('lookups');
+        $this->seedTable('languages');
+        $this->seedTable('field_types');
+        $this->seedTable('style_groups');
+        $this->seedTable('permissions');
+        $this->seedTable('roles');
+        $this->seedTable('rel_permissions_roles');
+        $this->seedTable('page_types');
+        $this->seedTable('groups');
     }
 
     public function down(Schema $schema): void
     {
         $this->addSql('DELETE FROM `groups`');
-        $this->addSql('DELETE FROM `libraries`');
         $this->addSql('DELETE FROM `page_types`');
         $this->addSql('DELETE FROM `rel_permissions_roles`');
         $this->addSql('DELETE FROM `roles`');

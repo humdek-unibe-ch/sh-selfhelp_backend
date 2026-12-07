@@ -13,18 +13,18 @@ namespace DoctrineMigrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
-require_once __DIR__ . '/LegacySeedTrait.php';
+require_once __DIR__ . '/SeedFilesTrait.php';
 
 /**
  * Seed migration: fields + styles catalog.
  *
- * Loads the ~600 fields, ~200 styles and their join-table links
- * required to render every component the frontend may produce.
+ * Inserts the fields, styles and their join-table links required to render
+ * every component the frontend may produce.
  *
- * This is the largest seed in terms of row count. It is sourced from
- * `db/legacy/new_create_db.sql` and rewritten by the trait against
- * the canonical `fields`, `styles`, `rel_fields_styles`,
- * `rel_styles_allowed_relationships`, `rel_fields_page_types` tables.
+ * This is the largest seed in terms of row count. The rows live in the
+ * SelfHelp 2 seed files `db/seed/<table>.sql` (`fields`, `styles`,
+ * `rel_fields_styles`, `rel_styles_allowed_relationships`,
+ * `rel_fields_page_types`), loaded through {@see SeedFilesTrait}.
  *
  * Depends on:
  *   - Version20260501000000_CanonicalBaseline (schema)
@@ -32,7 +32,7 @@ require_once __DIR__ . '/LegacySeedTrait.php';
  */
 final class Version20260501000200 extends AbstractMigration
 {
-    use LegacySeedTrait;
+    use SeedFilesTrait;
 
     public function getDescription(): string
     {
@@ -42,11 +42,11 @@ final class Version20260501000200 extends AbstractMigration
     public function up(Schema $schema): void
     {
         // fields first (rel_fields_styles references it)
-        $this->seedFromLegacy('fields');
-        $this->seedFromLegacy('styles');
-        $this->seedFromLegacy('styles_fields');
-        $this->seedFromLegacy('styles_allowed_relationships');
-        $this->seedFromLegacy('pageType_fields');
+        $this->seedTable('fields');
+        $this->seedTable('styles');
+        $this->seedTable('rel_fields_styles');
+        $this->seedTable('rel_styles_allowed_relationships');
+        $this->seedTable('rel_fields_page_types');
     }
 
     public function down(Schema $schema): void
