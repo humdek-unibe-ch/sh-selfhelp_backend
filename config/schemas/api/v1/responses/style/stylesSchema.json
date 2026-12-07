@@ -23,7 +23,7 @@
                             "renderTarget": {
                                 "type": "string",
                                 "enum": ["web", "mobile", "both"],
-                                "description": "Where this style is intentionally renderable. 'both' when id_render_target is NULL. Distinct from page access target and request client."
+                                "description": "Where this style is intentionally renderable. Distinct from page access target and request client."
                             },
                             "fields": {
                                 "type": "object",

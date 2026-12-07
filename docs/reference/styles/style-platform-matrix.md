@@ -3,7 +3,7 @@
 Audience: Developers and maintainers (backend, shared, frontend, mobile).
 Status: active (architecture reference).
 Applies to: the 90 core CMS styles (no plugin styles).
-Last verified: 2026-11-13.
+Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-11-13.
 Source of truth: live DB catalog (`admin/styles/schema`), `@selfhelp/shared` `BASE_STYLE_REGISTRY` (web Mantine targets), the installed `heroui-native@1.0.2` export list (mobile targets), the frontend `BasicStyle` + mobile `styleImpls` dispatch maps. The machine-readable form is [`style-field-audit.generated.json`](./style-field-audit.generated.json).
 
 > One row per style: where it renders, what it maps to on each platform, and how
@@ -19,7 +19,7 @@ Source of truth: live DB catalog (`admin/styles/schema`), `@selfhelp/shared` `BA
 |---------|--------|-------|---------|
 | Request **client** | `web` `mobile` | request/API context (`VariableResolverService::getPlatform`) | which renderer is running |
 | Page **access target** | `web` `mobile` `mobile_and_web` | `pages.id_page_access_types` (`pageAccessTypes` lookup) | where a *page* may load |
-| Style **render target** | `web` `mobile` `both` | `styles.id_render_target` (`styleRenderTargets` lookup; `NULL`→`both`) | where a *style* is intentionally renderable |
+| Style **render target** | `web` `mobile` `both` | `styles.id_render_target` (`styleRenderTargets` lookup, NOT NULL) | where a *style* is intentionally renderable |
 
 There is deliberately **no** `pages.id_platform`; page targeting stays on
 `pageAccessTypes`. A client silently omits styles whose render target excludes it

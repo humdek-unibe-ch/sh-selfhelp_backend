@@ -60,8 +60,13 @@ class Page
     #[ORM\JoinColumn(name: 'id_page_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?PageType $pageType = null;
 
+    /**
+     * Platform the page is built for, lookup-backed by `pageAccessTypes`
+     * (`web` | `mobile` | `mobile_and_web`). NOT NULL: every page names it
+     * explicitly, there is no "no type means web".
+     */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Lookup $pageAccessType = null;
 
     /**
@@ -174,20 +179,12 @@ class Page
         return $this->pageType?->getId();
     }
 
-    public function setIdType(int $idType): static
-    {
-        // This is a helper method for backward compatibility
-        // In a real application, you'd fetch the PageType entity
-        // For now, we'll just store the ID directly if needed
-        return $this;
-    }
-
     public function getPageAccessType(): ?Lookup
     {
         return $this->pageAccessType;
     }
 
-    public function setPageAccessType(?Lookup $pageAccessType): static
+    public function setPageAccessType(Lookup $pageAccessType): static
     {
         $this->pageAccessType = $pageAccessType;
         return $this;

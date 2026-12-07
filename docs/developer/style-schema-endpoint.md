@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
+Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL; no `NULL`-means-`both` default); 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## `GET /cms-api/v1/admin/styles/schema`
@@ -26,7 +26,7 @@ relationships.
       "group": "mantine",
       "can_have_children": true,
       "description": "Generic Mantine container component…",
-      "renderTarget": "both",          // 'web' | 'mobile' | 'both' (NULL id_render_target => 'both')
+      "renderTarget": "both",          // 'web' | 'mobile' | 'both' (styles.id_render_target is NOT NULL)
       "fields": {
         "web_size":      { "type": "slider",   "scope": "web",     "display": 0, "default_value": null, "help": "…", "title": "Size" },
         "spacing":{ "type": "spacing",  "scope": "shared",  "display": 0, "default_value": null },
@@ -43,8 +43,8 @@ relationships.
 ### Render target (`renderTarget`)
 
 Every style carries a `renderTarget` (`web` | `mobile` | `both`) sourced from
-the `styleRenderTargets` lookup (`styles.id_render_target`; `NULL` serialises to
-`both`). It declares where a style is *intentionally* renderable and is distinct
+the `styleRenderTargets` lookup (`styles.id_render_target`, NOT NULL: no style
+without a target exists, and the backend does not default one). It declares where a style is *intentionally* renderable and is distinct
 from the page access target (`pageAccessTypes`) and the request client. There is
 no `pages.id_platform`; page-level targeting stays on `pageAccessTypes`.
 

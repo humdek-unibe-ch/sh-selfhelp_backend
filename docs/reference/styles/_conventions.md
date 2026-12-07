@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (backend field contract, `@selfhelp/shared` types, frontend/mobile renderers).
-Last verified: 2026-07-09.
+Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
@@ -88,7 +88,8 @@ The backend enforces these option lists (`fields.config`) and default domains.
 
 Every style has a **render target** (`web` | `mobile` | `both`), returned as
 `renderTarget` by the catalog/schema endpoints and sourced from the
-`styleRenderTargets` lookup (`styles.id_render_target`; `NULL` means `both`). It
+`styleRenderTargets` lookup (`styles.id_render_target`, NOT NULL: every style names
+its target; the seed and `PluginCatalogueSynchronizer` write `both` unless a style is narrowed). It
 declares where a style is *intentionally* renderable. This is distinct from:
 
 - the **page access target** (`pageAccessTypes`: `web` | `mobile` | `mobile_and_web`), which controls where a page may load; and

@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 composite styles (`@selfhelp/shared` `composite` category).
-Last verified: 2026-11-13.
+Last verified: 2026-12-07 (bundle `data_config.table` paragraph of `entry-list`); the rest 2026-11-13.
 Source of truth: `src/types/styles/composite.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Composite styles combine child sections into a richer widget (accordions, tabs,
@@ -157,7 +157,7 @@ the matching item children inside it.
 
 **Managing or searching the rows.** An `entry-list` only draws the rows it is given. To let people add, edit and delete them, use [`entry-form-list`](./forms.md#entry-form-list); for a read-only list with server-side search, sort, filters and paging, use [`data-view`](./forms.md#data-view) (with its `custom` layout you compose the card of one record from sections, and the server draws it per record). The shipped CMS-in-CMS templates use an `entry-form-list` for the CMS page and an `entry-list` or `data-view` for the public page, all over one table (see the [cookbook](../../cookbook/cms-in-cms-list-detail.md)).
 
-**Do not** use Data configuration → *Table* on an `entry-list` section to bind rows. That path applies to other styles (`loop`, `data-container`, …) but is **ignored** for entry holders since core `0.1.35`. A section with only a legacy `data_config.table` binding and an empty **Data table** field renders **no rows**.
+**Do not** use Data configuration → *Table* on an `entry-list` section to bind rows. That path applies to other styles (`loop`, `data-container`, …) but is **ignored** for entry holders. A section with only a `data_config.table` binding and an empty **Data table** field renders **no rows**. A page bundle carries the table of a `data_config` as the `@section:<owner>` token for every style that is not an entry style; an entry style's `data_config` is exported as it is.
 
 You **may** still add Data configuration on the same section when you need **helper scopes** only — for example a `filters` scope whose values you reference inside the **Filter** property field (`{{filters.category}}`). Helper scopes do not replace **Data table**.
 
