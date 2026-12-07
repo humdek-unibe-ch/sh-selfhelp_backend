@@ -40,7 +40,7 @@ class UserNavigationStateService extends BaseService
      */
     public function recordLastVisited(User $user, string $platformCode, array $payload): array
     {
-        $pageId = $payload['page_id'] ?? $payload['pageId'] ?? null;
+        $pageId = $payload['page_id'] ?? null;
         if (!is_int($pageId) && !is_numeric($pageId)) {
             $this->throwBadRequest('page_id is required');
         }
@@ -156,7 +156,7 @@ class UserNavigationStateService extends BaseService
                 if (!is_array($node)) {
                     continue;
                 }
-                $id = $node['id_pages'] ?? $node['id'] ?? null;
+                $id = $node['id_pages'] ?? null;
                 if (is_numeric($id)) {
                     $ids[(int) $id] = true;
                 }

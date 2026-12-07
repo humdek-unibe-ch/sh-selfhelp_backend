@@ -3,7 +3,7 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-12-04 (public menu: kind not settings; `PUBLIC_NAVIGABLE_PAGE_TYPES` removed).
+Last verified: 2026-12-04 (public menu: kind not settings; `PUBLIC_NAVIGABLE_PAGE_TYPES` removed; a page bundle with `navigation.assignments` is refused).
 Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
@@ -261,7 +261,7 @@ Admin page create/update accepts `navigationAssignments` to add the new page to 
 
 ## Page bundle import/export
 
-Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v2.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. Legacy `navigation.assignments` in page bundles is warned and ignored.
+Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v2.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. A page bundle that carries `navigation.assignments` is refused by the validation (code `navigation_assignments_not_supported`): the export never writes it, so remove the key and assign the pages in the Navigation builder.
 
 ### Navigation bundle export/import
 

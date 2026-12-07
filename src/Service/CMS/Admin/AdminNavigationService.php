@@ -134,7 +134,7 @@ class AdminNavigationService extends BaseService
         $childPageIds = $this->normalizeIntList($data['child_page_ids'] ?? []);
         $includeDescendants = (bool) ($data['include_descendants'] ?? false);
 
-        $parentPageId = $data['page_id'] ?? $data['pageId'] ?? null;
+        $parentPageId = $data['page_id'] ?? null;
         $parentPage = null;
         if (is_int($parentPageId) || is_numeric($parentPageId)) {
             $parentPage = $this->pageRepository->find((int) $parentPageId);
@@ -232,8 +232,8 @@ class AdminNavigationService extends BaseService
             $itemTypeCode = $data['item_type'];
         }
         $this->assertTranslatableLabelsPresent($data, $itemTypeCode);
-        if (array_key_exists('parent_item_id', $data) || array_key_exists('parentItemId', $data)) {
-            $parentId = $data['parent_item_id'] ?? $data['parentItemId'] ?? null;
+        if (array_key_exists('parent_item_id', $data)) {
+            $parentId = $data['parent_item_id'];
             $parent = null;
             if (is_int($parentId) || is_numeric($parentId)) {
                 $parent = $this->navigationMenuItemRepository->find((int) $parentId);
@@ -535,8 +535,8 @@ class AdminNavigationService extends BaseService
             ));
         }
 
-        if (array_key_exists('page_id', $data) || array_key_exists('pageId', $data)) {
-            $pageId = $data['page_id'] ?? $data['pageId'] ?? null;
+        if (array_key_exists('page_id', $data)) {
+            $pageId = $data['page_id'];
             if (is_int($pageId) || is_numeric($pageId)) {
                 $page = $this->pageRepository->find((int) $pageId);
                 $item->setPage($page);
@@ -549,13 +549,13 @@ class AdminNavigationService extends BaseService
             $item->setExternalUrl($data['external_url']);
         }
 
-        if (array_key_exists('icon', $data) || array_key_exists('icon_override', $data) || array_key_exists('iconOverride', $data)) {
-            $icon = $data['icon'] ?? $data['icon_override'] ?? $data['iconOverride'] ?? null;
+        if (array_key_exists('icon', $data)) {
+            $icon = $data['icon'];
             $item->setIcon(is_string($icon) && $icon !== '' ? $icon : null);
         }
 
-        if (array_key_exists('mobile_icon', $data) || array_key_exists('mobileIcon', $data)) {
-            $mobileIcon = $data['mobile_icon'] ?? $data['mobileIcon'] ?? null;
+        if (array_key_exists('mobile_icon', $data)) {
+            $mobileIcon = $data['mobile_icon'];
             $item->setMobileIcon(is_string($mobileIcon) && $mobileIcon !== '' ? $mobileIcon : null);
         }
 
@@ -570,13 +570,13 @@ class AdminNavigationService extends BaseService
             $item->setPosition(10);
         }
 
-        if (array_key_exists('is_active', $data) || array_key_exists('isActive', $data)) {
-            $item->setIsActive((bool) ($data['is_active'] ?? $data['isActive'] ?? true));
+        if (array_key_exists('is_active', $data)) {
+            $item->setIsActive((bool) ($data['is_active'] ?? true));
         }
 
-        $parentId = $data['parent_item_id'] ?? $data['parentItemId'] ?? null;
+        $parentId = $data['parent_item_id'] ?? null;
         if ($parentId === null) {
-            if (array_key_exists('parent_item_id', $data) || array_key_exists('parentItemId', $data)) {
+            if (array_key_exists('parent_item_id', $data)) {
                 $item->setParentItem(null);
             }
         } elseif (is_int($parentId) || is_numeric($parentId)) {

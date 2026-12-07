@@ -34,7 +34,8 @@ class NavigationAssignmentService extends BaseService
     }
 
     /**
-     * @param list<array<string, mixed>> $assignments
+     * @param list<array<string, mixed>> $assignments Items of `navigationAssignments` in `requests/admin/create_page.json`:
+     *                                                `menuKey`, and optionally `parentItemId`, `position`, `iconOverride`
      */
     public function applyAssignmentsForPage(Page $page, array $assignments): void
     {
@@ -45,7 +46,7 @@ class NavigationAssignmentService extends BaseService
         /** @var list<NavigationMenuItem> $created */
         $created = [];
         foreach ($assignments as $assignment) {
-            $menuKey = $assignment['menuKey'] ?? $assignment['menu_key'] ?? null;
+            $menuKey = $assignment['menuKey'] ?? null;
             if (!is_string($menuKey) || $menuKey === '') {
                 continue;
             }
@@ -56,7 +57,7 @@ class NavigationAssignmentService extends BaseService
             }
 
             $parentItem = null;
-            $parentItemId = $assignment['parentItemId'] ?? $assignment['parent_item_id'] ?? null;
+            $parentItemId = $assignment['parentItemId'] ?? null;
             if (is_int($parentItemId) || (is_string($parentItemId) && $parentItemId !== '' && is_numeric($parentItemId))) {
                 $parentItem = $this->navigationMenuItemRepository->find((int) $parentItemId);
                 if (!$parentItem instanceof NavigationMenuItem) {
@@ -89,14 +90,9 @@ class NavigationAssignmentService extends BaseService
             $item->setPosition((int) $position);
             $item->setIsActive(true);
 
-            $icon = $assignment['icon'] ?? $assignment['iconOverride'] ?? $assignment['icon_override'] ?? null;
+            $icon = $assignment['iconOverride'] ?? null;
             if (is_string($icon) && $icon !== '') {
                 $item->setIcon($icon);
-            }
-
-            $mobileIcon = $assignment['mobileIcon'] ?? $assignment['mobile_icon'] ?? null;
-            if (is_string($mobileIcon) && $mobileIcon !== '') {
-                $item->setMobileIcon($mobileIcon);
             }
 
             // Page menu items take the page title; do not accept a free-form label (F270).
