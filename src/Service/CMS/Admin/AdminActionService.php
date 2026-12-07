@@ -76,6 +76,7 @@ class AdminActionService extends BaseService
         private readonly CacheService $cache,
         private readonly ActionAttachmentValidator $attachmentValidator,
         private readonly ActionPluginJobValidator $pluginJobValidator,
+        private readonly ActionConditionValidator $conditionValidator,
         private readonly ResourceReadIndex $resourceReadIndex,
         private readonly PluginActionJobTypes $pluginJobTypes,
         private readonly ActionAccessService $access,
@@ -844,9 +845,9 @@ class AdminActionService extends BaseService
     }
 
     /**
-     * The config as JSON text with the stable keys of C17 assigned, and the renames the texts have to follow. Files an
-     * action mails out must be assets the caller may view (F75), plugin jobs must be valid (C12) and a task job needs update
-     * on its groups (rule 4.6d).
+     * The config as JSON text with the stable keys of C17 assigned, and the renames the texts have to follow. Every
+     * condition must be the text the condition builder saves, files an action mails out must be assets the caller may
+     * view (F75), plugin jobs must be valid (C12) and a task job needs update on its groups (rule 4.6d).
      *
      * @return array{json: string|null, renames: array<string, list<string>>, kept: list<string>} `kept`: the text keys the
      *         normalized config still refers to (an old key that a copy left behind is one of them)
@@ -859,6 +860,7 @@ class AdminActionService extends BaseService
         }
         $assoc = $this->asAssocArray($decoded);
 
+        $this->conditionValidator->assertShape($assoc);
         $this->attachmentValidator->assertAllowed($assoc);
         $this->pluginJobValidator->assertValid($assoc);
         $this->access->assertCanUpdateTaskGroups($assoc);

@@ -16,7 +16,6 @@ namespace App\Service\Action;
 final class ActionConfig
 {
     public const CONDITION = 'condition';
-    public const JSON_LOGIC = 'jsonLogic';
     public const BLOCKS = 'blocks';
     public const JOBS = 'jobs';
     public const JOB_NAME = 'job_name';
