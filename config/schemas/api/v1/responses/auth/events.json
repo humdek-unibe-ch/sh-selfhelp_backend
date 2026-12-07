@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Auth Events Subscriber Bootstrap Response",
-    "description": "Mercure subscriber bootstrap payload returned by GET /cms-api/v1/auth/events. Contains the public hub URL, the per-user private topic IRI, and the JWT lifetime in seconds. Native clients receive a short-lived HMAC-SHA256 JWT scoped to that topic and subscribe with an Authorization bearer header. Browser clients can request transport=cookie, in which case the backend sets an HttpOnly mercureAuthorization cookie and token is null.",
+    "description": "Mercure subscriber bootstrap payload returned by GET /cms-api/v1/auth/events. Contains the public hub URL, the topic IRIs the caller may read, and the JWT lifetime in seconds. Native clients receive a short-lived HMAC-SHA256 JWT scoped to those topics and subscribe with an Authorization bearer header. Browser clients can request transport=cookie, in which case the backend sets an HttpOnly mercureAuthorization cookie and token is null.",
     "allOf": [
         { "$ref": "../common/_response_envelope.json" }
     ],
@@ -14,15 +14,10 @@
                     "format": "uri",
                     "description": "Public URL of the Mercure hub the subscriber should connect to (MERCURE_PUBLIC_URL). The internal MERCURE_URL used by Symfony to publish is intentionally NOT exposed."
                 },
-                "topic": {
-                    "type": ["string", "null"],
-                    "format": "uri",
-                    "description": "Per-user ACL change topic IRI, null for a guest (e.g. https://selfhelp.app/users/{id}/acl). Receives `acl-changed` events when the user's ACL version is bumped. Topics are opaque identifiers — never dereferenced."
-                },
                 "impersonationTopic": {
                     "type": ["string", "null"],
                     "format": "uri",
-                    "description": "Per-user impersonation-lifecycle topic IRI, null for a guest (e.g. https://selfhelp.app/users/{id}/impersonation). Receives `impersonation-status` events when an admin starts or stops impersonating this user. Both topics share the same subscriber JWT in the `token` field."
+                    "description": "Per-user impersonation-lifecycle topic IRI, null for a guest (e.g. https://selfhelp.app/users/{id}/impersonation). Receives `impersonation-status` events when an admin starts or stops impersonating this user. Topics are opaque identifiers — never dereferenced. All topics share the same subscriber JWT in the `token` field."
                 },
                 "systemUpdateTopic": {
                     "type": ["string", "null"],
@@ -42,7 +37,7 @@
                 },
                 "token": {
                     "type": ["string", "null"],
-                    "description": "Short-lived HMAC-SHA256 JWT to send as Authorization: Bearer <token> when subscribing to hubUrl. Authorises `topic`, `impersonationTopic`, and every IRI in `pluginTopics`, so the BFF only needs one upstream connection. Lifetime equals expiresIn seconds; the BFF should re-mint via this endpoint on every Mercure reconnect. `null` when `transport=cookie` was requested — the backend then sets an HttpOnly `mercureAuthorization` cookie instead."
+                    "description": "Short-lived HMAC-SHA256 JWT to send as Authorization: Bearer <token> when subscribing to hubUrl. Authorises `impersonationTopic`, `systemUpdateTopic`, every IRI in `syncTopics` and every IRI in `pluginTopics`, so the BFF only needs one upstream connection. Lifetime equals expiresIn seconds; the BFF should re-mint via this endpoint on every Mercure reconnect. `null` when `transport=cookie` was requested — the backend then sets an HttpOnly `mercureAuthorization` cookie instead."
                 },
                 "expiresIn": {
                     "type": "integer",
@@ -50,7 +45,7 @@
                     "description": "Lifetime of token in seconds (MERCURE_SUBSCRIBER_TTL). Treat as an upper bound."
                 }
             },
-            "required": ["hubUrl", "topic", "impersonationTopic", "systemUpdateTopic", "syncTopics", "pluginTopics", "token", "expiresIn"],
+            "required": ["hubUrl", "impersonationTopic", "systemUpdateTopic", "syncTopics", "pluginTopics", "token", "expiresIn"],
             "additionalProperties": false
         }
     },

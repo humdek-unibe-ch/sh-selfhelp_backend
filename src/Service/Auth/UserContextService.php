@@ -125,8 +125,7 @@ class UserContextService implements ResetInterface
     /**
      * The id of the *actual* admin behind an impersonation session, or
      * `null` if the caller is not impersonating. Reads RFC 8693 `act.sub`
-     * (with the legacy `impersonated_by` fallback for tokens minted before
-     * the v8 rewrite).
+     * and nothing else.
      */
     public function getImpersonatedByUserId(): ?int
     {
@@ -137,16 +136,9 @@ class UserContextService implements ResetInterface
 
         if (isset($payload['act']) && is_array($payload['act'])) {
             $act = $payload['act'];
-            if (isset($act['id_users']) && is_scalar($act['id_users'])) {
-                return (int) $act['id_users'];
-            }
             if (isset($act['sub']) && is_scalar($act['sub'])) {
                 return (int) $act['sub'];
             }
-        }
-
-        if (isset($payload['impersonated_by']) && is_scalar($payload['impersonated_by'])) {
-            return (int) $payload['impersonated_by'];
         }
 
         return null;

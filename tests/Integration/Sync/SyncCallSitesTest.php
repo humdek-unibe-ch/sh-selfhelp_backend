@@ -137,7 +137,7 @@ final class SyncCallSitesTest extends QaWebTestCase
         self::assertSame($holderVersion, $this->userVersion($holder), 'No write per holder.');
     }
 
-    public function testAUsersGroupChangeReachesThatUsersSyncTopicAndKeepsTheOldEvent(): void
+    public function testAUsersGroupChangeReachesThatUsersSyncTopicAndNothingElse(): void
     {
         $user = $this->qaUser();
         $group = $this->groups->createGroup('qa_callsite_user_group');
@@ -157,7 +157,7 @@ final class SyncCallSitesTest extends QaWebTestCase
             array_keys($sent),
             'Nobody else is told about one user.',
         );
-        self::assertTrue($this->aclChangedPublished((int) $user->getId()), 'The old acl-changed event is still published.');
+        self::assertFalse($this->retiredAclEventPublished(), 'The per-user acl-changed event is gone: the notice above is the only message.');
     }
 
     public function testPublishingAPageReachesItsViewersAndNotOthers(): void
@@ -239,16 +239,12 @@ final class SyncCallSitesTest extends QaWebTestCase
         return $out;
     }
 
-    private function aclChangedPublished(int $userId): bool
+    /** Whether any message of the last request is the retired per-user `acl-changed` event. */
+    private function retiredAclEventPublished(): bool
     {
         foreach ($this->recorder()->getUpdates() as $update) {
-            if ($update->getType() !== 'acl-changed') {
-                continue;
-            }
-            foreach ($update->getTopics() as $topic) {
-                if (is_string($topic) && str_contains($topic, '/users/' . $userId . '/')) {
-                    return true;
-                }
+            if ($update->getType() === 'acl-changed') {
+                return true;
             }
         }
 

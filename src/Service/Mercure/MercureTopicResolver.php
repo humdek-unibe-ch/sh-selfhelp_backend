@@ -15,7 +15,7 @@ namespace App\Service\Mercure;
  *
  * Mercure treats topics as opaque IRIs — they do not need to resolve to a
  * real resource, but the spec strongly recommends URL-shaped identifiers so
- * that wildcard subscriptions (e.g. `https://selfhelp.app/users/{id}/acl`)
+ * that wildcard subscriptions (e.g. `https://selfhelp.app/users/{id}/impersonation`)
  * remain unambiguous.
  *
  * Centralising the topic format here keeps publishers (Doctrine listeners,
@@ -32,18 +32,6 @@ final class MercureTopicResolver
 {
     public function __construct(private readonly string $topicPrefix)
     {
-    }
-
-    /**
-     * Per-user ACL change topic.
-     *
-     * Subscribers JWT-scoped to this topic receive `acl-changed` updates the
-     * moment {@see \App\Entity\User::bumpAclVersion()} is flushed for that
-     * user — see {@see \App\EventListener\AclVersionMercurePublisher}.
-     */
-    public function userAclTopic(int $userId): string
-    {
-        return rtrim($this->topicPrefix, '/') . '/users/' . $userId . '/acl';
     }
 
     /**
@@ -77,7 +65,7 @@ final class MercureTopicResolver
      * topic by {@see \App\EventListener\SystemUpdateMercurePublisher}, so the
      * System Maintenance page tracks the operation live over the existing
      * auth-events SSE connection instead of polling. Scoped to the requester's
-     * own user id (like the ACL topic) so the subscriber JWT minted by
+     * own user id (like the impersonation topic) so the subscriber JWT minted by
      * {@see \App\Controller\Api\V1\Auth\AuthEventsController::events()} only
      * ever exposes that user's own operations.
      */
