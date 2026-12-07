@@ -89,14 +89,17 @@ final class CrossInstallerRegistrySchemaParityTest extends TestCase
         $this->assertValidAgainst($registry . '/registry.json', $schemas . '/registry-index.schema.json');
 
         // Every published core release validates against the backend core schema.
-        foreach (glob($registry . '/releases/core/*.json') ?: [] as $coreRelease) {
+        $coreReleases = glob($registry . '/releases/core/*.json') ?: [];
+        self::assertNotEmpty($coreReleases, 'registry publishes at least one core release');
+        foreach ($coreReleases as $coreRelease) {
             $this->assertValidAgainst($coreRelease, $schemas . '/core-release.schema.json');
         }
 
-        // Every published plugin release validates against the backend plugin schema.
-        $pluginReleases = glob($registry . '/releases/plugins/*.json') ?: [];
-        self::assertNotEmpty($pluginReleases, 'registry publishes at least one plugin release');
-        foreach ($pluginReleases as $pluginRelease) {
+        // Every published plugin release validates against the backend plugin schema. The registry
+        // may publish none: a plugin release is removed when the plugin API or manifest shape it
+        // was built for is retired (SurveyJS 0.1.0 to 0.3.4, 2026-12-05), and the index allows an
+        // empty `plugins[]`.
+        foreach (glob($registry . '/releases/plugins/*.json') ?: [] as $pluginRelease) {
             $this->assertValidAgainst($pluginRelease, $schemas . '/plugin-release.schema.json');
         }
     }

@@ -20,6 +20,7 @@ use App\Repository\Plugin\PluginRepository;
 use App\Repository\Plugin\PluginSourceRepository;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -82,9 +83,13 @@ final class PluginAdminServiceAvailableTest extends TestCase
     /**
      * @param list<Plugin> $installedPlugins return of plugins->findAll()/findAllOrderedByName()
      */
-    private function makeService(string $cmsVersion, array $installedPlugins = []): PluginAdminService
-    {
-        $http = $this->fixtureHttpClient();
+    private function makeService(
+        string $cmsVersion,
+        array $installedPlugins = [],
+        ?HttpClientInterface $http = null,
+        ?LoggerInterface $logger = null,
+    ): PluginAdminService {
+        $http ??= $this->fixtureHttpClient();
 
         $source = new PluginSource('humdek-public', PluginSource::KIND_PUBLIC_REGISTRY, self::BASE_URL);
 
@@ -102,6 +107,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
         $this->inject($service, 'unifiedRegistryClient', new UnifiedRegistryClient($http, $this->trustedVerifier(), new NullLogger()));
         $this->inject($service, 'releaseResolver', new PluginReleaseResolver());
         $this->inject($service, 'httpClient', $http);
+        $this->inject($service, 'logger', $logger ?? new NullLogger());
         $this->inject($service, 'cmsVersion', $cmsVersion);
         $this->inject($service, 'sdkApiVersion', '0.1.0');
 
@@ -227,6 +233,48 @@ final class PluginAdminServiceAvailableTest extends TestCase
         self::assertStringEndsWith(
             'releases/plugins/sh2-shp-survey-js-0.2.0.json',
             $this->str($registryEntry['releaseUrl']),
+        );
+    }
+
+    /**
+     * A5: a registry source still publishing the retired inline single-version format
+     * offers nothing — neither an Available entry nor an update row — and the skip is
+     * logged. Its inline entry is not followed (only `registry.json` is requested).
+     */
+    public function testASourceStillInTheOldInlineFormatIsSkippedWithAWarning(): void
+    {
+        $inline = (string) json_encode(['plugins' => [[
+            'id' => 'qa-inline-plugin',
+            'name' => 'QA inline plugin',
+            'version' => '1.0.0',
+            'channel' => 'stable',
+            'manifestUrl' => self::BASE_URL . '/qa-inline-plugin/plugin.json',
+            'manifest' => ['id' => 'qa-inline-plugin', 'name' => 'QA inline plugin', 'version' => '1.0.0'],
+        ]]]);
+        /** @var list<string> $requested */
+        $requested = [];
+        $http = new MockHttpClient(static function (string $method, string $url) use ($inline, &$requested): MockResponse {
+            $requested[] = $url;
+            return new MockResponse($inline);
+        });
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(2))->method('warning')->with(
+            self::stringContains('skipped'),
+            self::callback(static fn (array $context): bool => ($context['source'] ?? null) === 'humdek-public'),
+        );
+
+        $installed = $this->installedPlugin('qa-inline-plugin', '0.9.0', pinned: false);
+        $service = $this->makeService('0.1.0', [], $http, $logger);
+        self::assertSame([], $service->listAvailableFromRegistries(), 'an inline entry is never offered as available');
+
+        $service = $this->makeService('0.1.0', [$installed], $http, $logger);
+        self::assertSame([], $service->listAvailableUpdates(), 'and never as an update of an installed plugin');
+
+        self::assertSame(
+            [self::BASE_URL . '/registry.json', self::BASE_URL . '/registry.json'],
+            $requested,
+            'only the index is read; the inline entry and its manifest are not followed',
         );
     }
 

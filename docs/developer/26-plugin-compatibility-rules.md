@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend and the plugin/registry ecosystem.
-Last verified: 2026-12-04 (plugin API 0.4.0); 2026-11-30 (bare `pluginApiVersion` rule).
+Last verified: 2026-12-04 (plugin API 0.5.0: one key per axis in a manifest); 2026-11-30 (bare `pluginApiVersion` rule).
 Source of truth: `src/Plugin/Versioning/PluginCompatibility.php`, `src/Plugin/Versioning/SemverHelper.php`, `src/Plugin/Versioning/PluginCompatibilityValidator.php`, `src/Plugin/Registry/Unified/PluginReleaseResolver.php`, `src/Service/System/SystemVersionService.php`, `src/Service/System/SystemUpdateService.php`, `src/Service/System/SystemAdvisoryService.php`.
 
 Every backend decision of the form "can this plugin run on this host / can this
@@ -26,9 +26,13 @@ A plugin declares compatibility on two independent axes. Each is a
 
 The author-facing manifest and the registry release document use different field
 names for the **same** meaning; the publisher maps `selfhelp` → `core` at build
-time (see `PluginRelease`). `PluginCompatibility::manifestCoreRange()` /
-`manifestPluginApiRange()` resolve either shape, preferring the author field and
-falling back to the registry field.
+time (see `PluginRelease`). Each document is read by its own keys only:
+`PluginCompatibility::manifestCoreRange()` reads `compatibility.selfhelp` of a
+manifest and nothing else, and `PluginReleaseResolver` reads the release
+document. A manifest that carries `compatibility.core`, `compatibility.pluginApi`
+or no top-level `pluginApiVersion` is refused when it is validated (plugin API
+0.5.0), with a message that names the key to use
+(`PluginManifestValidator`, test `PluginManifestValidatorRetiredKeysTest`).
 
 ### A bare plugin-API version means "at least, same major"
 
@@ -138,7 +142,7 @@ first" hint — they are never auto-updated).
 ## The version contract
 
 The ecosystem is pre-release `0.x`. On 2026-12-04 the backend is core
-**`0.2.0`** with plugin API **`0.4.0`** (`0.4.0` adds `security.requestHeaders`) (`config/services.yaml`
+**`0.2.0`** with plugin API **`0.5.0`** (`0.4.0` added `security.requestHeaders`; `0.5.0` removed the second names of manifest keys: a route's `permission`, `compatibility.core`, `compatibility.pluginApi`) (`config/services.yaml`
 `selfhelp_cms_version_default` / `selfhelp_plugin_api_version_default`, kept in
 sync with `release-manifest.json` by CI). A change to the plugin API raises
 `PLUGIN_API_VERSION` (rule 7.12). There is no `8.x` distribution;
@@ -152,6 +156,7 @@ and the operations guide
 
 - Helper semantics: `tests/Plugin/Versioning/PluginCompatibilityTest.php`.
 - Manifest-badge validator: `tests/Plugin/Versioning/PluginCompatibilityValidatorTest.php`.
+- One key per axis in a manifest (plugin API 0.5.0): `tests/Plugin/Manifest/PluginManifestValidatorRetiredKeysTest.php`.
 - Registry resolver (core + plugin-API + blocked): `tests/Plugin/Registry/Unified/PluginReleaseResolverTest.php`.
 - Core-update preflight (signed release, target-core gate, pinned block): `tests/Unit/Service/System/SystemUpdateServicePreflightTest.php`.
 - Advisory filtering: `tests/Unit/Service/System/SystemAdvisoryServiceTest.php`.

@@ -23,7 +23,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * the Ed25519 signature against the host's trusted keys, and (for install)
  * downloads + checksum-verifies the referenced `.shplugin` artifact.
  *
- * This is the backend sibling of `@shm/registry`'s `RegistryClient`. The two
+ * This is the backend sibling of the Manager's `RegistryClient` in `@shm/registry`. The two
  * verify the SAME signed release documents using a byte-identical canonical
  * form ({@see CanonicalJson} <-> `@shm/registry` `canonicalize`).
  *

@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (plugin API 0.4.0 row); 2026-12-03.
+Last verified: 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -95,7 +95,19 @@ the same change wave:
 - raise `sh-selfhelp_backend` → `supports.frontend` to the first frontend version that
   adopts it.
 
-> **Current floor (2026-12-02):** **frontend `>=0.2.0 <0.3.0` ⇄ core `>=0.2.0`** (the December 2026 revision
+> **Current floor (2026-12-04):** **frontend `>=0.2.2 <0.3.0` ⇄ core `>=0.2.0`** (one shape per contract, plugin
+> API `0.5.0`). The backend stopped accepting the second names of its request fields (the navigation menu and
+> assignment aliases, `childSectionId`, the single-section body of the add-section routes, `[i:id]` tokens in page
+> paths, the `?mobile` flag of the page routes), stopped reading the `impersonated_by` claim and publishing
+> `acl-changed`, no longer answers `topic` on `GET /auth/events`, and answers the add-section routes with an array only.
+> A translated field value is `{content}` (the SelfHelp 1 `meta` is gone from the page and the admin section payloads,
+> and a section bundle that carries it is refused), and a page without a title is listed with `title: null` (its
+> description no longer stands in for it).
+> Frontend 0.2.2 sends and reads only the one shape (`@selfhelp/shared` `1.37.0`), so a frontend before 0.2.2 cannot be
+> paired with this backend: `supports.frontend` in `release-manifest.json` is `>=0.2.2 <0.3.0`. The core version is
+> still `0.2.0` (the 0.2.0 wave is not released), so the frontend's `supports.core` `>=0.2.0 <0.3.0` stays as it is.
+>
+> **Floor of 2026-12-02:** **frontend `>=0.2.0 <0.3.0` ⇄ core `>=0.2.0`** (the December 2026 revision
 > rework, core 0.2.0: one revision journal with the deleted marker and restore, versioned actions with trigger logs,
 > pause, dry run and the needs-attention list, the participant timeline `GET /admin/users/{userId}/timeline`, and forms
 > filled in on behalf of a managed participant: `allow_on_behalf`, the permission `form.on_behalf`,
@@ -343,7 +355,7 @@ the same change wave:
 > (`{{system.user_name}}`/`{{system.user_code}}` + one-time
 > `{{system.special.activation_link|reset_link|platform_link}}`, with
 > `MailTemplateService` mapping the flat caller vars onto that nested context and
-> legacy flat tokens still resolving); the action picker offers
+> legacy flat tokens still resolving until the 0.2.0 cleanup removed them); the action picker offers
 > `recipient.*`/`record.<field_key>`/`system.*`. **Frontend 0.1.53** adopts the
 > unified endpoint across the page/config, action, data-config and custom-CSS/JSON
 > surfaces (and the section hook delegates to it), so it requires the new route and
@@ -695,12 +707,12 @@ the same change wave:
 | Component | Version | Anchored to |
 |-----------|---------|-------------|
 | Host CMS (`selfhelp.cms_version`) | `0.2.0` | December 2026 revision rework (core 0.2.0) |
-| Host plugin API (`selfhelp.plugin_api_version`) | `0.4.0` | consumed by plugin `compatibility.pluginApi`; 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive). The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@selfhelp/shared` (`PluginRuntime`), so a plugin that declares 0.4.0 needs a frontend on shared 1.36.0 or newer |
+| Host plugin API (`selfhelp.plugin_api_version`) | `0.5.0` | consumed by a manifest's top-level `pluginApiVersion` (a registry release document's `compatibility.pluginApi`); 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive), 0.5.0 removes the second names of manifest keys (a route's `permission`, `compatibility.core`, `compatibility.pluginApi`) and requires the `archive` block in an archive's `plugin.json`. The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@selfhelp/shared` (`PluginRuntime`), so a plugin that declares 0.5.0 needs a frontend on shared 1.37.0 or newer |
 | `@selfhelp/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
 | `sh-selfhelp_frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
 | `sh-selfhelp_frontend` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
 | `sh-selfhelp_frontend` → core (`release-manifest.json` `supports.core`) | `>=0.1.48 <0.2.0` | core 0.1.48 wave (role-scope) |
-| `sh-selfhelp_backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.2.0 <0.3.0` | frontend 0.2.0 adopts the December 2026 rework screens and routes (timeline, on-behalf picker, versioned actions; core 0.2.0) |
+| `sh-selfhelp_backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.2.2 <0.3.0` | frontend 0.2.2 sends only the one shape of each request and reads only the one shape of each response (plugin API 0.5.0, shared 1.37.0); 0.2.0 adopted the December 2026 rework screens and routes |
 | `sh-selfhelp_backend` → manager (`release-manifest.json` `supports.manager`) | `>=1.7.0` | manager that backs up form_files/assets/plugin volumes (registry `requiresManager` raised at publish) |
 | `selfhelp-mobile-preview` image (`sh-selfhelp_mobile`) | `0.1.35` | entry lists on the phone; floor-neutral for manager |
 | `selfhelp-mobile-preview` → core (`release-manifest.json` `supports.core`) | `>=0.1.45 <0.2.0` | list is the form; pair via `supports.core` |
@@ -708,9 +720,9 @@ the same change wave:
 | `sh-selfhelp_mobile` | `0.1.35` | `entry-form-list` / `data-view` renderer, participant create/edit/delete, history and conflict handling, uploads |
 | `sh-selfhelp_mobile` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-table style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
 | `sh-manager` (tool) | `1.6.6` | installs/routes/updates the mobile-preview service; **provisions it by default on every install** (auxiliary — a registry with no compatible preview does not fail the install) and bootstraps it via `update-mobile-preview`; runs the dual-axis plugin mobile gate (RN/Expo read from the descriptor's top-level `reactNativeVersion`/`expoSdkVersion`) |
-| `sh2-shp-survey-js` (`compatibility.selfhelp`) | `>=0.1.0` | open floor (manifest 0.3.4): accepted by core `0.2.0`. Its registry release record says `compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range the release resolver refuses on plugin API `0.2.0` and `0.3.0` (plugin repository and registry, not changed from the backend) |
-| `sh2-shp-survey-js` (`pluginApiVersion`) | `0.1.0` | host plugin API `0.1.0`; still accepted by host `0.3.0` (a bare version is a minimum within the same major) |
-| `sh2-shp-survey-js` (`compatibility.mobile`) | `^0.1.0` | mobile renderer contract axis (gated vs the preview image's `mobileRendererVersion`) |
+| `sh2-shp-survey-js` (`compatibility.selfhelp`) | `>=0.2.0` | open range (manifest 0.5.0): accepted by core `0.2.0`. The registry lists no release of the plugin yet: its 11 earlier release records (`compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range no current host accepts) were removed on 2026-12-05, and 0.5.0 reaches the registry through the plugin's signed release flow |
+| `sh2-shp-survey-js` (`pluginApiVersion`) | `0.5.0` | host plugin API `0.5.0` (manifest 0.5.0 declares each route's `permissions`, not the removed `permission`) |
+| `sh2-shp-survey-js` (`compatibility.mobile`) | `>=0.4.0` | mobile renderer contract axis (gated vs the preview image's `mobileRendererVersion`) |
 | `sh2-shp-survey-js` runtime targets | `react ^19`, `node ^22`, `reactNative ^0.83`, `expoSdk ^55` | client runtimes |
 
 > **Pre-1.0 SemVer.** SelfHelp core, the plugin API, and plugins are in the `0.x`
