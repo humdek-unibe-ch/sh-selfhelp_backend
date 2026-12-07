@@ -7,6 +7,11 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Changed (task `2026-12-07-fast-screen-proof`, fix round 1): the test Mercure hub of `docker-compose.test.yml`
+  lists its browser origins in `cors_origins` (frontend 3000 and 3100, mobile web app 8190, `localhost` and
+  `127.0.0.1`; `MERCURE_TEST_CORS_ORIGINS` replaces them) instead of `*`, so a credentialed `EventSource` of the
+  mobile web build is accepted by the browser. Test configuration only; no product change.
+
 - Changed (task `2026-12-04-sh1-leftovers`, part 1): a fresh install is seeded from SelfHelp 2 files. The seed
   migrations `Version20260501000100` to `Version20260501000400` load `db/seed/<table>.sql` through
   `migrations/SeedFilesTrait.php`; the SelfHelp 1 SQL dump and the trait that read it are deleted.

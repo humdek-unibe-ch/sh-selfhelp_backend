@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-07.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -104,6 +104,8 @@ composer test:release     # before pushing
 ```
 
 `docker-compose.test.yml` defines health checks for MySQL/Redis/Mercure so CI (and `--wait`) block until they are ready — never `sleep`.
+
+The test Mercure hub (host port 3002) lists its browser origins in `cors_origins` instead of `*`: a browser refuses a wildcard answer for a credentialed request, and the mobile web build subscribes with the hub cookie. The default list is the frontend (`localhost`/`127.0.0.1` on 3000 and 3100) and the mobile web app (8190); `MERCURE_TEST_CORS_ORIGINS` (space separated) replaces it when a port is moved. `publish_origins` stays `*`. The hub started by `.github/workflows/backend-tests.yml` is its own service definition and is not changed by this.
 
 ## QA fixtures and personas
 
