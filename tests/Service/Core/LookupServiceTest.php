@@ -70,6 +70,19 @@ final class LookupServiceTest extends QaKernelTestCase
         self::assertSame((int) $entity->getId(), $id, 'getLookupIdByCode must agree with findByTypeAndCode.');
     }
 
+    public function testDefaultUserTypeIsTheUserTypeResolvedByCode(): void
+    {
+        $default = $this->lookups->getDefaultUserType();
+
+        self::assertSame(LookupService::USER_TYPES, $default->getTypeCode());
+        self::assertSame(LookupService::USER_TYPES_USER, $default->getLookupCode());
+        self::assertSame(
+            $this->lookups->findByTypeAndCode(LookupService::USER_TYPES, LookupService::USER_TYPES_USER)?->getId(),
+            $default->getId(),
+            'The default user type is the lookup found by its code, not by an id.',
+        );
+    }
+
     public function testLookupIdByCodeIsNullForUnknownCode(): void
     {
         self::assertNull($this->lookups->getLookupIdByCode('qa_unknown_type', 'qa_unknown_code'));

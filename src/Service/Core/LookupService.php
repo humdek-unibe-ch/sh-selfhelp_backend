@@ -43,7 +43,6 @@ final class LookupService
     public const ASSET_TYPES = 'assetTypes';
     public const USER_TYPES = 'userTypes';
     public const USER_STATUS = 'userStatus';
-    public const STYLE_TYPE = 'styleType';
     public const PLUGINS = 'plugins';
     public const DATA_COL_DISPLAY_NAME_SOURCE = 'dataColDisplayNameSource';
     public const DATA_COL_VALUE_TYPES = 'dataColValueTypes';
@@ -205,7 +204,6 @@ final class LookupService
     public const NAVIGATION_MENU_ITEM_TYPES = 'navigationMenuItemTypes';
     public const NAVIGATION_SEARCH_MODES = 'navigationSearchModes';
     public const NAVIGATION_SEARCH_VISIBILITY = 'navigationSearchVisibility';
-    public const NAVIGATION_SEARCH_VISIBILITY_OVERRIDES = 'navigationSearchVisibilityOverrides';
     public const NAVIGATION_SEARCH_FIELD_POLICIES = 'navigationSearchFieldPolicies';
     public const NAVIGATION_START_MODES = 'navigationStartModes';
     public const NAVIGATION_MOBILE_START_SOURCES = 'navigationMobileStartSources';
@@ -280,25 +278,18 @@ final class LookupService
     // assetTypes
     public const ASSET_TYPES_CSS = 'css';
     public const ASSET_TYPES_ASSET = 'asset';
-    public const ASSET_TYPES_STATIC = 'static';
 
+    // styleRenderTargets
+    public const STYLE_RENDER_TARGETS_BOTH = 'both';
 
     // userTypes
     public const USER_TYPES_USER = 'user';
-    public const USER_TYPES_ADMIN = 'admin'; // If exists
 
     // userStatus
     public const USER_STATUS_INVITED = 'invited';
     public const USER_STATUS_ACTIVE = 'active';
     public const USER_STATUS_LOCKED = 'locked';
     public const USER_STATUS_IMPORTED = 'imported';
-
-    // styleType
-    public const STYLE_TYPE_VIEW = 'view';
-    public const STYLE_TYPE_COMPONENT = 'component';
-
-    // plugins
-    public const PLUGINS_CALC_SLEEP_EFFICIENCY = 'calc_sleep_efficiency';
 
     // resourceTypes
     public const RESOURCE_TYPES = 'resourceTypes';
@@ -331,13 +322,27 @@ final class LookupService
     }
 
     /**
-     * Get the default user type (used for new users)
-     * 
-     * @return Lookup|null The default user type lookup
+     * The type every new account gets: the `userTypes` row with the code `user`.
+     *
+     * `users.id_user_types` has no database default, so every create path
+     * (admin create, CSV import, registration, `app:create-admin-user`) sets
+     * the type through this method, by code. A missing row is a broken seed:
+     * it stops the create here with a clear message instead of a NOT NULL error.
+     *
+     * @throws \LogicException when the `userTypes` lookup `user` does not exist
      */
-    public function getDefaultUserType(): ?Lookup
+    public function getDefaultUserType(): Lookup
     {
-        return $this->lookupRepository->getDefaultUserType();
+        $userType = $this->findByTypeAndCode(self::USER_TYPES, self::USER_TYPES_USER);
+        if (!$userType instanceof Lookup) {
+            throw new \LogicException(sprintf(
+                'User type lookup %s/%s not found. Run the migrations: php bin/console doctrine:migrations:migrate.',
+                self::USER_TYPES,
+                self::USER_TYPES_USER
+            ));
+        }
+
+        return $userType;
     }
 
     /**
