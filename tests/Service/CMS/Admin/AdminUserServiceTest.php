@@ -10,10 +10,12 @@ declare(strict_types=1);
 namespace App\Tests\Service\CMS\Admin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Entity\Lookup;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Repository\UserRepository;
 use App\Service\CMS\Admin\AdminUserService;
+use App\Service\Core\LookupService;
 use App\Tests\Support\QaKernelTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -141,6 +143,25 @@ class AdminUserServiceTest extends QaKernelTestCase
         $this->assertFalse($result['blocked']);
 
         $this->adminUserService->deleteUser($this->adminId, $this->asInt($result['id']));
+    }
+
+    /**
+     * `users.id_user_types` has no database default: the admin screen sets the type by code.
+     *
+     * @group user-service
+     */
+    public function testCreateUserSetsTheUserTypeByCode(): void
+    {
+        $result = $this->createQaUser('type-by-code');
+        $userId = $this->asInt($result['id']);
+
+        $typeCode = $this->em->getConnection()->fetchOne(
+            'SELECT t.lookup_code FROM users u JOIN lookups t ON t.id = u.id_user_types AND t.type_code = :type WHERE u.id = :id',
+            ['type' => LookupService::USER_TYPES, 'id' => $userId],
+        );
+        $this->assertSame(LookupService::USER_TYPES_USER, $typeCode, 'An admin-created user has the user type.');
+
+        $this->adminUserService->deleteUser($this->adminId, $userId);
     }
 
     /**
@@ -617,6 +638,31 @@ class AdminUserServiceTest extends QaKernelTestCase
         $created = $this->service(UserRepository::class)->findOneByEmail($email);
         self::assertInstanceOf(User::class, $created);
         $this->assertContains('subject', array_map(static fn ($g) => $g->getName(), $created->getGroups()->toArray()));
+
+        $this->adminUserService->deleteUser($this->adminId, (int) $created->getId());
+    }
+
+    /**
+     * The CSV import creates users like the admin screen does: the type is set by code.
+     *
+     * @group user-service
+     */
+    public function testCsvImportSetsTheUserTypeByCode(): void
+    {
+        $email = $this->qaEmail('import-type');
+
+        $result = $this->adminUserService->importUsers($this->adminId, [
+            ['email' => $email, 'name' => 'qa_svc_import_type', 'user_name' => '', 'groups' => 'subject'],
+        ]);
+
+        $this->assertSame(1, $result['imported'], json_encode($result['errors']) ?: '');
+        $this->service(\Doctrine\ORM\EntityManagerInterface::class)->clear();
+        $created = $this->service(UserRepository::class)->findOneByEmail($email);
+        self::assertInstanceOf(User::class, $created);
+        $userType = $created->getUserType();
+        self::assertInstanceOf(Lookup::class, $userType, 'An imported user has a user type.');
+        $this->assertSame(LookupService::USER_TYPES, $userType->getTypeCode());
+        $this->assertSame(LookupService::USER_TYPES_USER, $userType->getLookupCode(), 'An imported user has the user type.');
 
         $this->adminUserService->deleteUser($this->adminId, (int) $created->getId());
     }

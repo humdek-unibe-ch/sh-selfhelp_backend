@@ -59,9 +59,8 @@ class AdminUserService extends BaseService
      * do about this user", and for a blocked+invited user the answer is
      * "unblock them first".
      *
-     * NOT EXHAUSTIVE: the `userStatus` lookup group also seeds `interested`
-     * and `auto_created` (legacy codes with no writer in this codebase). Users
-     * holding those statuses are counted in `total` but in no bucket, so
+     * NOT EXHAUSTIVE: `users.id_status` is nullable, and a user without a
+     * status is counted in `total` but in no bucket, so
      * `active + invited + imported + blocked <= total`. Do not present the
      * tiles as a breakdown that must sum. There is no `locked` status: the
      * constant LookupService::USER_STATUS_LOCKED has no seeded lookup row and
@@ -1476,7 +1475,7 @@ class AdminUserService extends BaseService
      * the original admin (`adminUserId`).
      *
      * @param int    $adminUserId       the admin id recovered from the JWT's
-     *                                  `act.sub` (or legacy `impersonated_by`)
+     *                                  `act.sub`
      * @param int    $targetUserId      the user being impersonated (`id_users`)
      * @param string $impersonationToken the raw JWT we want to invalidate
      * @return array<string, mixed>
@@ -1727,11 +1726,8 @@ class AdminUserService extends BaseService
             }
             $user->setUserType($userType);
         } elseif (!$user->getUserType()) {
-            // Set default user type for new users
-            $defaultUserType = $this->lookupService->getDefaultUserType();
-            if ($defaultUserType) {
-                $user->setUserType($defaultUserType);
-            }
+            // A new user gets the default type by code; the column has no database default.
+            $user->setUserType($this->lookupService->getDefaultUserType());
         }
     }
 

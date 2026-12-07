@@ -34,9 +34,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * Bootstrap helper to create a pre-validated admin user on a fresh install.
  *
  * The migrations seed groups, roles and lookups but DO NOT create any
- * humans-with-passwords (the legacy admin/sysadmin/tpf bcrypt hashes in
- * new_create_db.sql are intentionally NOT carried over because they
- * leak shared secrets). After running migrations on an empty database
+ * humans-with-passwords (no shared default login ships, because it would
+ * leak a shared secret). After running migrations on an empty database
  * the operator runs this command once to get a working admin login:
  *
  *   php bin/console app:create-admin-user admin@example.com "Admin User"
@@ -69,6 +68,7 @@ class CreateAdminUserCommand extends Command
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly CacheService $cache,
         private readonly MembershipRecorder $membership,
+        private readonly LookupService $lookupService,
     ) {
         parent::__construct();
     }
@@ -126,12 +126,11 @@ class CreateAdminUserCommand extends Command
             return Command::FAILURE;
         }
 
-        $userType = $em->getRepository(Lookup::class)->findOneBy([
-            'typeCode' => LookupService::USER_TYPES,
-            'lookupCode' => LookupService::USER_TYPES_USER,
-        ]);
-        if (!$userType instanceof Lookup) {
-            $io->error('User type lookup not found. Run migrations first.');
+        // `users.id_user_types` has no database default: the type is set by code.
+        try {
+            $userType = $this->lookupService->getDefaultUserType();
+        } catch (\LogicException $e) {
+            $io->error($e->getMessage());
             return Command::FAILURE;
         }
 

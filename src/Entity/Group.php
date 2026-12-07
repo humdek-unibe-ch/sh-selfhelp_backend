@@ -21,12 +21,6 @@ class Group
     #[ORM\OneToMany(mappedBy: 'group', targetEntity: UsersGroup::class, orphanRemoval: true)]
     private \Doctrine\Common\Collections\Collection $usersGroups;
 
-    /** @var \Doctrine\Common\Collections\Collection<int, ValidationCode> */
-    #[ORM\OneToMany(mappedBy: 'group', targetEntity: ValidationCode::class, orphanRemoval: true)]
-    private \Doctrine\Common\Collections\Collection $validationCodes;
-
-
-
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'id', type: 'integer')]
@@ -61,7 +55,6 @@ class Group
     public function __construct()
     {
         $this->usersGroups = new \Doctrine\Common\Collections\ArrayCollection();
-        $this->validationCodes = new \Doctrine\Common\Collections\ArrayCollection();
     }
 
     public function getId(): ?int
@@ -177,33 +170,6 @@ class Group
     {
         $this->acl_version = bin2hex(random_bytes(16));
 
-        return $this;
-    }
-
-    /**
-     * @return \Doctrine\Common\Collections\Collection<int, ValidationCode>
-     */
-    public function getValidationCodes(): \Doctrine\Common\Collections\Collection
-    {
-        return $this->validationCodes;
-    }
-
-    public function addValidationCode(ValidationCode $validationCode): self
-    {
-        if (!$this->validationCodes->contains($validationCode)) {
-            $this->validationCodes[] = $validationCode;
-            $validationCode->setGroup($this);
-        }
-        return $this;
-    }
-
-    public function removeValidationCode(ValidationCode $validationCode): self
-    {
-        if ($this->validationCodes->removeElement($validationCode)) {
-            if ($validationCode->getGroup() === $this) {
-                $validationCode->setGroup(null);
-            }
-        }
         return $this;
     }
 }

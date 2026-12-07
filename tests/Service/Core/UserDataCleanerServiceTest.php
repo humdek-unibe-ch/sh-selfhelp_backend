@@ -103,7 +103,9 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         $this->em->clear();
 
         $removed = $result->removed;
-        self::assertSame(1, $removed['scheduled_job_recipients'], 'The recipient row on someone else\'s job goes');
+        // Every email job carries its recipient snapshot: the one of the target's own job goes with the job, and the row
+        // that names the target on the control user's job goes too.
+        self::assertSame(2, $removed['scheduled_job_recipients'], 'The recipient rows of the target go: its own job\'s snapshot and the row on someone else\'s job');
         self::assertSame(1, $removed['scheduled_jobs']);
         self::assertSame(1, $removed['data_rows']);
         self::assertSame(1, $removed['data_cells']);
@@ -126,6 +128,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
         // ... and the control user keeps everything.
         self::assertSame(1, $this->countOwned(ScheduledJob::class, 'user', $controlId));
+        self::assertSame(1, $this->countOwned(ScheduledJobRecipient::class, 'user', $controlId), 'The snapshot row of the control user\'s own job stays');
         self::assertSame(1, $this->countOwned(DataRow::class, 'idUsers', $controlId));
         self::assertSame(1, $this->countOwned(ApiRequestLog::class, 'userId', $controlId));
         self::assertSame(1, $this->countOwned(Transaction::class, 'idUsers', $controlId));
