@@ -253,8 +253,7 @@ class PageController extends AbstractController
      * Priority:
      *   1. `X-Client-Type` header (`mobile` | `web` | `mobile_and_web`).
      *   2. `?platform` query parameter.
-     *   3. `?mobile` legacy flag (truthy => mobile).
-     *   4. Default: web.
+     *   3. Default: web.
      */
     private function resolvePageAccessMode(Request $request): string
     {
@@ -284,10 +283,6 @@ class PageController extends AbstractController
             if ($normalised === LookupService::PAGE_ACCESS_TYPES_WEB) {
                 return LookupService::PAGE_ACCESS_TYPES_WEB;
             }
-        }
-
-        if ($request->query->get('mobile') || $request->request->get('mobile')) {
-            return LookupService::PAGE_ACCESS_TYPES_MOBILE;
         }
 
         return LookupService::PAGE_ACCESS_TYPES_WEB;
