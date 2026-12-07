@@ -266,12 +266,10 @@ final class ScheduledJobEraser
             // The audit rows of these jobs keep their facts but lose the snapshot of the content (user, 2026-11-29).
             $this->scrubTransactionsOf($chunk);
 
-            // The schedule metadata (dates, time zone, rule) is not content: it stays beside the dates.
+            // The schedule metadata (dates, time zone, rule) is not content: it stays beside the dates (every job has it).
             $redacted += (int) $this->connection->executeStatement(
                 'UPDATE scheduled_jobs
-                    SET config = CASE WHEN JSON_EXTRACT(config, \'$.schedule\') IS NULL
-                                      THEN JSON_OBJECT(\'redacted\', TRUE)
-                                      ELSE JSON_OBJECT(\'redacted\', TRUE, \'schedule\', JSON_EXTRACT(config, \'$.schedule\')) END,
+                    SET config = JSON_OBJECT(\'redacted\', TRUE, \'schedule\', JSON_EXTRACT(config, \'$.schedule\')),
                         description = NULL,
                         record_ref = NULL,
                         id_data_rows = NULL,

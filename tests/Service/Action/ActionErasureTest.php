@@ -307,7 +307,7 @@ final class ActionErasureTest extends QaKernelTestCase
         ['action' => $actionId, 'coordinator' => $coordinator] = $this->coordinatorAction('qa_erase_table');
         $judged = (int) $this->action('qa_erase_table_judged', $this->config(
             [$this->block('qaerasejudgedblk1', [$this->emailJob('qaerasejudgedjob1')])],
-            [ActionConfig::CONDITION => ['==' => [['var' => 'language'], 99999]]],
+            [ActionConfig::CONDITION => '{"==":[{"var":"language"},99999]}'],
         ))->getId();
         $participant = $this->participant('erase.table.participant');
         $this->saveRecord($participant, ['qa_score' => self::SECRET]);

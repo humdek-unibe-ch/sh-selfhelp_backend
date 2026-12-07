@@ -44,8 +44,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Central service for creating, persisting, and executing scheduled jobs.
  *
- * This service acts as the single execution backbone for legacy-equivalent action
- * jobs, user-validation emails, direct emails, notifications, task jobs, and
+ * This service acts as the single execution backbone for action jobs,
+ * user-validation emails, direct emails, notifications, task jobs, and
  * reminder metadata persistence.
  */
 class JobSchedulerService extends BaseService
@@ -225,6 +225,7 @@ class JobSchedulerService extends BaseService
      */
     public function scheduleJobStrict(array $jobData, string $transactionBy): ScheduledJob
     {
+        $this->assertEmailHasRecipients($jobData);
         $jobData = $this->pinAttachments($jobData);
         $user = $this->getUserForJob($jobData);
 
@@ -301,9 +302,63 @@ class JobSchedulerService extends BaseService
             'date_to_be_executed' => new \DateTime('now', new \DateTimeZone('UTC')),
             'users' => [$userId],
             'email_config' => $defaultConfig,
+            'recipients' => $this->systemEmailRecipients($defaultConfig, $this->em->getRepository(User::class)->find($userId)),
         ];
 
         return $this->scheduleJob($jobData, LookupService::TRANSACTION_BY_BY_SYSTEM);
+    }
+
+    /**
+     * The recipient snapshot of a mail the system itself sends (account validation, password reset, 2FA): the first
+     * address of `recipient_emails`, else the email of the person the job belongs to, with the delivery policy of the
+     * mail. An email job is always created with its snapshot ({@see assertEmailHasRecipients()}); a mail that has no
+     * address answers an empty list, which refuses the job.
+     *
+     * @param array<string, mixed> $emailConfig
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function systemEmailRecipients(array $emailConfig, ?User $owner): array
+    {
+        $primaryEmail = $this->firstRecipientEmail($this->asString($emailConfig['recipient_emails'] ?? ''));
+        if ($primaryEmail === '') {
+            $primaryEmail = (string) ($owner?->getEmail() ?? '');
+        }
+        if ($primaryEmail === '') {
+            return [];
+        }
+
+        $policy = $this->asString($emailConfig['delivery_policy'] ?? '');
+        if ($policy === '') {
+            $policy = LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES;
+        }
+
+        return [[
+            'channel' => ScheduledJobRecipient::CHANNEL_EMAIL,
+            'recipient_type' => ScheduledJobRecipient::RECIPIENT_TYPE_TO,
+            'recipient_email' => $primaryEmail,
+            'delivery_policy' => $policy,
+        ]];
+    }
+
+    /**
+     * An email job is created with its recipient snapshot: every producer writes it (`recipients`), and nothing derives
+     * one later. Checked before the job row exists, so a refused job leaves nothing behind.
+     *
+     * @param array<string, mixed> $jobData
+     *
+     * @throws \InvalidArgumentException when an email job brings no recipient
+     */
+    private function assertEmailHasRecipients(array $jobData): void
+    {
+        if (($jobData['type'] ?? null) !== LookupService::JOB_TYPES_EMAIL) {
+            return;
+        }
+
+        $recipients = $jobData['recipients'] ?? null;
+        if (!is_array($recipients) || $recipients === []) {
+            throw new \InvalidArgumentException('An email job needs its recipient snapshot (`recipients`): no recipient address was given.');
+        }
     }
 
     /**
@@ -699,7 +754,8 @@ class JobSchedulerService extends BaseService
         if ($condition === null || $condition === '') {
             return ['passed' => true, 'error' => false, 'inputs' => []];
         }
-        if (!is_array($condition) && !is_string($condition)) {
+        if (!is_string($condition)) {
+            // A job stores the condition builder's text; any other shape is an error, never a pass.
             return ['passed' => false, 'error' => true, 'inputs' => []];
         }
 
@@ -1180,6 +1236,7 @@ class JobSchedulerService extends BaseService
         if ($userId) {
             $jobData['users'] = [$userId];
         }
+        $jobData['recipients'] = $this->systemEmailRecipients($emailConfig, $userId ? $this->em->getRepository(User::class)->find($userId) : null);
 
         $job = $this->scheduleJob($jobData, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
@@ -1338,9 +1395,10 @@ class JobSchedulerService extends BaseService
             $config['condition'] = $jobData['condition'];
         }
 
-        if (array_key_exists('schedule', $jobData)) {
-            $config['schedule'] = $jobData['schedule'];
-        }
+        // Every job has its schedule intent: an action job brings the one it was planned with; any other job (a mail the
+        // system sends, a plugin job, a recurring or planning job) is stamped here with its instant, so nothing reads a
+        // job without one.
+        $config['schedule'] = is_array($jobData['schedule'] ?? null) ? $jobData['schedule'] : $this->instantSchedule($job);
 
         if (array_key_exists('action_job_type', $jobData)) {
             $config['action_job_type'] = $jobData['action_job_type'];
@@ -1365,13 +1423,37 @@ class JobSchedulerService extends BaseService
     }
 
     /**
-     * Persist per-delivery recipient snapshots for a scheduled job.
+     * The schedule intent of a job whose producer brought none: its execution instant in the timezone of the person
+     * it belongs to (the CMS default timezone for a job without a person), never wall-clock. Same keys as the intent
+     * an action job carries.
      *
-     * When the caller supplies an explicit `recipients` list it is persisted
-     * verbatim. Otherwise, for email jobs, a single primary recipient snapshot
-     * is derived from `email_config.recipient_emails` (or the job user's email)
-     * so issue-#29 preference enforcement and admin display have an
-     * authoritative recipient record even for system/legacy scheduling paths.
+     * @return array<string, mixed>
+     */
+    private function instantSchedule(ScheduledJob $job): array
+    {
+        $userTimezone = $job->getUser()?->getTimezone()?->getLookupCode();
+        $hasUserTimezone = is_string($userTimezone) && $userTimezone !== '';
+        $timezone = $hasUserTimezone ? $userTimezone : $this->cmsPreferences->getDefaultTimezoneCode();
+
+        try {
+            $zone = new \DateTimeZone($timezone);
+        } catch (\Throwable) {
+            $zone = new \DateTimeZone('UTC');
+        }
+
+        return [
+            'wall_clock' => false,
+            'kind' => 'relative',
+            'local_datetime' => \DateTimeImmutable::createFromInterface($job->getDateToBeExecuted())->setTimezone($zone)->format('Y-m-d\TH:i:s'),
+            'timezone' => $zone->getName(),
+            'timezone_source' => $hasUserTimezone ? 'user' : 'cms_default',
+            'rule' => [],
+        ];
+    }
+
+    /**
+     * Persist the per-delivery recipient snapshots of a scheduled job: the `recipients` list its producer brought,
+     * verbatim. An email job always brings one ({@see assertEmailHasRecipients()}); no snapshot is derived here.
      *
      * @param array<string, mixed> $jobData
      *   The normalized job payload.
@@ -1379,39 +1461,15 @@ class JobSchedulerService extends BaseService
     private function storeRecipients(ScheduledJob $job, array $jobData): void
     {
         $explicit = $jobData['recipients'] ?? null;
-        if (is_array($explicit) && $explicit !== []) {
-            foreach ($explicit as $recipient) {
-                if (is_array($recipient)) {
-                    $this->persistRecipientSnapshot($job, $this->asAssocArray($recipient));
-                }
+        if (!is_array($explicit)) {
+            return;
+        }
+
+        foreach ($explicit as $recipient) {
+            if (is_array($recipient)) {
+                $this->persistRecipientSnapshot($job, $this->asAssocArray($recipient));
             }
-            return;
         }
-
-        if ($job->getJobType()->getLookupCode() !== LookupService::JOB_TYPES_EMAIL) {
-            return;
-        }
-
-        $emailConfig = $this->asAssocArray($jobData['email_config'] ?? null);
-        $primaryEmail = $this->firstRecipientEmail($this->asString($emailConfig['recipient_emails'] ?? ''));
-        if ($primaryEmail === '') {
-            $primaryEmail = (string) ($job->getUser()?->getEmail() ?? '');
-        }
-        if ($primaryEmail === '') {
-            return;
-        }
-
-        $policy = $this->asString($emailConfig['delivery_policy'] ?? '');
-        if ($policy === '') {
-            $policy = LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES;
-        }
-
-        $this->persistRecipientSnapshot($job, [
-            'channel' => ScheduledJobRecipient::CHANNEL_EMAIL,
-            'recipient_type' => ScheduledJobRecipient::RECIPIENT_TYPE_TO,
-            'recipient_email' => $primaryEmail,
-            'delivery_policy' => $policy,
-        ]);
     }
 
     /**
@@ -1461,17 +1519,13 @@ class JobSchedulerService extends BaseService
     }
 
     /**
-     * Resolve the primary email delivery target for a scheduled job.
-     *
-     * Prefers the first persisted email recipient snapshot (authoritative);
-     * falls back to the stored email config plus the job user for legacy rows.
-     *
-     * @param array<string, mixed> $emailConfig
-     *   The stored email config section.
+     * Resolve the primary email delivery target for a scheduled job: its first email recipient snapshot. An email job
+     * always has one (every producer writes it); a job without one has no recipient, and the run fails on the empty
+     * address.
      *
      * @return array{email: string, user: ?User, policy: string}
      */
-    private function resolvePrimaryEmailRecipient(ScheduledJob $job, array $emailConfig): array
+    private function resolvePrimaryEmailRecipient(ScheduledJob $job): array
     {
         foreach ($job->getRecipients() as $recipient) {
             if ($recipient->getChannel() !== ScheduledJobRecipient::CHANNEL_EMAIL) {
@@ -1486,31 +1540,7 @@ class JobSchedulerService extends BaseService
             ];
         }
 
-        $policy = $this->asString($emailConfig['delivery_policy'] ?? '');
-        if ($policy === '') {
-            $policy = LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES;
-        }
-
-        // Use only the explicitly configured recipient address. We intentionally
-        // do NOT fall back to the job user's email: a job created with an empty
-        // recipient list is a misconfiguration that must fail deterministically,
-        // and every real scheduling path (actions, admin, system mail) populates
-        // recipient_emails or a recipient snapshot.
-        $email = $this->firstRecipientEmail($this->asString($emailConfig['recipient_emails'] ?? ''));
-
-        // Only treat the job user as the preference owner when the resolved
-        // address actually belongs to them (or no explicit address was given).
-        $user = $job->getUser();
-        if ($user instanceof User) {
-            $userEmail = (string) ($user->getEmail() ?? '');
-            if ($email !== '' && strcasecmp($email, $userEmail) !== 0) {
-                $user = $this->resolveUserByEmail($email);
-            }
-        } elseif ($email !== '') {
-            $user = $this->resolveUserByEmail($email);
-        }
-
-        return ['email' => $email, 'user' => $user, 'policy' => $policy];
+        return ['email' => '', 'user' => null, 'policy' => LookupService::SCHEDULED_JOB_DELIVERY_POLICY_RESPECT_USER_PREFERENCES];
     }
 
     /**
@@ -1624,8 +1654,8 @@ class JobSchedulerService extends BaseService
         // e.g. a survey plugin wrapping `email` with extra
         // pre/post hooks). The registry is built from services tagged
         // `selfhelp.plugin.scheduled_job_handler` so it stays empty on
-        // hosts that have no plugin contributions. Plugin handlers keep the
-        // legacy bool contract; the bool is wrapped into a typed result here.
+        // hosts that have no plugin contributions. A plugin handler answers a
+        // bool (the plugin job contract); the bool is wrapped into a typed result here.
         $pluginHandler = $this->pluginScheduledJobs->get($jobType);
         if ($pluginHandler !== null) {
             // Issue #36: a plugin job that declares it delivers user-facing
@@ -1711,7 +1741,7 @@ class JobSchedulerService extends BaseService
         $config = $job->getConfig() ?? [];
         $emailConfig = $this->asAssocArray($config['email'] ?? null);
 
-        $target = $this->resolvePrimaryEmailRecipient($job, $emailConfig);
+        $target = $this->resolvePrimaryEmailRecipient($job);
         $recipients = trim($target['email']);
         if ($recipients === '') {
             $this->transactionService->logTransaction(

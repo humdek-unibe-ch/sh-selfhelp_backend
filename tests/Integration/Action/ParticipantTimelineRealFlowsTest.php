@@ -228,7 +228,7 @@ final class ParticipantTimelineRealFlowsTest extends QaKernelTestCase
     {
         $action = $this->action('qa_tl_flow_condition', $this->config(
             [$this->block(self::BLOCK, [$this->emailJob(self::JOB)])],
-            [ActionConfig::CONDITION => ['==' => [['var' => 'language'], 99999]]],
+            [ActionConfig::CONDITION => '{"==":[{"var":"language"},99999]}'],
         ));
         $actionId = (int) $action->getId();
         $user = $this->participant('tl.flow.condition');

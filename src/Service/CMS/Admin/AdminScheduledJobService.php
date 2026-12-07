@@ -456,7 +456,7 @@ class AdminScheduledJobService extends BaseService
             'date_to_be_executed' => $dateToBeExecuted->format('Y-m-d H:i:s'),
             'date_executed' => $dateExecuted?->format('Y-m-d H:i:s'),
             'email_subject' => $this->extractEmailSubjectForList($displayConfig),
-            'schedule' => $this->extractScheduleMetadata($job, $displayConfig),
+            'schedule' => $this->extractScheduleMetadata($displayConfig),
             'config' => $displayConfig,
             'transactions' => $jobTransactions
         ];
@@ -466,42 +466,27 @@ class AdminScheduledJobService extends BaseService
      * Surface the timezone-aware schedule intent for a job so the admin UI can
      * show, per job, the timezone it was calculated in and the intended local
      * ("wall-clock") execution time alongside the UTC-derived
-     * `date_to_be_executed`. The data is sourced from the persisted
-     * `config.schedule` written by the action scheduler; for legacy/system jobs
-     * with no stored intent it is derived from the UTC execution instant.
+     * `date_to_be_executed`. Every job carries its `config.schedule` (an action
+     * job the intent it was planned with, any other job the one
+     * `JobSchedulerService` stamps at creation), and this reads it as stored.
      *
      * @param array<string, mixed>|null $config
      *   The display-ready job config (already decoded), or null when absent.
      *
      * @return array{timezone: string, timezone_source: ?string, local_datetime: ?string, is_wall_clock: bool}
      */
-    private function extractScheduleMetadata(ScheduledJob $job, ?array $config): array
+    private function extractScheduleMetadata(?array $config): array
     {
-        $schedule = is_array($config) && isset($config['schedule']) && is_array($config['schedule']) ? $config['schedule'] : [];
+        $schedule = is_array($config) && is_array($config['schedule'] ?? null) ? $config['schedule'] : [];
 
-        $storedTimezone = $schedule['timezone'] ?? null;
-        $timezone = is_string($storedTimezone) && $storedTimezone !== ''
-            ? $storedTimezone
-            : ($job->getUser()?->getTimezone()?->getLookupCode() ?? $this->cmsPreferenceService->getDefaultTimezoneCode());
-
-        $storedLocal = $schedule['local_datetime'] ?? null;
-        $localDatetime = is_string($storedLocal) && $storedLocal !== '' ? $storedLocal : null;
-        if ($localDatetime === null) {
-            try {
-                $localDatetime = \DateTime::createFromInterface($job->getDateToBeExecuted())
-                    ->setTimezone(new \DateTimeZone($timezone))
-                    ->format('Y-m-d\TH:i:s');
-            } catch (\Throwable) {
-                $localDatetime = null;
-            }
-        }
-
+        $timezone = $schedule['timezone'] ?? null;
+        $localDatetime = $schedule['local_datetime'] ?? null;
         $timezoneSource = $schedule['timezone_source'] ?? null;
 
         return [
-            'timezone' => $timezone,
+            'timezone' => is_string($timezone) ? $timezone : '',
             'timezone_source' => is_string($timezoneSource) ? $timezoneSource : null,
-            'local_datetime' => $localDatetime,
+            'local_datetime' => is_string($localDatetime) && $localDatetime !== '' ? $localDatetime : null,
             'is_wall_clock' => ($schedule['wall_clock'] ?? false) === true,
         ];
     }
@@ -754,7 +739,7 @@ class AdminScheduledJobService extends BaseService
             'date_to_be_executed' => $dateToBeExecuted->format('Y-m-d H:i:s'),
             'date_executed' => $dateExecuted?->format('Y-m-d H:i:s'),
             'user_timezone' => $job->getUser()?->getTimezone()?->getLookupCode() ?? $this->cmsPreferenceService->getDefaultTimezoneCode(),
-            'schedule' => $this->extractScheduleMetadata($job, $displayConfig),
+            'schedule' => $this->extractScheduleMetadata($displayConfig),
             'recipients' => $this->formatRecipientsForDetail($job),
             'config' => $displayConfig
         ];
@@ -763,8 +748,9 @@ class AdminScheduledJobService extends BaseService
     /**
      * Build the recipient-info summary for the primary email recipient of a job.
      *
-     * Prefers the first persisted email recipient snapshot. Falls back to the
-     * job's linked user for legacy rows that have no snapshot.
+     * The first email recipient snapshot (every email job has one). A job of
+     * another type (a task, a notification) has none: its recipient is the
+     * person it belongs to.
      *
      * @return array{recipient_email: ?string, recipient_user_id: ?int, recipient_is_external: bool, delivery_policy: ?string}
      */

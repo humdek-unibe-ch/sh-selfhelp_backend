@@ -45,6 +45,10 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
 {
     private const TABLE = 'qa_c12_plan_table';
 
+    /** A condition as the action editor saves it: the JSON text of the rule the condition builder made. */
+    private const RULE_NOT_MET = '{"==":[1,2]}';
+    private const RULE_MET = '{"==":[1,1]}';
+
     private DataService $dataService;
     private JobSchedulerService $scheduler;
     private ScheduledJobWakeSignal $wake;
@@ -133,11 +137,11 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
     public function testAJobConditionThatFailsPlansNothingAndOneThatPassesPlansTheJob(): void
     {
         $blocked = $this->action(
-            [$this->noteJob(['item_id' => 7]) + [ActionConfig::CONDITION => [ActionConfig::JSON_LOGIC => ['==' => [1, 2]]]]],
+            [$this->noteJob(['item_id' => 7]) + [ActionConfig::CONDITION => self::RULE_NOT_MET]],
             'qa_c12_plan_job_cond_no',
         );
         $allowed = $this->action(
-            [$this->noteJob(['item_id' => 8]) + [ActionConfig::CONDITION => [ActionConfig::JSON_LOGIC => ['==' => [1, 1]]]]],
+            [$this->noteJob(['item_id' => 8]) + [ActionConfig::CONDITION => self::RULE_MET]],
             'qa_c12_plan_job_cond_yes',
         );
 
@@ -152,7 +156,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
         $action = $this->action(
             [$this->noteJob(['item_id' => 7])],
             'qa_c12_plan_block_cond',
-            [ActionConfig::CONDITION => [ActionConfig::JSON_LOGIC => ['==' => [1, 2]]]],
+            [ActionConfig::CONDITION => self::RULE_NOT_MET],
         );
 
         $this->save('x');
@@ -163,7 +167,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
     public function testTheConditionOnExecuteDecidesWhetherTheRunHappens(): void
     {
         $action = $this->action([$this->noteJob(['item_id' => 7]) + [
-            ActionConfig::ON_JOB_EXECUTE => [ActionConfig::CONDITION => [ActionConfig::JSON_LOGIC => ['==' => [1, 2]]]],
+            ActionConfig::ON_JOB_EXECUTE => [ActionConfig::CONDITION => self::RULE_NOT_MET],
         ]]);
         $this->save('x');
         $job = $this->onlyJob($action);
