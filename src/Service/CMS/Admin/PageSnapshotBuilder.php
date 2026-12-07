@@ -225,7 +225,7 @@ class PageSnapshotBuilder extends BaseService
      * Fetch translations for ALL languages for the given section ids.
      *
      * @param array<int, int> $sectionIds
-     * @return array<int, array<int, array<string, array{content: mixed, meta: mixed}>>> section id => language id => field name => content
+     * @return array<int, array<int, array<string, array{content: mixed}>>> section id => language id => field name => content
      */
     private function fetchAllLanguageTranslations(array $sectionIds): array
     {
@@ -234,7 +234,7 @@ class PageSnapshotBuilder extends BaseService
         }
 
         $qb = $this->translationRepository->createQueryBuilder('sft')
-            ->select('s.id AS section_id, f.id AS field_id, f.name AS field_name, l.id AS language_id, l.locale AS locale, sft.content, sft.meta')
+            ->select('s.id AS section_id, f.id AS field_id, f.name AS field_name, l.id AS language_id, l.locale AS locale, sft.content')
             ->leftJoin('sft.section', 's')
             ->leftJoin('sft.field', 'f')
             ->leftJoin('sft.language', 'l')
@@ -250,10 +250,7 @@ class PageSnapshotBuilder extends BaseService
             $languageId = $this->asInt($result['language_id'] ?? 0);
             $fieldName = $this->asString($result['field_name'] ?? '');
 
-            $translations[$sectionId][$languageId][$fieldName] = [
-                'content' => $result['content'] ?? null,
-                'meta' => $result['meta'] ?? null,
-            ];
+            $translations[$sectionId][$languageId][$fieldName] = ['content' => $result['content'] ?? null];
         }
 
         return $translations;

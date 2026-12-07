@@ -471,25 +471,21 @@ class AdminPageService extends BaseService
             }
 
             if (array_key_exists('pageAccessTypeCode', $pageData)) {
-                if ($pageData['pageAccessTypeCode'] === null) {
-                    // Set to null if explicitly provided as null
-                    $page->setPageAccessType(null);
-                } else {
-                    // Find the page access type lookup
-                    $pageAccessType = $this->lookupService->findByTypeAndCode(
-                        LookupService::PAGE_ACCESS_TYPES,
-                        $this->asString($pageData['pageAccessTypeCode'])
+                // `pages.id_page_access_types` is NOT NULL: the code must name an
+                // existing access type (the request schema allows strings only).
+                $pageAccessType = $this->lookupService->findByTypeAndCode(
+                    LookupService::PAGE_ACCESS_TYPES,
+                    $this->asString($pageData['pageAccessTypeCode'])
+                );
+
+                if (!$pageAccessType) {
+                    throw new ServiceException(
+                        'Invalid page access type',
+                        Response::HTTP_BAD_REQUEST
                     );
-
-                    if (!$pageAccessType) {
-                        throw new ServiceException(
-                            'Invalid page access type',
-                            Response::HTTP_BAD_REQUEST
-                        );
-                    }
-
-                    $page->setPageAccessType($pageAccessType);
                 }
+
+                $page->setPageAccessType($pageAccessType);
             }
 
             // CMS-in-CMS surface (public|cms). NULL clears the FK (resolves to

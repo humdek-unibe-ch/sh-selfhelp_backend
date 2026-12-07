@@ -331,14 +331,14 @@ class AdminPageController extends AbstractController
     /**
      * Add one or more sections to a page in a single atomic operation.
      *
-     * Accepts either a single-section payload (legacy shape) or a
-     * `{sections: [...]}` batch. Both are normalized into the same array
-     * and persisted in one transaction by the service. Returns either a
-     * single object (legacy shape) or an array (batch shape) to match the
-     * input.
+     * The body is `{sections: [...]}` (1 to 20 items, schema
+     * `requests/page/add_section_to_page`); a single-section body is refused
+     * with 400. The batch is persisted in one transaction by the service and
+     * the answer is always the array of results, one per input section, in the
+     * same order.
      *
      * @route /admin/pages/{page_id}/sections
-     * @method POST
+     * @method PUT
      */
     public function addSectionToPage(Request $request, int $page_id): Response
     {
@@ -348,16 +348,9 @@ class AdminPageController extends AbstractController
             $this->jsonSchemaValidationService
         );
 
-        $isBulkRequest = isset($data['sections']);
-        $sections = $isBulkRequest ? $this->asListOfArrays($data['sections']) : [$this->toAssocArray($data)];
+        $results = $this->adminPageService->addSectionToPage($page_id, $this->asListOfArrays($data['sections'] ?? null));
 
-        $results = $this->adminPageService->addSectionToPage($page_id, $sections);
-
-        return $this->responseFormatter->formatSuccess(
-            $isBulkRequest ? $results : $results[0],
-            null,
-            Response::HTTP_OK
-        );
+        return $this->responseFormatter->formatSuccess($results, null, Response::HTTP_OK);
     }
 
     public function removeSectionFromPage(int $page_id, int $section_id): Response

@@ -457,7 +457,7 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
             'sub' => (string) $targetId,
             'id_users' => $targetId,
             'impersonation' => true,
-            'act' => ['sub' => (string) $adminId, 'id_users' => $adminId],
+            'act' => ['sub' => (string) $adminId],
         ]);
 
         return $request;

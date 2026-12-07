@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
+Last verified: 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -536,9 +536,9 @@ Create a new section and add it directly to a page.
 
 **Permissions:** `admin.page.update`
 
-### Add Existing Section to Page
+### Add Existing Sections to Page
 
-Add an existing section to a page at a specific position.
+Add one or more existing sections to a page, each at a position, in one transaction. The body is always the batch `{sections: [...]}`; a body that names a single section (`{sectionId, ...}`) is refused with `400`.
 
 **Endpoint:** `PUT /cms-api/v1/admin/pages/{page_id}/sections`
 
@@ -548,15 +548,35 @@ Add an existing section to a page at a specific position.
 - `page_id`: ID of the page
 
 **Request Body:**
+[View JSON Schema](../../../config/schemas/api/v1/requests/page/add_section_to_page.json)
 ```json
 {
-  "sectionId": 15,
-  "position": 2,
-  "oldParentSectionId": null
+  "sections": [
+    { "sectionId": 15, "position": 2, "oldParentSectionId": null },
+    { "sectionId": 16, "position": 3 }
+  ]
 }
 ```
 
-**Response:** Same format as create section
+`sections` holds 1 to 20 items. Each item has `sectionId` (required) and may have `position`, `oldParentSectionId` and `oldParentPageId` (the link to the old parent is removed in the same transaction, which is how a section is moved).
+
+**Response:** `200 OK`; `data` is always the array of results, one per item, in the order of the request:
+```json
+{
+  "status": 200,
+  "message": "OK",
+  "error": null,
+  "logged_in": true,
+  "meta": {
+    "version": "v1",
+    "timestamp": "2025-01-23T10:30:00Z"
+  },
+  "data": [
+    { "id": 12, "position": 2 },
+    { "id": 13, "position": 3 }
+  ]
+}
+```
 
 **Permissions:** `admin.page.update`
 
@@ -676,9 +696,9 @@ Create a new section and add it as a child to an existing section.
 
 **Permissions:** `admin.page.update`
 
-### Add Section to Section
+### Add Sections to Section
 
-Move an existing section to be a child of another section.
+Add one or more existing sections as children of another section, or move them there, in one transaction. The body is always the batch `{sections: [...]}`; a body that names a single section (`{sectionId, ...}` or the former `{childSectionId, ...}`) is refused with `400`.
 
 **Endpoint:** `PUT /cms-api/v1/admin/pages/{page_id}/sections/{parent_section_id}/sections`
 
@@ -689,16 +709,18 @@ Move an existing section to be a child of another section.
 - `parent_section_id`: ID of the new parent section
 
 **Request Body:**
+[View JSON Schema](../../../config/schemas/api/v1/requests/section/add_section_to_section.json)
 ```json
 {
-  "childSectionId": 20,
-  "position": 1,
-  "oldParentPageId": 1,
-  "oldParentSectionId": 5
+  "sections": [
+    { "sectionId": 20, "position": 1, "oldParentPageId": 1, "oldParentSectionId": 5 }
+  ]
 }
 ```
 
-**Response:** Same format as create section
+`sections` holds 1 to 20 items. Each item has `sectionId` (required) and may have `position`, `oldParentPageId` and `oldParentSectionId` (the link to the old parent is removed in the same transaction).
+
+**Response:** `200 OK`; `data` is always the array of results, one per item, in the order of the request (`[{ "id": 14, "position": 1 }]`).
 
 **Permissions:** `admin.page.update`
 

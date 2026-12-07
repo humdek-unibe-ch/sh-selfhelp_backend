@@ -165,6 +165,7 @@ final class PageCreatorGrantTest extends QaWebTestCase
                 'create_public' => false,
                 'create_admin' => true,
                 'with_status' => false,
+                'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
             ], $this->creatorToken),
             Response::HTTP_CREATED,
         );

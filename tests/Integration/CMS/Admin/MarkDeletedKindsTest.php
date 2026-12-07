@@ -66,12 +66,6 @@ final class MarkDeletedKindsTest extends QaWebTestCase
         $this->tables = new DataTableFactory($this->em, $this->service(DataService::class));
     }
 
-    protected function tearDown(): void
-    {
-        $this->removeUploadedAssetFiles();
-        parent::tearDown();
-    }
-
     public function testADeletedPageIsMarkedHiddenNotServedAndRestorable(): void
     {
         [$page] = $this->pages->createFormPage('qa_md_page', openAccess: true);

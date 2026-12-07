@@ -150,7 +150,7 @@ final class PageDraftVersionTest extends QaWebTestCase
         $second = $this->createSection($pageId, $containerStyle, 10, $admin);
         $this->assertWriteRaisesVersion($pageId, 'PUT', '/sections/' . $first, ['sectionName' => 'qa_ver_renamed', 'contentFields' => [], 'propertyFields' => []], $admin);
         $this->assertWriteRaisesVersion($pageId, 'DELETE', '/sections/' . $second, null, $admin, Response::HTTP_NO_CONTENT);
-        $this->assertWriteRaisesVersion($pageId, 'PUT', '/sections', ['sectionId' => $second, 'position' => 20], $admin);
+        $this->assertWriteRaisesVersion($pageId, 'PUT', '/sections', ['sections' => [['sectionId' => $second, 'position' => 20]]], $admin);
 
         // Import into the page.
         $this->assertWriteRaisesVersion($pageId, 'POST', '/sections/import', ['position' => 0, 'sections' => []], $admin);
