@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01 (the refusal of text under the locale `all` added; the rest as verified on 2026-11-30: style types live in `@selfhelp/shared`, no frontend codegen).
+Last verified: 2026-12-04 (a translation entry is `{content}` only and `null` content is refused, `meta` retired; the refusal of text under the locale `all` added on 2026-12-01; style types live in `@selfhelp/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -72,8 +72,9 @@ Example (minimized export of one hero container):
 Emission rules:
 
 - A field translation entry is emitted **only** when
-  `content !== rel_fields_styles.default_value` **or** `meta !== null`.
-- `meta` is emitted only when non-null.
+  `content !== rel_fields_styles.default_value`.
+- An entry is `{ "content": "…" }` and nothing else. Any other key is refused
+  on import, the `meta` of the retired SelfHelp 1 field value included.
 - `global_fields` (holds `condition`, `data_config`, `css`, `css_mobile`,
   `debug`) — each key is emitted only when non-null/non-empty; `debug` only
   when `true`. The whole object is omitted when every key would be.
@@ -82,15 +83,15 @@ Emission rules:
 - `section_name` is optional on import — backend auto-generates `"-{timestamp}"`.
 - Booleans are stored as `"0"` / `"1"` strings in translation entries;
   `global_fields.debug` is the only real JSON boolean.
-- `content: null` is **accepted** by the schema for forward-compat with
-  older exporters, but the import path normalizes it to `""` before
-  persisting. The underlying column
-  `sections_fields_translation.content` is `TEXT NOT NULL` and the entity
-  setter takes a non-nullable `string`. So a round-trip
-  `export → import` will turn any latent `null` content into `""`.
-  This is intentional: it means consumers never have to handle a `null`
-  translation, and it kills a class of bugs where stale `null` values
-  would resurface after a restore.
+- `content` is a text; an empty string is a blank value. A missing or `null`
+  `content` is refused on import (by the request schema on the section import
+  route, `missing_content` in the 422 `data.errors[]` of a bundle). The column
+  `sections_fields_translation.content` is
+  `TEXT NOT NULL`, so a translation is never `null`.
+- A key other than `content` in a translation entry (for example the retired
+  `meta`) is refused the same way: by the request schema of the section import
+  route (the message names the key), and as `unknown_key` with the path of the
+  key in the 422 `data.errors[]` of a bundle.
 
 The frontend helper `readJsonFile` now only enforces that the top-level is
 an array and that each entry has a `style_name`. Every other integrity check

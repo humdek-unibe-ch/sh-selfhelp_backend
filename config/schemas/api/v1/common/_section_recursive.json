@@ -64,19 +64,11 @@
             "description": "Debug flag for the section"
         },
         "data_config": {
-            "oneOf": [
-                {
-                    "type": "array",
-                    "description": "Array of data configuration objects",
-                    "items": {
-                        "type": "object"
-                    }
-                },
-                {
-                    "type": ["integer", "string", "null"],
-                    "description": "Data configuration as single value (legacy support)"
-                }
-            ]
+            "type": ["array", "null"],
+            "description": "The parsed data configuration of the section: a list of configuration objects, or null when the section has none.",
+            "items": {
+                "type": "object"
+            }
         },
         "can_have_children": {
             "type": ["integer", "null"],
@@ -98,10 +90,6 @@
                         "content": {
                             "type": "string",
                             "description": "Level content as string"
-                        },
-                        "meta": {
-                            "type": ["string", "null"],
-                            "description": "Level metadata"
                         }
                     },
                     "required": ["content"]
@@ -176,10 +164,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Image source URL"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Image metadata"
                             }
                         },
                         "required": ["content"]
@@ -190,10 +174,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Alt text for the image"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Alt text metadata"
                             }
                         },
                         "required": ["content"]
@@ -213,49 +193,9 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading title content"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Title metadata"
                             }
                         },
                         "required": ["content"]
-                    }
-                }
-            }
-        },
-        {
-            "if": {
-                "properties": { "style_name": { "const": "plaintext" } }
-            },
-            "then": {
-                "properties": {
-                    "text": {
-                        "type": "object",
-                        "properties": {
-                            "content": {
-                                "type": "string",
-                                "description": "Plain text content"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text metadata"
-                            }
-                        },
-                        "required": ["content"]
-                    },
-                    "is_paragraph": {
-                        "type": "object",
-                        "properties": {
-                            "content": {
-                                "type": "string",
-                                "description": "Whether to wrap in paragraph tags"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Paragraph setting metadata"
-                            }
-                        }
                     }
                 }
             }
@@ -272,10 +212,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Link URL"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "URL metadata"
                             }
                         },
                         "required": ["content"]
@@ -286,10 +222,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Link label/text"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Label metadata"
                             }
                         },
                         "required": ["content"]
@@ -300,10 +232,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Whether to open in new tab"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "New tab setting metadata"
                             }
                         }
                     }
@@ -322,10 +250,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button action URL"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "URL metadata"
                             }
                         },
                         "required": ["content"]
@@ -336,10 +260,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button type (primary, secondary, etc.)"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button type metadata"
                             }
                         },
                         "required": ["content"]
@@ -350,10 +270,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button label/text"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button label metadata"
                             }
                         },
                         "required": ["content"]
@@ -364,10 +280,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel label metadata"
                             }
                         }
                     },
@@ -377,10 +289,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Confirmation dialog title"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Confirmation title metadata"
                             }
                         }
                     },
@@ -390,10 +298,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Confirmation continue button text"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Continue button metadata"
                             }
                         }
                     },
@@ -403,10 +307,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Confirmation dialog message"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Confirmation message metadata"
                             }
                         }
                     }
@@ -425,10 +325,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text content"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text metadata"
                             }
                         },
                         "required": ["content"]
@@ -439,10 +335,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -452,10 +344,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine color configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Color metadata"
                             }
                         }
                     },
@@ -465,10 +353,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine size configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Size metadata"
                             }
                         },
                         "required": ["content"]
@@ -479,10 +363,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -492,10 +372,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Font weight configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Font weight metadata"
                             }
                         }
                     },
@@ -505,10 +381,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Font style configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Font style metadata"
                             }
                         }
                     },
@@ -518,10 +390,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text decoration configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text decoration metadata"
                             }
                         }
                     },
@@ -531,10 +399,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text transform configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text transform metadata"
                             }
                         }
                     },
@@ -544,10 +408,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text alignment configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text alignment metadata"
                             }
                         }
                     },
@@ -557,10 +417,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text variant configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text variant metadata"
                             }
                         }
                     },
@@ -570,10 +426,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Text gradient configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text gradient metadata"
                             }
                         }
                     },
@@ -583,10 +435,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Text truncation configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text truncation metadata"
                             }
                         }
                     },
@@ -596,10 +444,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Line clamp configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Line clamp metadata"
                             }
                         }
                     },
@@ -609,10 +453,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text inherit configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text inherit metadata"
                             }
                         }
                     },
@@ -622,10 +462,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text span configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text span metadata"
                             }
                         }
                     }
@@ -644,10 +480,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Form name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Form name metadata"
                             }
                         },
                         "required": ["content"]
@@ -658,10 +490,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether this is a log form"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Log form metadata"
                             }
                         },
                         "required": ["content"]
@@ -672,10 +500,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -685,10 +509,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -698,10 +518,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button size configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button size metadata"
                             }
                         }
                     },
@@ -711,10 +527,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button radius configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button radius metadata"
                             }
                         }
                     },
@@ -724,10 +536,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button variant configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button variant metadata"
                             }
                         }
                     },
@@ -737,10 +545,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button position configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button position metadata"
                             }
                         }
                     },
@@ -750,10 +554,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button order configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button order metadata"
                             }
                         }
                     },
@@ -763,10 +563,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Save button color"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Save button color metadata"
                             }
                         }
                     },
@@ -776,10 +572,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button color"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel button color metadata"
                             }
                         }
                     },
@@ -789,10 +581,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Redirect URL after form submission"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Redirect metadata"
                             }
                         }
                     },
@@ -802,10 +590,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button URL"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel URL metadata"
                             }
                         }
                     },
@@ -815,10 +599,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Success alert message"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Success alert metadata"
                             }
                         }
                     },
@@ -828,10 +608,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Save button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Save button label metadata"
                             }
                         }
                     },
@@ -841,10 +617,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel button label metadata"
                             }
                         }
                     },
@@ -854,10 +626,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Error alert message"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Error alert metadata"
                             }
                         }
                     }
@@ -876,10 +644,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Form name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Form name metadata"
                             }
                         },
                         "required": ["content"]
@@ -890,10 +654,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether this is a log form"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Log form metadata"
                             }
                         },
                         "required": ["content"]
@@ -904,10 +664,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -917,10 +673,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -930,10 +682,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button size configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button size metadata"
                             }
                         }
                     },
@@ -943,10 +691,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button radius configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button radius metadata"
                             }
                         }
                     },
@@ -956,10 +700,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button variant configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button variant metadata"
                             }
                         }
                     },
@@ -969,10 +709,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button position configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button position metadata"
                             }
                         }
                     },
@@ -982,10 +718,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Button order configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Button order metadata"
                             }
                         }
                     },
@@ -995,10 +727,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Save button color"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Save button color metadata"
                             }
                         }
                     },
@@ -1008,10 +736,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Update button color"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Update button color metadata"
                             }
                         }
                     },
@@ -1021,10 +745,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button color"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel button color metadata"
                             }
                         }
                     },
@@ -1034,10 +754,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Redirect URL after form submission"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Redirect metadata"
                             }
                         }
                     },
@@ -1047,10 +763,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Cancel button URL"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel URL metadata"
                             }
                         }
                     },
@@ -1060,10 +772,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Success alert message"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Success alert metadata"
                             }
                         }
                     },
@@ -1073,10 +781,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Save button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Save button label metadata"
                             }
                         }
                     },
@@ -1086,10 +790,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Update button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Update button label metadata"
                             }
                         }
                     },
@@ -1099,10 +799,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Cancel button label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Cancel button label metadata"
                             }
                         }
                     },
@@ -1112,10 +808,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Error alert message"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Error alert metadata"
                             }
                         }
                     }
@@ -1134,10 +826,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is required"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Required field metadata"
                             }
                         }
                     },
@@ -1147,10 +835,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field name metadata"
                             }
                         },
                         "required": ["content"]
@@ -1161,10 +845,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field value"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field value metadata"
                             }
                         }
                     },
@@ -1174,10 +854,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is disabled"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Disabled field metadata"
                             }
                         }
                     },
@@ -1187,10 +863,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -1200,10 +872,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is translatable"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Translatable metadata"
                             }
                         }
                     },
@@ -1213,10 +881,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine size configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Size metadata"
                             }
                         }
                     },
@@ -1226,10 +890,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine radius configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Radius metadata"
                             }
                         }
                     },
@@ -1239,10 +899,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Left icon configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Left icon metadata"
                             }
                         }
                     },
@@ -1252,10 +908,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Right icon configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Right icon metadata"
                             }
                         }
                     },
@@ -1265,10 +917,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -1278,10 +926,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text input variant"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text input variant metadata"
                             }
                         }
                     },
@@ -1291,10 +935,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Label metadata"
                             }
                         }
                     },
@@ -1304,10 +944,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field placeholder"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Placeholder metadata"
                             }
                         }
                     },
@@ -1317,10 +953,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field description"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Description metadata"
                             }
                         }
                     }
@@ -1339,10 +971,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is required"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Required field metadata"
                             }
                         }
                     },
@@ -1352,10 +980,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field name metadata"
                             }
                         },
                         "required": ["content"]
@@ -1366,10 +990,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field value"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field value metadata"
                             }
                         }
                     },
@@ -1379,10 +999,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is disabled"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Disabled field metadata"
                             }
                         }
                     },
@@ -1392,10 +1008,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is locked after submit"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Locked after submit metadata"
                             }
                         }
                     },
@@ -1405,10 +1017,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -1418,10 +1026,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is translatable"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Translatable metadata"
                             }
                         }
                     },
@@ -1431,10 +1035,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine variant configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Variant metadata"
                             }
                         }
                     },
@@ -1444,10 +1044,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine size configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Size metadata"
                             }
                         }
                     },
@@ -1457,10 +1053,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine radius configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Radius metadata"
                             }
                         }
                     },
@@ -1470,10 +1062,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Left icon configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Left icon metadata"
                             }
                         }
                     },
@@ -1483,10 +1071,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Right icon configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Right icon metadata"
                             }
                         }
                     },
@@ -1496,10 +1080,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -1509,10 +1089,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Textarea autosize configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Textarea autosize metadata"
                             }
                         }
                     },
@@ -1522,10 +1098,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Minimum rows configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Minimum rows metadata"
                             }
                         }
                     },
@@ -1535,10 +1107,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Maximum rows configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Maximum rows metadata"
                             }
                         }
                     },
@@ -1548,10 +1116,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Textarea resize configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Textarea resize metadata"
                             }
                         }
                     },
@@ -1561,10 +1125,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Textarea variant configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Textarea variant metadata"
                             }
                         }
                     },
@@ -1574,10 +1134,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Textarea rows configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Textarea rows metadata"
                             }
                         }
                     },
@@ -1587,10 +1143,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Label metadata"
                             }
                         }
                     },
@@ -1600,10 +1152,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field placeholder"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Placeholder metadata"
                             }
                         }
                     },
@@ -1613,10 +1161,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field description"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Description metadata"
                             }
                         }
                     }
@@ -1635,10 +1179,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is required"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Required field metadata"
                             }
                         }
                     },
@@ -1648,10 +1188,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field name metadata"
                             }
                         },
                         "required": ["content"]
@@ -1662,10 +1198,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field value"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field value metadata"
                             }
                         }
                     },
@@ -1675,10 +1207,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is disabled"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Disabled field metadata"
                             }
                         }
                     },
@@ -1688,10 +1216,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -1701,10 +1225,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Datepicker type (date, datetime, etc.)"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Datepicker type metadata"
                             }
                         }
                     },
@@ -1714,10 +1234,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Date format configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Date format metadata"
                             }
                         }
                     },
@@ -1727,10 +1243,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Datepicker locale"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Locale metadata"
                             }
                         }
                     },
@@ -1740,10 +1252,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Minimum date configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Minimum date metadata"
                             }
                         }
                     },
@@ -1753,10 +1261,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Maximum date configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Maximum date metadata"
                             }
                         }
                     },
@@ -1766,10 +1270,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "First day of week configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "First day of week metadata"
                             }
                         }
                     },
@@ -1779,10 +1279,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Weekend days configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Weekend days metadata"
                             }
                         }
                     },
@@ -1792,10 +1288,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the datepicker is clearable"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Clearable metadata"
                             }
                         }
                     },
@@ -1805,10 +1297,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether deselection is allowed"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Allow deselect metadata"
                             }
                         }
                     },
@@ -1818,10 +1306,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the datepicker is readonly"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Readonly metadata"
                             }
                         }
                     },
@@ -1831,10 +1315,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to show time grid"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Time grid metadata"
                             }
                         }
                     },
@@ -1844,10 +1324,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Consistent weeks configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Consistent weeks metadata"
                             }
                         }
                     },
@@ -1857,10 +1333,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Hide outside dates configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Hide outside dates metadata"
                             }
                         }
                     },
@@ -1870,10 +1342,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Hide weekends configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Hide weekends metadata"
                             }
                         }
                     },
@@ -1883,10 +1351,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Time step configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Time step metadata"
                             }
                         }
                     },
@@ -1896,10 +1360,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Time format configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Time format metadata"
                             }
                         }
                     },
@@ -1909,10 +1369,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Date format configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Date format metadata"
                             }
                         }
                     },
@@ -1922,10 +1378,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Time grid configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Time grid metadata"
                             }
                         }
                     },
@@ -1935,10 +1387,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to include seconds"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Seconds metadata"
                             }
                         }
                     },
@@ -1948,10 +1396,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Label metadata"
                             }
                         }
                     },
@@ -1961,10 +1405,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field description"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Description metadata"
                             }
                         }
                     },
@@ -1974,10 +1414,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Datepicker placeholder"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Placeholder metadata"
                             }
                         }
                     }
@@ -1996,10 +1432,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is required"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Required field metadata"
                             }
                         }
                     },
@@ -2009,10 +1441,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field name"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field name metadata"
                             }
                         },
                         "required": ["content"]
@@ -2023,10 +1451,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field value"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Field value metadata"
                             }
                         }
                     },
@@ -2036,10 +1460,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is disabled"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Disabled field metadata"
                             }
                         }
                     },
@@ -2049,10 +1469,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -2062,10 +1478,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether the field is translatable"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Translatable metadata"
                             }
                         }
                     },
@@ -2075,10 +1487,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     },
@@ -2088,10 +1496,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Rich text editor variant"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Rich text editor variant metadata"
                             }
                         }
                     },
@@ -2101,10 +1505,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Bubble menu configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Bubble menu metadata"
                             }
                         }
                     },
@@ -2114,10 +1514,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Text color configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Text color metadata"
                             }
                         }
                     },
@@ -2127,10 +1523,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Task list configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Task list metadata"
                             }
                         }
                     },
@@ -2140,10 +1532,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Field label"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Label metadata"
                             }
                         }
                     },
@@ -2153,10 +1541,6 @@
                             "content": {
                                 "type": ["string", "null"],
                                 "description": "Field description"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Description metadata"
                             }
                         }
                     },
@@ -2166,10 +1550,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Rich text editor placeholder"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Placeholder metadata"
                             }
                         }
                     }
@@ -2188,10 +1568,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Box content"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Box content metadata"
                             }
                         }
                     },
@@ -2201,10 +1577,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Mantine spacing configuration"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Spacing metadata"
                             }
                         }
                     },
@@ -2214,10 +1586,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Whether to use Mantine styling"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Mantine style metadata"
                             }
                         }
                     }
@@ -2239,10 +1607,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the about block"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     },
@@ -2252,10 +1616,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the frameworks list"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     },
@@ -2265,10 +1625,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the plugins list"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     },
@@ -2278,10 +1634,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the libraries list"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     },
@@ -2291,10 +1643,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the list of the web client's own libraries"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     },
@@ -2304,10 +1652,6 @@
                             "content": {
                                 "type": "string",
                                 "description": "Heading of the list of the mobile app's own libraries"
-                            },
-                            "meta": {
-                                "type": ["string", "null"],
-                                "description": "Heading metadata"
                             }
                         }
                     }

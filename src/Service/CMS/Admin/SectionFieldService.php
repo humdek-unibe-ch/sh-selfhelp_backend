@@ -158,7 +158,7 @@ class SectionFieldService extends BaseService
         $translations = $qb->getQuery()->getResult();
 
         // Group translations by field and language
-        /** @var array<int, array<int, array{content: mixed, meta: mixed}>> $translationsByFieldLang */
+        /** @var array<int, array<int, array{content: mixed}>> $translationsByFieldLang */
         $translationsByFieldLang = [];
         foreach ($translations as $tr) {
             $fieldId = (int) $tr->getField()?->getId();
@@ -166,10 +166,7 @@ class SectionFieldService extends BaseService
             if (!isset($translationsByFieldLang[$fieldId])) {
                 $translationsByFieldLang[$fieldId] = [];
             }
-            $translationsByFieldLang[$fieldId][$langId] = [
-                'content' => $tr->getContent(),
-                'meta' => $tr->getMeta(),
-            ];
+            $translationsByFieldLang[$fieldId][$langId] = ['content' => $tr->getContent()];
         }
 
         // Format fields with translations
@@ -214,7 +211,6 @@ class SectionFieldService extends BaseService
                         $translations[] = [
                             'language_id' => $langId,
                             'content' => $translation['content'],
-                            'meta' => $translation['meta']
                         ];
                     }
                 }
@@ -226,7 +222,6 @@ class SectionFieldService extends BaseService
                         'language_id' => Language::INDEPENDENT_ID,
                         'language_code' => 'all',  // This is a property, not actually language-specific
                         'content' => $propertyTranslation['content'],
-                        'meta' => $propertyTranslation['meta']
                     ];
                 }
             }

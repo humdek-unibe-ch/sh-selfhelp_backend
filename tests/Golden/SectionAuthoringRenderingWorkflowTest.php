@@ -113,7 +113,7 @@ final class SectionAuthoringRenderingWorkflowTest extends QaWebTestCase
         $moved = $this->jsonRequest(
             'PUT',
             sprintf('/cms-api/v1/admin/pages/%d/sections/%d/sections', $pageId, $containerB),
-            ['childSectionId' => $childId, 'oldParentSectionId' => $containerA, 'position' => 10],
+            ['sections' => [['sectionId' => $childId, 'oldParentSectionId' => $containerA, 'position' => 10]]],
             $admin
         );
         $this->assertEnvelopeSuccess($moved);
