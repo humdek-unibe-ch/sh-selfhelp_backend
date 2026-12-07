@@ -466,8 +466,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * Returns total plus one count per bucket. Because `blocked` wins over
      * status, the buckets are disjoint; they do NOT necessarily sum to total
-     * (a user whose status is outside the counted buckets — e.g. the legacy
-     * `interested` / `auto_created` codes — is in total but no bucket).
+     * (a user without a status — `users.id_status` is nullable — is in total
+     * but no bucket).
      *
      * @param list<int>|null $accessibleGroupIds
      * @param list<string>   $buckets status lookup codes to count (excl. `blocked`)
@@ -508,9 +508,8 @@ class RoleDataAccessRepository extends ServiceEntityRepository
             if (is_string($statusCode) && array_key_exists($statusCode, $counts)) {
                 $counts[$statusCode] += $n;
             }
-            // A status outside the buckets (legacy `interested` /
-            // `auto_created`) counts toward `total` only — see the contract on
-            // AdminUserService::STATUS_BUCKETS.
+            // A user without a status counts toward `total` only — see the
+            // contract on AdminUserService::STATUS_BUCKETS.
         }
 
         return $counts;

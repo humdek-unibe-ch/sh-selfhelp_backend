@@ -9,7 +9,6 @@
 namespace App\Repository;
 
 use App\Entity\ApiRoute;
-use App\Entity\Permission;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\ORM\Query\Expr\Join;
@@ -65,30 +64,6 @@ class ApiRouteRepository extends ServiceEntityRepository
         }, $result);
     }
     
-    /**
-     * Find all permissions required for a specific route
-     *
-     * @param int $routeId The API route ID
-     * @return Permission[] Array of Permission entities
-     */
-    /**
-     * Find all permissions associated with a specific route
-     *
-     * @param int $routeId The ID of the route
-     * @return array<array-key, Permission> Array of Permission entities
-     * @deprecated Use findAllRoutesByVersion() with eager loading instead
-     */
-    public function findPermissionsForRoute(int $routeId): array
-    {
-        $route = $this->find($routeId);
-        
-        if (!$route) {
-            return [];
-        }
-        
-        return $route->getPermissions()->toArray();
-    }
-
     /**
      * Find all routes for all versions with eager-loaded permissions - optimized for bulk loading
      * 

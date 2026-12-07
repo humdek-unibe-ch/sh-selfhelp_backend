@@ -42,6 +42,7 @@ final class ApiRouteInventoryTest extends QaKernelTestCase
 
         $unregistered = [];
         $badController = [];
+        $rewritten = [];
         $badMethods = [];
 
         foreach ($rows as $row) {
@@ -55,6 +56,10 @@ final class ApiRouteInventoryTest extends QaKernelTestCase
             $controller = $route->getDefault('_controller');
             if (!is_string($controller) || !$this->controllerResolves($controller)) {
                 $badController[] = $name . ' => ' . var_export($controller, true);
+            }
+            // The loader dispatches the stored controller as it is: no row needs a rewrite to resolve.
+            if ($controller !== ($row['controller'] ?? null)) {
+                $rewritten[] = $name . ' => ' . var_export($row['controller'] ?? null, true) . ' became ' . var_export($controller, true);
             }
 
             $methods = $route->getMethods();
@@ -72,6 +77,11 @@ final class ApiRouteInventoryTest extends QaKernelTestCase
             [],
             $badController,
             "Routes whose _controller does not resolve to a real Class::method:\n" . implode("\n", $badController)
+        );
+        self::assertSame(
+            [],
+            $rewritten,
+            "Rows whose stored controller is not the class that dispatches (store the versioned `App\\Controller\\Api\\V1\\...` name):\n" . implode("\n", $rewritten)
         );
         self::assertSame(
             [],

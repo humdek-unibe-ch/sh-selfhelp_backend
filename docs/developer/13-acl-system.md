@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -22,7 +22,7 @@ Permission and ACL reads are cached through `CacheService` (category `permission
 
 | Changed | Clear |
 | --- | --- |
-| A user's groups or roles | The user scope; `users.acl_version` moves (`acl-changed` push). Every path goes through `MembershipRecorder` |
+| A user's groups or roles | The user scope; `users.acl_version` moves (the `acl` notice). Every path goes through `MembershipRecorder` |
 | A role's permissions or data-access grants | `DataAccessSecurityService::invalidateRolePermissions($roleId)`: the role scope and every holder; `roles.acl_version` moves |
 | Page ACL (a group gets or loses a page) | `ACLService::addGroupAcl()` clears the group, the page and the user scope of every member, not the permissions category (F27, F260). Page create/import and the group screens still empty the category around it (F277) |
 | An API route or its permissions outside a migration | `php bin/console cache:clear-api-routes`; a migration run clears routes and the permissions category itself |
@@ -70,7 +70,7 @@ until the next focus event or 30 s stale window.
 
 ### Real-time ACL push (Mercure)
 
-> Live sync (change notices for pages, data, navigation, assets; the access stamp; the page `sync` block) is documented in [31-live-sync-change-notices.md](31-live-sync-change-notices.md). The `acl-changed` event below stays as it is.
+> Live sync (change notices for pages, data, navigation, assets; the access stamp; the page `sync` block) is documented in [31-live-sync-change-notices.md](31-live-sync-change-notices.md). A change of a user's access sends the `acl` notice described there and nothing else: the former per-user `acl-changed` event is gone.
 
 The transport from "version bumped" to "browser sees the change" is a
 [Mercure](https://mercure.rocks) hub (Caddy + the Mercure module). PHP
@@ -84,22 +84,24 @@ SSE updates to every subscribed client.
 on `onFlush` + `postFlush`:
 
 1. **`onFlush`** — scans the unit-of-work for `User` entities whose
-   changeset includes `acl_version`, captures the new value into an
-   in-process buffer keyed by user id.
-2. **`postFlush`** — once the SQL has actually committed, publishes one
-   `acl-changed` Mercure update per buffered user and clears the buffer.
+   changeset includes `acl_version`, captures the user id in an
+   in-process buffer.
+2. **`postFlush`** — once the SQL has actually committed, queues one
+   `changed` notice with the tag `acl` for the sync topic of each
+   buffered user (`ChangeNotifier`, sent once when the request or job is
+   done) and clears the buffer.
 
-Buffering across `onFlush` → `postFlush` (rather than publishing inside
+Buffering across `onFlush` → `postFlush` (rather than queueing inside
 `onFlush`) prevents leaking a notification for a transaction that
 ultimately rolls back.
 
-The published `Update` carries:
+The notice carries:
 
 | Field   | Value                                                               |
 |---------|---------------------------------------------------------------------|
-| topic   | `https://selfhelp.app/users/{userId}/acl` (per-user, private)        |
-| type    | `acl-changed`                                                       |
-| data    | `{"aclVersion":"<new hex>"}`                                        |
+| topic   | `https://selfhelp.app/sync/users/{userId}` (per-user, private)       |
+| type    | `changed`                                                           |
+| data    | `{"v":1,"tags":["acl"]}`                                            |
 | private | `true` (only subscribers JWT-scoped to the topic receive the update) |
 
 Topic format is centralised in
@@ -110,12 +112,15 @@ Topic format is centralised in
 
 `AuthEventsController::events` mints a short-lived HMAC-SHA256 JWT
 (via `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the
-caller's per-user topic and returns the discovery payload:
+topics the caller may read (their own sync topic, one per group, one per
+role, the public one, and the private impersonation and system-update
+topics) and returns the discovery payload (shortened here; the full
+shape is in [01-authentication.md](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap)):
 
 ```json
 {
   "hubUrl": "https://app.example.com/.well-known/mercure",
-  "topic": "https://selfhelp.app/users/123/acl",
+  "syncTopics": ["https://selfhelp.app/sync/users/123", "https://selfhelp.app/sync/public"],
   "token": "<signed JWT>",
   "expiresIn": 3600
 }
@@ -125,20 +130,22 @@ There are two supported subscriber shapes:
 
 - **Next.js web frontend** — the BFF (`/api/auth/events/route.ts`) calls
   this endpoint, opens an upstream request to
-  `${hubUrl}?topic=${encodeURIComponent(topic)}` with
-  `Authorization: Bearer ${token}`, and pipes the byte stream straight
-  back to the browser as same-origin SSE.
+  `${hubUrl}?topic=${encodeURIComponent(topic)}&…` (one `topic` per
+  entry) with `Authorization: Bearer ${token}`, and pipes the byte
+  stream straight back to the browser as same-origin SSE.
 - **Expo mobile app / Expo Web preview** — the app calls this endpoint
   directly through its bearer-authenticated API client and then opens
   the Mercure subscription itself with `react-native-sse`, sending the
   returned subscriber JWT as `Authorization: Bearer ${token}`.
 
-In both cases the client-side `useAclEventStream` hook listens for
-`acl-changed` events and invalidates its `['user-data']` React Query
-cache, which cascades into navigation, admin sidebar, and page-content
-invalidations through `useAclVersionWatcher`. Net result: an admin can
-grant a permission in one tab and the affected user's menu reveals the
-new page within ~1 RTT in another client, without any user interaction.
+In both cases the client-side `useAclEventStream` hook listens for the
+`changed` notice and, when its tags hold `acl`, invalidates its
+`['user-data']` React Query cache, which cascades into navigation, admin
+sidebar, and page-content invalidations through `useAclVersionWatcher`.
+Net result: an admin can grant a permission in one tab and the affected
+user's menu reveals the new page within ~1 RTT in another client,
+without any user interaction. The access stamp (`X-Acl-Stamp`) catches
+the case where the notice was lost.
 
 Subscriber JWT lifetime is intentionally short (1 h default,
 `MERCURE_SUBSCRIBER_TTL`); clients re-mint on every Mercure reconnect so
@@ -156,7 +163,7 @@ shared HMAC key is
 the hub container.
 
 Detailed wire contract: see
-[`docs/reference/api/01-authentication.md`](../reference/api/01-authentication.md#real-time-acl-events-stream-mercure-subscriber-bootstrap).
+[`docs/reference/api/01-authentication.md`](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap).
 
 ### Admin Role-Based API System (CMS Backend)
 - **Purpose**: Controls access to admin API routes and CMS functionality

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-02 (`cache:clear-api-routes` and the migration listener also clear the compiled router; F473).
+Last verified: 2026-12-04 (`ApiRouteLoader` uses the stored controller string as is, no rewrite of flat names; `cache:clear-api-routes` and the migration listener also clear the compiled router; F473).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -128,14 +128,13 @@ private function buildRouteCollection(): RouteCollection
     usort($allRoutesData, /* version, then static-before-dynamic, then id */ ...);
 
     foreach ($allRoutesData as $row) {
-        $version    = (string) $row['version'];
-        $path       = '/' . $version . (string) $row['path'];
-        $controller = $this->mapControllerToVersionedNamespace((string) $row['controller'], $version);
+        $version = (string) $row['version'];
+        $path    = '/' . $version . (string) $row['path'];
 
         $route = new Route(
             $path,
             [
-                '_controller' => $controller,
+                '_controller' => (string) $row['controller'],
                 '_version'    => $version,
                 '_params'     => $row['params'] ?? [],
             ],
@@ -152,19 +151,12 @@ private function buildRouteCollection(): RouteCollection
 }
 ```
 
-### Controller Namespace Mapping
-The system automatically maps database controller references to versioned namespaces:
-
-```php
-// Database: App\Controller\AdminPageController::getPages
-// Maps to: App\Controller\Api\V1\Admin\AdminPageController::getPages
-
-// The mapping logic:
-// 1. Skip if already using versioned namespace
-// 2. Parse controller string (e.g., "App\Controller\AuthController::login")
-// 3. Extract controller name and determine domain
-// 4. Map to versioned namespace: App\Controller\Api\{Version}\{Domain}\{Domain}Controller
-```
+### Controller strings
+The `controller` column holds the controller exactly as it dispatches: `Class::method`, with the class autoloadable
+(a core controller in `App\Controller\Api\V1\...`, a plugin controller in its own namespace). The loader copies it
+into `_controller`; it does not rewrite it. A row that names a class that does not exist fails at dispatch (a core row
+is kept correct by the migrations and the seed, a plugin row is checked by `PluginApiRouteSynchronizer`).
+`tests/Integration/Routing/ApiRouteInventoryTest.php` checks that every stored controller resolves.
 
 ## Controller Dispatch & Security
 
@@ -382,10 +374,10 @@ are normalised into the standard JSON envelope by **`ApiExceptionListener`**
   `controller` string points at a class/method that does not exist. Core
   rows are kept correct by migrations; plugin rows are validated by
   `PluginApiRouteSynchronizer` at install/update time, and disabled-plugin
-  rows are filtered out at load. `ApiRouteLoader::mapControllerToVersionedNamespace()`
-  dispatches already-autoloadable classes (plugin or versioned controllers)
-  as-is and only rewrites legacy flat `App\Controller\XController::m` strings
-  to the versioned namespace.
+  rows are filtered out at load. `ApiRouteLoader` does not rewrite the stored
+  controller string (a plugin or versioned controller is dispatched as
+  stored), so a row with a flat or unknown class fails here and is caught by
+  `ApiRouteInventoryTest`.
 
 ## Configuration
 
