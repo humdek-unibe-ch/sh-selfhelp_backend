@@ -7,6 +7,24 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Changed (task `2026-12-04-sh1-leftovers`, part 1): a fresh install is seeded from SelfHelp 2 files. The seed
+  migrations `Version20260501000100` to `Version20260501000400` load `db/seed/<table>.sql` through
+  `migrations/SeedFilesTrait.php`; the SelfHelp 1 SQL dump and the trait that read it are deleted.
+  Rows nothing in SelfHelp 2 uses are no longer seeded (lookup types `actionScheduleJobs` and
+  `navigationSearchVisibilityOverrides`, asset type `static`, user states `interested` and `auto_created`, unused
+  SelfHelp 1 fields, six sections that belong to no page); later migrations that only deleted those rows were reduced.
+  Test: `tests/Integration/Seed/SelfHelp2SeedTest.php`.
+- Changed (breaking, schema; migration `Version20261204175146`): `users.id_user_types` has no database default (every
+  user-create path sets type `user` by code through `LookupService::getDefaultUserType()`); `styles.id_render_target`
+  and `pages.id_page_access_types` are NOT NULL (the styles foreign key is `RESTRICT`), so "no target means both" and
+  "no access type means web" are gone; `validation_codes.id_groups` and `sections_fields_translation.meta` are dropped.
+- Changed (breaking, admin registration codes): `validation_code_groups` is the only link between a code and its
+  groups. A code answers `group_ids` and `group_names`; `id_groups` and `group_name` are gone, the list filter and the
+  redeem path read the link table alone. Deleting a group removes its link rows, not the codes. Test:
+  `AdminRegistrationCodeGroupsTest`.
+- Removed: the unused lookup constants `STYLE_TYPE`, `NAVIGATION_SEARCH_VISIBILITY_OVERRIDES`, `USER_TYPES_ADMIN`,
+  `PLUGINS_CALC_SLEEP_EFFICIENCY` and `ASSET_TYPES_STATIC` (and the `STYLE_TYPE` policy entry); the unread `.env.default`
+  keys of F132. `docs/developer/03-authentication-authorization.md` names `SYMFONY_TRUSTED_PROXIES`.
 - Changed (F35): page types carry a closed `kind` (`content`, `system`, `settings`). Type `experiment` is renamed
   `content`, `core` becomes `system`; unused types and dead `rel_fields_pages` / `pages.is_system` are removed.
   Admin payloads keep `is_system` and add `is_settings` (both derived from kind); `rights.can_delete` is false for
@@ -25,6 +43,57 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
   `access_key`, ...) in parameters, headers and responses. Tests: `ApiRequestLoggerServiceTest`,
   `TransactionServiceUrlTest`, `DataAccessSecurityServiceTest`.
 - Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
+- Changed (breaking, task `2026-12-04-sh1-leftovers`, part 2): every request and response contract has one shape; the
+  second names, the old shapes and the SelfHelp 1 syntax are gone, and the plugin API is `0.5.0` (decided 2026-12-04:
+  nothing is released, so nothing keeps a path for an older shape). The frontend floor is `>=0.2.2 <0.3.0`
+  (`release-manifest.json` `supports.frontend`); `selfhelp_plugin_api_version_default` and `pluginApiVersion` are `0.5.0`.
+  - Request aliases: the add-section routes (`PUT /admin/pages/{page_id}/sections`, `PUT .../sections/{parent_section_id}/sections`) take
+    the batch `{sections: [...]}` only and answer an array (a single-section body and `childSectionId` are 400); the
+    page routes no longer read a `?mobile` flag (F499; the platform is the `X-Client-Type` header or `?platform`); the
+    navigation, page-import, audit, data-table and plugin-caller second names (snake_case beside camelCase, `name` beside
+    `section_name`, `code`/`name` beside `lookupCode`/`lookupValue`, `display_name` beside `displayName`, `name` beside
+    `key`) are not read; the scaffold has no `form_field_name` / `form_field_label`, the import no `bundle_version`, an
+    update's `form_data` no `string[]` arm, the page schema no scalar `data_config`, a section import no `content: null`.
+  - Auth: the `impersonated_by` claim and `act.id_users` are neither written nor read (an impersonation token carries
+    `act.sub`; a token with only `impersonated_by` is an ordinary token); `GET /auth/events` has no `topic`
+    (`syncTopics` only); `AclVersionMercurePublisher` sends the `changed` notice with the tag `acl` and no `acl-changed`
+    event. Tests: `ImpersonationClaimsTest`, `SyncCallSitesTest`, `HealthSmokeTest`.
+  - Plugins (F498, plugin API `0.5.0`): the registry's old single-version entry format and `RegistryClient` are gone
+    (`/admin/plugins/available` never answers a legacy entry; an old inline source is skipped with a logged warning);
+    a manifest with a route `permission` string, `compatibility.core`, `compatibility.pluginApi` or no top-level
+    `pluginApiVersion` is refused naming the key to use; an archive's `plugin.json` must carry the `archive` block.
+    Tests: `AdminPluginRegistryInstallTest`, `PluginManifestValidatorRetiredKeysTest`,
+    `PluginArchiveValidatorArchiveBlockTest`.
+  - SelfHelp 1 syntax: a page route names its parameters `{param}`; `[i:id]`, `[a:x]`, `[h:x]`, `[*:x]` and `[name]`
+    are refused with 400 (`PageRouteParamSyntaxTest`); a mail template reads `{{system.*}}` only (`{{user_name}}` renders
+    empty); an action condition is saved in the editor shape only (`ActionConditionValidator`, `ActionConditionShapeTest`).
+  - Old stored shapes: asset bytes are read under the hash name only (`AssetStorageHashOnlyTest`); every email job is
+    created with its recipient snapshot and every job has `config.schedule` (`JobSchedulerService` stamps it; nothing
+    reads a job without them; `ScheduledJobShapeTest`); a `SystemUpdateOperation` is created with its `kind` (no
+    database default) and the statuses `approved` and `running` are gone (`SystemUpdateOperationShapeTest`); a page
+    bundle is refused when it carries `navigation.assignments` (`navigation_assignments_not_supported`;
+    `PageBundleNavigationExportImportTest`).
+  - Removed dead code: the flat-controller rewrite of `ApiRouteLoader` (the stored controller is the class that
+    dispatches; the css-classes seed row was the one flat name), `ExampleBundlePathResolver`'s `docs/examples*`
+    probes, `ApiRouteRepository::findPermissionsForRoute`, `Page::setIdType`, and the `plaintext` branch of the page schema.
+  - Field `meta` (SelfHelp 1) is retired: a translated field value is `{content}` in the page payload, the admin
+    section payload, the page snapshots and the exports; a section or page bundle that carries `meta` (or no text) in a
+    translation entry is refused like any unknown key (`AdminSectionControllerTest`, `PageBundleShapeTest`).
+  - Changed (F460): a page without a title is listed with `title: null`; its description no longer stands in for it
+    (`PagesListTitleTest`).
+  - Left as they are, on purpose: the React Query Builder operator-order rewrite of `ConditionService` and the
+    full-document passthrough of `MailHtmlRenderer` (current features, not leftovers).
+  - Page bundle `data_config.table` (fix round 1): the import accepts what the export writes and the editors save, and
+    no code exists for a form nothing writes. The export turns a numeric `table` that names an in-bundle form into
+    `@section:<owner>` for every style that is not an entry style (an entry style binds its rows through `data_table`
+    and its `data_config` is exported as it is); the import relinks every token to the new form and refuses a token
+    whose owner is not in the bundle (`missing_owner_section`, any style). The dedicated refusal of an owner token in
+    an entry style's `data_config` (`data_config_table_binding`) is removed (user, 2026-12-07). Tests:
+    `FormListTemplatePortabilityTest::testTheDataConfigTableOfADataContainerAndALoopTravelsAsATokenAndRelinksToTheRows`,
+    `PageBundleShapeTest` (renamed from `PageBundleOldShapesTest`).
+  - Removed: `config/schemas/jobs/email_job.json` and `task_job.json` (they described the removed `jsonLogic`
+    wrapper; nothing loaded them). The cross-client fixture `tests/fixtures/form-list/row-conditions.json` no longer
+    carries `"meta": null` (the server no longer sends the field).
 
 ## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
 
