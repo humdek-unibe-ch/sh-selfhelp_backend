@@ -159,12 +159,12 @@ final class UpdatePluginHandler
                 $this->recorder->appendLog($operation, 'archive-promote:done', ['mode' => 'connected'], 70);
             }
 
-            // Registry / URL updates: re-fetch the published runtime
+            // URL updates: re-fetch the published runtime
             // bundle for the NEW version into a sibling artifact dir.
             // Same rationale as InstallPluginHandler — plugin bundles
             // import host-only paths and must be served same-origin.
             // See {@see PluginRuntimeArtifactFetcher}.
-            if ($resolved->kind === ResolvedSource::KIND_REGISTRY || $resolved->kind === ResolvedSource::KIND_URL) {
+            if ($resolved->kind === ResolvedSource::KIND_URL) {
                 $manifestArray = $this->fetchAndRewriteRuntimeArtifacts($operation, $resolved, $manifestArray);
             }
 

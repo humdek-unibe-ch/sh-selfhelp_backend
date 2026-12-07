@@ -11,7 +11,13 @@
             "properties": {
                 "source": { "const": "registry" },
                 "sourceName": { "type": "string" },
-                "registryEntry": { "type": "object", "additionalProperties": true },
+                "registryEntry": {
+                    "type": "object",
+                    "description": "The registryEntry of a version row of GET /admin/plugins/available. Its releaseUrl names the signed release document of the version to install.",
+                    "required": ["releaseUrl"],
+                    "properties": { "releaseUrl": { "type": "string", "minLength": 1 } },
+                    "additionalProperties": true
+                },
                 "forceMajor": { "type": "boolean" },
                 "backupBefore": { "type": "boolean" }
             },

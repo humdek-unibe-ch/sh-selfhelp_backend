@@ -19,15 +19,16 @@ namespace App\Plugin\Versioning;
  * Two independent axes, each a {@see SemverHelper} range check:
  *
  *  1. CORE axis — the SelfHelp core (backend) version the plugin supports.
- *     - author manifest field: `compatibility.selfhelp`
- *     - registry release field: `compatibility.core`
- *     Both mean the same thing; the publisher maps `selfhelp` -> `core` at build
- *     time. Checked with {@see coreSatisfied()} / {@see manifestCoreRange()}.
+ *     - manifest field: `compatibility.selfhelp` (the only key a manifest is read by)
+ *     - registry release document field: `compatibility.core`
+ *     A release document is not a manifest: the publisher maps `selfhelp` -> `core`
+ *     at build time, and the host reads each document by its own key. Checked with
+ *     {@see coreSatisfied()} / {@see manifestCoreRange()}.
  *
  *  2. PLUGIN-API axis — the plugin-API (SDK) contract the plugin needs.
- *     - author manifest field: top-level `pluginApiVersion`
- *     - registry release field: `compatibility.pluginApi`
- *     Checked with {@see pluginApiSatisfied()} / {@see manifestPluginApiRange()}.
+ *     - manifest field: top-level `pluginApiVersion` (the only key a manifest is read by)
+ *     - registry release document field: `compatibility.pluginApi`
+ *     Checked with {@see pluginApiSatisfied()}.
  *
  * An empty/absent range means "no constraint" => compatible (a plugin that omits
  * a range opts out of that gate). The `blocked` flag and security advisories are
@@ -71,10 +72,8 @@ final class PluginCompatibility
     }
 
     /**
-     * The core (SelfHelp backend) range an installed plugin manifest declares,
-     * or null when it declares none. Prefers `compatibility.selfhelp` (author
-     * field) and falls back to `compatibility.core` (registry field) so a row
-     * persisted from either shape resolves consistently.
+     * The core (SelfHelp backend) range an installed plugin manifest declares
+     * in `compatibility.selfhelp`, or null when it declares none.
      *
      * @param array<string,mixed> $manifest
      */
@@ -84,33 +83,9 @@ final class PluginCompatibility
         if (!is_array($compatibility)) {
             return null;
         }
-        $range = $compatibility['selfhelp'] ?? ($compatibility['core'] ?? null);
+        $range = $compatibility['selfhelp'] ?? null;
 
         return is_string($range) && $range !== '' ? $range : null;
-    }
-
-    /**
-     * The plugin-API range an installed plugin manifest declares, or null when
-     * it declares none. Prefers the top-level `pluginApiVersion` (author field)
-     * and falls back to `compatibility.pluginApi` (registry field).
-     *
-     * @param array<string,mixed> $manifest
-     */
-    public static function manifestPluginApiRange(array $manifest): ?string
-    {
-        $top = $manifest['pluginApiVersion'] ?? null;
-        if (is_string($top) && $top !== '') {
-            return $top;
-        }
-        $compatibility = $manifest['compatibility'] ?? null;
-        if (is_array($compatibility)) {
-            $api = $compatibility['pluginApi'] ?? null;
-            if (is_string($api) && $api !== '') {
-                return $api;
-            }
-        }
-
-        return null;
     }
 
     /**

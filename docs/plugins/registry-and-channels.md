@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-09.
+Last verified: 2026-12-05 (the registry parity tests: the core release always, plugin releases when the registry lists any); 2026-12-04 (an old inline registry is skipped with a warning; a registry install needs `releaseUrl`; the secret header is read by `PluginAdminService`); the rest 2026-06-09.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Plugins come from one or more **plugin sources** (registry URLs, Git
@@ -86,9 +86,9 @@ $source->setAuthSecretEnvVar('SELFHELP_PLUGIN_REGISTRY_TOKEN');
 ```
 
 At runtime,
-[`RegistryClient`](../../src/Plugin/Registry/RegistryClient.php)
+[`PluginAdminService`](../../src/Plugin/Service/PluginAdminService.php)
 looks up `$_SERVER['SELFHELP_PLUGIN_REGISTRY_TOKEN']` and adds the
-header. Rotating the secret is a single env-var change: no DB
+header to every request to that source (the index and its release documents). Rotating the secret is a single env-var change: no DB
 migration and no leaked-secret incident from a stolen DB dump.
 
 ## Adding a source
@@ -140,14 +140,20 @@ Agreement is enforced by tests rather than copy-discipline:
   the **real** published registry documents validate against the backend
   subset (skips when the registry repo is not checked out alongside).
 - `tests/Plugin/Registry/Unified/CrossInstallerRegistryFixtureParityTest.php` —
-  canonical-JSON + Ed25519 parity on the real signed documents.
+  canonical-JSON + Ed25519 parity on the real signed documents: the newest core
+  release, and every plugin release the registry lists (that test skips while the
+  registry lists none).
 
 A canonical-schema change the backend has not absorbed therefore fails CI
 here instead of silently breaking the live `/available` + `/install` flow.
 
 The doc-folder mirror [`plugin-registry.schema.json`](./plugin-registry.schema.json)
 carries the unified index schema (its `$id` is preserved for existing
-links); the legacy single-version inline plugin schema is retired.
+links); the legacy single-version inline plugin schema is retired. The host does not
+read it any more: a source whose `registry.json` is not a unified index is skipped with
+a logged warning, so `GET /admin/plugins/available` and `/updates` never offer an entry
+from it, and `POST /admin/plugins/install` with `source: registry` refuses a
+`registryEntry` without the `releaseUrl` of a signed release document.
 
 ### Index: `registry.json`
 

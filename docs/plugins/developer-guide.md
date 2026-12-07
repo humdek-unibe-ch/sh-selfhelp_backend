@@ -109,11 +109,19 @@ Key rules:
   - **minor** (`1.0.x` → `1.1.0`): must ship at least one migration class
     (the installer enforces this even for "no-op" minor bumps).
   - **major** (`1.x` → `2.x`): breaking. Migration optional.
-- `pluginApiVersion` declares the SDK contract version (currently `0.4.0`).
+- `pluginApiVersion` declares the SDK contract version (currently `0.5.0`).
   Keys such as `resourceFields`, `settings`, `rateLimits` and `listens` need
   `0.2.0` or newer; the revision journal API and the plugin seed need `0.3.0`
   (section 9); `security.requestHeaders` needs `0.4.0`. Major SDK bumps break
   plugins; re-test against the new SDK.
+- Each manifest key has **one** name (plugin API `0.5.0`). The core range is
+  `compatibility.selfhelp` (`compatibility.core` and `compatibility.pluginApi`
+  are keys of a registry release document, not of a manifest), the plugin API
+  version is the top-level `pluginApiVersion`, and a route lists its
+  permissions in `permissions` (never `permission`). The validator refuses
+  the old names and says which key to use. A `.shplugin` archive's
+  `plugin.json` must carry the `archive` block (`{"mode": "connected"}` or
+  `standalone` with its `backend` slot); an archive without it is refused.
 - `security.capabilities` is **deny-by-default**. You can only use a
   capability that is listed. If you load an external CDN, you must list
   it under `security.externalHosts` and request the `externalNetworkAccess`
@@ -406,7 +414,9 @@ The host enforces these guard rails on the backend side:
   because the controllers are about to be gone. See
   [`architecture.md` §9](./architecture.md#9-extension-points-no-monkey-patching).
   Route permissions and request/response validation schemas live in
-  the plugin's repo.
+  the plugin's repo. A route lists the permissions it needs in
+  `permissions` (a list of names the plugin declares; one entry for one
+  permission) or is `public: true`, never both and never neither.
 
 Why this is different from core CMS routes:
 
@@ -499,7 +509,7 @@ admin sees the unmet requirement in the install request UI.
 | Thing                | Versioning rule                                                        |
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
-| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.4.0`. A bare version means at least this version within the same major, the patch included: on host `0.4.0`, `0.4.0`, `0.3.0` and `0.2.9` are accepted; `0.4.1`, `0.5.0`, `1.0.0` and `^0.3.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. |
+| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.5.0`. A bare version means at least this version within the same major, the patch included: on host `0.5.0`, `0.5.0`, `0.4.0` and `0.2.9` are accepted; `0.5.1`, `0.6.0`, `1.0.0` and `^0.4.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. `0.5.0` removed the second names of manifest keys (see section 2): a manifest that still uses `permission` on a route is refused whatever `pluginApiVersion` it declares. |
 | Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 
@@ -1366,5 +1376,4 @@ Useful CLI commands:
   out of scope**. Any new extension surface must be added either as
   a documented Symfony event (see §3) or a tagged service that the
   host actually consumes (see §3 + the manifest extension points in
-  §4). The retired proposal lived in `docs/plugin_hooks.md`; that
-  file has been removed.
+  §4). The retired proposal for such a hook system has been removed.

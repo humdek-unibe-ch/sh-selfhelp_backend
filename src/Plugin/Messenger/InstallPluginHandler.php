@@ -184,16 +184,17 @@ final class InstallPluginHandler
                 $this->recorder->appendLog($operation, 'archive-promote:done', ['mode' => 'connected'], 70);
             }
 
-            // Registry / URL installs: download the published runtime
+            // URL installs: download the published runtime
             // bundle (plugin.esm.js + optional plugin.css) from the
             // signed-payload URLs into public/plugin-artifacts/<id>-<ver>/.
             // The host then serves the bundle from its own origin —
             // mandatory because plugin bundles import host-only paths
             // such as /api/plugins/runtime-shim/* which only resolve
             // when same-origin with the SelfHelp host. Archive installs
-            // already wrote the same files above; paste installs use a
-            // dev server and never hit the registry artifact URL.
-            if ($resolved->kind === ResolvedSource::KIND_REGISTRY || $resolved->kind === ResolvedSource::KIND_URL) {
+            // (registry installs are archives) already wrote the same
+            // files above; paste installs use a dev server and never hit
+            // the artifact URL.
+            if ($resolved->kind === ResolvedSource::KIND_URL) {
                 $manifestArray = $this->fetchAndRewriteRuntimeArtifacts($operation, $resolved, $manifestArray);
             }
 

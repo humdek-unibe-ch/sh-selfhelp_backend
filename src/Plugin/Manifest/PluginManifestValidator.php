@@ -41,7 +41,11 @@ use JsonSchema\Validator;
  *     an action-plannable job has a label, names do not repeat, a secret has
  *     no default, a JSON Logic name does not reuse a core operation, a
  *     recurring job names a declared job type and a cron that has five
- *     fields and runs at most every 5 minutes.
+ *     fields and runs at most every 5 minutes;
+ *   - a key a manifest used to accept under a second name is refused with the
+ *     one key to use (plugin API 0.5.0): `compatibility.core` and
+ *     `compatibility.pluginApi` belong to a registry release document, a route
+ *     lists its permissions in `permissions`, never in `permission`.
  *
  * What must be unique across **enabled plugins** (`settings[].envOverride`,
  * the namespace of a `jsonLogicOperations[].name`) cannot be judged from one
@@ -181,10 +185,43 @@ final class PluginManifestValidator
 
         return array_merge(
             $errors,
+            $this->validateRetiredKeys($data),
             $this->validateAdminPagePermissions($data),
             $this->validateHookKeys($data),
             $this->validateRequestHeaders($data),
         );
+    }
+
+    /**
+     * Keys a manifest used to accept under a second name (removed with plugin API 0.5.0).
+     * The schema refuses each as an unknown key; this pass adds the message that names the
+     * key to use. A missing top-level `pluginApiVersion` is a schema `required` error.
+     *
+     * @param array<string,mixed> $data
+     * @return list<string>
+     */
+    private function validateRetiredKeys(array $data): array
+    {
+        $errors = [];
+
+        $compatibility = $data['compatibility'] ?? null;
+        if (is_array($compatibility)) {
+            if (array_key_exists('core', $compatibility)) {
+                $errors[] = '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.selfhelp`.';
+            }
+            if (array_key_exists('pluginApi', $compatibility)) {
+                $errors[] = '[compatibility.pluginApi] is the key of a registry release document, not of a manifest; declare the plugin API version as the top-level `pluginApiVersion`.';
+            }
+        }
+
+        foreach (self::maps($data['apiRoutes'] ?? null) as $position => $route) {
+            if (array_key_exists('permission', $route)) {
+                $name = is_string($route['name'] ?? null) ? $route['name'] : (string) $position;
+                $errors[] = sprintf('[apiRoutes.%s.permission] a route declares its permissions in `permissions` (a list; one entry for one permission), not in `permission`.', $name);
+            }
+        }
+
+        return $errors;
     }
 
     /**

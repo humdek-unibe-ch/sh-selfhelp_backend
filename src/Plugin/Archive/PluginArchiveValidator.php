@@ -109,10 +109,7 @@ final class PluginArchiveValidator
         // archive.mode controls whether the backend Composer package
         // is resolved from Packagist (connected) or from a path
         // repository pointing at the staged backend/package/ dir
-        // (standalone). `present=false` covers handcrafted archives
-        // that omit the block; we treat them as connected with
-        // composer-packagist install mode and skip the backend slot
-        // verification entirely.
+        // (standalone). The block is required: an archive without it is refused.
         $archiveBlock = $this->readArchiveBlock($manifestData);
         $archiveMode = $archiveBlock['mode'];
         $archiveBackendDir = null;
@@ -169,18 +166,16 @@ final class PluginArchiveValidator
         // from disk; if the publisher tampered with backend/package/
         // after signing, the recomputed payload diverges and we
         // reject.
-        if ($archiveBlock['present']) {
-            $archiveInput = ['mode' => $archiveMode];
-            if ($archiveMode === 'standalone') {
-                $archiveInput['backend'] = [
-                    'included' => true,
-                    'path' => 'backend/package',
-                    'installMode' => $archiveBlock['installMode'],
-                    'packageHash' => $this->computeBackendPackageHash($checksums),
-                ];
-            }
-            $payloadInput['archive'] = $archiveInput;
+        $archiveInput = ['mode' => $archiveMode];
+        if ($archiveMode === 'standalone') {
+            $archiveInput['backend'] = [
+                'included' => true,
+                'path' => 'backend/package',
+                'installMode' => $archiveBlock['installMode'],
+                'packageHash' => $this->computeBackendPackageHash($checksums),
+            ];
         }
+        $payloadInput['archive'] = $archiveInput;
 
         try {
             $recomputed = $this->signedPayloadBuilder->build($payloadInput);
@@ -340,27 +335,23 @@ final class PluginArchiveValidator
     }
 
     /**
-     * Reads the `archive` block from a manifest array. Returns a
-     * normalised descriptor: `{present, mode, installMode}`. Missing
-     * blocks (handcrafted archives that bypass the canonical schema)
-     * default to `mode=connected` with `installMode=composer-packagist`
-     * and `present=false`, which suppresses the archive re-injection
-     * step in the canonical payload — preserving byte-equality for
-     * legacy fixtures that never carried the block.
+     * Reads the required `archive` block from a manifest array. Returns a
+     * normalised descriptor: `{mode, installMode}`. An archive whose
+     * `plugin.json` has no block is refused (the block is part of the
+     * signed payload; nothing is defaulted).
      *
-     * The schema already enforces enum values; here we tolerate the
-     * absence of the block and surface a precise error when `mode`
-     * has an unsupported value (defensive against handcrafted
-     * archives that bypass the canonical schema).
+     * The schema already enforces enum values; here we surface a precise
+     * error when `mode` has an unsupported value (defensive against
+     * handcrafted archives that bypass the canonical schema).
      *
      * @param array<string,mixed> $manifestData
-     * @return array{present: bool, mode: string, installMode: string}
+     * @return array{mode: string, installMode: string}
      */
     private function readArchiveBlock(array $manifestData): array
     {
         $archive = $manifestData['archive'] ?? null;
         if (!is_array($archive)) {
-            return ['present' => false, 'mode' => 'connected', 'installMode' => 'composer-packagist'];
+            throw new PluginArchiveException('plugin.json in archive is missing the "archive" block (expected {"mode": "connected"} or {"mode": "standalone", "backend": {...}}).');
         }
         $mode = $archive['mode'] ?? null;
         if (!is_string($mode) || ($mode !== 'connected' && $mode !== 'standalone')) {
@@ -387,7 +378,7 @@ final class PluginArchiveValidator
             }
             $installMode = $rawInstallMode;
         }
-        return ['present' => true, 'mode' => $mode, 'installMode' => $installMode];
+        return ['mode' => $mode, 'installMode' => $installMode];
     }
 
     /**

@@ -15,11 +15,12 @@ namespace App\Plugin\Manifest;
  * `ManifestResolver` turns any of the four install sources (`registry`,
  * `url`, `paste`, `archive`) into the same shape so every downstream
  * code path (installer, updater, Messenger handlers, lock-file writer,
- * promoter) treats them identically.
+ * promoter) treats them identically. A `registry` install follows the signed
+ * release document to its `.shplugin` and resolves to an `archive`.
  *
- *   - `kind`              one of registry | url | paste | archive
+ *   - `kind`              one of url | paste | archive
  *   - `sourceName`        registry name (when applicable) or null
- *   - `manifestUrl`       remote manifest URL (registry/url) or null
+ *   - `manifestUrl`       remote manifest URL (url) or null
  *   - `signedPayload`     canonical bytes that were signed by CI
  *   - `signature`         base64 Ed25519 detached signature
  *   - `keyId`             trusted-key identifier
@@ -47,6 +48,7 @@ namespace App\Plugin\Manifest;
  */
 final class ResolvedSource
 {
+    /** The name of the `registry` install source in an install request; it is never the `kind` of a resolved source. */
     public const KIND_REGISTRY = 'registry';
     public const KIND_URL = 'url';
     public const KIND_PASTE = 'paste';
