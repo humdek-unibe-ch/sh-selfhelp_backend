@@ -47,11 +47,6 @@
             }
           },
           {
-            "type": "array",
-            "items": {"type": "string", "maxLength": 65535},
-            "description": "Legacy unused file-name list; uploads travel outside form_data"
-          },
-          {
             "type": "object",
             "description": "File-field instruction on update: omit the field to keep files; {\"remove\":true} clears all; {\"remove_indexes\":[0]} drops those indexes (then an upload appends for multi-file or replaces for single).",
             "properties": {

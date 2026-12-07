@@ -48,7 +48,7 @@ class FormListPortability
      * Fields are returned unchanged when the form of the list cannot be found
      * (the list is bound to a table of another install).
      *
-     * @param array<array-key, mixed> $fields exported fields: field name => locale => `{content, meta?}`
+     * @param array<array-key, mixed> $fields exported fields: field name => locale => `{content}`
      * @return array<array-key, mixed>
      */
     public function toPortableFields(int $listSectionId, array $fields): array

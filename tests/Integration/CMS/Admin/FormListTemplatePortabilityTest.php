@@ -141,6 +141,54 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         self::assertCount(3, $this->listOf($state, 'rows'), 'The view shows the three rows that are not archived.');
     }
 
+    public function testTheDataConfigTableOfADataContainerAndALoopTravelsAsATokenAndRelinksToTheRows(): void
+    {
+        $source = $this->sourceApp('qa_lp_dc');
+        $oldFormId = (int) $source['form']->getId();
+        foreach (['qa_lp_dc_box' => 'data-container', 'qa_lp_dc_loop' => 'loop'] as $name => $style) {
+            $section = $this->pages->createSection($name, $style);
+            $section->setDataConfig(json_encode([['scope' => 'latest', 'table' => (string) $oldFormId, 'retrieve' => 'last']], JSON_THROW_ON_ERROR));
+            $this->em->flush();
+            $this->pages->linkSectionToPage($source['page'], $section, $style === 'loop' ? 30 : 20);
+        }
+        $admin = $this->loginAsQaAdmin();
+
+        $bundle = $this->export([(int) $source['page']->getId()], $admin);
+
+        // The export names the table by the form that owns it, never by the id of this install.
+        foreach (['data-container', 'loop'] as $style) {
+            self::assertSame(
+                [['scope' => 'latest', 'table' => '@section:qa_lp_dc_list', 'retrieve' => 'last']],
+                json_decode($this->bundleGlobalField($this->bundleSection($bundle, $style), 'data_config'), true),
+                $style . ' exports the owner token in data_config.table.',
+            );
+        }
+        self::assertCount(4, $this->bundleOwner($bundle, 'qa_lp_dc_list')['rows'], 'The rows of the owner travel with the bundle.');
+
+        $imported = $this->import($bundle, $admin, ['importData' => true]);
+        $newPageId = $imported[self::PREFIX . 'qa_lp_dc'];
+        $newFormId = $this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin);
+        self::assertNotSame($oldFormId, $newFormId);
+
+        // Both sections read the table of the NEW form, and that table holds the imported rows.
+        foreach (['data-container', 'loop'] as $style) {
+            $newSectionId = $this->firstSectionIdByStyle($newPageId, $style, $admin);
+            self::assertSame(
+                [['scope' => 'latest', 'table' => (string) $newFormId, 'retrieve' => 'last']],
+                json_decode(self::coerceString($this->db->fetchOne('SELECT data_config FROM sections WHERE id = :id', ['id' => $newSectionId])), true),
+                $style . ' reads the table of the imported form.',
+            );
+        }
+        self::assertSame(
+            '4',
+            self::coerceString($this->db->fetchOne(
+                'SELECT COUNT(*) FROM data_rows r JOIN data_tables t ON t.id = r.id_data_tables WHERE t.name = :n',
+                ['n' => (string) $newFormId],
+            )),
+            'The table the sections now read holds the imported rows.',
+        );
+    }
+
     // -- what must be refused ---------------------------------------------------
 
     public function testABundleWhoseListNamesAColumnTheFormDoesNotHaveIsRefusedAndNothingIsCreated(): void
@@ -856,6 +904,19 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             }
         }
         self::fail(sprintf('The bundle section carries no "%s".', $field));
+    }
+
+    /**
+     * A global field of a bundle section (`global_fields.<name>`): `data_config`, `condition`, `css`.
+     *
+     * @param array<string, mixed> $section
+     */
+    private function bundleGlobalField(array $section, string $field): string
+    {
+        $content = is_array($section['global_fields'] ?? null) ? ($section['global_fields'][$field] ?? null) : null;
+        self::assertIsString($content, sprintf('The bundle section carries no global field "%s".', $field));
+
+        return $content;
     }
 
     /**

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-28.
+Last verified: 2026-12-04 (the section value `record_version` is `{content}`, the retired field `meta` is gone); the rest 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (form storage keys resolved by `App\Service\CMS\DataColumnService`).
 
 ## Overview
@@ -133,7 +133,7 @@ shows (the cached page is scoped to the form's data table and is rebuilt after e
 | --- | --- |
 | `form-record`, `entry-record-form` | every row of `section_data` (one per language) carries `_version`, next to `record_id`; it is not a form field and is never sent back inside `form_data` |
 | `entry-table` | every entry that offers edit or delete carries `_version` next to `_can_edit` / `_can_delete` |
-| `entry-record-delete` | the section carries `record_version` (`{content, meta}`, like `record_id`); it is absent when the record no longer exists |
+| `entry-record-delete` | the section carries `record_version` (`{content}`, like `record_id`); it is absent when the record no longer exists |
 | `entry-form-list` | `selected.version` and `rows[].version` of the list state |
 
 The form's table must be the table of the section named in `section_id`; a form that belongs to
