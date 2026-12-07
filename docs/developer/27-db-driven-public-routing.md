@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-07 (bundle `data_config.table`: the export writes the owner token for styles that are not entry styles, the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -47,8 +47,12 @@ ask the backend "what page is at this path?".
 
 - Entity: `App\Entity\PageRoute`. Repository: `App\Repository\PageRouteRepository`
   (`findByPageId`, `findAllActivePatterns`).
-- Placeholder token shape is `{name}`; the matcher accepts the flexible token
-  charset `[A-Za-z0-9._~-]+` unless a tighter `requirements` regex is given.
+- Placeholder token shape is `{name}` and nothing else: a pattern or page URL
+  that carries a SelfHelp 1 token (`[i:id]`, `[a:slug]`, `[h:hash]`, `[*:path]`,
+  `[name]`) is refused with `400` by `PageRouteService` (create page, route
+  sync, route import), and the message names `{param}`. The matcher accepts the
+  flexible token charset `[A-Za-z0-9._~-]+` unless a tighter `requirements`
+  regex is given.
 - Route parameter names are **`snake_case`** (`user_id`, `token`, `record_id`)
   and are a cross-layer contract — they are never remapped on import/export and
   they are exactly the keys exposed as `{{route.<name>}}`.
@@ -212,11 +216,14 @@ marks it deleted (`POST /admin/cms-apps/{id}/restore` brings it back); it does
    `admin.cms_app.update`; schema `requests/admin/cms_apps/scaffold.json`).
 
 Scaffold request fields: `base_name`, `data_table` (required unless
-`create_form`), `create_form`, `form_fields[]` (or `form_field_name` /
-`form_field_label`; a Text or Text area field may be `translatable`),
+`create_form`), `create_form`, `form_fields[]` (required, at least one, with
+`create_form`; a Text or Text area field may be `translatable`; over an
+existing table the public detail page shows the columns of the table),
 `with_status` (draft/published status field with Publish and Unpublish quick
 actions), `create_public`, `create_admin`, `record_id_param`, `list_title`,
-`detail_title`, `access_groups`.
+`detail_title`, `access_groups`. The former single-field keys `form_field_name`
+and `form_field_label` are gone: the request schema refuses them (the message
+names the key) and nothing is created.
 
 Scaffolded pages (`CmsAppWizardService`, when the matching flags are on):
 
@@ -274,9 +281,10 @@ exporter solves this without a naming convention:
 - **Export** rewrites any `fields.data_table` on `entry-list`, `entry-record`, or
   `entry-table` sections that is a numeric id of a form section *inside the
   bundle* to the portable token `"@section:<owner section name>"`, and records
-  that owner. Entry holders **do not** ship row binding through
-  `global_fields.data_config` anymore. Other styles (for example `loop` or
-  `data-container`) may still use `data_config.table` portability. Owner section
+  that owner. An entry style binds its rows through `fields.data_table` only: its
+  `global_fields.data_config` is exported as it is. Any other style (for example
+  `loop` or `data-container`) has a numeric `data_config.table` that names an
+  in-bundle form rewritten to the same token. Owner section
   **names must be unique** within the bundle (export fails loudly otherwise; the
   same section legitimately reused on several pages counts once) so the token
   resolves deterministically. The page structure is always made portable this
@@ -290,8 +298,10 @@ exporter solves this without a naming convention:
   recreates sections (`SectionExportImportService` now returns each section's
   original `source_name`), then relinks every `@section:` token on
   `fields.data_table` (entry holders + admin grid) to the new form-owned table id.
-  `data_config.table` tokens are still relinked for non-entry styles that use
-  them. With `options.importData` it (re)creates the owned table and
+  The `table` tokens of every section's `data_config` are relinked the same way.
+  A token whose owner is not in the bundle is a validation error
+  (`missing_owner_section`, any style) and the import creates nothing. With
+  `options.importData` it (re)creates the owned table and
   re-inserts the rows through the **normal form-save path** (`DataService::saveData`
   remaps the human keys to the new `section_<id>` columns). An owner token /
   `data_tables[]` entry that does not resolve to an in-bundle section aborts the

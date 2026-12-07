@@ -9,8 +9,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Routing;
 
+use App\Exception\ServiceException;
 use App\Service\CMS\Admin\PageRouteService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Unit coverage for the create-page auto-route derivation
@@ -19,8 +22,8 @@ use PHPUnit\Framework\TestCase;
  * Behaviour under test (the fix for "new pages have no active route"): the
  * create-page modal generates a URL pattern, and the backend must turn that URL
  * into a canonical, active `page_route` so the page is reachable immediately. The
- * derivation also has to accept the legacy AltoRouter token syntax that older
- * URLs / the old modal produced and convert it to Symfony `{param}` placeholders.
+ * derivation reads the Symfony `{param}` syntax only: a URL written with the
+ * SelfHelp 1 (AltoRouter) tokens is refused with a 400 that names `{param}`.
  */
 final class PageRouteUrlDerivationTest extends TestCase
 {
@@ -42,32 +45,45 @@ final class PageRouteUrlDerivationTest extends TestCase
         self::assertNull(PageRouteService::buildCanonicalRouteFromUrl('   '));
     }
 
-    public function testLegacyIntegerTokenConvertsToSymfonyParamWithNumericRequirement(): void
+    public function testParamsNamedNavOrIdGetANumericRequirement(): void
     {
-        // The old "Navigation Page" checkbox produced `[i:nav]`.
-        $route = PageRouteService::buildCanonicalRouteFromUrl('/menu/[i:nav]');
+        $route = PageRouteService::buildCanonicalRouteFromUrl('/menu/{nav}');
 
         self::assertNotNull($route);
         self::assertSame('/menu/{nav}', $route['path_pattern']);
         self::assertSame(['nav' => '\\d+'], $route['requirements']);
-    }
 
-    public function testLegacyAlphaAndHexTokensConvertWithTheirRequirements(): void
-    {
-        $route = PageRouteService::buildCanonicalRouteFromUrl('/p/[a:slug]/[h:hash]');
+        $route = PageRouteService::buildCanonicalRouteFromUrl('/item/{id}');
 
         self::assertNotNull($route);
-        self::assertSame('/p/{slug}/{hash}', $route['path_pattern']);
-        self::assertSame(['slug' => '[0-9A-Za-z]+', 'hash' => '[0-9A-Fa-f]+'], $route['requirements']);
+        self::assertSame('/item/{id}', $route['path_pattern']);
+        self::assertSame(['id' => '\\d+'], $route['requirements']);
     }
 
-    public function testWildcardTokenConvertsToDotPlusRequirement(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function selfHelpOneTokens(): iterable
     {
-        $route = PageRouteService::buildCanonicalRouteFromUrl('/docs/[*:path]');
+        yield 'integer token' => ['/menu/[i:nav]', '[i:nav]'];
+        yield 'integer token named id' => ['/item/[i:id]', '[i:id]'];
+        yield 'alpha token' => ['/p/[a:slug]', '[a:slug]'];
+        yield 'hex token' => ['/p/[h:hash]', '[h:hash]'];
+        yield 'wildcard token' => ['/docs/[*:path]', '[*:path]'];
+        yield 'bare name token' => ['/team/[name]', '[name]'];
+    }
 
-        self::assertNotNull($route);
-        self::assertSame('/docs/{path}', $route['path_pattern']);
-        self::assertSame(['path' => '.+'], $route['requirements']);
+    #[DataProvider('selfHelpOneTokens')]
+    public function testSelfHelpOneTokenIsRefusedWith400NamingTheParamSyntax(string $url, string $token): void
+    {
+        try {
+            PageRouteService::buildCanonicalRouteFromUrl($url);
+            self::fail('A URL with a SelfHelp 1 token must be refused.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
+            self::assertStringContainsString('{param}', $e->getMessage());
+            self::assertStringContainsString($token, $e->getMessage());
+        }
     }
 
     public function testSymfonyStyleIdParamGetsNumericRequirementByConvention(): void
