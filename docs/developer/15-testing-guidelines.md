@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -298,7 +298,7 @@ final class Version20260602081706RoundTripTest extends MigrationRoundTripTestCas
 - `.github/workflows/backend-tests.yml` — PR gate: spins up MySQL 8.0/Redis with health checks, runs the `composer test:check-data` static guard, prepares `.env` + JWT keys, then runs reset-db → unit → smoke → security (`--group=security`) → golden → certification in one job, and the rest of the Integration suite in three parallel shards (`integration-dirs`, `controller`, `service-api`; `--exclude-group migration`, F321), uploading PHPUnit JUnit XML + app logs on failure.
 - `.github/workflows/plugin-host-check.yml` — static analysis + schema + migration + plugin-host gate.
 - `.github/workflows/migration-test.yml` — migration round-trip gate (release-tier / when migrations change): runs `composer test:migration` against an isolated throwaway DB.
-- `.github/workflows/post-deploy-smoke.yml` — **post-deploy tier** (plan §18.3). Reuses the backend-tests service/env setup, resets the DB (migrate + seed), and runs `composer test:smoke` — now including `HealthSmokeTest`, which hits the public `/cms-api/v1/health` probe, performs a real qa.admin login, round-trips a throwaway qa page (create → delete), executes a due scheduled job to `done`, and asserts one `acl-changed` Mercure publish, all under the 60s budget. Invoke it from the deployment pipeline (`workflow_dispatch` with the deployed `ref`) right after a release is promoted; roll back on failure.
+- `.github/workflows/post-deploy-smoke.yml` — **post-deploy tier** (plan §18.3). Reuses the backend-tests service/env setup, resets the DB (migrate + seed), and runs `composer test:smoke` — now including `HealthSmokeTest`, which hits the public `/cms-api/v1/health` probe, performs a real qa.admin login, round-trips a throwaway qa page (create → delete), executes a due scheduled job to `done`, and asserts one `changed` notice (tag `acl`) on Mercure, all under the 60s budget. Invoke it from the deployment pipeline (`workflow_dispatch` with the deployed `ref`) right after a release is promoted; roll back on failure.
 - `.github/workflows/ecosystem-compat.yml` — **cross-repo tier** (nightly + `workflow_dispatch`, not a PR gate). Checks the repos *together*: builds `@selfhelp/shared`, runs schema parity against the backend, boots the backend smoke + golden suites, and type-checks/tests the frontend and mobile against the **unreleased** shared build. Catches "green alone, broken together" regressions before publishing. See [Cross-repo compatibility matrix](./cross-repo-compatibility-matrix.md).
 
 Keep them green before merging.

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Getting Started
@@ -60,9 +60,10 @@ Before starting any development work:
 
 Database changes are made by adding a new Doctrine migration **after** the
 canonical baseline (`migrations/Version20260501000000.php` + the
-`Version20260501000100..000900` seeds). Do **not** edit the baseline / seed
-migrations once they have been applied, and do **not** edit
-`db/legacy/new_create_db.sql`: the seed migrations read it, nothing else does.
+`Version20260501000100..000900` seeds). Before 1.0 nothing is installed
+anywhere, so a migration may be edited in place (every database is rebuilt
+from scratch afterwards); the seed rows live in `db/seed/<table>.sql`, which
+the seed migrations load through `migrations/SeedFilesTrait.php`.
 
 1. **Create a new migration** (generated, never hand-named)
 

@@ -81,7 +81,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 ## Key principles
 
 1. Database-driven configuration: API routes and their permissions live in the database (`api_routes`, `rel_api_routes_permissions`), loaded at runtime by `ApiRouteLoader`.
-2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; `db/legacy/new_create_db.sql` is only the source the seed migrations read (`LegacySeedTrait`).
+2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; the seed migrations load their rows from the SelfHelp 2 seed files in `db/seed/` (`SeedFilesTrait`); no SelfHelp 1 dump is read.
 3. Comprehensive validation: requests validate against JSON schemas; response-envelope validation is opt-in via `VALIDATE_RESPONSE_SCHEMA`.
 4. Transaction integrity: multi-step create/update/delete operations are wrapped in transactions and logged through `TransactionService`.
 5. Consistent responses: all endpoints return the `ApiResponseFormatter` envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`).

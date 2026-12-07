@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-02 (`cache:clear-api-routes` / migration listener also clear the compiled router; F473).
+Last verified: 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -307,7 +307,7 @@ Access data is cached as rows, never as a yes/no answer, and is cleared as narro
 
 | Changed | Clear |
 | --- | --- |
-| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (`acl-changed`). Paths go through `MembershipRecorder` |
+| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (the `acl` notice). Paths go through `MembershipRecorder` |
 | A role's permissions or grants | `DataAccessSecurityService::invalidateRolePermissions($roleId)`: the role scope and every holder; `roles.acl_version` moves |
 | Page ACL | `ACLService::addGroupAcl()`: the group, the page and every member's user scope (F27, F260) |
 | An API route or its permissions | `cache:clear-api-routes` (Redis `api_routes` category and the compiled router files `url_matching_routes.php` / `url_generating_routes.php`); a migration run does the same plus the permissions category (`ApiRouteCacheRefresh`) |
@@ -868,7 +868,7 @@ Access data is cached as rows, never as a yes/no answer, and is cleared as narro
 
 | Changed | Clear |
 | --- | --- |
-| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (`acl-changed`). Paths go through `MembershipRecorder` |
+| A user's groups or roles | The user scope (`invalidateEntityScope(ENTITY_SCOPE_USER, $userId)`) and the user lists; `users.acl_version` moves (the `acl` notice). Paths go through `MembershipRecorder` |
 | A role's permissions or grants | `DataAccessSecurityService::invalidateRolePermissions($roleId)`: the role scope and every holder; `roles.acl_version` moves |
 | Page ACL | `ACLService::addGroupAcl()`: the group, the page and every member's user scope (F27, F260) |
 | An API route or its permissions | `cache:clear-api-routes` (Redis `api_routes` category and the compiled router files `url_matching_routes.php` / `url_generating_routes.php`); a migration run does the same plus the permissions category (`ApiRouteCacheRefresh`) |

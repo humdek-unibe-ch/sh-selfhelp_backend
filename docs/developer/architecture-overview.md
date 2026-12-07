@@ -427,15 +427,9 @@ CREATE TABLE `api_routes` (
 
 ### Controller Mapping
 
-The system automatically maps controllers from the database to the versioned namespace structure:
-
-```
-Database controller: App\Controller\AuthController::login
-↓
-Actual controller: App\Controller\Api\V1\Auth\AuthController::login
-```
-
-This mapping is handled by the `ApiRouteLoader::mapControllerToVersionedNamespace()` method.
+The `controller` column stores the class and method exactly as they dispatch, for example
+`App\Controller\Api\V1\Auth\AuthController::login`. `ApiRouteLoader` puts it into the route's `_controller` default
+without rewriting it.
 
 ## Security Architecture
 
@@ -506,7 +500,9 @@ The system will automatically load and map the routes to the correct controllers
 
 ### Real-time ACL push (Mercure)
 
-Real-time `acl-changed` events flow through a [Mercure](https://mercure.rocks)
+A change of a user's access reaches open clients as a `changed` notice with the
+tag `acl` (see [31-live-sync-change-notices.md](./31-live-sync-change-notices.md)),
+delivered through a [Mercure](https://mercure.rocks)
 hub (Caddy + Mercure module) running alongside the API. PHP-FPM never holds
 an SSE connection — the hub does. Symfony only does cheap publish POSTs to
 the hub when ACL state actually changes. This eliminates the
@@ -517,20 +513,21 @@ Three moving parts:
 1. **Publisher: `App\EventListener\AclVersionMercurePublisher`.**
    Doctrine listener on `onFlush` + `postFlush`. `onFlush` collects every
    `User` entity whose changeset includes `acl_version`; `postFlush`
-   publishes one Mercure update per buffered user once the SQL has actually
-   committed (so a rolled-back transaction never leaks a stale notification).
-   The published `Update` carries `type=acl-changed`,
-   `topic=https://selfhelp.app/users/{id}/acl` (private, per-user), and
-   `data={"aclVersion":"<new hex>"}`. The topic format is centralised in
-   `App\Service\Mercure\MercureTopicResolver` so emitter and subscribers
-   stay in lock-step.
+   queues one `changed` notice with the tag `acl` per buffered user once the
+   SQL has actually committed (so a rolled-back transaction never leaks a
+   stale notification). The notice goes to the private per-user sync topic
+   `https://selfhelp.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
+   and is sent once when the request or job is done. The topic format is
+   centralised in `App\Service\Mercure\MercureTopicResolver` so emitter and
+   subscribers stay in lock-step.
 
 2. **Subscriber bootstrap:
    `GET /cms-api/v1/auth/events` →
    `App\Controller\Api\V1\Auth\AuthEventsController::events`.**
    Mints a short-lived HMAC-SHA256 JWT (via
-   `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the caller's
-   per-user topic. Returns `{ hubUrl, topic, token, expiresIn }` —
+   `Symfony\Component\Mercure\Jwt\LcobucciFactory`) scoped to the topics
+   the caller may read. Returns `{ hubUrl, impersonationTopic,
+   systemUpdateTopic, syncTopics, pluginTopics, token, expiresIn }` —
    the discovery payload the frontend BFF needs to subscribe. Endpoint is
    registered in `api_routes` by a Doctrine migration and authenticates
    manually via `UserContextService` (no `rel_api_routes_permissions` row).
@@ -543,23 +540,24 @@ Three moving parts:
    `mercure-bundle` when Symfony POSTs publishes) and subscriber tokens
    (issued by the bootstrap endpoint).
 
-The trigger for an `acl-changed` push is `User::bumpAclVersion()` — called
+The trigger for the `acl` notice is `User::bumpAclVersion()` — called
 by `AdminGroupService`, `AdminRoleService`, `AdminUserService`,
 `ProfileService`, and `TaskJobExecutorService` whenever an ACL-relevant
 mutation happens. Because the publisher is a Doctrine listener,
-*anything* that bumps `acl_version` and flushes is automatically pushed
+*anything* that bumps `acl_version` and flushes is automatically notified
 to the hub — no Mercure wiring required at the call site.
 
 Frontend wire contract: `useAclEventStream` opens a same-origin
 `EventSource('/api/auth/events')`; the BFF route there calls the bootstrap
-endpoint, opens an upstream `${hubUrl}?topic=${topic}` request with
-`Authorization: Bearer ${token}`, and pipes the bytes back to the browser.
-The hook listens for `acl-changed` events and invalidates `['user-data']`,
-which cascades through `useAclVersionWatcher` into navigation, admin
-sidebar, and page-content invalidations.
+endpoint, opens one upstream `${hubUrl}?topic=…` request (one `topic` per
+entry of the payload) with `Authorization: Bearer ${token}`, and pipes the
+bytes back to the browser. The hook listens for the `changed` notice, and
+for a notice with the tag `acl` invalidates `['user-data']`, which cascades
+through `useAclVersionWatcher` into navigation, admin sidebar, and
+page-content invalidations.
 
 Detailed wire contract: see
-[`docs/api-usage/01-authentication.md`](../reference/api/01-authentication.md#real-time-acl-events-stream-mercure-subscriber-bootstrap)
+[`docs/api-usage/01-authentication.md`](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap)
 and [`docs/developer/13-acl-system.md`](./13-acl-system.md#real-time-acl-push-mercure).
 
 ## JWT Key Generation and Configuration
@@ -1721,7 +1719,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 ### Asset
 - `id`: int (PK)
 - `id_asset_types`: int (FK to lookups, `type_code='assetTypes'`)
-- `uuid`: string (unique; the stored file is `var/assets/<uuid>`)
+- `uuid`: string (unique; the identity clients use), `content_hash`: SHA-256 of the bytes (the stored file is `var/assets/<content_hash>`, see [09-asset-management.md](./09-asset-management.md))
 - `name`, `mime_type`, `size`, `alt`: nullable
 - `id_assets_folders`: int (nullable FK to `assets_folders`)
 - `created_at`, `updated_at`: datetime
@@ -1878,7 +1876,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `id_parent_page`: int (nullable, self-FK to pages)
 - `is_headless`: bool
 - `id_page_types`: int (FK to page_types)
-- `id_page_access_types`: int (nullable, FK to lookups, `type_code='pageAccessTypes'`)
+- `id_page_access_types`: int (NOT NULL, FK to lookups, `type_code='pageAccessTypes'`)
 - `is_open_access`: bool (nullable)
 
 ### page_types
@@ -2011,7 +2009,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `id_fields`: int (PK, FK to fields)
 - `id_languages`: int (PK, FK to languages)
 - `content`: text
-- `meta`: string (nullable)
 
 ### rel_sections_hierarchy (relation: pure link, parent/child sections)
 - `id_parent_section`: int (PK, FK to sections)
@@ -2302,7 +2299,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `is_reminded`: bool
 - `token`: string (nullable)
 - `twoFactorRequired`: bool
-- `id_user_types`: int (nullable, FK to lookups, `type_code='userTypes'`)
+- `id_user_types`: int (NOT NULL, no default, FK to lookups, `type_code='userTypes'`)
 
 
 ### Canonical ACL Source: get_user_acl Stored Procedure

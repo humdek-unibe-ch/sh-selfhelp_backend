@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-04 (the retired field `meta` is no longer interpolated).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -585,7 +585,7 @@ childSectionData = {
 
 `retrieved_data` is **internal scaffolding** for the interpolation pass. By
 the time `processSectionsRecursively()` finishes a section, every
-`{{var}}` referenced in its `content`/`meta`/`css`/etc has been
+`{{var}}` referenced in its `content`/`css`/etc has been
 substituted, and the field has no consumer outside the backend (verified
 by `rg retrieved_data sh-selfhelp_frontend/src` — zero matches).
 
