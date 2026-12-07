@@ -3,19 +3,19 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30.
+Last verified: 2026-12-04.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
 
 Registration codes are admin-issued, single-use strings that gate self-registration on register pages where `open_registration = 0`. Each code carries one or more target groups: when a user registers with the code, the new account is assigned to **every** group the code grants (merged with the groups the register style itself configures) and the code is marked consumed and cannot be reused.
 
-The codes are stored in `validation_codes`; the full set of groups a code grants lives in `validation_code_groups`, with `validation_codes.id_groups` kept as the primary (first) group for backward-compatible listing and filtering. The admin endpoints expose read, stats, generate, and export operations over the registration-code subset of that table.
+The codes are stored in `validation_codes`; the groups a code grants live in `validation_code_groups`, the only link between a code and its groups (`validation_codes` has no group column). The admin endpoints expose read, stats, generate, and export operations over the registration-code subset of that table.
 
 ## Core Concepts
 
 - **Single-use:** A code can be used by exactly one user. On successful registration the row's `consumed` timestamp is set; subsequent attempts return `400 "This registration code has already been used."`
-- **Group binding (multi-group):** Each code is created against one or more groups. The first selected group is stored as the primary `id_groups`; the full set is stored in `validation_code_groups`. When the code is consumed, the registering user is assigned to **all** of the code's groups, merged (deduplicated) with the group(s) the register section configures.
+- **Group binding (multi-group):** Each code is created against one or more groups; the set is stored in `validation_code_groups`. When the code is consumed, the registering user is assigned to **all** of the code's groups, merged (deduplicated) with the group(s) the register section configures. A code that grants no group (no `validation_code_groups` row) cannot be redeemed: registration answers `Registration code has no group assigned.`
 - **Pending, not blocked:** A freshly self-registered account is left in the `invited` status (pending email validation) and is **not** blocked. It has no password until the user completes validation, so it cannot sign in until activated.
 - **Audit trail:** Consumed codes are kept (not deleted) so admins can audit who-used-what. The list endpoint exposes `consumed_at` and `is_consumed` for the UI.
 - **Code format:** 8 uppercase alphanumeric characters (A–Z, 0–9), generated randomly. Unique across `validation_codes.code`.
@@ -32,7 +32,7 @@ Retrieve a paginated list of registration codes with optional filtering.
 - `page` (int, default `1`): Page number
 - `pageSize` (int, default `20`, max `100`): Items per page
 - `search` (string, optional): Partial match on `code`
-- `id_groups` (int, optional): Filter by group ID. Matches a code whose primary group **or** any of its granted groups (`validation_code_groups`) is this group.
+- `id_groups` (int, optional): Filter by group ID. Matches every code that grants this group (`validation_code_groups`).
 - `status` (string, optional): `available` (not yet consumed) or `used` (consumed)
 - `sort` (string, optional): `created_at` (default) or `consumed_at`
 - `sortDirection` (string, optional): `asc` or `desc` (default `desc`)
@@ -53,13 +53,13 @@ Retrieve a paginated list of registration codes with optional filtering.
       {
         "id": "A3BZ9K2W",
         "code": "A3BZ9K2W",
-        "id_groups": 3,
-        "group_name": "Participants",
         "group_ids": [3, 5],
         "group_names": ["Participants", "Therapists"],
         "created_at": "2026-06-02 10:30:00",
         "consumed_at": null,
-        "is_consumed": false
+        "is_consumed": false,
+        "id_users": null,
+        "user_email": null
       }
     ],
     "pagination": {
@@ -78,7 +78,9 @@ Retrieve a paginated list of registration codes with optional filtering.
 }
 ```
 
-Each code exposes both the primary group (`id_groups` / `group_name`, the first selected group, kept for backward compatibility) and the full set of granted groups (`group_ids` / `group_names`). For a legacy single-group code the arrays contain just the primary group.
+Each code exposes the groups it grants as `group_ids` and `group_names` (ordered by group name, index by index aligned; empty when the code has no group). There is no single "primary group" field. `id_users` and `user_email` name the account that consumed the code (`null` while it is available).
+
+[View JSON Schema](../../../config/schemas/api/v1/entities/registrationCodeEntity.json)
 
 **Permissions:** `admin.registration_code.read`
 
@@ -131,7 +133,7 @@ Generate one or more random 8-character alphanumeric codes, all granting the sam
 ```
 
 - `count` (int, required, 1–`config.generate_max`): Number of codes to generate. The upper bound is server-configured — read it from `config.generate_max` in the list response.
-- `group_ids` (int[], required, min 1, unique): Groups the registering users will be assigned to. Every generated code grants all of them; the first is stored as the primary group (`id_groups`).
+- `group_ids` (int[], required, min 1, unique): Groups the registering users will be assigned to. Every generated code grants all of them (one `validation_code_groups` row per code and group).
 
 **Success Response (`201 Created`):**
 ```json
@@ -149,13 +151,13 @@ Generate one or more random 8-character alphanumeric codes, all granting the sam
       {
         "id": "A3BZ9K2W",
         "code": "A3BZ9K2W",
-        "id_groups": 3,
-        "group_name": "Participants",
         "group_ids": [3, 5],
         "group_names": ["Participants", "Therapists"],
         "created_at": "2026-06-02 10:30:00",
         "consumed_at": null,
-        "is_consumed": false
+        "is_consumed": false,
+        "id_users": null,
+        "user_email": null
       }
     ]
   }
@@ -187,7 +189,7 @@ Download all registration codes (with optional filters) as a CSV file.
 
 **Query Parameters** (same filters as the list endpoint, no pagination):
 - `search` (string, optional): Partial match on `code`
-- `id_groups` (int, optional): Filter by group ID (matches the primary group or any granted group)
+- `id_groups` (int, optional): Filter by group ID (matches every code that grants the group)
 - `status` (string, optional): `available` or `used`
 
 **Response:** `text/csv; charset=UTF-8` — not the standard JSON envelope.
@@ -197,15 +199,16 @@ Content-Type: text/csv; charset=UTF-8
 Content-Disposition: attachment; filename="registration_codes_20260602_103000.csv"
 ```
 
-CSV columns (in order): `code`, `group_name`, `status`, `created_at`, `consumed_at`
+CSV columns (in order): `code`, `group_name`, `status`, `created_at`, `consumed_at`, `user_email`
 
 ```csv
-code,group_name,status,created_at,consumed_at
-A3BZ9K2W,Participants; Therapists,Available,2026-06-02 10:30:00,
-X7QP1NR4,Participants,Used,2026-06-01 08:00:00,2026-06-01 09:15:22
+code,group_name,status,created_at,consumed_at,user_email
+A3BZ9K2W,Participants; Therapists,Available,2026-06-02 10:30:00,,
+X7QP1NR4,Participants,Used,2026-06-01 08:00:00,2026-06-01 09:15:22,person@example.org
 ```
 
-- `group_name` lists every group the code grants, joined by `; ` (falls back to the primary group for legacy single-group codes).
+- `group_name` lists every group the code grants, joined by `; ` (empty when the code has no group).
+- `user_email` is the account that consumed the code (empty while it is available).
 - `status` is `Available` or `Used`.
 - `consumed_at` is empty when the code has not been used.
 - Results are ordered by `created_at DESC`.

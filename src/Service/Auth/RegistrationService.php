@@ -40,8 +40,7 @@ use Doctrine\ORM\EntityManagerInterface;
  *     single registration can grant membership in several groups at once.
  *
  * A registration code may itself grant several groups: the full set lives in
- * `validation_code_groups`, with `validation_codes.id_groups` kept as the
- * primary (first) group for backward-compatible listing/filtering.
+ * `validation_code_groups`, the only link between a code and its groups.
  *
  * The policy (open_registration flag and group set) is read server-side from
  * the CMS section — the client is never trusted to send it.
@@ -125,13 +124,8 @@ class RegistrationService extends BaseService
             $user = new User();
             $user->setEmail($email);
 
-            $userType = $this->lookupService->findByTypeAndCode(
-                LookupService::USER_TYPES,
-                LookupService::USER_TYPES_USER
-            );
-            if ($userType) {
-                $user->setUserType($userType);
-            }
+            // The column has no database default: the type is always set by code.
+            $user->setUserType($this->lookupService->getDefaultUserType());
 
             $this->entityManager->persist($user);
             $this->entityManager->flush();
@@ -164,7 +158,6 @@ class RegistrationService extends BaseService
                 // It carries every section group, mirroring a multi-group code.
                 $generated = new ValidationCode();
                 $generated->setCode($this->registrationCodeService->generateUnique());
-                $generated->setGroup($groups[0]);
                 $generated->setUser($user);
                 $generated->setConsumed($now);
                 $this->entityManager->persist($generated);
@@ -355,9 +348,9 @@ class RegistrationService extends BaseService
     }
 
     /**
-     * Resolve every group a registration code grants. The full set lives in
-     * `validation_code_groups` (multi-group codes); a code with no link rows
-     * falls back to its legacy single `validation_codes.id_groups` group.
+     * Resolve every group a registration code grants. The set lives in
+     * `validation_code_groups`, the only link between a code and its groups;
+     * a code with no link rows grants nothing (the caller rejects it).
      *
      * @return list<Group>
      */
@@ -377,12 +370,6 @@ class RegistrationService extends BaseService
                     $groupIds[] = (int) $row;
                 }
             }
-        }
-
-        if ($groupIds === []) {
-            $legacyGroup = $vc->getGroup();
-
-            return $legacyGroup !== null && !$legacyGroup->isDeleted() ? [$legacyGroup] : [];
         }
 
         return array_map(
