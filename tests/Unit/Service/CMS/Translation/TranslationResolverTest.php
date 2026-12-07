@@ -237,15 +237,15 @@ final class TranslationResolverTest extends TestCase
     public function testPickEntryAlongJudgesTheContentAndReturnsTheWholeEntry(): void
     {
         $entries = [
-            3 => ['content' => '<p></p>', 'meta' => '{"x":1}'],
-            2 => ['content' => 'Hello', 'meta' => '{"y":2}'],
+            3 => ['content' => '<p></p>'],
+            2 => ['content' => 'Hello'],
         ];
 
-        self::assertSame(['content' => 'Hello', 'meta' => '{"y":2}'], TranslationResolver::pickEntryAlong($entries, [3, 2]));
+        self::assertSame(['content' => 'Hello'], TranslationResolver::pickEntryAlong($entries, [3, 2]));
 
         $entries[3]['content'] = 'Hallo';
-        self::assertSame(['content' => 'Hallo', 'meta' => '{"x":1}'], TranslationResolver::pickEntryAlong($entries, [3, 2]));
+        self::assertSame(['content' => 'Hallo'], TranslationResolver::pickEntryAlong($entries, [3, 2]));
 
-        self::assertNull(TranslationResolver::pickEntryAlong([3 => ['content' => null, 'meta' => null]], [3, 2]));
+        self::assertNull(TranslationResolver::pickEntryAlong([3 => ['content' => null]], [3, 2]));
     }
 }

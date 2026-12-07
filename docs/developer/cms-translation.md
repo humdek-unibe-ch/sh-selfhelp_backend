@@ -69,7 +69,7 @@ no reset.
 | `chain(int $requested, bool $withIndependent = false): list<int>` | Language ids to read, in order, without duplicates. |
 | `pick(array $valuesByLanguage, int $requested, bool $withIndependent = false): ?string` | The first value of the chain that is not missing, or `null`. |
 | `isMissing(?string $value): bool` | `true` for absent, `null`, `''` and empty rich text. |
-| `chainFor()`, `pickAlong()`, `pickEntryAlong()` (static) | Pure forms for code that already holds the effective default or the chain, e.g. a loop over many fields: build the chain once, then pick per value. `pickEntryAlong()` picks a stored `{content, meta}` entry. |
+| `chainFor()`, `pickAlong()`, `pickEntryAlong()` (static) | Pure forms for code that already holds the effective default or the chain, e.g. a loop over many fields: build the chain once, then pick per value. `pickEntryAlong()` picks a stored `{content}` entry. |
 
 Rules for code that reads per-language text:
 

@@ -30,19 +30,19 @@ final class SectionsFieldsTranslationRepositoryTest extends TestCase
         // Rows as the repository groups them: field => language id => entry.
         $rows = [
             'type' => [
-                self::PRIMARY => ['content' => '', 'meta' => null], // empty: falls back
-                self::DEFAULT => ['content' => 'Default Type', 'meta' => null],
+                self::PRIMARY => ['content' => ''], // empty: falls back
+                self::DEFAULT => ['content' => 'Default Type'],
             ],
             'label' => [
-                self::PRIMARY => ['content' => 'Primary Label', 'meta' => null], // wins
-                self::DEFAULT => ['content' => 'Default Label', 'meta' => null],
+                self::PRIMARY => ['content' => 'Primary Label'], // wins
+                self::DEFAULT => ['content' => 'Default Label'],
             ],
             'confirmation_title' => [
-                self::DEFAULT => ['content' => 'Default Title', 'meta' => null], // only the default has it
+                self::DEFAULT => ['content' => 'Default Title'], // only the default has it
             ],
             'confirmation_message' => [
-                self::PRIMARY => ['content' => 'Primary Message', 'meta' => 'primary-meta'],
-                self::DEFAULT => ['content' => 'Default Message', 'meta' => 'default-meta'],
+                self::PRIMARY => ['content' => 'Primary Message'],
+                self::DEFAULT => ['content' => 'Default Message'],
             ],
         ];
 
@@ -56,7 +56,6 @@ final class SectionsFieldsTranslationRepositoryTest extends TestCase
         self::assertSame('Primary Label', $merged['label']['content'] ?? null, 'A value in the requested language wins.');
         self::assertSame('Default Title', $merged['confirmation_title']['content'] ?? null, 'A field only the default has is kept.');
         self::assertSame('Primary Message', $merged['confirmation_message']['content'] ?? null);
-        self::assertSame('primary-meta', $merged['confirmation_message']['meta'] ?? null, 'The meta of the winning row travels with its content.');
     }
 
     public function testWhitespaceOnlyAndEmptyHtmlContentIsMissing(): void
@@ -64,20 +63,20 @@ final class SectionsFieldsTranslationRepositoryTest extends TestCase
         $chain = TranslationResolver::chainFor(self::PRIMARY, self::DEFAULT);
 
         $whitespace = TranslationResolver::pickEntryAlong([
-            self::PRIMARY => ['content' => '   ', 'meta' => null],
-            self::DEFAULT => ['content' => 'Default Content', 'meta' => null],
+            self::PRIMARY => ['content' => '   '],
+            self::DEFAULT => ['content' => 'Default Content'],
         ], $chain);
         self::assertSame('Default Content', $whitespace['content'] ?? null);
 
         $emptyHtml = TranslationResolver::pickEntryAlong([
-            self::PRIMARY => ['content' => '<p class="single-line-paragraph"></p>', 'meta' => null],
-            self::DEFAULT => ['content' => 'Real default', 'meta' => null],
+            self::PRIMARY => ['content' => '<p class="single-line-paragraph"></p>'],
+            self::DEFAULT => ['content' => 'Real default'],
         ], $chain);
         self::assertSame('Real default', $emptyHtml['content'] ?? null);
 
         $valid = TranslationResolver::pickEntryAlong([
-            self::PRIMARY => ['content' => 'Valid Content', 'meta' => null],
-            self::DEFAULT => ['content' => 'Default Content 2', 'meta' => null],
+            self::PRIMARY => ['content' => 'Valid Content'],
+            self::DEFAULT => ['content' => 'Default Content 2'],
         ], $chain);
         self::assertSame('Valid Content', $valid['content'] ?? null);
     }
@@ -87,8 +86,8 @@ final class SectionsFieldsTranslationRepositoryTest extends TestCase
         $chain = TranslationResolver::chainFor(self::PRIMARY, self::DEFAULT);
 
         self::assertNull(TranslationResolver::pickEntryAlong([
-            self::PRIMARY => ['content' => '', 'meta' => null],
-            self::DEFAULT => ['content' => '<p></p>', 'meta' => null],
+            self::PRIMARY => ['content' => ''],
+            self::DEFAULT => ['content' => '<p></p>'],
         ], $chain));
     }
 
@@ -97,7 +96,7 @@ final class SectionsFieldsTranslationRepositoryTest extends TestCase
         $chain = TranslationResolver::chainFor(self::PRIMARY, self::DEFAULT);
 
         self::assertNull(TranslationResolver::pickEntryAlong([
-            9 => ['content' => 'Some other language', 'meta' => null],
+            9 => ['content' => 'Some other language'],
         ], $chain));
     }
 }

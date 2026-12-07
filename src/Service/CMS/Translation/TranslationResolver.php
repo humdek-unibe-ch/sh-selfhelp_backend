@@ -129,12 +129,12 @@ class TranslationResolver
     }
 
     /**
-     * Like {@see self::pickAlong()} for stored entries (`content` plus `meta`):
-     * the first entry along the chain whose `content` is not missing.
+     * Like {@see self::pickAlong()} for stored entries (`content`): the first
+     * entry along the chain whose `content` is not missing.
      *
-     * @param array<int, array{content: mixed, meta: mixed}> $entriesByLanguage language id => entry
+     * @param array<int, array{content: mixed}> $entriesByLanguage language id => entry
      * @param list<int> $chain
-     * @return array{content: mixed, meta: mixed}|null
+     * @return array{content: mixed}|null
      */
     public static function pickEntryAlong(array $entriesByLanguage, array $chain): ?array
     {
