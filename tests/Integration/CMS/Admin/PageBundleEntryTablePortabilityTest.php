@@ -64,7 +64,7 @@ final class PageBundleEntryTablePortabilityTest extends QaWebTestCase
                 'create_form' => true,
                 'create_public' => true,
                 'create_admin' => true,
-                'form_field_name' => 'title',
+                'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
             ],
             $admin
         );

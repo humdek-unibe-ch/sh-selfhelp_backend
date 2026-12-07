@@ -33,14 +33,6 @@ final class ExampleBundlePathResolver
                     $dirs[] = $path;
                 }
             }
-            $legacy = $root . '/docs/examples/cms-in-cms';
-            if (is_dir($legacy)) {
-                $dirs[] = $legacy;
-            }
-            $legacyTop = $root . '/docs/examples';
-            if (is_dir($legacyTop)) {
-                $dirs[] = $legacyTop;
-            }
         }
 
         $fixtureDir = $this->projectDir . '/tests/fixtures/examples';
@@ -70,7 +62,6 @@ final class ExampleBundlePathResolver
         $paths = [];
         foreach ($this->candidateRoots() as $root) {
             $paths[] = $root . '/examples/pages/hero-home.bundle.json';
-            $paths[] = $root . '/docs/examples/hero-home.bundle.json';
         }
         $paths[] = $this->projectDir . '/tests/fixtures/examples/hero-home.bundle.json';
 

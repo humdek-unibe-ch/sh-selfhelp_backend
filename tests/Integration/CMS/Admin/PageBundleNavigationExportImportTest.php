@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\Admin;
 
 use App\Entity\Page;
+use App\Exception\ServiceException;
 use App\Repository\NavigationMenuItemRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\Admin\PageExportImportService;
@@ -114,22 +115,37 @@ final class PageBundleNavigationExportImportTest extends QaWebTestCase
             ],
         ];
 
+        // A bundle that carries `navigation.assignments` (the old shape) is refused, the key named, nothing created.
+        $validation = $exportImport->validateImport($bundle);
+        self::assertFalse($validation['valid'], 'A bundle with navigation.assignments must not validate.');
+        $refusals = array_values(array_filter(
+            $validation['issues'],
+            static fn (array $issue): bool => $issue['code'] === 'navigation_assignments_not_supported',
+        ));
+        self::assertCount(1, $refusals);
+        self::assertSame('error', $refusals[0]['level']);
+        self::assertStringContainsString('navigation.assignments', $refusals[0]['message']);
+        try {
+            $exportImport->importBundle($bundle);
+            self::fail('Importing a bundle with navigation.assignments must be refused.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
+        }
+        /** @var PageRepository $pageRepo */
+        $pageRepo = self::getContainer()->get(PageRepository::class);
+        self::assertNull($pageRepo->findOneBy(['keyword' => self::PARENT_KEYWORD . '_imp']), 'The refused import created nothing.');
+
+        // The same bundle without the key imports, and menu membership is assigned in the Navigation builder.
+        unset($bundle['navigation']);
         $validation = $exportImport->validateImport($bundle);
         self::assertTrue(
             $validation['valid'],
             'Import validation issues: ' . json_encode($validation['issues'], JSON_THROW_ON_ERROR),
         );
-        $ignoredWarnings = array_values(array_filter(
-            $validation['issues'],
-            static fn (array $issue): bool => $issue['code'] === 'navigation_membership_ignored',
-        ));
-        self::assertNotEmpty($ignoredWarnings);
 
         $result = $exportImport->importBundle($bundle);
         self::assertNotEmpty($result['created']);
 
-        /** @var PageRepository $pageRepo */
-        $pageRepo = self::getContainer()->get(PageRepository::class);
         $importedParent = $pageRepo->findOneBy(['keyword' => self::PARENT_KEYWORD . '_imp']);
         self::assertInstanceOf(Page::class, $importedParent);
         $importedChild = $pageRepo->findOneBy(['keyword' => self::CHILD_KEYWORD . '_imp']);
