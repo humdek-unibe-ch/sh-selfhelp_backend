@@ -79,7 +79,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             'create_form' => true,
             'create_public' => true,
             'create_admin' => true,
-            'form_field_name' => 'title',
+            'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
         ], 'qa-team-wizard-app');
 
         try {
@@ -886,6 +886,42 @@ final class CmsAppWizardTest extends QaWebTestCase
         }
     }
 
+    /**
+     * The scaffold has one way to name the inputs of its form: `form_fields`. The single-field keys an earlier wizard sent
+     * (`form_field_name`, `form_field_label`) are not a second way; the schema refuses them and nothing is created.
+     */
+    public function testTheSingleFieldKeysOfTheOldWizardAreRefused(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $created = $this->assertEnvelopeSuccess(
+            $this->jsonRequest('POST', '/cms-api/v1/admin/cms-apps', ['name' => 'qa-old-field-keys', 'slug' => 'qa-old-field-keys'], $admin),
+            201
+        );
+        $appId = self::coerceInt($created['id'] ?? null);
+
+        try {
+            foreach (['form_field_name' => 'title', 'form_field_label' => 'Title'] as $key => $value) {
+                $response = $this->jsonRequest('POST', sprintf('/cms-api/v1/admin/cms-apps/%d/scaffold', $appId), [
+                    'base_name' => 'qa-old-field-keys',
+                    'create_form' => true,
+                    'form_fields' => [['name' => 'title', 'style' => 'text-input']],
+                    $key => $value,
+                ], $admin);
+                // The scaffold controller reports a failed request validation with its catch-all answer today (F278),
+                // so the status is only asserted to be an error, not pinned.
+                self::assertGreaterThanOrEqual(400, $response['status'] ?? 0, $key . ' is not a key of the scaffold request.');
+                self::assertStringContainsString($key, json_encode($response, JSON_THROW_ON_ERROR), 'The refusal names the key.');
+            }
+
+            $pages = $this->assertEnvelopeSuccess(
+                $this->jsonRequest('GET', sprintf('/cms-api/v1/admin/cms-apps/%d', $appId), null, $admin)
+            );
+            self::assertSame([], $pages['pages'] ?? [], 'A refused scaffold creates nothing.');
+        } finally {
+            $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/cms-apps/%d', $appId), null, $admin);
+        }
+    }
+
     public function testPrimaryRoleUniquenessIsEnforced(): void
     {
         $admin = $this->loginAsQaAdmin();
@@ -894,6 +930,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             'create_form' => true,
             'create_public' => false,
             'create_admin' => true,
+            'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
         ], 'qa-uniq-shell');
 
         $extraPageId = null;
@@ -937,6 +974,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             'create_form' => true,
             'create_public' => false,
             'create_admin' => true,
+            'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
         ], 'qa-keep-shell');
 
         try {
@@ -983,6 +1021,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             'create_form' => true,
             'create_public' => false,
             'create_admin' => true,
+            'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
         ], 'qa-hub-sync-shell');
 
         try {
