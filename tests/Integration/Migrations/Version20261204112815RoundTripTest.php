@@ -14,7 +14,9 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Page type kinds (F35). Deleted `pages_fields_translation` rows of F478 are not
- * restored on down() (before 1.0, rule 8.4).
+ * restored on down() (before 1.0, rule 8.4). The five unused page types, their
+ * field links and the `maintenance*` fields are not seeded, so up() and down()
+ * leave them alone.
  */
 #[Group('migration')]
 final class Version20261204112815RoundTripTest extends MigrationRoundTripTestCase
@@ -34,8 +36,9 @@ final class Version20261204112815RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pages' AND COLUMN_NAME = 'is_system'"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'page_types' AND COLUMN_NAME = 'kind'"));
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rel_fields_pages'"));
-        self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name = 'intern'"));
-        self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name = 'maintenance'"));
+        // The seed does not write the five unused page types or the maintenance* fields.
+        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name IN ('intern','maintenance','emails','sh_global_css','sh_security_questions')"));
+        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM fields WHERE name IN ('maintenance','maintenance_date','maintenance_time')"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM fields WHERE name = 'global_values'"));
 
         $this->migrate(self::VERSION);

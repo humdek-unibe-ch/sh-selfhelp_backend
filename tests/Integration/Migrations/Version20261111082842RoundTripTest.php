@@ -14,10 +14,10 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Per-migration round-trip for the group model cleanup (`Version20261111082842`):
- * `groups.id_group_types` and the `groupTypes` lookups are removed, the
- * `add_to_new_pages` flag is added and set on `subject`. `down()` restores the
- * column and the lookups, so reverting and re-applying must leave the schema in
- * sync with the ORM mapping.
+ * `groups.id_group_types` is removed (the seed does not write the old
+ * `groupTypes` lookups), the `add_to_new_pages` flag is added and set on
+ * `subject`. `down()` restores the column, so reverting and re-applying must
+ * leave the schema in sync with the ORM mapping.
  *
  * Release-tier (`#[Group('migration')]`): slow + needs CREATE DATABASE.
  */

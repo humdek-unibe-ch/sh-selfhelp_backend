@@ -14,8 +14,9 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Round-trip for Version20261119085933 (role-scope C1/C2): permission renames,
- * route rights, implied-read repair. `down()` restores the old names and links
- * but keeps implied reads added by the repair.
+ * route rights, implied-read repair. `down()` restores the old names and route
+ * links (the languages routes come back without a permission: `admin.settings`
+ * is not seeded) but keeps implied reads added by the repair.
  */
 #[Group('migration')]
 final class Version20261119085933RoundTripTest extends MigrationRoundTripTestCase
@@ -29,9 +30,9 @@ final class Version20261119085933RoundTripTest extends MigrationRoundTripTestCas
 
         $this->migrate('prev');
         self::assertSame(
-            1,
+            0,
             $this->queryInt("SELECT COUNT(*) FROM permissions WHERE name = 'admin.settings'"),
-            'down() must restore admin.settings'
+            'down() must not bring back admin.settings (the seed does not write it)'
         );
         self::assertSame(
             1,
@@ -53,14 +54,13 @@ final class Version20261119085933RoundTripTest extends MigrationRoundTripTestCas
             'down() must remove the new/renamed permission names'
         );
         self::assertSame(
-            1,
+            0,
             $this->queryInt(
                 "SELECT COUNT(*) FROM rel_api_routes_permissions rap"
                 . " JOIN api_routes ar ON ar.id = rap.id_api_routes"
-                . " JOIN permissions p ON p.id = rap.id_permissions"
-                . " WHERE ar.route_name = 'admin_languages_get_all' AND p.name = 'admin.settings'"
+                . " WHERE ar.route_name = 'admin_languages_get_all'"
             ),
-            'down() must restore the languages GET → admin.settings link'
+            'down() must leave the languages GET route without a permission link'
         );
         self::assertSame(
             1,

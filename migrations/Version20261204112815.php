@@ -14,22 +14,18 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Page types get a closed `kind` (content / system / settings); `pages.is_system` and
- * dead `rel_fields_pages` go; unused types and orphan page fields are removed; field
- * `global_values` is seeded; `get_user_acl` derives `is_system` / `is_settings` from kind (F35).
+ * dead `rel_fields_pages` go; field `global_values` is seeded; `get_user_acl` derives
+ * `is_system` / `is_settings` from kind (F35).
+ *
+ * The seed does not write the five unused page types (`intern`, `maintenance`,
+ * `emails`, `sh_global_css`, `sh_security_questions`), their field links, the rows of
+ * `rel_fields_pages` or the fields `maintenance`, `maintenance_date`,
+ * `maintenance_time`, so nothing deletes them here.
  *
  * Unrelated surveys index/comment drift from make:migration was removed.
  */
 final class Version20261204112815 extends AbstractMigration
 {
-    /** @var list<string> */
-    private const UNUSED_TYPE_NAMES = [
-        'intern',
-        'maintenance',
-        'emails',
-        'sh_global_css',
-        'sh_security_questions',
-    ];
-
     /** @var list<string> */
     private const SETTINGS_TYPE_NAMES = [
         'global_values',
@@ -37,13 +33,6 @@ final class Version20261204112815 extends AbstractMigration
         'cms_preferences',
         'mail_config',
         'mobile_config',
-    ];
-
-    /** @var list<string> */
-    private const ORPHAN_FIELD_NAMES = [
-        'maintenance',
-        'maintenance_date',
-        'maintenance_time',
     ];
 
     public function getDescription(): string
@@ -61,28 +50,12 @@ final class Version20261204112815 extends AbstractMigration
         $this->addSql("ALTER TABLE page_types ADD kind VARCHAR(20) DEFAULT 'content' NOT NULL");
         $this->addSql('ALTER TABLE pages DROP is_system');
 
-        $unusedList = "'" . implode("','", self::UNUSED_TYPE_NAMES) . "'";
-        $this->abortIf(
-            (int) $this->connection->fetchOne(
-                "SELECT COUNT(*) FROM pages p
-                 JOIN page_types pt ON pt.id = p.id_page_types
-                 WHERE pt.name IN ({$unusedList})",
-            ) > 0,
-            'Cannot remove unused page types: at least one page still uses intern, maintenance, emails, sh_global_css or sh_security_questions.',
-        );
-
         $this->addSql("UPDATE page_types SET name = 'content', kind = 'content' WHERE name = 'experiment'");
         $this->addSql("UPDATE page_types SET name = 'system', kind = 'system' WHERE name = 'core'");
         $this->addSql("UPDATE page_types SET kind = 'content' WHERE name = 'content'");
         $this->addSql("UPDATE page_types SET kind = 'system' WHERE name = 'system'");
         $settingsList = "'" . implode("','", self::SETTINGS_TYPE_NAMES) . "'";
         $this->addSql("UPDATE page_types SET kind = 'settings' WHERE name IN ({$settingsList})");
-
-        $this->addSql("
-            DELETE FROM rel_fields_page_types
-            WHERE id_page_types IN (SELECT id FROM page_types WHERE name IN ({$unusedList}))
-        ");
-        $this->addSql("DELETE FROM page_types WHERE name IN ({$unusedList})");
 
         $this->addSql("
             INSERT IGNORE INTO fields (name, id_field_types, display)
@@ -111,16 +84,6 @@ final class Version20261204112815 extends AbstractMigration
             WHERE r.id_fields IS NULL
         ");
 
-        // Fields that now belong to nothing (expected: maintenance*).
-        $this->addSql("
-            DELETE f FROM fields f
-            WHERE f.name IN ('" . implode("','", self::ORPHAN_FIELD_NAMES) . "')
-              AND NOT EXISTS (SELECT 1 FROM rel_fields_page_types r WHERE r.id_fields = f.id)
-              AND NOT EXISTS (SELECT 1 FROM rel_fields_styles r WHERE r.id_fields = f.id)
-              AND NOT EXISTS (SELECT 1 FROM pages_fields_translation t WHERE t.id_fields = f.id)
-              AND NOT EXISTS (SELECT 1 FROM sections_fields_translation t WHERE t.id_fields = f.id)
-        ");
-
         $this->replaceGetUserAclProcedure(withKind: true);
 
         $this->addSql('ALTER TABLE page_types ALTER kind DROP DEFAULT');
@@ -137,8 +100,6 @@ final class Version20261204112815 extends AbstractMigration
 
         $this->addSql("UPDATE page_types SET name = 'experiment' WHERE name = 'content'");
         $this->addSql("UPDATE page_types SET name = 'core' WHERE name = 'system'");
-
-        $this->restoreUnusedTypesAndFields();
 
         $this->addSql("
             DELETE FROM rel_fields_page_types
@@ -320,48 +281,6 @@ final class Version20261204112815 extends AbstractMigration
                     id_page_access_types;
             END
             SQL);
-    }
-
-    private function restoreUnusedTypesAndFields(): void
-    {
-        foreach (self::ORPHAN_FIELD_NAMES as $name) {
-            $type = $name === 'maintenance' ? 'textarea' : 'text';
-            $this->addSql("
-                INSERT IGNORE INTO fields (name, id_field_types, display)
-                SELECT '{$name}', ft.id, 1
-                FROM field_types ft
-                WHERE ft.name = '{$type}'
-                LIMIT 1
-            ");
-        }
-
-        // kind still exists until the end of down(); give a placeholder so NOT NULL holds.
-        $this->addSql("INSERT IGNORE INTO page_types (name, kind) VALUES
-            ('intern', 'content'),
-            ('maintenance', 'content'),
-            ('emails', 'content'),
-            ('sh_global_css', 'content'),
-            ('sh_security_questions', 'content')
-        ");
-
-        $links = [
-            'intern' => ['title', 'description'],
-            'maintenance' => ['title', 'maintenance', 'maintenance_date', 'maintenance_time'],
-            'emails' => ['title'],
-            'sh_global_css' => ['title', 'custom_css'],
-            'sh_security_questions' => ['title'],
-        ];
-        foreach ($links as $typeName => $fields) {
-            foreach ($fields as $fieldName) {
-                $this->addSql("
-                    INSERT IGNORE INTO rel_fields_page_types (id_page_types, id_fields, title, help)
-                    SELECT pt.id, f.id, NULL, NULL
-                    FROM page_types pt
-                    JOIN fields f ON f.name = '{$fieldName}'
-                    WHERE pt.name = '{$typeName}'
-                ");
-            }
-        }
     }
 
     private function escape(string $value): string

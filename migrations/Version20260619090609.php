@@ -16,7 +16,9 @@ use Doctrine\Migrations\AbstractMigration;
  * Style field cleanup, slice 1 — remove dead/leftover catalog fields and fix the
  * alert / datepicker field bugs. Decision register:
  * docs/reference/styles/style-refactoring-recommendations.md
- * (RF-01, RF-03, RF-04, RF-05, RF-06, RF-07, RF-08, RF-10, RF-11).
+ * (RF-01, RF-04, RF-05, RF-06, RF-07, RF-08, RF-10, RF-11; RF-03, the two
+ * `label_security_question_*` fields of the removed anonymous-registration flow,
+ * is no longer a step here: the seed does not write them).
  *
  * Backend logic reads none of these fields (`src/` has zero references to
  * `use_web_style` / `is_log`); they are author-catalog metadata consumed only by
@@ -25,8 +27,6 @@ use Doctrine\Migrations\AbstractMigration;
  *
  *   - RF-01  remove `use_web_style` (web always renders the Mantine component now;
  *            70 style links). Mobile never read it.
- *   - RF-03  remove `label_security_question_1` / `label_security_question_2`
- *            (belonged to the removed anonymous-registration flow).
  *   - RF-04/05 remove `is_log` (log vs record is decided by the style, not a flag).
  *   - RF-06  remove `subject_user`, `is_html` (reset-password e-mail is sent from
  *            mail templates now, not from this style).
@@ -60,8 +60,6 @@ final class Version20260619090609 extends AbstractMigration
     private const REMOVED_FIELDS = [
         'use_web_style' => ['type' => 'checkbox', 'display' => 0],
         'is_log' => ['type' => 'checkbox', 'display' => 0],
-        'label_security_question_1' => ['type' => 'text', 'display' => 1],
-        'label_security_question_2' => ['type' => 'text', 'display' => 1],
         'subject_user' => ['type' => 'text', 'display' => 1],
         'is_html' => ['type' => 'checkbox', 'display' => 0],
         'web_alert_with_close_button' => ['type' => 'checkbox', 'display' => 0],
@@ -84,7 +82,7 @@ final class Version20260619090609 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Style field cleanup slice 1: remove use_web_style/is_log/security-question/email-leftover fields, unlink alert.value, drop the alert close-button twin, rename alert title + datepicker typo (RF-01,03-08,10,11).';
+        return 'Style field cleanup slice 1: remove use_web_style/is_log/email-leftover fields, unlink alert.value, drop the alert close-button twin, rename alert title + datepicker typo (RF-01,04-08,10,11).';
     }
 
     public function up(Schema $schema): void
@@ -188,8 +186,6 @@ final class Version20260619090609 extends AbstractMigration
         return [
             'use_web_style' => array_fill_keys($useWebStyleStyles, '1'),
             'is_log' => ['form-log' => '1', 'form-record' => '0'],
-            'label_security_question_1' => ['register' => 'Select security question 1'],
-            'label_security_question_2' => ['register' => 'Select security question 2'],
             'subject_user' => ['reset-password' => null],
             'is_html' => ['reset-password' => '0'],
             'web_alert_with_close_button' => ['alert' => '0'],

@@ -16,8 +16,8 @@ use Doctrine\Migrations\AbstractMigration;
 /**
  * Remove the obsolete `admin_sections_force_delete_v1` API route.
  *
- * The legacy `new_create_db.sql` snapshot (replayed by the seed migration
- * Version20260501000300 via LegacySeedTrait) still ships a row:
+ * The seed (`db/seed/api_routes.sql`, loaded by the seed migration
+ * Version20260501000300) still ships a row:
  *   DELETE /admin/pages/{page_id}/sections/{section_id}/force-delete
  *     -> AdminSectionController::forceDeleteSection
  * That controller method no longer exists: the single force-delete endpoint
@@ -52,8 +52,8 @@ final class Version20260617093424 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-        // Restore the legacy route exactly as the new_create_db.sql snapshot
-        // seeded it (controller method intentionally points at the removed
+        // Restore the route exactly as the seed wrote it
+        // (controller method intentionally points at the removed
         // forceDeleteSection — this is a faithful reversal of up()).
         $this->addSql(<<<SQL
             INSERT IGNORE INTO `api_routes`

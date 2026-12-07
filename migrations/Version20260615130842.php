@@ -20,12 +20,11 @@ use Doctrine\Migrations\AbstractMigration;
  * operation is a stateless container swap (no migration, no backup) performed by
  * the SelfHelp Manager. Two columns capture it:
  *
- *   - `kind`                    : 'core' (default, back-compat) or 'frontend'.
+ *   - `kind`                    : 'core' or 'frontend'; every operation names it
+ *                                 (no column default, nothing infers a kind).
  *   - `target_frontend_version` : the frontend version a 'frontend' op targets
  *                                 (NULL for a core op — the manager resolves the
  *                                 compatible frontend itself).
- *
- * Existing rows default to `kind = 'core'`, preserving their original meaning.
  */
 final class Version20260615130842 extends AbstractMigration
 {
@@ -38,7 +37,7 @@ final class Version20260615130842 extends AbstractMigration
     {
         $this->addSql(
             "ALTER TABLE system_update_operations "
-            . "ADD kind VARCHAR(16) DEFAULT 'core' NOT NULL COMMENT 'What the operation updates: core (default) or frontend (stateless frontend-only swap)', "
+            . "ADD kind VARCHAR(16) NOT NULL COMMENT 'What the operation updates: core (full-stack) or frontend (stateless frontend-only swap)', "
             . "ADD target_frontend_version VARCHAR(50) DEFAULT NULL"
         );
     }

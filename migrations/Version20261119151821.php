@@ -19,12 +19,15 @@ use Doctrine\Migrations\AbstractMigration;
  *   translations, which are written through `admin.action.update`: the route
  *   moves to `admin.action.read`, roles that held it get `admin.action.read`,
  *   and the permission is removed.
- * - Removed because no route or check used them: `admin.page_version.create`
- *   (versions are created by publishing), `admin.page_version.unpublish`
- *   (unpublishing needs `admin.page_version.publish`), `admin.user.unblock`
- *   (the block route needs `admin.user.block` both ways),
- *   `admin.cms_preferences.update` (preferences are edited on their
- *   configuration page: `admin.page.update` and the grant on that page).
+ * - Removed because no route or check used it: `admin.cms_preferences.update`
+ *   (preferences are edited on their configuration page: `admin.page.update`
+ *   and the grant on that page).
+ *
+ * The permissions `admin.page_version.create` (versions are created by
+ * publishing), `admin.page_version.unpublish` (unpublishing needs
+ * `admin.page_version.publish`) and `admin.user.unblock` (the block route needs
+ * `admin.user.block` both ways) guarded nothing either; the seed does not write
+ * them, so nothing removes them here.
  *
  * Data-only — generated with `doctrine:migrations:generate` (no schema diff).
  * down() brings the permissions back for the superuser role and puts the
@@ -34,15 +37,12 @@ final class Version20261119151821 extends AbstractMigration
 {
     private const REMOVED = [
         'admin.action_translation.read' => 'Can read action translations',
-        'admin.page_version.create' => 'Can create page versions',
-        'admin.page_version.unpublish' => 'Can unpublish page versions',
-        'admin.user.unblock' => 'Can unblock users',
         'admin.cms_preferences.update' => 'Can update CMS preferences',
     ];
 
     public function getDescription(): string
     {
-        return 'Fold admin.action_translation.read into admin.action.read; remove four permissions that guard nothing';
+        return 'Fold admin.action_translation.read into admin.action.read; remove admin.cms_preferences.update, which guards nothing';
     }
 
     public function up(Schema $schema): void
