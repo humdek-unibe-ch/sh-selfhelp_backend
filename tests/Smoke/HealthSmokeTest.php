@@ -14,6 +14,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Service\Core\LookupService;
+use App\Service\Sync\ChangeNotifier;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\MercureTestRecorder;
 use App\Tests\Support\QaWebTestCase;
@@ -36,9 +37,9 @@ use Symfony\Component\HttpFoundation\Response;
  *      invalidation are wired;
  *   4. a due queued scheduled job executes to `done` via the real cron
  *      command (`app:scheduled-jobs:execute-due`);
- *   5. a realtime publish fires: bumping a qa user's ACL version emits one
- *      `acl-changed` Mercure update (captured by the in-memory recorder —
- *      no real outbound, plan §9/§30).
+ *   5. a realtime publish fires: bumping a qa user's ACL version sends one
+ *      `changed` notice with the tag `acl` to the user's sync topic
+ *      (captured by the in-memory recorder — no real outbound, plan §9/§30).
  *
  * Everything is qa-scoped and rolled back by the DAMA transaction. This is
  * the suite the post-deploy workflow runs against a freshly migrated +
@@ -112,19 +113,28 @@ final class HealthSmokeTest extends QaWebTestCase
         $qaUser = $em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_USER_EMAIL]);
         self::assertInstanceOf(User::class, $qaUser, 'qa.user must be seeded. Run: composer test:reset-db');
 
-        // 4) Realtime: bumping a qa user's ACL version publishes exactly one
-        // acl-changed Mercure update through the real persistence-boundary
-        // listener (no real outbound — the in-memory recorder captures it).
-        // Done before the cron step because that step clears the EM.
+        // 4) Realtime: bumping a qa user's ACL version queues the `changed`
+        // notice (tag `acl`) for that user's sync topic through the real
+        // persistence-boundary listener; the notifier sends it when the unit
+        // of work is done (no real outbound — the in-memory recorder captures
+        // it). Done before the cron step because that step clears the EM.
         /** @var MercureTestRecorder $mercure */
         $mercure = self::getContainer()->get(MercureTestRecorder::class);
+        $notifier = self::getContainer()->get(ChangeNotifier::class);
+        self::assertInstanceOf(ChangeNotifier::class, $notifier);
         $mercure->reset();
+        $notifier->reset();
         $qaUser->bumpAclVersion();
         $em->flush();
+        $notifier->flush();
         $mercure->assertTopicPublished(
-            '/acl',
-            'Bumping a QA user ACL version must publish an acl-changed Mercure update.'
+            '/sync/users/' . $qaUser->getId(),
+            'Bumping a QA user ACL version must send a `changed` notice to the user\'s sync topic.'
         );
+        $updates = $mercure->getUpdates();
+        self::assertCount(1, $updates, 'One notice, nothing else.');
+        self::assertSame(ChangeNotifier::EVENT_NAME, $updates[0]->getType());
+        self::assertSame(['v' => ChangeNotifier::VERSION, 'tags' => ['acl']], json_decode($updates[0]->getData(), true));
 
         // 5) Scheduled job execution: a due queued job runs to `done` via the
         // real cron command.
