@@ -7,6 +7,15 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Changed (breaking, task `2026-12-07-sh1-leftovers-2`, part 1): the page-access platform comes only from
+  `X-Client-Type` (default `web`); a `?platform=` query or body value is ignored on page routes, navigation
+  search and last-visited. The CLI name for safe mode is only `selfhelp:safe-mode`
+  (`selfhelp:plugin:safe-mode` is removed). Mail bodies are always styled and wrapped as fragments. Admin
+  user create/update/response schemas no longer accept or return `id_genders`. A page bundle's
+  `navigation` object is schema-described with no properties (`additionalProperties: false`);
+  `navigation.assignments` is refused by request validation. Export rewrites `data_config.table` to
+  `@section:<owner>` for every style, entry holders included. Seed: `link` and `radio` have
+  `can_have_children = 0`. Group ACL responses require `page_url`.
 - Changed (task `2026-12-07-fast-screen-proof`, fix round 1): the test Mercure hub of `docker-compose.test.yml`
   lists its browser origins in `cors_origins` (frontend 3000 and 3100, mobile web app 8190, `localhost` and
   `127.0.0.1`; `MERCURE_TEST_CORS_ORIGINS` replaces them) instead of `*`, so a credentialed `EventSource` of the
