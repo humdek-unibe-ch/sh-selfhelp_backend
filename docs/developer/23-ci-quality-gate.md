@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (full suite and plugin lifecycle now run in `backend-tests.yml`).
+Last verified: 2026-12-08 (Deptrac step added to `core-backend-check`; this doc's plugin-host steps unchanged).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 The workflow at `.github/workflows/plugin-host-check.yml` is the backend
@@ -46,9 +46,11 @@ database-backed checks.
 | 16 | Plugin DI autowiring (key services wireable) | strict | yes (kernel) |
 | 17 | `selfhelp:plugin:doctor --ci` | strict (error-only) | **yes** |
 
-> **PHPStan is not run here.** Static analysis is the separate, strict,
-> no-baseline [`core-backend-check`](./24-core-phpstan-gate.md) gate, which
-> analyses the whole core (plugin code included) at level max.
+> **PHPStan and Deptrac are not run here.** Static analysis is the separate,
+> strict [`core-backend-check`](./24-core-phpstan-gate.md) gate, which runs
+> PHPStan (level max, no baseline) and then Deptrac (`composer deptrac`,
+> shrinking F575 baseline) over the whole core. See also
+> [32-architecture-layers.md](./32-architecture-layers.md).
 
 "Needs DB/Redis = yes (kernel)" means the step boots the Symfony kernel
 (so it needs the prepared `.env` and the service containers to exist),
@@ -109,13 +111,14 @@ The decision is implemented in
 `tests/Plugin/Command/PluginDoctorExitContractTest`. On a fresh checkout
 with no plugins installed the report is a clean zero-exit baseline.
 
-## PHPStan
+## PHPStan and Deptrac
 
-This gate does **not** run PHPStan. Static analysis lives in the separate,
-strict, no-baseline [`core-backend-check`](./24-core-phpstan-gate.md)
-gate, which analyses the whole core (`bin/`, `config/`, `public/`, `src/`
-— plugin code included) at level max with no baseline. Run it locally with
-`composer phpstan`.
+This gate does **not** run PHPStan or Deptrac. Both live in the separate
+[`core-backend-check`](./24-core-phpstan-gate.md) gate: PHPStan at level max
+with no baseline over the whole core (`bin/`, `config/`, `public/`, `src/`
+— plugin code included), then Deptrac for the layer rules
+([32-architecture-layers.md](./32-architecture-layers.md)). Run them locally
+with `composer phpstan` and `composer deptrac`.
 
 ## Required GitHub branch protection checks
 
@@ -134,7 +137,7 @@ name when a workflow has multiple jobs). The names below are the workflow names.
 
 | Check | Workflow | Gate | Required on |
 |-------|----------|------|-------------|
-| `core-backend-check` | `core-backend-check.yml` | PHPStan level max, no baseline (whole core) | `main`, `release/*` |
+| `core-backend-check` | `core-backend-check.yml` | PHPStan level max, no baseline, then Deptrac layers (whole core) | `main`, `release/*` |
 | `plugin-host-check` | `plugin-host-check.yml` | host validate + schema + migrations + DI + plugin doctor (this doc) | `main`, `release/*` |
 | `backend-tests` | `backend-tests.yml` | `check-data` guard → reset-db → unit → smoke → security → golden → certification, plus the Integration suite in parallel shards | `main`, `release/*` |
 | `migration-test` | `migration-test.yml` | migration up/down round-trip on a throwaway DB | `release/*` (and on PRs that touch `migrations/`) |
