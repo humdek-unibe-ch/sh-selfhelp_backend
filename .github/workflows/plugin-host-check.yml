@@ -291,7 +291,7 @@ jobs:
             selfhelp:plugin:check-compatibility
             selfhelp:plugin:check-updates
             selfhelp:plugin:doctor
-            selfhelp:plugin:safe-mode
+            selfhelp:safe-mode
             selfhelp:plugin:status
             selfhelp:plugin:run-operation
             selfhelp:plugin:validate-archive

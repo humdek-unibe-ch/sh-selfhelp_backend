@@ -31,7 +31,7 @@ $coreBundles = [
 // emergency safe-mode env (SELFHELP_DISABLE_PLUGINS=true) short-circuits
 // the include so a broken plugin bundle can never break Symfony boot.
 // The persistent safe-mode flag (var/plugin_safe_mode.lock written by
-// `selfhelp:plugin:safe-mode --enable`) is also honored so ops do not
+// `selfhelp:safe-mode --enable`) is also honored so ops do not
 // have to edit `.env` to recover from a broken plugin.
 $pluginBundles = [];
 $safeModeEnv = filter_var($_ENV['SELFHELP_DISABLE_PLUGINS'] ?? $_SERVER['SELFHELP_DISABLE_PLUGINS'] ?? 'false', FILTER_VALIDATE_BOOLEAN);

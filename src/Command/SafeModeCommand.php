@@ -25,13 +25,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * subscribers, scheduled-job handlers or routes load. It is the recovery switch
  * for a broken/incompatible plugin after an update.
  *
- * This is a thin alias over the existing plugin safe-mode mechanism
- * ({@see PluginAdminService} -> {@see \App\Plugin\Lifecycle\PluginSafeMode}),
- * which writes `var/plugin_safe_mode.lock` so the gate survives restarts. The
+ * Safe mode is driven by {@see PluginAdminService} ->
+ * {@see \App\Plugin\Lifecycle\PluginSafeMode}, which writes
+ * `var/plugin_safe_mode.lock` so the gate survives restarts. The
  * `SELFHELP_DISABLE_PLUGINS` env hard switch is the primary gate and always
  * wins: `--disable` cannot clear an env-forced safe mode (the command reports
- * that). The older `selfhelp:plugin:safe-mode` name remains as a back-compat
- * alias for the same behaviour.
+ * that).
  */
 #[AsCommand(
     name: 'selfhelp:safe-mode',
