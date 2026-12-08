@@ -120,7 +120,9 @@ class PageExportImportService extends BaseService
      * `entry-table` sections rewrite their `fields.data_table` when it points at
      * an in-bundle form section from the install-specific numeric id to the
      * `@section:<owner name>` token so the import can relink it (issue #30).
-     * An entry style binds its rows through `data_table` only; its `data_config` is exported as it is.
+     * An entry style binds its rows through `data_table` only; a numeric
+     * `data_config.table` that points at an in-bundle form is still rewritten
+     * to `@section:<owner>` like on every other style (helper scopes).
      *
      * Data is opt-in: with `includeDataTables` the bundle also carries each owned
      * table's column list (so the importer can pre-create an empty table), and
@@ -272,7 +274,7 @@ class PageExportImportService extends BaseService
         foreach ($sections as &$section) {
             $style = $this->asString($section['style_name'] ?? '');
             $globalFields = $section['global_fields'] ?? null;
-            if (is_array($globalFields) && !$this->isEntryHolderStyle($style)) {
+            if (is_array($globalFields)) {
                 $rawDataConfig = $globalFields['data_config'] ?? null;
                 if (is_string($rawDataConfig) && $rawDataConfig !== '') {
                     $rewritten = $this->rewriteDataConfigForExport($rawDataConfig, $idToName, $nameCounts, $ownerTableIds);
@@ -863,7 +865,6 @@ class PageExportImportService extends BaseService
         }
 
         $this->validateBundleDataTables($bundle, $bundleSectionNames, $issues);
-        $this->validateBundleCarriesNoNavigationAssignments($bundle, $issues);
 
         if ($isCmsInCmsBundle) {
             $this->validateCmsAppTemplateSections($pages, $issues);
@@ -2724,26 +2725,6 @@ class PageExportImportService extends BaseService
     }
 
     /**
-     * @param array<string, mixed> $bundle
-     * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
-     * @param-out list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
-     */
-    private function validateBundleCarriesNoNavigationAssignments(array $bundle, array &$issues): void
-    {
-        $navigation = $bundle['navigation'] ?? null;
-        if (!is_array($navigation) || !array_key_exists('assignments', $navigation)) {
-            return;
-        }
-
-        $issues[] = $this->issue(
-            self::ISSUE_ERROR,
-            'navigation_assignments_not_supported',
-            'The bundle carries "navigation.assignments". A page bundle has no menu membership (the export never writes it): remove the key, and assign the pages to menus in the Navigation builder after the import.',
-            null,
-        );
-    }
-
-    /**
      * Styles whose `data_table` field holds a data table id: the entry styles and
      * the two list styles.
      */
@@ -2904,17 +2885,5 @@ class PageExportImportService extends BaseService
         }
 
         return '';
-    }
-
-    /**
-     * Styles that bind their rows through `data_table`, never through `data_config`.
-     */
-    private function isEntryHolderStyle(string $styleName): bool
-    {
-        return in_array($styleName, [
-            StyleNames::STYLE_ENTRY_LIST,
-            StyleNames::STYLE_ENTRY_RECORD,
-            ...StyleNames::LIST_STYLE_NAMES,
-        ], true);
     }
 }

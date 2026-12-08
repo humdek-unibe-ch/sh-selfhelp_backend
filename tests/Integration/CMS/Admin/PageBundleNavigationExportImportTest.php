@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\Admin;
 
 use App\Entity\Page;
-use App\Exception\ServiceException;
 use App\Repository\NavigationMenuItemRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\Admin\PageExportImportService;
@@ -106,7 +105,8 @@ final class PageBundleNavigationExportImportTest extends QaWebTestCase
         }
         unset($page);
         $bundle['pages'] = $pages;
-        $bundle['navigation'] = [
+        $bundleWithAssignments = $bundle;
+        $bundleWithAssignments['navigation'] = [
             'assignments' => [
                 [
                     'page_keyword' => self::PARENT_KEYWORD . '_imp',
@@ -115,36 +115,37 @@ final class PageBundleNavigationExportImportTest extends QaWebTestCase
             ],
         ];
 
-        // A bundle that carries `navigation.assignments` (the old shape) is refused, the key named, nothing created.
-        $validation = $exportImport->validateImport($bundle);
-        self::assertFalse($validation['valid'], 'A bundle with navigation.assignments must not validate.');
-        $refusals = array_values(array_filter(
-            $validation['issues'],
-            static fn (array $issue): bool => $issue['code'] === 'navigation_assignments_not_supported',
-        ));
-        self::assertCount(1, $refusals);
-        self::assertSame('error', $refusals[0]['level']);
-        self::assertStringContainsString('navigation.assignments', $refusals[0]['message']);
-        try {
-            $exportImport->importBundle($bundle);
-            self::fail('Importing a bundle with navigation.assignments must be refused.');
-        } catch (ServiceException $e) {
-            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
-        }
+        // A bundle that carries `navigation.assignments` is refused by request schema validation (400 naming the key).
+        $refused = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import/validate', [
+            'bundle' => $bundleWithAssignments,
+        ], $admin);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $refused['status'] ?? null, (string) json_encode($refused));
+        $refusedBody = (string) json_encode($refused);
+        self::assertStringContainsString('assignments', $refusedBody);
+        self::assertStringContainsString('navigation', $refusedBody);
+
+        $importRefused = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
+            'bundle' => $bundleWithAssignments,
+        ], $admin);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $importRefused['status'] ?? null, (string) json_encode($importRefused));
+
         /** @var PageRepository $pageRepo */
         $pageRepo = self::getContainer()->get(PageRepository::class);
         self::assertNull($pageRepo->findOneBy(['keyword' => self::PARENT_KEYWORD . '_imp']), 'The refused import created nothing.');
 
         // The same bundle without the key imports, and menu membership is assigned in the Navigation builder.
-        unset($bundle['navigation']);
-        $validation = $exportImport->validateImport($bundle);
+        $validation = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages/import/validate', [
+            'bundle' => $bundle,
+        ], $admin));
         self::assertTrue(
-            $validation['valid'],
-            'Import validation issues: ' . json_encode($validation['issues'], JSON_THROW_ON_ERROR),
+            (bool) ($validation['valid'] ?? false),
+            'Import validation issues: ' . json_encode($validation['issues'] ?? null, JSON_THROW_ON_ERROR),
         );
 
-        $result = $exportImport->importBundle($bundle);
-        self::assertNotEmpty($result['created']);
+        $result = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
+            'bundle' => $bundle,
+        ], $admin), Response::HTTP_CREATED);
+        self::assertNotEmpty($result['created'] ?? null);
 
         $importedParent = $pageRepo->findOneBy(['keyword' => self::PARENT_KEYWORD . '_imp']);
         self::assertInstanceOf(Page::class, $importedParent);

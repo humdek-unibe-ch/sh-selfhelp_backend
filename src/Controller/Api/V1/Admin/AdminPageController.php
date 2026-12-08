@@ -419,6 +419,8 @@ class AdminPageController extends AbstractController
             );
 
             return $this->responseFormatter->formatSuccess($report, null, Response::HTTP_OK);
+        } catch (RequestValidationException $e) {
+            return $this->responseFormatter->formatThrowable($e);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
@@ -442,6 +444,8 @@ class AdminPageController extends AbstractController
             );
 
             return $this->responseFormatter->formatSuccess($result, null, Response::HTTP_CREATED);
+        } catch (RequestValidationException $e) {
+            return $this->responseFormatter->formatThrowable($e);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
