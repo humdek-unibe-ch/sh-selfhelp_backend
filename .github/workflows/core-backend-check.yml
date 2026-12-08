@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# Core backend PHPStan quality gate.
+# Core backend PHPStan + Deptrac quality gate.
 #
 # This is the STRICT, ZERO-TOLERANCE static-analysis gate for the core
 # Symfony backend (bin/, config/, public/, src/ — see the `paths` in
@@ -14,25 +14,31 @@
 #     DI + DB-driven-routing + reflection codebase those findings are
 #     false positives (services, controllers and commands are wired at
 #     runtime, never referenced statically), and
-#   - carries NO baseline. The core source is a genuine zero.
+#   - carries NO PHPStan baseline. The core source is a genuine zero.
+#
+# After PHPStan it runs Deptrac (`composer deptrac`) for the layer rules of
+# concepts/rules.md 1.4b. Deptrac keeps a shrinking baseline
+# (deptrac.baseline.yaml, F575) for today's layer breaks; new breaks fail.
 #
 # Hard rules for this gate (do not relax without team sign-off):
-#   - no baseline
+#   - no PHPStan baseline
 #   - no `continue-on-error`
-#   - no `|| true` / no advisory-only PHPStan
+#   - no `|| true` / no advisory-only PHPStan or Deptrac
 #   - the job FAILS on the first error, blocking the merge
 #
 # This complements plugin-host-check.yml: that job runs the wider,
 # DB-backed host gate (schemas, migrations, doctor, ...). THIS job is the
-# single PHPStan gate and guarantees the whole core (plugin code included)
-# never regresses below zero. Both must pass before a merge to `main`.
+# single PHPStan + Deptrac gate and guarantees the whole core (plugin code
+# included) never regresses below zero. Both must pass before a merge to `main`.
 #
 # Reproduce locally (identical config + memory limit):
 #   composer phpstan
+#   composer deptrac
 # or, with the same flags CI uses:
 #   php -d memory_limit=3G vendor/bin/phpstan analyse --no-progress
 #
-# Full reference: docs/developer/24-core-phpstan-gate.md
+# Full reference: docs/developer/24-core-phpstan-gate.md,
+# docs/developer/32-architecture-layers.md
 
 name: core-backend-check
 
@@ -101,3 +107,8 @@ jobs:
         # against the auto-discovered phpstan.dist.neon; the limit is
         # generous so the level-max run over the whole core never OOMs.
         run: composer phpstan -- --no-progress
+
+      - name: Core Deptrac (layers, shrinking baseline)
+        # STRICT: no continue-on-error, no `|| true`. New layer breaks fail;
+        # known F575 breaks sit in deptrac.baseline.yaml and only shrink.
+        run: composer deptrac
