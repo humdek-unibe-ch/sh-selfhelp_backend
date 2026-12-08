@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495; dead SelfHelp 1 lookup rows, `validation_codes.id_groups`, `sections_fields_translation.meta` and unread env keys removed; `users.id_user_types` without default; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; the retired `RegistryClient` is no reader of `plugin_sources`).
+Last verified: 2026-12-07 (`LookupService::PLUGINS` removed, F131); 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495; dead SelfHelp 1 lookup rows, `validation_codes.id_groups`, `sections_fields_translation.meta` and unread env keys removed; `users.id_user_types` without default; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; the retired `RegistryClient` is no reader of `plugin_sources`).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -201,9 +201,8 @@ shared package read no lookup type by name.
 | `weekdays` | 7 | client only (action builder weekday picker); the backend reads weekday names as text from the action config, `WEEKDAYS_*` constants are never read | used |
 
 Constants and policy entries without rows (nothing to count above):
-`LookupService::PLUGINS` (policy `PLUGIN_EXTENDABLE`: rows are added by installed
-plugins, none locally; used). `LookupService::STYLE_TYPE` and its policy entry were
-removed on 2026-12-04 (DB-4).
+`LookupService::STYLE_TYPE` and its policy entry were removed on 2026-12-04 (DB-4);
+`LookupService::PLUGINS` and its policy entry were removed on 2026-12-07 (F131).
 
 ## Messenger and environment
 

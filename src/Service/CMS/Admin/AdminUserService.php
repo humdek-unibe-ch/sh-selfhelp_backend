@@ -816,7 +816,7 @@ class AdminUserService extends BaseService
             $this->entityManager->persist($user);
             $this->entityManager->flush();
 
-            // Handle validation code (legacy)
+            // Handle validation code
             if (isset($userData['validation_code'])) {
                 $this->handleValidationCode($user, $this->asString($userData['validation_code']));
             }
@@ -2004,7 +2004,7 @@ class AdminUserService extends BaseService
     }
 
     /**
-     * Handle validation code (legacy)
+     * Consume a registration validation code and attach it to the user.
      */
     private function handleValidationCode(User $user, string $code): void
     {

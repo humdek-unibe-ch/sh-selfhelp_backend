@@ -43,7 +43,6 @@ final class LookupService
     public const ASSET_TYPES = 'assetTypes';
     public const USER_TYPES = 'userTypes';
     public const USER_STATUS = 'userStatus';
-    public const PLUGINS = 'plugins';
     public const DATA_COL_DISPLAY_NAME_SOURCE = 'dataColDisplayNameSource';
     public const DATA_COL_VALUE_TYPES = 'dataColValueTypes';
     public const DATA_REVISION_OPERATIONS = 'dataRevisionOperations';
