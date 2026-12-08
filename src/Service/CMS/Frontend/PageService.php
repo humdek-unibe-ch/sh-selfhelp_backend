@@ -277,13 +277,13 @@ class PageService extends BaseService
      * - If no published version or preview=true: serves fresh draft from database
      *
      * `$mode` is the page-access type the caller is requesting (web, mobile,
-     * mobile_and_web). If supplied, the page's own access type must be
-     * compatible (`mobile_and_web` is universal). Mismatches throw 404 to
-     * avoid leaking page metadata across platforms.
+     * mobile_and_web). The page's own access type must be compatible
+     * (`mobile_and_web` is universal). Mismatches throw 404 to avoid leaking
+     * page metadata across platforms.
      *
      * @return array<string, mixed>
      */
-    public function getPageByKeyword(string $keyword, ?int $language_id = null, bool $preview = false, ?string $mode = null): array
+    public function getPageByKeyword(string $keyword, ?int $language_id = null, bool $preview = false, string $mode = LookupService::PAGE_ACCESS_TYPES_WEB): array
     {
         $languageId = $this->determineLanguageId($language_id);
 
@@ -312,7 +312,7 @@ class PageService extends BaseService
      *
      * @return array<string, mixed>
      */
-    public function getPageByPublicPath(string $path, ?int $language_id = null, bool $preview = false, ?string $mode = null): array
+    public function getPageByPublicPath(string $path, ?int $language_id = null, bool $preview = false, string $mode = LookupService::PAGE_ACCESS_TYPES_WEB): array
     {
         $resolved = $this->pageRouteResolver->resolve($path);
         if ($resolved === null) {
@@ -336,9 +336,7 @@ class PageService extends BaseService
         // keeps its own 401 (guest) / 403 (no edit rights) on a page the
         // caller can already see.
         try {
-            if ($mode !== null) {
-                $this->assertPageAccessForMode($page, $mode);
-            }
+            $this->assertPageAccessForMode($page, $mode);
             $this->assertPageReadable($page);
         } catch (\App\Exception\ServiceException $e) {
             if ($e->getCode() === \Symfony\Component\HttpFoundation\Response::HTTP_FORBIDDEN) {
@@ -421,9 +419,8 @@ class PageService extends BaseService
      * - Pages flagged `mobile_and_web` are universal and always pass.
      * - Pages flagged `web` only resolve for `web` callers.
      * - Pages flagged `mobile` only resolve for `mobile` callers.
-     * - When `$mode` is null (legacy callers / internal callers), the
-     *   check is skipped for back-compat.
      * - Every page has an `id_page_access_types` (the column is NOT NULL).
+     * - `$mode` is always checked; there is no skip path.
      *
      * Preview enforcement:
      * - Readability is decided first (same 404/403 as without `preview`).
@@ -441,13 +438,11 @@ class PageService extends BaseService
         int $page_id,
         int $languageId,
         bool $preview,
-        ?string $mode = null,
+        string $mode,
         array $routeParams = [],
         array $routeRequirements = []
     ): array {
-        if ($mode !== null) {
-            $this->assertPageAccessForMode($page, $mode);
-        }
+        $this->assertPageAccessForMode($page, $mode);
 
         // Page ACL / CMS surface first (rule 4.3): an unseen page answers the
         // same way with or without preview. Draft edit rights come after.

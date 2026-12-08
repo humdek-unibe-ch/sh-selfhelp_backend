@@ -75,6 +75,40 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
     }
 
     /**
+     * A `?platform=mobile` query without `X-Client-Type` is stored as web (fix-1 F1-P1-A2).
+     */
+    public function testPlatformQueryWithoutHeaderIsStoredAsWeb(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $pageId = $this->createPage(self::KEYWORD, $admin);
+
+        $put = $this->jsonRequest(
+            'PUT',
+            '/cms-api/v1/navigation/last-visited?platform=mobile',
+            [
+                'page_id' => $pageId,
+                'keyword' => self::KEYWORD,
+                'url' => '/' . self::KEYWORD,
+            ],
+            $admin,
+        );
+
+        $recorded = $this->assertEnvelopeSuccess($put, Response::HTTP_OK);
+        self::assertSame('web', $recorded['platform'] ?? null, '`?platform=mobile` without the header must store web');
+        self::assertTrue($recorded['recorded'] ?? null);
+
+        $navigation = $this->assertEnvelopeSuccess(
+            $this->jsonRequest('GET', '/cms-api/v1/navigation?language_id=1', null, $admin)
+        );
+        $startup = $navigation['startup'] ?? null;
+        self::assertIsArray($startup);
+        $webLast = $startup['web_user_last_visited_page'] ?? null;
+        self::assertIsArray($webLast);
+        self::assertSame($pageId, $webLast['id'] ?? null);
+        self::assertNull($startup['mobile_user_last_visited_page'] ?? null, 'must not write the mobile last-visited slot');
+    }
+
+    /**
      * The web client reports every page it renders. A page the caller may open that is not public-navigable
      * (settings kind; here `sh-cms-preferences`) is not a place to resume: the call succeeds with
      * `recorded: false` and the stored last-visited page is unchanged (decided 2026-12-01; the 403 it used to answer

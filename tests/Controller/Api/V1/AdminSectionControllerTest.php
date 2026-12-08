@@ -1090,7 +1090,7 @@ class AdminSectionControllerTest extends BaseControllerTest
         $token = $this->getAdminAccessToken();
         $pageId = $this->homePageId();
         
-        // Prepare test sections data for import (simplified format - no gender)
+        // Prepare test sections data for import (simplified format)
         $sectionsData = [
             [
                 'section_name' => 'qa-imported-test-section',

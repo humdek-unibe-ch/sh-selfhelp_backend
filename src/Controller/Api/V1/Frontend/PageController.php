@@ -32,14 +32,13 @@ use Symfony\Component\HttpFoundation\Response;
  *   - {@see LookupService::PAGE_ACCESS_TYPES_MOBILE} (`mobile`)
  *   - {@see LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB} (`mobile_and_web`)
  *
- * The controller derives the requested mode from (in priority order):
- *   1. `X-Client-Type` request header.
- *   2. `?platform` query string.
- *   3. Default: `web` (back-compat with the existing web app).
+ * The controller derives the requested mode from the `X-Client-Type`
+ * request header (`mobile` | `web` | `mobile_and_web`). Without the
+ * header the mode is `web`.
  *
  * The same value is implicitly forwarded to {@see ConditionService} via
  * {@see VariableResolverService::getPlatform()} (it reads the same
- * header/query) so JSON-Logic conditions like
+ * header) so JSON-Logic conditions like
  * `{"==": [{"var":"platform"}, "mobile"]}` evaluate consistently.
  */
 class PageController extends AbstractController
@@ -250,30 +249,14 @@ class PageController extends AbstractController
      * request. Mirrors {@see VariableResolverService::getPlatform()} so
      * the page list and the condition variable agree.
      *
-     * Priority:
-     *   1. `X-Client-Type` header (`mobile` | `web` | `mobile_and_web`).
-     *   2. `?platform` query parameter.
-     *   3. Default: web.
+     * Reads `X-Client-Type` (`mobile` | `web` | `mobile_and_web`);
+     * defaults to web when the header is absent or unrecognised.
      */
     private function resolvePageAccessMode(Request $request): string
     {
         $header = $request->headers->get('X-Client-Type');
         if (is_string($header) && $header !== '') {
             $normalised = strtolower($header);
-            if ($normalised === LookupService::PAGE_ACCESS_TYPES_MOBILE) {
-                return LookupService::PAGE_ACCESS_TYPES_MOBILE;
-            }
-            if ($normalised === LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB) {
-                return LookupService::PAGE_ACCESS_TYPES_MOBILE_AND_WEB;
-            }
-            if ($normalised === LookupService::PAGE_ACCESS_TYPES_WEB) {
-                return LookupService::PAGE_ACCESS_TYPES_WEB;
-            }
-        }
-
-        $queryPlatform = $request->query->get('platform');
-        if (is_string($queryPlatform) && $queryPlatform !== '') {
-            $normalised = strtolower($queryPlatform);
             if ($normalised === LookupService::PAGE_ACCESS_TYPES_MOBILE) {
                 return LookupService::PAGE_ACCESS_TYPES_MOBILE;
             }

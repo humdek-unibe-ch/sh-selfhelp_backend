@@ -435,15 +435,12 @@ class FormListController extends AbstractController
 
     /**
      * The platform the caller renders for, as the page endpoints read it:
-     * `X-Client-Type` header, then `?platform`, else web.
+     * `X-Client-Type` header, else web.
      */
     private function platformOf(Request $request): string
     {
-        $candidates = [$request->headers->get('X-Client-Type'), $request->query->get('platform')];
-        foreach ($candidates as $candidate) {
-            if (!is_string($candidate) || $candidate === '') {
-                continue;
-            }
+        $candidate = $request->headers->get('X-Client-Type');
+        if (is_string($candidate) && $candidate !== '') {
             $normalised = strtolower($candidate);
             if (in_array($normalised, [
                 LookupService::PAGE_ACCESS_TYPES_MOBILE,
