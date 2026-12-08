@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
@@ -1812,10 +1812,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `dataTable`: object (ManyToOne to DataTable)
 - `config`: text (nullable)
 
-### Gender
-- `id`: int (PK)
-- `name`: string
-
 ### Group
 - `id`: int (PK)
 - `name`: string
@@ -2055,7 +2051,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `email`: string
 - `name`: string (nullable)
 - `password`: string (nullable)
-- `id_genders`: int (nullable, FK to Gender)
 - `blocked`: bool
 - `id_status`: int (nullable, FK to UserStatus)
 - `token`: string (nullable)
@@ -2177,10 +2172,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `config`: text (nullable)
 - `id_data_tables`: int (nullable, FK to data_tables)
 
-### Gender
-- `id`: int (PK)
-- `name`: string (length 20)
-
 ### Group
 - `id`: int (PK)
 - `name`: string (length 100)
@@ -2289,7 +2280,6 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 - `email`: string (unique)
 - `name`: string (nullable)
 - `password`: string (nullable)
-- `id_genders`: int (nullable, FK to lookups)
 - `id_languages`: int (nullable, FK to languages)
 - `id_status`: int (nullable, FK to lookups, `type_code='userStatus'`)
 - `blocked`: bool

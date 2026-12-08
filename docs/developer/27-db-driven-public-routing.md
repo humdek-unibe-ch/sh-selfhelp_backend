@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-07 (bundle `data_config.table`: the export writes the owner token for styles that are not entry styles, the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
+Last verified: 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -281,10 +281,9 @@ exporter solves this without a naming convention:
 - **Export** rewrites any `fields.data_table` on `entry-list`, `entry-record`, or
   `entry-table` sections that is a numeric id of a form section *inside the
   bundle* to the portable token `"@section:<owner section name>"`, and records
-  that owner. An entry style binds its rows through `fields.data_table` only: its
-  `global_fields.data_config` is exported as it is. Any other style (for example
-  `loop` or `data-container`) has a numeric `data_config.table` that names an
-  in-bundle form rewritten to the same token. Owner section
+  that owner. An entry style binds its rows through `fields.data_table` only; a
+  numeric `data_config.table` on any style (entry holders included, as a helper
+  scope) that names an in-bundle form is rewritten to the same token. Owner section
   **names must be unique** within the bundle (export fails loudly otherwise; the
   same section legitimately reused on several pages counts once) so the token
   resolves deterministically. The page structure is always made portable this

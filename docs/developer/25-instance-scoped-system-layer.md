@@ -107,8 +107,7 @@ Notes:
   `SELFHELP_MAINTENANCE_MODE` is set, returning **409 Conflict** with a clear
   message (clear it in the instance environment instead).
 - Safe mode is **read-only** from the web. It is toggled by the operator via
-  `SELFHELP_DISABLE_PLUGINS` or the canonical `selfhelp:safe-mode` CLI (a thin
-  alias over `selfhelp:plugin:safe-mode`, which still works); the system layer
+  `SELFHELP_DISABLE_PLUGINS` or the `selfhelp:safe-mode` CLI; the system layer
   only surfaces it.
 
 ## Manager loop API (manager-to-CMS, token-gated)
@@ -201,7 +200,7 @@ restore performed by the manager.
 | `SELFHELP_MAINTENANCE_MODE` | Hard switch that forces maintenance mode on; cannot be cleared from the web. |
 | `SELFHELP_MOBILE_APP_MINIMUM_VERSION` | Raises the minimum supported mobile release above the backend default of `0.2.0`. |
 | `SELFHELP_MOBILE_APP_RECOMMENDED_VERSION` | Raises the recommended mobile release above the backend default of `0.2.0`. The effective recommendation is at least the effective minimum. |
-| `SELFHELP_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via the canonical `selfhelp:safe-mode` CLI, aliasing `selfhelp:plugin:safe-mode`). |
+| `SELFHELP_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via `selfhelp:safe-mode`). |
 
 Leave either mobile version variable empty to use its backend default. Both accept
 `MAJOR.MINOR.PATCH` with an optional SemVer prerelease. An invalid value is logged at

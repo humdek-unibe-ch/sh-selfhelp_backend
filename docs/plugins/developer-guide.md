@@ -1353,7 +1353,7 @@ Useful CLI commands:
 | `selfhelp:plugin:check-compatibility`            | Per-plugin compatibility report                    |
 | `selfhelp:plugin:check-updates`                  | Cross-reference installed plugins vs registries    |
 | `selfhelp:plugin:doctor [--ci] [--json]`         | Global plugin health report                        |
-| `selfhelp:plugin:safe-mode --enable|--disable`   | Emergency safe-mode (no plugin bundles)            |
+| `selfhelp:safe-mode --enable|--disable`          | Emergency safe-mode (no plugin bundles)            |
 | `selfhelp:plugin:run-operation <id>`             | Finalize a `managed` mode operation                |
 | `selfhelp:plugin:rollback <operationId>`         | Replay an operation's `rollbackPlan`               |
 | `selfhelp:plugin:status [pluginId]`              | List installed plugins / inspect operation history |

@@ -546,9 +546,9 @@ Runs every plugin's `health.serviceId` checks plus the host's compatibility chec
 ## 10. Safe mode
 
 ```bash
-php bin/console selfhelp:plugin:safe-mode --enable
+php bin/console selfhelp:safe-mode --enable
 # fix something
-php bin/console selfhelp:plugin:safe-mode --disable
+php bin/console selfhelp:safe-mode --disable
 ```
 
 Boots the backend with `config/selfhelp_plugin_bundles.php` ignored. Useful when a plugin's bundle crashes the kernel.
@@ -604,7 +604,7 @@ php bin/console selfhelp:plugin:purge <pluginId> --confirm --i-understand-this-i
 php bin/console selfhelp:plugin:repair
 
 # 5. Disable safe mode and re-clear cache:
-php bin/console selfhelp:plugin:safe-mode --disable
+php bin/console selfhelp:safe-mode --disable
 php bin/console cache:clear --env=dev --no-warmup
 ```
 
@@ -762,7 +762,7 @@ safe-mode first so the kernel can still boot. Recommended order:
 # by config/bundles.php BEFORE the generated bundles file is loaded,
 # so kernel boot is safe even if a plugin bundle class is missing).
 touch var/plugin_safe_mode.lock
-# (Equivalent to `php bin/console selfhelp:plugin:safe-mode --enable`
+# (Equivalent to `php bin/console selfhelp:safe-mode --enable`
 # once the kernel can boot again.)
 
 # 2. Remove the plugin from the HOST Composer root.
@@ -775,7 +775,7 @@ composer remove humdek/<plugin-package> --no-plugins --no-scripts
 
 # 4. Disable safe-mode so the freshly registered plugin bundle is loaded.
 rm var/plugin_safe_mode.lock
-# (Or `php bin/console selfhelp:plugin:safe-mode --disable`.)
+# (Or `php bin/console selfhelp:safe-mode --disable`.)
 ```
 
 `--no-plugins` keeps Symfony Flex from rewriting `config/bundles.php`;

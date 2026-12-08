@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (the retired field `meta` is no longer interpolated).
+Last verified: 2026-12-07 (mail bodies always fragments; no full-document passthrough).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -458,8 +458,8 @@ fragments**, not full HTML documents. At send time
 `JobSchedulerService::executeEmailJob()` passes the HTML body through
 `App\Service\Auth\MailHtmlRenderer::render()`, which inlines email-safe CSS
 (base tag styles + the named `email-*` style presets) and wraps the content in
-the shared branded shell. Plain-text mails are sent verbatim; legacy full-HTML
-documents are passed through untouched.
+the shared branded shell. Plain-text mails are sent verbatim. Every HTML body
+is treated as a fragment; there is no full-document passthrough.
 
 The interpolation pipeline is unchanged — `{{system.*}}` / `{{system.special.*}}`
 placeholders in the body are resolved before the HTML reaches the renderer. The

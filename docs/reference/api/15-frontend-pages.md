@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03 (`sh-mobile-config` texts under `data.texts`).
+Last verified: 2026-12-07 (page-access platform from `X-Client-Type` only); 2026-12-03 (`sh-mobile-config` texts under `data.texts`).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview

@@ -3,7 +3,7 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-03 (mobile version listener order and client claims).
+- **Last verified:** 2026-12-07 (page-access platform from `X-Client-Type` only); 2026-12-03 (mobile version listener order and client claims).
 - **Source of truth:** `config/packages/security.yaml`, `src/Security/JWTTokenAuthenticator.php`, `src/EventListener/MobileClientVersionListener.php`, `src/EventListener/ApiSecurityListener.php`, `src/Service/CMS/UserPermissionService.php`, `src/Routing/ApiRouteLoader.php`.
 
 Page ACL and data access run in the services after the API gates. See "The three checks" in the workspace concepts.

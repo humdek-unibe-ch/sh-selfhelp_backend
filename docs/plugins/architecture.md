@@ -445,7 +445,7 @@ loads exactly the bundles declared in the lock.
 | `selfhelp:plugin:check-compatibility`              | any    | Per-plugin compatibility report                      |
 | `selfhelp:plugin:check-updates`                    | any    | Cross-reference installed vs available versions       |
 | `selfhelp:plugin:doctor [--ci] [--json]`           | any    | Global plugin health report                          |
-| `selfhelp:plugin:safe-mode --enable|--disable`     | any    | Emergency safe-mode (boots without plugin bundles)   |
+| `selfhelp:safe-mode --enable|--disable`            | any    | Emergency safe-mode (boots without plugin bundles)   |
 | `selfhelp:plugin:run-operation <id>`               | managed| Finalize a `managed` mode operation after composer ran|
 | `selfhelp:plugin:validate-archive <path>`          | any    | Run the inspect-archive pipeline on a local .shplugin |
 | `selfhelp:plugin:cleanup-archives`                 | any    | Reap orphaned `.shplugin` staging dirs               |

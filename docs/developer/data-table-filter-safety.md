@@ -3,7 +3,7 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `sh-selfhelp_backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-11-30  
+**Last verified:** 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
 **Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`
 
 Authors write filter fragments in the CMS (`data_config` filters, the `filter` of
@@ -56,7 +56,7 @@ tokens). **`entry-list` and `entry-record` never use `data_config` to choose
 their row table or retrieve mode.** Entry row loading is configured only through
 `fields.data_table`, `own_entries_only`, `filter` (lists), `load_record_from`
 (records), `scope`, and related style fields. Missing `fields.data_table` means
-no entry rows, even when a legacy `data_config.table` binding is still present
+no entry rows, even when a helper-scope `data_config.table` binding is present
 on the section.
 
 **Inspector UX:** authors who only edit **Data configuration** on an entry holder

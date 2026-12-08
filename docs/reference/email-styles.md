@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend (`sh-mail-config` page + transactional emails).
-Last verified: 2026-11-30 (the renderer is called from `JobSchedulerService::executeEmailJob()`).
+Last verified: 2026-12-07 (every body is a fragment; no full-document passthrough).
 Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `templates/emails/*.html`, the frontend email-style extension (`sh-selfhelp_frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/JobSchedulerService.php`.
 
 This page is the contract for the small, named set of **email style presets**
@@ -97,11 +97,7 @@ editor (fragment)           1. inline base tag + preset CSS            (HTML ema
      `style="…"` (email clients strip `<style>`/`<head>`), and forces the link
      colour inside button/strong-link presets;
   2. **wraps** the result in the shared branded shell (centered 600px card).
-- **Legacy passthrough**: a body that still begins with `<!doctype>`, `<html>`,
-  or `<body>` is returned untouched and never double-wrapped. The data migration
-  `Version20260629131426` rewrites the old full-document seed bodies to the new
-  fragment form (only where the stored content still matches a full document, so
-  admin-authored content is preserved).
+  Every body is treated as a fragment; there is no full-document passthrough.
 
 ### Preset contract
 
