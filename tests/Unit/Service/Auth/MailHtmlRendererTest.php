@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Unit coverage for the email body renderer: the WYSIWYG fragment must be wrapped
  * in the branded shell and every base tag / named preset class must be inlined as
- * email-client-safe CSS, while legacy full documents pass through untouched.
+ * email-client-safe CSS. Every body is treated as a fragment.
  */
 final class MailHtmlRendererTest extends TestCase
 {
@@ -81,11 +81,15 @@ final class MailHtmlRendererTest extends TestCase
         self::assertStringContainsString('Grüezi, schön — café', $html);
     }
 
-    public function testLegacyFullDocumentIsPassedThroughUntouched(): void
+    public function testBodyStartingWithDoctypeIsWrappedLikeAnyFragment(): void
     {
-        $legacy = '<!DOCTYPE html><html><body style="color:#333"><p>Old email</p></body></html>';
+        $html = $this->renderer->render('<!doctype html><p>Oops</p>');
 
-        self::assertSame($legacy, $this->renderer->render($legacy));
+        self::assertStringContainsString('<!DOCTYPE html>', $html);
+        self::assertStringContainsString('max-width:600px', $html);
+        // The fragment content is inlined and wrapped; the leading doctype is not a passthrough.
+        self::assertStringContainsString('<p style="margin:0 0 16px;">Oops</p>', $html);
+        self::assertNotSame('<!doctype html><p>Oops</p>', $html);
     }
 
     public function testEmptyBodyStillProducesAValidShell(): void

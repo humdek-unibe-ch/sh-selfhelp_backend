@@ -23,9 +23,8 @@ namespace App\Service\Auth;
  *   2. Wraps the styled content in a branded, centered "shell" (the consistent
  *      look-and-feel every email shares).
  *
- * Legacy full HTML documents (a body that still starts with `<!doctype>`/
- * `<html>`/`<body>`) are passed through untouched so an already hand-authored
- * email is never double-wrapped.
+ * Every body is treated as a fragment: styled and wrapped. The CMS editor
+ * never stores a full HTML document.
  *
  * The {@see self::PRESET_STYLES} map is the SERVER half of the email-style
  * contract; the frontend editor's Style dropdown attaches the matching classes
@@ -82,19 +81,13 @@ final class MailHtmlRenderer
     ];
 
     /**
-     * Render a body fragment into a complete branded HTML email. Full HTML
-     * documents are returned verbatim (legacy passthrough).
+     * Render a body fragment into a complete branded HTML email.
      */
     public function render(string $bodyFragment): string
     {
         $trimmed = trim($bodyFragment);
         if ($trimmed === '') {
             return $this->wrap('');
-        }
-
-        // Legacy full documents already carry structure + styles: never re-wrap.
-        if (preg_match('/<\s*(!doctype|html|body)\b/i', $trimmed) === 1) {
-            return $bodyFragment;
         }
 
         return $this->wrap($this->inline($trimmed));
