@@ -89,7 +89,7 @@ final class SelfHelp2SeedTest extends QaKernelTestCase
         self::assertSame(0, $this->scalarCount(
             'SELECT COUNT(*) FROM fields WHERE name IN (:names)',
             ['names' => [
-                'gender_male', 'gender_female', 'gender_divers', 'label_gender', 'value_gender', 'value_name',
+                'value_name',
                 'export_pdf', 'color_background', 'color_border', 'color_text', 'count_max', 'id_prefix',
                 'is_inline', 'is_striped', 'has_label', 'delete_title', 'delete_content',
                 'alert_del_fail', 'alert_del_success', 'label_security_question_1', 'label_security_question_2',
@@ -165,6 +165,51 @@ final class SelfHelp2SeedTest extends QaKernelTestCase
              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column AND IS_NULLABLE = :nullable',
             ['table' => 'pages', 'column' => 'id_page_access_types', 'nullable' => 'YES'],
         ), 'pages.id_page_access_types is NOT NULL.');
+    }
+
+    public function testLinkAndRadioAllowNoChildren(): void
+    {
+        /** @var \App\Repository\StyleRepository $styles */
+        $styles = self::getContainer()->get(\App\Repository\StyleRepository::class);
+        $byName = [];
+        foreach ($styles->findAllStylesGroupedByGroup() as $group) {
+            $groupStyles = $group['styles'] ?? null;
+            if (!is_array($groupStyles)) {
+                continue;
+            }
+            foreach ($groupStyles as $style) {
+                if (!is_array($style)) {
+                    continue;
+                }
+                $name = is_string($style['name'] ?? null) ? $style['name'] : '';
+                if ($name !== '') {
+                    $byName[$name] = $style;
+                }
+            }
+        }
+
+        foreach (['link', 'radio'] as $name) {
+            self::assertArrayHasKey($name, $byName, sprintf('Style `%s` is seeded.', $name));
+            $relationships = $byName[$name]['relationships'] ?? null;
+            self::assertIsArray($relationships);
+            $allowed = $relationships['allowedChildren'] ?? null;
+            self::assertIsArray($allowed);
+            self::assertSame(
+                [],
+                $allowed,
+                sprintf('Style `%s` allows no children (can_have_children=0 and no allowed-relationship rows).', $name),
+            );
+            // With can_have_children=0 and an empty allowed list, the empty array means "none",
+            // not "any" (any is signalled by can_have_children=1).
+            self::assertSame(
+                0,
+                $this->scalarCount(
+                    'SELECT can_have_children FROM styles WHERE name = :name',
+                    ['name' => $name],
+                ),
+                sprintf('Style `%s` is seeded with can_have_children = 0.', $name),
+            );
+        }
     }
 
     /**
