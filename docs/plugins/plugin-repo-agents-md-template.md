@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-08.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every SelfHelp plugin repository must contain an `AGENTS.md` at the root. Subdirectories (`backend/`, `frontend/`, `mobile/`) may add their own optional `AGENTS.md` for overrides. Copy the template below verbatim into the new repo, then fill in the plugin-specific sections marked with `<…>`.
@@ -170,12 +170,29 @@ repository secrets:
 
 This plugin's `security.trustLevel` is `<official | reviewed | untrusted>`. The host installer enforces the cartesian product `(trust_level × capability)`. Do not request capabilities the trust level cannot grant.
 
+## Structure rules
+
+A plugin follows the same layers as the core (rule 7.22). Backend: inside
+the plugin namespace, controllers call services only; services never take
+the request or build a response (`Response` status codes and `UploadedFile`
+are allowed); repositories call no service; entities call no service or
+repository. From the host (`App\`) use only the plugin API listed in the
+host `docs/plugins/developer-guide.md` ("What a plugin may use from the
+host") and workspace `concepts/plugins.md` section 2a. Web and mobile: host
+code only from `@selfhelp/shared/plugin-sdk`; web HTTP only in `src/api/`;
+mobile HTTP only through the host services bridge. Checks (blocking; never
+extend the baseline or exception list — fix the break instead):
+
+- `composer deptrac` (repository root)
+- `npm run lint -- --max-warnings=0` in `frontend/`
+- `npm run lint -- --max-warnings=0` in `mobile/`
+
 ## Validation commands
 
 - Manifest: `npx ajv-cli validate -s ../../sh-selfhelp_backend/docs/plugins/plugin-manifest.schema.json -d plugin.json`
-- Backend: `composer install -d backend`, `composer phpstan -d backend`, `composer test -d backend`
-- Frontend: `npm ci --prefix frontend`, `npm run typecheck --prefix frontend`, `npm run build --prefix frontend`
-- Mobile (if present): `npm ci --prefix mobile`, `npm run typecheck --prefix mobile`, `npm run build --prefix mobile`
+- Backend: `composer install` (repository root), `composer phpstan` / `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist`, `composer deptrac`, PHPUnit as the plugin's `validate-plugin` job runs it
+- Frontend: `npm ci --prefix frontend` (or `npm install --legacy-peer-deps` when the workflow does), `npm run typecheck --prefix frontend`, `npm run lint -- --max-warnings=0 --prefix frontend`, `npm run build --prefix frontend`
+- Mobile (if present): same shape as frontend under `mobile/`
 
 ## Testing Rules
 

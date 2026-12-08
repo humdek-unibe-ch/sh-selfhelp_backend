@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (the named workflow files exist; job steps not re-read; plugin repo also has `plugin-certification.yml` and `publish-mobile.yml`).
+Last verified: 2026-12-08 (structure checks: Deptrac in the plugin backend job, ESLint in frontend and mobile jobs of `validate-plugin`).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document describes every GitHub Actions workflow that protects the plugin ecosystem. They are the executable contract of the plugin ecosystem (the original implementation plan file is no longer kept).
@@ -159,9 +159,9 @@ npm run web:build
 |-----|------------------------|----------------|
 | `manifest` | Validates `plugin.json` against the host's `plugin-manifest.schema.json` with `ajv`. Then cross-checks that `dataAccess.ownedTables` lists exactly the tables the migration creates. | The plugin lies about which tables it owns. |
 | `db-naming` | Greps the migration file for `CREATE TABLE`, `FOREIGN KEY`, and `CONSTRAINT/INDEX/UNIQUE INDEX` statements. Enforces three host AGENTS.md DB rules: plural lowercase_snake_case table names; FK columns shaped as `id_<plural_target_table>` (no singular forms like `id_survey` or `created_by_user_id`); constraint / index names prefixed with `pk_/fk_/idx_/uq_`. | The plugin breaks the host DB naming convention. This is exactly the rule the SurveyJS plugin violated in its first revision; this job exists so it never happens again. |
-| `backend` | `composer install` → PHPStan → PHPUnit when tests exist. | A type or runtime regression in the bundle. |
-| `frontend` | `npm ci` → typecheck → build. Then enforces the **host-singleton policy**: `react`, `react-dom`, `@selfhelp/shared`, `@mantine/core`, `@tanstack/react-query` must NEVER appear under `dependencies` — only under `peerDependencies`. | A second copy of a host singleton would be installed at runtime and break React reconciliation. |
-| `mobile` | Same shape as frontend, host-singleton list is `react`, `react-native`, `expo-router`, `@selfhelp/shared`. | Mobile-side host-singleton violation. |
+| `backend` | `composer install` → PHPStan → **Deptrac** (`composer deptrac`, blocking) → PHPUnit when tests exist. | A type, layer, or runtime regression in the bundle (host classes outside the plugin API, or a controller/service/repository layer break). |
+| `frontend` | `npm ci` (or `npm install --legacy-peer-deps` as the workflow) → typecheck → **ESLint** (`npm run lint -- --max-warnings=0`, blocking layer rules) → build. Then enforces the **host-singleton policy**: `react`, `react-dom`, `@selfhelp/shared`, `@mantine/core`, `@tanstack/react-query` must NEVER appear under `dependencies` — only under `peerDependencies`. | A second copy of a host singleton would be installed at runtime and break React reconciliation; or a layer break (host import outside `@selfhelp/shared/plugin-sdk`, or `fetch` / `axios` outside `src/api/`). |
+| `mobile` | Same shape as frontend (typecheck → **ESLint** → build); host-singleton list is `react`, `react-native`, `expo-router`, `@selfhelp/shared`. Layer rules: SDK only; no direct `fetch` / `axios` (host services bridge). | Mobile-side host-singleton or layer violation. |
 
 **Local equivalent for a new plugin author** (run from inside the plugin repo):
 
@@ -171,14 +171,16 @@ npx -y ajv-cli@5 validate \
   -s ../../sh-selfhelp_backend/docs/plugins/plugin-manifest.schema.json \
   -d plugin.json --strict=false
 
-# Backend
-cd backend && composer install && composer phpstan && cd ..
+# Backend (Composer root is the plugin repository root for SurveyJS-shaped repos)
+composer install
+vendor/bin/phpstan analyse --no-progress -c backend/phpstan.neon.dist --memory-limit=1G
+composer deptrac
 
 # Frontend
-cd frontend && npm ci && npm run typecheck && npm run build && cd ..
+cd frontend && npm ci && npm run typecheck && npm run lint -- --max-warnings=0 && npm run build && cd ..
 
 # Mobile
-cd mobile && npm ci && npm run typecheck && npm run build && cd ..
+cd mobile && npm ci && npm run typecheck && npm run lint -- --max-warnings=0 && npm run build && cd ..
 ```
 
 ## Required GitHub repository configuration

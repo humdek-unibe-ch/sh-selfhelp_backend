@@ -453,6 +453,49 @@ shows at a glance when a plugin reaches past the list. Missing a door? It is
 added to the host first, generic for every plugin (rule 7.1), and raises
 `PLUGIN_API_VERSION` by a minor.
 
+### Structure rules (layers and checks)
+
+Rule 7.22: a plugin is built in the same layers as the core, and its checks
+prove it.
+
+**Backend (inside the plugin's own namespace):**
+
+- Controllers call services only (no Doctrine `EntityManagerInterface`, DBAL
+  `Connection`, query builder or repository).
+- Services hold the business rules; they never take `Request` /
+  `RequestStack` or build `JsonResponse` / `BinaryFileResponse` /
+  `StreamedResponse` / `ResponseHeaderBag`, and they never import
+  `HttpKernel`. Status-code constants on `Response` and the upload value
+  object `UploadedFile` are allowed.
+- Repositories hold queries and call no service.
+- Entities call no service or repository (naming `repositoryClass` in the
+  Doctrine mapping is not a call).
+- From `App\` the plugin uses **only** the plugin API above (and
+  [plugins.md](../../../concepts/plugins.md) section 2a in the workspace).
+  Everything else in the host is internal.
+
+**Web and mobile parts:**
+
+- Host code comes only from `@selfhelp/shared/plugin-sdk`.
+- Web requests are made only in the plugin's `src/api/` (not from
+  components or the package entry).
+- Mobile requests go only through the host services bridge (rule 7.13).
+
+**Checks that enforce this** (blocking steps of `validate-plugin`):
+
+| Check | Where | Command |
+| --- | --- | --- |
+| Deptrac (plugin layers + plugin API only) | plugin repository root | `composer deptrac` |
+| ESLint layer rules | `frontend/` | `npm run lint -- --max-warnings=0` |
+| ESLint layer rules | `mobile/` | `npm run lint -- --max-warnings=0` |
+
+A violation names the forbidden dependency or import. Fix the code (move the
+call behind a service, use the plugin API / SDK / `src/api/` / host bridge).
+Today's breaks sit in a baseline or exception list that only shrinks (F578);
+never add a new break to it. Copy the steps from
+[ci-workflows.md](./ci-workflows.md) and the section in
+[plugin-repo-agents-md-template.md](./plugin-repo-agents-md-template.md).
+
 ### Migrations and the plugin lifecycle
 
 The plugin's migration files live in
