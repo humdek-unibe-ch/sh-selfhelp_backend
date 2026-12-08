@@ -7,6 +7,12 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Added (task `2026-12-07-structure-checks`): Deptrac layer checks for rule
+  1.4b (`deptrac/deptrac` ^4.7, `deptrac.yaml`, shrinking
+  `deptrac.baseline.yaml` for F575). Run with `composer deptrac`. The
+  `core-backend-check` job runs it after PHPStan. Plugin authors: structure
+  rules and the same checks are documented under `docs/plugins/` (developer
+  guide, AGENTS template, CI workflows).
 - Changed (breaking, task `2026-12-07-sh1-leftovers-2`, part 1): the page-access platform comes only from
   `X-Client-Type` (default `web`); a `?platform=` query or body value is ignored on page routes, navigation
   search and last-visited. The CLI name for safe mode is only `selfhelp:safe-mode`

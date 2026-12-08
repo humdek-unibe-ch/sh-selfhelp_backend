@@ -384,6 +384,12 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 - The **post-deploy tier** (Testing Rule 18.3) is `tests/Smoke/HealthSmokeTest.php`, run by `.github/workflows/post-deploy-smoke.yml` after a release is promoted. It hits the public readiness probe `GET /cms-api/v1/health` (`src/Controller/Api/V1/HealthController.php`, seeded as a permission-less route by `migrations/Version20260602091045.php`), does a real qa.admin login, round-trips a throwaway `qa_`-prefixed page (create → delete **by numeric id** — `DELETE /admin/pages/{page_id}`), executes a due scheduled job to `done`, and asserts one `changed` notice with the tag `acl` on Mercure — all under a 60s budget. Keep the probe minimal and secret-free; do not require auth on it.
 - Coverage gate state (Testing Rule 20): the **shared** repo enforces it as a **blocking** Vitest gate (`sh-selfhelp_shared/vitest.config.ts`, istanbul provider, ≥ 60% on the runtime-helper bundle, run via `npm run test:coverage` in `shared-tests.yml`). The backend 70% target on `src/Service`/`src/Controller` is **staged**: generate reports with `composer test:coverage` and do not regress changed-file coverage; the absolute blocking gate is enabled once the baseline reaches the target. Branch-protection required-check configuration is documented in `docs/developer/15-testing-guidelines.md`.
 
+## Layer Rules (Deptrac)
+
+- Run `composer deptrac` before finishing backend work that touches `src/Controller`, `src/Service`, `src/Repository` or `src/Entity`; it is part of every worker's tier 0 for this repository and a blocking step of `core-backend-check`.
+- Controllers call services only; services never take request objects or build responses (`Response` status constants and `UploadedFile` are allowed; `ApiResponseFormatter` is the named exception). Repositories call no service. Entities call no service or repository. A dependency on a vendor root that is not listed in `deptrac.yaml` fails (`--fail-on-uncovered`): no plugin code in core; a new Composer package adds its root to the `Vendor` layer.
+- Never add entries to `deptrac.baseline.yaml` (F575). A new layer break is fixed, not baselined. Details: `docs/developer/32-architecture-layers.md`.
+
 ## Static Analysis (PHPStan) Rules
 
 PHPStan is a hard quality gate, not advisory. Every change MUST keep the
