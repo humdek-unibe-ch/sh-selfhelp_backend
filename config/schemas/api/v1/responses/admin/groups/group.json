@@ -33,7 +33,7 @@
           "page_url": { "type": ["string", "null"], "description": "Page URL" },
           "acl_select": { "type": "boolean", "description": "Whether members may see this page" }
         },
-        "required": ["page_id", "page_keyword", "acl_select"],
+        "required": ["page_id", "page_keyword", "page_url", "acl_select"],
         "additionalProperties": false
       }
     }
