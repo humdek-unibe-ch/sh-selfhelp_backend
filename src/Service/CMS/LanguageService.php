@@ -9,6 +9,7 @@
 namespace App\Service\CMS;
 
 use App\Entity\Language;
+use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
@@ -17,8 +18,6 @@ use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Util\EntityUtil;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 class LanguageService extends BaseService
@@ -120,7 +119,7 @@ class LanguageService extends BaseService
      * 
      * @param int $id
      * @return array<string, mixed>
-     * @throws NotFoundHttpException
+     * @throws ServiceException 404 when the language does not exist
      */
     public function getLanguageById(int $id): array
     {
@@ -134,7 +133,7 @@ class LanguageService extends BaseService
                 function () use ($id) {
                     $language = $this->languageRepository->find($id);
                     if (!$language) {
-                        throw new NotFoundHttpException('Language not found');
+                        $this->throwNotFound('Language not found');
                     }
 
                     return EntityUtil::convertEntityToArray($language);
@@ -196,7 +195,7 @@ class LanguageService extends BaseService
      * @param int $id
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws NotFoundHttpException
+     * @throws ServiceException 404 when the language does not exist
      */
     public function updateLanguage(int $id, array $data): array
     {
@@ -205,11 +204,11 @@ class LanguageService extends BaseService
         try {
             $language = $this->languageRepository->find($id);
             if (!$language) {
-                throw new NotFoundHttpException('Language not found');
+                $this->throwNotFound('Language not found');
             }
 
             if ($id === Language::INDEPENDENT_ID) {
-                throw new BadRequestHttpException('Cannot update the language-independent row');
+                $this->throwBadRequest('Cannot update the language-independent row');
             }
 
             // Store original values for logging
@@ -261,8 +260,8 @@ class LanguageService extends BaseService
      * 
      * @param int $id
      * @return Language
-     * @throws NotFoundHttpException
-     * @throws BadRequestHttpException
+     * @throws ServiceException 404 when the language does not exist
+     * @throws ServiceException 400 for the language-independent row or invalid data
      */
     public function deleteLanguage(int $id): Language
     {
@@ -271,11 +270,11 @@ class LanguageService extends BaseService
         try {
             $language = $this->languageRepository->find($id);
             if (!$language) {
-                throw new NotFoundHttpException('Language not found');
+                $this->throwNotFound('Language not found');
             }
 
             if ($id === Language::INDEPENDENT_ID) {
-                throw new BadRequestHttpException('Cannot delete the language-independent row');
+                $this->throwBadRequest('Cannot delete the language-independent row');
             }
 
             // Store language data for logging before deletion
@@ -316,20 +315,20 @@ class LanguageService extends BaseService
      * Validate language data
      * 
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException
+     * @throws ServiceException 400 for the language-independent row or invalid data
      */
     private function validateLanguageData(array $data): void
     {
         if (!isset($data['locale']) || empty($data['locale'])) {
-            throw new BadRequestHttpException('Locale is required');
+            $this->throwBadRequest('Locale is required');
         }
 
         if (!isset($data['language']) || empty($data['language'])) {
-            throw new BadRequestHttpException('Language name is required');
+            $this->throwBadRequest('Language name is required');
         }
 
         if (isset($data['csv_separator']) && strlen($this->asString($data['csv_separator'])) !== 1) {
-            throw new BadRequestHttpException('CSV separator must be a single character');
+            $this->throwBadRequest('CSV separator must be a single character');
         }
     }
 }

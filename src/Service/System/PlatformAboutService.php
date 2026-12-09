@@ -15,7 +15,6 @@ use App\Service\CMS\UserPermissionService;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpKernel\Kernel;
 
 /**
  * The "about the platform" facts: the product version, the frameworks it runs
@@ -57,6 +56,8 @@ class PlatformAboutService
     private const PRODUCT_NAME = 'SelfHelp';
 
     /**
+     * @param string $symfonyVersion the version of the running Symfony framework (the container parameter
+     *                               `selfhelp.symfony_version`, set from the framework's own constant)
      * @param object|null $redis the Redis connection the cache already uses
      *                           (`\Redis`, a Predis client, ...); only asked for `INFO server`
      */
@@ -68,6 +69,8 @@ class PlatformAboutService
         private readonly LoggerInterface $logger,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
+        #[Autowire('%selfhelp.symfony_version%')]
+        private readonly string $symfonyVersion,
         #[Autowire(service: 'cache.default_redis_provider')]
         private readonly ?object $redis = null,
     ) {
@@ -127,7 +130,7 @@ class PlatformAboutService
     {
         return [
             $this->item('PHP', $detail ? PHP_VERSION : null, 'PHP-3.01'),
-            $this->item('Symfony', $detail ? Kernel::VERSION : null, 'MIT'),
+            $this->item('Symfony', $detail ? $this->symfonyVersion : null, 'MIT'),
             $this->item('MySQL', $detail ? $this->databaseVersion() : null, 'GPL-2.0'),
             $this->item('Redis', $detail ? $this->redisVersion() : null, null),
         ];

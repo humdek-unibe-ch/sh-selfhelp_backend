@@ -272,6 +272,7 @@ final class PlatformAboutServiceTest extends TestCase
             $connection,
             new NullLogger(),
             $this->projectDir,
+            Kernel::VERSION,
             $redis,
         );
     }
