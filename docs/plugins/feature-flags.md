@@ -3,8 +3,8 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend and web frontend.
-Last verified: 2026-12-02.
-Source of truth: `PluginManifestController` (`featureFlags`), `PluginAdminService::setFeatureFlag`, `PluginFeatureFlag`, frontend `PluginRuntime.isFeatureEnabled`.
+Last verified: 2026-12-08 (the manifest reads the defaults through `PluginAdminService::publicFeatureFlags`); 2026-12-02.
+Source of truth: `PluginManifestController` (`featureFlags`), `PluginAdminService::publicFeatureFlags` (manifest defaults with the global overrides), `PluginAdminService::setFeatureFlag`, `PluginFeatureFlag`, frontend `PluginRuntime.isFeatureEnabled`.
 
 A plugin declares feature flags in its manifest; an admin can switch a
 flag on or off without re-installing the plugin. Flags are **runtime**:

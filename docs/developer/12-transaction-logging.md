@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -125,7 +125,7 @@ public function logTransaction(
 What it does:
 
 1. Takes the current user from `UserContextService` (none for guests, jobs and console commands).
-2. Builds the log: `verbal_log`, and for a signed-in user the request `url` and `session` id.
+2. Builds the log: `verbal_log`, and for a signed-in user the request `url` (the path without its query string, from `RequestContext::path()`; the service never takes the request, see [32-architecture-layers.md](./32-architecture-layers.md)) and `session` id.
 3. Adds `table_row_entry` when a table and id are given: the object converted by `EntityUtil::convertEntityToArray()`, or the row read with `SELECT * FROM <table> WHERE id = :id` when `$logRow === true`.
 4. Resolves the type and the source through `LookupService::findByTypeAndCode()`, sets the user, table and id, persists and **flushes** the `Transaction`.
 

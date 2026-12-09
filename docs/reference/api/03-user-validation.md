@@ -3,8 +3,8 @@
 - **Audience:** developers and integrators.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten from the controller and schemas: the request has no `user_name`, `confirm_password` or `language_id`, and the answer holds no tokens; invented frontend and test samples removed).
-- **Source of truth:** `src/Controller/Api/V1/Auth/UserValidationController.php`, `src/Service/Auth/UserValidationService.php`, `config/schemas/api/v1/requests/auth/complete_validation.json`, `config/schemas/api/v1/responses/auth/validate_token.json`, `config/schemas/api/v1/responses/auth/complete_validation.json`.
+- **Last verified:** 2026-12-08 (the controller calls `UserValidationCompletionService`; behaviour unchanged); 2026-11-30 (rewritten from the controller and schemas: the request has no `user_name`, `confirm_password` or `language_id`, and the answer holds no tokens; invented frontend and test samples removed).
+- **Source of truth:** `src/Controller/Api/V1/Auth/UserValidationController.php`, `src/Service/Auth/UserValidationService.php`, `src/Service/Auth/UserValidationCompletionService.php`, `config/schemas/api/v1/requests/auth/complete_validation.json`, `config/schemas/api/v1/responses/auth/validate_token.json`, `config/schemas/api/v1/responses/auth/complete_validation.json`.
 
 A new user (registered through a `register` section, or created by an admin) gets an email with a link `/validate/{user_id}/{token}`. The `validate` style on that page checks the token and then completes the account. Both routes are public (`api_routes.is_public`).
 
@@ -50,7 +50,7 @@ Errors: `400` (token does not match, or `"Account is already active."`), `404` (
 
 No other key is accepted (`additionalProperties: false`).
 
-What happens, in one transaction (`UserValidationService::validateToken()`): the token is checked and cleared, the user is unblocked and set to status `active`, a welcome email is queued as a scheduled job, and a `transactions` row is written. Then the password and name are stored and the extra inputs saved.
+What happens (`UserValidationCompletionService::complete()`): first `UserValidationService::validateToken()` runs in one transaction: the token is checked and cleared, the user is unblocked and set to status `active`, a welcome email is queued as a scheduled job, and a `transactions` row is written. Then the password and name are stored and the extra inputs saved. A refusal is a `ServiceException` (`400` with the reason, `404` for an unknown user) that the controller answers with the same status.
 
 ```json
 {
