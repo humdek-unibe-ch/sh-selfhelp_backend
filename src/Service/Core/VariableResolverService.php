@@ -10,12 +10,12 @@ namespace App\Service\Core;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\GlobalVariableService;
 use App\Service\System\MaintenanceModeService;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
 use App\Service\Core\UserContextAwareService;
 
@@ -50,7 +50,7 @@ class VariableResolverService
         private readonly EntityManagerInterface $entityManager,
         private readonly UserRepository $userRepository,
         private readonly CacheService $cache,
-        private readonly RequestStack $requestStack,
+        private readonly RequestContext $request,
         private readonly RouterInterface $router,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly GlobalVariableService $globalVariableService,
@@ -88,9 +88,6 @@ class VariableResolverService
         /** @var array<string, mixed> $variables */
         $variables = [];
 
-        // Get request for context-aware variables
-        $request = $this->requestStack->getCurrentRequest();
-
         // User-related variables
         if ($userId) {
             $variables['user_group'] = $this->getUserGroups($userId);
@@ -107,9 +104,9 @@ class VariableResolverService
         $variables['current_datetime'] = date('Y-m-d H:i:s');
         $variables['current_time'] = date('H:i');
 
-        // Context variables
-        $variables['page_keyword'] = $this->getCurrentPageKeyword($request);
-        $variables['platform'] = $this->getPlatform($request);
+        // Context variables (read from the request through the request context)
+        $variables['page_keyword'] = $this->getCurrentPageKeyword();
+        $variables['platform'] = $this->getPlatform();
 
         // Additional system variables (from SectionUtilityService)
         $currentUser = $this->userContextAwareService->getCurrentUser();
@@ -124,7 +121,7 @@ class VariableResolverService
             if ($userWithValidationCodes) {
                 $validationCodes = $userWithValidationCodes->getValidationCodes();
                 if (!$validationCodes->isEmpty()) {
-                    // Get the first active (unconsumed) validation code, same as AdminUserService
+                    // Get the first active (unconsumed) validation code, same as AdminUserReader
                     $activeCode = $validationCodes->filter(fn($vc) => $vc->getConsumed() === null)->first();
                     $variables['user_code'] = $activeCode ? $activeCode->getCode() : '';
                 }
@@ -154,7 +151,7 @@ class VariableResolverService
         // every one of them, so letting them satisfy a condition or fill a content
         // placeholder would let anyone call the API with `?name=value` and unlock
         // or spoof content. Route parameters are the declared, safe exception:
-        // they live in their own `{{route.*}}` scope (see PageService).
+        // they live in their own `{{route.*}}` scope (see PageRouteScope).
 
         $this->memoizedAllVariables[$memoKey] = $variables;
         return $variables;
@@ -239,19 +236,19 @@ class VariableResolverService
     }
 
     /**
-     * Get current page keyword from request
+     * Get current page keyword from the request path
      *
-     * @param \Symfony\Component\HttpFoundation\Request|null $request
-     * @return string Page keyword or empty string
+     * @return string Page keyword or empty string (also outside a request)
      */
-    private function getCurrentPageKeyword(?\Symfony\Component\HttpFoundation\Request $request): string
+    private function getCurrentPageKeyword(): string
     {
-        if (!$request) {
+        $pathInfo = $this->request->pathInfo();
+        if ($pathInfo === null) {
             return '';
         }
 
         try {
-            $currentRoute = $this->router->match($request->getPathInfo());
+            $currentRoute = $this->router->match($pathInfo);
             $pageId = $currentRoute['page_id'] ?? null;
 
             if ($pageId) {
@@ -278,16 +275,11 @@ class VariableResolverService
      * platform variable, and conditions written for it should match either
      * client when the page is flagged as universal.
      *
-     * @param \Symfony\Component\HttpFoundation\Request|null $request
-     * @return string Platform ('web' or 'mobile')
+     * @return string Platform ('web' or 'mobile'; 'web' outside a request)
      */
-    private function getPlatform(?\Symfony\Component\HttpFoundation\Request $request): string
+    private function getPlatform(): string
     {
-        if (!$request) {
-            return 'web';
-        }
-
-        $header = $request->headers->get('X-Client-Type');
+        $header = $this->request->clientType();
         if (is_string($header) && $header !== '') {
             $normalised = strtolower($header);
             if ($normalised === 'mobile' || $normalised === 'mobile_and_web') {

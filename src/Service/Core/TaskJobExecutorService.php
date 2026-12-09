@@ -143,7 +143,7 @@ class TaskJobExecutorService extends BaseService
     /**
      * Invalidate user, permission and group caches after a group membership
      * change performed by a scheduled task job. Mirrors the behaviour of
-     * AdminUserService::invalidateUserGroupCaches so the ACL cache does not
+     * AdminUserCacheInvalidator::invalidateUserGroupCaches so the ACL cache does not
      * go stale when memberships are modified by jobs.
      *
      * @param list<int> $groupIds

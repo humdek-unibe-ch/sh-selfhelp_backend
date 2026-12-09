@@ -12,7 +12,7 @@ namespace App\Tests\Integration\CMS;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminUserReader;
 use App\Service\CMS\DataService;
 use App\Tests\Support\Factories\DataTableFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -56,7 +56,7 @@ final class DataWriteUserScopeTest extends QaKernelTestCase
                 ],
             );
 
-        $groupsBefore = $this->service(AdminUserService::class)->getUserGroups($userId);
+        $groupsBefore = $this->service(AdminUserReader::class)->getUserGroups($userId);
         self::assertNotSame([], $groupsBefore);
 
         $formComputes = 0;

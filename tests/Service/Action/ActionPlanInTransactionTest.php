@@ -11,7 +11,7 @@ namespace App\Tests\Service\Action;
 
 use App\Entity\Group;
 use App\Entity\User;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminUserMembershipService;
 use App\Service\Core\LookupService;
 use App\Service\Membership\MembershipRecorder;
 use App\Tests\Support\Factories\GroupFactory;
@@ -101,7 +101,7 @@ final class ActionPlanInTransactionTest extends QaKernelTestCase
         $actionId = $this->triggerAction('qa_intx_joined_admin', 'group_joined', ['group_ids' => [(int) $group->getId()]]);
         $other = $this->triggerAction('qa_intx_joined_other', 'group_joined', ['group_ids' => [(int) $this->group('qa_intx_other_group')->getId()]]);
 
-        $this->service(AdminUserService::class)->addGroupsToUser((int) $this->admin()->getId(), (int) $user->getId(), [(int) $group->getId()]);
+        $this->service(AdminUserMembershipService::class)->addGroupsToUser((int) $this->admin()->getId(), (int) $user->getId(), [(int) $group->getId()]);
         $this->em->clear();
 
         $plans = $this->queuedPlans();
@@ -177,7 +177,7 @@ final class ActionPlanInTransactionTest extends QaKernelTestCase
         $group = $this->group('qa_intx_rb_admin_group');
         $user = $this->participant('intx.rb.admin');
         $actionId = $this->triggerAction('qa_intx_rb_joined', 'group_joined', ['group_ids' => [(int) $group->getId()]]);
-        $service = $this->service(AdminUserService::class);
+        $service = $this->service(AdminUserMembershipService::class);
         $adminId = (int) $this->admin()->getId();
         $userId = (int) $user->getId();
         $groupId = (int) $group->getId();

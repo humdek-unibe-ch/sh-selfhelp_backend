@@ -23,6 +23,7 @@ use App\Service\ACL\ACLService;
 use App\Service\Auth\ProfileService;
 use App\Service\Auth\RegistrationService;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\Admin\AdminUserBatchService;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\Cache\Core\CacheService;
@@ -55,6 +56,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     private QaDomainEventListener $listener;
     private Connection $connection;
     private AdminUserService $adminUsers;
+    private AdminUserBatchService $adminUsersBatch;
     private UserFactory $users;
     private int $adminId;
 
@@ -64,6 +66,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $this->listener = $this->service(QaDomainEventListener::class);
         $this->connection = $this->em->getConnection();
         $this->adminUsers = $this->service(AdminUserService::class);
+        $this->adminUsersBatch = $this->service(AdminUserBatchService::class);
         $this->users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
 
         $admin = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
@@ -103,7 +106,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     {
         $existing = $this->users->createUser('qa.p12.evt.import.exists@selfhelp.test', 'QA Exists');
 
-        $result = $this->adminUsers->importUsers($this->adminId, [
+        $result = $this->adminUsersBatch->importUsers($this->adminId, [
             ['email' => 'qa.p12.evt.import.a@selfhelp.test', 'name' => 'QA A', 'user_name' => 'qa_p12_evt_import_a'],
             ['email' => $existing->getEmail() ?? '', 'name' => 'QA Exists'],
             ['email' => 'not-an-email', 'name' => 'QA Broken'],
@@ -164,7 +167,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         $second = (int) $this->users->createUser('qa.p12.evt.bulk.two@selfhelp.test', 'QA Two')->getId();
         $this->forgetEntities();
 
-        $result = $this->adminUsers->bulkDeleteUsers($this->adminId, [$first, $second, 2_000_000_000]);
+        $result = $this->adminUsersBatch->bulkDeleteUsers($this->adminId, [$first, $second, 2_000_000_000]);
 
         $why = json_encode($result['failed']);
         self::assertSame([$first, $second], $result['succeeded'], "both users are deleted; failed: $why");
