@@ -361,13 +361,13 @@ These fields live on the `sh-mail-config` page and apply to every email type. Th
 | `1`       | `true`        | `$email->html($body)` | `text/html`   |
 | `0` / unset | `false`     | `$email->text($body)` | `text/plain`  |
 
-The mailer in `JobSchedulerService::executeEmailJob()` applies this directly:
+The mailer in `EmailJobExecutor::execute()` applies this directly:
 
 ```php
 $isHtml ? $email->html($body) : $email->text($body);
 ```
 
-> **Debugging note:** If HTML renders as raw markup or plain text renders as escaped HTML, the bug is in the mailer's `is_html` handling inside `JobSchedulerService::executeEmailJob()` — not in how the CMS stores the value.
+> **Debugging note:** If HTML renders as raw markup or plain text renders as escaped HTML, the bug is in the mailer's `is_html` handling inside `EmailJobExecutor::execute()` — not in how the CMS stores the value.
 
 ### Email types and template fields
 

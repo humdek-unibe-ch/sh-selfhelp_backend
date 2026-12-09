@@ -9,7 +9,7 @@ This repository is the Symfony backend for the SelfHelp platform. It provides CM
 - Symfony backend API.
 - Database-driven API route system under `/cms-api`.
 - CMS-driven dynamic frontend pages.
-- Recursive page/section rendering through `PageService`.
+- Recursive page/section rendering: `PageService` decides access and is the entry point; `PagePayloadBuilder` builds the page payload; `SectionTreeProcessor` processes the section tree (data, interpolation, conditions); `PageTextReader` reads page and section texts.
 - JWT authentication plus ACL, route permissions, and admin data-access permissions.
 - Redis-backed `CacheService` with categories, list/item caching, and entity-scope invalidation.
 - Mercure realtime updates for auth/ACL-related frontend refreshes.
@@ -387,8 +387,8 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 ## Layer Rules (Deptrac)
 
 - Run `composer deptrac` before finishing backend work that touches `src/Controller`, `src/Service`, `src/Repository` or `src/Entity`; it is part of every worker's tier 0 for this repository and a blocking step of `core-backend-check`.
-- Controllers call services only; services never take request objects or build responses (`Response` status constants and `UploadedFile` are allowed; `ApiResponseFormatter` is the named exception). Repositories call no service. Entities call no service or repository. A dependency on a vendor root that is not listed in `deptrac.yaml` fails (`--fail-on-uncovered`): no plugin code in core; a new Composer package adds its root to the `Vendor` layer.
-- Never add entries to `deptrac.baseline.yaml` (F575). A new layer break is fixed, not baselined. Details: `docs/developer/32-architecture-layers.md`.
+- Controllers call services only; services never take request objects or build responses (`Response` status constants and `UploadedFile` are allowed; `ApiResponseFormatter` is the named exception). A fact about the current request (token payload, path, client address, user agent, client type, referrer host) comes from `App\Http\RequestContext`; a value that is the input of the use case is read by the controller and passed on; a file to send is returned as a `DeliveredFile` and drawn by the controller with `App\Http\FileResponse::of()`. Repositories call no service. Entities call no service or repository. A dependency on a vendor root that is not listed in `deptrac.yaml` fails (`--fail-on-uncovered`): no plugin code in core; a new Composer package adds its root to the `Vendor` layer.
+- Never add entries to `deptrac.baseline.yaml` (F575). It holds only the two field translation repositories (`PagesFieldsTranslationRepository`, `SectionsFieldsTranslationRepository`) that the text store deletes; a new layer break is fixed, not baselined. Details: `docs/developer/32-architecture-layers.md`.
 
 ## Static Analysis (PHPStan) Rules
 
@@ -443,7 +443,7 @@ static-analysis gate green.
 - Add endpoint: add/update controller action, JSON schemas, a new Doctrine migration that inserts the row into `api_routes` and the matching links into `rel_api_routes_permissions`, permissions, service logic, tests, and route cache notes.
 - Add service: place it under the matching `src/Service` domain, inject dependencies via constructor, keep transactions/cache invalidation explicit.
 - Add migration: inspect schema first, create the migration with the Symfony/Doctrine generate command so the timestamp-based file/class name is automatic, update relevant SQL scripts if required, and do not run migrations automatically.
-- Add frontend page behavior: inspect `PageService`, section/field processing, interpolation, conditions, ACL, and cache effects.
+- Add frontend page behavior: inspect `PageService` (access), `PagePayloadBuilder`, `SectionTreeProcessor` with `SectionDataConfigLoader` and `EntryRowResolver`, `PageTextReader` (texts), `PageRenderCache` (cache scopes), interpolation, conditions and ACL.
 - Add/change a CMS style: add a generated migration that inserts or changes the `styles`, `fields` and `rel_fields_styles` rows (a style row names its render target: `styles.id_render_target` is NOT NULL and has no default), the shared `I<Name>Style` type + registry entry, the renderer, and the style's documentation (its `auth/<style>.md` page or its `## <style>` section in `docs/reference/styles/<category>.md`; see "Style Documentation Rules").
 - Add permission-sensitive feature: update route permissions and verify `ApiSecurityListener`, `UserPermissionService`, ACL, and data-access rules.
 - Update tests: prefer focused PHPUnit tests and keep fixtures/test database assumptions explicit.
@@ -500,7 +500,7 @@ Canonical document: `docs/plugins/multi-repo-agents-md.md`. Plugin repo `AGENTS.
 Plugins may only extend SelfHelp through these documented extension points:
 
 - Symfony events (the events listed in `docs/plugins/developer-guide.md`).
-- Tagged services consumed by the host today: `selfhelp.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `selfhelp.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `JobSchedulerService::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
+- Tagged services consumed by the host today: `selfhelp.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `selfhelp.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `ScheduledJobDispatcher::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
 - Manifest-declared API routes (under `/cms-api/v1/plugins/{pluginId}/...`).
 - Style registry entries.
 - Admin pages (mounted under `/admin/plugins-host/{pluginId}/...` on the frontend).

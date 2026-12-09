@@ -7,6 +7,109 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
 
 ## Unreleased
 
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 10): the platform
+  classes over 800 lines are split by job (F577); routes, payloads, permissions,
+  status codes, messages, exported files and stored rows are unchanged.
+  `RevisionJournal` stays the entry point and hands the work to
+  `RevisionJournalWriter`, `RevisionJournalReader` and `RevisionJournalEraser`;
+  `SystemUpdateService` keeps the requests and hands the preflight to
+  `SystemUpdatePreflight` and the manager side (status, claim, write-back, the
+  manager token) to `SystemUpdateManagerLoop`; `InlineMarkup` keeps the lexer and
+  the XLIFF and CSV forms move to `InlineMarkupXliff` and `InlineMarkupCsv`.
+  `CacheService` (plugin API, one job) is not split; its stale usage guide, which
+  named methods that do not exist, is removed in favour of
+  `docs/developer/17-global-cache-system.md`. The navigation bundle constants and
+  the CMS app wizard list limit, copied into several classes by part 9, have one
+  home again (`NavigationExportImportService`, `CmsAppWizardPlan`). No behaviour change.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 9): the CMS admin
+  services over 800 lines are split by job (F577); routes, payloads, permissions,
+  status codes, messages, bundle bytes and stored rows are unchanged. The eight
+  entry points stay: `SectionExportImportService`, `NavigationExportImportService`,
+  `AdminAssetService`, `AdminPageService`, `AdminNavigationService`,
+  `SectionRelationshipService`, `SectionUtilityService`, `CmsAppWizardService`.
+  New: `SectionExporter`, `SectionImportValidator`, `SectionImporter`,
+  `SectionVersionRestorer`; `NavigationBundleSupport`, `NavigationBundleExporter`,
+  `NavigationBundleValidator`, `NavigationBundleImporter`; `AdminAssetReader`,
+  `AdminAssetFolderService`, `AdminAssetWriter`; `AdminPageWriter`, `AdminPageLister`;
+  `AdminNavigationSupport`, `AdminNavigationItemService`, `AdminNavigationMenuService`;
+  `SectionRelationshipSupport`, `SectionLinker`, `SectionUnlinker`;
+  `SectionDataApplicator`, `SectionNestBuilder`; `CmsAppWizardPlan`,
+  `CmsAppWizardSections`. Tests that built `AdminAssetService` by hand follow the
+  new constructors; no assertion changed.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 1): the layer breaks of F575 are fixed; routes,
+  payloads, permissions, status codes, messages and stored rows are unchanged. Services read the HTTP request only
+  through the new `App\Http\RequestContext`; a file to send is a `DeliveredFile` the controller draws with
+  `App\Http\FileResponse`; `LanguageService` throws `ServiceException`. `JWTService`, `AuthThrottleService` and
+  `AuthAttemptGuard` moved to `App\Security`, `ApiRequestLoggerService` to `App\EventListener`, `DeletedFilter` and
+  `ActionConfig` to `App\Util` (no aliases). Repositories call no service (`ACLService` and the new
+  `PageSectionsReader` cache the ACL rows and the section tree, the new `LegacyDataTableReader` runs the legacy table
+  reads); controllers call services only (new `StyleCatalogService`, `UserValidationCompletionService`,
+  `DatabaseReadinessService`). New container parameter `selfhelp.symfony_version`; `phpunit.dist.xml` lists
+  `App\Security` for ClockMock. `deptrac.baseline.yaml` keeps only the two field translation repositories. Tests:
+  `tests/Unit/Http/RequestContextTest.php`.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 5): `PageService` (2855 lines) and
+  `PageExportImportService` (2891 lines) are split by job into classes of one job each (F577); routes, payloads,
+  permissions, status codes, messages, cache keys and stored rows are unchanged, and both stay the entry points of
+  their callers. New in `src/Service/CMS/Frontend/`: `PagePayloadBuilder`, `PageTextReader` (the one class of the split
+  that uses the two field translation repositories), `PageServeTimeAdditions`, `PageRenderCache`, `PageSectionTree`,
+  `SectionTreeProcessor`, `SectionDataConfigLoader`, `EntryRowResolver`, `RecordFileTemplateVars`, `PageRouteScope`.
+  New in `src/Service/CMS/Admin/`: `PageBundleExporter`, `PageBundleValidator`, `PageBundleImporter`,
+  `PageBundleOwnerTokens` (now owns `OWNER_TOKEN_PREFIX`, no alias on `PageExportImportService`), `PageBundleDataTables`,
+  `PageBundleColumnRelinker`, `PageBundleCmsApp`, `PageBundleRoutePrefix`, `PageBundleReader`. `FormListContextResolver`,
+  `FormListStateService` and `PublicSectionAccessService` (public methods unchanged) take `PageSectionTree`,
+  `SectionTreeProcessor` and `RecordFileTemplateVars` for the methods that moved.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 6): `AdminUserService` (2426 lines),
+  `AdminRoleService` (1132 lines) and `AdminGroupService` (977 lines) are split by job and `AdminUserController`
+  (992 lines) is cut down to routing (F577); routes, payloads, permissions, status codes, messages, the order of
+  transaction, audit and cache clearing, change notices and stored rows are unchanged. The three services stay the entry points of their callers
+  for what they still do (account writes, role CRUD, group CRUD). New in `src/Service/CMS/Admin/`: `AdminUserReader`,
+  `AdminUserMembershipService`, `AdminUserActivationService`, `AdminUserBatchService`,
+  `AdminUserImpersonationService`, `AdminUserGuard`, `AdminUserCacheInvalidator`, `AdminUserWriteRunner`,
+  `AdminUserCsv`, `AdminRolePermissionService`, `AdminPermissionCatalogService`, `AdminRoleGuard`,
+  `AdminRoleCacheInvalidator` and `AdminGroupPageAccessService`; new `App\Util\IdList`. The user, role and group
+  controllers keep one class each (`api_routes.controller` stores the class name) and call the new services;
+  CSV export and import parsing moved to `AdminUserCsv`. `AdminActionService`, `AdminUserTimelineService` and
+  `AdminTestClockService` take `AdminUserGuard` instead of `AdminUserService`; `QaBaselineFixture` takes
+  `AdminRolePermissionService`. Tests: the callers' constructor wiring in `tests/` follows the split, no assertion
+  changed.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 7): `JobSchedulerService` (2134 lines),
+  `ActionSchedulerService` (1033 lines), `AdminScheduledJobService` (919 lines) and `AdminActionService` (1125 lines)
+  are split by job (F577); routes, payloads, permissions, status codes, messages, the order of claim, send and record
+  of a job (C18), change notices and stored rows are unchanged. `JobSchedulerService` keeps creating jobs; the other
+  three services stay the entry points of their callers for what they still do. New in `src/Service/Core/`:
+  `ScheduledJobExecutor` (claim, run and record a job: `executeJob()` is there now), `ScheduledJobDispatcher`
+  (`executeByType()`, `isSendingType()`), `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`,
+  `UnfinishedJobService` (`markStaleRunningJobs()`, `endTimedOutJob()`, `failJob()`), `ScheduledJobStatusService`
+  (`cancelJob()`, `deleteJob()`, `skipQueuedJob()`, `resolveDelivery()`), `RecurringJobRequeuer` and
+  `ScheduledJobCacheInvalidator`; new `ActionJobContentBuilder` in `src/Service/Action/`; new in
+  `src/Service/CMS/Admin/`: `AdminScheduledJobListService`, `AdminScheduledJobFormatter`,
+  `AdminScheduledJobTransactionService`, `AdminActionReader` and `AdminActionInputNormalizer`. The callers
+  (`UserValidationService`, `PasswordResetService`, `ScheduledJobRunnerService`, `ScheduledJobProcessPool`,
+  `ActionPlanQueue`, `ActionLifecycleService`, `ActionQueuedJobService`, `ScheduledJobExecuteOneCommand`,
+  `AdminScheduledJobController`, `AdminActionController`) take the new classes for the methods that moved (no
+  aliases); the plugin job interfaces in `App\Plugin\ScheduledJob` are unchanged. Tests: receivers and constructor
+  wiring in `tests/` follow the split (`InteractsWithActionPlanning::asAdminReader()` is new); no assertion method or expected value changed.
+- Changed (refactor, task `2026-12-08-architecture-cleanup`, part 8): `DataService` (2052 lines), `DataQueryEngine`
+  (1227), `DataTableService` (1086), `AdminDataController` (1072), `FormController` (943) and `FormFileUploadService`
+  (833) are split by job (F577); routes, payloads, permissions, status codes, messages, cache keys, revisions and
+  stored rows are unchanged. `DataService::saveData()` and `deleteData()` stay the one write door;
+  `DataQueryEngine::run()` and `::aggregate()` and `FormFileUploadService::storeRecordFile()` / `::isRecordFileKey()`
+  keep their names and signatures (plugin API). New in `src/Service/CMS/DataWrite/`: `RecordWriteGuard`,
+  `RecordRowMarks`, `RecordChangeAnnouncer`, `RecordRowWriter`, `RecordRestoreService` (`previewRestore()`,
+  `restoreRecord()`) and `RecordExclusionService` (`setRecordExcluded()`); new in `src/Service/CMS/DataRead/`:
+  `DataReadService` (the `getData*()` reads) and `FormRecordReader` (form records, `remapEntriesToInputNames()`,
+  `getColumnDisplayLabels()`); new in `src/Service/CMS/DataQuery/`: `DataQueryPlanner`, `DataQueryExpressions` (now owns
+  `ROW_FIELDS`, `isRowField()` and `rowFields()`), `DataQueryHydrator` and `DataQueryAggregator`; new in
+  `src/Service/CMS/`: `DataColumnAdminService` (the columns of a data table, `STANDARD_COLUMNS`) and `FormFileValidator`;
+  new `DataBrowserReader` in `src/Service/CMS/Admin/`; new `FormRequestValues` and `FormWriteFiles` in
+  `src/Service/CMS/FormWrite/`. `AdminDataController` and `FormController` keep one class each
+  (`api_routes.controller` stores the class name) and call the new services; the export files are built by
+  `DataTableExportService` and the zip of the files of a table by `FormFileUploadService::zipTableFiles()`. The callers
+  (`SectionUtilityService`, `AdminDataHistoryService`, `DataTableExportService`, `DataQueryPreviewService`,
+  `PageBundleDataTables`, `SectionTreeProcessor`, `EntryRowResolver` and the form list classes) take the new classes
+  for the methods that moved (no aliases); comments in `DataAccessSecurityService` and `DataRestoreService` name them.
+  Tests: receivers and constructor wiring in `tests/` follow the split; no assertion method or expected value
+  changed.
 - Added (task `2026-12-07-structure-checks`): Deptrac layer checks for rule
   1.4b (`deptrac/deptrac` ^4.7, `deptrac.yaml`, shrinking
   `deptrac.baseline.yaml` for F575). Run with `composer deptrac`. The
