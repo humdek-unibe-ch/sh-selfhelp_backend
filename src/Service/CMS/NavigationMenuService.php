@@ -215,7 +215,7 @@ class NavigationMenuService extends BaseService
 
     /**
      * "Will the public menu render this page item?" for the admin payload
-     * (AdminNavigationService::formatMenuItemEntity), from the page entity.
+     * (AdminNavigationSupport::formatMenuItemEntity), from the page entity.
      *
      * It applies the same page-type and headless rules the public payload
      * applies through the ACL-filtered page map
