@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace App\Service\Revision;
 
+use App\Http\RequestContext;
 use App\Service\Auth\UserContextService;
 use App\Service\Core\LookupService;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Builds the trace of a write (who, what kind of actor, which job, which software) for the header of a revision
@@ -33,7 +33,7 @@ final class RevisionTraceResolver
     public function __construct(
         private readonly UserContextService $userContext,
         private readonly RevisionOrigin $origin,
-        private readonly RequestStack $requests,
+        private readonly RequestContext $request,
         #[Autowire('%selfhelp.cms_version%')]
         private readonly string $cmsVersion,
     ) {
@@ -70,7 +70,7 @@ final class RevisionTraceResolver
                 $kind = ActorKind::Job;
             } elseif ($userId !== null) {
                 $kind = ActorKind::User;
-            } elseif ($interactive || $this->requests->getMainRequest() !== null) {
+            } elseif ($interactive || $this->request->hasRequest()) {
                 $kind = ActorKind::Visitor;
             } else {
                 $kind = ActorKind::System;

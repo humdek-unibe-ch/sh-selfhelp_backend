@@ -240,7 +240,7 @@ class PageController extends AbstractController
             ? (int) $pageNode['id']
             : null;
         if ($pageId !== null && $pageId > 0) {
-            $this->pageViewTracker->recordView($pageId, $mode, $request);
+            $this->pageViewTracker->recordView($pageId, $mode);
         }
     }
 

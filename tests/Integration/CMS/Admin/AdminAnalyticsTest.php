@@ -15,6 +15,7 @@ use App\Tests\Support\QaWebTestCase;
 use App\Tests\Support\Security\PermissionMatrixProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Dashboard analytics: anonymous page-view tracking aggregates into
@@ -46,13 +47,13 @@ final class AdminAnalyticsTest extends QaWebTestCase
         $guestA->headers->set('User-Agent', 'qa-agent-a');
         $guestA->headers->set('X-Referrer-Host', 'qa-search.example');
         $guestA->server->set('REMOTE_ADDR', '203.0.113.10');
-        $tracker->recordView($homeId, 'web', $guestA);
-        $tracker->recordView($homeId, 'web', $guestA);
+        $this->recordViewOf($tracker, $homeId, 'web', $guestA);
+        $this->recordViewOf($tracker, $homeId, 'web', $guestA);
 
         $guestB = Request::create('/cms-api/v1/pages/by-keyword/home', 'GET');
         $guestB->headers->set('User-Agent', 'qa-agent-b');
         $guestB->server->set('REMOTE_ADDR', '203.0.113.11');
-        $tracker->recordView($homeId, 'mobile', $guestB);
+        $this->recordViewOf($tracker, $homeId, 'mobile', $guestB);
 
         $admin = $this->loginAsQaAdmin();
         $today = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
@@ -140,8 +141,8 @@ final class AdminAnalyticsTest extends QaWebTestCase
         $guestB->headers->set('User-Agent', 'qa-agent-hash-b');
         $guestB->server->set('REMOTE_ADDR', '203.0.113.21');
 
-        $tracker->recordView($homeId, 'web', $guestA);
-        $tracker->recordView($homeId, 'web', $guestB);
+        $this->recordViewOf($tracker, $homeId, 'web', $guestA);
+        $this->recordViewOf($tracker, $homeId, 'web', $guestB);
 
         /** @var \Doctrine\DBAL\Connection $connection */
         $connection = self::getContainer()->get(\Doctrine\DBAL\Connection::class);
@@ -168,5 +169,21 @@ final class AdminAnalyticsTest extends QaWebTestCase
     {
         $this->assertAdminOnlyMatrix('GET', '/cms-api/v1/admin/analytics/summary');
         $this->assertAdminOnlyMatrix('GET', '/cms-api/v1/admin/analytics/today');
+    }
+
+    /**
+     * Records one view the way a page request does: `$request` is the current request while the tracker runs
+     * (the tracker reads address, User-Agent and referrer host through the request context).
+     */
+    private function recordViewOf(PageViewTrackerService $tracker, int $pageId, string $mode, Request $request): void
+    {
+        /** @var RequestStack $requests */
+        $requests = self::getContainer()->get(RequestStack::class);
+        $requests->push($request);
+        try {
+            $tracker->recordView($pageId, $mode);
+        } finally {
+            $requests->pop();
+        }
     }
 }

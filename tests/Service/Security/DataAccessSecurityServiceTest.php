@@ -12,6 +12,7 @@ namespace App\Tests\Service\Security;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataAccessAudit;
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Repository\RoleDataAccessRepository;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
@@ -325,6 +326,74 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
         self::assertSame('/cms-api/v1/plugins/qa-plugin/published/SV_1/progress', $audit->getRequestUri());
     }
 
+    /**
+     * The audit row keeps who asked: the client address, the User-Agent, the method and the hash of the body of
+     * the refused request (read through the request context).
+     */
+    public function testARefusalKeepsTheClientAddressUserAgentMethodAndBodyHash(): void
+    {
+        $audit = $this->refusedDeleteAudit(Request::create(
+            '/cms-api/v1/qa/refused',
+            'POST',
+            [],
+            [],
+            [],
+            ['REMOTE_ADDR' => '203.0.113.7', 'HTTP_USER_AGENT' => 'QaAuditAgent/1.0'],
+            '{"qa":"body"}',
+        ));
+
+        self::assertSame('203.0.113.7', $audit->getIpAddress());
+        self::assertSame('QaAuditAgent/1.0', $audit->getUserAgent());
+        self::assertSame('POST', $audit->getHttpMethod());
+        self::assertSame(hash('sha256', '{"qa":"body"}'), $audit->getRequestBodyHash());
+    }
+
+    /** Behind a trusted proxy the audit row keeps the address the proxy forwarded, not the proxy's own. */
+    public function testARefusalBehindATrustedProxyKeepsTheForwardedAddress(): void
+    {
+        $trustedProxies = Request::getTrustedProxies();
+        Request::setTrustedProxies(['10.0.0.0/8'], Request::HEADER_X_FORWARDED_FOR);
+        try {
+            $audit = $this->refusedDeleteAudit(Request::create(
+                '/cms-api/v1/qa/refused',
+                'DELETE',
+                [],
+                [],
+                [],
+                ['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_FOR' => '203.0.113.9'],
+            ));
+        } finally {
+            // The framework's default header set; a booting kernel sets its own again.
+            Request::setTrustedProxies(
+                $trustedProxies,
+                Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO
+            );
+        }
+
+        self::assertSame('203.0.113.9', $audit->getIpAddress());
+        self::assertSame('DELETE', $audit->getHttpMethod());
+        self::assertNull($audit->getRequestBodyHash(), 'A request without a body has no body hash.');
+    }
+
+    /** Without a request (a command, a worker) the audit row of a refusal has no request values. */
+    public function testARefusalWithoutARequestKeepsNoRequestValues(): void
+    {
+        self::assertFalse($this->service->hasStoredPermission(
+            $this->qaUserId,
+            LookupService::RESOURCE_TYPES_DATA_TABLE,
+            $this->tableId,
+            DataAccessSecurityService::PERMISSION_DELETE,
+        ));
+
+        $audit = $this->latestAuditForUser($this->qaUserId);
+        self::assertInstanceOf(DataAccessAudit::class, $audit);
+        self::assertNull($audit->getIpAddress());
+        self::assertNull($audit->getUserAgent());
+        self::assertNull($audit->getHttpMethod());
+        self::assertNull($audit->getRequestBodyHash());
+        self::assertNull($audit->getRequestUri());
+    }
+
     public function testInvalidResourceTypeCheckDoesNotSwallowAnAuditError(): void
     {
         $logger = new class extends AbstractLogger {
@@ -373,10 +442,32 @@ final class DataAccessSecurityServiceTest extends QaKernelTestCase
             $this->service(LookupService::class),
             $this->em,
             $this->service(CacheService::class),
-            $this->service(RequestStack::class),
+            new RequestContext($this->service(RequestStack::class)),
             $logger,
             $this->service(\App\Service\Sync\ChangeNoticeService::class),
         );
+    }
+
+    /** Refuses a DELETE of the qa user while `$request` is the current request, and returns the audit row it wrote. */
+    private function refusedDeleteAudit(Request $request): DataAccessAudit
+    {
+        $requests = $this->service(RequestStack::class);
+        $requests->push($request);
+        try {
+            self::assertFalse($this->service->hasStoredPermission(
+                $this->qaUserId,
+                LookupService::RESOURCE_TYPES_DATA_TABLE,
+                $this->tableId,
+                DataAccessSecurityService::PERMISSION_DELETE,
+            ));
+        } finally {
+            $requests->pop();
+        }
+
+        $audit = $this->latestAuditForUser($this->qaUserId);
+        self::assertInstanceOf(DataAccessAudit::class, $audit);
+
+        return $audit;
     }
 
     private function auditCountForUser(int $userId): int

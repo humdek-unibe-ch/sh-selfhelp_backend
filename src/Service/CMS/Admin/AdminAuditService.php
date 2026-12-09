@@ -10,7 +10,6 @@ namespace App\Service\CMS\Admin;
 use App\Repository\DataAccessAuditRepository;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\BaseService;
-use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Service for handling audit-related operations in the admin panel
@@ -30,26 +29,21 @@ class AdminAuditService extends BaseService
      *
      * @return array<string, mixed>
      */
-    public function getDataAccessLogs(Request $request): array
+    public function getDataAccessLogs(DataAccessAuditFilter $filter): array
     {
-        $userId = $request->query->get('user_id') ? (int)$request->query->get('user_id') : null;
-        $resourceType = $request->query->get('resource_type');
-        $action = $request->query->get('action');
-        $permissionResult = $request->query->get('permission_result');
-        $dateFrom = $this->normalizeDateFilter($request->query->get('date_from'), 'date_from');
-        $dateTo = $this->normalizeDateFilter($request->query->get('date_to'), 'date_to');
-        $httpMethod = $request->query->get('http_method');
-        $page = max(1, (int)$request->query->get('page', 1));
-        $pageSize = min(100, max(1, (int)$request->query->get('pageSize', 20)));
+        $dateFrom = $this->normalizeDateFilter($filter->dateFrom, 'date_from');
+        $dateTo = $this->normalizeDateFilter($filter->dateTo, 'date_to');
+        $page = max(1, $filter->page);
+        $pageSize = min(100, max(1, $filter->pageSize));
 
         $result = $this->auditRepository->findAuditLogs(
-            $userId,
-            $resourceType,
-            $action,
-            $permissionResult,
+            $filter->userId,
+            $filter->resourceType,
+            $filter->action,
+            $filter->permissionResult,
             $dateFrom,
             $dateTo,
-            $httpMethod,
+            $filter->httpMethod,
             $page,
             $pageSize,
             $this->cmsPreferenceService->getDefaultTimezoneCode()
@@ -84,10 +78,10 @@ class AdminAuditService extends BaseService
      *
      * @return array<string, mixed>
      */
-    public function getDataAccessStats(Request $request): array
+    public function getDataAccessStats(DataAccessAuditFilter $filter): array
     {
-        $dateFrom = $this->normalizeDateFilter($request->query->get('date_from'), 'date_from');
-        $dateTo = $this->normalizeDateFilter($request->query->get('date_to'), 'date_to');
+        $dateFrom = $this->normalizeDateFilter($filter->dateFrom, 'date_from');
+        $dateTo = $this->normalizeDateFilter($filter->dateTo, 'date_to');
 
         $stats = $this->auditRepository->getAuditStatistics(
             $dateFrom,
@@ -106,24 +100,19 @@ class AdminAuditService extends BaseService
      * value means "no filter" (unchanged); any non-null value must be a
      * parseable date or the request is rejected with a 400.
      */
-    private function normalizeDateFilter(mixed $value, string $field): ?string
+    private function normalizeDateFilter(?string $value, string $field): ?string
     {
         if ($value === null) {
             return null;
         }
 
-        $stringValue = $this->asStringOrNull($value);
-        if ($stringValue === null) {
-            $this->throwBadRequest("Invalid {$field} filter");
-        }
-
         try {
-            new \DateTimeImmutable($stringValue);
+            new \DateTimeImmutable($value);
         } catch (\Exception) {
             $this->throwBadRequest("Invalid {$field} filter");
         }
 
-        return $stringValue;
+        return $value;
     }
 
     /**
