@@ -9,7 +9,9 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
+use App\Service\CMS\Admin\AdminScheduledJobListService;
 use App\Service\CMS\Admin\AdminScheduledJobService;
+use App\Service\CMS\Admin\AdminScheduledJobTransactionService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -28,6 +30,8 @@ class AdminScheduledJobController extends AbstractController
 
     public function __construct(
         private readonly AdminScheduledJobService $adminScheduledJobService,
+        private readonly AdminScheduledJobListService $adminScheduledJobListService,
+        private readonly AdminScheduledJobTransactionService $adminScheduledJobTransactionService,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
     ) {
@@ -71,10 +75,10 @@ class AdminScheduledJobController extends AbstractController
 
             // No page is provided (or page=0), return ALL jobs without pagination for calendar
             if ($page === null || $page === '' || (int)$page <= 0) {
-                $result = $this->adminScheduledJobService->getAllScheduledJobs($filters, $sort ?: 'adjusted_execution_time', $sortDirection);
+                $result = $this->adminScheduledJobListService->getAllScheduledJobs($filters, $sort ?: 'adjusted_execution_time', $sortDirection);
             } else {
                 $page = (int)$page;
-                $result = $this->adminScheduledJobService->getScheduledJobs(
+                $result = $this->adminScheduledJobListService->getScheduledJobs(
                     $filters,
                     $page,
                     $pageSize,
@@ -165,7 +169,7 @@ class AdminScheduledJobController extends AbstractController
             $job = $this->adminScheduledJobService->getScheduledJobById($jobId);
             
             // Add transactions to the job detail
-            $job['transactions'] = $this->adminScheduledJobService->getJobTransactions($jobId);
+            $job['transactions'] = $this->adminScheduledJobTransactionService->getJobTransactions($jobId);
             
             return $this->responseFormatter->formatSuccess($job, 'responses/admin/scheduled_jobs/scheduled_job');
         } catch (\Exception $e) {
@@ -193,7 +197,7 @@ class AdminScheduledJobController extends AbstractController
             $result = $this->adminScheduledJobService->executeScheduledJob($jobId);
 
             if ($result) {
-                $result['transactions'] = $this->adminScheduledJobService->getJobTransactions($jobId);
+                $result['transactions'] = $this->adminScheduledJobTransactionService->getJobTransactions($jobId);
             }
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/scheduled_job');
@@ -246,7 +250,7 @@ class AdminScheduledJobController extends AbstractController
             $result = $this->adminScheduledJobService->cancelScheduledJob($jobId);
 
             if ($result) {
-                $result['transactions'] = $this->adminScheduledJobService->getJobTransactions($jobId);
+                $result['transactions'] = $this->adminScheduledJobTransactionService->getJobTransactions($jobId);
             }
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/scheduled_job');
@@ -296,7 +300,7 @@ class AdminScheduledJobController extends AbstractController
     public function getJobTransactions(int $jobId): JsonResponse
     {
         try {
-            $transactions = $this->adminScheduledJobService->getJobTransactions($jobId);
+            $transactions = $this->adminScheduledJobTransactionService->getJobTransactions($jobId);
             
             return $this->responseFormatter->formatSuccess($transactions,  'responses/admin/scheduled_jobs/job_transactions');
         } catch (\Exception $e) {
