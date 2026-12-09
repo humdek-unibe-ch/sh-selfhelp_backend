@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-04 (live settings pages = page type kind `settings`, including `sh-global-css`; `global_values` field seeded).
+Last verified: 2026-12-08 (inline markup: lexer `InlineMarkup`, file forms `InlineMarkupXliff` and `InlineMarkupCsv`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (admin page titles are `AdminPageLister::attachPageTitles()`; section/page/navigation import validation is `SectionImportValidator` / `NavigationBundleValidator`, after the part 9 splits; a translatable cell is checked by `RecordRowWriter`, split from `DataService`; the action texts of a job are picked for the recipient by `ActionJobContentBuilder`, split from `ActionSchedulerService`; the page texts are read by `PageTextReader`, the one class of the `PageService` split that uses the two field translation repositories; `OptionLabelHydrator` reads option labels with its own query); 2026-12-04 (live settings pages = page type kind `settings`, including `sh-global-css`; `global_values` field seeded).
 Source of truth: `src/Service/CMS/Translation/TranslationResolver.php`, `src/Service/CMS/Translation/TranslatableWriteGuard.php`, `src/Service/CMS/Translation/TranslationReader.php`, `src/Service/CMS/Translation/TranslationSaveService.php`, `src/Service/CMS/Translation/Exchange/InlineMarkup.php`, `src/Util/TranslationContentHelper.php`, the readers named below, and the tests `tests/Unit/Service/CMS/Translation/TranslationResolverTest.php`, `tests/Unit/Service/CMS/Translation/Exchange/InlineMarkupTest.php`, `tests/Integration/CMS/TranslationFallbackRenderTest.php`, `tests/Unit/Architecture/TranslationFallbackGuardTest.php`, `tests/Integration/CMS/TranslatableWriteRefusalTest.php`, `tests/Integration/Service/CMS/Translation/TranslationSaveTest.php`.
 
 ## Where translations live
@@ -117,18 +117,18 @@ A data cell is the one kind that decides this in SQL: it is missing when it is
 
 | Text | Reader | Chain |
 | --- | --- | --- |
-| Section fields of a page (draft, cached page) | `SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback($sectionIds, $chain)` | requested, default |
-| Page `title`, `description` (draft, page list) | `PagesFieldsTranslationRepository::fetchTitleTranslationsWithFallback($pageIds, $chain)`, `PageService` | requested, default |
-| Published page | `PageService::extractLanguageTranslations()`, `publishedPageSettings()`, at serve time | requested, default |
+| Section fields of a page (draft, cached page) | `SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback($sectionIds, $chain)`, called by `PageTextReader::translatedDraftSections()` | requested, default |
+| Page `title`, `description` (draft, page list) | `PagesFieldsTranslationRepository::fetchTitleTranslationsWithFallback($pageIds, $chain)`, called by `PageTextReader::resolvePageSeoFields()` and `draftPageTitles()` (the page list of `PageService`) | requested, default |
+| Published page | `PageTextReader::extractLanguageTranslations()`, `publishedPageSettings()`, at serve time | requested, default |
 | A section field read from an `EffectivePage` | `EffectivePage::fieldContent()` | see below |
 | Global values (`{{globals.*}}`) | `GlobalVariableService::getGlobalVariableValues()` | per variable: requested, default |
 | Data cells (values, filters, sorting, search) | `DataQueryEngine`, `QueryPlan`, with `chain($language, true)` | requested, language-independent, default |
-| Action texts | `ActionSchedulerService` (the recipient's language), `AdminActionTranslationService::resolveTranslation()` | requested, default |
+| Action texts | `ActionJobContentBuilder` (the recipient's language), `AdminActionTranslationService::resolveTranslation()` | requested, default |
 | Option labels | `OptionLabelHydrator` | requested, default (then the language-independent compatibility content, the legacy catalog label, the code) |
 | Menu item labels | `NavigationMenuItemTranslationSupport::resolveLabel()`, `NavigationMenuService`, `NavigationSearchService` | requested, default, the item's own `label` last |
 | Menu item `description`, `aria_label` | `NavigationMenuItemTranslationSupport::resolveText()` | requested, default |
 | Mail subject and body | `MailTemplateService` | the recipient's language, default; each part on its own; the built-in default last |
-| Titles in the admin page tree | `AdminPageService::attachPageTitles()` | no language requested: the effective default |
+| Titles in the admin page tree | `AdminPageLister::attachPageTitles()` | no language requested: the effective default |
 | Page titles in "where is this resource used" | `ResourceUsageService::usage()` | no language requested: the effective default; `null` when it has none (no other language's title stands in) |
 | Labels of a list (`label_add`, `label_empty`, `label_search`, `label_confirm_delete` of `entry-form-list` and `data-view`) | `FormListConfigReader::parse()` | requested, default; the style's own default text last |
 | The children of a draft `entry-list` / `entry-record` that the current-file route checks for a field reference | `FormListContextResolver::entryChildrenTemplate()` | requested, language-independent (a property is stored there), default |
@@ -240,8 +240,8 @@ writes anything, with `400 language_independent_not_translatable`
 | Page field and section field (`display = 1`) | `TranslationManagerTrait` (`PageFieldService`, `SectionFieldService`) |
 | Action texts | `AdminActionTranslationService` |
 | Menu item `label`, `description`, `aria_label` (builder, bundle, page-create assignment, Translations screen) | `NavigationMenuItemTranslationSupport` |
-| A cell of a translatable column: a per-language value `[{language_id, value}]` of a record that names language id `1` (a plain value keeps writing under id `1`) | `DataService` (`assertTranslationsNameRealLanguages`, on create and on update) |
-| Import of sections, of pages and of navigation | `SectionExportImportService`, `PageExportImportService`, `NavigationExportImportService`: the validation lists the refused items (`data.errors` for sections, `data.issues` for pages and navigation), and the import writes nothing |
+| A cell of a translatable column: a per-language value `[{language_id, value}]` of a record that names language id `1` (a plain value keeps writing under id `1`) | `RecordRowWriter` (`assertTranslationsNameRealLanguages`, on create and on update; `DataService::saveData` calls it) |
+| Import of sections, of pages and of navigation | `SectionImportValidator` / `SectionImporter` (via `SectionExportImportService`), `PageExportImportService`, `NavigationBundleValidator` / `NavigationBundleImporter` (via `NavigationExportImportService`): the validation lists the refused items (`data.errors` for sections, `data.issues` for pages and navigation), and the import writes nothing |
 | `language_id` of the Translations routes | `TranslationSaveService` |
 
 What stays allowed under id `1`: a property (`display = 0`: a colour, a switch, a
@@ -297,7 +297,9 @@ Export and import decisions follow the unit's storage `format` (K1a / K2a;
 `html` units protect formatting tags and `{{variables}}` so an agency file cannot
 invent tags or drop placeholders; `text` / `markdown` and field type `code` protect
 only variables and stay byte-transparent (no entity decode or HTML escape). The
-lexer lives in one class, `App\Service\CMS\Translation\Exchange\InlineMarkup`: it
+lexer lives in `App\Service\CMS\Translation\Exchange\InlineMarkup` (tag table,
+tokens, rebuild and the import checks); the file forms are `InlineMarkupXliff`
+(`<g>`, `<x/>`, `<ph>`) and `InlineMarkupCsv` (`{1}`...`{/1}`, `{2/}`). The lexer
 keeps the **exact bytes** of every HTML tag (no DOM rebuild, no HTML-parser
 package). `rebuild(tokenize(x))` equals `x` for every value the editors write.
 Import rebuilds stored HTML from the **source's** tag table and HTML-escapes file
