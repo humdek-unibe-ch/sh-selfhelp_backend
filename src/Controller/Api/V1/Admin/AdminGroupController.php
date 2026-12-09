@@ -10,6 +10,7 @@ namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\Admin\AdminGroupPageAccessService;
 use App\Service\CMS\Admin\AdminGroupService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
@@ -33,6 +34,7 @@ class AdminGroupController extends AbstractController
 
     public function __construct(
         private readonly AdminGroupService $adminGroupService,
+        private readonly AdminGroupPageAccessService $adminGroupPageAccess,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
@@ -268,7 +270,7 @@ class AdminGroupController extends AbstractController
                 return $refusal;
             }
 
-            $acls = $this->adminGroupService->getGroupAcls($groupId);
+            $acls = $this->adminGroupPageAccess->getGroupAcls($groupId);
             return $this->responseFormatter->formatSuccess(['acls' => $acls]);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -295,7 +297,7 @@ class AdminGroupController extends AbstractController
 
             $data = $this->validateRequest($request, 'requests/admin/update_group_acls', $this->jsonSchemaValidationService);
 
-            $acls = $this->adminGroupService->updateGroupAcls(
+            $acls = $this->adminGroupPageAccess->updateGroupAcls(
                 $userId,
                 $groupId,
                 $this->asListOfArrays($data['acls'] ?? null)
