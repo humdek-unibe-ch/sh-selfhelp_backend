@@ -13,7 +13,7 @@ use App\Entity\Language;
 use App\Plugin\Resource\ResourceFieldMap;
 use App\Repository\PageRepository;
 use App\Repository\PagesFieldsTranslationRepository;
-use App\Repository\SectionRepository;
+use App\Service\CMS\PageSectionsReader;
 use App\Repository\SectionsFieldsTranslationRepository;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Effective\EffectivePage;
@@ -51,7 +51,7 @@ class PageSnapshotBuilder extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PageRepository $pageRepository,
-        private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
         private readonly SectionsFieldsTranslationRepository $translationRepository,
         private readonly SectionUtilityService $sectionUtilityService,
         private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
@@ -93,7 +93,7 @@ class PageSnapshotBuilder extends BaseService
         }
 
         // All sections of the page (flat structure from the database)
-        $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
+        $flatSections = $this->pageSections->hierarchicalByPageId($pageId);
 
         // The nested tree (without applying data), the language-independent row for property translations
         $sections = $this->sectionUtilityService->buildNestedSections($flatSections, false, Language::INDEPENDENT_ID);

@@ -8,7 +8,6 @@
 
 namespace App\Repository;
 
-use App\Service\Cache\Core\CacheService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -19,7 +18,7 @@ use App\Entity\Section;
  */
 class SectionRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry, private readonly CacheService $cache)
+    public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Section::class);
     }
@@ -27,22 +26,21 @@ class SectionRepository extends ServiceEntityRepository
     /**
      * Fetch hierarchical sections for a page using a stored procedure.
      *
+     * Not cached here: services read the tree through {@see \App\Service\CMS\PageSectionsReader}, which keeps
+     * the rows in the sections category under the page scope.
+     *
      * @param int $pageId
      * @return list<array<string, mixed>>
      */
     public function fetchSectionsHierarchicalByPageId(int $pageId): array
     {
-        return $this->cache
-            ->withCategory(CacheService::CATEGORY_SECTIONS)
-            ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId)
-            ->getList("page_sections_hierarchical_{$pageId}", function () use ($pageId) {
-                $conn = $this->getEntityManager()->getConnection();
-                $sql = 'CALL get_page_sections_hierarchical(:page_id)';
-                $stmt = $conn->prepare($sql);
-                $stmt->bindValue('page_id', $pageId, \Doctrine\DBAL\ParameterType::INTEGER);
-                $result = $stmt->executeQuery(); // Use executeQuery for statements returning results
-                return $result->fetchAllAssociative();
-            });
+        $conn = $this->getEntityManager()->getConnection();
+        $sql = 'CALL get_page_sections_hierarchical(:page_id)';
+        $stmt = $conn->prepare($sql);
+        $stmt->bindValue('page_id', $pageId, \Doctrine\DBAL\ParameterType::INTEGER);
+        $result = $stmt->executeQuery(); // Use executeQuery for statements returning results
+
+        return $result->fetchAllAssociative();
     }
 
     /**

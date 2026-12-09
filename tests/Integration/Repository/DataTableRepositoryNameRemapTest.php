@@ -11,10 +11,10 @@ namespace App\Tests\Integration\Repository;
 
 use App\Entity\DataTable;
 use App\Entity\Section;
-use App\Repository\DataTableRepository;
 use App\Service\ACL\ACLService;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\CMS\LegacyDataTableReader;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\PageSectionFactory;
@@ -23,13 +23,13 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Authors write input names (`status`) in legacy filters, sorts and selected
- * columns; {@see DataTableRepository} rewrites them to field keys (`section_N`)
+ * columns; {@see LegacyDataTableReader} rewrites them to field keys (`section_N`)
  * the same way FormList / fixed_filter already do.
  */
 final class DataTableRepositoryNameRemapTest extends QaWebTestCase
 {
     private EntityManagerInterface $em;
-    private DataTableRepository $repository;
+    private LegacyDataTableReader $reader;
     private FormFieldKeyResolver $keys;
     private PageSectionFactory $pages;
 
@@ -37,7 +37,7 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
     {
         parent::setUp();
         $this->em = $this->service(EntityManagerInterface::class);
-        $this->repository = $this->service(DataTableRepository::class);
+        $this->reader = $this->service(LegacyDataTableReader::class);
         $this->keys = $this->service(FormFieldKeyResolver::class);
         $this->pages = new PageSectionFactory(
             $this->em,
@@ -78,7 +78,7 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
         self::assertSame($statusKey, $map['status'] ?? null);
         self::assertSame($titleKey, $map['title'] ?? null);
 
-        $byName = $this->repository->getDataTableWithFilter(
+        $byName = $this->reader->getDataTableWithFilter(
             $tableId,
             0,
             "status = 'open' ORDER BY title ASC",
@@ -87,7 +87,7 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
             'UTC',
             'status,title',
         );
-        $byKey = $this->repository->getDataTableWithFilter(
+        $byKey = $this->reader->getDataTableWithFilter(
             $tableId,
             0,
             sprintf("%s = 'open' ORDER BY %s ASC", $statusKey, $titleKey),
@@ -126,14 +126,14 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
         self::assertInstanceOf(DataTable::class, $table);
         $tableId = (int) $table->getId();
 
-        $all = $this->repository->getDataTableWithFilter($tableId, 0, '', true);
+        $all = $this->reader->getDataTableWithFilter($tableId, 0, '', true);
         self::assertNotEmpty($all);
 
         // Remap leaves unknown names alone; the engine then refuses the column
         // (it was not rewritten to a real field key).
         $this->expectException(DataQueryException::class);
         $this->expectExceptionMessage('Unknown column "no_such_input"');
-        $this->repository->getDataTableWithFilter($tableId, 0, "no_such_input = 'x'", true);
+        $this->reader->getDataTableWithFilter($tableId, 0, "no_such_input = 'x'", true);
     }
 
     private function addInput(Section $form, string $sectionName, string $inputName, int $position): Section

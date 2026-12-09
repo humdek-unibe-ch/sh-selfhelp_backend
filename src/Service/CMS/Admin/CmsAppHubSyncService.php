@@ -13,7 +13,7 @@ use App\Entity\CmsApp;
 use App\Entity\Page;
 use App\Entity\PagesSection;
 use App\Entity\Section;
-use App\Repository\SectionRepository;
+use App\Service\CMS\PageSectionsReader;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListLayout;
 use App\Service\Core\BaseService;
@@ -31,7 +31,7 @@ final class CmsAppHubSyncService extends BaseService
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
     ) {
     }
 
@@ -92,7 +92,7 @@ final class CmsAppHubSyncService extends BaseService
      */
     private function resolveListFormSection(Page $page): ?Section
     {
-        $rows = $this->sectionRepository->fetchSectionsHierarchicalByPageId((int) $page->getId());
+        $rows = $this->pageSections->hierarchicalByPageId((int) $page->getId());
         foreach (FormListLayout::listSectionIds($rows) as $listSectionId) {
             $style = null;
             foreach ($rows as $row) {
