@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\Admin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\AssertsResponseSchema;
@@ -97,7 +98,7 @@ final class AnalysisScopeTest extends QaWebTestCase
         self::assertSame($before + 1, $this->versionOf($this->pilotRecord));
 
         // The owner still sees the record (the page and the person's own entries do not read through an analysis).
-        $own = $this->service(DataService::class)->getData($this->tableId, '', true, $this->ownerId, false, true, 1);
+        $own = $this->service(DataReadService::class)->getData($this->tableId, '', true, $this->ownerId, false, true, 1);
         self::assertContains($this->pilotRecord, $this->recordIds($this->rowsOf($own)), 'An excluded record stays visible to its owner.');
     }
 
