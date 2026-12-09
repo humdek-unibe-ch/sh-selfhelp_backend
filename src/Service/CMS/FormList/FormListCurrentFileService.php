@@ -11,6 +11,7 @@ namespace App\Service\CMS\FormList;
 
 use App\Exception\ServiceException;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
+use App\Service\CMS\DeliveredFile;
 use App\Service\CMS\Effective\EffectiveFormInput;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\BaseService;
@@ -18,7 +19,6 @@ use App\Service\Core\UserContextAwareService;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 /**
  * Builds section-scoped file URLs and serves the current file of a record that
@@ -56,9 +56,8 @@ class FormListCurrentFileService extends BaseService
 
     /**
      * @param array<string, mixed> $row a row from {@see FormListBoundary::find()}
-     * @return array{absolutePath: string, name: string, mime: string|null, disposition: string}
      */
-    public function fileFromRow(FormListContext $ctx, array $row, string $fieldKey, int $index): array
+    public function fileFromRow(FormListContext $ctx, array $row, string $fieldKey, int $index): DeliveredFile
     {
         if (!$this->sectionShowsFileField($ctx, $fieldKey)) {
             throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
@@ -92,12 +91,12 @@ class FormListCurrentFileService extends BaseService
 
         $mime = mime_content_type($absolutePath) ?: null;
 
-        return [
-            'absolutePath' => $absolutePath,
-            'name' => $this->uploads->originalName($absolutePath),
-            'mime' => $mime,
-            'disposition' => $this->dispositionOf($mime),
-        ];
+        return new DeliveredFile(
+            $absolutePath,
+            $this->uploads->originalName($absolutePath),
+            $mime,
+            $this->dispositionOf($mime),
+        );
     }
 
     /**
@@ -266,13 +265,13 @@ class FormListCurrentFileService extends BaseService
     private function dispositionOf(?string $mime): string
     {
         if ($mime === null || in_array($mime, self::DOWNLOAD_ONLY_MIME_TYPES, true)) {
-            return ResponseHeaderBag::DISPOSITION_ATTACHMENT;
+            return DeliveredFile::DISPOSITION_ATTACHMENT;
         }
         // image/svg+xml is in DOWNLOAD_ONLY; other image/* may still inline.
         if (self::isImageMime($mime) || ($mime !== 'image/svg+xml' && str_starts_with($mime, 'image/')) || $mime === 'application/pdf' || str_starts_with($mime, 'text/')) {
-            return ResponseHeaderBag::DISPOSITION_INLINE;
+            return DeliveredFile::DISPOSITION_INLINE;
         }
 
-        return ResponseHeaderBag::DISPOSITION_ATTACHMENT;
+        return DeliveredFile::DISPOSITION_ATTACHMENT;
     }
 }

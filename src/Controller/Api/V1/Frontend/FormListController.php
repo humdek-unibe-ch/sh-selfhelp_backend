@@ -13,6 +13,7 @@ use App\Entity\Language;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
+use App\Http\FileResponse;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListContextResolver;
 use App\Service\CMS\FormList\FormListCurrentFileService;
@@ -283,14 +284,7 @@ class FormListController extends AbstractController
                 $this->optionalInt($query, 'index', 0),
             );
 
-            $response = new BinaryFileResponse($file['absolutePath']);
-            $response->setContentDisposition($file['disposition'], $file['name']);
-            $response->setPrivate();
-            $response->headers->addCacheControlDirective('no-store');
-            $response->headers->set('X-Content-Type-Options', 'nosniff');
-            $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-
-            return $response;
+            return FileResponse::of($file);
         } catch (\Throwable $e) {
             return $this->fail($e);
         }

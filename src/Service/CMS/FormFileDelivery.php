@@ -9,14 +9,15 @@ declare(strict_types=1);
 
 namespace App\Service\CMS;
 
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\Mime\MimeTypes;
 
 /**
  * How an uploaded form file is handed to a browser: markup documents are only
- * downloaded, everything else is shown inline, and every answer is private,
- * not cached, not sniffed and sandboxed. One place for the core's form file
- * route and for plugin files ({@see \App\Plugin\Data\PluginRecordFilesInterface}).
+ * downloaded, everything else is shown inline. The answer is a value
+ * ({@see DeliveredFile}); the response that makes it private, not cached, not
+ * sniffed and sandboxed is built by {@see \App\Http\FileResponse}. One place for
+ * the core's form file route and for plugin files
+ * ({@see \App\Plugin\Data\PluginRecordFilesInterface}).
  */
 final class FormFileDelivery
 {
@@ -33,25 +34,17 @@ final class FormFileDelivery
     ];
 
     /** The file inline, or as a download for markup, under the name it was uploaded with. */
-    public static function response(string $absolutePath, string $name): BinaryFileResponse
+    public static function of(string $absolutePath, string $name): DeliveredFile
     {
-        $response = new BinaryFileResponse($absolutePath);
-        $downloadOnly = in_array($response->getFile()->getMimeType(), self::DOWNLOAD_ONLY_MIME_TYPES, true);
-        $response->setContentDisposition(
-            $downloadOnly ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE,
+        // The guess a file response makes for its Content-Type (Symfony File::getMimeType()).
+        $contentType = MimeTypes::getDefault()->guessMimeType($absolutePath);
+        $downloadOnly = in_array($contentType, self::DOWNLOAD_ONLY_MIME_TYPES, true);
+
+        return new DeliveredFile(
+            $absolutePath,
             $name,
+            $contentType,
+            $downloadOnly ? DeliveredFile::DISPOSITION_ATTACHMENT : DeliveredFile::DISPOSITION_INLINE,
         );
-
-        return self::harden($response);
-    }
-
-    public static function harden(BinaryFileResponse $response): BinaryFileResponse
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-        $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-
-        return $response;
     }
 }

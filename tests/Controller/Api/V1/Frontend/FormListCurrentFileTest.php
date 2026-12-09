@@ -65,6 +65,8 @@ final class FormListCurrentFileTest extends QaWebTestCase
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode(), $body);
         self::assertSame(self::BODY, $body);
+        self::assertStringStartsWith('text/plain', (string) $response->headers->get('Content-Type'));
+        self::assertSame('inline; filename=shot.txt', $response->headers->get('Content-Disposition'));
         self::assertTrue($response->headers->hasCacheControlDirective('private'));
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
@@ -213,6 +215,8 @@ final class FormListCurrentFileTest extends QaWebTestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         $disposition = (string) $response->headers->get('Content-Disposition');
         self::assertStringContainsString(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $disposition);
+        self::assertSame('attachment; filename=shot.txt', $disposition);
+        self::assertSame('image/svg+xml', $response->headers->get('Content-Type'));
     }
 
     public function testTemplateFieldNotReferencedIs404(): void
