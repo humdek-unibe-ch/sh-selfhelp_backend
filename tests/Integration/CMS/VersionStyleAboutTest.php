@@ -21,7 +21,7 @@ use Symfony\Component\HttpKernel\Kernel;
 
 /**
  * The `version` style draws an "about the platform" block that the backend
- * fills from what is really installed (`PageService::withPlatformAboutOnPage`
+ * fills from what is really installed (`PageServeTimeAdditions::withPlatformAboutOnPage`
  * -> `PlatformAboutService`).
  *
  * The rules under test:

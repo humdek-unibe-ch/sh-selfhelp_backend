@@ -37,7 +37,7 @@ use Symfony\Component\HttpFoundation\Response;
  *      card -> card-segment -> text).
  *   3. A content field authored ONLY in the default language (de-CH) falls back
  *      to that default for an en-GB viewer — proving the render-time
- *      default-language fallback (PageService applies the translation chain of
+ *      default-language fallback (PageTextReader applies the translation chain of
  *      TranslationResolver: the viewer's language, then the effective default
  *      language; SectionsFieldsTranslationRepository::fetchTranslationsForSectionsWithFallback
  *      reads the rows of that chain).

@@ -12,6 +12,7 @@ namespace App\Service\CMS\Effective;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Service\CMS\FormValidationService;
+use App\Service\CMS\Frontend\PageSectionTree;
 use App\Service\CMS\Frontend\PageService;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
@@ -35,6 +36,7 @@ class PublicSectionAccessService extends BaseService
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly PageService $pageService,
+        private readonly PageSectionTree $pageSectionTree,
         private readonly EffectivePageResolver $effectivePages,
         private readonly FormValidationService $formValidation,
         private readonly UserContextAwareService $userContext,
@@ -79,6 +81,6 @@ class PublicSectionAccessService extends BaseService
      */
     public function variables(PublicSectionScope $scope, int $languageId, array $routeParams = []): array
     {
-        return $this->pageService->variablesForSection($scope->effective, $scope->sectionId, $languageId, $routeParams);
+        return $this->pageSectionTree->variablesForSection($scope->effective, $scope->sectionId, $languageId, $routeParams);
     }
 }

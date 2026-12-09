@@ -28,7 +28,7 @@ use App\Service\Cache\Core\CacheService;
  * NEVER contains secrets — only a human note and the acting user id.
  *
  * The operator message reaches visitors through the `{{system.maintenance_message}}`
- * variable, which `PageService` resolves and bakes into the cached, rendered
+ * variable, which `SectionTreeProcessor` resolves and bakes into the cached, rendered
  * `pages`/`sections` payload. So toggling maintenance or editing the message MUST
  * invalidate those cache categories, otherwise the public page keeps serving the
  * previous (or empty) message until an unrelated cache bump. The cache is an
