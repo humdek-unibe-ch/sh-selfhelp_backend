@@ -12,7 +12,7 @@ namespace App\Tests\Service\Action;
 use App\Entity\Lookup;
 use App\Entity\User;
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Auth\ProfileService;
 use App\Service\CMS\Admin\AdminTestClockService;
 use App\Service\CMS\DataService;
@@ -502,7 +502,7 @@ final class ActionSchedulingInvariantTest extends QaKernelTestCase
     /** @return array<string, mixed> the fields of the update */
     private function editData(InvariantSetup $setup, Randomizer $rng, string $variant): array
     {
-        $detail = $this->asAdmin()->getActionById($setup->actionId);
+        $detail = $this->asAdminReader()->getActionById($setup->actionId);
         $config = self::asArray($detail['config']);
         $blocks = array_map(static fn (mixed $block): array => self::asArray($block), self::asList($config[ActionConfig::BLOCKS]));
 

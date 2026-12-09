@@ -18,9 +18,11 @@ use App\Plugin\ScheduledJob\PluginJobQueueInterface;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAttentionService;
 use App\Service\CMS\Admin\AdminScheduledJobService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\ScheduledJobRunnerService;
+use App\Service\Core\ScheduledJobStatusService;
+use App\Service\Core\UnfinishedJobService;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\Plugin\QaItemPluginFixture;
@@ -66,7 +68,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
 
     private function staleTick(): int
     {
-        $marked = $this->service(JobSchedulerService::class)->markStaleRunningJobs(600);
+        $marked = $this->service(UnfinishedJobService::class)->markStaleRunningJobs(600);
         $this->em->clear();
 
         return $marked;
@@ -121,7 +123,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
 
         $result = $this->service(ScheduledJobRunnerService::class)->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
         self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $result->status);
-        $this->service(JobSchedulerService::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->service(ScheduledJobExecutor::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         self::assertSame('delivery_unknown', $this->statusOf($jobId), 'Neither the tick nor a direct run takes it up again.');
         self::assertSame([], $this->sentOf($jobId), 'Nothing sends it again by itself.');
     }
@@ -143,10 +145,10 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
     {
         $jobId = $this->dueEmailJob('qa_timeout_send');
         $this->leaveRunning($jobId);
-        $scheduler = $this->service(JobSchedulerService::class);
+        $unfinished = $this->service(UnfinishedJobService::class);
 
         // The runner stopped the process of a job that was claimed and may have been sending.
-        self::assertTrue($scheduler->endTimedOutJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB));
+        self::assertTrue($unfinished->endTimedOutJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB));
         $this->em->clear();
 
         self::assertSame('delivery_unknown', $this->statusOf($jobId), 'It may have gone out, so it is not simply failed (a failed job invites a second send).');
@@ -155,21 +157,21 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         self::assertCount(1, $items);
         self::assertSame('delivery_unknown', $items[0]['kind']);
         self::assertSame([], $this->sentOf($jobId), 'Nothing sends it again by itself.');
-        self::assertFalse($scheduler->endTimedOutJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB), 'A job that ended is left as it is.');
+        self::assertFalse($unfinished->endTimedOutJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB), 'A job that ended is left as it is.');
         self::assertCount(1, $this->attentionRows(null, $jobId), 'And no second item opens.');
     }
 
     public function testAStoppedChildOfAJobThatNeverSentOrNeverStartedJustFails(): void
     {
-        $scheduler = $this->service(JobSchedulerService::class);
+        $unfinished = $this->service(UnfinishedJobService::class);
 
         $task = (int) (new ScheduledJobFactory($this->em))->create(LookupService::JOB_TYPES_TASK, LookupService::SCHEDULED_JOBS_STATUS_QUEUED, $this->qaUser(), new \DateTime('now', new \DateTimeZone('UTC')), 'qa_timeout_task', [])->getId();
         $this->leaveRunning($task);
-        self::assertTrue($scheduler->endTimedOutJob($task, LookupService::TRANSACTION_BY_BY_CRON_JOB));
+        self::assertTrue($unfinished->endTimedOutJob($task, LookupService::TRANSACTION_BY_BY_CRON_JOB));
 
         // An email that never got past the queue (the child was stopped before it claimed) sent nothing.
         $unclaimed = $this->dueEmailJob('qa_timeout_unclaimed');
-        self::assertTrue($scheduler->endTimedOutJob($unclaimed, LookupService::TRANSACTION_BY_BY_CRON_JOB));
+        self::assertTrue($unfinished->endTimedOutJob($unclaimed, LookupService::TRANSACTION_BY_BY_CRON_JOB));
         $this->em->clear();
 
         self::assertSame('failed', $this->statusOf($task));
@@ -190,7 +192,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         self::assertCount(1, $this->openItemsOf($first));
         self::assertCount(1, $this->openItemsOf($second));
         $adminId = (int) $this->admin()->getId();
-        $this->service(JobSchedulerService::class)->resolveDelivery($first, 'sent', 'The mailbox shows it arrived.', $adminId, LookupService::TRANSACTION_BY_BY_USER);
+        $this->service(ScheduledJobStatusService::class)->resolveDelivery($first, 'sent', 'The mailbox shows it arrived.', $adminId, LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertSame('done', $this->statusOf($first));
         self::assertSame([], $this->openItemsOf($first), 'The item of the resolved job closed.');
@@ -209,18 +211,19 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         $jobId = $this->dueEmailJob('qa_unknown_resend');
         $this->leaveRunning($jobId);
         $this->staleTick();
-        $scheduler = $this->service(JobSchedulerService::class);
+        $statuses = $this->service(ScheduledJobStatusService::class);
+        $executor = $this->service(ScheduledJobExecutor::class);
         $adminId = (int) $this->admin()->getId();
 
-        $scheduler->resolveDelivery($jobId, 'resend', 'The participant never got it.', $adminId, LookupService::TRANSACTION_BY_BY_USER);
+        $statuses->resolveDelivery($jobId, 'resend', 'The participant never got it.', $adminId, LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertSame('queued', $this->statusOf($jobId));
         self::assertSame(2, self::coerceInt($this->db()->fetchOne('SELECT attempt FROM scheduled_jobs WHERE id = :id', ['id' => $jobId])), 'The next attempt.');
         self::assertSame([], $this->openItemsOf($jobId), 'The item closed with the decision.');
         self::assertSame([], $this->sentOf($jobId), 'Deciding to resend does not send.');
 
-        $scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
-        $scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertSame('done', $this->statusOf($jobId));
         $sent = $this->sentOf($jobId);
@@ -229,7 +232,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         self::assertStringContainsString('job-' . $jobId . '-2@', $sent[0]->getHeaders()->get('Message-ID')?->getBodyAsString() ?? '', 'The message id carries them too.');
 
         try {
-            $scheduler->resolveDelivery($jobId, 'resend', 'again', $adminId, LookupService::TRANSACTION_BY_BY_USER);
+            $statuses->resolveDelivery($jobId, 'resend', 'again', $adminId, LookupService::TRANSACTION_BY_BY_USER);
             self::fail('Only a job that waits for a decision can be resolved.');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_CONFLICT, $e->getCode());
@@ -243,7 +246,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         $this->leaveRunning($jobId);
         $this->staleTick();
 
-        $this->service(JobSchedulerService::class)->resolveDelivery($jobId, 'sent', 'Delivered.', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
+        $this->service(ScheduledJobStatusService::class)->resolveDelivery($jobId, 'sent', 'Delivered.', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertSame('done', $this->statusOf($jobId));
         self::assertSame('delivery_confirmed', $this->db()->fetchOne('SELECT reason FROM scheduled_jobs WHERE id = :id', ['id' => $jobId]));
@@ -258,7 +261,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         $this->staleTick();
 
         try {
-            $this->service(JobSchedulerService::class)->resolveDelivery($jobId, 'maybe', 'x', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
+            $this->service(ScheduledJobStatusService::class)->resolveDelivery($jobId, 'maybe', 'x', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
             self::fail('Expected 400');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());

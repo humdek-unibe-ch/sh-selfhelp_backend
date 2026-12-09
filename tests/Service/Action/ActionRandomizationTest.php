@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Tests\Support\Cli\ChildProcessEnv;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionRandomizer;
 use App\Service\Action\SeededDraw;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -252,7 +252,7 @@ final class ActionRandomizationTest extends QaKernelTestCase
         $actionId = $this->randomAction('qa_rand_summary', null, [ActionConfig::RANDOMIZER_EVEN_PRESENTATION => true]);
         $this->saveRecord($this->participant('rand.summary'));
 
-        $detail = $this->asAdmin()->getActionById($actionId);
+        $detail = $this->asAdminReader()->getActionById($actionId);
 
         $summary = self::asString($detail['randomization_summary'] ?? null);
         self::assertStringContainsString('3 blocks', $summary);
@@ -269,7 +269,7 @@ final class ActionRandomizationTest extends QaKernelTestCase
             array_map(fn (string $key, int $index): array => $this->block($key, [$this->emailJob('qarandjob' . $index . 'xxxxxx')]), self::BLOCKS, array_keys(self::BLOCKS)),
             [ActionConfig::RANDOMIZE => true, ActionConfig::RANDOMIZER => [ActionConfig::RANDOMIZER_RANDOM_ELEMENTS => 2], 'randomization_mode' => 'per_trigger'],
         ), 'queued_jobs' => 'keep', 'randomization_change' => 'confirm']);
-        $changed = self::asString($this->asAdmin()->getActionById($actionId)['randomization_summary'] ?? null);
+        $changed = self::asString($this->asAdminReader()->getActionById($actionId)['randomization_summary'] ?? null);
         self::assertStringContainsString('assigned 2 of them', $changed);
         self::assertStringContainsString('seeded random draw', $changed);
         self::assertStringContainsString('Mode: per trigger', $changed);
@@ -282,7 +282,7 @@ final class ActionRandomizationTest extends QaKernelTestCase
         $actionId = (int) $this->action('qa_rand_none', $this->config([$this->block('qarandplainblock1', [$this->emailJob('qarandplainjob001')])]))->getId();
         $this->asAdmin()->updateAction($actionId, ['name' => 'qa_rand_none_b']);
 
-        $detail = $this->asAdmin()->getActionById($actionId);
+        $detail = $this->asAdminReader()->getActionById($actionId);
         self::assertFalse($detail['randomized']);
         self::assertArrayNotHasKey('randomization_summary', $detail);
     }

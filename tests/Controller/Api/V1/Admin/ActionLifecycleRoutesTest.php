@@ -14,8 +14,8 @@ use App\Entity\DataTable;
 use App\Entity\Lookup;
 use App\Entity\User;
 use App\Service\Core\AttentionService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\UnfinishedJobService;
 use App\Tests\Support\AssertsResponseSchema;
 use App\Tests\Support\Factories\RoleFactory;
 use App\Tests\Support\Factories\ScheduledJobFactory;
@@ -376,7 +376,7 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
                     date_started = :started WHERE id = :id",
             ['started' => gmdate('Y-m-d H:i:s', time() - 7200), 'id' => $jobId],
         );
-        self::assertGreaterThanOrEqual(1, $this->service(JobSchedulerService::class)->markStaleRunningJobs(600));
+        self::assertGreaterThanOrEqual(1, $this->service(UnfinishedJobService::class)->markStaleRunningJobs(600));
         $this->em->clear();
 
         return $jobId;

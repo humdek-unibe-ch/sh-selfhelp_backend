@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionKeyService;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
@@ -155,7 +155,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
         self::assertSame('Subject ' . self::letterOf($secondArm) . ' v2', $this->subjectOf($secondJob));
         self::assertGreaterThan($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId])), 'The save is a version.');
 
-        $blocks = $this->blockKeysIn($this->asAdmin()->getActionById($actionId));
+        $blocks = $this->blockKeysIn($this->asAdminReader()->getActionById($actionId));
         self::assertSame([self::BLOCK_B, self::BLOCK_A], $blocks, 'The new order is stored, the keys are the same.');
         foreach (['a', 'b'] as $key) {
             self::assertSame(
@@ -223,7 +223,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
         // The participant has a queued job: the arm lock is asked first, before the question about the queued jobs.
         $this->expectLocked(fn () => $this->asAdmin()->updateAction($actionId, $withThirdBlock), 1);
         self::assertSame($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId])), 'Nothing is written when the lock is asked.');
-        self::assertCount(2, $this->blockKeysIn($this->asAdmin()->getActionById($actionId)));
+        self::assertCount(2, $this->blockKeysIn($this->asAdminReader()->getActionById($actionId)));
 
         $this->expectLocked(fn () => $this->asAdmin()->updateAction($actionId, ['config' => $this->randomizedConfig(self::BLOCK_A)]), 1);
         $rekeyed = $this->randomizedConfig('qakeysrekeyed001', self::BLOCK_B);
@@ -242,12 +242,12 @@ final class ActionStableKeysTest extends QaKernelTestCase
 
         $this->asAdmin()->updateAction($actionId, $withThirdBlock + ['randomization_change' => 'confirm', 'queued_jobs' => 'keep']);
 
-        self::assertCount(3, $this->blockKeysIn($this->asAdmin()->getActionById($actionId)));
+        self::assertCount(3, $this->blockKeysIn($this->asAdminReader()->getActionById($actionId)));
         self::assertSame($assigned, $this->assignedBlocks($actionId, $participantId), 'Existing assignments stay.');
         $label = self::asString($this->db()->fetchOne("SELECT label FROM revisions WHERE kind = 'action' AND item_id = :id AND label IS NOT NULL ORDER BY version DESC LIMIT 1", ['id' => $actionId]));
         self::assertStringContainsString('Allocation change confirmed', $label, 'The revision records the confirmation.');
         self::assertStringContainsString('1 assigned', $label, 'And how many participants were assigned.');
-        $summary = self::asString($this->asAdmin()->getActionById($actionId)['randomization_summary'] ?? null);
+        $summary = self::asString($this->asAdminReader()->getActionById($actionId)['randomization_summary'] ?? null);
         self::assertStringContainsString('Allocation changes after participants were assigned: version', $summary, 'The summary lists the change with its version.');
     }
 
@@ -264,7 +264,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
             'queued_jobs' => 'keep',
         ]);
 
-        self::assertCount(3, $this->blockKeysIn($this->asAdmin()->getActionById($actionId)), 'No confirmation was needed.');
+        self::assertCount(3, $this->blockKeysIn($this->asAdminReader()->getActionById($actionId)), 'No confirmation was needed.');
     }
 
     /**

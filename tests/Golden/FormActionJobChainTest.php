@@ -14,8 +14,8 @@ use App\Entity\AttentionItem;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Service\CMS\DataService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\MercureTestRecorder;
@@ -42,7 +42,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  *     -> ActionPlanQueue::queueForRecord()  (queues ONE planning job in the transaction of the save)
  *       -> ActionPlanQueue::runNow()  (after the commit: ActionJobExecutor claims the planning job,
  *            ActionPlanner writes the trigger log row and plans the ScheduledJob)
- *         -> JobSchedulerService::executeJob()  (the due job of the plan; email via null transport)
+ *         -> ScheduledJobExecutor::executeJob()  (the due job of the plan; email via null transport)
  *
  * Assertions follow "public/domain effects first" (plan §5), then the trace the
  * rework added: the saved record id, the planning job (`action_plan`, done), the
@@ -62,7 +62,7 @@ final class FormActionJobChainTest extends QaWebTestCase
     private EntityManagerInterface $em;
     private Connection $connection;
     private DataService $dataService;
-    private JobSchedulerService $jobScheduler;
+    private ScheduledJobExecutor $jobExecutor;
     private MercureTestRecorder $mercure;
     private QaCleanupVerifier $cleanup;
 
@@ -80,9 +80,9 @@ final class FormActionJobChainTest extends QaWebTestCase
         self::assertInstanceOf(DataService::class, $dataService);
         $this->dataService = $dataService;
 
-        $jobScheduler = $container->get(JobSchedulerService::class);
-        self::assertInstanceOf(JobSchedulerService::class, $jobScheduler);
-        $this->jobScheduler = $jobScheduler;
+        $jobExecutor = $container->get(ScheduledJobExecutor::class);
+        self::assertInstanceOf(ScheduledJobExecutor::class, $jobExecutor);
+        $this->jobExecutor = $jobExecutor;
 
         $mercure = $container->get(MercureTestRecorder::class);
         self::assertInstanceOf(MercureTestRecorder::class, $mercure);
@@ -235,7 +235,7 @@ final class FormActionJobChainTest extends QaWebTestCase
         );
 
         // Act: execute the job directly (same entrypoint the immediate executor uses).
-        $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         // Domain effect: the job is marked failed (no recipients could be resolved).
         $this->em->refresh($job);

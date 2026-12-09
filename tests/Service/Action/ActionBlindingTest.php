@@ -11,10 +11,12 @@ namespace App\Tests\Service\Action;
 
 use App\Exception\ServiceException;
 use App\Service\Action\ActionBlinding;
-use App\Service\Action\ActionConfig;
-use App\Service\CMS\Admin\AdminActionService;
+use App\Util\ActionConfig;
+use App\Service\CMS\Admin\AdminActionReader;
+use App\Service\CMS\Admin\AdminScheduledJobListService;
 use App\Service\CMS\Admin\AdminScheduledJobService;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminScheduledJobTransactionService;
+use App\Service\CMS\Admin\AdminUserReader;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -115,7 +117,7 @@ final class ActionBlindingTest extends QaKernelTestCase
         $this->em->clear();
 
         $this->actAs($readers['blind']);
-        $service = $this->service(AdminActionService::class);
+        $service = $this->service(AdminActionReader::class);
         $this->assertArmsHidden(fn () => $service->getActionById($actionId), 'The detail');
         $this->assertArmsHidden(fn () => $service->getActionHistory($actionId), 'The version history');
         $this->assertArmsHidden(fn () => $service->compareActionVersions($actionId, 1, 2), 'The comparison');
@@ -138,7 +140,7 @@ final class ActionBlindingTest extends QaKernelTestCase
         $this->em->clear();
 
         $this->actAs($readers['blind']);
-        $blindLog = $this->service(AdminActionService::class)->getActionTriggerLogs($actionId);
+        $blindLog = $this->service(AdminActionReader::class)->getActionTriggerLogs($actionId);
         self::assertCount(1, $blindLog['items']);
         $blindOutcome = self::asArray($blindLog['items'][0]['outcome']);
         self::assertTrue($blindOutcome['planned']);
@@ -146,7 +148,7 @@ final class ActionBlindingTest extends QaKernelTestCase
         self::assertArrayNotHasKey('arm', $blindOutcome);
 
         $this->actAs($readers['sighted']);
-        $log = $this->service(AdminActionService::class)->getActionTriggerLogs($actionId);
+        $log = $this->service(AdminActionReader::class)->getActionTriggerLogs($actionId);
         $outcome = self::asArray($log['items'][0]['outcome']);
         self::assertNotSame([], $outcome['blocks'], 'With the right the blocks show.');
         self::assertArrayHasKey('arm', $outcome);
@@ -162,24 +164,28 @@ final class ActionBlindingTest extends QaKernelTestCase
         // Somebody with the right reads everything first: what they read must not warm anything for a blinded caller.
         $this->actAs($readers['sighted']);
         $jobs = $this->service(AdminScheduledJobService::class);
-        $seenList = $this->encoded($jobs->getScheduledJobs([], 1, 100, 'adjusted_execution_time', 'asc', true));
-        $seenAll = $this->encoded($jobs->getAllScheduledJobs());
+        $jobList = $this->service(AdminScheduledJobListService::class);
+        $jobTransactions = $this->service(AdminScheduledJobTransactionService::class);
+        $seenList = $this->encoded($jobList->getScheduledJobs([], 1, 100, 'adjusted_execution_time', 'asc', true));
+        $seenAll = $this->encoded($jobList->getAllScheduledJobs());
         $seen = '';
         foreach ($jobIds as $jobId) {
-            $seen .= $this->encoded($jobs->getScheduledJobById($jobId)) . $this->encoded($jobs->getJobTransactions($jobId));
+            $seen .= $this->encoded($jobs->getScheduledJobById($jobId)) . $this->encoded($jobTransactions->getJobTransactions($jobId));
         }
         self::assertStringContainsString(self::GROUP, $seenList . $seenAll . $seen, 'With the right the group name shows.');
         self::assertStringContainsString(self::SECRET_SUBJECT, $seenList . $seenAll . $seen, 'And the text of the drawn block.');
 
         $this->actAs($readers['blind']);
         $jobs = $this->service(AdminScheduledJobService::class);
-        $list = $jobs->getScheduledJobs([], 1, 100, 'adjusted_execution_time', 'asc', true);
-        $all = $jobs->getAllScheduledJobs();
+        $jobList = $this->service(AdminScheduledJobListService::class);
+        $jobTransactions = $this->service(AdminScheduledJobTransactionService::class);
+        $list = $jobList->getScheduledJobs([], 1, 100, 'adjusted_execution_time', 'asc', true);
+        $all = $jobList->getAllScheduledJobs();
         $details = [];
         $transactions = [];
         foreach ($jobIds as $jobId) {
             $details[] = $jobs->getScheduledJobById($jobId);
-            $transactions[] = $jobs->getJobTransactions($jobId);
+            $transactions[] = $jobTransactions->getJobTransactions($jobId);
         }
         $everything = $this->encoded([$list, $all, $details, $transactions]);
         self::assertStringNotContainsString(self::GROUP, $everything, 'The name of the group a randomized block adds nobody to appears nowhere.');
@@ -208,13 +214,13 @@ final class ActionBlindingTest extends QaKernelTestCase
         $this->em->clear();
 
         $this->actAs($readers['sighted']);
-        $open = $this->service(ActionBlinding::class)->blindMembershipHistory($this->service(AdminUserService::class)->getMembershipHistory($participantId));
+        $open = $this->service(ActionBlinding::class)->blindMembershipHistory($this->service(AdminUserReader::class)->getMembershipHistory($participantId));
         $jobIds = array_map(static fn (array $item): mixed => $item['job_id'] ?? null, $open['items']);
         self::assertNotSame([], array_filter($jobIds), 'With the right the change points at the job that made it (and so at its block).');
         self::assertStringNotContainsString(self::GROUP, $this->encoded($open), 'A header of the history carries no group name at all.');
 
         $this->actAs($readers['blind']);
-        $blind = $this->service(ActionBlinding::class)->blindMembershipHistory($this->service(AdminUserService::class)->getMembershipHistory($participantId));
+        $blind = $this->service(ActionBlinding::class)->blindMembershipHistory($this->service(AdminUserReader::class)->getMembershipHistory($participantId));
         self::assertStringNotContainsString(self::GROUP, $this->encoded($blind), 'No group name for a change that a randomized block made.');
         $labels = array_map(static fn (array $item): mixed => $item['label'] ?? null, $blind['items']);
         self::assertContains(ActionBlinding::NEUTRAL_GROUP_CHANGE, $labels, 'The change is there, with a neutral text.');

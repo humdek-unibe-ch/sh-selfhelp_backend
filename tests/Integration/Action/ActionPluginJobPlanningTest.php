@@ -15,11 +15,11 @@ use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\ScheduledJobWakeSignal;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Plugin\QaPlatformJobHandler;
@@ -50,7 +50,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
     private const RULE_MET = '{"==":[1,1]}';
 
     private DataService $dataService;
-    private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
     private ScheduledJobWakeSignal $wake;
     private ActionFactory $actions;
     private User $user;
@@ -59,7 +59,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->dataService = $this->service(DataService::class);
-        $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
         $this->wake = $this->service(ScheduledJobWakeSignal::class);
         $this->actions = new ActionFactory($this->em);
         $this->wake->clear();
@@ -122,7 +122,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
         $recordId = $this->save('red');
         $job = $this->onlyJob($action);
 
-        $result = $this->scheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $result = $this->executor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_DONE, $result->getStatus()->getLookupCode());
@@ -173,7 +173,7 @@ final class ActionPluginJobPlanningTest extends QaKernelTestCase
         $job = $this->onlyJob($action);
         self::assertArrayHasKey('condition', $job->getConfig() ?? [], 'The condition on execute is stored with the job.');
 
-        $result = $this->scheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $result = $this->executor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_SKIPPED, $result->getStatus()->getLookupCode(), 'As for a core job: the condition is not met, so the job is skipped (C5), not failed.');

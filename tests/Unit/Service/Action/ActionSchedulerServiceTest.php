@@ -22,8 +22,9 @@ use App\Repository\LookupRepository;
 use App\Repository\PageRepository;
 use App\Repository\UserRepository;
 use App\Service\Action\ActionConditionEvaluatorService;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
+use App\Service\Action\ActionJobContentBuilder;
 use App\Service\Action\ActionScheduleCalculatorService;
 use App\Service\Action\ActionSchedulerService;
 use App\Service\Action\ActionSnapshot;
@@ -668,13 +669,15 @@ final class ActionSchedulerServiceTest extends TestCase
             $jobScheduler,
             $userRepository,
             $this->createStub(DataTableRepository::class),
-            new ActionTemplateContextBuilder(new InterpolationService()),
+            new ActionJobContentBuilder(
+                new ActionTemplateContextBuilder(new InterpolationService()),
+                $mailTemplate ?? $this->createStub(MailTemplateService::class),
+                $variables ?? $this->createStub(VariableResolverService::class),
+                new TranslationResolver($cmsPreferences),
+            ),
             $cmsPreferences,
-            $mailTemplate ?? $this->createStub(MailTemplateService::class),
-            $variables ?? $this->createStub(VariableResolverService::class),
             new UserClock($entityManager),
             $entityManager,
-            new TranslationResolver($cmsPreferences),
         );
     }
 }

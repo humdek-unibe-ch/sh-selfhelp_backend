@@ -13,8 +13,8 @@ use App\Entity\Action;
 use App\Entity\AttentionItem;
 use App\Exception\ServiceException;
 use App\Service\Core\AttentionService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobStatusService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserClock;
 use App\Service\Revision\Kind\ActionRevisionAdapter;
@@ -43,7 +43,7 @@ final class ActionLifecycleService
         private readonly EntityManagerInterface $entityManager,
         private readonly RevisionRecorder $recorder,
         private readonly ActionRevisionAdapter $adapter,
-        private readonly JobSchedulerService $jobs,
+        private readonly ScheduledJobStatusService $jobs,
         private readonly AttentionService $attention,
         private readonly TransactionService $transactions,
         private readonly UserClock $clock,
