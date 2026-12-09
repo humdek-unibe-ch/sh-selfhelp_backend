@@ -17,7 +17,7 @@ use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Service\ACL\ACLService;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\Core\LookupService;

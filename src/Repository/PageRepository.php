@@ -9,7 +9,7 @@
 namespace App\Repository;
 
 use App\Entity\Page;
-use App\Service\Core\DeletedFilter;
+use App\Util\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;

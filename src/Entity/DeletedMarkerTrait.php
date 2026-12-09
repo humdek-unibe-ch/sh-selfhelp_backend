@@ -18,7 +18,7 @@ use Doctrine\ORM\Mapping as ORM;
  * An item with `deleted_at` set is hidden from lists, inactive and restorable; nothing is
  * removed. Used by `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`,
  * `data_tables`, `data_cols`, `data_rows` and `cms_apps`. Rows are read through
- * {@see \App\Service\Core\DeletedFilter} and marked or restored through
+ * {@see \App\Util\DeletedFilter} and marked or restored through
  * {@see \App\Service\Core\DeletedMarker}, so a reader cannot forget the condition.
  *
  * `id_deleted_by_users` becomes NULL when that user is removed; the item stays deleted.

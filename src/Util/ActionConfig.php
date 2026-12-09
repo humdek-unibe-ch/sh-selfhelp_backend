@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
-namespace App\Service\Action;
+namespace App\Util;
 
 /**
  * Centralized action-config key definitions used by the scheduling runtime.

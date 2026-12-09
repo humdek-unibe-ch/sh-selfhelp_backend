@@ -11,7 +11,7 @@ namespace App\Plugin\ScheduledJob;
 
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 
 /**
  * The job types an action may plan (contract C12): the `scheduledJobs` entries

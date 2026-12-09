@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Core\BaseService;
 
 /**

@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Service\Security;
 
 use App\Exception\ServiceException;
-use App\Service\Core\DeletedFilter;
+use App\Util\DeletedFilter;
 use App\Service\Core\UserContextAwareService;
 use Symfony\Component\HttpFoundation\Response;
 

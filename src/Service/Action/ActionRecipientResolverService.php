@@ -8,6 +8,7 @@
 namespace App\Service\Action;
 
 use App\Repository\UserRepository;
+use App\Util\ActionConfig;
 
 /**
  * Resolves the recipient user ids for an action execution.

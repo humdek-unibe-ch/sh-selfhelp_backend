@@ -12,7 +12,7 @@ namespace App\Tests\Service\Core;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Repository\PageRepository;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
 use App\Service\Action\ActionTemplateContextBuilder;
 use App\Service\Auth\MailTemplateDefaults;

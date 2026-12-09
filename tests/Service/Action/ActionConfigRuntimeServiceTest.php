@@ -7,7 +7,7 @@
 
 namespace App\Tests\Service\Action;
 
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
 use App\Service\Core\InterpolationService;
 use App\Tests\Support\NarrowsJson;

@@ -18,7 +18,7 @@ use App\Repository\PageRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
-use App\Service\Core\DeletedFilter;
+use App\Util\DeletedFilter;
 use App\Service\Core\DeletedMarker;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;

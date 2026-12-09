@@ -16,7 +16,7 @@ use App\Entity\Lookup;
 use App\Entity\Page;
 use App\Entity\Role;
 use App\Entity\User;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\CMS\Admin\AdminDataAccessService;

@@ -12,7 +12,7 @@ namespace App\Tests\Support\Factories;
 use App\Entity\Action;
 use App\Entity\DataTable;
 use App\Entity\Lookup;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
 

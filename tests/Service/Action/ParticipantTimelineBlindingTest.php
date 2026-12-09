@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Service\Action\ActionBlinding;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\InteractsWithActionPlanning;

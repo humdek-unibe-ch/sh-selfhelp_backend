@@ -7,7 +7,7 @@
 
 declare(strict_types=1);
 
-namespace App\Service\Core;
+namespace App\Util;
 
 use Doctrine\ORM\QueryBuilder;
 

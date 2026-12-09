@@ -7,7 +7,7 @@
 
 namespace App\Tests\Service\Action;
 
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionScheduleCalculatorService;
 use App\Service\Action\ActionScheduleContext;
 use App\Service\Core\LookupService;

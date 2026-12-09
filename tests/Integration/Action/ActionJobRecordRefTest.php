@@ -18,7 +18,7 @@ use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\ScheduledJob\PluginJobQueueInterface;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\RecordRevisionAdapter;
 use App\Service\CMS\DataRevision\RecordWriteContext;

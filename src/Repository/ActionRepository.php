@@ -10,8 +10,8 @@ namespace App\Repository;
 
 use App\Entity\Action;
 use App\Entity\DataTable;
-use App\Service\Action\ActionConfig;
-use App\Service\Core\DeletedFilter;
+use App\Util\ActionConfig;
+use App\Util\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
