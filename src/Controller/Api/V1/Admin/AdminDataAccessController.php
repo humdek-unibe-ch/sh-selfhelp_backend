@@ -9,7 +9,6 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Exception\ServiceException;
-use App\Repository\RoleDataAccessRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminDataAccessService;
 use App\Service\CMS\Admin\PluginResourceTypeService;
@@ -29,7 +28,6 @@ use Symfony\Component\HttpFoundation\Response;
 class AdminDataAccessController extends AbstractController
 {
     public function __construct(
-        private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly AdminDataAccessService $adminDataAccessService,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
@@ -70,36 +68,10 @@ class AdminDataAccessController extends AbstractController
     public function getRolesWithPermissions(): JsonResponse
     {
         try {
-            $rolesWithPermissions = $this->roleDataAccessRepository->getAllRolesWithPermissions();
-
-            // Group by role for better structure
-            $grouped = [];
-            foreach ($rolesWithPermissions as $row) {
-                $roleIdRaw = $row['role_id'];
-                $roleId = is_numeric($roleIdRaw) ? (int) $roleIdRaw : 0;
-
-                if (!isset($grouped[$roleId])) {
-                    $grouped[$roleId] = [
-                        'role_id' => $row['role_id'],
-                        'role_name' => $row['role_name'],
-                        'role_description' => $row['role_description'],
-                        'permissions' => []
-                    ];
-                }
-
-                if ($row['id_resource_types']) {
-                    $grouped[$roleId]['permissions'][] = [
-                        'resource_type_id' => $row['id_resource_types'],
-                        'resource_type_name' => $row['resource_type_name'],
-                        'resource_id' => $row['resource_id'],
-                        'crud_permissions' => $row['crud_permissions'],
-                        'created_at' => $row['created_at'],
-                        'updated_at' => $row['updated_at']
-                    ];
-                }
-            }
-
-            return $this->responseFormatter->formatSuccess(array_values($grouped), 'responses/admin/data_access/roles_with_permissions');
+            return $this->responseFormatter->formatSuccess(
+                $this->adminDataAccessService->getRolesWithPermissions(),
+                'responses/admin/data_access/roles_with_permissions'
+            );
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
         }

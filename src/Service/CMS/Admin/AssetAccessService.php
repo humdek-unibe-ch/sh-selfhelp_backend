@@ -12,6 +12,7 @@ use App\Entity\Asset;
 use App\Entity\Group;
 use App\Entity\Role;
 use App\Entity\RoleDataAccess;
+use App\Repository\AssetRepository;
 use App\Repository\RoleDataAccessRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\UserContextService;
@@ -50,7 +51,31 @@ class AssetAccessService extends BaseService
         private readonly UserRepository $userRepository,
         private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly LookupService $lookupService,
+        private readonly AssetRepository $assetRepository,
     ) {
+    }
+
+    /**
+     * The asset a request for this uuid may be answered with, or null when it is not found for the caller: an
+     * unknown uuid, or an asset marked deleted (rule 5.6c) that is not shown to visitors, unless a published page
+     * still shows it; the people who manage it (and the admin) still read it. Whether the caller may view the file
+     * (its groups) is decided after that, by {@see assertCanView()}.
+     */
+    public function findForDelivery(string $assetUuid): ?Asset
+    {
+        $asset = $this->assetRepository->findOneByUuid($assetUuid);
+        if ($asset === null) {
+            return null;
+        }
+
+        if ($asset->isDeleted()
+            && !$this->canReadAsManager($asset)
+            && !$this->assetRepository->isShownByPublishedPage($asset->getUuid())
+        ) {
+            return null;
+        }
+
+        return $asset;
     }
 
     public function canView(Asset $asset): bool

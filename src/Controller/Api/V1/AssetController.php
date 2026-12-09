@@ -10,8 +10,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Api\V1;
 
-use App\Entity\Asset;
-use App\Repository\AssetRepository;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetFileTypes;
 use App\Service\CMS\Admin\AssetStorageService;
@@ -57,7 +55,6 @@ final class AssetController extends AbstractController
     ];
 
     public function __construct(
-        private readonly AssetRepository $assetRepository,
         private readonly AssetAccessService $accessService,
         private readonly AssetStorageService $storage,
     ) {
@@ -65,17 +62,9 @@ final class AssetController extends AbstractController
 
     public function serveByUuid(string $assetUuid, Request $request): Response
     {
-        $asset = $this->assetRepository->findOneByUuid($assetUuid);
+        // Unknown, or marked deleted (rule 5.6c) and not shown to this caller: the service decides, both are a 404.
+        $asset = $this->accessService->findForDelivery($assetUuid);
         if ($asset === null) {
-            return new Response('Asset not found', Response::HTTP_NOT_FOUND);
-        }
-
-        // An asset marked deleted (rule 5.6c) is not served to visitors, unless a published page still shows it;
-        // the people who manage it (and the admin) still read it.
-        if ($asset->isDeleted()
-            && !$this->accessService->canReadAsManager($asset)
-            && !$this->assetRepository->isShownByPublishedPage($asset->getUuid())
-        ) {
             return new Response('Asset not found', Response::HTTP_NOT_FOUND);
         }
 

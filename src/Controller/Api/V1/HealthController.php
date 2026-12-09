@@ -11,7 +11,7 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1;
 
 use App\Service\Core\ApiResponseFormatter;
-use Doctrine\DBAL\Connection;
+use App\Service\System\DatabaseReadinessService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,7 +42,7 @@ final class HealthController extends AbstractController
 {
     public function __construct(
         private readonly ApiResponseFormatter $responseFormatter,
-        private readonly Connection $connection,
+        private readonly DatabaseReadinessService $database,
     ) {
     }
 
@@ -52,11 +52,8 @@ final class HealthController extends AbstractController
      */
     public function health(): JsonResponse
     {
-        try {
-            // Cheapest possible round-trip that proves the connection can
-            // execute a statement. Cast keeps static analysis happy.
-            $this->connection->executeQuery('SELECT 1')->fetchOne();
-        } catch (\Throwable $e) {
+        // The cheapest possible round-trip that proves the connection can execute a statement.
+        if (!$this->database->isAvailable()) {
             // Readiness, not liveness: a booted app whose database is
             // unreachable is NOT ready to serve traffic. 503 is the
             // conventional "try again shortly" signal for orchestrators.
