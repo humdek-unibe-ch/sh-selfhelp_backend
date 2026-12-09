@@ -16,6 +16,7 @@ use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\LegacyFilterTranslator;
+use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\Security\DataAccessSecurityService;
@@ -40,6 +41,7 @@ final class DataQueryPreviewService
         private readonly AdminSectionService $adminSectionService,
         private readonly DataTableFilterService $dataTableFilterService,
         private readonly DataTableService $dataTableService,
+        private readonly DataColumnAdminService $dataColumnAdminService,
         private readonly DataService $dataService,
         private readonly UserContextService $userContextService,
         private readonly SectionAccessibleRouteService $sectionAccessibleRouteService,
@@ -156,7 +158,7 @@ final class DataQueryPreviewService
         $tableName = $dataTable instanceof DataTable ? (string) $dataTable->getName() : '';
         $columns = [];
         if ($tableName !== '') {
-            $columnRows = $this->dataTableService->getColumns($tableName);
+            $columnRows = $this->dataColumnAdminService->getColumns($tableName);
             if ($columnRows !== false) {
                 foreach ($columnRows as $column) {
                     $columns[] = [
