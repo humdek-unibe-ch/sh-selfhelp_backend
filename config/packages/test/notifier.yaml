@@ -16,7 +16,7 @@
 #   - Realtime -> Mercure HubInterface, aliased to
 #                 tests/Support/MercureTestRecorder in the test container so
 #                 published updates are recorded, not sent.
-#   - Push     -> Firebase HTTP (curl) in JobSchedulerService. The test env has
+#   - Push     -> Firebase HTTP (curl) in FirebaseMessagingClient. The test env has
 #                 no Firebase config, so push jobs fail closed with no network
 #                 call.
 #

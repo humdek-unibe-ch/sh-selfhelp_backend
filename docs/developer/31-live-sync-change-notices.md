@@ -8,8 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
-Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`.
+Last verified: 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
+Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/CMS/Frontend/PageRenderCache.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
 

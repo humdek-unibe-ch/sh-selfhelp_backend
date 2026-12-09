@@ -22,7 +22,7 @@ use App\Plugin\Bundle\PluginBundlesFileWriter;
  *     primary gate; the persistent file lets ops keep the gate across
  *     restarts without editing `.env`).
  *
- * The CLI command `selfhelp:plugin:safe-mode --enable` writes the
+ * The CLI command `selfhelp:safe-mode --enable` writes the
  * file; `--disable` removes it.
  */
 final class PluginSafeMode

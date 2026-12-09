@@ -19,7 +19,7 @@ use Doctrine\DBAL\Connection;
  * rule the admin screens already use for groups.
  *
  *  - {@see mayManage()} asks {@see DataAccessSecurityService::hasPermission()}
- *    for each group of the user, exactly like `AdminUserService::canAccessUser`,
+ *    for each group of the user, exactly like `AdminUserGuard::canAccessUser`,
  *    so a refusal is audited the same way and a role that holds the bit through
  *    several roles counts as one.
  *  - {@see managedUserIds()} is the same rule as one set query: the groups on

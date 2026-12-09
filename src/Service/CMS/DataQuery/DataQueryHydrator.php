@@ -1,0 +1,210 @@
+<?php
+
+/*
+ * SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+ * SPDX-License-Identifier: MPL-2.0
+ */
+
+declare(strict_types=1);
+
+namespace App\Service\CMS\DataQuery;
+
+use App\Service\Core\BaseService;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Places the cells of one page of record ids into rows: the projected columns only,
+ * one language or all languages, each value chosen by the same rule the filter and
+ * the sort use ({@see DataQueryExpressions::cellText()}).
+ */
+class DataQueryHydrator extends BaseService
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    /**
+     * @param list<int> $ids record ids of the page, in order
+     * @param array<string, array{id: int, type: string}> $columns
+     * @param list<int> $chain languages a cell is read from, in order
+     * @return list<array<string, mixed>>
+     */
+    public function hydrate(DataQuery $query, array $ids, array $columns, array $chain): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $projected = $query->columns === null ? array_keys($columns) : array_values(array_unique($query->columns));
+        $columnIds = [];
+        foreach ($projected as $key) {
+            if (!isset($columns[$key])) {
+                throw new DataQueryException(sprintf('Unknown column "%s".', $key));
+            }
+            $columnIds[$columns[$key]['id']] = $key;
+        }
+
+        $meta = $this->metaRows($ids, $query->timezone, $query->analysis !== null);
+
+        if ($query->allLanguages) {
+            return $this->hydrateAllLanguages($ids, $meta, $columnIds, $projected);
+        }
+
+        /** @var array<int, array<string, array<int, mixed>>> $stored record id => column key => language id => stored text */
+        $stored = [];
+        if ($columnIds !== []) {
+            $cells = $this->connection()->fetchAllAssociative(
+                'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.id_languages AS lid, c.`value` AS cell_value'
+                . ' FROM data_cells c WHERE c.id_data_rows IN (:ids) AND c.id_data_cols IN (:cols) AND c.id_languages IN (:langs)',
+                ['ids' => $ids, 'cols' => array_keys($columnIds), 'langs' => $chain],
+                ['ids' => ArrayParameterType::INTEGER, 'cols' => ArrayParameterType::INTEGER, 'langs' => ArrayParameterType::INTEGER],
+            );
+            foreach ($cells as $cell) {
+                $stored[$this->asInt($cell['rid'])][$columnIds[$this->asInt($cell['cid'])]][$this->asInt($cell['lid'])] = $cell['cell_value'];
+            }
+        }
+
+        $rows = [];
+        foreach ($ids as $id) {
+            if (!isset($meta[$id])) {
+                continue;
+            }
+            $row = $meta[$id];
+            foreach ($projected as $key) {
+                $row[$key] = self::pickCell($stored[$id][$key] ?? [], $chain);
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * One row per record and language that has at least one cell.
+     *
+     * @param list<int> $ids
+     * @param array<int, array<string, mixed>> $meta
+     * @param array<int, string> $columnIds column id => key
+     * @param list<string> $projected
+     * @return list<array<string, mixed>>
+     */
+    private function hydrateAllLanguages(array $ids, array $meta, array $columnIds, array $projected): array
+    {
+        $cells = $this->connection()->fetchAllAssociative(
+            'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.id_languages AS lid, c.`value` AS cell_value,'
+            . ' lang.locale AS language_locale, lang.`language` AS language_name'
+            . ' FROM data_cells c LEFT JOIN languages lang ON lang.id = c.id_languages'
+            . ' WHERE c.id_data_rows IN (:ids)'
+            . ($columnIds === [] ? '' : ' AND c.id_data_cols IN (:cols)')
+            . ' ORDER BY c.id_data_rows, c.id_languages',
+            $columnIds === [] ? ['ids' => $ids] : ['ids' => $ids, 'cols' => array_keys($columnIds)],
+            $columnIds === [] ? ['ids' => ArrayParameterType::INTEGER] : ['ids' => ArrayParameterType::INTEGER, 'cols' => ArrayParameterType::INTEGER],
+        );
+
+        /** @var array<int, array<int, array{id_languages: int, language_locale: mixed, language_name: mixed, values: array<string, mixed>}>> $byRecordAndLanguage */
+        $byRecordAndLanguage = [];
+        foreach ($cells as $cell) {
+            $rid = $this->asInt($cell['rid']);
+            $lid = $this->asInt($cell['lid']);
+            if (!isset($byRecordAndLanguage[$rid][$lid])) {
+                $byRecordAndLanguage[$rid][$lid] = [
+                    'id_languages' => $lid,
+                    'language_locale' => $cell['language_locale'],
+                    'language_name' => $cell['language_name'],
+                    'values' => [],
+                ];
+            }
+            $columnKey = $columnIds[$this->asInt($cell['cid'])] ?? null;
+            if ($columnKey !== null) {
+                $byRecordAndLanguage[$rid][$lid]['values'][$columnKey] = $cell['cell_value'];
+            }
+        }
+
+        $rows = [];
+        foreach ($ids as $id) {
+            if (!isset($meta[$id], $byRecordAndLanguage[$id])) {
+                continue;
+            }
+            foreach ($byRecordAndLanguage[$id] as $languageRow) {
+                $row = $meta[$id];
+                $row['id_languages'] = $languageRow['id_languages'];
+                $row['language_locale'] = $languageRow['language_locale'];
+                $row['language_name'] = $languageRow['language_name'];
+                foreach ($projected as $key) {
+                    $row[$key] = $languageRow['values'][$key] ?? null;
+                }
+                $rows[] = $row;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Record fields of a page of ids, keyed by record id.
+     *
+     * @param list<int> $ids
+     * @param bool $marks add the analysis marks `_is_test`, `_excluded_at` and `_excluded_reason` (an analysis read)
+     * @return array<int, array<string, mixed>>
+     */
+    private function metaRows(array $ids, string $timezone, bool $marks = false): array
+    {
+        $rows = $this->connection()->fetchAllAssociative(
+            'SELECT r.id AS record_id, convert_entry_date_timezone(r.`timestamp`, :tz) AS entry_date, r.id_users,'
+            . ' u.`name` AS user_name, (SELECT MIN(vc.code) FROM validation_codes vc WHERE vc.id_users = u.id) AS user_code,'
+            . ' r.id_action_trigger_types, l.lookup_code AS triggerType'
+            . ($marks
+                ? ', COALESCE(u.is_test, 0) AS _is_test, convert_entry_date_timezone(r.excluded_at, :tz) AS _excluded_at,'
+                    . ' r.excluded_reason AS _excluded_reason'
+                : '')
+            . ' FROM data_rows r'
+            . ' LEFT JOIN users u ON u.id = r.id_users'
+            . ' LEFT JOIN lookups l ON l.id = r.id_action_trigger_types'
+            . ' WHERE r.id IN (:ids)',
+            ['tz' => $timezone, 'ids' => $ids],
+            ['tz' => ParameterType::STRING, 'ids' => ArrayParameterType::INTEGER],
+        );
+
+        $meta = [];
+        foreach ($rows as $row) {
+            $meta[$this->asInt($row['record_id'])] = $row;
+        }
+
+        return $meta;
+    }
+
+    /**
+     * The value of one cell of a row, read along the language chain: the first
+     * stored text that is not empty, else the first stored one, else null.
+     * The same rule as {@see DataQueryExpressions::cellText()}, so a value shown, filtered and
+     * sorted by is the same value.
+     *
+     * @param array<int, mixed> $storedByLanguage stored text of the cell by language id
+     * @param list<int> $chain
+     */
+    private static function pickCell(array $storedByLanguage, array $chain): mixed
+    {
+        foreach ($chain as $languageId) {
+            $stored = $storedByLanguage[$languageId] ?? null;
+            if ($stored !== null && $stored !== '') {
+                return $stored;
+            }
+        }
+        foreach ($chain as $languageId) {
+            if (array_key_exists($languageId, $storedByLanguage)) {
+                return $storedByLanguage[$languageId];
+            }
+        }
+
+        return null;
+    }
+
+    private function connection(): Connection
+    {
+        return $this->entityManager->getConnection();
+    }
+}

@@ -174,8 +174,25 @@ final class FormFileDeliveryTest extends QaWebTestCase
         $response = $this->download($recordId, self::FIELD, $this->loginAsQaUser());
         self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame("qa private notes\n", $this->body($response));
+        // The answer a service decides (a value) and the controller draws: type, name and disposition.
+        self::assertStringStartsWith('text/plain', (string) $response->headers->get('Content-Type'));
+        self::assertSame('inline; filename=qa-notes.txt', $response->headers->get('Content-Disposition'));
         self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
         self::assertStringContainsString('sandbox', (string) $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function testMarkupIsOnlyDownloadedUnderItsUploadedName(): void
+    {
+        $xml = "<?xml version=\"1.0\"?>\n<note>qa markup</note>\n";
+        [$recordId] = $this->submitAsQaUser('qa-note.xml', $xml);
+
+        $response = $this->download($recordId, self::FIELD, $this->loginAsQaUser());
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame($xml, $this->body($response));
+        self::assertMatchesRegularExpression('#^(application|text)/xml#', (string) $response->headers->get('Content-Type'));
+        self::assertSame('attachment; filename=qa-note.xml', $response->headers->get('Content-Disposition'));
+        self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
 
     public function testDataTableReaderMayDownloadButOtherUsersAndAnonymousMayNot(): void
@@ -206,7 +223,9 @@ final class FormFileDeliveryTest extends QaWebTestCase
 
         $response = $this->download($recordId, self::FIELD, $this->loginAsQaUser());
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
+        self::assertSame(self::SVG, $this->body($response));
+        self::assertSame('image/svg+xml', $response->headers->get('Content-Type'));
+        self::assertSame('inline; filename=qa-pic.svg', $response->headers->get('Content-Disposition'));
         self::assertStringContainsString('sandbox', (string) $response->headers->get('Content-Security-Policy'));
         self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
     }

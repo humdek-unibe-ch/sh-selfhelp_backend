@@ -11,7 +11,7 @@ namespace App\Tests\Service\Core;
 
 use App\Entity\Lookup;
 use App\Entity\User;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Auth\ProfileService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserClock;

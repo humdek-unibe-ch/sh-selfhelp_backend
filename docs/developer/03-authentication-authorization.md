@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -45,9 +45,9 @@ graph TD
 ## JWT Authentication System
 
 ### Authentication Components
-- **`JWTService`**: Token lifecycle management
-- **`JWTTokenAuthenticator`**: Symfony authenticator implementation
-- **`UserContextService`**: Current user context management
+- **`JWTService`** (`App\Security`): Token lifecycle management
+- **`JWTTokenAuthenticator`** (`App\Security`): Symfony authenticator implementation; it keeps the decoded payload on the request
+- **`UserContextService`**: Current user context management; it reads that payload through `App\Http\RequestContext::tokenPayload()` (a service never takes the request, see [32-architecture-layers.md](./32-architecture-layers.md))
 - **`RefreshToken` entity**: Refresh token persistence
 
 ### JWT Token Structure
@@ -192,7 +192,7 @@ sequenceDiagram
 
 `AuthController` throttles the credential endpoints with Symfony RateLimiter
 (`config/packages/rate_limiter.yaml`, sliding windows) through
-`App\Service\Auth\AuthThrottleService`. Counters live in the `cache.app` pool
+`App\Security\AuthThrottleService`. Counters live in the `cache.app` pool
 (Redis); there are no database tables. Each endpoint has two counters: one per
 account and one per visitor address over all accounts (credential stuffing
 tries many accounts from one source).
@@ -259,7 +259,7 @@ counts in which proxy setup).
 ### JWTService Implementation
 ```php
 <?php
-namespace App\Service\Auth;
+namespace App\Security;
 
 class JWTService
 {
@@ -346,6 +346,10 @@ class JWTService
     }
 }
 ```
+
+On logout `AuthController` also calls `JWTService::revokeRefreshToken($tokenHash)`,
+which removes the stored refresh-token row (an unknown hash changes nothing).
+A controller never touches the entity manager or a repository for this.
 
 ## JWT Key Generation & Configuration
 
@@ -724,7 +728,7 @@ the same Mercure SSE infrastructure the live-sync notices use
   impersonation sessions bootstrap it with `sh_impersonate`. That means
   the impersonating tab subscribes to the target user's topics, exactly
   like the rest of its API traffic runs as the target user.
-- `AdminUserService::impersonateUser()` and `stopImpersonateUser()`
+- `AdminUserImpersonationService::impersonateUser()` and `stopImpersonateUser()`
   publish an `impersonation-status` update on the target's topic. The
   payload schema is:
 
@@ -784,7 +788,7 @@ CREATE TABLE `page_acl_groups` (
 
 `App\Service\ACL\ACLService`:
 
-- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (stored procedure `get_user_acl`, cached with user and page scopes) and checks `acl_select`. The boolean itself is never cached (F01).
+- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (stored procedure `get_user_acl`) through the service's own cache (`cachedUserAcl()`, user scope; the repository only queries) and checks `acl_select`. The boolean itself is never cached (F01).
 - `getAllUserAcls(?userId)`: every page the user may see, cached per user; the one source for menus, search and page lists (rule 4.3a).
 - `addGroupAcl(page, group, em)`: writes a row and clears the group, page and member user scopes (F260).
 

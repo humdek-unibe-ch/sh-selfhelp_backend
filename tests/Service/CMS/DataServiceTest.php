@@ -14,6 +14,7 @@ use App\Entity\DataRow;
 use App\Entity\User;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\DataTableFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -31,6 +32,7 @@ use App\Tests\Support\QaKernelTestCase;
 final class DataServiceTest extends QaKernelTestCase
 {
     private DataService $dataService;
+    private DataReadService $dataRead;
     private DataTableFactory $tables;
     private CacheService $cache;
 
@@ -39,6 +41,7 @@ final class DataServiceTest extends QaKernelTestCase
         parent::setUp();
 
         $this->dataService = $this->service(DataService::class);
+        $this->dataRead = $this->service(DataReadService::class);
         $this->cache = $this->service(CacheService::class);
         $this->tables = new DataTableFactory($this->em, $this->dataService);
 
@@ -50,7 +53,7 @@ final class DataServiceTest extends QaKernelTestCase
     {
         [$table, $recordId] = $this->tables->createTableWithRow('qa_ds_insert', $this->userId(), 'qa-inserted');
 
-        $rows = $this->dataService->getData((int) $table->getId(), '', false, null, false);
+        $rows = $this->dataRead->getData((int) $table->getId(), '', false, null, false);
 
         self::assertCount(1, $rows);
         self::assertSame('qa-inserted', $this->fieldValue($this->asArray($rows[0]), 'qa_field'));
@@ -74,7 +77,7 @@ final class DataServiceTest extends QaKernelTestCase
             false,
         );
 
-        $rows = $this->dataService->getData((int) $table->getId(), '', false, null, false);
+        $rows = $this->dataRead->getData((int) $table->getId(), '', false, null, false);
         self::assertCount(1, $rows, 'update_based_on must update in place, not append.');
         self::assertSame('updated', $this->fieldValue($this->asArray($rows[0]), 'qa_field'));
     }
@@ -86,10 +89,10 @@ final class DataServiceTest extends QaKernelTestCase
         $ok = $this->dataService->deleteData((int) $table->getId(), $recordId, false);
         self::assertTrue($ok);
 
-        $visible = $this->dataService->getData((int) $table->getId(), '', false, null, false, true);
+        $visible = $this->dataRead->getData((int) $table->getId(), '', false, null, false, true);
         self::assertCount(0, $visible, 'Soft-deleted row must be hidden from excludeDeleted reads.');
 
-        $withDeleted = $this->dataService->getData((int) $table->getId(), '', false, null, false, false);
+        $withDeleted = $this->dataRead->getData((int) $table->getId(), '', false, null, false, false);
         self::assertCount(1, $withDeleted, 'Soft-deleted row must still be present when not excluding deleted.');
     }
 
@@ -102,10 +105,10 @@ final class DataServiceTest extends QaKernelTestCase
         $this->tables->addRow('qa_ds_owner', ['qa_field' => 'owner-row'], $owner);
         $this->tables->addRow('qa_ds_owner', ['qa_field' => 'other-row'], $other);
 
-        $all = $this->dataService->getData((int) $table->getId(), '', false, null, false);
+        $all = $this->dataRead->getData((int) $table->getId(), '', false, null, false);
         self::assertCount(2, $all, 'Cross-user read (ownEntriesOnly=false) must see both rows.');
 
-        $ownerOnly = $this->dataService->getData((int) $table->getId(), '', true, $owner, false);
+        $ownerOnly = $this->dataRead->getData((int) $table->getId(), '', true, $owner, false);
         self::assertCount(1, $ownerOnly, 'ownEntriesOnly read must return only the caller rows.');
         self::assertSame('owner-row', $this->fieldValue($this->asArray($ownerOnly[0]), 'qa_field'));
     }
@@ -116,12 +119,12 @@ final class DataServiceTest extends QaKernelTestCase
         $table = $this->tables->createTable('qa_ds_cache');
         $this->tables->addRow('qa_ds_cache', ['qa_field' => 'first'], $userId);
 
-        $warm = $this->dataService->getData((int) $table->getId(), '', false, null, false);
+        $warm = $this->dataRead->getData((int) $table->getId(), '', false, null, false);
         self::assertCount(1, $warm);
 
         // A second write must be visible on the next read (cache invalidated on save).
         $this->tables->addRow('qa_ds_cache', ['qa_field' => 'second'], $userId);
-        $afterWrite = $this->dataService->getData((int) $table->getId(), '', false, null, false);
+        $afterWrite = $this->dataRead->getData((int) $table->getId(), '', false, null, false);
 
         self::assertCount(2, $afterWrite, 'A read after saveData must reflect the new row.');
     }

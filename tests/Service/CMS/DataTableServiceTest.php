@@ -16,6 +16,7 @@ use App\Entity\Section;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
@@ -35,6 +36,7 @@ final class DataTableServiceTest extends QaKernelTestCase
     private DataTableService $service;
     private DataService $dataService;
     private DataColumnService $columns;
+    private DataColumnAdminService $columnAdmin;
     private DataTableFactory $tables;
     private PageSectionFactory $pages;
 
@@ -45,6 +47,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         $this->service = $this->service(DataTableService::class);
         $this->dataService = $this->service(DataService::class);
         $this->columns = $this->service(DataColumnService::class);
+        $this->columnAdmin = $this->service(DataColumnAdminService::class);
         $this->tables = new DataTableFactory($this->em, $this->dataService);
         $this->pages = new PageSectionFactory(
             $this->em,
@@ -86,7 +89,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         // so getColumnsNames re-reads the now-complete column collection.
         $this->em->clear();
 
-        $names = $this->service->getColumnsNames('qa_dts_columns');
+        $names = $this->columnAdmin->getColumnsNames('qa_dts_columns');
         self::assertIsArray($names);
         self::assertContains('qa_field', $this->flattenColumnNames($names));
         self::assertContains('qa_extra', $this->flattenColumnNames($names));
@@ -104,7 +107,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         $this->tables->addRow('qa_dts_stdcols', ['qa_field' => 'v'], $this->userId());
         $this->em->clear();
 
-        $columns = $this->service->getColumns('qa_dts_stdcols');
+        $columns = $this->columnAdmin->getColumns('qa_dts_stdcols');
         self::assertIsArray($columns);
 
         $byKey = [];
@@ -117,7 +120,7 @@ final class DataTableServiceTest extends QaKernelTestCase
 
         // Every standard projection column is present, read-only, and not a real
         // editable data_cols row (id === null).
-        foreach (array_keys(DataTableService::STANDARD_COLUMNS) as $standardKey) {
+        foreach (array_keys(DataColumnAdminService::STANDARD_COLUMNS) as $standardKey) {
             self::assertArrayHasKey($standardKey, $byKey, "Standard column {$standardKey} must be offered.");
             self::assertTrue($byKey[$standardKey]['standard'], "{$standardKey} must be flagged standard.");
             self::assertTrue($byKey[$standardKey]['locked'], "{$standardKey} must be read-only.");
@@ -130,7 +133,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         self::assertNotNull($byKey['qa_field']['id'], 'A dynamic column has a real data_cols id.');
 
         // Standard columns come first (stable ordering for the builder dropdown).
-        $firstSix = array_slice($columns, 0, count(DataTableService::STANDARD_COLUMNS));
+        $firstSix = array_slice($columns, 0, count(DataColumnAdminService::STANDARD_COLUMNS));
         foreach ($firstSix as $col) {
             self::assertTrue($col['standard'], 'Standard projection columns must lead the list.');
         }
@@ -138,14 +141,14 @@ final class DataTableServiceTest extends QaKernelTestCase
 
     public function testDeleteColumnsReturnsFalseForUnknownTable(): void
     {
-        self::assertFalse($this->service->deleteColumns('qa_dts_no_such_table', ['qa_field']));
+        self::assertFalse($this->columnAdmin->deleteColumns('qa_dts_no_such_table', ['qa_field']));
     }
 
     public function testDeleteColumnsReturnsZeroForEmptyColumnList(): void
     {
         $this->tables->addRow('qa_dts_emptycols', ['qa_field' => 'v'], $this->userId());
 
-        self::assertSame(0, $this->service->deleteColumns('qa_dts_emptycols', []));
+        self::assertSame(0, $this->columnAdmin->deleteColumns('qa_dts_emptycols', []));
     }
 
     /**
@@ -161,7 +164,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         $this->tables->addRow('qa_dts_delcol', ['qa_field' => 'v', 'qa_extra' => 'e'], $this->userId());
         $this->em->clear();
 
-        $deleted = $this->service->deleteColumns('qa_dts_delcol', ['qa_extra']);
+        $deleted = $this->columnAdmin->deleteColumns('qa_dts_delcol', ['qa_extra']);
 
         self::assertNotFalse($deleted);
         self::assertGreaterThanOrEqual(1, $deleted, 'A matching column must be reported as removed.');
@@ -177,7 +180,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         $second = $this->tables->addRow('qa_dts_keeprows', ['qa_field' => 'v2'], $this->userId());
         $this->em->clear();
 
-        self::assertSame(1, $this->service->deleteColumns('qa_dts_keeprows', ['qa_extra']));
+        self::assertSame(1, $this->columnAdmin->deleteColumns('qa_dts_keeprows', ['qa_extra']));
         $this->em->clear();
 
         $db = $this->em->getConnection();
@@ -234,7 +237,7 @@ final class DataTableServiceTest extends QaKernelTestCase
 
         // Curate the label -> manual provenance (FK -> the `manual` lookup row).
         self::assertTrue(
-            $this->service->updateColumnDisplayName('qa_dts_label', 'qa_label_field', 'Custom Label'),
+            $this->columnAdmin->updateColumnDisplayName('qa_dts_label', 'qa_label_field', 'Custom Label'),
         );
         $this->em->clear();
 
@@ -245,7 +248,7 @@ final class DataTableServiceTest extends QaKernelTestCase
 
         // Clear the label -> back to auto (NULL FK).
         self::assertTrue(
-            $this->service->updateColumnDisplayName('qa_dts_label', 'qa_label_field', null),
+            $this->columnAdmin->updateColumnDisplayName('qa_dts_label', 'qa_label_field', null),
         );
         $this->em->clear();
 
@@ -343,7 +346,7 @@ final class DataTableServiceTest extends QaKernelTestCase
         self::assertSame('Renamed Auto', $this->columnFor('qa_dts_colrename', 'section_910')->getDisplayName());
 
         // Lock the second column, then attempt a rename: it must be ignored.
-        self::assertTrue($this->service->updateColumnDisplayName('qa_dts_colrename', 'section_911', 'Locked Label'));
+        self::assertTrue($this->columnAdmin->updateColumnDisplayName('qa_dts_colrename', 'section_911', 'Locked Label'));
         $this->em->clear();
         $this->columns->renameAutoColumnByFieldKey('section_911', 'Should Not Apply');
         $this->em->clear();

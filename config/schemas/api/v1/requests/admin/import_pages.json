@@ -46,6 +46,12 @@
                     "type": "array",
                     "description": "Pages contained in the bundle",
                     "items": { "type": "object" }
+                },
+                "navigation": {
+                    "type": "object",
+                    "description": "Page bundles do not carry menu membership; the export omits this key. An empty object is accepted; unknown keys such as assignments are refused.",
+                    "properties": {},
+                    "additionalProperties": false
                 }
             },
             "required": ["pages"]

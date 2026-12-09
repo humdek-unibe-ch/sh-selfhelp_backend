@@ -14,30 +14,17 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * ReworkedCacheService - Advanced tag-based cache service with generation-based invalidation
+ * The one backend cache (rules 3): tag-aware entries on Redis with generation-based invalidation.
  *
- * Features:
- * - Builder pattern for category, prefix, and user configuration
- * - Generation-based cache invalidation (O(1) category/user invalidation)
- * - Automatic statistics tracking per category
- * - Tag-based cache organization for fine-grained control
- * - User-scoped caching with global kill switches
- * - List and item cache types with different invalidation strategies
+ * - Builder: {@see withCategory()}, {@see withPrefix()}, {@see withEntityScope()} and {@see withResourceScope()}
+ *   return a configured copy; the instance itself never changes.
+ * - Compute-or-get: {@see getList()} and {@see getItem()} run the callback on a miss.
+ * - Invalidation is O(1): a category, an entity scope or a resource scope bumps its generation counter, so old keys
+ *   are never read again and expire on their own; items and lists are dropped by tag.
+ * - Statistics: hit, miss, set and invalidate counters per category ({@see CacheStatsService}).
  *
- * Usage Patterns:
- * 1. Builder pattern: $cache->withCategory(CATEGORY_USERS)->withUser($userId)->getItem(...)
- * 2. Compute-or-get: getList/getItem with callbacks for automatic cache population
- * 3. Selective invalidation: invalidateItem, invalidateCategory, invalidateUser
- * 4. User-scoped operations: withUser() for cleaner user-specific cache operations
- * 5. Statistics: Built-in hit/miss/set/invalidate tracking per category
- *
- * New User-Scoped Examples:
- * - $cache->withCategory(CATEGORY_USERS)->withUser($userId)->getItem('profile', $callback)
- * - $cache->withCategory(CATEGORY_ACTIONS)->withUser($userId)->invalidateCurrentUser()
- * - $cache->withUser($userId)->invalidateUserGlobally() // All categories for user
- *
- * @author SelfHelp Development Team
- * @version 0.1.0
+ * Plugin API (concepts/plugins.md 2a): the public methods and constants keep their names and signatures.
+ * How to use it, with examples and the invalidation patterns: docs/developer/17-global-cache-system.md.
  */
 class CacheService
 {
@@ -149,7 +136,7 @@ class CacheService
      *                         under `cacheCategories` (it then has the lifetime the manifest gives it)
      * @return self New service instance configured for the specified category
      * 
-     * @example $cache->withCategory(ReworkedCacheService::CATEGORY_USERS)->getItem('user_123', $callback)
+     * @example $cache->withCategory(CacheService::CATEGORY_USERS)->getItem('user_123', $callback)
      */
     public function withCategory(string $category): self
     {
@@ -198,12 +185,6 @@ class CacheService
      *     'actions_page_1_size_20',
      *     fn() => $this->repository->findActionsWithPagination(1, 20)
      * );
-     * 
-     * @example With user scoping:
-     * $userActions = $cache->withCategory(CATEGORY_ACTIONS)->withUser($userId)->getList(
-     *     'user_actions',
-     *     fn() => $this->repository->findActionsByUser($userId)
-     * );
      */
     public function getList(string $key, callable $compute, ?int $ttlSeconds = null): mixed
     {
@@ -249,12 +230,6 @@ class CacheService
      *     "action_{$actionId}",
      *     fn() => $this->formatAction($this->repository->find($actionId))
      * );
-     * 
-     * @example With user scoping:
-     * $user = $cache->withCategory(CATEGORY_USERS)->withUser($userId)->getItem(
-     *     'user_profile',
-     *     fn() => $this->repository->findOneBy(['id' => $userId])
-     * );
      */
     public function getItem(string $key, callable $compute, ?int $ttlSeconds = null): mixed
     {
@@ -293,8 +268,7 @@ class CacheService
      * @param mixed $value The value to store in cache
      * @param int|null $ttlSeconds Optional TTL override (uses category default if null)
      * 
-     * @example $cache->withCategory(CATEGORY_ACTIONS)->setItem("action_{$id}", null, $formattedAction);
-     * @example $cache->withCategory(CATEGORY_ACTIONS)->withUser($userId)->setItem("user_action", null, $formattedAction);
+     * @example $cache->withCategory(CATEGORY_ACTIONS)->setItem("action_{$id}", $formattedAction);
      */
     public function setItem(string $key, mixed $value, ?int $ttlSeconds = null): void
     {
@@ -320,7 +294,6 @@ class CacheService
      * @param string $key The cache key of the item to invalidate
      * 
      * @example $cache->withCategory(CATEGORY_ACTIONS)->invalidateItem("action_{$actionId}");
-     * @example $cache->withCategory(CATEGORY_ACTIONS)->withUser($userId)->invalidateItem("user_action");
      */
     public function invalidateItem(string $key): void
     {
@@ -371,7 +344,6 @@ class CacheService
      * @param string $key The cache key of the item to invalidate
      * 
      * @example $cache->withCategory(CATEGORY_ACTIONS)->invalidateItemAndLists("action_{$actionId}");
-     * @example $cache->withCategory(CATEGORY_ACTIONS)->withUser($userId)->invalidateItemAndLists("user_action");
      */
     public function invalidateItemAndLists(string $key): void
     {
@@ -383,86 +355,8 @@ class CacheService
        Entity-Scoped Cache Operations (NEW)
        ========================= */
 
-    /**
-     * ENTITY SCOPE INVALIDATION SYSTEM
-     * 
-     * This system allows cache invalidation based on specific entity primary keys.
-     * When an entity changes (e.g., a page, section, user, group), you can invalidate
-     * ALL cache entries that depend on that entity across all categories.
-     * 
-     * Key Benefits:
-     * 1. O(1) Invalidation: Uses generation counters, no scanning of cache entries
-     * 2. Cross-Category: One entity change can invalidate cache across multiple categories
-     * 3. Precise Targeting: Only invalidates cache that actually depends on the changed entity
-     * 4. Automatic Integration: Works seamlessly with existing cache operations
-     * 
-     * How It Works:
-     * - Each entity type (page, section, user, etc.) has its own generation counter
-     * - Cache keys include the generation number of all entities they depend on
-     * - When an entity changes, we increment its generation counter
-     * - All cache entries with the old generation become invalid automatically
-     * 
-     * Usage Examples:
-     * 
-     * 1. Caching with entity dependencies:
-     *    $cache->withCategory(CATEGORY_PAGES)
-     *          ->withEntityScope('page_id', $pageId)
-     *          ->withEntityScope('section_id', $sectionId)
-     *          ->getItem('page_content', $callback);
-     * 
-     * 2. Invalidating when entity changes:
-     *    $cache->invalidateEntityScope('page_id', $pageId); // Invalidates ALL cache depending on this page
-     *    $cache->invalidateEntityScope('section_id', $sectionId); // Invalidates ALL cache depending on this section
-     * 
-     * 3. Chaining multiple entity scopes:
-     *    $cache->withCategory(CATEGORY_SECTIONS)
-     *          ->withEntityScope('page_id', $pageId)     // This section depends on a page
-     *          ->withEntityScope('user_id', $userId)     // And on a user's permissions
-     *          ->withEntityScope('group_id', $groupId)   // And on a group's settings
-     *          ->getList('filtered_sections', $callback);
-     * 
-     * Supported Entity Types (can be extended):
-     * - page_id: For page-dependent cache entries
-     * - section_id: For section-dependent cache entries  
-     * - user_id: For user-dependent cache entries (different from user-scoped cache)
-     * - group_id: For group-dependent cache entries
-     * - role_id: For role-dependent cache entries
-     * - language_id: For language-dependent cache entries
-     * - asset_id: For asset-dependent cache entries
-     * - action_id: For action-dependent cache entries
-     * - scheduled_job_id: For scheduled job-dependent cache entries
-     * - field_id: For field-dependent cache entries
-     * - lookup_id: For lookup-dependent cache entries
-     * 
-     * Real-World Examples:
-     * 
-     * 1. Page Content Cache:
-     *    When caching rendered page content, it might depend on:
-     *    - The page itself (page_id)
-     *    - Sections within the page (section_id)
-     *    - User permissions (user_id)
-     *    - Language settings (language_id)
-     * 
-     * 2. Navigation Menu Cache:
-     *    When caching navigation menus, it might depend on:
-     *    - User permissions (user_id)
-     *    - Group memberships (group_id)
-     *    - Language settings (language_id)
-     *    - Page visibility (multiple page_ids)
-     * 
-     * 3. Form Field Cache:
-     *    When caching form field configurations, it might depend on:
-     *    - The specific field (field_id)
-     *    - User permissions (user_id)
-     *    - Group settings (group_id)
-     *    - Language translations (language_id)
-     * 
-     * Performance Notes:
-     * - Entity scope generation counters are cached permanently (no TTL)
-     * - Cache key generation is very fast (just string concatenation)
-     * - Invalidation is O(1) regardless of how many cache entries are affected
-     * - Works alongside existing user-scoped and category-based invalidation
-     */
+    // Entity scopes: a cached entry names the entities it depends on; invalidating one entity bumps its own
+    // generation counter, across every category (docs/developer/17-global-cache-system.md).
 
     /** @var array<string, int> Current entity scopes for this service instance */
     private array $entityScopes = [];
@@ -512,50 +406,21 @@ class CacheService
     ];
 
     /**
-     * Create a new service instance with an additional entity scope dependency
-     * 
-     * BUILDER PATTERN - ENTITY SCOPING
-     * 
-     * This method allows you to specify that cache entries depend on specific entities.
-     * When those entities change, all cache entries that declared a dependency on them
-     * will be automatically invalidated through generation-based cache keys.
-     * 
-     * Uses immutable builder pattern - returns a new instance without modifying current one.
-     * This allows for clean, chainable cache operations with multiple entity dependencies.
-     * 
-     * HOW ENTITY SCOPING WORKS:
-     * 
-     * 1. Declaration: You declare that your cache entry depends on specific entities
-     * 2. Key Generation: The cache key includes generation numbers for all dependent entities
-     * 3. Invalidation: When an entity changes, increment its generation counter
-     * 4. Automatic Cleanup: All cache entries with old generation numbers become invalid
-     * 
-     * @param string $entityType One of the ENTITY_SCOPE_* constants (e.g., ENTITY_SCOPE_PAGE, ENTITY_SCOPE_SECTION)
-     * @param int $entityId The primary key value of the entity this cache depends on
+     * A copy of this service whose entries also depend on one entity: the key carries the entity's generation
+     * counter, so {@see invalidateEntityScope()} drops every entry that names it, in every category.
+     *
+     * The anonymous guest (user id 0) carries no user scope: anonymous entries are shared on purpose.
+     *
+     * @param string $entityType One of the ENTITY_SCOPE_* constants
+     * @param int $entityId The primary key of the entity the entry depends on
      * @return self New service instance configured with the additional entity scope
-     * 
-     * @throws \InvalidArgumentException If entityType is not supported
-     * 
-     * @example Single entity dependency:
-     * $cache->withCategory(CATEGORY_PAGES)
-     *       ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId)
+     *
+     * @throws \InvalidArgumentException If entityType is not supported or the id is not positive
+     *
+     * @example $cache->withCategory(CacheService::CATEGORY_PAGES)
+     *       ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId)
+     *       ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
      *       ->getItem('page_content', $callback);
-     * 
-     * @example Multiple entity dependencies (chainable):
-     * $cache->withCategory(CATEGORY_SECTIONS)
-     *       ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId)
-     *       ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
-     *       ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-     *       ->getList('localized_page_sections', $callback);
-     * 
-     * @example Real-world navigation cache:
-     * $navigationCache = $cache->withCategory(CATEGORY_FRONTEND_USER)
-     *                          ->withEntityScope(ENTITY_SCOPE_USER, $userId)      // User permissions
-     *                          ->withEntityScope(ENTITY_SCOPE_GROUP, $groupId)    // Group access
-     *                          ->withEntityScope(ENTITY_SCOPE_LANGUAGE, $langId)  // Language
-     *                          ->getItem('user_navigation_menu', function() {
-     *                              return $this->buildNavigationForUser();
-     *                          });
      */
     public function withEntityScope(string $entityType, int $entityId): self
     {
@@ -588,66 +453,16 @@ class CacheService
     }
 
     /**
-     * GLOBAL ENTITY INVALIDATION - The Power Method
-     * 
-     * This is the main invalidation method for entity-scoped caching.
-     * When an entity changes (create, update, delete), call this method to invalidate
-     * ALL cache entries across ALL categories that depend on this specific entity.
-     * 
-     * PERFORMANCE: This is an O(1) operation regardless of how many cache entries
-     * are affected. It simply increments a generation counter.
-     * 
-     * SCOPE: This invalidation works across:
-     * - All cache categories (CATEGORY_PAGES, CATEGORY_USERS, etc.)
-     * - All cache types (lists and items)
-     * - All user-scoped and non-user-scoped entries
-     * - Any cache entry that declared a dependency on this entity
-     * 
+     * Drop every entry, in every category and of either type, that depends on this entity: its generation counter
+     * is bumped (O(1), whatever the number of entries). Call it after the commit of a change of the entity, with
+     * the list invalidation of its category (rules 3, "Rules for clearing").
+     *
      * @param string $entityType One of the ENTITY_SCOPE_* constants
      * @param int $entityId The primary key value of the entity that changed
-     * 
-     * @throws \InvalidArgumentException If entityType is not supported
-     * 
-     * @example When a page is updated:
-     * $cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId);
-     * // This invalidates ALL cache entries that depend on this page:
-     * // - Page content cache
-     * // - Navigation menus that include this page
-     * // - Breadcrumb caches
-     * // - SEO metadata cache
-     * // - Any other cache that declared dependency on this page
-     * 
-     * @example When a user's permissions change:
-     * $cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId);
-     * // This invalidates ALL cache entries that depend on this user:
-     * // - User-specific page content
-     * // - Permission-based navigation
-     * // - User dashboard data
-     * // - Access-controlled content cache
-     * 
-     * @example When a section is modified:
-     * $cache->invalidateEntityScope(ReworkedCacheService::ENTITY_SCOPE_SECTION, $sectionId);
-     * // This invalidates ALL cache entries that depend on this section:
-     * // - Pages containing this section
-     * // - Section hierarchy caches
-     * // - Form field configurations using this section
-     * // - Any computed data based on this section
-     * 
-     * @example Integration with service methods:
-     * public function updatePage(int $pageId, array $data): Page
-     * {
-     *     $page = $this->pageRepository->find($pageId);
-     *     // ... update page logic ...
-     *     $this->entityManager->flush();
-     *     
-     *     // Invalidate ALL cache that depends on this page
-     *     $this->cache->invalidateEntityScope(
-     *         ReworkedCacheService::ENTITY_SCOPE_PAGE, 
-     *         $pageId
-     *     );
-     *     
-     *     return $page;
-     * }
+     *
+     * @throws \InvalidArgumentException If entityType is not supported or the id is not positive
+     *
+     * @example $cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
      */
     public function invalidateEntityScope(string $entityType, int $entityId): void
     {
@@ -699,14 +514,14 @@ class CacheService
      * 
      * @example Bulk page invalidation after import:
      * $cache->invalidateEntityScopes(
-     *     ReworkedCacheService::ENTITY_SCOPE_PAGE, 
+     *     CacheService::ENTITY_SCOPE_PAGE, 
      *     [101, 102, 103, 104, 105]
      * );
      * 
      * @example Invalidate all sections in a page:
      * $sectionIds = $this->sectionRepository->findIdsByPageId($pageId);
      * $cache->invalidateEntityScopes(
-     *     ReworkedCacheService::ENTITY_SCOPE_SECTION,
+     *     CacheService::ENTITY_SCOPE_SECTION,
      *     $sectionIds
      * );
      */
@@ -759,7 +574,7 @@ class CacheService
      * @return bool True if the entity scope is set
      * 
      * @example Conditional caching:
-     * if ($cache->hasEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER)) {
+     * if ($cache->hasEntityScope(CacheService::ENTITY_SCOPE_USER)) {
      *     // Use user-specific cache key
      * } else {
      *     // Use global cache key
@@ -780,7 +595,7 @@ class CacheService
      * @return int|null The entity ID, or null if not set
      * 
      * @example Dynamic cache key generation:
-     * $userId = $cache->getEntityScopeId(ReworkedCacheService::ENTITY_SCOPE_USER);
+     * $userId = $cache->getEntityScopeId(CacheService::ENTITY_SCOPE_USER);
      * if ($userId) {
      *     $cacheKey = "user_specific_{$userId}";
      * } else {
@@ -919,28 +734,18 @@ class CacheService
 
     /**
      * Generate a cache key with generation-based invalidation support
-     * 
-     * ENHANCED WITH ENTITY SCOPE SUPPORT
-     * 
-     * Creates cache keys that include generation counters for O(1) invalidation.
-     * The key format includes category generation, user generation, global user generation,
-     * and entity scope generations to support selective invalidation without scanning existing cache entries.
-     * 
-     * Entity Scope Integration:
-     * - If entity scopes are configured via withEntityScope(), their generation numbers are included
-     * - Each entity scope adds its generation counter to the cache key
-     * - When any entity changes, its generation counter increments, invalidating all dependent cache
-     * - Entity scopes are sorted by type for consistent key generation
-     * 
+     *
+     * The key carries the category generation and the generation of every entity or resource scope (sorted by
+     * scope name, so the order of the with...Scope() calls does not matter); bumping any of them makes the key
+     * obsolete without scanning existing entries.
+     *
      * Cache Key Format:
-     * prefix-category-g{catGen}[-u{userId}-g{userGen}][-e{entityType}_{entityId}_g{entityGen}...][-type-normalizedKey]
-     * 
+     * prefix-category-g{catGen}[-e{entityType}_{entityId}_g{entityGen}...]-type-normalizedKey
+     *
      * Examples:
      * - Basic: cms-pages-g1-item-page_content
-     * - With user: cms-pages-g1-u123-g2-item-user_page_content  
      * - With entity scopes: cms-pages-g1-epage_id_456_g3-esection_id_789_g1-item-page_content
-     * - Complex: cms-pages-g1-u123-g2-epage_id_456_g3-euser_id_123_g5-item-complex_content
-     * 
+     *
      * @param string $type Cache entry type ('list' or 'item')
      * @param string $plainKey The base key identifier
      * @return string Complete cache key with generation counters
@@ -1126,286 +931,5 @@ class CacheService
     {
         $this->incr($this->statKey($category, 'invalidate'));
     }
-
-    /* =========================
-       ENTITY SCOPE USAGE EXAMPLES AND INTEGRATION GUIDE
-       ========================= */
-
-    /**
-     * COMPREHENSIVE USAGE EXAMPLES FOR ENTITY SCOPE SYSTEM
-     * 
-     * This section provides real-world examples of how to use the entity scope system
-     * in your Symfony services. Copy and adapt these patterns for your use cases.
-     * 
-     * ================================
-     * EXAMPLE 1: PAGE SERVICE CACHING
-     * ================================
-     * 
-     * When caching page content that depends on multiple entities:
-     * 
-     * ```php
-     * class PageService {
-     *     public function getPageContent(int $pageId, int $userId, int $languageId): array
-     *     {
-     *         return $this->cache
-     *             ->withCategory(ReworkedCacheService::CATEGORY_PAGES)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-     *             ->getItem("page_content_{$pageId}", function() use ($pageId, $userId, $languageId) {
-     *                 return $this->buildPageContent($pageId, $userId, $languageId);
-     *             });
-     *     }
-     * 
-     *     public function updatePage(int $pageId, array $data): void
-     *     {
-     *         // Update page in database
-     *         $this->pageRepository->update($pageId, $data);
-     *         
-     *         // Invalidate ALL cache entries that depend on this page
-     *         // This automatically invalidates cache across all categories and users
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_PAGE, 
-     *             $pageId
-     *         );
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * EXAMPLE 2: SECTION SERVICE CACHING
-     * ================================
-     * 
-     * When caching section data that depends on page and user permissions:
-     * 
-     * ```php
-     * class SectionService {
-     *     public function getSectionHierarchy(int $pageId, int $userId): array
-     *     {
-     *         return $this->cache
-     *             ->withCategory(ReworkedCacheService::CATEGORY_SECTIONS)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_PAGE, $pageId)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
-     *             ->getList("section_hierarchy_{$pageId}", function() use ($pageId, $userId) {
-     *                 return $this->buildSectionHierarchy($pageId, $userId);
-     *             });
-     *     }
-     * 
-     *     public function updateSection(int $sectionId, array $data): void
-     *     {
-     *         // Update section in database
-     *         $this->sectionRepository->update($sectionId, $data);
-     *         
-     *         // Get the page this section belongs to
-     *         $pageId = $this->sectionRepository->getPageId($sectionId);
-     *         
-     *         // Invalidate section-specific cache
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_SECTION, 
-     *             $sectionId
-     *         );
-     *         
-     *         // Also invalidate page cache since page content includes sections
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_PAGE, 
-     *             $pageId
-     *         );
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * EXAMPLE 3: USER PERMISSION CACHING
-     * ================================
-     * 
-     * When caching user-specific data that depends on group and role:
-     * 
-     * ```php
-     * class UserService {
-     *     public function getUserPermissions(int $userId): array
-     *     {
-     *         $user = $this->userRepository->find($userId);
-     *         
-     *         return $this->cache
-     *             ->withCategory(ReworkedCacheService::CATEGORY_PERMISSIONS)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_GROUP, $user->getGroup()->getId())
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_ROLE, $user->getRole()->getId())
-     *             ->getItem("user_permissions_{$userId}", function() use ($userId) {
-     *                 return $this->calculateUserPermissions($userId);
-     *             });
-     *     }
-     * 
-     *     public function updateUserRole(int $userId, int $newRoleId): void
-     *     {
-     *         // Update user role in database
-     *         $this->userRepository->updateRole($userId, $newRoleId);
-     *         
-     *         // Invalidate all cache that depends on this user
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_USER, 
-     *             $userId
-     *         );
-     *         
-     *         // Also invalidate role-based cache
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_ROLE, 
-     *             $newRoleId
-     *         );
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * EXAMPLE 4: NAVIGATION MENU CACHING
-     * ================================
-     * 
-     * Complex navigation that depends on multiple entities:
-     * 
-     * ```php
-     * class NavigationService {
-     *     public function getNavigationMenu(int $userId, int $languageId): array
-     *     {
-     *         $user = $this->userRepository->find($userId);
-     *         
-     *         return $this->cache
-     *             ->withCategory(ReworkedCacheService::CATEGORY_FRONTEND_USER)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER, $userId)
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_GROUP, $user->getGroup()->getId())
-     *             ->withEntityScope(ReworkedCacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-     *             ->getItem("navigation_menu_{$userId}_{$languageId}", function() use ($userId, $languageId) {
-     *                 return $this->buildNavigationMenu($userId, $languageId);
-     *             });
-     *     }
-     * 
-     *     public function invalidateNavigationForLanguage(int $languageId): void
-     *     {
-     *         // When language translations change, invalidate all navigation using that language
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_LANGUAGE, 
-     *             $languageId
-     *         );
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * EXAMPLE 5: BULK OPERATIONS
-     * ================================
-     * 
-     * When performing bulk operations that affect multiple entities:
-     * 
-     * ```php
-     * class BulkOperationService {
-     *     public function importPages(array $pagesData): void
-     *     {
-     *         $affectedPageIds = [];
-     *         
-     *         foreach ($pagesData as $pageData) {
-     *             $pageId = $this->pageRepository->createOrUpdate($pageData);
-     *             $affectedPageIds[] = $pageId;
-     *         }
-     *         
-     *         // Bulk invalidation for all affected pages
-     *         $this->cache->invalidateEntityScopes(
-     *             ReworkedCacheService::ENTITY_SCOPE_PAGE,
-     *             $affectedPageIds
-     *         );
-     *     }
-     * 
-     *     public function reorganizeSections(int $pageId, array $newSectionOrder): void
-     *     {
-     *         $affectedSectionIds = [];
-     *         
-     *         foreach ($newSectionOrder as $position => $sectionId) {
-     *             $this->sectionRepository->updatePosition($sectionId, $position);
-     *             $affectedSectionIds[] = $sectionId;
-     *         }
-     *         
-     *         // Invalidate the page and all affected sections
-     *         $this->cache->invalidateEntityScope(
-     *             ReworkedCacheService::ENTITY_SCOPE_PAGE,
-     *             $pageId
-     *         );
-     *         
-     *         $this->cache->invalidateEntityScopes(
-     *             ReworkedCacheService::ENTITY_SCOPE_SECTION,
-     *             $affectedSectionIds
-     *         );
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * INTEGRATION WITH DOCTRINE EVENTS
-     * ================================
-     * 
-     * Automatic cache invalidation using Doctrine lifecycle events:
-     * 
-     * ```php
-     * class CacheInvalidationListener {
-     *     public function __construct(private ReworkedCacheService $cache) {}
-     * 
-     *     public function postUpdate(LifecycleEventArgs $args): void
-     *     {
-     *         $entity = $args->getObject();
-     *         
-     *         match (true) {
-     *             $entity instanceof Page => $this->cache->invalidateEntityScope(
-     *                 ReworkedCacheService::ENTITY_SCOPE_PAGE, 
-     *                 $entity->getId()
-     *             ),
-     *             $entity instanceof Section => $this->cache->invalidateEntityScope(
-     *                 ReworkedCacheService::ENTITY_SCOPE_SECTION, 
-     *                 $entity->getId()
-     *             ),
-     *             $entity instanceof User => $this->cache->invalidateEntityScope(
-     *                 ReworkedCacheService::ENTITY_SCOPE_USER, 
-     *                 $entity->getId()
-     *             ),
-     *             default => null
-     *         };
-     *     }
-     * }
-     * ```
-     * 
-     * ================================
-     * PERFORMANCE CONSIDERATIONS
-     * ================================
-     * 
-     * 1. Entity Scope Ordering:
-     *    - Entity scopes are automatically sorted for consistent keys
-     *    - Order of withEntityScope() calls doesn't matter for performance
-     * 
-     * 2. Memory Usage:
-     *    - Each entity scope adds minimal overhead to cache keys
-     *    - Generation counters are stored permanently but are very small
-     * 
-     * 3. Cache Key Length:
-     *    - Complex entity scopes create longer cache keys
-     *    - Keys are automatically normalized if they exceed limits
-     * 
-     * 4. Invalidation Performance:
-     *    - All invalidations are O(1) regardless of cache size
-     *    - Bulk invalidations process each entity individually but efficiently
-     * 
-     * ================================
-     * DEBUGGING AND MONITORING
-     * ================================
-     * 
-     * Use these methods to debug entity scope configurations:
-     * 
-     * ```php
-     * // Check current entity scopes
-     * $scopes = $cache->withCategory(CATEGORY_PAGES)
-     *                 ->withEntityScope(ENTITY_SCOPE_PAGE, 123)
-     *                 ->getCurrentEntityScopes();
-     * 
-     * // Check if specific scope is set
-     * if ($cache->hasEntityScope(ReworkedCacheService::ENTITY_SCOPE_USER)) {
-     *     $userId = $cache->getEntityScopeId(ReworkedCacheService::ENTITY_SCOPE_USER);
-     * }
-     * ```
-     */
 
 }

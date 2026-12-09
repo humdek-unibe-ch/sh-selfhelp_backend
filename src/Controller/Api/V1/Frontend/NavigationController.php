@@ -63,9 +63,7 @@ class NavigationController extends AbstractController
 
             /** @var array<string, mixed> $payload */
             $payload = json_decode($request->getContent(), true) ?? [];
-            $platform = $request->headers->get('X-Client-Type')
-                ?? $request->query->getString('platform')
-                ?: LookupService::PAGE_ACCESS_TYPES_WEB;
+            $platform = $this->resolvePageAccessMode($request);
 
             $result = $this->userNavigationStateService->recordLastVisited($user, $platform, $payload);
 
@@ -83,10 +81,6 @@ class NavigationController extends AbstractController
         $header = $request->headers->get('X-Client-Type');
         if (is_string($header) && $header !== '') {
             return $header;
-        }
-        $platform = $request->query->getString('platform');
-        if ($platform !== '') {
-            return $platform;
         }
 
         return LookupService::PAGE_ACCESS_TYPES_WEB;

@@ -311,7 +311,7 @@ class SystemController extends AbstractController
      * Maintenance state enriched with the (read-only) safe-mode flag so the UI
      * can show both operational toggles in one place. Safe mode is intentionally
      * not web-writable — it is toggled by the operator via the env hard switch or
-     * the `selfhelp:plugin:safe-mode` CLI while plugins are broken.
+     * the `selfhelp:safe-mode` CLI while plugins are broken.
      *
      * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string, safe_mode: bool}
      */

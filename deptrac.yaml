@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Backend layer rules (rule 1.4b). Existing breaks live in deptrac.baseline.yaml
+# (F575) and only shrink. Never add a new break to the baseline: fix it.
+# Unconstrained App\ folders (Command, EventListener, Http, Security, Plugin,
+# Routing, Util, Navigation, Doctrine, DataFixtures, Exception, …) sit in
+# Infrastructure: they are not checked as Controllers/Services/Repositories/
+# Entities.
+
+imports:
+  - deptrac.baseline.yaml
+
+deptrac:
+  paths:
+    - ./src
+  exclude_files:
+    - '#.*Test\.php$#'
+  ignore_uncovered_internal_classes: true
+
+  layers:
+    # Controllers: thin HTTP adapters. May call services and use entity types/constants.
+    - name: Controller
+      collectors:
+        - type: classLike
+          value: ^App\\Controller\\
+
+    # Services except the named response-formatter exception.
+    - name: Service
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^App\\Service\\
+          must_not:
+            - type: classLike
+              value: ^App\\Service\\Core\\ApiResponseFormatter$
+
+    # Named exception: may build HTTP responses (rule 1.4b).
+    - name: ApiResponseFormatter
+      collectors:
+        - type: classLike
+          value: ^App\\Service\\Core\\ApiResponseFormatter$
+
+    - name: Repository
+      collectors:
+        - type: classLike
+          value: ^App\\Repository\\
+
+    # Entity may name its repositoryClass in the Doctrine mapping attribute; that
+    # is not a runtime call (rule 1.4b).
+    - name: Entity
+      collectors:
+        - type: classLike
+          value: ^App\\Entity\\
+
+    # Doctrine write/query entry points controllers must not touch.
+    - name: Persistence
+      collectors:
+        - type: classLike
+          value: ^Doctrine\\ORM\\EntityManagerInterface$
+        - type: classLike
+          value: ^Doctrine\\ORM\\QueryBuilder$
+        - type: classLike
+          value: ^Doctrine\\DBAL\\Connection$
+        - type: classLike
+          value: ^Doctrine\\DBAL\\Query\\QueryBuilder$
+        - type: classLike
+          value: ^Doctrine\\Persistence\\ManagerRegistry$
+
+    # Allowed HTTP helpers in services: status-code constants and upload value object.
+    - name: HttpStatus
+      collectors:
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\Response$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\File\\UploadedFile$
+
+    # Forbidden in services: request objects, response builders, HttpKernel.
+    # A service asks App\Http\RequestContext (Infrastructure) for request facts.
+    - name: HttpRequest
+      collectors:
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\Request$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\RequestStack$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\JsonResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\BinaryFileResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\StreamedResponse$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpFoundation\\ResponseHeaderBag$
+        - type: classLike
+          value: ^Symfony\\Component\\HttpKernel\\
+
+    # Everything else under App\ (commands, listeners, security, plugin host, …).
+    - name: Infrastructure
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^App\\
+          must_not:
+            - type: layer
+              value: Controller
+            - type: layer
+              value: Service
+            - type: layer
+              value: ApiResponseFormatter
+            - type: layer
+              value: Repository
+            - type: layer
+              value: Entity
+
+    # Composer require packages used from src/ (section 3 roots plus Mustache,
+    # Predis, Twig, Monolog and other locked production packages). Persistence and
+    # HTTP layers are carved out so those rules stay enforceable. An unknown root
+    # (e.g. a plugin namespace) is uncovered and fails with --fail-on-uncovered.
+    - name: Vendor
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^(Symfony|Doctrine|Psr|JsonSchema|Lexik|JWadhams|Composer|Nelmio|Jfcherng|Mustache|Predis|Twig|Monolog|Egulias|Lcobucci)\\
+          must_not:
+            - type: layer
+              value: Persistence
+            - type: layer
+              value: HttpStatus
+            - type: layer
+              value: HttpRequest
+
+  ruleset:
+    Controller:
+      - Service
+      - ApiResponseFormatter
+      - Entity
+      - HttpStatus
+      - HttpRequest
+      - Infrastructure
+      - Vendor
+    Service:
+      - Service
+      - ApiResponseFormatter
+      - Repository
+      - Entity
+      - Persistence
+      - HttpStatus
+      - Infrastructure
+      - Vendor
+    ApiResponseFormatter:
+      - Service
+      - Entity
+      - HttpStatus
+      - HttpRequest
+      - Infrastructure
+      - Vendor
+    Repository:
+      - Entity
+      - Persistence
+      - Vendor
+      - Infrastructure
+    Entity:
+      - Entity
+      - Repository
+      - Vendor
+    Infrastructure:
+      - Controller
+      - Service
+      - ApiResponseFormatter
+      - Repository
+      - Entity
+      - Persistence
+      - HttpStatus
+      - HttpRequest
+      - Infrastructure
+      - Vendor
+    # Vendor / Persistence / Http* are external tokens only (no rules needed).

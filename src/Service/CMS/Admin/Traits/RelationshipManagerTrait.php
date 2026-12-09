@@ -12,6 +12,7 @@ use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\PagesSection;
 use App\Entity\SectionsHierarchy;
+use App\Service\CMS\PageSectionsReader;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -161,10 +162,10 @@ trait RelationshipManagerTrait
      * @param Page $page
      * @param int $sectionId
      * @param EntityManagerInterface $entityManager
-     * @param \App\Repository\SectionRepository $sectionRepository
+     * @param PageSectionsReader $pageSections
      * @return bool
      */
-    protected function sectionBelongsToPageHierarchy(Page $page, int $sectionId, EntityManagerInterface $entityManager, $sectionRepository): bool
+    protected function sectionBelongsToPageHierarchy(Page $page, int $sectionId, EntityManagerInterface $entityManager, PageSectionsReader $pageSections): bool
     {
         // Check if it's directly associated with the page
         $directPageSection = $entityManager->getRepository(PagesSection::class)
@@ -175,7 +176,7 @@ trait RelationshipManagerTrait
         }
 
         // Check if it's a child of a section that belongs to this page
-        $flatSections = $sectionRepository->fetchSectionsHierarchicalByPageId((int) $page->getId());
+        $flatSections = $pageSections->hierarchicalByPageId((int) $page->getId());
         $sectionIds = array_map(function ($section): ?string {
             $id = $section['id'] ?? null;
             return is_scalar($id) ? (string) $id : null;

@@ -51,7 +51,7 @@ final class AdminScheduledJobControllerTest extends QaWebTestCase
     public function testListWithoutPaginationReturnsAllJobsEnvelope(): void
     {
         // No page param => the controller's "calendar" branch
-        // (AdminScheduledJobService::getAllScheduledJobs): jobs + totalCount only.
+        // (AdminScheduledJobListService::getAllScheduledJobs): jobs + totalCount only.
         $envelope = $this->jsonRequest('GET', '/cms-api/v1/admin/scheduled-jobs', null, $this->adminToken);
         $data = $this->assertEnvelopeSuccess($envelope);
 
@@ -64,7 +64,7 @@ final class AdminScheduledJobControllerTest extends QaWebTestCase
     public function testPaginatedListReturnsFullPaginationEnvelope(): void
     {
         // With a page param (and filters) the controller uses the paginated
-        // branch (AdminScheduledJobService::getScheduledJobs) which adds the
+        // branch (AdminScheduledJobListService::getScheduledJobs) which adds the
         // page/pageSize/totalPages keys the admin table consumes.
         $envelope = $this->jsonRequest(
             'GET',
@@ -167,7 +167,7 @@ final class AdminScheduledJobControllerTest extends QaWebTestCase
         $this->assertEnvelopeSuccess($envelope);
 
         // Public side effect: the persisted status flips to the cancelled lookup
-        // (JobSchedulerService::cancelJob) and the transaction log records it.
+        // (ScheduledJobStatusService::cancelJob) and the transaction log records it.
         $this->em->clear();
         $job = $this->em->getRepository(ScheduledJob::class)->find($id);
         self::assertInstanceOf(ScheduledJob::class, $job, 'Cancelled job must still exist (cancel is not delete).');

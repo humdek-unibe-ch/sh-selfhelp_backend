@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Getting Started
@@ -506,7 +506,7 @@ No migration. The core version is bumped per release, not per change; see
   - [ ] Unit tests for services
   - [ ] Integration tests for controllers
   - [ ] Tests use real database (no mocking of domain behaviour)
-  - [ ] Focused tests pass; `composer phpstan` reports 0 errors
+  - [ ] Focused tests pass; `composer phpstan` reports 0 errors; `composer deptrac` exits 0
 
 ## Deployment Process
 

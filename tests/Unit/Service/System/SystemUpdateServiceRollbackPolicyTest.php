@@ -18,6 +18,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\System\SystemInstanceService;
 use App\Service\System\SystemRegistryReader;
 use App\Service\System\SystemUpdateService;
+use App\Tests\Support\Factories\SystemUpdateServiceFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -43,7 +44,7 @@ final class SystemUpdateServiceRollbackPolicyTest extends TestCase
         $registry = $this->createStub(SystemRegistryReader::class);
         $registry->method('getCoreRelease')->willReturn($coreRelease);
 
-        return new SystemUpdateService(
+        return SystemUpdateServiceFactory::create(
             $instance,
             $this->createStub(SystemUpdateOperationRepository::class),
             $plugins,

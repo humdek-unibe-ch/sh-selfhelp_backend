@@ -52,7 +52,7 @@ final class AdminUserTimelineService
 
     public function __construct(
         private readonly Connection $connection,
-        private readonly AdminUserService $users,
+        private readonly AdminUserGuard $userGuard,
         private readonly CallerHoldingsService $holdings,
         private readonly ActionBlinding $blinding,
         private readonly LookupService $lookups,
@@ -78,7 +78,7 @@ final class AdminUserTimelineService
     public function timeline(int $callerId, int $userId, TimelineWindow $window): array
     {
         $subject = $this->subject($userId);
-        if ($subject === null || !$this->users->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+        if ($subject === null || !$this->userGuard->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
             throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
         }
 

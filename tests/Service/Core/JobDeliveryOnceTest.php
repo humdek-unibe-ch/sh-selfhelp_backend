@@ -11,8 +11,8 @@ namespace App\Tests\Service\Core;
 
 use App\Entity\ScheduledJob;
 use App\Entity\ScheduledJobRunnerRun;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\ScheduledJobRunnerService;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -31,13 +31,13 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
 {
     use InteractsWithActionPlanning;
 
-    private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
     private ScheduledJobFactory $jobs;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
         $this->jobs = new ScheduledJobFactory($this->em);
     }
 
@@ -132,7 +132,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
         $jobId = (int) $job->getId();
         $listener = $this->refuseTheRecordingStep();
 
-        $result = $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $result = $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         $this->em->clear();
 
         self::assertFalse($result, 'The run reports that its result could not be recorded.');
@@ -142,7 +142,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
 
         // Nothing sends it again: not another call, not a second tick of the runner.
         $listener->armed = false;
-        self::assertFalse($this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB), 'A job that is running cannot be claimed.');
+        self::assertFalse($this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB), 'A job that is running cannot be claimed.');
         $this->service(ScheduledJobRunnerService::class)->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
         $this->em->clear();
 
@@ -155,12 +155,12 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_send_normal_job');
         $jobId = (int) $job->getId();
 
-        $result = $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $result = $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         self::assertSame(1, $this->sendsOf($jobId));
         self::assertSame('done', $this->statusOf($jobId));
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         self::assertSame(1, $this->sendsOf($jobId), 'A job that is done is not run again.');
     }
 
@@ -169,7 +169,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
         // The shape of the condition builder: the field first, the groups to look for second.
         $jobId = $this->emailJobWith(json_encode(['in' => [['var' => 'user_group'], ['qa_never_member']]], JSON_THROW_ON_ERROR), 'qa_condition_false_job');
 
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertSame('skipped', $this->statusOf($jobId));
         self::assertSame('condition_false', $this->reasonOf($jobId));
@@ -185,7 +185,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
         foreach (['an operation that does not exist' => json_encode(['qa_no_such_operation' => [1, 2]], JSON_THROW_ON_ERROR), 'text that is not JSON' => '{not json'] as $label => $condition) {
             $jobId = $this->emailJobWith($condition, 'qa_condition_error_job_' . md5($label));
 
-            $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+            $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
             self::assertSame('failed', $this->statusOf($jobId), $label);
             self::assertSame('condition_error', $this->reasonOf($jobId), $label . ': an error is not "the condition is false".');
@@ -201,7 +201,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
     {
         $jobId = $this->emailJobWith(json_encode(['==' => [1, 1]], JSON_THROW_ON_ERROR), 'qa_condition_true_job');
 
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         self::assertSame('done', $this->statusOf($jobId));
         self::assertSame(1, $this->sendsOf($jobId));

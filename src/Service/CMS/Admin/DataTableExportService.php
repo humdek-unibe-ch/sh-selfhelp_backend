@@ -10,14 +10,20 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
+use App\Exception\ServiceException;
 use App\Service\CMS\DataQuery\AnalysisScope;
 use App\Service\CMS\DataRevision\RecordContentRefReader;
+use App\Service\CMS\DataRead\DataReadService;
+use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataTableService;
+use App\Service\Security\DataAccessSecurityService;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Admin export of one generic-store table as JSON, CSV or Excel (xlsx).
  *
- * The rows are read in stable batches ({@see DataService::getDataInBatches()})
+ * The rows are read in stable batches ({@see DataReadService::getDataInBatches()})
  * and written to the output as they arrive, so a table of any size is never held
  * in memory as a list of row arrays. The files are the same as the ones the
  * single read produced: JSON is the pretty-printed list of rows, CSV has one
@@ -50,9 +56,14 @@ final class DataTableExportService
     private const XLSX_CELL_MAX = 32000;
     private const XLSX_CUT_MARK = ' [cut: too long for Excel]';
 
+    private const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
     public function __construct(
-        private readonly DataService $dataService,
+        private readonly DataReadService $dataRead,
+        private readonly FormRecordReader $formRecords,
         private readonly RecordContentRefReader $contentRefs,
+        private readonly DataService $dataService,
+        private readonly DataTableService $dataTableService,
     ) {
     }
 
@@ -71,12 +82,12 @@ final class DataTableExportService
     {
         $tableId = (int) $table->getId();
         $source = $fullAccess
-            ? $this->dataService->getDataInBatches($tableId, $userId, $excludeDeleted, $languageId, $batchSize, $analysis)
-            : $this->dataService->getDataInBatchesWithUserGroupFilter($tableId, $currentUserId, $excludeDeleted, $languageId, $batchSize, $analysis);
+            ? $this->dataRead->getDataInBatches($tableId, $userId, $excludeDeleted, $languageId, $batchSize, $analysis)
+            : $this->dataRead->getDataInBatchesWithUserGroupFilter($tableId, $currentUserId, $excludeDeleted, $languageId, $batchSize, $analysis);
 
         foreach ($source as $batch) {
             $rows = [];
-            foreach ($this->dataService->remapEntriesToInputNames($tableId, $batch) as $row) {
+            foreach ($this->formRecords->remapEntriesToInputNames($tableId, $batch) as $row) {
                 if (!is_array($row)) {
                     continue;
                 }
@@ -91,6 +102,112 @@ final class DataTableExportService
                 $this->contentRefs->attachBoth($rows, self::CONTENT_REF_COLUMN, self::PAGE_REF_COLUMN, false),
                 self::RANDOM_SEED_COLUMN,
             );
+        }
+    }
+
+    /**
+     * The rows as the file of a format: `xlsx`, `json`, or CSV for any other format.
+     *
+     * @param iterable<array<array-key, mixed>> $batches
+     * @return array{content: string, contentType: string}
+     */
+    public function render(string $format, iterable $batches): array
+    {
+        return match ($format) {
+            'xlsx' => ['content' => $this->xlsx($batches), 'contentType' => self::XLSX_CONTENT_TYPE],
+            'json' => ['content' => $this->json($batches), 'contentType' => 'application/json'],
+            default => ['content' => $this->csv($batches), 'contentType' => 'text/csv; charset=UTF-8'],
+        };
+    }
+
+    /**
+     * One zip archive holding a file per entry, as its content. The archive is created first and the
+     * entries are taken one by one, so a caller that renders each file when it is asked for holds one file
+     * besides the archive.
+     *
+     * @param iterable<array{name: string, content: string}> $entries
+     *
+     * @throws ServiceException when the temporary file or the archive cannot be created
+     */
+    public function zip(iterable $entries): string
+    {
+        $tmpFile = tempnam(sys_get_temp_dir(), 'sh_export_');
+        if ($tmpFile === false) {
+            throw new ServiceException('Could not create temporary file', Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpFile, \ZipArchive::OVERWRITE) !== true) {
+            unlink($tmpFile);
+            throw new ServiceException('Could not create ZIP archive', Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        foreach ($entries as $entry) {
+            $zip->addFromString($entry['name'], $entry['content']);
+        }
+
+        $zip->close();
+
+        $zipContent = (string) file_get_contents($tmpFile);
+        unlink($tmpFile);
+
+        return $zipContent;
+    }
+
+    /**
+     * One table as a file of a format, named after the label of the table. A role with the delete right on
+     * the table exports the rows of every user; anyone else the rows of the users of their groups. The rows
+     * are read in batches and written as they arrive.
+     *
+     * @param string $fallbackLabel names the file when the table has neither a display name nor a name
+     * @return array{content: string, contentType: string, filename: string}
+     */
+    public function file(DataTable $table, string $format, int $currentUserId, ?int $userId, bool $excludeDeleted, int $languageId, ?AnalysisScope $analysis, string $fallbackLabel = ''): array
+    {
+        $fullAccess = $this->dataTableService->canAccessDataTable($currentUserId, (int) $table->getId(), DataAccessSecurityService::PERMISSION_DELETE);
+        $batches = $this->batches($table, $currentUserId, $fullAccess, $userId, $excludeDeleted, $languageId, 500, $analysis);
+
+        $label = $table->getDisplayName() ?? $table->getName() ?? $fallbackLabel;
+
+        return $this->render($format, $batches) + ['filename' => preg_replace('/[^a-zA-Z0-9_\-]/', '_', (string) $label) . '.' . $format];
+    }
+
+    /**
+     * The tables as one zip with a file per table, once the user may read every one of them.
+     *
+     * @param list<string> $tableNames
+     *
+     * @throws ServiceException 404 for a table that does not exist, 403 for one the user may not read
+     */
+    public function zipOfTables(array $tableNames, string $format, int $currentUserId, ?int $userId, bool $excludeDeleted, int $languageId, AnalysisScope $analysis): string
+    {
+        // Authorise all tables up-front; 403 on first unauthorised table
+        $tables = [];
+        foreach ($tableNames as $name) {
+            $dataTable = $this->dataService->getDataTableByName($name);
+            if (!$dataTable) {
+                throw new ServiceException("Data table not found: {$name}", Response::HTTP_NOT_FOUND);
+            }
+            if (!$this->dataTableService->canAccessDataTable($currentUserId, (int) $dataTable->getId(), DataAccessSecurityService::PERMISSION_READ)) {
+                throw new ServiceException("Access denied for table: {$name}", Response::HTTP_FORBIDDEN);
+            }
+            $tables[] = $dataTable;
+        }
+
+        return $this->zip($this->filesOf($tables, $format, $currentUserId, $userId, $excludeDeleted, $languageId, $analysis));
+    }
+
+    /**
+     * The file of each table, rendered when the next one is asked for.
+     *
+     * @param list<DataTable> $tables
+     * @return \Generator<int, array{name: string, content: string}>
+     */
+    private function filesOf(array $tables, string $format, int $currentUserId, ?int $userId, bool $excludeDeleted, int $languageId, ?AnalysisScope $analysis): \Generator
+    {
+        foreach ($tables as $dataTable) {
+            $file = $this->file($dataTable, $format, $currentUserId, $userId, $excludeDeleted, $languageId, $analysis);
+            yield ['name' => $file['filename'], 'content' => $file['content']];
         }
     }
 

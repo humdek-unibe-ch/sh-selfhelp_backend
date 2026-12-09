@@ -1,5 +1,5 @@
 # Brute-force protection for the auth endpoints (see AuthController and
-# App\Service\Auth\AuthThrottleService).
+# App\Security\AuthThrottleService).
 # Counters live in the cache.app pool (Redis); no database tables.
 # Each value is an env var (Manager-tunable per instance) with a default in
 # config/services.yaml, so instances without the vars still boot.

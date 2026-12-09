@@ -15,7 +15,10 @@ use App\Entity\User;
 use App\Repository\AssetRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\AdminAssetFolderService;
+use App\Service\CMS\Admin\AdminAssetReader;
 use App\Service\CMS\Admin\AdminAssetService;
+use App\Service\CMS\Admin\AdminAssetWriter;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\Core\DeletedMarker;
@@ -184,21 +187,41 @@ final class ChangeNotifierTest extends QaKernelTestCase
         $repository = $this->em->getRepository(Asset::class);
         self::assertInstanceOf(AssetRepository::class, $repository);
 
-        return new AdminAssetService(
+        $storage = $this->service(AssetStorageService::class);
+        $reader = new AdminAssetReader(
+            $repository,
+            $this->service(CacheService::class),
+            $this->service(AssetAccessService::class),
+            $storage,
+            $this->service(RevisionHistoryService::class),
+        );
+        $folders = new AdminAssetFolderService(
+            $repository,
+            $entityManager,
+            $this->service(TransactionService::class),
+            $this->service(CacheService::class),
+            $this->service(AssetAccessService::class),
+            $this->service(DeletedMarker::class),
+            $this->service(UserContextService::class),
+        );
+        $writer = new AdminAssetWriter(
             $repository,
             $entityManager,
             $this->service(TransactionService::class),
             $this->service(LookupService::class),
             $this->service(CacheService::class),
             $this->service(AssetAccessService::class),
-            $this->service(AssetStorageService::class),
+            $storage,
             $this->service(ChangeNoticeService::class),
             $this->service(RevisionRecorder::class),
             $this->service(AssetRevisionAdapter::class),
-            $this->service(RevisionHistoryService::class),
             $this->service(DeletedMarker::class),
             $this->service(UserContextService::class),
+            $reader,
+            $folders,
         );
+
+        return new AdminAssetService($reader, $folders, $writer);
     }
 
     private function upload(string $bytes): UploadedFile

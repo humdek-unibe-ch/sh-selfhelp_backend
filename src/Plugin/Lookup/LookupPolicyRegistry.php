@@ -63,7 +63,6 @@ final class LookupPolicyRegistry
         LookupService::RESOURCE_TYPES => LookupExtensionPolicy::PLUGIN_EXTENDABLE,
         LookupService::JOB_TYPES => LookupExtensionPolicy::PLUGIN_EXTENDABLE,
         LookupService::NOTIFICATION_TYPES => LookupExtensionPolicy::PLUGIN_EXTENDABLE,
-        LookupService::PLUGINS => LookupExtensionPolicy::PLUGIN_EXTENDABLE,
     ];
 
     /**

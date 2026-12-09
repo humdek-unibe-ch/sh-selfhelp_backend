@@ -39,7 +39,7 @@ final class MercureTopicResolver
      *
      * Subscribers JWT-scoped to this topic receive `impersonation-status`
      * updates whenever an admin starts or stops impersonating the *target*
-     * user. The {@see \App\Service\CMS\Admin\AdminUserService} publishes
+     * user. The {@see \App\Service\CMS\Admin\AdminUserImpersonationService} publishes
      * to it, the BFF subscribes on behalf of the browser, and the React
      * banner reacts in real time without polling.
      *

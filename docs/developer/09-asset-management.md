@@ -3,8 +3,8 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
-Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
+Last verified: 2026-12-08 (asset upload/replace is `AdminAssetWriter`, folders are `AdminAssetFolderService`, after the part 9 split of `AdminAssetService`; the mail attachment is resolved by `EmailJobExecutor::resolveAssetAttachment()` and pinned by `JobSchedulerService::pinAttachments()`, after the split of `JobSchedulerService`; the controller asks `AssetAccessService::findForDelivery()`; the default alt is added by `PageServeTimeAdditions` after the `PageService` split); 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
+Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AdminAssetReader,AdminAssetWriter,AdminAssetFolderService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
 
 The endpoint-by-endpoint contract is in
 [`docs/reference/api/06-admin-assets.md`](../reference/api/06-admin-assets.md).
@@ -62,7 +62,7 @@ bytes cannot tell a CSV from plain text or a DOCX from a ZIP. So the
 extension, checked against the allowlist `AssetFileTypes::ALLOWED_EXTENSIONS`,
 is what gives the right MIME type (the canonical type of the extension: a CSV
 is `text/csv`), the right download name and the right program. Two checks run
-at upload and replace, in `AdminAssetService::validateUpload()`:
+at upload and replace, in `AdminAssetWriter::validateUpload()`:
 
 1. the extension is on the allowlist (`400` otherwise);
 2. the bytes fit the extension: the file is sniffed with `finfo`
@@ -80,7 +80,7 @@ CSP for SVG, HTML and XML is unchanged. Assets stored before the column existed
 have `extension` NULL; their download name falls back to the extension of the
 stored MIME type, and there is no backfill (the platform is unreleased).
 
-## Folder rules (`AdminAssetService::saveFolder()`, `deleteFolder()`)
+## Folder rules (`AdminAssetFolderService::saveFolder()`, `deleteFolder()`)
 
 - A folder needs a name (`400` when empty or blank).
 - A name is unique among siblings, compared case-insensitively (`409 A folder
@@ -88,7 +88,7 @@ stored MIME type, and there is no backfill (the platform is unreleased).
   because a unique index cannot cover a NULL parent (the top level). The same
   comparison is used by `ensureFolderPath()` when an import reuses folders.
 - A folder cannot move into itself or one of its descendants (`400`).
-- A folder nests at most `AdminAssetService::MAX_FOLDER_DEPTH` (20) levels deep,
+- A folder nests at most `AdminAssetFolderService::MAX_FOLDER_DEPTH` (20; also on `AdminAssetService`) levels deep,
   counting the subtree under a folder that is moved (`400`). The bundle import
   uses the same limit.
 - Only an empty folder is deleted: a subfolder or any asset, **visible to the
@@ -100,7 +100,7 @@ stored MIME type, and there is no backfill (the platform is unreleased).
   query and one grouped asset count, so the number of queries does not grow
   with the tree (`AssetFolderTreeTest` counts them).
 
-## Folder access (`AdminAssetService::setFolderAccess()`)
+## Folder access (`AdminAssetWriter::setFolderAccess()`)
 
 `POST /admin/asset-folders/{folderId}/access` applies who sees and/or who
 manages to every asset in the folder and all its subfolders, **once**. Nothing
@@ -188,7 +188,8 @@ Files live outside the document root (`var/assets/`, parameter
 `selfhelp.asset_storage_dir`; form uploads use `selfhelp.form_file_storage_dir`,
 `var/form-files/`) so the web server can never serve them directly. Both folders
 must persist: sh-manager mounts the `assets` and `form_files` volumes there, and
-a non-Docker install must keep them across deploys. Tests use `var/test/assets<TEST_TOKEN>` and `var/test/form-files<TEST_TOKEN>` (one pair per test database; `app:test:reset-db` empties them, F425). `GET /assets/{uuid}` is the only way out: it checks
+a non-Docker install must keep them across deploys. Tests use `var/test/assets<TEST_TOKEN>` and `var/test/form-files<TEST_TOKEN>` (one pair per test database; `app:test:reset-db` empties them, F425). `GET /assets/{uuid}` is the only way out: it asks `AssetAccessService::findForDelivery()` for the
+asset (an unknown uuid, or an asset marked deleted that is not shown to the caller, answers 404), checks
 `canView()`, resolves the file with `resolveForDelivery()` (which refuses
 anything that escapes the storage root, including symlinks), and sets
 `Content-Type` from the stored MIME type and `Content-Disposition` naming the
@@ -253,11 +254,11 @@ and a restore.
 
 ## Default alt in page payloads
 
-`PageService::withAssetDefaultAlts()` runs on the section tree of both draft and
+`PageServeTimeAdditions::withAssetDefaultAlts()` runs on the section tree of both draft and
 published pages, **when the page is served**: after the page-level cache read
-for a draft (`serveDraftVersion()` fills the cached payload's sections; the
+for a draft (`PagePayloadBuilder::serveDraftVersion()` fills the cached payload's sections; the
 cached page and the cached sections hold no alt that belongs to an asset) and
-in `hydratePublishedPage()` for a published page. It collects every section
+in `PagePayloadBuilder::hydratePublishedPage()` for a published page. It collects every section
 whose `img_src` is an asset and whose `alt` is empty, resolves them in **one**
 query (`AssetRepository::findByUuids()`), and fills `alt` from the asset. A
 section's own alt always wins. Because the alt is read per request, editing an
@@ -272,7 +273,7 @@ only**: a raw server path, an external URL or a reference to anything else is
 refused. `ActionAttachmentValidator` checks every attachment when the action is
 saved (create and update): the asset must exist (400) and the person saving the
 action must be allowed to view it (403; admin may attach any), and nothing is
-stored on a refusal. `JobSchedulerService` repeats the rule when the mail is
+stored on a refusal. `EmailJobExecutor` repeats the rule when the mail is
 built (`resolveAssetAttachment()`): only assets resolve, a stored server path is
 skipped with a warning, and the file is attached under its download name
 `<name>-<uuid>.<extension>`. The
@@ -303,7 +304,7 @@ manage.
 Import never overwrites — an existing uuid is skipped (an asset marked deleted
 still exists: restore it instead) — and otherwise recreates
 the asset under the same uuid. Folders are recreated by name where they do not
-exist and **reused** where they do (`AdminAssetService::ensureFolderPath()`);
+exist and **reused** where they do (`AdminAssetFolderService::ensureFolderPath()`);
 `folder_path` is optional (absent, `null` or `[]` = the top level), so a bundle
 made before it existed still imports, and a `folder_path` that is not a list of
 at most 20 non-empty names refuses that entry (`Invalid folder path`). An entry that names a group

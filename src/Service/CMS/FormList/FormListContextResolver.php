@@ -20,10 +20,12 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\LegacyFilterTranslator;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\Effective\EffectiveFormFactory;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\Effective\EffectivePageResolver;
 use App\Routing\PageRouteResolverService;
+use App\Service\CMS\Frontend\PageSectionTree;
 use App\Service\CMS\Frontend\PageService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\FormValidationService;
@@ -52,6 +54,7 @@ class FormListContextResolver extends BaseService
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly PageService $pageService,
+        private readonly PageSectionTree $pageSectionTree,
         private readonly FormValidationService $formValidation,
         private readonly FormListConfigReader $configReader,
         private readonly FormListGuard $guard,
@@ -59,6 +62,7 @@ class FormListContextResolver extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly DataQueryEngine $engine,
         private readonly DataService $dataService,
+        private readonly FormRecordReader $formRecords,
         private readonly EffectivePageResolver $effectivePages,
         private readonly EffectiveFormFactory $formFactory,
         private readonly PageRouteResolverService $routes,
@@ -211,8 +215,8 @@ class FormListContextResolver extends BaseService
     private function rowTemplate(EffectivePage $effective, int $sectionId, int $languageId): array
     {
         $sections = $effective->isPublished()
-            ? $this->pageService->publishedSections($effective, $languageId)
-            : $this->pageService->getPageSections($effective->pageId, $languageId);
+            ? $this->pageSectionTree->publishedSections($effective, $languageId)
+            : $this->pageSectionTree->getPageSections($effective->pageId, $languageId);
         $node = $this->findSection($sections, $sectionId);
         $children = is_array($node['children'] ?? null) ? $node['children'] : [];
 
@@ -290,7 +294,7 @@ class FormListContextResolver extends BaseService
             return $config;
         }
 
-        $labels = $this->dataService->getColumnDisplayLabels($tableId);
+        $labels = $this->formRecords->getColumnDisplayLabels($tableId);
         $columns = [];
         foreach ($this->engine->columnsOf($tableId) as $key => $column) {
             $format = match ($column['type']) {
@@ -567,7 +571,7 @@ class FormListContextResolver extends BaseService
 
     /**
      * The entry-list author filter after the same route interpolation
-     * {@see PageService::resolveEntryRows} uses, as a structured fixed filter.
+     * {@see \App\Service\CMS\Frontend\EntryRowResolver::resolveEntryRows} uses, as a structured fixed filter.
      *
      * @param array<string, string> $routeParams
      * @param array<string, string> $routeRequirements

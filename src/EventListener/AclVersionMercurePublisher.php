@@ -26,8 +26,7 @@ use Doctrine\ORM\Events;
  * ## Why a Doctrine listener?
  *
  * `User::bumpAclVersion()` is called from many code paths
- * (`AdminUserService`, `AdminGroupService`, `AdminRoleService`, async job
- * executor, profile edits, etc.). Hooking the notice on every caller would
+ * (`AdminUserCacheInvalidator`, async job executor, profile edits, etc.). Hooking the notice on every caller would
  * be brittle — one missing call and the frontend menu would silently fall
  * out of sync. Listening at the persistence boundary guarantees the wire
  * notification fires exactly when the database state changes, regardless of

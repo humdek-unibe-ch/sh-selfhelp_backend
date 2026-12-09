@@ -3,7 +3,7 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-11-30 (rewritten against the code; earlier example code was removed because it no longer matched).
+- **Last verified:** 2026-12-08 (the page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`; controllers call services only: `AdminDataAccessService::getRolesWithPermissions()`, a `DataAccessAuditFilter` built by `AdminAuditController`; the user list is `AdminUserReader::getFilteredUsers` after the split of `AdminUserService`); 2026-11-30 (rewritten against the code; earlier example code was removed because it no longer matched).
 - **Source of truth:** `src/Service/Security/`, `src/Service/CMS/Admin/AdminDataAccessService.php`, `src/Repository/RoleDataAccessRepository.php`, `src/Entity/RoleDataAccess.php`, `src/Entity/DataAccessAudit.php`.
 
 Data access answers one question: **may this role manage this specific page, data table, asset, group, action or plugin item in the CMS?** It is the third of the three access checks (route permission, page ACL, data access; see `concepts/concepts.md`, "Data access"). Groups see, roles edit: page ACL decides what a visitor sees, data access decides what a CMS user may manage.
@@ -28,7 +28,7 @@ Resource types are rows of the lookup group `resourceTypes`. Core codes (`Lookup
 - `userHasAdminRole()` / `userIsSuperuser()`: the superuser flag (`roles.is_superuser`), never a role name.
 - `invalidateUserPermissions()` / `invalidateRolePermissions()`: clear caches and move `acl_version` after a grant change.
 
-Lists filter in SQL, not in PHP. Each admin list has its own query in `RoleDataAccessRepository` (`getAccessiblePagesForUser`, `getAccessibleDataTablesForUser`, `getAccessibleGroupsForUser`, `getAccessibleUsersForUser`, and the `getAll*` variants for the superuser), called from `AdminPageService::getFilteredPages`, `DataTableService::getFilteredDataTables`, `AdminGroupService::getFilteredGroups` and `AdminUserService::getFilteredUsers`. Users are scoped through groups: a role sees the users who are members of a group it has a grant on.
+Lists filter in SQL, not in PHP. Each admin list has its own query in `RoleDataAccessRepository` (`getAccessiblePagesForUser`, `getAccessibleDataTablesForUser`, `getAccessibleGroupsForUser`, `getAccessibleUsersForUser`, and the `getAll*` variants for the superuser), called from `AdminPageLister::getFilteredPages` (via `AdminPageService`), `DataTableService::getFilteredDataTables`, `AdminGroupService::getFilteredGroups` and `AdminUserReader::getFilteredUsers`. Users are scoped through groups: a role sees the users who are members of a group it has a grant on.
 
 ## Changing grants
 
@@ -55,12 +55,12 @@ The superuser role is never stored as a grant. Where an item goes for good (a pl
 
 | Route | Permission | Controller |
 | --- | --- | --- |
-| `GET /admin/data-access/roles` | `admin.role.read` | `AdminDataAccessController::getRolesWithPermissions` |
+| `GET /admin/data-access/roles` | `admin.role.read` | `AdminDataAccessController::getRolesWithPermissions` (the service `AdminDataAccessService::getRolesWithPermissions()` groups the grants by role) |
 | `GET /admin/data-access/roles/{roleId}/effective-permissions` | `admin.role.read` | `AdminDataAccessController::getRoleEffectivePermissions` |
 | `POST /admin/data-access/roles/{roleId}/permissions` | `admin.role.update` | `AdminDataAccessController::setRolePermissions` (replaces the role's grants) |
 | `GET /admin/data-access/plugin-resource-types` | `admin.role.read` | `AdminDataAccessController::getPluginResourceTypes` |
 | `GET /admin/data-access/plugin-resource-types/{typeCode}/resources` | `admin.role.read` | `AdminDataAccessController::getPluginResources` |
-| `GET /admin/audit/data-access` | `admin.audit.read` | `AdminAuditController::getDataAccessLogs` |
+| `GET /admin/audit/data-access` | `admin.audit.read` | `AdminAuditController::getDataAccessLogs` (builds a `DataAccessAuditFilter` from the query string; `AdminAuditService` takes that value, not the request) |
 | `GET /admin/audit/data-access/stats` | `admin.audit.read` | `AdminAuditController::getDataAccessStats` |
 | `GET /admin/audit/data-access/{id}` | `admin.audit.read` | `AdminAuditController::getDataAccessLog` |
 

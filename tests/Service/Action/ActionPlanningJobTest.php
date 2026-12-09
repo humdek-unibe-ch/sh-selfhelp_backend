@@ -14,8 +14,8 @@ use App\Repository\ScheduledJobRepository;
 use App\Service\Action\ActionJobExecutor;
 use App\Service\Action\ActionPlanner;
 use App\Service\CMS\DataService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\UnfinishedJobService;
 use App\Tests\Support\FailingPersistListener;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
@@ -229,7 +229,7 @@ final class ActionPlanningJobTest extends QaKernelTestCase
             ['started' => gmdate('Y-m-d H:i:s', time() - 3600), 'id' => $planId],
         );
         // A sending job in the same state is a delivery that nobody knows the end of; the planning job is not one.
-        $marked = $this->service(JobSchedulerService::class)->markStaleRunningJobs(60);
+        $marked = $this->service(UnfinishedJobService::class)->markStaleRunningJobs(60);
         $this->em->clear();
 
         self::assertSame(0, $marked, 'The stale check does not touch a planning job.');

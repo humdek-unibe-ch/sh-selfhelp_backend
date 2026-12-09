@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Core;
 
 use App\Entity\ApiRequestLog;
-use App\Service\Core\ApiRequestLoggerService;
+use App\EventListener\ApiRequestLoggerService;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\JsonResponse;

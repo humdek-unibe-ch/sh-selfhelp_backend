@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\CMS\Admin;
 
-use App\Service\CMS\Admin\PageExportImportService;
+use App\Service\CMS\Admin\PageBundleReader;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
@@ -79,7 +79,7 @@ final class PageExportImportReadBundlePropertyFieldTest extends TestCase
     private function invokeRead(array $section, string $fieldName): string
     {
         $method = $this->readMethod();
-        $service = (new ReflectionClass(PageExportImportService::class))
+        $service = (new ReflectionClass(PageBundleReader::class))
             ->newInstanceWithoutConstructor();
 
         $result = $method->invoke($service, $section, $fieldName);
@@ -90,6 +90,6 @@ final class PageExportImportReadBundlePropertyFieldTest extends TestCase
 
     private function readMethod(): ReflectionMethod
     {
-        return new ReflectionMethod(PageExportImportService::class, 'readBundlePropertyField');
+        return new ReflectionMethod(PageBundleReader::class, 'readBundlePropertyField');
     }
 }

@@ -11,9 +11,9 @@ namespace App\Tests\Service\Action;
 
 use App\Entity\ScheduledJobRunnerRun;
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionRevisionService;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminUserMembershipService;
 use App\Service\Core\ScheduledJobRunnerService;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -82,7 +82,7 @@ final class ActionStopRulesPauseTest extends QaKernelTestCase
         $this->saveRecord($user);
         self::assertCount(1, $this->jobRows($actionId, 'queued'));
 
-        $this->service(AdminUserService::class)->removeGroupsFromUser((int) $this->admin()->getId(), (int) $user->getId(), [(int) $group->getId()]);
+        $this->service(AdminUserMembershipService::class)->removeGroupsFromUser((int) $this->admin()->getId(), (int) $user->getId(), [(int) $group->getId()]);
         $this->em->clear();
 
         $jobs = $this->jobRows($actionId);

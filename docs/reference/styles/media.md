@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 media styles (`@selfhelp/shared` `media` category).
-Last verified: 2026-11-03.
+Last verified: 2026-12-08 (the default alt is added by `PageServeTimeAdditions` after the `PageService` split); the rest 2026-11-03.
 Source of truth: `src/types/styles/media.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Media styles embed images, video, and audio. Read
@@ -19,7 +19,7 @@ for how files are stored and validated.
 
 **Administrators.** Place a single image. Set the source, alternative text (`alt`, important for accessibility), and how it fits its box (`web_image_fit`). Use `is_fluid` to make it scale to the container width. If the image is an uploaded asset, you can leave `alt` empty: the asset's default alt (set once in Admin → Assets) is used. Fill `alt` here only when this page needs a different description.
 
-**Developers.** Renders `<Image src fit radius>`. `width`/`height` and `web_width`/`web_height` constrain the box; `web_image_fit` maps to `object-fit`. `fallback_src` maps to Mantine `Image.fallbackSrc` and is shown if the main source 404s/errors. When `alt` is empty and `img_src` references an uploaded asset, the backend fills `alt` from the asset's default alt in the page payload (`PageService::withAssetDefaultAlts`), so web and mobile renderers just read `alt`; a section's own alt always wins. See [`06-admin-assets.md`](../api/06-admin-assets.md).
+**Developers.** Renders `<Image src fit radius>`. `width`/`height` and `web_width`/`web_height` constrain the box; `web_image_fit` maps to `object-fit`. `fallback_src` maps to Mantine `Image.fallbackSrc` and is shown if the main source 404s/errors. When `alt` is empty and `img_src` references an uploaded asset, the backend fills `alt` from the asset's default alt in the page payload (`PageServeTimeAdditions::withAssetDefaultAlts`), so web and mobile renderers just read `alt`; a section's own alt always wins. See [`06-admin-assets.md`](../api/06-admin-assets.md).
 
 **Distinctive fields.** `img_src` (Image Source), `alt` (Alt; empty = the asset's default alt), `title`, `is_fluid` (responsive width), `height` / `width`, `web_image_fit` (contain/cover/fill/none/scale-down), `web_width` / `web_height`, `radius`, `fallback_src` (image shown when the main source fails to load).
 

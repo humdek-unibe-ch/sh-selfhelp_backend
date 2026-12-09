@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Core;
 
+use App\Http\RequestContext;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\GlobalVariableService;
@@ -86,7 +87,7 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(UserRepository::class),
             $this->createStub(CacheService::class),
-            new RequestStack(),
+            new RequestContext(new RequestStack()),
             $this->createStub(RouterInterface::class),
             $this->createStub(UserContextAwareService::class),
             $this->createStub(GlobalVariableService::class),

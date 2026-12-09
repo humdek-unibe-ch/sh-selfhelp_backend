@@ -11,6 +11,7 @@ namespace App\Tests\Service\Action;
 
 use App\Entity\Role;
 use App\Exception\ServiceException;
+use App\Service\CMS\Admin\AdminActionReader;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
@@ -150,7 +151,7 @@ final class ActionAccessTest extends QaKernelTestCase
 
         $this->actAs($colleague['id']);
         $this->assertRefused(
-            fn () => $this->service(AdminActionService::class)->getActionById($actionId),
+            fn () => $this->service(AdminActionReader::class)->getActionById($actionId),
             'A colleague without a grant on the action cannot read it',
         );
     }
@@ -170,7 +171,8 @@ final class ActionAccessTest extends QaKernelTestCase
 
         $this->actAs($viewerId);
         $service = $this->service(AdminActionService::class);
-        $list = $service->getActions(1, 100);
+        $reader = $this->service(AdminActionReader::class);
+        $list = $reader->getActions(1, 100);
 
         $byId = [];
         foreach (self::asList($list['actions']) as $row) {
@@ -185,16 +187,16 @@ final class ActionAccessTest extends QaKernelTestCase
         self::assertTrue($byId[$editable]['can_update'], 'The route permission and the grant on this action together.');
         self::assertFalse($byId[$editable]['can_delete'], 'The grant has no delete bit: the route permission alone is not enough.');
 
-        $this->assertRefused(fn () => $service->getActionById($hidden), 'The detail of an action without a grant');
-        self::assertSame($readable, self::coerceInt($service->getActionById($readable)['id']));
+        $this->assertRefused(fn () => $reader->getActionById($hidden), 'The detail of an action without a grant');
+        self::assertSame($readable, self::coerceInt($reader->getActionById($readable)['id']));
 
         $this->assertRefused(fn () => $service->updateAction($readable, ['name' => 'qa_access_list_read_renamed']), 'Update without the update bit of the grant');
         $service->updateAction($editable, ['name' => 'qa_access_list_edit_renamed']);
-        self::assertSame('qa_access_list_edit_renamed', $service->getActionById($editable)['name']);
+        self::assertSame('qa_access_list_edit_renamed', $reader->getActionById($editable)['name']);
         $this->assertRefused(fn () => $service->deleteAction($editable), 'Delete without the delete bit of the grant');
 
         $this->actAs($this->admin());
-        $all = $this->service(AdminActionService::class)->getActions(1, 100);
+        $all = $this->service(AdminActionReader::class)->getActions(1, 100);
         $ids = array_map(static fn (mixed $row): int => self::coerceInt(self::asArray($row)['id']), self::asList($all['actions']));
         self::assertContains($hidden, $ids, 'The administrator sees every action.');
     }

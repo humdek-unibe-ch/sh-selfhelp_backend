@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Action;
 
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionScheduleException;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithActionPlanning;

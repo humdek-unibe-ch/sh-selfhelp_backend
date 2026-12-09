@@ -431,7 +431,7 @@ final class AdminUserManagementTest extends QaWebTestCase
      * the `admin` ROLE, not group membership, so an admin who removes
      * themselves from every group keeps admin access and can re-add
      * themselves. This proves that claim rather than trusting the comment on
-     * AdminUserService::bulkRemoveUsersFromGroups() — if admin access ever
+     * AdminUserBatchService::bulkRemoveUsersFromGroups() — if admin access ever
      * becomes group-derived, this test fails and the guard becomes required.
      */
     public function testAdminRemovingThemselvesFromTheirGroupKeepsAdminAccess(): void

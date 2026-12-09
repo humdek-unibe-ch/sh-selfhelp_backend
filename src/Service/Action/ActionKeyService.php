@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\Action;
 
+use App\Util\ActionConfig;
+
 /**
  * Stable keys of the blocks, jobs and reminders of an action (contract C17).
  *

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Plugin\Data;
 
 use App\Exception\ServiceException;
+use App\Http\FileResponse;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFileDelivery;
 use App\Service\CMS\FormFileUploadService;
@@ -76,6 +77,6 @@ final class PluginRecordFiles implements PluginRecordFilesInterface
 
         $path = $this->files->resolveKey($key);
 
-        return $path === null ? null : FormFileDelivery::response($path, $this->files::nameOfKey($key));
+        return $path === null ? null : FileResponse::of(FormFileDelivery::of($path, $this->files::nameOfKey($key)));
     }
 }

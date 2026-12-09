@@ -12,7 +12,7 @@ namespace App\Tests\Service\Action;
 use App\Entity\Role;
 use App\Entity\ScheduledJobRunnerRun;
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\CMS\Admin\AdminTestClockService;
 use App\Service\Core\ScheduledJobRunnerService;
 use App\Service\Security\DataAccessSecurityService;

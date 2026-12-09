@@ -159,7 +159,7 @@ final class FormFileFieldSubmitTest extends QaWebTestCase
         }
         self::assertTrue($isFile['section_' . (int) $upload->getId()] ?? null, 'The file-input column holds files');
         self::assertFalse($isFile['section_' . (int) $note->getId()] ?? null, 'A text-input column does not, whatever its value looks like');
-        foreach (array_keys(\App\Service\CMS\DataTableService::STANDARD_COLUMNS) as $standardKey) {
+        foreach (array_keys(\App\Service\CMS\DataColumnAdminService::STANDARD_COLUMNS) as $standardKey) {
             self::assertFalse($isFile[$standardKey] ?? null, "The standard column {$standardKey} never holds files");
         }
     }

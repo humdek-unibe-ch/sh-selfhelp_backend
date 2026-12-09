@@ -57,7 +57,7 @@ Use a local `.env.local` that points to the restored DB and local services. Do n
 If the restored DB says plugins are enabled but your local machine does not yet have the matching plugin packages, boot without plugin bundles first:
 
 ```bash
-php bin/console selfhelp:plugin:safe-mode --enable
+php bin/console selfhelp:safe-mode --enable
 ```
 
 This prevents Symfony from trying to load missing plugin bundle classes during boot.
@@ -133,7 +133,7 @@ Without them, the backend may look healthy enough to boot, but the admin/fronten
 After plugin packages and artifacts are back in place:
 
 ```bash
-php bin/console selfhelp:plugin:safe-mode --disable
+php bin/console selfhelp:safe-mode --disable
 php bin/console selfhelp:plugin:doctor
 ```
 

@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`.
-Last verified: 2026-11-30.
+Last verified: 2026-12-08 (the tracker reads the request through the request context); 2026-11-30.
 Source of truth: `src/Controller/Api/V1/Admin/AdminAnalyticsController.php`, `src/Service/CMS/Admin/AdminAnalyticsService.php`, `src/Service/CMS/Frontend/PageViewTrackerService.php`, schemas under `config/schemas/api/v1/responses/admin/analytics/`, and migrations `Version20260710092337` / `Version20260710093046`.
 
 Read-only aggregates that power the `/admin` dashboard: anonymous page-view
@@ -14,8 +14,11 @@ role).
 ## Privacy model (how views are tracked)
 
 `PageController` records one view per successfully delivered page through
-`PageViewTrackerService` (live-preview requests are never counted; tracking
-failures are logged and never break page delivery).
+`PageViewTrackerService::recordView(int $pageId, string $mode)` (live-preview
+requests are never counted; tracking failures are logged and never break page
+delivery). The service takes no request: the client address, `User-Agent`, host
+and `X-Referrer-Host` come from `App\Http\RequestContext`
+([32-architecture-layers.md](../../developer/32-architecture-layers.md)).
 
 - Data lands in two daily-aggregate tables: `page_views`
   (`view_date` x `id_pages` x `platform` x `visitor_hash`, `views` counter)

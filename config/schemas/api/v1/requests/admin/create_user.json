@@ -50,10 +50,6 @@
       "default": true,
       "description": "Whether the user accepts platform-scheduled emails"
     },
-    "id_genders": {
-      "type": "integer",
-      "description": "Gender ID"
-    },
     "id_languages": {
       "type": "integer",
       "description": "Language ID"

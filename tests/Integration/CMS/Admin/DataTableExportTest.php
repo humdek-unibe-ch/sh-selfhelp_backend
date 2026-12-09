@@ -13,7 +13,8 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataTable;
 use App\Entity\User;
 use App\Service\CMS\Admin\DataTableExportService;
-use App\Service\CMS\DataService;
+use App\Service\CMS\DataRead\DataReadService;
+use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\DataGridFactory;
@@ -34,7 +35,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class DataTableExportTest extends QaKernelTestCase
 {
     private DataTableExportService $exports;
-    private DataService $data;
+    private DataReadService $dataRead;
+    private FormRecordReader $formRecords;
     private DataGridFactory $grid;
     private Connection $db;
     private int $ownerOne;
@@ -44,7 +46,8 @@ final class DataTableExportTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->exports = $this->service(DataTableExportService::class);
-        $this->data = $this->service(DataService::class);
+        $this->dataRead = $this->service(DataReadService::class);
+        $this->formRecords = $this->service(FormRecordReader::class);
         $this->db = $this->em->getConnection();
         $this->grid = new DataGridFactory($this->db);
         $this->ownerOne = $this->userId(QaBaselineFixture::QA_USER_EMAIL);
@@ -147,7 +150,7 @@ final class DataTableExportTest extends QaKernelTestCase
         self::assertStringContainsString('Inside', $json);
         self::assertStringNotContainsString('Outside', $json);
         self::assertSame(
-            json_encode($this->data->getDataWithUserGroupFilter((int) $table->getId(), (int) $viewer->getId(), '', true, 1), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+            json_encode($this->dataRead->getDataWithUserGroupFilter((int) $table->getId(), (int) $viewer->getId(), '', true, 1), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
             $json,
         );
     }
@@ -158,12 +161,12 @@ final class DataTableExportTest extends QaKernelTestCase
         $tableId = (int) $table->getId();
 
         $batched = [];
-        foreach ($this->data->getDataInBatches($tableId, null, true, 1, 2) as $batch) {
+        foreach ($this->dataRead->getDataInBatches($tableId, null, true, 1, 2) as $batch) {
             self::assertLessThanOrEqual(2, count($batch));
             $batched = [...$batched, ...$batch];
         }
 
-        self::assertSame($this->data->getData($tableId, '', false, null, false, true, 1), $batched);
+        self::assertSame($this->dataRead->getData($tableId, '', false, null, false, true, 1), $batched);
     }
 
     // -- helpers ---------------------------------------------------------------------
@@ -243,7 +246,7 @@ final class DataTableExportTest extends QaKernelTestCase
     {
         $tableId = (int) $table->getId();
         $rows = [];
-        foreach ($this->data->remapEntriesToInputNames($tableId, $this->data->getData($tableId, '', false, $userId, false, $excludeDeleted, 1)) as $row) {
+        foreach ($this->formRecords->remapEntriesToInputNames($tableId, $this->dataRead->getData($tableId, '', false, $userId, false, $excludeDeleted, 1)) as $row) {
             $rows[] = self::asArray($row);
         }
 

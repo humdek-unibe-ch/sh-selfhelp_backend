@@ -104,6 +104,35 @@ final class VariableResolverServiceTest extends QaKernelTestCase
         self::assertSame('', $vars['user_name'], 'A request parameter must never shadow a system variable.');
     }
 
+    public function testPlatformComesFromClientTypeHeaderOnly(): void
+    {
+        $stack = $this->service(RequestStack::class);
+
+        // Query/body `platform` alone must not set the variable (distinct language id
+        // so the per-request memo of getAllVariables does not hide this case).
+        $queryOnly = Request::create('/cms-api/v1/pages', 'GET', ['platform' => 'mobile']);
+        $queryOnly->headers->remove('X-Client-Type');
+        $stack->push($queryOnly);
+        try {
+            self::assertSame(
+                'web',
+                $this->resolver->getAllVariables(null, 1, false)['platform'],
+                'A platform query or body value must not set the platform variable.',
+            );
+        } finally {
+            $stack->pop();
+        }
+
+        $mobile = Request::create('/cms-api/v1/pages');
+        $mobile->headers->set('X-Client-Type', 'mobile');
+        $stack->push($mobile);
+        try {
+            self::assertSame('mobile', $this->resolver->getAllVariables(null, 2, false)['platform']);
+        } finally {
+            $stack->pop();
+        }
+    }
+
     private function userId(string $email): int
     {
         $user = $this->em->getRepository(User::class)->findOneBy(['email' => $email]);

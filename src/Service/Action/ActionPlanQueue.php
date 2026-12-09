@@ -17,6 +17,7 @@ use App\Repository\ActionRepository;
 use App\Repository\ScheduledJobRepository;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\UserClock;
 use App\Service\Versioning\VersionRef;
 use Doctrine\DBAL\Connection;
@@ -42,6 +43,7 @@ final class ActionPlanQueue
         private readonly ActionRepository $actions,
         private readonly ActionRevisionService $revisions,
         private readonly JobSchedulerService $jobs,
+        private readonly ScheduledJobExecutor $jobExecutor,
         private readonly ActionCleanupService $cleanup,
         private readonly ActionStopRuleService $stopRules,
         private readonly UserClock $clock,
@@ -100,12 +102,12 @@ final class ActionPlanQueue
         }
 
         try {
-            $plan = $this->jobs->executeJob($planJobId, $transactionBy);
+            $plan = $this->jobExecutor->executeJob($planJobId, $transactionBy);
             if ($plan === false || $plan->getStatus()->getLookupCode() !== LookupService::SCHEDULED_JOBS_STATUS_DONE) {
                 return;
             }
             foreach ($this->scheduledJobs->findDueJobIdsOfPlan($planJobId, $this->clock->realNow()) as $jobId) {
-                $this->jobs->executeJob($jobId, $transactionBy);
+                $this->jobExecutor->executeJob($jobId, $transactionBy);
             }
         } catch (\Throwable $e) {
             $this->logger->error('A planning job could not be run right after its commit; the scheduler tick will run it', [

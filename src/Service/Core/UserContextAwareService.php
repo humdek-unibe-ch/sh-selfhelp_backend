@@ -41,7 +41,6 @@ use App\Service\Security\DataAccessSecurityService;
  * USAGE GUIDELINES:
  * - Frontend services: Use checkAclAccess*() methods
  * - Admin services: Use checkAdminAccess*() methods
- * - Legacy checkAccess*() methods delegate to ACL for backward compatibility
  */
 class UserContextAwareService extends BaseService
 {

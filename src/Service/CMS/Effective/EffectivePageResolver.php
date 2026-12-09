@@ -11,7 +11,7 @@ namespace App\Service\CMS\Effective;
 
 use App\Entity\Page;
 use App\Exception\ServiceException;
-use App\Repository\SectionRepository;
+use App\Service\CMS\PageSectionsReader;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\BaseService;
@@ -48,7 +48,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
     private array $memo = [];
 
     public function __construct(
-        private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
         private readonly UserContextAwareService $userContext,
         private readonly UserPermissionService $userPermissions,
         private readonly DataAccessSecurityService $dataAccess,
@@ -148,7 +148,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
         }
 
         /** @var list<array<array-key, mixed>> $rows */
-        $rows = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
+        $rows = $this->pageSections->hierarchicalByPageId($pageId);
 
         return $this->memo[$memoKey] = EffectivePage::draft(
             $pageId,

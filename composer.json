@@ -108,6 +108,7 @@
         "update-db": "php bin/console doctrine:schema:update --dump-sql",
         "dev": "php -S localhost:8000 -t public/",
         "phpstan": "phpstan analyse --memory-limit=3G",
+        "deptrac": "deptrac analyse --no-progress --fail-on-uncovered",
         "headers:add": "php scripts/add-license-headers.php",
         "headers:check": "php scripts/add-license-headers.php --check",
         "headers:remove": "php scripts/add-license-headers.php --remove",
@@ -133,6 +134,7 @@
     },
     "require-dev": {
         "dama/doctrine-test-bundle": "^8.6",
+        "deptrac/deptrac": "^4.7",
         "doctrine/doctrine-fixtures-bundle": "^4.3.1",
         "phpstan/extension-installer": "^1.4.3",
         "phpstan/phpstan": "^2.1.51",

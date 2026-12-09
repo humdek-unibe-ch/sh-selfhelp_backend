@@ -16,6 +16,7 @@ use App\Service\CMS\Admin\DataQueryPreviewService;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
 use App\Service\CMS\DataQuery\LegacyFilterTranslator;
+use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\InterpolationService;
@@ -43,7 +44,8 @@ final class DataQueryPreviewServiceTest extends TestCase
 
         $dataTableService = $this->createMock(DataTableService::class);
         $dataTableService->method('canAccessDataTable')->willReturn(true);
-        $dataTableService->method('getColumns')->willReturn([
+        $dataColumnAdminService = $this->createMock(DataColumnAdminService::class);
+        $dataColumnAdminService->method('getColumns')->willReturn([
             ['id' => null, 'fieldKey' => 'record_id', 'displayName' => 'Record ID', 'locked' => true, 'standard' => true],
         ]);
 
@@ -53,6 +55,7 @@ final class DataQueryPreviewServiceTest extends TestCase
             $this->createMock(AdminSectionService::class),
             new DataTableFilterService(new InterpolationService()),
             $dataTableService,
+            $dataColumnAdminService,
             $dataService,
             $userContext,
             $routeService,
@@ -90,12 +93,14 @@ final class DataQueryPreviewServiceTest extends TestCase
 
         $dataTableService = $this->createStub(DataTableService::class);
         $dataTableService->method('canAccessDataTable')->willReturn(true);
-        $dataTableService->method('getColumns')->willReturn([]);
+        $dataColumnAdminService = $this->createStub(DataColumnAdminService::class);
+        $dataColumnAdminService->method('getColumns')->willReturn([]);
 
         $service = new DataQueryPreviewService(
             $this->createStub(AdminSectionService::class),
             new DataTableFilterService(new InterpolationService()),
             $dataTableService,
+            $dataColumnAdminService,
             $dataService,
             $userContext,
             $this->createStub(SectionAccessibleRouteService::class),
@@ -128,7 +133,8 @@ final class DataQueryPreviewServiceTest extends TestCase
 
         $dataTableService = $this->createMock(DataTableService::class);
         $dataTableService->method('canAccessDataTable')->willReturn(true);
-        $dataTableService->method('getColumns')->willReturn([]);
+        $dataColumnAdminService = $this->createMock(DataColumnAdminService::class);
+        $dataColumnAdminService->method('getColumns')->willReturn([]);
 
         $adminSectionService = $this->createMock(AdminSectionService::class);
         $adminSectionService->method('getSection')->willReturn([
@@ -158,6 +164,7 @@ final class DataQueryPreviewServiceTest extends TestCase
             $adminSectionService,
             new DataTableFilterService(new InterpolationService()),
             $dataTableService,
+            $dataColumnAdminService,
             $dataService,
             $userContext,
             $routeService,

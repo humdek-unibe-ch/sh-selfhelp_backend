@@ -370,9 +370,9 @@ final class TranslationImportService
 
         $fileTarget = $line->target ?? '';
         if ($format === TranslationExportService::FORMAT_XLIFF) {
-            $targetTokens = InlineMarkup::fromXliffInner($fileTarget, $table);
+            $targetTokens = InlineMarkupXliff::fromXliffInner($fileTarget, $table);
         } else {
-            $targetTokens = InlineMarkup::fromCsv($fileTarget, $table);
+            $targetTokens = InlineMarkupCsv::fromCsv($fileTarget, $table);
         }
         if ($targetTokens === null) {
             return null;

@@ -7,7 +7,7 @@
 
 namespace App\EventListener;
 
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;

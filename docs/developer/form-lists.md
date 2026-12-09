@@ -3,7 +3,7 @@
 Audience: Backend developers (and renderer authors who need the server rules).
 Status: active.
 Applies to: SelfHelp2 backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
-Last verified: 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
+Last verified: 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
 Source of truth: the classes above, `FormController` and `FormListGuard`, the JSON schemas under `config/schemas/api/v1/` (`common/_form_list_state.json`, `common/_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`), and the tests listed at the end.
 
 An `entry-form-list` **is** the form: its input children are the form body and
@@ -90,16 +90,16 @@ record (the only list style with free children; the children of an `entry-form-l
   the property `list_row_css` (display 0, web only). `FormListConfigReader` accepts `custom` for a
   data view only and refuses `list_row_css` values that are not plain class names (at most 300
   characters).
-- **Not in the page payload.** `PageService` keeps the children of a data view raw (no hydration,
+- **Not in the page payload.** `SectionTreeProcessor` keeps the children of a data view raw (no hydration,
   no interpolation), and `FormListPageStateService::decorate` strips them from the page payload.
   A visitor therefore never receives the template with its unreplaced tokens, only the drawn
   records.
 - **Drawing.** `FormListContextResolver::rowTemplate` reads the template from the cached page tree
-  (`getPageSections`, with the styles in `StyleNames::ROW_TEMPLATE_EXCLUDED_STYLE_NAMES` removed
+  (`PageSectionTree::getPageSections`, with the styles in `StyleNames::ROW_TEMPLATE_EXCLUDED_STYLE_NAMES` removed
   at any depth); `FormListStateService::withRowSections` builds one token map per record (the
   projected values, `record_id`, `entry_date`; file cells are skipped) and
-  `PageService::renderRowTemplate` renders the template once per record. It maps the stored keys to
-  the input names of a form-owned table (`DataService::remapEntriesToInputNames`), adds the
+  `SectionTreeProcessor::renderRowTemplate` renders the template once per record. It maps the stored keys to
+  the input names of a form-owned table (`FormRecordReader::remapEntriesToInputNames`), adds the
   translated option labels (`OptionLabelHydrator::hydrate`) and `_index`, and runs
   `processSectionsRecursively` per record, so translations and classes work as anywhere else.
 - **What a template section can read.** The same sections feature set as anywhere on the page,

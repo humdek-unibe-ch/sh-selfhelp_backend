@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
-use App\Service\CMS\Admin\AdminActionService;
+use App\Util\ActionConfig;
+use App\Service\CMS\Admin\AdminActionReader;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Versioning\VersionRef;
@@ -112,7 +112,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $actionId = $this->visitAction('qa_dry_plain');
         $before = $this->footprint($actionId);
 
-        $result = $this->asAdmin()->dryRunAction($actionId, null, VersionRef::record($recordId, 1));
+        $result = $this->asAdminReader()->dryRunAction($actionId, null, VersionRef::record($recordId, 1));
 
         $outcome = $result['outcome'];
         self::assertTrue($outcome['planned']);
@@ -143,8 +143,8 @@ final class ActionDryRunTest extends QaKernelTestCase
         $actionId = (int) $action->getId();
         $before = $this->footprint($actionId);
 
-        $first = $this->asAdmin()->dryRunAction($actionId, (int) $user->getId(), VersionRef::record($recordId, 1));
-        $second = $this->asAdmin()->dryRunAction($actionId, (int) $user->getId(), VersionRef::record($recordId, 1));
+        $first = $this->asAdminReader()->dryRunAction($actionId, (int) $user->getId(), VersionRef::record($recordId, 1));
+        $second = $this->asAdminReader()->dryRunAction($actionId, (int) $user->getId(), VersionRef::record($recordId, 1));
 
         self::assertTrue($first['outcome']['planned']);
         $arm = self::asList(self::asArray($first['outcome'])['arm'] ?? []);
@@ -164,7 +164,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $actionId = $this->visitAction('qa_dry_nogrant');
         $persona = $this->persona('dry.nogrant.staff', ['admin.action.read']);
         $this->actAs((int) $persona['user']->getId());
-        $service = $this->service(AdminActionService::class);
+        $service = $this->service(AdminActionReader::class);
 
         $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Action not found');
         $this->assertRefused(fn () => $service->dryRunAction($actionId, (int) $user->getId(), null), Response::HTTP_NOT_FOUND, 'Action not found');
@@ -181,7 +181,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $this->grants()->grantDataTableAccess($persona['role'], $tableId, DataAccessSecurityService::PERMISSION_READ);
         $personaId = (int) $persona['user']->getId();
         $this->actAs($personaId);
-        $service = $this->service(AdminActionService::class);
+        $service = $this->service(AdminActionReader::class);
         $before = $this->footprint($actionId);
 
         $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Record not found');
@@ -193,7 +193,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $this->grants()->assignRoleToUser($persona['user'], $historyRole);
         $this->em->clear();
         $this->actAs($personaId);
-        $result = $this->service(AdminActionService::class)->dryRunAction($actionId, null, VersionRef::record($recordId, 1));
+        $result = $this->service(AdminActionReader::class)->dryRunAction($actionId, null, VersionRef::record($recordId, 1));
         self::assertTrue($result['outcome']['planned'], 'With the right on the table the same call answers.');
     }
 
@@ -212,7 +212,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $outOfReachId = (int) $outOfReach->getId();
         $this->em->clear();
         $this->actAs((int) $persona['user']->getId());
-        $service = $this->service(AdminActionService::class);
+        $service = $this->service(AdminActionReader::class);
 
         $this->assertRefused(fn () => $service->dryRunAction($actionId, $outOfReachId, null), Response::HTTP_NOT_FOUND, 'User not found');
         $result = $service->dryRunAction($actionId, $inReachId, null);
@@ -224,9 +224,9 @@ final class ActionDryRunTest extends QaKernelTestCase
         $user = $this->participant('dry.othertable');
         $otherRecord = $this->saveRecord($user, [], 'qa_dry_other_table');
         $actionId = $this->visitAction('qa_dry_othertable');
-        $asAdmin = $this->asAdmin();
+        $reader = $this->asAdminReader();
 
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId, null, VersionRef::record($otherRecord, 1)), Response::HTTP_BAD_REQUEST, 'record_not_in_action_table');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, VersionRef::record($otherRecord, 1)), Response::HTTP_BAD_REQUEST, 'record_not_in_action_table');
     }
 
     public function testARecordOfOneParticipantWithAnotherUserIdIsRefused(): void
@@ -235,10 +235,10 @@ final class ActionDryRunTest extends QaKernelTestCase
         $other = $this->participant('dry.other');
         $recordId = $this->saveRecord($owner);
         $actionId = $this->visitAction('qa_dry_mismatch');
-        $asAdmin = $this->asAdmin();
+        $reader = $this->asAdminReader();
 
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId, (int) $other->getId(), VersionRef::record($recordId, 1)), Response::HTTP_BAD_REQUEST, 'dry_run_inputs_mismatch');
-        $result = $asAdmin->dryRunAction($actionId, (int) $owner->getId(), VersionRef::record($recordId, 1));
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, (int) $other->getId(), VersionRef::record($recordId, 1)), Response::HTTP_BAD_REQUEST, 'dry_run_inputs_mismatch');
+        $result = $reader->dryRunAction($actionId, (int) $owner->getId(), VersionRef::record($recordId, 1));
         self::assertTrue($result['outcome']['planned'], 'The matching pair is fine.');
     }
 
@@ -247,11 +247,11 @@ final class ActionDryRunTest extends QaKernelTestCase
         $owner = $this->participant('dry.malformed');
         $recordId = $this->saveRecord($owner);
         $actionId = $this->visitAction('qa_dry_malformed');
-        $asAdmin = $this->asAdmin();
+        $reader = $this->asAdminReader();
 
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId, null, 'not a reference'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId, null, 'page:' . $recordId . '@v1'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId + 100000, null, null), Response::HTTP_NOT_FOUND, 'Action not found');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, 'not a reference'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, 'page:' . $recordId . '@v1'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId + 100000, null, null), Response::HTTP_NOT_FOUND, 'Action not found');
     }
 
     public function testAnActionMarkedDeletedCannotBeDryRun(): void
@@ -260,8 +260,8 @@ final class ActionDryRunTest extends QaKernelTestCase
         $recordId = $this->saveRecord($user);
         $actionId = $this->visitAction('qa_dry_deleted');
         $this->asAdmin()->deleteAction($actionId);
-        $asAdmin = $this->asAdmin();
+        $reader = $this->asAdminReader();
 
-        $this->assertRefused(fn () => $asAdmin->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Action not found');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Action not found');
     }
 }

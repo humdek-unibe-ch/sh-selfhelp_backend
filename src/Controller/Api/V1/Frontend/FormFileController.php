@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\Frontend;
 
 use App\Exception\ServiceException;
+use App\Http\FileResponse;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\FormFileDelivery;
 use App\Service\CMS\FormFileUploadService;
@@ -51,7 +52,9 @@ final class FormFileController extends AbstractController
             return $denied ?? new Response('File not found', Response::HTTP_NOT_FOUND);
         }
 
-        return FormFileDelivery::response($file['absolutePath'], $this->formFileUploadService->originalName($file['absolutePath']));
+        return FileResponse::of(
+            FormFileDelivery::of($file['absolutePath'], $this->formFileUploadService->originalName($file['absolutePath']))
+        );
     }
 
     /**

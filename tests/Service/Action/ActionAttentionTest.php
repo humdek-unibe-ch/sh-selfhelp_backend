@@ -12,12 +12,13 @@ namespace App\Tests\Service\Action;
 use App\Entity\AttentionItem;
 use App\Entity\ScheduledJobRunnerRun;
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\CMS\Admin\AdminAttentionService;
 use App\Service\Core\AttentionService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\ScheduledJobRunnerService;
+use App\Service\Core\ScheduledJobStatusService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNotifier;
 use App\Service\Sync\SyncTag;
@@ -68,17 +69,18 @@ final class ActionAttentionTest extends QaKernelTestCase
     {
         $job = (new ScheduledJobFactory($this->em))->createFailingEmailJob($this->qaUser(), 'qa_attention_failed_delivery');
         $jobId = (int) $job->getId();
-        $scheduler = $this->service(JobSchedulerService::class);
+        $executor = $this->service(ScheduledJobExecutor::class);
+        $statuses = $this->service(ScheduledJobStatusService::class);
 
-        $scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
-        $scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         $this->tick();
 
         $item = $this->itemOf('delivery_failed', $jobId);
         self::assertNull($item['resolved_at'], 'The item is open.');
         self::assertCount(1, $this->attentionRows(null, $jobId), 'A failed job is not retried: one cause, one item.');
 
-        self::assertTrue($scheduler->deleteJob($jobId, LookupService::TRANSACTION_BY_BY_USER));
+        self::assertTrue($statuses->deleteJob($jobId, LookupService::TRANSACTION_BY_BY_USER));
 
         $item = $this->itemOf('delivery_failed', $jobId);
         self::assertNotNull($item['resolved_at'], 'The cause is gone with the job: the item closes by itself.');
@@ -97,7 +99,7 @@ final class ActionAttentionTest extends QaKernelTestCase
         }
         self::assertCount(3, $this->attentionRows(null, $jobId), 'Each kind opened one item, however often the cause was seen.');
 
-        self::assertTrue($this->service(JobSchedulerService::class)->deleteJob($jobId, LookupService::TRANSACTION_BY_BY_USER));
+        self::assertTrue($this->service(ScheduledJobStatusService::class)->deleteJob($jobId, LookupService::TRANSACTION_BY_BY_USER));
 
         foreach ($kinds as $kind) {
             $item = $this->itemOf($kind, $jobId);
@@ -135,7 +137,7 @@ final class ActionAttentionTest extends QaKernelTestCase
     {
         $job = (new ScheduledJobFactory($this->em))->createFailingEmailJob($this->qaUser(), 'qa_attention_manual');
         $jobId = (int) $job->getId();
-        $this->service(JobSchedulerService::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->service(ScheduledJobExecutor::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         $itemId = self::coerceInt($this->itemOf('delivery_failed', $jobId)['id']);
         $admin = $this->admin();
         $this->actAs($admin);

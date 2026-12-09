@@ -3,8 +3,8 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-26.
-Source of truth: `App\Controller\Api\V1\Admin\AdminDataController`, `App\Service\CMS\Admin\DataTableExportService`, the request schemas under `config/schemas/api/v1/requests/admin/`, and the `api_routes` rows seeded by `migrations/Version20260603092955.php`, `migrations/Version20260626121351.php` and `migrations/Version20260629074552.php`.
+Last verified: 2026-12-08 (the table list and the rows of the Data browser are read by `DataBrowserReader`, the column admin is `DataColumnAdminService`, and the export files are built by `DataTableExportService`, after the split of `AdminDataController`, `DataService` and `DataTableService`); 2026-11-26.
+Source of truth: `App\Controller\Api\V1\Admin\AdminDataController`, `App\Service\CMS\Admin\DataBrowserReader`, `App\Service\CMS\Admin\DataTableExportService`, `App\Service\CMS\DataColumnAdminService`, the request schemas under `config/schemas/api/v1/requests/admin/`, and the `api_routes` rows seeded by `migrations/Version20260603092955.php`, `migrations/Version20260626121351.php` and `migrations/Version20260629074552.php`.
 
 ## Overview
 
@@ -50,7 +50,7 @@ apply:
 2. **Per-table access** — `DataTableService::canAccessDataTable()` checks the
    caller's CRUD bits for that specific table.
 
-Read endpoints additionally branch on table access level:
+Read endpoints additionally branch on table access level (`DataBrowserReader`):
 - Callers with full (DELETE) access to the table get **all** rows.
 - Callers without it get **group-filtered** rows (only data from users in their
   accessible groups), computed server-side.

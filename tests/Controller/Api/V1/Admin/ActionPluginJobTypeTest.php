@@ -14,7 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Lookup;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;

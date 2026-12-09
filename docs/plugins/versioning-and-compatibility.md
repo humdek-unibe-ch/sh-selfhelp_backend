@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (plugin API 0.5.0: a manifest has one key per axis); 2026-11-30 (example uses an open core floor).
+Last verified: 2026-12-08 (the core-update preflight is `SystemUpdatePreflight`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (plugin API 0.5.0: a manifest has one key per axis); 2026-11-30 (example uses an open core floor).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin declares two version fields in `plugin.json`:
@@ -146,7 +146,7 @@ when a newer compatible release is published. Pinning is persisted on
 | API | `POST /cms-api/v1/admin/plugins/{id}/pin` and `…/unpin` (admin-only, mirror enable/disable). |
 | Resolver | [`PluginReleaseResolver`](../../src/Plugin/Registry/Unified/PluginReleaseResolver.php) does not select a newer version for a pinned plugin. |
 | Available updates | [`PluginAdminService::listAvailableUpdates()`](../../src/Plugin/Service/PluginAdminService.php) skips pinned plugins. |
-| Core update preflight | [`SystemUpdateService`](../../src/Service/System/SystemUpdateService.php) still reports a pinned + incompatible plugin as `blocking`, and the message hints to unpin/upgrade it before the core update. A pin never silently lets an incompatible core update through. |
+| Core update preflight | [`SystemUpdatePreflight`](../../src/Service/System/SystemUpdatePreflight.php) still reports a pinned + incompatible plugin as `blocking`, and the message hints to unpin/upgrade it before the core update. A pin never silently lets an incompatible core update through. |
 
 ## Standardized compatibility errors
 

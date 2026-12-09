@@ -35,7 +35,7 @@ final class AdminTestClockService extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly UserClock $clock,
-        private readonly AdminUserService $users,
+        private readonly AdminUserGuard $userGuard,
         private readonly UserContextService $userContext,
         private readonly TransactionService $transactions,
         private readonly CacheService $cache,
@@ -58,7 +58,7 @@ final class AdminTestClockService extends BaseService
         if ($isTest === false) {
             throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
         }
-        if (!$this->users->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
+        if (!$this->userGuard->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
             throw new ServiceException('Access denied', Response::HTTP_FORBIDDEN);
         }
         if (!is_numeric($isTest) || (int) $isTest !== 1) {

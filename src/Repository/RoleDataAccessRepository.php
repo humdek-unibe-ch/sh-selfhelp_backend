@@ -16,7 +16,7 @@ use App\Entity\Role;
 use App\Entity\RoleDataAccess;
 use App\Entity\User;
 use App\Entity\UsersGroup;
-use App\Service\Core\DeletedFilter;
+use App\Util\DeletedFilter;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -447,7 +447,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
      *
      * Buckets are mutually exclusive and `blocked` wins over any status, so a
      * blocked+invited user counts as blocked only. See
-     * AdminUserService::STATUS_BUCKETS for the contract.
+     * AdminUserReader::STATUS_BUCKETS for the contract.
      */
     private function applyUserStatusBucket(QueryBuilder $qb, string $bucket): void
     {
@@ -509,7 +509,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
                 $counts[$statusCode] += $n;
             }
             // A user without a status counts toward `total` only — see the
-            // contract on AdminUserService::STATUS_BUCKETS.
+            // contract on AdminUserReader::STATUS_BUCKETS.
         }
 
         return $counts;
@@ -641,7 +641,7 @@ class RoleDataAccessRepository extends ServiceEntityRepository
 
     /**
      * Get all users for admin users (SQL-based, no pagination)
-     * Returns all users formatted to match AdminUserService output
+     * Returns all users formatted to match AdminUserReader output
      *
      * @return array{users: list<array<string, mixed>>, pagination: array<string, mixed>} Formatted users
      */

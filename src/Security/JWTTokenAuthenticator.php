@@ -9,7 +9,7 @@
 namespace App\Security;
 
 use App\Entity\User;
-use App\Service\Auth\JWTService;
+use App\Http\RequestContext;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -70,7 +70,7 @@ class JWTTokenAuthenticator extends AbstractAuthenticator
         // Stash the decoded payload + raw token on the request so downstream
         // listeners (e.g. ApiSecurityListener for the impersonation audit
         // log) can read claims without re-decoding the JWT a second time.
-        $request->attributes->set('_jwt_payload', $payload);
+        $request->attributes->set(RequestContext::TOKEN_PAYLOAD_ATTRIBUTE, $payload);
         $request->attributes->set('_jwt_token', $token);
 
         // Assuming your JWT payload contains 'username' or 'email' as the user identifier

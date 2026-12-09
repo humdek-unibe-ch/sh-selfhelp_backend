@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
+Last verified: 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -69,7 +69,7 @@ jobs share action version, record version, position and recipient.
 
 ### 4. Delivery: claim, send, record
 
-`JobSchedulerService::executeJob()` claims a due job with one guarded `UPDATE` (committed), sends **outside** the claim
+`ScheduledJobExecutor::executeJob()` claims a due job with one guarded `UPDATE` (committed), sends **outside** the claim
 transaction, and records the result in its own transaction. Two runners, two ticks or a runner and a manual run never
 both run a job.
 
@@ -168,7 +168,7 @@ newer version of the action gets `job_converted`, a trigger that planned nothing
 
 Two moments are not columns of the job: when it was cancelled and when its texts were converted. The timeline reads them
 from the audit journal of the job (`transactions`, by table and row, `idx_transactions_table_entry`) through the sentence
-the writer logs: `Job cancelled by user` and `Job marked as deleted` (`JobSchedulerService`), `Scheduled job marked as
+the writer logs: `Job cancelled by user` and `Job marked as deleted` (`ScheduledJobStatusService`), `Scheduled job marked as
 deleted (<reason>)` (`ActionCleanupService`) and `Texts applied from <ref> to a job planned from <ref>`
 (`ActionQueuedJobService`). **Do not reword those sentences without updating `JobTimelineSource`:**
 `ParticipantTimelineRealFlowsTest` ends a job through every path and fails when a sentence changed.
@@ -192,6 +192,7 @@ All services live in `src/Service/Action/` unless noted.
 | `ActionJobExecutor` | claims and finishes a planning job in one transaction; retry, backoff, trigger-log `error`, attention |
 | `ActionPlanner` | plans the pinned actions of a job; dry run (`dryRun`) writes nothing |
 | `ActionSchedulerService`, `ActionScheduleCalculatorService` | blocks, jobs, reminders to `ScheduledJob` rows; dates per recipient in their timezone (`UserClock`), also from a record field |
+| `ActionJobContentBuilder` | what a planned job says: its texts rendered for one recipient, the addresses of a mail, the email, notification and plugin config |
 | `ActionConfigRuntimeService`, `ActionTemplateContextBuilder` | decode the config, interpolate `{{variables}}` with the record version's values |
 | `ActionRecipientResolverService`, `ActionConditionEvaluatorService` | recipients; conditions with the values they were judged on |
 | `ActionRandomizer`, `SeededDraw`, `ActionRandomizationSummary` | counts, sticky assignments, seeded sequences, summary |
@@ -200,7 +201,11 @@ All services live in `src/Service/Action/` unless noted.
 | `ActionRevisionService`, `ActionKeyService` | the `action` journal and the stable keys |
 | `ActionLifecycleService`, `ActionQueuedJobService` | pause, resume, delete, restore; keep, cancel or apply text for queued jobs |
 | `ActionAccessService`, `ActionBlinding` | resource type `action` (view, update, delete grants) and the arm blinding |
-| `Core\JobSchedulerService` | persistence, claim, send, record, `delivery_unknown`, `resolve-delivery` |
+| `Core\JobSchedulerService` | creates the job rows: config, recipient snapshots, reminder metadata, the wake signal |
+| `Core\ScheduledJobExecutor`, `Core\ScheduledJobDispatcher`, `Core\RecurringJobRequeuer` | claim, run by job type and record one job; queue the next run of a recurring job |
+| `Core\EmailJobExecutor`, `Core\NotificationJobExecutor`, `Core\FirebaseMessagingClient` | the delivery of an email and of a push (Firebase HTTP v1) |
+| `Core\UnfinishedJobService`, `Core\ScheduledJobStatusService` | `delivery_unknown` or `failed` for a job left running; cancel, delete, skip and `resolve-delivery` |
+| `Core\ScheduledJobCacheInvalidator` | what a change of one job clears in the cache |
 | `Core\UserClock`, `Core\AttentionService`, `Core\ScheduledJobEraser` | the clock per user, the needs-attention table, redaction |
 | `Core\TaskJobExecutorService` | add and remove groups (task jobs) |
 
@@ -322,7 +327,7 @@ tested without a host cron.
 
 ## Email Execution
 
-Email jobs are executed directly from `JobSchedulerService`.
+Email jobs are executed directly by `EmailJobExecutor` (the dispatcher calls it for every job of type `email`).
 
 Stored config includes:
 
@@ -366,8 +371,8 @@ Every scheduled `email` / `notification` job carries a `delivery_policy`
   always delivered. Set only by trusted backend paths
   (`UserValidationService`, etc.), never exposed as a casual admin toggle.
 
-Enforcement lives in `JobSchedulerService::executeEmailJob()` /
-`executeNotificationJob()` and returns a typed `ScheduledJobExecutionResult`
+Enforcement lives in `EmailJobExecutor::execute()` /
+`NotificationJobExecutor::execute()` and returns a typed `ScheduledJobExecutionResult`
 (`done` / `failed` / `skipped`). Skipped deliveries:
 
 - end in status `skipped_user_disabled_emails` or
@@ -438,7 +443,7 @@ The Docker scheduler container ticks `app:scheduled-jobs:execute-due` every
 minute; the command delegates to `ScheduledJobRunnerService::runDueJobs()`, which
 owns the operational concerns (settings, interval gate, lock, run history). All
 per-job execution still flows through the single
-`JobSchedulerService::executeJob()` entrypoint.
+`ScheduledJobExecutor::executeJob()` entrypoint.
 
 - `scheduled_job_runner_settings` — singleton row: `enabled`, `interval_seconds`
   (min 60), `max_jobs_per_run`, `lock_ttl_seconds`, `stale_running_after_seconds`.
@@ -519,12 +524,12 @@ neither the other jobs nor the scheduler. Both scheduler entrypoints pass
 `scheduler` container to change it. Without the option the command runs the jobs one after the other in its own
 process, as before.
 
-- **No job runs twice.** The child's `JobSchedulerService::executeJob()` claims the job with one guarded `UPDATE`
+- **No job runs twice.** The child's `ScheduledJobExecutor::executeJob()` claims the job with one guarded `UPDATE`
   (`claimQueuedJobForExecution()`), so two runners, two ticks or a runner and a manual run never both execute a job.
 - **Timeout per job type.** A plugin sets `scheduledJobs[].timeoutSeconds` (10 to 900) in its manifest; every other
   job type, the core ones included, gets 120 seconds (`ScheduledJobTimeouts`). A child that is still running after
   that is stopped (killed after a grace period of 3 seconds). The runner then ends the job
-  (`JobSchedulerService::endTimedOutJob()`), unless it reached an end state in the meantime: a job that sends and had been
+  (`UnfinishedJobService::endTimedOutJob()`), unless it reached an end state in the meantime: a job that sends and had been
   claimed becomes `delivery_unknown` with reason `timeout` (the claim is committed before the send, so the message may have
   gone out; see [Delivery](#4-delivery-claim-send-record)); any other job, and a job that was never claimed, becomes
   `failed` with the reason `timeout` in the transaction log. The other jobs of the tick run on. A child that dies by itself
@@ -612,8 +617,8 @@ To add a new action-driven job type:
 
 1. extend `ActionSchedulerService::resolveScheduledJobType()`
 2. persist its config in `JobSchedulerService::storeJobConfig()`
-3. execute it in `JobSchedulerService::executeByType()`; if it sends something outside the database, make
-   `JobSchedulerService::isSendingType()` know it (a plugin handler implements `PluginScheduledJobDeliveryAwareInterface`),
+3. execute it in `ScheduledJobDispatcher::executeByType()`; if it sends something outside the database, make
+   `ScheduledJobDispatcher::isSendingType()` know it (a plugin handler implements `PluginScheduledJobDeliveryAwareInterface`),
    so a job that was started and never finished becomes `delivery_unknown` and not `failed`
 4. document it in admin docs
 5. add tests, and a case in `tests/Service/Action/ActionSchedulingInvariantTest.php` if it changes what a plan produces
@@ -653,7 +658,7 @@ Check:
 - `src/Service/CMS/DataService.php`
 - `src/Controller/Api/V1/Auth/UserValidationController.php`
 - `src/Service/Action/ActionPlanQueue.php`, `ActionJobExecutor.php`, `ActionPlanner.php` (the planning job)
-- `src/Service/Action/ActionSchedulerService.php`
+- `src/Service/Action/ActionSchedulerService.php`, `ActionJobContentBuilder.php`
 - `src/Service/Action/ActionScheduleCalculatorService.php`
 - `src/Service/Action/ActionTemplateContextBuilder.php`
 - `src/Service/Action/ActionRandomizer.php`, `SeededDraw.php`, `ActionBlinding.php`, `ActionAccessService.php`
@@ -661,7 +666,10 @@ Check:
 - `src/Service/Action/ActionTriggerScanner.php`, `CoreRecurringJobs.php`, `ActionMembershipHook.php`, `ActionStopRuleService.php`
 - `src/Service/Core/UserClock.php`, `AttentionService.php`, `ScheduledJobEraser.php`
 - `tests/Service/Action/ActionSchedulingInvariantTest.php` (seeded invariant test of the scheduler, group `golden`)
-- `src/Service/Core/JobSchedulerService.php`
+- `src/Service/Core/JobSchedulerService.php` (creates the jobs)
+- `src/Service/Core/ScheduledJobExecutor.php`, `ScheduledJobDispatcher.php`, `RecurringJobRequeuer.php`, `ScheduledJobCacheInvalidator.php` (claim, run by type, record)
+- `src/Service/Core/EmailJobExecutor.php`, `NotificationJobExecutor.php`, `FirebaseMessagingClient.php` (delivery)
+- `src/Service/Core/UnfinishedJobService.php`, `ScheduledJobStatusService.php` (jobs left running; cancel, delete, resolve delivery)
 - `src/Service/Core/ScheduledJobRunnerService.php`
 - `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`
 - `src/Service/Core/ScheduledJobExecutionResult.php`

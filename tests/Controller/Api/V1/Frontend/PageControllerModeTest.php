@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * HTTP coverage for {@see \App\Controller\Api\V1\Frontend\PageController}:
  * the public page list / by-keyword endpoints, platform-mode resolution
- * (header > query; a `?mobile` flag names nothing), published-page rendering, the cross-platform
+ * (`X-Client-Type` only; a `?mobile` or `?platform` query names nothing), published-page rendering, the cross-platform
  * 404 guard, and the preview no-cache headers + preview auth gate.
  *
  * Page content is resolved exclusively by keyword (the legacy numeric-id route
@@ -55,16 +55,24 @@ final class PageControllerModeTest extends QaWebTestCase
         $this->assertResponseMatchesSchema('responses/common/_acl_page_definition');
     }
 
-    public function testListPagesAcceptsPlatformQuery(): void
+    public function testPlatformQueryWithoutHeaderIsTreatedAsWeb(): void
     {
-        $envelope = $this->jsonRequest('GET', self::BASE . '?platform=mobile');
-        $this->assertEnvelopeSuccess($envelope);
+        // `?platform=` is not a platform source: without `X-Client-Type` the mode is web.
+        $web = $this->jsonRequest('GET', self::BASE);
+        $this->assertEnvelopeSuccess($web);
+        $queryOnly = $this->jsonRequest('GET', self::BASE . '?platform=mobile');
+        $this->assertEnvelopeSuccess($queryOnly);
+
+        self::assertSame(
+            $this->pageKeywords($web),
+            $this->pageKeywords($queryOnly),
+            'A `?platform=` query must not switch the page list away from web.',
+        );
     }
 
     public function testListPagesIgnoresTheRemovedMobileFlag(): void
     {
-        // `?mobile` is not a way to name the platform any more (F499): the list is the web one,
-        // the same as without any platform hint, and `?platform=mobile` is the only query spelling.
+        // `?mobile` is not a way to name the platform any more (F499): the list is the web one.
         $web = $this->jsonRequest('GET', self::BASE);
         $this->assertEnvelopeSuccess($web);
         $flagged = $this->jsonRequest('GET', self::BASE . '?mobile=1');
@@ -75,6 +83,43 @@ final class PageControllerModeTest extends QaWebTestCase
             $this->pageKeywords($flagged),
             'A `?mobile` flag must not switch the page list to the mobile platform.',
         );
+    }
+
+    public function testMobileOnlyPageViaPlatformQueryWithoutHeaderIsRefusedAsWeb(): void
+    {
+        // A mobile-only page must stay unreachable when the caller only sends `?platform=mobile`.
+        // Create a mobile-only page and open it without the header.
+        $admin = $this->loginAsQaAdmin();
+        $created = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
+            'keyword' => 'qa_mode_mobile_only',
+            'pageAccessTypeCode' => 'mobile',
+            'headless' => false,
+            'openAccess' => true,
+            'url' => '/qa_mode_mobile_only',
+        ], $admin), Response::HTTP_CREATED);
+        $pageId = $created['id'] ?? null;
+        self::assertIsInt($pageId);
+
+        try {
+            $this->guestRequest('GET', self::BASE . '/by-keyword/qa_mode_mobile_only?platform=mobile');
+            self::assertSame(
+                Response::HTTP_NOT_FOUND,
+                $this->client->getResponse()->getStatusCode(),
+                '`?platform=mobile` without X-Client-Type must be treated as web and refuse a mobile-only page.',
+            );
+
+            $this->guestRequest('GET', self::BASE . '/by-keyword/qa_mode_mobile_only', [
+                'HTTP_X_CLIENT_TYPE' => 'mobile',
+                'HTTP_X_CLIENT_VERSION' => '0.2.0',
+            ]);
+            self::assertSame(
+                Response::HTTP_OK,
+                $this->client->getResponse()->getStatusCode(),
+                'X-Client-Type: mobile must reach a mobile-only page.',
+            );
+        } finally {
+            $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $pageId, null, $admin);
+        }
     }
 
     // -- single page (by keyword) ------------------------------------------

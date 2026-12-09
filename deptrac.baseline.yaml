@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# F575 layer breaks that stay: the two field translation repositories read
+# through TranslationResolver (a service). The text store (task
+# 2026-12-04-text-store, its P1) deletes both classes, and this list with them.
+# Every other break was fixed in task 2026-12-08-architecture-cleanup (part 1).
+# The named response-formatter exception is allowed by its own layer in
+# deptrac.yaml, not by skip entries here.
+# This file only shrinks; never add entries.
+
+deptrac:
+  skip_violations:
+    App\Repository\PagesFieldsTranslationRepository:
+      - App\Service\CMS\Translation\TranslationResolver
+    App\Repository\SectionsFieldsTranslationRepository:
+      - App\Service\CMS\Translation\TranslationResolver

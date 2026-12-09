@@ -20,8 +20,9 @@ use App\Plugin\Event\Lifecycle\PluginUpdatedEvent;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\ScheduledJob\PluginJobQueueInterface;
 use App\Service\Cache\Core\CacheService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
+use App\Service\Core\UnfinishedJobService;
 use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -53,14 +54,16 @@ final class PluginRecurringJobTest extends QaKernelTestCase
 
     private Connection $db;
     private EventDispatcherInterface $events;
-    private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
+    private UnfinishedJobService $unfinished;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->db = $this->em->getConnection();
         $this->events = $this->service(EventDispatcherInterface::class);
-        $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
+        $this->unfinished = $this->service(UnfinishedJobService::class);
     }
 
     protected function tearDown(): void
@@ -194,7 +197,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         $hourly = $byName['qa_hourly'];
         $sweep = $byName[self::NAME];
 
-        $this->scheduler->executeJob($sweep['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($sweep['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         $after = $this->jobs('queued');
         self::assertCount(2, $after, 'The run of one entry queued its next job; the other entry is untouched.');
@@ -212,7 +215,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         // The scheduler was away for days: the next run is counted from now, not from the old time.
         $this->setDue($first['id'], $this->now()->modify('-3 days'));
 
-        $result = $this->scheduler->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         self::assertSame('done', $result->getStatus()->getLookupCode());
@@ -232,7 +235,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         // The QA handler returns false for a job whose config says `fail`.
         $this->db->executeStatement("UPDATE scheduled_jobs SET config = JSON_SET(config, '$.fail', TRUE) WHERE id = :id", ['id' => $first['id']]);
 
-        $result = $this->scheduler->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         self::assertSame('failed', $result->getStatus()->getLookupCode());
@@ -248,7 +251,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         $this->enable($plugin);
         $first = $this->jobs()[0];
 
-        $marked = $this->scheduler->failJob($first['id'], 'timeout', LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $marked = $this->unfinished->failJob($first['id'], 'timeout', LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertTrue($marked);
         self::assertSame(['failed'], array_column($this->jobs('failed'), 'status'));
@@ -264,7 +267,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         $this->enable($plugin);
         $this->removeAllJobs();
         $id = $this->queue()->queueNow(QaPlatformPluginFixture::PLUGIN_ID, QaPlatformPluginFixture::SWEEP_JOB, [], null);
-        $this->scheduler->executeJob($id, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($id, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertSame([], $this->jobs('queued'), 'Only a job with a `recurring` name is requeued.');
     }
@@ -279,7 +282,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         $this->em->flush();
         $this->service(PluginCacheInvalidator::class)->invalidatePluginSurfaceCaches();
 
-        $this->scheduler->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertSame([], $this->jobs('queued'));
     }
@@ -291,7 +294,7 @@ final class PluginRecurringJobTest extends QaKernelTestCase
         $plugin = $this->install(enabled: false);
         $this->enable($plugin);
         $first = $this->jobs()[0];
-        $this->scheduler->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($first['id'], LookupService::TRANSACTION_BY_BY_SYSTEM);
         self::assertCount(1, $this->jobs('queued'));
 
         $this->disable($plugin);

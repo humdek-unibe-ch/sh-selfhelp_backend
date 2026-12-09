@@ -3,19 +3,23 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend, generic data store (`data_rows` and the revision journal `revisions`, `revision_changes`, `revision_values`; migrations `Version20261113120906` (the first history tables), `Version20261126124832` (content reference), `Version20261128000042` (the journal, the deleted marker, the trace columns) and `Version20261128172300` (on-behalf entry, the participant timeline, the index `idx_transactions_table_entry`)).
-Last verified: 2026-12-01 (the journal kind `navigation_item` and the door `translation` checked against the code; the rest as verified on 2026-11-28).
-Source of truth: `DataService`, `App\Service\Revision\*` (`RevisionJournal`, `RevisionKindAdapter`, `RevisionTraceResolver`, `RevisionOrigin`, `ActorKind`, `Kind\NavigationItemRevisionAdapter`), `NavigationItemJournal` (`App\Service\CMS\Admin`), `App\Service\CMS\DataRevision\*` (`RecordRevisionAdapter`, `DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `DeletedMarker`, `DeletedFilter`, `ScheduledJobEraser`, `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `ScheduledJobHistoryTest`, `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`; for part 4 `OnBehalfGuard`, `ManagedUsersService`, `AdminUserTimelineService` with `App\Service\CMS\Admin\Timeline\*`, `PluginRevisionJournal`, `PluginRandomSeed` and the tests `FormOnBehalfTest`, `ManagedUsersTest`, `AdminUserTimelineTest`, `AdminUserTimelineQueryCountTest`, `ParticipantTimelineRealFlowsTest`, `ParticipantTimelineBlindingTest`, `PluginRevisionJournalTest`, `PluginRandomSeedTest`.
+Last verified: 2026-12-08 (asset and navigation_item writers after the part 9 split: `AdminAssetWriter`, `AdminNavigationItemService`, `NavigationBundleImporter`; the write protocol is `DataService` and its parts in `App\Service\CMS\DataWrite\`: `RecordWriteGuard`, `RecordRowMarks`, `RecordChangeAnnouncer`, `RecordRowWriter`, `RecordRestoreService`, `RecordExclusionService`, after the split of `DataService`; the job origin is opened by `ScheduledJobDispatcher` and the cancellation sentences are logged by `ScheduledJobStatusService`, after the split of `JobSchedulerService`; `DeletedFilter` is `App\Util\DeletedFilter`; `RevisionTraceResolver` asks the request context whether a request exists; the writers of the `page_access`, `group` and `role` kinds after the split of `AdminGroupService` and `AdminRoleService`: `AdminGroupPageAccessService`, `AdminRolePermissionService`); 2026-12-01 (the journal kind `navigation_item` and the door `translation` checked against the code; the rest as verified on 2026-11-28).
+Source of truth: `DataService`, `App\Service\CMS\DataWrite\*` (`RecordWriteGuard`, `RecordRowMarks`, `RecordChangeAnnouncer`, `RecordRowWriter`, `RecordRestoreService`, `RecordExclusionService`), `App\Service\Revision\*` (`RevisionJournal`, `RevisionKindAdapter`, `RevisionTraceResolver`, `RevisionOrigin`, `ActorKind`, `Kind\NavigationItemRevisionAdapter`), `NavigationItemJournal` (`App\Service\CMS\Admin`), `App\Service\CMS\DataRevision\*` (`RecordRevisionAdapter`, `DataRevisionService`, `DataRestoreService`, `DataRevisionErasureService`, `RecordWriteContext`, `RestorePlan`, `ContentRef`, `RecordContentRefReader`), `DeletedMarker`, `App\Util\DeletedFilter`, `ScheduledJobEraser`, `PageContentRefService`, `ContentVersionPins`, `FormListHistoryService`, and the tests `RevisionJournalTest`, `RevisionHeaderTraceTest`, `DeletedMarkerTest`, `ScheduledJobHistoryTest`, `DataRevisionTest`, `DataRevisionRaceTest`, `DataRevisionErasureTest`, `FormRecordVersionTest`, `RecordContentRefTest`, `PluginPinnedVersionTest`, `PluginRecordEventsTest`; for part 4 `OnBehalfGuard`, `ManagedUsersService`, `AdminUserTimelineService` with `App\Service\CMS\Admin\Timeline\*`, `PluginRevisionJournal`, `PluginRandomSeed` and the tests `FormOnBehalfTest`, `ManagedUsersTest`, `AdminUserTimelineTest`, `AdminUserTimelineQueryCountTest`, `ParticipantTimelineRealFlowsTest`, `ParticipantTimelineBlindingTest`, `PluginRevisionJournalTest`, `PluginRandomSeedTest`.
 
 Every change to a record of the generic data store is a **revision**, and every
 record has a **version**. Together they give two things the platform did not have:
 a save that cannot silently overwrite another save, and a readable history with
 comparison and restore. No new concept: the history lives with the record in the
-generic store, is written only by `DataService`, and is read only through the
+generic store, is written only by `DataService` and its parts, and is read only through the
 existing access rules.
 
 ## The version protocol (writing)
 
-`DataService` is the only writer of the store. Inside **the same database
+`DataService` is the only writer of the store: `saveData()` and `deleteData()` are the door, and the classes of
+`App\Service\CMS\DataWrite\` are its parts (`RecordWriteGuard` the checks and the lock, `RecordRowWriter` the cells and
+the revision, `RecordRowMarks` the marks of the row, `RecordChangeAnnouncer` the events, the cache and the notice);
+`RecordRestoreService` and `RecordExclusionService` run the same protocol for a restore and for marking a record
+excluded. Inside **the same database
 transaction** as the change it:
 
 1. takes the record lock and reads `data_rows.version` (`DataRevisionService::lockRecord`);
@@ -60,7 +64,7 @@ Every revision names its writer from facts only the host knows (`RevisionTraceRe
 | `actor_kind` | `user` (somebody is signed in), `visitor` (nobody is, on a person's request or a web request: a person without an account on a public page), `job` (a scheduled job is running or the source is `job`), `system` (a command, an import, the baseline), `on_behalf` (named by the context; the flows that write for another person set it) |
 | `id_users` | the effective actor; while an administrator impersonates a user this is the **impersonated** user |
 | `id_impersonating_users` | the administrator behind it; shown as `impersonated_by` in the history |
-| `id_scheduled_jobs` | the job that wrote it (shown as `job_id`); `JobSchedulerService` opens a `RevisionOrigin` for the job it executes, so every write inside the job handler, core or plugin, names it. NULL when the job row is deleted later |
+| `id_scheduled_jobs` | the job that wrote it (shown as `job_id`); `ScheduledJobDispatcher` opens a `RevisionOrigin` for the job it executes, so every write inside the job handler, core or plugin, names it. NULL when the job row is deleted later |
 | `writer` | `core@<selfhelp.cms_version>` for the host itself, `plugin:<id>@<semver>` for a plugin (`PluginRecordWriter::saveFor`, or a job handler of a plugin job type, resolved from the plugin registry) |
 | `random_seed` | `RecordWriteContext::withRandomSeed()` (1 to 191 characters): the seed a writer used for a random choice, so a randomised outcome can be reproduced; NULL otherwise |
 
@@ -115,14 +119,14 @@ Rules:
 
 ## Record events for plugins
 
-After the commit of every record save (create, update, restore, quick action) and delete, `DataService` hands a `RecordSavedEvent` or `RecordDeletedEvent` to the plugin domain event dispatcher (contract C24, `record.saved` and `record.deleted`). The dispatcher waits for the outermost transaction to commit, drops the event when it rolls back, and delivers only to listeners of enabled plugins whose manifest `listens` names the event. The saved event carries the reference of the write that raised it (null when the write named none). A write that was refused (a stale version, a malformed or unregistered reference) announces nothing. The event is information only: a listener plans work, it never changes the record. Erasing the content of a table (`DataTableService::eraseDataTable`) and purging a plugin (`PluginPurger`) announce a `RecordDeletedEvent` for each record that was still live (F249); marking a table deleted announces nothing.
+After the commit of every record save (create, update, restore, quick action) and delete, `RecordChangeAnnouncer` (called by `DataService` and the restore and exclusion classes) hands a `RecordSavedEvent` or `RecordDeletedEvent` to the plugin domain event dispatcher (contract C24, `record.saved` and `record.deleted`). The dispatcher waits for the outermost transaction to commit, drops the event when it rolls back, and delivers only to listeners of enabled plugins whose manifest `listens` names the event. The saved event carries the reference of the write that raised it (null when the write named none). A write that was refused (a stale version, a malformed or unregistered reference) announces nothing. The event is information only: a listener plans work, it never changes the record. Erasing the content of a table (`DataTableService::eraseDataTable`) and purging a plugin (`PluginPurger`) announce a `RecordDeletedEvent` for each record that was still live (F249); marking a table deleted announces nothing.
 
 ## Deleted records
 
 Deleting a record **marks** it: `data_rows.deleted_at` (UTC) and `data_rows.id_deleted_by_users` (contract C3), the same marker the other deletable kinds carry (`actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `cms_apps`). Nothing is removed: the cells, the history and the files stay, and the record can be restored. `DataService::deleteData` marks the row, still sets the trigger type `deleted` (the **event**, read by actions and the analytics) and writes the `delete` revision, all in one transaction.
 
 - **Readers.** Every reader of records leaves a marked record out unless it asks for it: the data query engine (`DataQuery::$excludeDeleted`, default true), the data browser and its exports, the form list and its quick actions, the file readers and downloads, the table statistics and the analytics. A marked record cannot be written again (`saveData` finds no record, a second delete and a restore answer 404), but its history stays readable.
-- **Code.** Readers use `DeletedFilter` (`Exclude`, `Only`, `Include`; `sql($alias)`, `applyTo($queryBuilder, $alias)`, `fromRequestValue()` for an API parameter), writers use `DeletedMarker` (`mark`, `restore`, `isDeleted`, `detachUser`; only the listed tables). The first mark is kept when an item is marked twice.
+- **Code.** Readers use `App\Util\DeletedFilter` (`Exclude`, `Only`, `Include`; `sql($alias)`, `applyTo($queryBuilder, $alias)`, `fromRequestValue()` for an API parameter), writers use `DeletedMarker` (`mark`, `restore`, `isDeleted`, `detachUser`; only the listed tables). The first mark is kept when an item is marked twice.
 - **Erasing a user** sets `id_deleted_by_users` to NULL on what they deleted; the record stays deleted.
 
 ## The other kinds of the journal (December 2026 rework, part 2)
@@ -134,12 +138,12 @@ writes a new revision, never rewinds (and a page version is restored into the DR
 | Kind | Scope | A version is | Written by | Read through |
 | --- | --- | --- | --- | --- |
 | `page` | `page:<id>` | the snapshot of a page when it was published: settings, every section in every language, what it was bound to (`bound_items`, `bound_assets`) | `PageVersionService` (publish, publish version, unpublish; the version list, compare and restore read it) | the version routes of a page; `page:<id>@v<n>` on record revisions |
-| `page_access` | `page_access:<id>` | who may reach the page: its groups, its routes, open access | `AdminPageService`, `PageRouteService`, `AdminGroupService` | `GET /admin/pages/{id}/access-history` |
-| `asset` | `asset:<id>` | what an uploaded file is: hash of its bytes, name, extension, folder, groups that view it | `AdminAssetService` | `GET /admin/assets/{id}/history`; `asset:<id>@v<n>` pinned by a queued mail |
-| `group` | `group:<id>` | name, description, flags and page-access list of a group | `AdminGroupService` | `GET /admin/groups/{id}/history` |
-| `role` | `role:<id>` | name, description, superuser flag, permissions and data-access grants | `AdminRoleService`, `AdminDataAccessService`, `ResourceGrantService` | `GET /admin/roles/{id}/history`; `RevisionJournal::versionAt()` |
+| `page_access` | `page_access:<id>` | who may reach the page: its groups, its routes, open access | `AdminPageService`, `PageRouteService`, `AdminGroupPageAccessService` | `GET /admin/pages/{id}/access-history` |
+| `asset` | `asset:<id>` | what an uploaded file is: hash of its bytes, name, extension, folder, groups that view it | `AdminAssetWriter` (via `AdminAssetService`) | `GET /admin/assets/{id}/history`; `asset:<id>@v<n>` pinned by a queued mail |
+| `group` | `group:<id>` | name, description, flags and page-access list of a group | `AdminGroupService`, `AdminGroupPageAccessService` | `GET /admin/groups/{id}/history` |
+| `role` | `role:<id>` | name, description, superuser flag, permissions and data-access grants | `AdminRoleService`, `AdminRolePermissionService`, `AdminDataAccessService`, `ResourceGrantService` | `GET /admin/roles/{id}/history`; `RevisionJournal::versionAt()` |
 | `membership` | `membership:<userId>` | the groups and the roles one user holds | `MembershipRecorder`, on **every** path that changes them | `GET /admin/users/{id}/memberships/history`; `membership_ref` on revisions |
-| `navigation_item` | `navigation_item:<id>` | what a menu item is and says: its menu, type, parent, page, external URL, icons, position, layer, children presentation, pager, active flag, its stored label, and its `label`, `description` and `aria_label` per language (a text that is empty is no part) | `NavigationItemJournal`, called by `AdminNavigationService` (create, update, move, texts, delete; the Translations save writes a menu text through it), `NavigationAssignmentService` (the page-create assignment) and `NavigationExportImportService` (a bundle import, door `import`) | `GET /admin/navigation/items/{item_id}/history` |
+| `navigation_item` | `navigation_item:<id>` | what a menu item is and says: its menu, type, parent, page, external URL, icons, position, layer, children presentation, pager, active flag, its stored label, and its `label`, `description` and `aria_label` per language (a text that is empty is no part) | `NavigationItemJournal`, called by `AdminNavigationItemService` (create, update, move, texts, delete; the Translations save writes a menu text through it), `NavigationAssignmentService` (the page-create assignment) and `NavigationBundleImporter` (a bundle import, door `import`) | `GET /admin/navigation/items/{item_id}/history` |
 
 - **Live reads never read the journal** (rule 5.6b). What is decided or served comes from the live rows; for a page, a
   copy on the page itself (`pages.published_json`, `pages.published_version`) that only publish writes. The journal is
@@ -214,7 +218,7 @@ costs the same however many events a page holds (19 queries for a page of 8 and 
 
 - The moment a job was cancelled, or its texts were brought to a newer version, is read from the audit journal of the job
   (`transactions`, found by table and row through `idx_transactions_table_entry`, migration `Version20261128172300`) by
-  the sentence the writer logs (`JobSchedulerService`, `ActionCleanupService`, `ActionQueuedJobService`).
+  the sentence the writer logs (`ScheduledJobStatusService`, `ActionCleanupService`, `ActionQueuedJobService`).
   `ParticipantTimelineRealFlowsTest` ends a job through every one of those paths, so a changed sentence fails a test
   instead of silently dropping a line.
 - Access is three steps: the caller needs *read* on a group of the participant (else `404`, the same as an unknown user);

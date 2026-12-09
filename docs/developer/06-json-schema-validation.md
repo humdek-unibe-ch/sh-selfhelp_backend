@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-01.
+Last verified: 2026-12-08 (the service takes the project directory, not the kernel).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -92,6 +92,7 @@ use JsonSchema\Validator;
 use JsonSchema\Constraints\Constraint;
 use JsonSchema\Uri\UriRetriever;
 use JsonSchema\SchemaStorage;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class JsonSchemaValidationService
 {
@@ -100,10 +101,10 @@ class JsonSchemaValidationService
     private UriRetriever $retriever;
     private SchemaStorage $schemaStorage;
 
-    public function __construct(KernelInterface $kernel)
+    public function __construct(#[Autowire('%kernel.project_dir%')] string $projectDir)
     {
         // Set up the base directory for schemas
-        $this->schemaBaseDir = $kernel->getProjectDir() . '/config/schemas/api/v1/';
+        $this->schemaBaseDir = $projectDir . '/config/schemas/api/v1/';
         $this->schemaBaseDir = str_replace('\\', '/', $this->schemaBaseDir);
 
         // Configure the URI retriever

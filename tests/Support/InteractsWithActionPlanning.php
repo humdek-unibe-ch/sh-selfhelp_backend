@@ -15,15 +15,16 @@ use App\Entity\Group;
 use App\Entity\Lookup;
 use App\Entity\Role;
 use App\Entity\User;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionKeyService;
 use App\Service\Action\ActionPlanQueue;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\Admin\AdminActionReader;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\DataService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\RoleDataAccessFactory;
@@ -95,6 +96,14 @@ trait InteractsWithActionPlanning
         $this->actAs($this->admin());
 
         return $this->service(AdminActionService::class);
+    }
+
+    /** The read side of the actions (detail, list, history, comparison, trigger log, dry run), called as qa.admin like {@see asAdmin()}. */
+    protected function asAdminReader(): AdminActionReader
+    {
+        $this->actAs($this->admin());
+
+        return $this->service(AdminActionReader::class);
     }
 
     /** The id of a trigger type lookup (`finished`, `group_joined`, ...). */
@@ -410,7 +419,7 @@ trait InteractsWithActionPlanning
     /** Run one job the way the scheduler tick runs it. */
     protected function runJob(int $jobId): void
     {
-        $this->service(JobSchedulerService::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->service(ScheduledJobExecutor::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
         $this->em->clear();
     }
 

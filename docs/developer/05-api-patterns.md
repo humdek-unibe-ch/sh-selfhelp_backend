@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-03.
+Last verified: 2026-12-08 (the user list service is `AdminUserReader::getFilteredUsers`, checked against the code); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
@@ -305,7 +305,7 @@ if (canReadPages) {
 
 There is no global pagination layer. Lists that page do it in their service and return a `pagination` block next
 to the items in `data`; `meta` holds only `version` and `timestamp`. Example: `GET /admin/users?page=2&pageSize=20`
-(`AdminUserController::getUsers`, `AdminUserService::getFilteredUsers`):
+(`AdminUserController::getUsers`, `AdminUserReader::getFilteredUsers`):
 
 ```json
 {

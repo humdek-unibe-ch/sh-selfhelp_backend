@@ -24,7 +24,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * — the Docker scheduler / cron entrypoint (plan Phase 11: command tests).
  *
  * Asserts the bulk due-executor contract through the real
- * {@see \App\Service\Core\JobSchedulerService::executeJob()} path the immediate
+ * {@see \App\Service\Core\ScheduledJobExecutor::executeJob()} path the immediate
  * and by-id executors also use: a due queued job runs to `done`, a future-dated
  * job is left untouched, a domain failure flips the exit code, and `--limit`
  * caps how many due jobs run in one tick. No real outbound (null mailer).

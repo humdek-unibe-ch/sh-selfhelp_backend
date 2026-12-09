@@ -11,14 +11,14 @@ namespace App\Tests\Integration\Service\Core;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
  * Issue #29 delivery-preference enforcement inside the single per-job execution
- * path {@see JobSchedulerService::executeJob()} that every scheduler caller uses.
+ * path {@see ScheduledJobExecutor::executeJob()} that every scheduler caller uses.
  *
  * A disabled communication preference is an intentional, audited skip — it ends
  * in a `skipped_*` status (never `failed`), records the execution time, and does
@@ -27,13 +27,13 @@ use App\Tests\Support\QaKernelTestCase;
  */
 final class JobSchedulerPreferenceTest extends QaKernelTestCase
 {
-    private JobSchedulerService $jobScheduler;
+    private ScheduledJobExecutor $jobExecutor;
     private ScheduledJobFactory $jobs;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->jobScheduler = $this->service(JobSchedulerService::class);
+        $this->jobExecutor = $this->service(ScheduledJobExecutor::class);
         $this->jobs = new ScheduledJobFactory($this->em);
     }
 
@@ -42,7 +42,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
         $user = $this->userWithEmailPreference(false);
         $job = $this->jobs->createDueQueuedEmailJob($user, 'qa_pref_email_disabled');
 
-        $executed = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertNotFalse($executed);
         $this->em->refresh($job);
@@ -72,7 +72,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
             ]],
         );
 
-        $executed = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertNotFalse($executed);
         $this->em->refresh($job);
@@ -98,7 +98,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
             ]],
         );
 
-        $executed = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertNotFalse($executed);
         $this->em->refresh($job);
@@ -128,7 +128,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
             ]],
         );
 
-        $executed = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertNotFalse($executed);
         $this->em->refresh($job);
@@ -140,13 +140,13 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
         $user = $this->userWithEmailPreference(true);
         $job = $this->jobs->createDueQueuedEmailJob($user, 'qa_pref_double_execute');
 
-        $first = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $first = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
         self::assertNotFalse($first);
         $this->em->refresh($job);
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_DONE, $job->getStatus()->getLookupCode());
 
         // The job is no longer queued; the atomic claim must reject re-execution.
-        $second = $this->jobScheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $second = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
         self::assertFalse($second, 'A done job must not be claimable for a second execution.');
     }
 

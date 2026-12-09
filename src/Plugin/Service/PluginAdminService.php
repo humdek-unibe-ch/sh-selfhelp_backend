@@ -1113,6 +1113,35 @@ final class PluginAdminService extends BaseService
     }
 
     /**
+     * The feature flags of an enabled plugin as the public manifest lists them: flag key => whether it is on. Each
+     * flag the manifest declares starts at its `defaultEnabled`; a global switch set in the admin wins over that
+     * default; a key the manifest does not declare stays out.
+     *
+     * @return array<string, bool>
+     */
+    public function publicFeatureFlags(Plugin $plugin): array
+    {
+        $manifestArray = $plugin->getManifestJson();
+        $featureFlagDefaults = [];
+        $featureFlags = $manifestArray['featureFlags'] ?? null;
+        if (is_array($featureFlags)) {
+            foreach ($featureFlags as $flag) {
+                if (!is_array($flag) || !isset($flag['key']) || !is_scalar($flag['key'])) {
+                    continue;
+                }
+                $featureFlagDefaults[(string) $flag['key']] = (bool) ($flag['defaultEnabled'] ?? false);
+            }
+        }
+        foreach ($this->featureFlags->findGlobalFlags($plugin) as $override) {
+            if (array_key_exists($override->getFlagKey(), $featureFlagDefaults)) {
+                $featureFlagDefaults[$override->getFlagKey()] = $override->isEnabled();
+            }
+        }
+
+        return $featureFlagDefaults;
+    }
+
+    /**
      * @param array<string,mixed> $data
      * @return array<string,mixed>
      */

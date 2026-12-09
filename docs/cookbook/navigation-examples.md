@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and CMS operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend `0.1.33+`.
-Last verified: 2026-12-04 (a page bundle with `navigation.assignments` is refused, not ignored); the rest 2026-07-02.
+Last verified: 2026-12-07 (a page bundle with `navigation.assignments` is refused by request schema validation); the rest 2026-07-02.
 Source of truth: `sh-selfhelp_frontend/examples/`, `NavigationExportImportService`, admin navigation import API.
 
 ## Canonical example location
@@ -44,4 +44,4 @@ Import via **Navigation → Export / Import** (or `POST /cms-api/v1/admin/naviga
 | `selfhelp/page-bundle` v2.0 | Pages, sections, routes, optional data — **no menu membership** |
 | `selfhelp/navigation-bundle` v1.0 | Menu trees, item metadata, optional embedded pages |
 
-A page bundle that carries `navigation.assignments` is refused on validation (`navigation_assignments_not_supported`): remove the key and assign the pages in the Navigation builder.
+A page bundle that carries `navigation.assignments` is refused by request schema validation (400 naming the key): remove the key and assign the pages in the Navigation builder.

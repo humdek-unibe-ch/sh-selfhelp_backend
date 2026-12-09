@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Action;
 
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
 

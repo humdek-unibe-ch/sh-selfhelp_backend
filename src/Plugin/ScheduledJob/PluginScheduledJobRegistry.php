@@ -18,7 +18,7 @@ use App\Entity\ScheduledJob;
  *
  * Wired with `!tagged_iterator selfhelp.plugin.scheduled_job_handler`
  * in `config/services.yaml`. Used by
- * {@see \App\Service\Core\JobSchedulerService::executeByType()} to
+ * {@see \App\Service\Core\ScheduledJobDispatcher::executeByType()} to
  * dispatch plugin-contributed scheduled jobs at runtime — without it
  * the `ScheduledJobTypeEvent.handlerServiceId` field was admin-UI-
  * only data that the scheduler silently ignored.

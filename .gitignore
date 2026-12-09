@@ -19,6 +19,8 @@
 ###> phpunit/phpunit ###
 /phpunit.xml
 /.phpunit.cache/
+/.deptrac.cache
+.deptrac.cache
 /build/
 ###< phpunit/phpunit ###
 

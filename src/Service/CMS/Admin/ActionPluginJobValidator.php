@@ -13,7 +13,7 @@ use App\Exception\ServiceException;
 use App\Plugin\Resource\ResourceBindingGuard;
 use App\Plugin\ScheduledJob\PluginActionJobTypes;
 use App\Plugin\ScheduledJob\PluginJobConfigValidator;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
 use Symfony\Component\HttpFoundation\Response;

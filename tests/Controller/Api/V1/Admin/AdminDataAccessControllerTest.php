@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataTable;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
@@ -200,7 +201,7 @@ final class AdminDataAccessControllerTest extends QaWebTestCase
         self::assertInstanceOf(DataTable::class, $table);
 
         // Full-table read (ownEntriesOnly = false, userId = -1) returns all owners' rows.
-        $rows = $this->dataService->getData((int) $table->getId(), '', false, null, false, true);
+        $rows = $this->service(DataReadService::class)->getData((int) $table->getId(), '', false, null, false, true);
         $owners = [];
         foreach ($rows as $rawRow) {
             $row = $this->asArray($rawRow);

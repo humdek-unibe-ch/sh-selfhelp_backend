@@ -67,9 +67,13 @@ services:
       MERCURE_PUBLISHER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
       MERCURE_SUBSCRIBER_JWT_KEY: "!ChangeThisTestMercureHubJWTSecretKey!"
       # Permissive on purpose: this hub only ever sees throwaway test data.
+      # `cors_origins` lists the browser origins instead of `*`: a browser refuses a wildcard answer for a
+      # credentialed request, and the mobile web build subscribes with the hub cookie (`EventSource` with
+      # credentials). Defaults: the frontend (3000 dev, 3100 QA stack) and the mobile web app (8190, `npm run
+      # test:dev`). `MERCURE_TEST_CORS_ORIGINS` (space separated) replaces them, e.g. for a moved port.
       MERCURE_EXTRA_DIRECTIVES: |
         anonymous
-        cors_origins *
+        cors_origins ${MERCURE_TEST_CORS_ORIGINS:-http://localhost:3000 http://127.0.0.1:3000 http://localhost:3100 http://127.0.0.1:3100 http://localhost:8190 http://127.0.0.1:8190}
         publish_origins *
         subscriptions
     ports:

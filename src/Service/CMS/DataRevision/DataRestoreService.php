@@ -22,7 +22,7 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * It decides nothing about WHO may restore: that is the caller's access check
  * (the page, the list occurrence, the table grant, the record's owner). It also
- * does not own the transaction, the record lock or the version: `DataService`
+ * does not own the transaction, the record lock or the version: `RecordRestoreService`
  * runs {@see apply()} inside its write protocol, so a restore is just another
  * write: it takes the lock, refuses a stale `expected_version`, appends one
  * `restore` revision and never rewinds or deletes the history it restores from.

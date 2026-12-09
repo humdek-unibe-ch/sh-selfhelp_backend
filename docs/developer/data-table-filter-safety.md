@@ -3,8 +3,8 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `sh-selfhelp_backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-11-30  
-**Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`
+**Last verified:** 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `EntryRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
+**Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`, `App\Service\CMS\LegacyDataTableReader`, `App\Service\CMS\DataRead\DataReadService`, `App\Service\CMS\Admin\DataBrowserReader`
 
 Authors write filter fragments in the CMS (`data_config` filters, the `filter` of
 an `entry-list`). They are **never trusted** from the CMS UI or from a bundle
@@ -32,19 +32,19 @@ that has no structured form, so there is no text left to inject into).
 | AND glue | Bare conditions receive a leading `AND` in one place (`glueLeadingAnd`) |
 | Translation | `LegacyFilterTranslator` accepts comparisons, `[NOT] IN`, `BETWEEN`, `IS [NOT] NULL`, `LIKE` with only a leading/trailing `%`, `AND`/`OR`/parentheses, `ORDER BY`, `LIMIT`. Functions, sub-queries, arithmetic, `GROUP BY`, inner wildcards and unknown columns are refused with a message naming the part. A refused read returns nothing; the admin preview reports it |
 | Binding | The engine binds every value; a number written without quotes compares as a number; a quoted value compares as the column's declared type (`data_cols.id_value_type`) |
-| `record_id` on entry-record | **Not via author filter.** `load_record_from` names the route param; `PageService::resolveEntryRows()` builds `AND record_id = <int>` from the matched route (same idea as `entry-record-form`) |
+| `record_id` on entry-record | **Not via author filter.** `load_record_from` names the route param; `EntryRowResolver::resolveEntryRows()` builds `AND record_id = <int>` from the matched route (same idea as `entry-record-form`) |
 
 ## Audited call sites
 
 | # | Call site | Used by | Protection |
 |---|-----------|---------|------------|
-| 1 | `DataTableFilterService::prepareFilter()` | entry-list `filter`, `PageService::interpolateDataConfig()` | Full pipeline (tokens, denylist, length) |
-| 2 | `PageService::resolveEntryRows()` | entry-list / entry-record hydration | Lists: `prepareFilter()`. Records: typed int from `load_record_from` + route params (no author SQL) |
-| 3 | `SectionUtilityService::fetchData()` | `data_config` retrieval | `resolveDataConfigFilter()` → `prepareFilter()` |
-| 4 | `DataService::getData()` / `getDataWithUserGroupFilter()` / `getDataWithAllLanguages()` / `getDataInBatches*()` | all callers that pass a fragment | Strips `{{` + `isSafeFilterFragment()`; then `guardForStoredProcedure()` |
-| 5 | `DataTableRepository::getDataTableWith*()` / `batchesWith*()` | repository boundary | `guardForStoredProcedure()` (length + unresolved tokens), then `LegacyFilterTranslator`, then `DataQueryEngine` (bound values, allowlisted columns) |
+| 1 | `DataTableFilterService::prepareFilter()` | entry-list `filter`, `SectionDataConfigLoader::interpolateDataConfig()` | Full pipeline (tokens, denylist, length) |
+| 2 | `EntryRowResolver::resolveEntryRows()` | entry-list / entry-record hydration | Lists: `prepareFilter()`. Records: typed int from `load_record_from` + route params (no author SQL) |
+| 3 | `SectionDataApplicator::fetchData()` | `data_config` retrieval | `resolveDataConfigFilter()` → `prepareFilter()` |
+| 4 | `DataReadService::getData()` / `getDataWithUserGroupFilter()` / `getDataWithAllLanguages()` / `getDataInBatches*()` | all callers that pass a fragment | Strips `{{` + `isSafeFilterFragment()`; then `guardForStoredProcedure()` |
+| 5 | `LegacyDataTableReader::getDataTableWith*()` / `batchesWith*()` | reader boundary (`DataReadService` calls it; the repository holds no query engine) | `guardForStoredProcedure()` (length + unresolved tokens), then `LegacyFilterTranslator`, then `DataQueryEngine` (bound values, allowlisted columns) |
 | 6 | `DataService` update-path (match by field values) | form update by field match | `buildStringEqualityPredicate()` (identifier allow-list + quoted literals), then call site 5 |
-| 7 | `AdminDataController::getData()` | admin grid API | `filter = ''` (fixed empty) |
+| 7 | `AdminDataController::getData()` (reads through `DataBrowserReader::read()`) | admin grid API | `filter = ''` (fixed empty) |
 | 8 | Frontend `FilterBuilderInline` / `DataSourceForm` | authoring only | **Not trusted** — server validation is authoritative |
 | 9 | `entry-form-list` / `data-view` | form lists | **No fragment at all.** The list's filters are structured JSON (`list_fixed_filter`, `list_controls`); `FormListConfigValidator` checks them when the section is saved or imported and `DataFilterJson` checks them again before the engine plans the query ([form-lists.md](./form-lists.md)) |
 
@@ -56,7 +56,7 @@ tokens). **`entry-list` and `entry-record` never use `data_config` to choose
 their row table or retrieve mode.** Entry row loading is configured only through
 `fields.data_table`, `own_entries_only`, `filter` (lists), `load_record_from`
 (records), `scope`, and related style fields. Missing `fields.data_table` means
-no entry rows, even when a legacy `data_config.table` binding is still present
+no entry rows, even when a helper-scope `data_config.table` binding is present
 on the section.
 
 **Inspector UX:** authors who only edit **Data configuration** on an entry holder

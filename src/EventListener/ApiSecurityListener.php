@@ -7,7 +7,7 @@
 
 namespace App\EventListener;
 
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\LookupService;

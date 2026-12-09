@@ -9,7 +9,7 @@ This repository is the Symfony backend for the SelfHelp platform. It provides CM
 - Symfony backend API.
 - Database-driven API route system under `/cms-api`.
 - CMS-driven dynamic frontend pages.
-- Recursive page/section rendering through `PageService`.
+- Recursive page/section rendering: `PageService` decides access and is the entry point; `PagePayloadBuilder` builds the page payload; `SectionTreeProcessor` processes the section tree (data, interpolation, conditions); `PageTextReader` reads page and section texts.
 - JWT authentication plus ACL, route permissions, and admin data-access permissions.
 - Redis-backed `CacheService` with categories, list/item caching, and entity-scope invalidation.
 - Mercure realtime updates for auth/ACL-related frontend refreshes.
@@ -384,6 +384,12 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 - The **post-deploy tier** (Testing Rule 18.3) is `tests/Smoke/HealthSmokeTest.php`, run by `.github/workflows/post-deploy-smoke.yml` after a release is promoted. It hits the public readiness probe `GET /cms-api/v1/health` (`src/Controller/Api/V1/HealthController.php`, seeded as a permission-less route by `migrations/Version20260602091045.php`), does a real qa.admin login, round-trips a throwaway `qa_`-prefixed page (create → delete **by numeric id** — `DELETE /admin/pages/{page_id}`), executes a due scheduled job to `done`, and asserts one `changed` notice with the tag `acl` on Mercure — all under a 60s budget. Keep the probe minimal and secret-free; do not require auth on it.
 - Coverage gate state (Testing Rule 20): the **shared** repo enforces it as a **blocking** Vitest gate (`sh-selfhelp_shared/vitest.config.ts`, istanbul provider, ≥ 60% on the runtime-helper bundle, run via `npm run test:coverage` in `shared-tests.yml`). The backend 70% target on `src/Service`/`src/Controller` is **staged**: generate reports with `composer test:coverage` and do not regress changed-file coverage; the absolute blocking gate is enabled once the baseline reaches the target. Branch-protection required-check configuration is documented in `docs/developer/15-testing-guidelines.md`.
 
+## Layer Rules (Deptrac)
+
+- Run `composer deptrac` before finishing backend work that touches `src/Controller`, `src/Service`, `src/Repository` or `src/Entity`; it is part of every worker's tier 0 for this repository and a blocking step of `core-backend-check`.
+- Controllers call services only; services never take request objects or build responses (`Response` status constants and `UploadedFile` are allowed; `ApiResponseFormatter` is the named exception). A fact about the current request (token payload, path, client address, user agent, client type, referrer host) comes from `App\Http\RequestContext`; a value that is the input of the use case is read by the controller and passed on; a file to send is returned as a `DeliveredFile` and drawn by the controller with `App\Http\FileResponse::of()`. Repositories call no service. Entities call no service or repository. A dependency on a vendor root that is not listed in `deptrac.yaml` fails (`--fail-on-uncovered`): no plugin code in core; a new Composer package adds its root to the `Vendor` layer.
+- Never add entries to `deptrac.baseline.yaml` (F575). It holds only the two field translation repositories (`PagesFieldsTranslationRepository`, `SectionsFieldsTranslationRepository`) that the text store deletes; a new layer break is fixed, not baselined. Details: `docs/developer/32-architecture-layers.md`.
+
 ## Static Analysis (PHPStan) Rules
 
 PHPStan is a hard quality gate, not advisory. Every change MUST keep the
@@ -437,7 +443,7 @@ static-analysis gate green.
 - Add endpoint: add/update controller action, JSON schemas, a new Doctrine migration that inserts the row into `api_routes` and the matching links into `rel_api_routes_permissions`, permissions, service logic, tests, and route cache notes.
 - Add service: place it under the matching `src/Service` domain, inject dependencies via constructor, keep transactions/cache invalidation explicit.
 - Add migration: inspect schema first, create the migration with the Symfony/Doctrine generate command so the timestamp-based file/class name is automatic, update relevant SQL scripts if required, and do not run migrations automatically.
-- Add frontend page behavior: inspect `PageService`, section/field processing, interpolation, conditions, ACL, and cache effects.
+- Add frontend page behavior: inspect `PageService` (access), `PagePayloadBuilder`, `SectionTreeProcessor` with `SectionDataConfigLoader` and `EntryRowResolver`, `PageTextReader` (texts), `PageRenderCache` (cache scopes), interpolation, conditions and ACL.
 - Add/change a CMS style: add a generated migration that inserts or changes the `styles`, `fields` and `rel_fields_styles` rows (a style row names its render target: `styles.id_render_target` is NOT NULL and has no default), the shared `I<Name>Style` type + registry entry, the renderer, and the style's documentation (its `auth/<style>.md` page or its `## <style>` section in `docs/reference/styles/<category>.md`; see "Style Documentation Rules").
 - Add permission-sensitive feature: update route permissions and verify `ApiSecurityListener`, `UserPermissionService`, ACL, and data-access rules.
 - Update tests: prefer focused PHPUnit tests and keep fixtures/test database assumptions explicit.
@@ -494,7 +500,7 @@ Canonical document: `docs/plugins/multi-repo-agents-md.md`. Plugin repo `AGENTS.
 Plugins may only extend SelfHelp through these documented extension points:
 
 - Symfony events (the events listed in `docs/plugins/developer-guide.md`).
-- Tagged services consumed by the host today: `selfhelp.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `selfhelp.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `JobSchedulerService::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
+- Tagged services consumed by the host today: `selfhelp.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `selfhelp.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `ScheduledJobDispatcher::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
 - Manifest-declared API routes (under `/cms-api/v1/plugins/{pluginId}/...`).
 - Style registry entries.
 - Admin pages (mounted under `/admin/plugins-host/{pluginId}/...` on the frontend).
@@ -532,7 +538,7 @@ Codify in every plugin's `plugin.json` and respect when reviewing plugin migrati
 - Default production install mode is `managed`. The admin API persists the operation and dispatches a Messenger message; the worker performs composer + finalize. `SELFHELP_PLUGIN_INSTALL_MODE=development|managed|trusted`. Direct in-process composer via the web request path requires `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL=true` and `APP_ENV=dev`.
 - Lock file: `selfhelp.plugins.lock.json` at the project root. Single source of truth for installed plugin versions, checksums, signatures (`signing.keyId` + `signing.signature`), migration hashes, capabilities, owned styles/topics/lookups. Written atomically by the install command via tmp file + rename (with `.bak` fallback).
 - Generated bundles file: `config/selfhelp_plugin_bundles.php`. `config/bundles.php` includes it once; it is regenerated atomically by the install/update/uninstall workers. NEVER edited at runtime from DB.
-- Emergency safe mode: `SELFHELP_DISABLE_PLUGINS=true` or `php bin/console selfhelp:plugin:safe-mode --enable` short-circuits `config/bundles.php` and boots with core bundles only.
+- Emergency safe mode: `SELFHELP_DISABLE_PLUGINS=true` or `php bin/console selfhelp:safe-mode --enable` short-circuits `config/bundles.php` and boots with core bundles only.
 
 ### Plugin Composer root (`var/plugin-composer/`)
 

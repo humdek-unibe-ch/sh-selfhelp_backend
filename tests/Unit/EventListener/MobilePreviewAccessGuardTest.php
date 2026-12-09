@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\EventListener;
 
 use App\EventListener\MobilePreviewAccessGuard;
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;

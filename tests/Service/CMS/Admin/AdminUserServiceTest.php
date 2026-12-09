@@ -14,13 +14,18 @@ use App\Entity\Lookup;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Repository\UserRepository;
+use App\Service\CMS\Admin\AdminUserActivationService;
+use App\Service\CMS\Admin\AdminUserBatchService;
+use App\Service\CMS\Admin\AdminUserImpersonationService;
+use App\Service\CMS\Admin\AdminUserReader;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\QaKernelTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Service-level coverage for {@see AdminUserService} (plan Phase 5 — users).
+ * Service-level coverage for the user services ({@see AdminUserService}, {@see AdminUserReader},
+ * {@see AdminUserBatchService}, {@see AdminUserActivationService}, {@see AdminUserImpersonationService}; plan Phase 5 — users).
  *
  * Migrated off the old developer-data variant: it now extends
  * {@see QaKernelTestCase} (seeded QA baseline + DAMA rollback), acts as the
@@ -32,12 +37,20 @@ use Symfony\Component\HttpFoundation\Response;
 class AdminUserServiceTest extends QaKernelTestCase
 {
     private AdminUserService $adminUserService;
+    private AdminUserReader $adminUserReader;
+    private AdminUserBatchService $adminUserBatch;
+    private AdminUserActivationService $adminUserActivation;
+    private AdminUserImpersonationService $adminUserImpersonation;
     private int $adminId;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->adminUserService = $this->service(AdminUserService::class);
+        $this->adminUserReader = $this->service(AdminUserReader::class);
+        $this->adminUserBatch = $this->service(AdminUserBatchService::class);
+        $this->adminUserActivation = $this->service(AdminUserActivationService::class);
+        $this->adminUserImpersonation = $this->service(AdminUserImpersonationService::class);
 
         $admin = $this->service(UserRepository::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
         self::assertInstanceOf(User::class, $admin, 'QA admin persona must be seeded.');
@@ -72,7 +85,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     public function testGetFilteredUsersWithDefaultParameters(): void
     {
-        $result = $this->adminUserService->getFilteredUsers($this->adminId);
+        $result = $this->adminUserReader->getFilteredUsers($this->adminId);
 
         $this->assertIsArray($result['users']);
         $this->assertArrayHasKey('pagination', $result);
@@ -93,7 +106,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     public function testGetFilteredUsersWithPagination(): void
     {
-        $result = $this->adminUserService->getFilteredUsers($this->adminId, 1, 2);
+        $result = $this->adminUserReader->getFilteredUsers($this->adminId, 1, 2);
 
         $this->assertLessThanOrEqual(2, count($this->asList($result['users'])));
         $pagination = $this->asArray($result['pagination']);
@@ -106,7 +119,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     public function testGetFilteredUsersWithSearchFindsTheSeededAdmin(): void
     {
-        $result = $this->adminUserService->getFilteredUsers($this->adminId, 1, 50, 'qa.admin');
+        $result = $this->adminUserReader->getFilteredUsers($this->adminId, 1, 50, 'qa.admin');
 
         $this->assertIsArray($result['users']);
         $emails = array_column($result['users'], 'email');
@@ -118,7 +131,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     public function testGetFilteredUsersWithSorting(): void
     {
-        $result = $this->adminUserService->getFilteredUsers($this->adminId, 1, 50, null, 'email', 'asc');
+        $result = $this->adminUserReader->getFilteredUsers($this->adminId, 1, 50, null, 'email', 'asc');
 
         $this->assertIsArray($result['users']);
         if (count($result['users']) > 1) {
@@ -207,7 +220,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $created = $this->createQaUser('getbyid');
         $userId = $this->asInt($created['id']);
 
-        $result = $this->adminUserService->getUserById($userId);
+        $result = $this->adminUserReader->getUserById($userId);
 
         $this->assertSame($userId, $result['id']);
         $this->assertSame($created['email'], $result['email']);
@@ -228,7 +241,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $this->expectExceptionMessage('User not found');
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
 
-        $this->adminUserService->getUserById(999999);
+        $this->adminUserReader->getUserById(999999);
     }
 
     /**
@@ -293,7 +306,7 @@ class AdminUserServiceTest extends QaKernelTestCase
 
         $this->expectException(ServiceException::class);
         $this->expectExceptionMessage('User not found');
-        $this->adminUserService->getUserById($userId);
+        $this->adminUserReader->getUserById($userId);
     }
 
     /**
@@ -338,8 +351,8 @@ class AdminUserServiceTest extends QaKernelTestCase
         $created = $this->createQaUser('relations');
         $userId = $this->asInt($created['id']);
 
-        $this->assertGreaterThanOrEqual(0, count($this->adminUserService->getUserGroups($userId)));
-        $this->assertGreaterThanOrEqual(0, count($this->adminUserService->getUserRoles($userId)));
+        $this->assertGreaterThanOrEqual(0, count($this->adminUserReader->getUserGroups($userId)));
+        $this->assertGreaterThanOrEqual(0, count($this->adminUserReader->getUserRoles($userId)));
 
         $this->adminUserService->deleteUser($this->adminId, $userId);
     }
@@ -351,9 +364,9 @@ class AdminUserServiceTest extends QaKernelTestCase
     {
         // validatePaginationParams clamps via max(1, min(MAX_PAGE_SIZE, n)):
         // page floors at 1, pageSize is clamped into [1, 100].
-        $this->assertSame(1, $this->jsonGet($this->adminUserService->getFilteredUsers($this->adminId, 0, 20), 'pagination', 'page'));
-        $this->assertSame(1, $this->jsonGet($this->adminUserService->getFilteredUsers($this->adminId, 1, 0), 'pagination', 'pageSize'));
-        $this->assertSame(100, $this->jsonGet($this->adminUserService->getFilteredUsers($this->adminId, 1, 150), 'pagination', 'pageSize'));
+        $this->assertSame(1, $this->jsonGet($this->adminUserReader->getFilteredUsers($this->adminId, 0, 20), 'pagination', 'page'));
+        $this->assertSame(1, $this->jsonGet($this->adminUserReader->getFilteredUsers($this->adminId, 1, 0), 'pagination', 'pageSize'));
+        $this->assertSame(100, $this->jsonGet($this->adminUserReader->getFilteredUsers($this->adminId, 1, 150), 'pagination', 'pageSize'));
     }
 
     /**
@@ -361,7 +374,7 @@ class AdminUserServiceTest extends QaKernelTestCase
      */
     public function testInvalidSortDirectionGetsNormalized(): void
     {
-        $result = $this->adminUserService->getFilteredUsers($this->adminId, 1, 20, null, 'email', 'invalid');
+        $result = $this->adminUserReader->getFilteredUsers($this->adminId, 1, 20, null, 'email', 'invalid');
 
         $this->assertIsArray($result['users']);
         $this->assertArrayHasKey('pagination', $result);
@@ -381,7 +394,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $entity->setBlocked(true);
         $this->em->flush();
 
-        $result = $this->adminUserService->sendActivationMail($userId);
+        $result = $this->adminUserActivation->sendActivationMail($userId);
 
         $this->assertTrue($result['success']);
         $this->assertSame('Activation email sent successfully', $result['message']);
@@ -612,7 +625,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         self::assertInstanceOf(User::class, $editor, 'QA editor persona must be seeded.');
         $email = $this->qaEmail('import-denied');
 
-        $result = $this->adminUserService->importUsers((int) $editor->getId(), [
+        $result = $this->adminUserBatch->importUsers((int) $editor->getId(), [
             ['email' => $email, 'name' => 'qa_svc_import_denied', 'user_name' => '', 'groups' => 'subject'],
         ]);
 
@@ -629,7 +642,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     {
         $email = $this->qaEmail('import-allowed');
 
-        $result = $this->adminUserService->importUsers($this->adminId, [
+        $result = $this->adminUserBatch->importUsers($this->adminId, [
             ['email' => $email, 'name' => 'qa_svc_import_allowed', 'user_name' => '', 'groups' => 'subject'],
         ]);
 
@@ -651,7 +664,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     {
         $email = $this->qaEmail('import-type');
 
-        $result = $this->adminUserService->importUsers($this->adminId, [
+        $result = $this->adminUserBatch->importUsers($this->adminId, [
             ['email' => $email, 'name' => 'qa_svc_import_type', 'user_name' => '', 'groups' => 'subject'],
         ]);
 
@@ -675,7 +688,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $created = $this->createQaUser('impersonate');
         $userId = $this->asInt($created['id']);
 
-        $result = $this->adminUserService->impersonateUser($this->adminId, $userId);
+        $result = $this->adminUserImpersonation->impersonateUser($this->adminId, $userId);
 
         $this->assertArrayHasKey('impersonation_token', $result);
         $this->assertNotEmpty($result['impersonation_token']);

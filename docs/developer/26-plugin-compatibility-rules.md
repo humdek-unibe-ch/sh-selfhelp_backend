@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend and the plugin/registry ecosystem.
-Last verified: 2026-12-04 (plugin API 0.5.0: one key per axis in a manifest); 2026-11-30 (bare `pluginApiVersion` rule).
+Last verified: 2026-12-08 (the core-update preflight is `SystemUpdatePreflight`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (plugin API 0.5.0: one key per axis in a manifest); 2026-11-30 (bare `pluginApiVersion` rule).
 Source of truth: `src/Plugin/Versioning/PluginCompatibility.php`, `src/Plugin/Versioning/SemverHelper.php`, `src/Plugin/Versioning/PluginCompatibilityValidator.php`, `src/Plugin/Registry/Unified/PluginReleaseResolver.php`, `src/Service/System/SystemVersionService.php`, `src/Service/System/SystemUpdateService.php`, `src/Service/System/SystemAdvisoryService.php`.
 
 Every backend decision of the form "can this plugin run on this host / can this
@@ -73,7 +73,7 @@ Plugins declare an **open-ended minimum** on the core axis:
 - **The core axis is a floor, not a contract.** `compatibility.selfhelp` states
   the oldest core the plugin supports. It never declares an upper bound: a
   closed range (`>=0.1.0 <0.2.0`) wrongly blocks every future core minor in
-  both the backend core-update preflight (`SystemUpdateService`) and the
+  both the backend core-update preflight (`SystemUpdatePreflight`) and the
   manager update plan, even when nothing plugin-facing changed.
 - **The plugin-API axis is the breakage contract.** Core bumps
   `pluginApiVersion` only on breaking plugin-facing changes; that is the gate
@@ -127,7 +127,7 @@ the operator one honest advisory view.
 | Call site | Axis used | Helper call |
 | --- | --- | --- |
 | `SystemVersionService` (version summary `compatible` flag) | core, vs **current** core | `isManifestCoreCompatible()` |
-| `SystemUpdateService` (core-update preflight) | core, vs **target** core | `manifestCoreRange()` + `coreSatisfied()` |
+| `SystemUpdatePreflight` (core-update preflight) | core, vs **target** core | `manifestCoreRange()` + `coreSatisfied()` |
 | `PluginReleaseResolver` (registry install/update resolution) | core **and** plugin-API, vs host | `coreSatisfied()` + `pluginApiSatisfied()` (after the `blocked` gate) |
 | `PluginCompatibilityValidator` (manifest install badge) | core **and** plugin-API, vs host | `coreSatisfied()` + `pluginApiSatisfied()` |
 

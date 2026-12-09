@@ -12,13 +12,13 @@ namespace App\Tests\Integration\Service\CMS\Admin;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Service\Core\LookupService;
-use App\Service\CMS\Admin\AdminScheduledJobService;
+use App\Service\CMS\Admin\AdminScheduledJobListService;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
  * Regression for the admin scheduled-jobs list "sort by ID" bug: the sort
- * `match` in {@see AdminScheduledJobService::applyScheduledJobsSorting()} had no
+ * `match` in {@see AdminScheduledJobListService::applyScheduledJobsSorting()} had no
  * `id` (or `date_executed`) case, so clicking the ID column fell through to the
  * default and ordered by `dateToBeExecuted` instead. This locks `sort=id` to a
  * true id ordering in both directions.
@@ -27,7 +27,7 @@ final class AdminScheduledJobSortingTest extends QaKernelTestCase
 {
     public function testListSortsByJobIdAscendingAndDescending(): void
     {
-        $service = $this->service(AdminScheduledJobService::class);
+        $service = $this->service(AdminScheduledJobListService::class);
         $factory = new ScheduledJobFactory($this->em);
         $user = $this->qaUser();
 
@@ -62,7 +62,7 @@ final class AdminScheduledJobSortingTest extends QaKernelTestCase
     /**
      * @return list<int>
      */
-    private function listedIds(AdminScheduledJobService $service, string $search, string $sort, string $order): array
+    private function listedIds(AdminScheduledJobListService $service, string $search, string $sort, string $order): array
     {
         $result = $service->getScheduledJobs(['search' => $search], 1, 50, $sort, $order);
 

@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (backend field contract, `@selfhelp/shared` types, frontend/mobile renderers).
-Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
+Last verified: 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
@@ -16,7 +16,7 @@ A style is a reusable CMS building block. At runtime:
 
 - the backend stores it as a row in `styles` (with `id_group`, `description`, and `can_have_children`);
 - it owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `display` flag, a `default_value`, and `help` text;
-- `PageService` renders a **section** that instantiates the style, resolves each field's content for the active locale, evaluates the visibility condition, and recurses into child sections;
+- `PageService` serves the page, and `SectionTreeProcessor` renders a **section** that instantiates the style (`PageTextReader` resolves each field's content for the active locale): it evaluates the visibility condition, and recurses into child sections;
 - `@selfhelp/shared` exposes the typed contract (`src/types/styles/<category>.ts`) and the registry entry (`src/registry/styles.registry.ts`);
 - the frontend renders it from `src/app/components/frontend/styles/`, and the mobile app renders the `frontendOnly` styles.
 
@@ -107,7 +107,7 @@ it; that is not an error.
 | `css_mobile` | css | Class string used by the **mobile** app (the mobile renderer reads only this, never `css`). |
 | `condition` | condition | A JSON-Logic expression evaluated per request. When it resolves to false the section is hidden (mirrors the backend `ConditionService`). |
 | `debug` | checkbox | When on, the section emits debug data (condition result, resolved variables) for editors. |
-| `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `data-container`, and similar). On **`entry-list` / `entry-record` it must not choose the row table** — use the style's **Data table** property field instead. A legacy `data_config.table` entry on an entry holder is ignored at render time; see [composite.md#entry-list](./composite.md#entry-list). |
+| `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `data-container`, and similar). On **`entry-list` / `entry-record` it must not choose the row table** — use the style's **Data table** property field instead. A `data_config.table` on an entry holder is a helper scope only (ignored for rows at render time); a page bundle still exports it as the `@section:<owner>` token like every other style. See [composite.md#entry-list](./composite.md#entry-list). |
 
 ## Spacing
 

@@ -12,7 +12,6 @@ namespace App\Controller\Api\V1\Plugin;
 
 use App\Plugin\Registry\PluginRegistryService;
 use App\Plugin\Service\PluginAdminService;
-use App\Repository\Plugin\PluginFeatureFlagRepository;
 use App\Service\Core\ApiResponseFormatter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,7 +47,6 @@ final class PluginManifestController extends AbstractController
         private readonly PluginRegistryService $pluginRegistry,
         private readonly PluginAdminService $pluginAdminService,
         private readonly ApiResponseFormatter $responseFormatter,
-        private readonly PluginFeatureFlagRepository $featureFlagOverrides,
     ) {
     }
 
@@ -62,22 +60,8 @@ final class PluginManifestController extends AbstractController
             $plugins = [];
             foreach ($this->pluginRegistry->getEnabled() as $plugin) {
                 $manifestArray = $plugin->getManifestJson();
-                $featureFlagDefaults = [];
-                $featureFlags = $manifestArray['featureFlags'] ?? null;
-                if (is_array($featureFlags)) {
-                    foreach ($featureFlags as $flag) {
-                        if (!is_array($flag) || !isset($flag['key']) || !is_scalar($flag['key'])) {
-                            continue;
-                        }
-                        $featureFlagDefaults[(string) $flag['key']] = (bool) ($flag['defaultEnabled'] ?? false);
-                    }
-                }
-                // A global switch set in the admin wins over the manifest default; keys the manifest does not declare stay out.
-                foreach ($this->featureFlagOverrides->findGlobalFlags($plugin) as $override) {
-                    if (array_key_exists($override->getFlagKey(), $featureFlagDefaults)) {
-                        $featureFlagDefaults[$override->getFlagKey()] = $override->isEnabled();
-                    }
-                }
+                // The manifest defaults, with the global switch set in the admin on top.
+                $featureFlagDefaults = $this->pluginAdminService->publicFeatureFlags($plugin);
                 $capabilities = [];
                 $security = $manifestArray['security'] ?? null;
                 if (is_array($security) && isset($security['capabilities']) && is_array($security['capabilities'])) {

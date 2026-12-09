@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-28.
+Last verified: 2026-12-08 (the job runs through `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the routes and payloads are unchanged); 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -137,7 +137,7 @@ Use this to inspect the full job payload and transaction history.
 
 **Endpoint:** `POST /cms-api/v1/admin/scheduled-jobs/{jobId}/execute`
 
-This runs the selected job immediately through `JobSchedulerService`.
+This runs the selected job immediately through `ScheduledJobExecutor`.
 
 Supported execution types:
 

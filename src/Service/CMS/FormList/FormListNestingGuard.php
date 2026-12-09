@@ -14,6 +14,7 @@ use App\Entity\Section;
 use App\Entity\Style;
 use App\Exception\ServiceException;
 use App\Repository\SectionRepository;
+use App\Service\CMS\PageSectionsReader;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\Core\BaseService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,7 @@ class FormListNestingGuard extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
         private readonly FormListConfigReader $reader,
     ) {
     }
@@ -112,7 +114,7 @@ class FormListNestingGuard extends BaseService
      */
     public function enclosingEntryFormList(int $pageId, int $sectionId): ?Section
     {
-        $rows = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
+        $rows = $this->pageSections->hierarchicalByPageId($pageId);
         $path = [];
         foreach ($rows as $row) {
             if ($this->asInt($row['id'] ?? null) === $sectionId) {

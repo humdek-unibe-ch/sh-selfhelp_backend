@@ -32,7 +32,7 @@ use Symfony\Component\Lock\LockFactory;
  * - on install, update and enable ({@see sync()}) the row is created, re-aligned when the cron
  *   changed, and rows of entries the manifest no longer declares are removed;
  * - after every run, whatever its result ({@see requeueAfterRun()}, called by
- *   {@see JobSchedulerService}), the next row is queued, so a failed or timed-out run never
+ *   {@see \App\Service\Core\RecurringJobRequeuer}), the next row is queued, so a failed or timed-out run never
  *   ends the series;
  * - on disable and uninstall ({@see remove()}) the queued rows are removed.
  *

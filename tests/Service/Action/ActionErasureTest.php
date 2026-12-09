@@ -12,14 +12,17 @@ namespace App\Tests\Service\Action;
 use App\Entity\AttentionItem;
 use App\Entity\User;
 use App\Exception\ServiceException;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\AdminScheduledJobListService;
 use App\Service\CMS\Admin\AdminScheduledJobService;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminScheduledJobTransactionService;
+use App\Service\CMS\Admin\AdminUserMembershipService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\AttentionService;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobStatusService;
+use App\Service\Core\UnfinishedJobService;
 use App\Service\Core\UserDataCleanerService;
 use App\Tests\Support\ClearsCacheServiceCategories;
 use App\Tests\Support\Factories\GroupFactory;
@@ -285,7 +288,7 @@ final class ActionErasureTest extends QaKernelTestCase
             'group_joined',
             ['group_ids' => [(int) $group->getId()]],
         )->getId();
-        $this->service(AdminUserService::class)->addGroupsToUser((int) $this->admin()->getId(), (int) $participant->getId(), [(int) $group->getId()]);
+        $this->service(AdminUserMembershipService::class)->addGroupsToUser((int) $this->admin()->getId(), (int) $participant->getId(), [(int) $group->getId()]);
         $this->em->clear();
         $job = $this->jobOf($actionId, 'qaerasejoinjob001');
         self::assertSame((int) $participant->getId(), self::coerceInt($job['id_subject_users']), 'The job is about the person who joined.');
@@ -372,11 +375,13 @@ final class ActionErasureTest extends QaKernelTestCase
         $this->actAs($this->admin());
         $this->touchCacheCategory(CacheService::CATEGORY_SCHEDULED_JOBS, CacheService::CATEGORY_DATA_TABLES, CacheService::CATEGORY_ACTIONS);
         $jobs = $this->service(AdminScheduledJobService::class);
+        $jobTransactions = $this->service(AdminScheduledJobTransactionService::class);
+        $jobList = $this->service(AdminScheduledJobListService::class);
         $views = static fn (int $id): string => (string) json_encode([
             $jobs->getScheduledJobById($id),
-            $jobs->getJobTransactions($id),
+            $jobTransactions->getJobTransactions($id),
         ]);
-        $list = static fn (): string => (string) json_encode($jobs->getScheduledJobs(['actionId' => $actionId], 1, 50));
+        $list = static fn (): string => (string) json_encode($jobList->getScheduledJobs(['actionId' => $actionId], 1, 50));
         foreach ([$sent, $queued] as $id) {
             self::assertStringContainsString(self::SECRET, $views($id), 'The cached view of job ' . $id . ' quotes the score before the erase.');
         }
@@ -406,7 +411,7 @@ final class ActionErasureTest extends QaKernelTestCase
             "UPDATE scheduled_jobs SET id_job_status = (SELECT id FROM lookups WHERE type_code = 'scheduledJobsStatus' AND lookup_code = 'running'), date_started = :started WHERE id = :id",
             ['started' => gmdate('Y-m-d H:i:s', time() - 7200), 'id' => $jobId],
         );
-        self::assertSame(1, $this->service(JobSchedulerService::class)->markStaleRunningJobs(600));
+        self::assertSame(1, $this->service(UnfinishedJobService::class)->markStaleRunningJobs(600));
         self::assertSame('delivery_unknown', $this->statusOf($jobId));
 
         $this->eraseUser($participant);
@@ -414,10 +419,10 @@ final class ActionErasureTest extends QaKernelTestCase
 
         self::assertSame('delivery_unknown', $this->statusOf($jobId), 'Nobody decided yet: the job keeps waiting for the decision.');
         self::assertNotNull($this->rowOf($jobId)['redacted_at']);
-        $scheduler = $this->service(JobSchedulerService::class);
+        $statuses = $this->service(ScheduledJobStatusService::class);
 
         try {
-            $scheduler->resolveDelivery($jobId, 'resend', 'try again', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
+            $statuses->resolveDelivery($jobId, 'resend', 'try again', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
             self::fail('A redacted job cannot be sent again.');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_CONFLICT, $e->getCode());
@@ -426,7 +431,7 @@ final class ActionErasureTest extends QaKernelTestCase
         self::assertSame('delivery_unknown', $this->statusOf($jobId), 'The refusal changed nothing.');
         self::assertSame($sentBefore, $this->sentMessages(), 'Nothing was sent.');
 
-        $scheduler->resolveDelivery($jobId, 'sent', 'The coordinator confirmed it arrived.', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
+        $statuses->resolveDelivery($jobId, 'sent', 'The coordinator confirmed it arrived.', (int) $this->admin()->getId(), LookupService::TRANSACTION_BY_BY_USER);
         self::assertSame('done', $this->statusOf($jobId), 'Somebody who knows it was delivered can still say so.');
     }
 

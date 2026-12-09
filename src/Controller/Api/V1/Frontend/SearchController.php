@@ -89,10 +89,6 @@ class SearchController extends AbstractController
         if (is_string($header) && $header !== '') {
             return $header;
         }
-        $platform = $request->query->getString('platform');
-        if ($platform !== '') {
-            return $platform;
-        }
 
         return LookupService::PAGE_ACCESS_TYPES_WEB;
     }

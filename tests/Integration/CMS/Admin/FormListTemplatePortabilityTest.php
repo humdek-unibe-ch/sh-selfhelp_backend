@@ -189,6 +189,40 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         );
     }
 
+    public function testAnEntryListDataConfigTableTravelsAsATokenAndRelinks(): void
+    {
+        // An entry holder's data_config.table is a helper scope (rows come from
+        // fields.data_table). Export still rewrites a numeric in-bundle table id
+        // to @section:<owner>, and import relinks it.
+        $source = $this->sourceApp('qa_lp_el');
+        $oldFormId = (int) $source['form']->getId();
+        $holder = $this->pages->createSection('qa_lp_el_holder', 'entry-list');
+        $holder->setDataConfig(json_encode([
+            ['scope' => 'filters', 'table' => (string) $oldFormId, 'retrieve' => 'all'],
+        ], JSON_THROW_ON_ERROR));
+        $this->em->flush();
+        $this->pages->linkSectionToPage($source['page'], $holder, 40);
+        $admin = $this->loginAsQaAdmin();
+
+        $bundle = $this->export([(int) $source['page']->getId()], $admin);
+        self::assertSame(
+            [['scope' => 'filters', 'table' => '@section:qa_lp_el_list', 'retrieve' => 'all']],
+            json_decode($this->bundleGlobalField($this->bundleSection($bundle, 'entry-list'), 'data_config'), true),
+            'entry-list exports the owner token in data_config.table.',
+        );
+
+        $imported = $this->import($bundle, $admin, ['importData' => true]);
+        $newPageId = $imported[self::PREFIX . 'qa_lp_el'];
+        $newFormId = $this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin);
+        self::assertNotSame($oldFormId, $newFormId);
+        $newHolderId = $this->firstSectionIdByStyle($newPageId, 'entry-list', $admin);
+        self::assertSame(
+            [['scope' => 'filters', 'table' => (string) $newFormId, 'retrieve' => 'all']],
+            json_decode(self::coerceString($this->db->fetchOne('SELECT data_config FROM sections WHERE id = :id', ['id' => $newHolderId])), true),
+            'entry-list data_config.table relinks to the imported form.',
+        );
+    }
+
     // -- what must be refused ---------------------------------------------------
 
     public function testABundleWhoseListNamesAColumnTheFormDoesNotHaveIsRefusedAndNothingIsCreated(): void

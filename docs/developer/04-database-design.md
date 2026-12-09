@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` and `sections_fields_translation.meta` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
+Last verified: 2026-12-08 (the readers that map stored keys back to input names are `FormRecordReader`'s, after the split of `DataService`; `DeletedFilter` is `App\Util\DeletedFilter`); 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` and `sections_fields_translation.meta` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -39,7 +39,7 @@ This page holds the **column-level detail** of the backend schema. For the big p
 User and editor data never gets its own SQL table. It lives in `data_tables`, `data_cols`, `data_rows` and `data_cells`.
 
 - **Table name.** A core form's table is named by its form section id (`"123"`); plugins use their prefix (SurveyJS: `sh2_surveyjs_<surveyId>`); the validation form uses `user_validation_inputs`.
-- **`data_cols.field_key`** is the immutable storage key, unique among the live columns of a table (`uq (id_data_tables, field_key_live)`; `field_key_live` is a generated column that is `NULL` once the column is marked deleted). Core forms use `section_<input section id>`: `DataService::saveData()` rewrites input names to keys through `FormFieldKeyResolver` (`mapFormFieldKeys()`), and the readers map keys back to the current input names (`remapRecordKeysToInputNames()`, `remapEntriesToInputNames()`). The resolver returns no mapping for a non-numeric table name, so plugin and system tables keep their own keys.
+- **`data_cols.field_key`** is the immutable storage key, unique among the live columns of a table (`uq (id_data_tables, field_key_live)`; `field_key_live` is a generated column that is `NULL` once the column is marked deleted). Core forms use `section_<input section id>`: `DataService::saveData()` rewrites input names to keys through `FormFieldKeyResolver` (`mapFormFieldKeys()`), and the readers map keys back to the current input names (`FormRecordReader::remapRecordKeysToInputNames()`, `remapEntriesToInputNames()`). The resolver returns no mapping for a non-numeric table name, so plugin and system tables keep their own keys.
 - **`display_name`** on `data_tables` and `data_cols` is the mutable label. `id_display_name_source` (lookup group `dataColDisplayNameSource`: NULL = `auto`, `manual`) records whether an admin set it (`PATCH /admin/data/tables/{tableName}/display-name`, `.../columns/display-name`); a manual label is never overwritten by a save.
 - **`data_cols.id_value_type`** (lookup group `dataColValueTypes`: `text`, `number`, `date`, `datetime`, `boolean`, `file`; NULL = text) tells `DataQueryEngine` how to compare and sort the cell text. `file` marks a column of uploaded files without a `file-input` section (`DataColumnService::markFileColumns()`).
 - **`data_cells`** has one value per row, column and language (`id_languages`). A plain value is stored under language 1; a translated value as one cell per real language in the same row.
@@ -53,7 +53,7 @@ See [data-query-engine.md](./data-query-engine.md) for reads and [record-history
 
 ### Deleted markers
 
-`deleted_at` (UTC) and `id_deleted_by_users` (`SET NULL`) on `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `data_rows` and `cms_apps`. Readers leave marked rows out through `DeletedFilter`; entities use `DeletedMarkerTrait`. A cancelled scheduled job gets the status `deleted` instead. Names are unique among live rows only.
+`deleted_at` (UTC) and `id_deleted_by_users` (`SET NULL`) on `actions`, `pages`, `assets`, `assets_folders`, `groups`, `roles`, `data_tables`, `data_cols`, `data_rows` and `cms_apps`. Readers leave marked rows out through `App\Util\DeletedFilter`; entities use `DeletedMarkerTrait`. A cancelled scheduled job gets the status `deleted` instead. Names are unique among live rows only.
 
 ### Foreign keys that keep history
 
@@ -75,8 +75,8 @@ Still installed by the migrations:
 
 | Routine | Called by |
 | --- | --- |
-| `get_user_acl(user, page)` | `AclRepository` (page ACL rows; returns only `acl_select`) |
-| `get_page_sections_hierarchical(page)` | `SectionRepository` (flattened section tree) |
+| `get_user_acl(user, page)` | `AclRepository` (page ACL rows; returns only `acl_select`; `ACLService` caches them) |
+| `get_page_sections_hierarchical(page)` | `SectionRepository` (flattened section tree; `PageSectionsReader` caches it) |
 | `get_data_table_filtered`, `get_data_table_all_languages`, `get_data_table_for_user_groups` and their helper functions (`build_dynamic_columns*`, `build_*_filter`, `convert_entry_date_timezone`) | nothing; every data read goes through `DataQueryEngine` (F36). They remain until a cleanup migration removes them. |
 
 ## Column reference

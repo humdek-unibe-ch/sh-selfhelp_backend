@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-11-30 (a dated report of fixes; the files and methods it names still exist).
+Last verified: 2026-12-08 (the files and methods of sections 3 and 4 follow the split of `AdminUserService` and `AdminGroupService`); 2026-11-30 (a dated report of fixes; the files and methods it names still exist).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -32,8 +32,8 @@ This document provides a comprehensive summary of all N+1 query performance opti
 
 ## New Optimizations Implemented
 
-### 3. AdminUserService - Group and Role Management (HIGH PRIORITY)
-**File**: `src/Service/CMS/Admin/AdminUserService.php`
+### 3. AdminUserMembershipService - Group and Role Management (HIGH PRIORITY)
+**File**: `src/Service/CMS/Admin/AdminUserMembershipService.php` (these methods were in `AdminUserService` before its split)
 
 #### Problems Fixed:
 - **assignGroupsToUser()**: N+1 queries when assigning multiple groups to users
@@ -55,8 +55,8 @@ $groups = $this->entityManager->getRepository(Group::class)
 
 **Performance Impact**: Reduced from N queries to 1-2 queries per operation
 
-### 4. AdminGroupService - ACL Management (HIGH PRIORITY)
-**File**: `src/Service/CMS/Admin/AdminGroupService.php`
+### 4. AdminGroupPageAccessService - ACL Management (HIGH PRIORITY)
+**File**: `src/Service/CMS/Admin/AdminGroupPageAccessService.php` (this method was in `AdminGroupService` before its split)
 
 #### Problem Fixed:
 - **updateGroupAclsInternal()**: N+1 queries when updating ACLs for multiple pages

@@ -11,7 +11,7 @@ namespace App\Tests\Service\Auth;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use App\Service\Auth\UserContextService;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;

@@ -20,7 +20,7 @@ use App\Entity\Section;
 use App\Entity\SectionsFieldsTranslation;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\ActionFactory;

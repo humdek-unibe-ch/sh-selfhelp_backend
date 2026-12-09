@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Technical documentation for the SelfHelp Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
@@ -74,6 +74,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [22-local-debugging-with-production-db.md](22-local-debugging-with-production-db.md) - Restoring a production DB copy locally and rebuilding plugin state.
 - [23-ci-quality-gate.md](23-ci-quality-gate.md) - The `plugin-host-check` workflow.
 - [24-core-phpstan-gate.md](24-core-phpstan-gate.md) - The strict, no-baseline `core-backend-check` PHPStan gate.
+- [32-architecture-layers.md](32-architecture-layers.md) - Deptrac layer rules (`composer deptrac`) in the same CI job.
 - [cross-repo-compatibility-matrix.md](cross-repo-compatibility-matrix.md) - How `@selfhelp/shared` semver anchors cross-repo compatibility.
 - [branch-merge-order.md](branch-merge-order.md) - Merge order for coordinated cross-repo branches.
 - [26-plugin-compatibility-rules.md](26-plugin-compatibility-rules.md) - Core and plugin-API compatibility rules.

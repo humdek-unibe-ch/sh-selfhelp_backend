@@ -10,11 +10,11 @@ namespace App\Service\Core;
 
 use App\Entity\Transaction;
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Service\Auth\UserContextService;
 use App\Service\Core\LookupService;
 use App\Util\EntityUtil;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Service for logging transactions in the system
@@ -27,7 +27,7 @@ class TransactionService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly UserContextService $userContextService,
-        private readonly RequestStack $requestStack,
+        private readonly RequestContext $request,
         private readonly LookupService $lookupService
     ) {}
 
@@ -54,8 +54,7 @@ class TransactionService
         $userId = $this->userContextService->getCurrentUser()?->getId() ?? null;
         
         // The path only: a query string may carry a secret (a guest key, a claim token).
-        $request = $this->requestStack->getCurrentRequest();
-        $path = $request !== null ? $request->getBaseUrl() . $request->getPathInfo() : '';
+        $path = $this->request->path() ?? '';
 
         // Create log data
         $log = [

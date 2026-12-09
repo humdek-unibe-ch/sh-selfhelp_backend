@@ -13,6 +13,7 @@ use App\Entity\User;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -48,6 +49,7 @@ class PasswordResetService extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly JobSchedulerService $jobSchedulerService,
+        private readonly ScheduledJobExecutor $jobExecutor,
         private readonly MailTemplateService $mailTemplateService,
         private readonly TransactionService $transactionService,
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -127,7 +129,7 @@ class PasswordResetService extends BaseService
                 return;
             }
 
-            $this->jobSchedulerService->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+            $this->jobExecutor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
             $this->transactionService->logTransaction(
                 'update',
@@ -281,7 +283,7 @@ class PasswordResetService extends BaseService
             throw new \RuntimeException('Failed to schedule password-changed email');
         }
 
-        if ($this->jobSchedulerService->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) === false) {
+        if ($this->jobExecutor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) === false) {
             throw new \RuntimeException('Failed to send password-changed email');
         }
     }

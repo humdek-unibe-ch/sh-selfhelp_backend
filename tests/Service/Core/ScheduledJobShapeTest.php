@@ -17,6 +17,7 @@ use App\Service\Action\CoreRecurringJobs;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Tests\Support\ClearsCacheServiceCategories;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\Factories\ScheduledJobFactory;
@@ -183,7 +184,7 @@ final class ScheduledJobShapeTest extends QaKernelTestCase
         $this->db()->executeStatement('DELETE FROM scheduled_job_recipients WHERE id_scheduled_jobs = :id', ['id' => $jobId]);
         $this->em->clear();
 
-        $this->service(JobSchedulerService::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->service(ScheduledJobExecutor::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertSame('failed', $this->statusOf($jobId), 'The address in the config is not a recipient: nothing derives one from it.');
     }

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
+Last verified: 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -211,7 +211,7 @@ class PagesSection
 
 ### **Architectural Requirement**
 
-The section processing order in `PageService::processSectionsRecursively()` is **critically important** for correct functionality. This order **MUST NOT** be changed without thorough understanding of the data flow dependencies.
+The section processing order in `SectionTreeProcessor::processSectionsRecursively()` is **critically important** for correct functionality. This order **MUST NOT** be changed without thorough understanding of the data flow dependencies.
 
 ### **Processing Sequence**
 
@@ -301,7 +301,7 @@ $section['children'] = $this->processSectionsRecursively($section['children'], $
 ### **Implementation Location**
 
 This logic is implemented in:
-- **File**: `src/Service/CMS/Frontend/PageService.php`
+- **File**: `src/Service/CMS/Frontend/SectionTreeProcessor.php`
 - **Method**: `processSectionsRecursively()`
 - **Critical**: Order must be maintained when modifying this code
 
@@ -578,7 +578,7 @@ Returns all field IDs, values, and translations for editing:
 ## Section Export/Import System
 
 `AdminSectionService` exposes export, import and restore and delegates each one to
-`SectionExportImportService` (`src/Service/CMS/Admin/`). Pages are addressed by id, not by keyword.
+`SectionExportImportService` (`src/Service/CMS/Admin/`; export in `SectionExporter`, import in `SectionImporter`, restore in `SectionVersionRestorer`). Pages are addressed by id, not by keyword.
 Routes, permissions, the bundle format and the lock and version checks are in
 [section-export-import.md](./section-export-import.md).
 
@@ -606,7 +606,7 @@ POST /cms-api/v1/admin/pages/{page_id}/sections/restore-from-version/{version_id
 ```
 
 #### Restoration Process
-`SectionExportImportService::restoreSectionsFromVersion()`:
+`SectionVersionRestorer::restoreSectionsFromVersion()` (via `SectionExportImportService`):
 
 1. Checks `update` on the page (`checkAdminAccessById`) and loads the version from the page journal
    (`PageVersionService::getVersion` / `getVersionSnapshot`; only a publish revision is found).

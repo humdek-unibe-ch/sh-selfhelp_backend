@@ -23,7 +23,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 /**
  * Integration coverage for {@see \App\Command\ScheduledJobExecuteOneCommand}
  * (plan Phase 9: command tests). Asserts the by-id execution entrypoint — the
- * same {@see \App\Service\Core\JobSchedulerService::executeJob()} the immediate
+ * same {@see \App\Service\Core\ScheduledJobExecutor::executeJob()} the immediate
  * and cron executors use — its exit-code contract, output, DB side effect and
  * absence of real outbound (null mailer transport).
  */

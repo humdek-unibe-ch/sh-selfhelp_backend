@@ -371,6 +371,45 @@ class AdminDataAccessService extends BaseService
     }
 
     /**
+     * Every role with the custom data access permissions it holds, one entry per role.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getRolesWithPermissions(): array
+    {
+        $rolesWithPermissions = $this->roleDataAccessRepository->getAllRolesWithPermissions();
+
+        // Group by role for better structure
+        $grouped = [];
+        foreach ($rolesWithPermissions as $row) {
+            $roleIdRaw = $row['role_id'];
+            $roleId = is_numeric($roleIdRaw) ? (int) $roleIdRaw : 0;
+
+            if (!isset($grouped[$roleId])) {
+                $grouped[$roleId] = [
+                    'role_id' => $row['role_id'],
+                    'role_name' => $row['role_name'],
+                    'role_description' => $row['role_description'],
+                    'permissions' => []
+                ];
+            }
+
+            if ($row['id_resource_types']) {
+                $grouped[$roleId]['permissions'][] = [
+                    'resource_type_id' => $row['id_resource_types'],
+                    'resource_type_name' => $row['resource_type_name'],
+                    'resource_id' => $row['resource_id'],
+                    'crud_permissions' => $row['crud_permissions'],
+                    'created_at' => $row['created_at'],
+                    'updated_at' => $row['updated_at']
+                ];
+            }
+        }
+
+        return array_values($grouped);
+    }
+
+    /**
      * Get effective permissions for a role (permissions defined for the role)
      *
      * @return array<string, mixed>

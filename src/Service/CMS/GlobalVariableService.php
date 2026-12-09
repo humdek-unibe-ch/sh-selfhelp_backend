@@ -33,7 +33,7 @@ class GlobalVariableService extends BaseService implements ResetInterface
     // Request-scoped memoization. Symfony shared services live for a single HTTP request,
     // so these properties act as a zero-overhead in-request cache. Without them the
     // page lookup below ran 200+ times on pages that interpolate many sections, each
-    // hitting MySQL round-trip latency. See PageService::processSectionsRecursively.
+    // hitting MySQL round-trip latency. See SectionTreeProcessor::processSectionsRecursively.
     // A long-lived worker (and a test that changes the default language) forgets them
     // through {@see self::reset()}.
     private ?Page $memoizedGlobalPage = null;

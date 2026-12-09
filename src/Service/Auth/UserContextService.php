@@ -9,9 +9,9 @@
 namespace App\Service\Auth;
 
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Service\Cache\Core\CacheService;
 use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -57,7 +57,7 @@ class UserContextService implements ResetInterface
     public function __construct(
         private Security $security,
         private CacheService $cache,
-        private RequestStack $requestStack,
+        private RequestContext $request,
     ) {}
 
     /**
@@ -94,8 +94,9 @@ class UserContextService implements ResetInterface
 
     /**
      * Returns the JWT payload that {@see JWTTokenAuthenticator::authenticate}
-     * stashed on the current request, or `null` for unauthenticated /
-     * non-API requests where the listener never ran.
+     * stashed on the current request (read through the {@see RequestContext}),
+     * or `null` for unauthenticated / non-API requests where the listener never
+     * ran, and outside a request.
      *
      * Internal helper — domain code should call the typed accessors below.
      *
@@ -103,13 +104,7 @@ class UserContextService implements ResetInterface
      */
     private function getJwtPayload(): ?array
     {
-        $request = $this->requestStack->getCurrentRequest();
-        if ($request === null) {
-            return null;
-        }
-
-        $payload = $request->attributes->get('_jwt_payload');
-        return is_array($payload) ? $payload : null;
+        return $this->request->tokenPayload();
     }
 
     /**

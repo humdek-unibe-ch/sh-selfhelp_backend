@@ -8,7 +8,7 @@
 namespace App\Tests\Service\Action;
 
 use App\Repository\UserRepository;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Action\ActionRecipientResolverService;
 use PHPUnit\Framework\TestCase;
 

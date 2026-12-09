@@ -14,7 +14,7 @@ use App\Entity\Group;
 use App\Entity\User;
 use App\Entity\Users2faCode;
 use App\Entity\UsersGroup;
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group as TestGroup;

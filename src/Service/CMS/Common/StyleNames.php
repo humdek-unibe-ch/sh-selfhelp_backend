@@ -30,7 +30,7 @@ final class StyleNames
 
     /**
      * Data-bound list: the backend clones the child template once per data row
-     * (see PageService::processSectionsRecursively) before the page ships.
+     * (see SectionTreeProcessor::processSectionsRecursively) before the page ships.
      */
     public const STYLE_ENTRY_LIST = 'entry-list';
 
@@ -84,7 +84,7 @@ final class StyleNames
      * "About the platform" block. The backend adds the `about` payload to every
      * section of this style when the page is served, after the page cache is
      * read, because the detail shown depends on the caller (see
-     * PageService::withPlatformAboutOnPage and PlatformAboutService).
+     * PageServeTimeAdditions::withPlatformAboutOnPage and PlatformAboutService).
      */
     public const STYLE_VERSION = 'version';
 

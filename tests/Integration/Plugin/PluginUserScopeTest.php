@@ -13,7 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Plugin\Users\PluginUserScope;
 use App\Plugin\Users\PluginUserScopeInterface;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminUserGuard;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\GroupFactory;
@@ -25,7 +25,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * C20: the users a caller manages. It is the data-access rule for groups the admin screens already
- * use (`AdminUserService::canAccessUser`), offered to plugins: the superuser, the user themself, or a
+ * use (`AdminUserGuard::canAccessUser`), offered to plugins: the superuser, the user themself, or a
  * role that holds the bit on a group the user belongs to. Reading a group is not managing it.
  *
  * World of the tests (all `qa_p12_` / `qa.p12.`):
@@ -49,7 +49,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class PluginUserScopeTest extends QaKernelTestCase
 {
     private PluginUserScopeInterface $scope;
-    private AdminUserService $adminUsers;
+    private AdminUserGuard $userGuard;
     private int $adminId;
 
     private int $granted;
@@ -65,7 +65,7 @@ final class PluginUserScopeTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->scope = $this->service(PluginUserScopeInterface::class);
-        $this->adminUsers = $this->service(AdminUserService::class);
+        $this->userGuard = $this->service(AdminUserGuard::class);
 
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
         $groups = new GroupFactory($this->em);
@@ -210,7 +210,7 @@ final class PluginUserScopeTest extends QaKernelTestCase
 
         self::assertFalse($this->scope->mayManage($caller, $this->people['p1']));
 
-        // One group of the user: one refusal, like AdminUserService::canAccessUser would record.
+        // One group of the user: one refusal, like AdminUserGuard::canAccessUser would record.
         self::assertSame($before + 1, $this->auditRows($caller));
         self::assertSame(
             1,
@@ -224,7 +224,7 @@ final class PluginUserScopeTest extends QaKernelTestCase
 
     /**
      * The rule is the one the admin screens use: for every caller, user and bit the answer is the same
-     * as `AdminUserService::canAccessUser`. The people are never the callers: `canAccessUser` has no
+     * as `AdminUserGuard::canAccessUser`. The people are never the callers: `canAccessUser` has no
      * "yourself" case, `mayManage` has one (tested above).
      *
      * `canAccessUser` walks the groups of the managed `User` entity. A user made earlier in this same test does
@@ -247,7 +247,7 @@ final class PluginUserScopeTest extends QaKernelTestCase
             foreach ($this->people as $personName => $personId) {
                 foreach ($bits as $bit) {
                     self::assertSame(
-                        $this->adminUsers->canAccessUser($callerId, $personId, $bit),
+                        $this->userGuard->canAccessUser($callerId, $personId, $bit),
                         $this->scope->mayManage($callerId, $personId, $bit),
                         "$callerName about $personName with bit $bit",
                     );

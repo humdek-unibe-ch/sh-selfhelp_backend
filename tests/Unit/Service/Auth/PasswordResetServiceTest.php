@@ -18,6 +18,7 @@ use App\Service\Auth\PasswordResetService;
 use App\Service\Auth\UserValidationService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -93,7 +94,8 @@ final class PasswordResetServiceTest extends TestCase
                 42
             )
             ->willReturn(77);
-        $jobScheduler->expects($this->once())
+        $jobExecutor = $this->createMock(ScheduledJobExecutor::class);
+        $jobExecutor->expects($this->once())
             ->method('executeJob')
             ->with(77, LookupService::TRANSACTION_BY_BY_SYSTEM)
             ->willReturn($this->createStub(ScheduledJob::class));
@@ -116,6 +118,7 @@ final class PasswordResetServiceTest extends TestCase
         $service = new PasswordResetService(
             $entityManager,
             $jobScheduler,
+            $jobExecutor,
             $mailTemplateService,
             $transactionService,
             $passwordHasher,

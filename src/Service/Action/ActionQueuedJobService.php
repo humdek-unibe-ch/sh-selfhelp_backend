@@ -16,6 +16,7 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Revision\Kind\ActionRevisionAdapter;
+use App\Util\ActionConfig;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -45,7 +46,7 @@ final class ActionQueuedJobService
         private readonly ScheduledJobRepository $jobs,
         private readonly ActionCleanupService $cleanup,
         private readonly ActionPlanner $planner,
-        private readonly ActionSchedulerService $scheduler,
+        private readonly ActionJobContentBuilder $content,
         private readonly TransactionService $transactions,
         private readonly CacheService $cache,
     ) {
@@ -125,7 +126,7 @@ final class ActionQueuedJobService
                 continue;
             }
 
-            $texts = $this->scheduler->renderTextsOf($new, $element, $recipient, $this->planner->contextOfJob($job, $new));
+            $texts = $this->content->renderTextsOf($new, $element, $recipient, $this->planner->contextOfJob($job, $new));
             $config = $job->getConfig() ?? [];
             foreach (['email', 'notification'] as $channel) {
                 $section = $config[$channel] ?? null;

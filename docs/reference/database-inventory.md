@@ -3,7 +3,7 @@
 Audience: Backend developers and operators.
 Status: active.
 Applies to: SelfHelp2 backend schema, dev database `test`, read on 2026-11-12 (before the cleanup migration `Version20261112163406` of the same day; the two data migrations `Version20261112164930` and `Version20261112164932` of that day add no table, column or routine).
-Last verified: 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495; dead SelfHelp 1 lookup rows, `validation_codes.id_groups`, `sections_fields_translation.meta` and unread env keys removed; `users.id_user_types` without default; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; the retired `RegistryClient` is no reader of `plugin_sources`).
+Last verified: 2026-12-08 (the revision journal is written by `RevisionJournalWriter`, read by `RevisionJournalReader` and erased by `RevisionJournalEraser` behind `RevisionJournal`; system update operations and plugin rows are read by `SystemUpdatePreflight` and `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the data-store readers and writers after the split of `DataService`, `DataTableService` and `DataQueryEngine`: `RecordRowWriter`, `RecordRowMarks`, `RecordRestoreService`, `RecordExclusionService`, `DataColumnAdminService`, `DataQueryHydrator`; the scheduled-job and action readers and writers after the split of `JobSchedulerService`, `AdminScheduledJobService` and `AdminActionService`: `ScheduledJobExecutor`, `UnfinishedJobService`, `ScheduledJobStatusService`, `EmailJobExecutor`, `AdminScheduledJobListService`, `AdminScheduledJobFormatter`, `AdminScheduledJobTransactionService`, `AdminActionReader`; `AdminActionService` is no longer named for `fields`: neither it nor the classes split from it reads that table; readers renamed after the layer cleanup: `LegacyDataTableReader`, `StyleCatalogService`, `LoginService`, `JWTService::revokeRefreshToken`; the page readers after the `PageService` / `PageExportImportService` split: `PagePayloadBuilder`, `PageTextReader`, `PageSectionTree`, `PageBundleOwnerTokens`, `PageBundleColumnRelinker`, `PageBundleCmsApp`; the user, role and group readers and writers after the split of `AdminUserService`, `AdminRoleService` and `AdminGroupService`: `AdminUserReader`, `AdminUserMembershipService`, `AdminUserActivationService`, `AdminRolePermissionService`, `AdminRoleCacheInvalidator`, `AdminPermissionCatalogService`, `AdminGroupPageAccessService`); 2026-12-07 (`LookupService::PLUGINS` removed, F131); 2026-12-04 (page type kinds; `rel_fields_pages` dropped, F495; dead SelfHelp 1 lookup rows, `validation_codes.id_groups`, `sections_fields_translation.meta` and unread env keys removed; `users.id_user_types` without default; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; the retired `RegistryClient` is no reader of `plugin_sources`).
 Source of truth: the database itself (`information_schema`), `src/Entity/`, `migrations/`, `src/Service/Core/LookupService.php`, `src/Plugin/Lookup/LookupPolicyRegistry.php`.
 
 What the database holds, what reads and writes it, and what is left over from
@@ -29,57 +29,57 @@ holds 69.
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
-| `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`), the live copy `published_json` + `published_version` (what visitors are served, written by publish only), `deleted_at` (marked deleted) | `Page` | `PageService`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
+| `pages` | CMS pages: keyword, URL, access type, surface, system flag, `draft_version` (raised by every draft write; sent back as `X-Page-Version`), the live copy `published_json` + `published_version` (what visitors are served, written by publish only), `deleted_at` (marked deleted) | `Page` | `PageService`, `PagePayloadBuilder`, `AdminPageService`, `PageRepository`, `ACLService`, `NavigationMenuService` | used |
 | `page_types` | Page type catalogue (`name` + closed `kind`: content / system / settings) | `PageType` | `PageService`, `AdminPageService`, `PageTypeRepository`, `SystemPagePublisher` | used |
 | `page_routes` | Public parameterized route contract of a page | `PageRoute` | `PageRouteService`, `SectionAccessibleRouteService`, `PageRouteRepository` | used |
 | `page_versions` | Saved and published snapshots of a page | none | none: dropped by `Version20261128064938`; a version is a `revisions` row of kind `page` and the live copy is on `pages` | removed (December 2026 rework, part 2) |
-| `page_acl_groups` | Per-group create/read/update/delete rights on one page | `PageAclGroup` | `ACLService`, `AdminGroupService` | used |
+| `page_acl_groups` | Per-group create/read/update/delete rights on one page | `PageAclGroup` | `ACLService`, `AdminGroupPageAccessService` | used |
 | `page_search_index` | Searchable page text for the navigation search | `PageSearchIndex` | `NavigationSearchIndexService`, `PageSearchIndexRepository` | used |
-| `pages_fields_translation` | Translated field content of pages | `PagesFieldsTranslation` | `PageFieldService`, `AdminPageService`, `PagesFieldsTranslationRepository`, `SectionExportImportService` | used |
+| `pages_fields_translation` | Translated field content of pages | `PagesFieldsTranslation` | `PageFieldService`, `AdminPageService`, `PagesFieldsTranslationRepository`, `PageTextReader`, `SectionExporter` | used |
 | `rel_fields_page_types` | Which fields a page type has (the one page field schema) | `PageTypeField` | `PageFieldService`, `AdminPageService`, `FieldValidatorTrait` | used |
 | `rel_pages_sections` | Root sections of a page, with position | `PagesSection` | `AdminSectionService`, `PositionManagementService`, `SectionCreationService`, `NavigationMenuService` | used |
-| `rel_sections_hierarchy` | Section parent/child tree, with position | `SectionsHierarchy` | `SectionRelationshipService`, `RelationshipManagerTrait`, `SectionCreationService`, `SectionExportImportService` | used |
+| `rel_sections_hierarchy` | Section parent/child tree, with position | `SectionsHierarchy` | `SectionLinker`, `SectionUnlinker`, `RelationshipManagerTrait`, `SectionCreationService`, `SectionVersionRestorer` | used |
 | `rel_sections_navigation` | SH1 link of a section to a navigation section (0 rows) | `SectionsNavigation` | none | removed in this task |
-| `sections` | Section instances: one style placed on a page | `Section` | `SectionUtilityService`, `PageService`, `AdminSectionService`, `CacheService` | used |
-| `sections_fields_translation` | Translated field content of sections | `SectionsFieldsTranslation` | `SectionsFieldsTranslationRepository`, `TranslationManagerTrait`, `FormValidationService`, `PageExportImportService` | used |
-| `styles` | Style catalogue: name, group, render target, children rule | `Style` | `StyleRepository`, `AdminStyleController`, style seed migrations | used |
+| `sections` | Section instances: one style placed on a page | `Section` | `SectionNestBuilder`, `SectionDataApplicator`, `PageSectionTree`, `AdminSectionService`, `CacheService` | used |
+| `sections_fields_translation` | Translated field content of sections | `SectionsFieldsTranslation` | `SectionsFieldsTranslationRepository`, `TranslationManagerTrait`, `FormValidationService`, `PageTextReader`, `PageBundleOwnerTokens`, `PageBundleColumnRelinker` | used |
+| `styles` | Style catalogue: name, group, render target, children rule | `Style` | `StyleRepository`, `StyleCatalogService`, style seed migrations | used |
 | `style_groups` | Style categories (Form, Wrapper, ...) | `StyleGroup` | `StyleGroupRepository`, `StyleRepository` (join) | used |
 | `rel_styles_allowed_relationships` | Which style may sit under which | `StylesAllowedRelationship` | `StylesAllowedRelationshipRepository`, `StyleRepository` | used |
-| `fields` | Field definitions: name, type, translatable or not | `Field` | `FormValidationService`, `AdminActionService`, `PromptTemplateService`, `CacheService` | used |
+| `fields` | Field definitions: name, type, translatable or not | `Field` | `FormValidationService`, `PromptTemplateService`, `CacheService` | used |
 | `field_types` | Field type catalogue (text, markdown, select, ...) | `FieldType` | joined in `StyleRepository` (raw SQL); foreign key from `fields` | used |
 | `rel_fields_styles` | Which fields a style has, with default value and help | `StylesField` | `StylesFieldRepository`, `SectionFieldService`, `FieldValidatorTrait`, `StyleRepository` | used |
 | `languages` | Content languages | `Language` | `LanguageRepository`, `ConditionService`, `CacheService`, translation repositories | used |
-| `assets` | Uploaded file records | `Asset` | `AssetStorageService`, `AdminAssetService`, `AssetAccessService`, `AssetExportImportService` | used |
-| `assets_folders` | Asset library folders (organisation only, no access) | `AssetFolder` | `AdminAssetService` | used |
-| `rel_assets_groups` | Which groups may read an asset | `Asset::$groups` (join table) | `AssetRepository`, `AdminAssetService`, `AssetAccessService` | used |
-| `cms_apps` | CMS-in-CMS application shells | `CmsApp` | `CmsAppService`, `CmsAppWizardService`, `CmsAppHubSyncService`, `PageExportImportService` | used |
+| `assets` | Uploaded file records | `Asset` | `AssetStorageService`, `AdminAssetReader`, `AdminAssetWriter`, `AssetAccessService`, `AssetExportImportService` | used |
+| `assets_folders` | Asset library folders (organisation only, no access) | `AssetFolder` | `AdminAssetFolderService` | used |
+| `rel_assets_groups` | Which groups may read an asset | `Asset::$groups` (join table) | `AssetRepository`, `AdminAssetWriter`, `AssetAccessService` | used |
+| `cms_apps` | CMS-in-CMS application shells | `CmsApp` | `CmsAppService`, `CmsAppWizardService`, `CmsAppHubSyncService`, `PageBundleCmsApp` | used |
 
 ### Navigation
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
 | `navigation_menus` | Menus per platform and surface (header, footer, drawer, tabs) | `NavigationMenu` | `NavigationMenuService`, `NavigationAssignmentService`, `AdminNavigationService`, `NavigationMenuRepository` | used |
-| `navigation_menu_items` | Items of a menu (page, link, group), with position | `NavigationMenuItem` | `NavigationMenuItemRepository`, `NavigationMenuService`, `AdminNavigationService`, `NavigationExportImportService` | used |
-| `navigation_menu_item_translations` | Translated item labels | `NavigationMenuItemTranslation` | `NavigationMenuItemTranslationRepository`, `NavigationMenuItemTranslationSupport`, `NavigationExportImportService` | used |
-| `navigation_settings` | One row of site-wide navigation settings (search, start mode, route sync) | `NavigationSettings` | `NavigationSettingsRepository`, `NavigationMenuService`, `AdminNavigationService`, `NavigationExportImportService` | used |
+| `navigation_menu_items` | Items of a menu (page, link, group), with position | `NavigationMenuItem` | `NavigationMenuItemRepository`, `NavigationMenuService`, `AdminNavigationItemService`, `NavigationBundleImporter` | used |
+| `navigation_menu_item_translations` | Translated item labels | `NavigationMenuItemTranslation` | `NavigationMenuItemTranslationRepository`, `NavigationMenuItemTranslationSupport`, `NavigationBundleImporter` | used |
+| `navigation_settings` | One row of site-wide navigation settings (search, start mode, route sync) | `NavigationSettings` | `NavigationSettingsRepository`, `NavigationMenuService`, `AdminNavigationMenuService`, `NavigationBundleImporter` | used |
 | `user_navigation_state` | Last page a user visited, per platform, for the start mode `last_visited_then_fixed_page`. Rows go with the user (`ON DELETE CASCADE`). | `UserNavigationState` | `UserNavigationStateService`, `UserNavigationStateRepository`, `AdminUserService` | used |
 
 ### Users, groups, roles, access
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
-| `users` | User accounts | `User` | `LoginService`, `UserContextService`, `AdminUserService`, `ACLService`, `RegistrationService` | used |
+| `users` | User accounts | `User` | `LoginService`, `UserContextService`, `AdminUserService`, `AdminUserReader`, `ACLService`, `RegistrationService` | used |
 | `groups` | User groups (what a user may see) | `Group` | `ACLService`, `AdminGroupService`, `DataAccessSecurityService`, `RegistrationService` | used |
 | `roles` | Roles (what a user may edit) | `Role` | `AdminRoleService`, `AdminDataAccessService`, `AssetAccessService`, `UserContextAwareService` | used |
 | `permissions` | Named permissions | `Permission` | `ApiRouteLoader`, `PluginApiRouteSynchronizer`, `CacheService`, `DataAccessSecurityService` | used |
-| `rel_groups_users` | User membership in groups | `UsersGroup` | `AdminUserService`, `AdminGroupService`, `RegistrationService`, `DataAccessSecurityService` | used |
-| `rel_roles_users` | User roles | `User::$roles` (join table) | `UserPermissionService` (raw SQL), `AdminUserService`, `CreateAdminUserCommand` | used |
-| `rel_permissions_roles` | Permissions held by a role | `Permission::$roles` (join table) | `UserPermissionService` (raw SQL), `AdminRoleService`, `PluginCacheInvalidator` | used |
-| `rel_api_routes_permissions` | Permissions a route requires | `ApiRoute::$permissions` (join table) | `ApiRouteRepository` (raw SQL), `AdminRoleService` (raw SQL), `PluginApiRouteSynchronizer` | used |
+| `rel_groups_users` | User membership in groups | `UsersGroup` | `AdminUserMembershipService`, `AdminGroupService`, `AdminGroupPageAccessService` (raw SQL), `RegistrationService`, `DataAccessSecurityService` | used |
+| `rel_roles_users` | User roles | `User::$roles` (join table) | `UserPermissionService` (raw SQL), `AdminUserMembershipService`, `AdminRoleCacheInvalidator` (raw SQL), `CreateAdminUserCommand` | used |
+| `rel_permissions_roles` | Permissions held by a role | `Permission::$roles` (join table) | `UserPermissionService` (raw SQL), `AdminRolePermissionService`, `PluginCacheInvalidator` | used |
+| `rel_api_routes_permissions` | Permissions a route requires | `ApiRoute::$permissions` (join table) | `ApiRouteRepository` (raw SQL), `AdminPermissionCatalogService` (raw SQL), `PluginApiRouteSynchronizer` | used |
 | `api_routes` | DB-backed API routes (see [api-routes-table.md](api-routes-table.md)) | `ApiRoute` | `ApiRouteLoader`, `ApiRouteRepository`, `PluginApiRouteSynchronizer` | used |
-| `refresh_tokens` | Refresh tokens of sessions | `RefreshToken` | `JWTService`, `AdminUserService`, `AuthController` | used |
-| `user_2fa_codes` | Two-factor login codes | `Users2faCode` | `AuthRepository` (through `User2faCodeRepository`), `AdminUserService` | used |
-| `validation_codes` | Registration (validation) codes; the table has no group column | `ValidationCode` | `RegistrationService`, `RegistrationCodeService`, `AdminUserService` | used |
+| `refresh_tokens` | Refresh tokens of sessions | `RefreshToken` | `JWTService` (also `revokeRefreshToken` on logout), `AdminUserService` | used |
+| `user_2fa_codes` | Two-factor login codes | `Users2faCode` | `LoginService` (`issueTwoFactorCode`, `verifyTwoFactorCode`) through `AuthRepository` (through `User2faCodeRepository`), `AdminUserService` | used |
+| `validation_codes` | Registration (validation) codes; the table has no group column | `ValidationCode` | `RegistrationService`, `RegistrationCodeService`, `AdminUserActivationService`, `AdminUserReader` | used |
 | `validation_code_groups` | Groups a validation code enrols a user into: the only link between a code and its groups | `ValidationCodeGroup` | `RegistrationService`, `RegistrationCodeService` (raw SQL) | used |
 | `role_data_access` | Which role may read, edit or delete which data table or resource | `RoleDataAccess` | `RoleDataAccessRepository`, `AdminDataAccessService`, `AssetAccessService`, `DataTableAdminAccessListener` | used |
 | `data_access_audits` | Audit log of **refused** data access decisions (allowed decisions are not written, F26); a refusal that names a record version carries `record_ref` (`record:<id>@v<n>`) | `DataAccessAudit` | `DataAccessSecurityService`, `DataAccessAuditRepository`, `UserDataCleanerService` | used |
@@ -89,37 +89,37 @@ holds 69.
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
-| `data_tables` | One table per form or data source | `DataTable` | `DataTableService`, `DataService`, `DataTableRepository`, `JobSchedulerService` | used |
-| `data_cols` | Columns of a data table | `DataCol` | `DataColumnService`, `DataTableService` | used |
-| `data_rows` | Rows (one submission or record) | `DataRow` | `DataService`, `DataTableService`, `UserDataCleanerService`, `JobSchedulerService` | used |
-| `data_cells` | Cell values, one per record, column and language | `DataCell` | `DataService`, `DataQueryEngine`, `UserDataCleanerService` | used |
-| `revisions` | Revision journal header: one row per persisted change of one versioned item (kinds `record`, `page`, `page_access`, `action`, `navigation_item`, `asset`, `group`, `role`, `membership`), with the trace (actor kind, actor, impersonator, job, writer) and the content and page version (added `Version20261128000042`, replaces `data_revisions`) | `Revision` | `RevisionJournal`, `DataRevisionService`, `DataRevisionErasureService`, `UserDataCleanerService` | used |
-| `revision_changes` | What a revision changed per part and language (before/after values), or the snapshot of a checkpoint | `RevisionChange` | `RevisionJournal` | used |
-| `revision_values` | Immutable revision values, stored once per scope | `RevisionValue` | `RevisionJournal`, `FormFileUploadService` (file reachability) | used |
-| `actions` | Actions fired by a trigger (mail, notification, task, job): a table trigger (`finished`, `started`, `updated`, `deleted`) or a platform trigger (`group_joined`, `group_left`, `user_registered`, `user_inactive`, `time`; there is no table then, so `id_data_tables` can be NULL), with `trigger_config`, the draw seed `random_seed` and `paused_at`; `deleted_at` marks it deleted. Every save is an `action` revision (`Version20261128114752`) | `Action` | `ActionPlanner`, `ActionPlanQueue`, `ActionSchedulerService`, `ActionRevisionService`, `ActionRepository`, `AdminActionService` | used |
+| `data_tables` | One table per form or data source | `DataTable` | `DataTableService`, `DataService`, `DataTableRepository`, `LegacyDataTableReader`, `JobSchedulerService` | used |
+| `data_cols` | Columns of a data table | `DataCol` | `DataColumnService`, `DataColumnAdminService`, `DataTableService` | used |
+| `data_rows` | Rows (one submission or record) | `DataRow` | `DataService` (with `RecordRowWriter`, `RecordRowMarks`, `RecordRestoreService`, `RecordExclusionService`), `DataTableService`, `UserDataCleanerService`, `JobSchedulerService` | used |
+| `data_cells` | Cell values, one per record, column and language | `DataCell` | `DataService` (with `RecordRowWriter`), `DataQueryEngine` (with `DataQueryHydrator`), `UserDataCleanerService` | used |
+| `revisions` | Revision journal header: one row per persisted change of one versioned item (kinds `record`, `page`, `page_access`, `action`, `navigation_item`, `asset`, `group`, `role`, `membership`), with the trace (actor kind, actor, impersonator, job, writer) and the content and page version (added `Version20261128000042`, replaces `data_revisions`) | `Revision` | `RevisionJournal` (with `RevisionJournalWriter`, `RevisionJournalReader`, `RevisionJournalEraser`), `DataRevisionService`, `DataRevisionErasureService`, `UserDataCleanerService` | used |
+| `revision_changes` | What a revision changed per part and language (before/after values), or the snapshot of a checkpoint | `RevisionChange` | `RevisionJournal` (with `RevisionJournalWriter`, `RevisionJournalReader`, `RevisionJournalEraser`) | used |
+| `revision_values` | Immutable revision values, stored once per scope | `RevisionValue` | `RevisionJournal` (with `RevisionJournalWriter`, `RevisionJournalReader`, `RevisionJournalEraser`), `FormFileUploadService` (file reachability) | used |
+| `actions` | Actions fired by a trigger (mail, notification, task, job): a table trigger (`finished`, `started`, `updated`, `deleted`) or a platform trigger (`group_joined`, `group_left`, `user_registered`, `user_inactive`, `time`; there is no table then, so `id_data_tables` can be NULL), with `trigger_config`, the draw seed `random_seed` and `paused_at`; `deleted_at` marks it deleted. Every save is an `action` revision (`Version20261128114752`) | `Action` | `ActionPlanner`, `ActionPlanQueue`, `ActionSchedulerService`, `ActionRevisionService`, `ActionRepository`, `AdminActionService`, `AdminActionReader` | used |
 | `action_translations` | Translated action texts | `ActionTranslation` | `AdminActionTranslationService`, `ActionTranslationRepository` | used |
-| `action_trigger_logs` | One row per action and trigger event: what planning decided (`planned`, or skipped with a reason, paused, error), the version it judged on (`action_ref`), the record (`record_ref`) and the values each condition was judged on (`outcome`). Goes with its user; stays while the action exists (`RESTRICT`) | `ActionTriggerLog` | `ActionPlanner`, `ActionOutcomeBuilder`, `AdminActionService`, `UserDataCleanerService`, `ScheduledJobEraser` | used, added by `Version20261128114752` |
+| `action_trigger_logs` | One row per action and trigger event: what planning decided (`planned`, or skipped with a reason, paused, error), the version it judged on (`action_ref`), the record (`record_ref`) and the values each condition was judged on (`outcome`). Goes with its user; stays while the action exists (`RESTRICT`) | `ActionTriggerLog` | `ActionPlanner`, `ActionOutcomeBuilder`, `AdminActionReader`, `UserDataCleanerService`, `ScheduledJobEraser` | used, added by `Version20261128114752` |
 | `action_assignments` | The blocks a participant was drawn into by a randomized action in `sticky` mode (first draw stored and reused), with method, position in the sequence, inputs, `action_ref` and algorithm. Goes with its user; the counts and the sequence positions stay | `ActionAssignment` | `ActionRandomizer`, `UserDataCleanerService` | used, added by `Version20261128114752` |
 | `action_randomization_counts` | How many times each block key was picked, for even presentation; updated under a row lock | `ActionRandomizationCount` | `ActionRandomizer` | used, added by `Version20261128114752` |
 | `action_random_sequences` | The position of the next draw in the seeded sequence of an action: one row for the real sequence and one for the test sequence | `ActionRandomSequence` | `ActionRandomizer`, `SeededDraw` | used, added by `Version20261128114752` |
-| `attention_items` | What a person has to look at: planning failed, delivery failed, delivery unknown, condition error, paused with overdue jobs, missing record date. One open item per cause; it closes when the cause is gone or by hand with a note. Goes with its user, action and job | `AttentionItem` | `AttentionService`, `AdminAttentionService`, `ActionLifecycleService`, `JobSchedulerService`, `UserDataCleanerService` | used, added by `Version20261128114752` |
-| `scheduled_jobs` | Deferred work (mail, notification, task, planning) and its execution history: the links to its action, table, record, job type and status are `RESTRICT`, only the owner (`id_users`) cascades. Since `Version20261128114752` it also names the action version it was planned from (`action_ref`), its `position` and `arm`, the `reason` of a skip or cancellation, the `attempt`, the planning log row (`id_action_trigger_logs`), the person it is about (`id_subject_users`) and `redacted_at` (texts and values erased, C20) | `ScheduledJob` | `JobSchedulerService`, `ActionPlanner`, `ActionJobExecutor`, `ScheduledJobEraser`, `AdminScheduledJobService`, `TaskJobExecutorService`, `ActionCleanupService` | used |
-| `scheduled_job_recipients` | Delivery targets of a job | `ScheduledJobRecipient` | `JobSchedulerService`, `AdminScheduledJobService`, `ScheduledJobRecipientRepository` | used |
+| `attention_items` | What a person has to look at: planning failed, delivery failed, delivery unknown, condition error, paused with overdue jobs, missing record date. One open item per cause; it closes when the cause is gone or by hand with a note. Goes with its user, action and job | `AttentionItem` | `AttentionService`, `AdminAttentionService`, `ActionLifecycleService`, `ScheduledJobExecutor`, `UnfinishedJobService`, `ScheduledJobStatusService`, `UserDataCleanerService` | used, added by `Version20261128114752` |
+| `scheduled_jobs` | Deferred work (mail, notification, task, planning) and its execution history: the links to its action, table, record, job type and status are `RESTRICT`, only the owner (`id_users`) cascades. Since `Version20261128114752` it also names the action version it was planned from (`action_ref`), its `position` and `arm`, the `reason` of a skip or cancellation, the `attempt`, the planning log row (`id_action_trigger_logs`), the person it is about (`id_subject_users`) and `redacted_at` (texts and values erased, C20) | `ScheduledJob` | `JobSchedulerService`, `ScheduledJobExecutor`, `UnfinishedJobService`, `ScheduledJobStatusService`, `ActionPlanner`, `ActionJobExecutor`, `ScheduledJobEraser`, `AdminScheduledJobService`, `AdminScheduledJobListService`, `TaskJobExecutorService`, `ActionCleanupService` | used |
+| `scheduled_job_recipients` | Delivery targets of a job | `ScheduledJobRecipient` | `JobSchedulerService`, `EmailJobExecutor`, `AdminScheduledJobFormatter`, `ScheduledJobRecipientRepository` | used |
 | `scheduled_job_reminders` | Reminder-only data of a job | `ScheduledJobReminder` | `JobSchedulerService` | used |
 | `scheduled_job_runner_runs` | History of the scheduled-job runner | `ScheduledJobRunnerRun` | `ScheduledJobRunnerService`, `ScheduledJobsExecuteDueCommand`, `ScheduledJobRunnerRunRepository` | used |
 | `scheduled_job_runner_settings` | Operational settings of the runner | `ScheduledJobRunnerSetting` | `ScheduledJobRunnerService`, `ScheduledJobRunnerSettingRepository` | used |
-| `transactions` | Audit trail of who changed what | `Transaction` | `TransactionService`, `DataService`, `AdminScheduledJobService`, `UserDataCleanerService`, `JobTimelineSource` (the participant timeline reads when a job was cancelled or its texts were converted, through the index `idx_transactions_table_entry`) | used |
+| `transactions` | Audit trail of who changed what | `Transaction` | `TransactionService`, `DataService`, `AdminScheduledJobTransactionService`, `UserDataCleanerService`, `JobTimelineSource` (the participant timeline reads when a job was cancelled or its texts were converted, through the index `idx_transactions_table_entry`) | used |
 
 ### Plugins, updates, analytics
 
 | Table | Purpose | Entity | Main readers / writers | Status |
 | --- | --- | --- | --- | --- |
-| `plugins` | Installed plugin records | `Plugin` | `PluginAdminService`, `SystemVersionService`, `SystemUpdateService`, `MaintenanceModeService` | used |
+| `plugins` | Installed plugin records | `Plugin` | `PluginAdminService`, `SystemVersionService`, `SystemUpdatePreflight`, `MaintenanceModeService` | used |
 | `plugin_sources` | Plugin registry sources | `PluginSource` | `PluginAdminService`, `UnifiedRegistryClient`, `PluginSourceUrlResolver`, `PluginSourceRepository` | used |
 | `plugin_operations` | One row per plugin lifecycle event | `PluginOperation` | `PluginAdminService`, `PluginCliFinalizer`, `UpdatePluginHandler`, `UninstallPluginHandler` | used |
 | `plugin_feature_flags` | Feature flag toggles of a plugin | `PluginFeatureFlag` | `PluginAdminService`, `PluginFeatureFlagRepository` | used |
 | `plugin_settings` | Values and encrypted secrets of the settings a plugin declares (contract C14); keyed by the plugin's manifest id with no foreign key to `plugins`: an uninstall keeps the rows, the purge deletes them. Added by migration `Version20261126133108`, after the snapshot of this document. | `PluginSetting` | `PluginSettingsService`, `PluginSettingRepository`, `PluginSettingsPurgeListener` | used |
-| `system_update_operations` | Audit trail of CMS-started SelfHelp updates | `SystemUpdateOperation` | `SystemUpdateService`, `SystemUpdateOperationRepository`, `SystemUpdateMercurePublisher` | used |
+| `system_update_operations` | Audit trail of CMS-started SelfHelp updates | `SystemUpdateOperation` | `SystemUpdateService`, `SystemUpdateManagerLoop`, `SystemUpdateOperationRepository`, `SystemUpdateMercurePublisher` | used |
 | `page_views` | Anonymous page views per day, page, platform and visitor hash (raw SQL, no ORM) | `PageView` | `PageViewTrackerService` (writes), `AdminAnalyticsService` (reads) | used |
 | `page_view_referrers` | Views per day and external referrer host, for the admin "Referrers" card. The host comes only from header `X-Referrer-Host`; until 2026-11-12 no client sent it, so the table stayed empty (F126). | `PageViewReferrer` | `PageViewTrackerService` (writes), `AdminAnalyticsService` (reads) | used |
 
@@ -141,11 +141,11 @@ and `Version20260710093048.php`. There are no triggers, views or events.
 
 | Routine | Kind | Called by | Status |
 | --- | --- | --- | --- |
-| `get_data_table_filtered` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
-| `get_data_table_for_user_groups` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
-| `get_data_table_all_languages` | procedure | none: the `DataTableRepository::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
-| `get_user_acl` | procedure | `AclRepository::getUserAcl` | used, kept; performance review with F20/F36 |
-| `get_page_sections_hierarchical` | procedure | `SectionRepository::fetchSectionsHierarchicalByPageId` | used, kept; performance review with F20/F36 |
+| `get_data_table_filtered` | procedure | none: the `LegacyDataTableReader::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
+| `get_data_table_for_user_groups` | procedure | none: the `LegacyDataTableReader::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
+| `get_data_table_all_languages` | procedure | none: the `LegacyDataTableReader::getDataTableWith*` methods read through `DataQueryEngine` | installed, not called (F36) |
+| `get_user_acl` | procedure | `AclRepository::getUserAcl` (cached by `ACLService`) | used, kept; performance review with F20/F36 |
+| `get_page_sections_hierarchical` | procedure | `SectionRepository::fetchSectionsHierarchicalByPageId` (cached by `PageSectionsReader`) | used, kept; performance review with F20/F36 |
 | `build_dynamic_columns` | function | the uncalled data procedures only | installed, not called (F36) |
 | `build_dynamic_columns_with_selection` | function | the uncalled data procedures only | installed, not called (F36) |
 | `build_exclude_deleted_filter` | function | the uncalled data procedures only | installed, not called (F36) |
@@ -188,7 +188,7 @@ shared package read no lookup type by name.
 | `pageSurface` | 2 | FK `pages.id_page_surface`; code reads; client | used |
 | `permissionResults` | 2 | FK `data_access_audits.id_permission_results`; code reads | used |
 | `resourceTypes` | 5 | FK `data_access_audits.id_resource_types`, `role_data_access.id_resource_types`; code reads; client (audit filters); `action` added by `Version20261128114752` (grants per action) | used |
-| `scheduledJobDeliveryPolicies` | 2 | code reads (`SCHEDULED_JOB_DELIVERY_POLICY_*` in `JobSchedulerService`, `MailTemplateService`, `ActionSchedulerService`) | used |
+| `scheduledJobDeliveryPolicies` | 2 | code reads (`SCHEDULED_JOB_DELIVERY_POLICY_*` in `JobSchedulerService`, `EmailJobExecutor`, `MailTemplateService`, `ActionSchedulerService`, `ActionJobContentBuilder`) | used |
 | `scheduledJobsSearchDateTypes` | 3 | client only (job filters); the repository takes the column name as text | used |
 | `scheduledJobsStatus` | 10 | FK `scheduled_jobs.id_job_status`; code reads; client (job filters); `skipped` and `delivery_unknown` added by `Version20261128114752` | used |
 | `styleRenderTargets` | 3 | FK `styles.id_render_target` (NOT NULL: every style names its platform); read in SQL by `StyleRepository`; `PluginCatalogueSynchronizer` writes `both` for a plugin style | used |
@@ -201,9 +201,8 @@ shared package read no lookup type by name.
 | `weekdays` | 7 | client only (action builder weekday picker); the backend reads weekday names as text from the action config, `WEEKDAYS_*` constants are never read | used |
 
 Constants and policy entries without rows (nothing to count above):
-`LookupService::PLUGINS` (policy `PLUGIN_EXTENDABLE`: rows are added by installed
-plugins, none locally; used). `LookupService::STYLE_TYPE` and its policy entry were
-removed on 2026-12-04 (DB-4).
+`LookupService::STYLE_TYPE` and its policy entry were removed on 2026-12-04 (DB-4);
+`LookupService::PLUGINS` and its policy entry were removed on 2026-12-07 (F131).
 
 ## Messenger and environment
 

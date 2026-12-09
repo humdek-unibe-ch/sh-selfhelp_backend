@@ -453,6 +453,49 @@ shows at a glance when a plugin reaches past the list. Missing a door? It is
 added to the host first, generic for every plugin (rule 7.1), and raises
 `PLUGIN_API_VERSION` by a minor.
 
+### Structure rules (layers and checks)
+
+Rule 7.22: a plugin is built in the same layers as the core, and its checks
+prove it.
+
+**Backend (inside the plugin's own namespace):**
+
+- Controllers call services only (no Doctrine `EntityManagerInterface`, DBAL
+  `Connection`, query builder or repository).
+- Services hold the business rules; they never take `Request` /
+  `RequestStack` or build `JsonResponse` / `BinaryFileResponse` /
+  `StreamedResponse` / `ResponseHeaderBag`, and they never import
+  `HttpKernel`. Status-code constants on `Response` and the upload value
+  object `UploadedFile` are allowed.
+- Repositories hold queries and call no service.
+- Entities call no service or repository (naming `repositoryClass` in the
+  Doctrine mapping is not a call).
+- From `App\` the plugin uses **only** the plugin API above (and
+  [plugins.md](../../../concepts/plugins.md) section 2a in the workspace).
+  Everything else in the host is internal.
+
+**Web and mobile parts:**
+
+- Host code comes only from `@selfhelp/shared/plugin-sdk`.
+- Web requests are made only in the plugin's `src/api/` (not from
+  components or the package entry).
+- Mobile requests go only through the host services bridge (rule 7.13).
+
+**Checks that enforce this** (blocking steps of `validate-plugin`):
+
+| Check | Where | Command |
+| --- | --- | --- |
+| Deptrac (plugin layers + plugin API only) | plugin repository root | `composer deptrac` |
+| ESLint layer rules | `frontend/` | `npm run lint -- --max-warnings=0` |
+| ESLint layer rules | `mobile/` | `npm run lint -- --max-warnings=0` |
+
+A violation names the forbidden dependency or import. Fix the code (move the
+call behind a service, use the plugin API / SDK / `src/api/` / host bridge).
+Today's breaks sit in a baseline or exception list that only shrinks (F578);
+never add a new break to it. Copy the steps from
+[ci-workflows.md](./ci-workflows.md) and the section in
+[plugin-repo-agents-md-template.md](./plugin-repo-agents-md-template.md).
+
 ### Migrations and the plugin lifecycle
 
 The plugin's migration files live in
@@ -633,7 +676,7 @@ Tagged services the host collects today:
   surface.
 - **`selfhelp.plugin.scheduled_job_handler`** — collected by
   `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched
-  by `JobSchedulerService::executeByType` when a scheduled job whose
+  by `ScheduledJobDispatcher::executeByType` when a scheduled job whose
   `jobType` matches the handler's `JOB_TYPE` is due.
   - **Communication preferences (required for user-facing delivery).**
     Core `email` / `notification` jobs honour the recipient's
@@ -1353,7 +1396,7 @@ Useful CLI commands:
 | `selfhelp:plugin:check-compatibility`            | Per-plugin compatibility report                    |
 | `selfhelp:plugin:check-updates`                  | Cross-reference installed plugins vs registries    |
 | `selfhelp:plugin:doctor [--ci] [--json]`         | Global plugin health report                        |
-| `selfhelp:plugin:safe-mode --enable|--disable`   | Emergency safe-mode (no plugin bundles)            |
+| `selfhelp:safe-mode --enable|--disable`          | Emergency safe-mode (no plugin bundles)            |
 | `selfhelp:plugin:run-operation <id>`             | Finalize a `managed` mode operation                |
 | `selfhelp:plugin:rollback <operationId>`         | Replay an operation's `rollbackPlan`               |
 | `selfhelp:plugin:status [pluginId]`              | List installed plugins / inspect operation history |

@@ -23,9 +23,12 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
+use App\Service\CMS\DataRead\FormRecordReader;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFileUploadService;
-use App\Service\Core\DeletedFilter;
+use App\Util\DeletedFilter;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\GroupFactory;
@@ -50,6 +53,9 @@ final class DeletedMarkerTest extends QaKernelTestCase
     private const TABLE = 'qa_del_marker';
 
     private DataService $data;
+    private DataReadService $dataRead;
+    private FormRecordReader $formRecords;
+    private RecordRestoreService $restoreService;
     private DataRevisionService $revisions;
     private DeletedMarker $marker;
     private Connection $db;
@@ -58,6 +64,9 @@ final class DeletedMarkerTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->data = $this->service(DataService::class);
+        $this->dataRead = $this->service(DataReadService::class);
+        $this->formRecords = $this->service(FormRecordReader::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->revisions = $this->service(DataRevisionService::class);
         $this->marker = $this->service(DeletedMarker::class);
         $this->db = $this->em->getConnection();
@@ -137,17 +146,17 @@ final class DeletedMarkerTest extends QaKernelTestCase
         self::assertSame([$alpha, $gamma], $batched);
 
         // The legacy readers of the data service.
-        self::assertSame([$alpha, $gamma], $this->ids($this->data->getData($tableId, '', false)));
-        self::assertSame([$alpha, $beta, $gamma], $this->ids($this->data->getData($tableId, '', false, null, false, false)));
+        self::assertSame([$alpha, $gamma], $this->ids($this->dataRead->getData($tableId, '', false)));
+        self::assertSame([$alpha, $beta, $gamma], $this->ids($this->dataRead->getData($tableId, '', false, null, false, false)));
         $batchedByService = [];
-        foreach ($this->data->getDataInBatches($tableId, null, true, 1, 1) as $batch) {
+        foreach ($this->dataRead->getDataInBatches($tableId, null, true, 1, 1) as $batch) {
             $batchedByService = [...$batchedByService, ...$this->ids($batch)];
         }
         self::assertSame([$alpha, $gamma], $batchedByService);
         self::assertNull($this->data->findRecordInTable($tableId, $beta));
         self::assertNotNull($this->data->findRecordInTable($tableId, $beta, true), 'Only the flows that restore or inspect deleted rows may ask.');
-        self::assertSame([], $this->data->getFormRecordDataForRecord(self::TABLE, $beta, true), 'A deleted record never prefills a form.');
-        self::assertNotSame([], $this->data->getFormRecordDataForRecord(self::TABLE, $alpha, true));
+        self::assertSame([], $this->formRecords->getFormRecordDataForRecord(self::TABLE, $beta, true), 'A deleted record never prefills a form.');
+        self::assertNotSame([], $this->formRecords->getFormRecordDataForRecord(self::TABLE, $alpha, true));
 
         // The table screens and the export.
         self::assertSame(2, $this->asInt($this->service(DataTableService::class)->getDataTableStats(self::TABLE)['totalRows']));
@@ -184,7 +193,7 @@ final class DeletedMarkerTest extends QaKernelTestCase
 
         foreach ([
             'delete again' => fn () => $this->data->deleteData($tableId, $recordId, true),
-            'restore' => fn () => $this->data->restoreRecord($tableId, $recordId, 1, null, true, RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, 2)),
+            'restore' => fn () => $this->restoreService->restoreRecord($tableId, $recordId, 1, null, true, RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, 2)),
         ] as $what => $attempt) {
             try {
                 $attempt();

@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 system/diagnostic styles (`@selfhelp/shared` `auth` category, non-flow surfaces).
-Last verified: 2026-06-22.
+Last verified: 2026-12-08 (the `about` block is added by `PageServeTimeAdditions` after the `PageService` split); the rest 2026-06-22.
 Source of truth: `src/types/styles/error.ts` (shared), `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and the web (`src/app/components/frontend/styles/`) + mobile (`components/styles/auth/SystemSurfaces.tsx`) renderers.
 
 System styles are the small, non-interactive surfaces the platform shows when a
@@ -90,7 +90,7 @@ not a contract bug.
 
 **Administrators.** Place it once, for example on the Impressum page (the seeded Impressum already carries one). The only things to write are the eight headings (`title`, `label_frameworks`, `label_plugins`, `label_libraries`, `label_web`, `label_app`, `label_filter`, `label_no_match`); they are translatable. The lists themselves cannot be edited. Visitors see the platform version, the names and the licences. Exact version numbers are shown only to a signed-in user who may read the System page (`admin.system.read`).
 
-**Developers.** The backend fills a read-only `about` object on every `version` section **after** the page cache is read (`PageService::withPlatformAboutOnPage` → `PlatformAboutService`). It is decided per request and never stored in the cached page, so a permission change shows on the next request. Shape (`IPlatformAbout` in `@selfhelp/shared`; schema `common/_platform_about.json`):
+**Developers.** The backend fills a read-only `about` object on every `version` section **after** the page cache is read (`PageServeTimeAdditions::withPlatformAboutOnPage` → `PlatformAboutService`). It is decided per request and never stored in the cached page, so a permission change shows on the next request. Shape (`IPlatformAbout` in `@selfhelp/shared`; schema `common/_platform_about.json`):
 
 - `detail` — true only when the caller holds `admin.system.read`; versions are `null` otherwise;
 - `product` — `{ name, version }`, always shown;

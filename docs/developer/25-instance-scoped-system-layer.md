@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
+Last verified: 2026-12-08 (`SystemUpdateService` split: preflight in `SystemUpdatePreflight`, manager side in `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
 Source of truth: `src/Entity/System/`, `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, and `config/schemas/api/v1`.
 
 The **system layer** lets a CMS admin view this instance's version and health,
@@ -35,7 +35,9 @@ work. Two hard rules follow and are enforced in code:
 | Repository | `App\Repository\System\SystemUpdateOperationRepository` | Queries scoped by instance id / status. |
 | Service | `SystemVersionService` | Current version facts (SelfHelp/backend/frontend/plugin-API/DB migration) + installed-plugin compatibility. |
 | Service | `SystemHealthService` | Aggregated, instance-scoped health/status of components. |
-| Service | `SystemUpdateService` | Preflight, request, status, cross-instance guard, manager claim + write-back. |
+| Service | `SystemUpdateService` | Entry point of the admin and manager controllers: cross-instance guard, release lists, update requests; hands preflight and manager calls to the two classes below. |
+| Service | `SystemUpdatePreflight` | Compatibility preflight of a core, frontend or mobile-preview update (registry metadata, installed plugins, running versions). The check codes and statuses are `SystemUpdateService` constants. |
+| Service | `SystemUpdateManagerLoop` | Status of the latest operation, manager-loop facts (last seen, stale request), claim of a pending operation, manager status write-back. Holds the manager token (`config/services.yaml`). |
 | Service | `MaintenanceModeService` | Maintenance-mode state + the `SELFHELP_MAINTENANCE_MODE` env hard switch. |
 | Service | `SystemInstanceService` | Server-derived instance identity + read-only safe-mode flag. |
 | Service | `SystemAdvisoryService` | Filters the registry advisory feed to advisories affecting installed components. |
@@ -107,8 +109,7 @@ Notes:
   `SELFHELP_MAINTENANCE_MODE` is set, returning **409 Conflict** with a clear
   message (clear it in the instance environment instead).
 - Safe mode is **read-only** from the web. It is toggled by the operator via
-  `SELFHELP_DISABLE_PLUGINS` or the canonical `selfhelp:safe-mode` CLI (a thin
-  alias over `selfhelp:plugin:safe-mode`, which still works); the system layer
+  `SELFHELP_DISABLE_PLUGINS` or the `selfhelp:safe-mode` CLI; the system layer
   only surfaces it.
 
 ## Manager loop API (manager-to-CMS, token-gated)
@@ -149,7 +150,7 @@ not run it — the CMS never controls Docker.
 
 So that "requested but nothing happens" is diagnosable from the CMS:
 
-- `SystemUpdateService` records a **manager last-seen** timestamp (cache key
+- `SystemUpdateManagerLoop` records a **manager last-seen** timestamp (cache key
   `selfhelp_manager_last_seen_at`) on every authenticated manager call (claim
   or status write-back).
 - `GET /admin/system/health` includes a `manager_loop` component:
@@ -201,7 +202,7 @@ restore performed by the manager.
 | `SELFHELP_MAINTENANCE_MODE` | Hard switch that forces maintenance mode on; cannot be cleared from the web. |
 | `SELFHELP_MOBILE_APP_MINIMUM_VERSION` | Raises the minimum supported mobile release above the backend default of `0.2.0`. |
 | `SELFHELP_MOBILE_APP_RECOMMENDED_VERSION` | Raises the recommended mobile release above the backend default of `0.2.0`. The effective recommendation is at least the effective minimum. |
-| `SELFHELP_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via the canonical `selfhelp:safe-mode` CLI, aliasing `selfhelp:plugin:safe-mode`). |
+| `SELFHELP_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via `selfhelp:safe-mode`). |
 
 Leave either mobile version variable empty to use its backend default. Both accept
 `MAJOR.MINOR.PATCH` with an optional SemVer prerelease. An invalid value is logged at

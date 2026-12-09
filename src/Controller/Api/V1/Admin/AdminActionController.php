@@ -9,6 +9,7 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
+use App\Service\CMS\Admin\AdminActionReader;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -24,6 +25,7 @@ class AdminActionController extends AbstractController
 
     public function __construct(
         private readonly AdminActionService $adminActionService,
+        private readonly AdminActionReader $adminActionReader,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DeletedListAccess $deletedLists,
@@ -72,7 +74,7 @@ class AdminActionController extends AbstractController
             $triggerTypeId = $request->query->has('triggerTypeId') ? (int) $request->query->get('triggerTypeId') : null;
             $dataTableId = $request->query->has('dataTableId') ? (int) $request->query->get('dataTableId') : null;
 
-            $result = $this->adminActionService->getActions(
+            $result = $this->adminActionReader->getActions(
                 $page,
                 $pageSize,
                 is_string($search) ? $search : null,
@@ -102,7 +104,7 @@ class AdminActionController extends AbstractController
     {
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->adminActionService->getPluginJobTypes(),
+                $this->adminActionReader->getPluginJobTypes(),
                 'responses/admin/actions/plugin_job_types',
                 Response::HTTP_OK,
                 false,
@@ -182,7 +184,7 @@ class AdminActionController extends AbstractController
     public function getActionById(int $actionId): JsonResponse
     {
         try {
-            $result = $this->adminActionService->getActionById($actionId);
+            $result = $this->adminActionReader->getActionById($actionId);
             return $this->responseFormatter->formatSuccess(
                 $result,
                 'responses/admin/actions/action_envelope'
@@ -241,7 +243,7 @@ class AdminActionController extends AbstractController
 
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->adminActionService->dryRunAction(
+                $this->adminActionReader->dryRunAction(
                     $actionId,
                     $this->asIntOrNullField($body, 'user_id'),
                     $this->asStringOrNullField($body, 'record_ref'),
@@ -262,7 +264,7 @@ class AdminActionController extends AbstractController
     {
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->adminActionService->getActionHistory(
+                $this->adminActionReader->getActionHistory(
                     $actionId,
                     max(1, (int) $request->query->get('page', 1)),
                     min(100, max(1, (int) $request->query->get('page_size', 20))),
@@ -289,7 +291,7 @@ class AdminActionController extends AbstractController
             }
 
             return $this->responseFormatter->formatSuccess(
-                $this->adminActionService->compareActionVersions($actionId, $from, $to),
+                $this->adminActionReader->compareActionVersions($actionId, $from, $to),
                 'responses/admin/actions/action_compare_envelope'
             );
         } catch (\Throwable $e) {
@@ -306,7 +308,7 @@ class AdminActionController extends AbstractController
     {
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->adminActionService->getActionTriggerLogs(
+                $this->adminActionReader->getActionTriggerLogs(
                     $actionId,
                     max(1, (int) $request->query->get('page', 1)),
                     min(100, max(1, (int) $request->query->get('page_size', 20))),

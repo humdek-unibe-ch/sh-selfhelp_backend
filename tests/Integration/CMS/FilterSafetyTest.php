@@ -22,7 +22,7 @@ use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionUtilityService;
-use App\Service\CMS\DataService;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
@@ -74,13 +74,13 @@ final class FilterSafetyTest extends QaWebTestCase
         self::assertSame('', $filter);
     }
 
-    /** Call site #4 — DataService::getData boundary strips unsafe filters. */
+    /** Call site #4 — DataReadService::getData boundary strips unsafe filters. */
     public function testCallSiteDataServiceGetDataStripsUnsafeFilter(): void
     {
         [$tableId] = $this->seedSingleRowTable('qa_fs_getdata');
 
-        $dataService = $this->service(DataService::class);
-        $rows = $dataService->getData(
+        $dataRead = $this->service(DataReadService::class);
+        $rows = $dataRead->getData(
             $tableId,
             "'; DELETE FROM data_rows WHERE '1'='1",
             ownEntriesOnly: false,
@@ -90,13 +90,13 @@ final class FilterSafetyTest extends QaWebTestCase
         self::assertSame([], $rows, 'Unsafe filter must return no rows, never inject SQL.');
     }
 
-    /** Call site #4 — DataService::getDataWithUserGroupFilter boundary. */
+    /** Call site #4 — DataReadService::getDataWithUserGroupFilter boundary. */
     public function testCallSiteDataServiceGetDataWithUserGroupFilterStripsUnsafeFilter(): void
     {
         [$tableId] = $this->seedSingleRowTable('qa_fs_group');
 
-        $dataService = $this->service(DataService::class);
-        $rows = $dataService->getDataWithUserGroupFilter(
+        $dataRead = $this->service(DataReadService::class);
+        $rows = $dataRead->getDataWithUserGroupFilter(
             $tableId,
             2,
             "1; DROP TABLE data_rows",
@@ -105,7 +105,7 @@ final class FilterSafetyTest extends QaWebTestCase
         self::assertSame([], $rows);
     }
 
-    /** Call site #3 — SectionUtilityService::fetchData / retrieveData (data_config path). */
+    /** Call site #3 — SectionDataApplicator::fetchData / retrieveData (data_config path). */
     public function testCallSiteDataConfigRetrieveDataRejectsMaliciousFilter(): void
     {
         [, , $tableName] = $this->seedSingleRowTable('qa_fs_datacfg', returnTableName: true);
@@ -122,7 +122,7 @@ final class FilterSafetyTest extends QaWebTestCase
         self::assertSame([], $rows, 'Malicious data_config filter must return no rows.');
     }
 
-    /** Call site #2 / #1 — PageService::resolveEntryRows via entry-list author filter. */
+    /** Call site #2 / #1 — EntryRowResolver::resolveEntryRows via entry-list author filter. */
     public function testCallSiteEntryListAuthorFilterRejectsInjection(): void
     {
         [$tableId] = $this->seedSingleRowTable('qa_fs_elist');

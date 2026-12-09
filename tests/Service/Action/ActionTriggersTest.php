@@ -14,7 +14,7 @@ use App\Entity\Lookup;
 use App\Entity\User;
 use App\Service\Action\ActionTriggerScanner;
 use App\Service\Action\CoreRecurringJobs;
-use App\Service\CMS\Admin\AdminUserService;
+use App\Service\CMS\Admin\AdminUserMembershipService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\LookupService;
 use App\Service\Membership\MembershipRecorder;
@@ -124,7 +124,7 @@ final class ActionTriggersTest extends QaKernelTestCase
         $user = $this->participant('trg.join');
         $actionId = $this->triggerAction('qa_trg_group_joined', 'group_joined', ['group_ids' => [(int) $named->getId()]]);
         $admin = (int) $this->admin()->getId();
-        $service = $this->service(AdminUserService::class);
+        $service = $this->service(AdminUserMembershipService::class);
 
         $service->addGroupsToUser($admin, (int) $user->getId(), [(int) $other->getId()]);
         $this->em->clear();
@@ -156,7 +156,7 @@ final class ActionTriggersTest extends QaKernelTestCase
         $user = $this->participant('trg.leave', [$named, $other]);
         $actionId = $this->triggerAction('qa_trg_group_left', 'group_left', ['group_ids' => [(int) $named->getId()]]);
         $admin = (int) $this->admin()->getId();
-        $service = $this->service(AdminUserService::class);
+        $service = $this->service(AdminUserMembershipService::class);
 
         $service->removeGroupsFromUser($admin, (int) $user->getId(), [(int) $other->getId()]);
         $this->em->clear();

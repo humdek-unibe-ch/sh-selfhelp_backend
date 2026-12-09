@@ -12,10 +12,12 @@ namespace App\Service\CMS\FormList;
 use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Service\CMS\DataQuery\DataQueryEngine;
+use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataRevision\RestorePlan;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\CMS\Effective\FormInputValidator;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -39,6 +41,7 @@ class FormListHistoryService extends BaseService
     public function __construct(
         private readonly DataQueryEngine $engine,
         private readonly DataService $dataService,
+        private readonly RecordRestoreService $recordRestore,
         private readonly DataRecordHistoryService $history,
         private readonly DataAccessSecurityService $security,
         private readonly FormListBoundary $boundary,
@@ -120,7 +123,7 @@ class FormListHistoryService extends BaseService
         $effectiveOwnOnly = $access['is_own'] ? $ctx->config->ownEntriesOnly : false;
 
         if ($dryRun) {
-            $plan = $this->dataService->previewRestore($tableId, $recordId, $version, $fieldKeys, $effectiveOwnOnly);
+            $plan = $this->recordRestore->previewRestore($tableId, $recordId, $version, $fieldKeys, $effectiveOwnOnly);
             if ($ctx->form !== null) {
                 $plan = $plan->withBlockers($this->validator->restoreBlockers($ctx->form, $plan));
             }
@@ -129,7 +132,7 @@ class FormListHistoryService extends BaseService
         }
 
         $form = $ctx->form;
-        $newVersion = $this->dataService->restoreRecord(
+        $newVersion = $this->recordRestore->restoreRecord(
             $tableId,
             $recordId,
             $version,
@@ -355,7 +358,7 @@ class FormListHistoryService extends BaseService
 
         $keys = [];
         foreach ($config->columns as $column) {
-            if (!DataQueryEngine::isRowField($column->field)) {
+            if (!DataQueryExpressions::isRowField($column->field)) {
                 $keys[$column->field] = true;
             }
         }

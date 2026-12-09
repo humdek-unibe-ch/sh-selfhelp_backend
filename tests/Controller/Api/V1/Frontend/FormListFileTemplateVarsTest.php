@@ -177,10 +177,13 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $this->pages->invalidatePageScopedCaches();
 
-        $this->client->request('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword(), [
-            'platform' => 'web',
-            'language_id' => '2',
-        ]);
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=2',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
+        );
         $listPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
         $listJson = json_encode($listPayload, JSON_UNESCAPED_SLASHES) ?: '';
         self::assertStringContainsString('alpha.txt', $listJson);
@@ -334,10 +337,13 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $this->pages->invalidatePageScopedCaches();
 
-        $this->client->request('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword(), [
-            'platform' => 'web',
-            'language_id' => '2',
-        ]);
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=2',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
+        );
         $listPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
         $listText = $this->collectTextContents($listPayload);
         self::assertStringContainsString('&lt;a href=', $listText);

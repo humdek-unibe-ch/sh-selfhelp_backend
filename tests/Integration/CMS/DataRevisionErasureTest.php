@@ -14,6 +14,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\DataRevisionErasureService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
+use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFileUploadService;
@@ -45,6 +46,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
     private DataRevisionService $revisions;
     private UserDataCleanerService $cleaner;
     private DataTableService $tables;
+    private DataColumnAdminService $columnAdmin;
     private FormFileUploadService $files;
     private UserFactory $users;
     private Connection $db;
@@ -59,6 +61,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         $this->revisions = $this->service(DataRevisionService::class);
         $this->cleaner = $this->service(UserDataCleanerService::class);
         $this->tables = $this->service(DataTableService::class);
+        $this->columnAdmin = $this->service(DataColumnAdminService::class);
         $this->files = $this->service(FormFileUploadService::class);
         $this->users = new UserFactory(
             $this->em,
@@ -296,7 +299,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertGreaterThan(0, $changes);
 
         $this->em->clear();
-        self::assertSame(1, $this->tables->deleteColumns('qa_er_cols_marked', ['doc']));
+        self::assertSame(1, $this->columnAdmin->deleteColumns('qa_er_cols_marked', ['doc']));
         $this->em->clear();
 
         // Nothing is erased (rule 5.6c): the column row is marked, its cells, its history and its file stay.

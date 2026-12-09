@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (a translation entry is `{content}` only and `null` content is refused, `meta` retired; the refusal of text under the locale `all` added on 2026-12-01; style types live in `@selfhelp/shared`, no frontend codegen).
+Last verified: 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; a translation entry is `{content}` only and `null` content is refused, `meta` retired; the refusal of text under the locale `all` added on 2026-12-01; style types live in `@selfhelp/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -135,7 +135,7 @@ happens server-side in the pre-validation pass.
 ### Import success response
 
 The backend returns a flat list of imported sections (root + every nested
-child). Field names match the actual `SectionExportImportService::importSections`
+child). Field names match the actual `SectionImporter::importSections`
 output:
 
 ```json

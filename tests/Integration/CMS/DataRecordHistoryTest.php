@@ -17,6 +17,7 @@ use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataRevision\RestorePlan;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\UserFactory;
@@ -39,6 +40,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 final class DataRecordHistoryTest extends QaKernelTestCase
 {
     private DataService $dataService;
+    private RecordRestoreService $restoreService;
     private DataRevisionService $revisions;
     private DataRecordHistoryService $history;
     private FormFileUploadService $files;
@@ -52,6 +54,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->dataService = $this->service(DataService::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->revisions = $this->service(DataRevisionService::class);
         $this->files = $this->service(FormFileUploadService::class);
         // Built by hand: until a controller injects it the container drops the (otherwise unused) service.
@@ -87,13 +90,13 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $tableId = $this->tableId('qa_hist_basic');
         self::assertSame(3, $this->versionOf($recordId));
 
-        $plan = $this->dataService->previewRestore($tableId, $recordId, 1, null, false);
+        $plan = $this->restoreService->previewRestore($tableId, $recordId, 1, null, false);
         self::assertTrue($plan->isRestorable());
         self::assertSame(3, $plan->currentVersion);
         self::assertEqualsCanonicalizing(['title', 'note'], array_column($plan->changes, 'field_key'));
         self::assertSame(3, $this->versionOf($recordId), 'A preview writes nothing.');
 
-        $version = $this->dataService->restoreRecord(
+        $version = $this->restoreService->restoreRecord(
             $tableId,
             $recordId,
             1,
@@ -135,14 +138,14 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $tableId = $this->tableId('qa_hist_stale');
 
         try {
-            $this->dataService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext());
+            $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext());
             self::fail('A restore without expected_version must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(400, $e->getCode());
         }
 
         try {
-            $this->dataService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 1));
+            $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 1));
             self::fail('A restore based on an older version must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(409, $e->getCode());
@@ -167,10 +170,10 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $this->save('qa_hist_noop', ['title' => 'T2'], $recordId);
         $tableId = $this->tableId('qa_hist_noop');
 
-        $plan = $this->dataService->previewRestore($tableId, $recordId, 2, null, false);
+        $plan = $this->restoreService->previewRestore($tableId, $recordId, 2, null, false);
         self::assertSame([], $plan->changes);
 
-        $version = $this->dataService->restoreRecord($tableId, $recordId, 2, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+        $version = $this->restoreService->restoreRecord($tableId, $recordId, 2, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
 
         self::assertSame(2, $version, 'Nothing differed: the version does not move.');
         self::assertSame(2, $this->revisionCount($recordId));
@@ -184,7 +187,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $this->save('qa_hist_remove', ['extra' => 'X'], $recordId);
         $tableId = $this->tableId('qa_hist_remove');
 
-        $this->dataService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+        $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
         $this->em->clear();
 
         self::assertNull($this->currentValue($recordId, 'extra'), 'The field the old version did not have is gone again.');
@@ -220,7 +223,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $this->db->executeStatement("DELETE FROM data_cols WHERE id_data_tables = :t AND field_key = 'gone'", ['t' => $tableId]);
         $this->em->clear();
 
-        $plan = $this->dataService->previewRestore($tableId, $recordId, 1, null, false);
+        $plan = $this->restoreService->previewRestore($tableId, $recordId, 1, null, false);
         self::assertFalse($plan->isRestorable());
         $reasons = [];
         foreach ($plan->blockers as $blocker) {
@@ -237,7 +240,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
 
         // All or nothing.
         try {
-            $this->dataService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+            $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
             self::fail('A blocked restore must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(422, $e->getCode());
@@ -253,7 +256,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         self::assertSame(2, $this->versionOf($recordId));
 
         // An explicit choice of the fields that can be restored is allowed.
-        $version = $this->dataService->restoreRecord($tableId, $recordId, 1, ['note'], false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+        $version = $this->restoreService->restoreRecord($tableId, $recordId, 1, ['note'], false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
         $this->em->clear();
         self::assertSame(3, $version);
         self::assertSame('N1', $this->currentValue($recordId, 'note'));
@@ -279,8 +282,8 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         foreach (['preview', 'restore'] as $kind) {
             try {
                 $kind === 'preview'
-                    ? $this->dataService->previewRestore($tableId, $recordId, 1, null, true)
-                    : $this->dataService->restoreRecord($tableId, $recordId, 1, null, true, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+                    ? $this->restoreService->previewRestore($tableId, $recordId, 1, null, true)
+                    : $this->restoreService->restoreRecord($tableId, $recordId, 1, null, true, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
                 self::fail("A stranger's $kind of an own-only record must be refused.");
             } catch (ServiceException $e) {
                 self::assertSame(403, $e->getCode());
@@ -291,14 +294,14 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         $this->actAs($ownerEmail);
         $this->save('qa_hist_other_table', ['title' => 'x']);
         try {
-            $this->dataService->previewRestore($this->tableId('qa_hist_other_table'), $recordId, 1, null, true);
+            $this->restoreService->previewRestore($this->tableId('qa_hist_other_table'), $recordId, 1, null, true);
             self::fail('A record is only reachable through its own table.');
         } catch (ServiceException $e) {
             self::assertSame(404, $e->getCode());
         }
 
         $this->actAs($ownerEmail);
-        $this->dataService->restoreRecord($tableId, $recordId, 1, null, true, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+        $this->restoreService->restoreRecord($tableId, $recordId, 1, null, true, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
         $this->em->clear();
         self::assertSame('T1', $this->currentValue($recordId, 'title'));
     }

@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (the retired field `meta` is no longer interpolated).
+Last verified: 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `EntryRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -104,7 +104,7 @@ All variables must now be accessed via their namespace prefix to prevent collisi
 1. **Published Version**: Read the live copy `pages.published_json` → Extract language translations
 2. **Preview Version**: Load fresh from database with translations
 
-### Phase 2: Processing Pipeline (`PageService::processSectionsRecursively`)
+### Phase 2: Processing Pipeline (`SectionTreeProcessor::processSectionsRecursively`)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -116,7 +116,7 @@ All variables must now be accessed via their namespace prefix to prevent collisi
                      ▼
 ┌─────────────────────────────────────────────────────────┐
 │ STEP 2: Apply section data                             │
-│ Method: SectionUtilityService::applySectionData()      │
+│ Method: SectionDataApplicator::applySectionData()      │
 │ Creates: retrieved_data = {system: {...}, globals:{...}}│
 └────────────────────┬────────────────────────────────────┘
                      │
@@ -155,10 +155,13 @@ All variables must now be accessed via their namespace prefix to prevent collisi
 └─────────────────────────────────────────────────────────┘
 ```
 
+Steps 1 and 3 are methods of `SectionDataConfigLoader`; the other steps are methods of
+`SectionTreeProcessor`.
+
 **Entry holders (`entry-list` / `entry-record`).** Steps 1–3 still run when
 `data_config` is present — they add helper scopes to the interpolation context
 (e.g. `filters`). Row cloning for entry holders happens in a separate step
-(`PageService::resolveEntryRows`) and reads **only** style property fields
+(`EntryRowResolver::resolveEntryRows`) and reads **only** style property fields
 (`data_table`, `own_entries_only`, `filter`, `scope`, …). A `data_config.table`
 entry on an entry holder does **not** select rows. See
 [composite.md](../reference/styles/composite.md#entry-list).
@@ -248,24 +251,26 @@ Root Section (Level 1)
 
 ### **Service Responsibilities**
 
-#### **PageService** - Main Orchestrator
-**Location:** `src/Service/CMS/Frontend/PageService.php`
+#### **SectionTreeProcessor** - Main Orchestrator
+**Location:** `src/Service/CMS/Frontend/SectionTreeProcessor.php` (the `data_config` steps are
+`SectionDataConfigLoader`, the rows of a repeater are `EntryRowResolver`; `PageService` serves the
+page and `PageSectionTree` builds the section tree they walk)
 
 **Responsibilities:**
-- ✅ **Interpolate data_config** with parent data (Step 1)
-- ✅ **Retrieve data** from interpolated data_config (Step 3)
+- ✅ **Interpolate data_config** with parent data (Step 1, `SectionDataConfigLoader`)
+- ✅ **Retrieve data** from interpolated data_config (Step 3, `SectionDataConfigLoader`)
 - ✅ **Merge data** from parent and current section (Step 4)
 - ✅ **Interpolate content** with all available data (Step 5)
 - ✅ **Evaluate conditions** (Step 6)
 - ✅ **Process children** recursively (Step 7)
 
 **Key Methods:**
-- `processSectionsRecursively()` - Main orchestrator
-- `interpolateDataConfigInSection()` - Step 1
-- `retrieveSectionData()` - Step 3
-- `mergeDataEfficiently()` - Step 4
-- `applyOptimizedInterpolationPass()` - Step 5
-- `evaluateSectionCondition()` - Step 6
+- `SectionTreeProcessor::processSectionsRecursively()` - Main orchestrator
+- `SectionDataConfigLoader::interpolateDataConfigInSection()` - Step 1
+- `SectionDataConfigLoader::retrieveSectionData()` - Step 3
+- `SectionTreeProcessor::mergeDataEfficiently()` - Step 4
+- `SectionTreeProcessor::applyOptimizedInterpolationPass()` - Step 5
+- `SectionTreeProcessor::evaluateSectionCondition()` - Step 6
 
 #### **SectionUtilityService** - Data Structure
 **Location:** `src/Service/CMS/Common/SectionUtilityService.php`
@@ -345,7 +350,7 @@ for a **core CMS form** it is `section_<input section id>` (e.g.
 tokens are therefore opaque section ids — always pick them from the CMS variable
 picker (which shows the readable label) rather than typing them by hand. The
 render-time scope resolver (`SectionUtilityService::retrieveData()` →
-`PageService`) returns rows keyed by the same `field_key`, so token and value
+`SectionDataConfigLoader`) returns rows keyed by the same `field_key`, so token and value
 always line up.
 
 **Variable picker contract (`token => label`).** `DataVariableResolver`
@@ -372,7 +377,7 @@ header to the curated `display_name` and reads cells by the stable `field_key`,
 with the style's `fields_map` available as an explicit per-column override.
 Standard projection columns (`record_id`, `entry_date`, …) are not in
 `field_labels` and render under their own key. The map is produced by
-`DataService::getColumnDisplayLabels()` (cached per table under the `DATA_TABLE`
+`FormRecordReader::getColumnDisplayLabels()` (cached per table under the `DATA_TABLE`
 scope, busted on column changes).
 
 **Picker delivery (`GET /admin/interpolation/variables?context=section&id={section_id}`).**
@@ -406,9 +411,9 @@ type).
 They are **runtime-real**: a `{{scope.record_id}}` / `{{scope.user_name}}` token
 always resolves for any connected scope.
 
-`DataTableService::STANDARD_COLUMNS` is the single source for this list
+`DataColumnAdminService::STANDARD_COLUMNS` is the single source for this list
 (`record_id`, `entry_date`, `user_code`, `id_users`, `user_name`, `triggerType`).
-`DataTableService::getColumns()` returns them **first**, flagged
+`DataColumnAdminService::getColumns()` returns them **first**, flagged
 `standard: true` and `id: null` (and `locked: true`), then the table's dynamic
 `data_cols`. `getColumnsNames()` likewise prepends their keys. Consequences:
 
@@ -455,11 +460,11 @@ markup stays valid and the URL resolves at send time.
 
 Transactional mail bodies (`sh-mail-config`) are authored as **rich-text
 fragments**, not full HTML documents. At send time
-`JobSchedulerService::executeEmailJob()` passes the HTML body through
+`EmailJobExecutor::execute()` passes the HTML body through
 `App\Service\Auth\MailHtmlRenderer::render()`, which inlines email-safe CSS
 (base tag styles + the named `email-*` style presets) and wraps the content in
-the shared branded shell. Plain-text mails are sent verbatim; legacy full-HTML
-documents are passed through untouched.
+the shared branded shell. Plain-text mails are sent verbatim. Every HTML body
+is treated as a fragment; there is no full-document passthrough.
 
 The interpolation pipeline is unchanged — `{{system.*}}` / `{{system.special.*}}`
 placeholders in the body are resolved before the HTML reaches the renderer. The
@@ -479,8 +484,8 @@ what the text looks like:
   escaped. A value that imitates a list-file URL or ready `<a href="/lists/…">`
   markup is escaped like any other text.
 - Server-built file template values `__url` and `__links` are wrapped in
-  `App\Service\Core\ServerBuiltString` when `PageService` / form-list row
-  tokens are prepared for Mustache. The escape callback recognises that type
+  `App\Service\Core\ServerBuiltString` when `RecordFileTemplateVars` (page render) /
+  `FormListStateService` (form-list row) tokens are prepared for Mustache. The escape callback recognises that type
   and returns the string raw (so `&` in `__url` query strings and the `<a>`
   tags in `__links` reach the browser). `__files` stays JSON and is escaped
   like ordinary text (it is not drawn as HTML).
@@ -590,7 +595,7 @@ substituted, and the field has no consumer outside the backend (verified
 by `rg retrieved_data sh-selfhelp_frontend/src` — zero matches).
 
 To keep API payloads lean (list widgets routinely retrieve hundreds of
-rows per section), `PageService::cleanupInternalSectionScaffolding()`
+rows per section), `SectionTreeProcessor::cleanupInternalSectionScaffolding()`
 strips `retrieved_data` from every section that does NOT have
 `debug: true`. Sections with `debug: true` keep it so the admin
 inspector can show the data that fed interpolation. A published page
@@ -778,8 +783,8 @@ that contain sections with conditions no longer 500 on anonymous hits.
 ### 2. Language is request-scoped, not hard-coded
 
 The condition path now threads `$languageId` from
-`PageService::processSectionsRecursively()` →
-`PageService::evaluateSectionCondition()` →
+`SectionTreeProcessor::processSectionsRecursively()` →
+`SectionTreeProcessor::evaluateSectionCondition()` →
 `ConditionService::evaluateCondition()` →
 `VariableResolverService::getAllVariables()`. Conditions like
 `{"==": [{"var":"language"}, 3]}` now match the **render language**, not the
@@ -794,13 +799,13 @@ runtime, scheduled jobs, CLI commands), the service resolves the language
 via `CmsPreferenceService::getEffectiveDefaultLanguageId()` (the CMS
 setting, else the real language with the lowest id; never the
 language-independent row). So `ActionConditionEvaluatorService` and the
-execution condition of a scheduled job (`JobSchedulerService`) evaluate
+execution condition of a scheduled job (`ScheduledJobExecutor`) evaluate
 against the effective default language, not a hard-coded `1`.
 
 ### 3. Single source of truth for `condition_debug`
 
 The wire shape sent to the frontend (`{result, error, variables, condition_object}`)
-used to be assembled in two places (`PageService::evaluateSectionCondition`
+used to be assembled in two places (`SectionTreeProcessor::evaluateSectionCondition`
 and `ConditionService::filterSectionsByConditions` — the latter has been
 deleted as dead code). It now lives in
 `ConditionService::buildConditionDebug()` so any future change updates both

@@ -60,8 +60,8 @@ class ACLService
         }
 
         // Do not cache this boolean (F01 / rule 3 reading 5). Cache the rows it
-        // is computed from via AclRepository::getUserAcl (user + page scopes).
-        $results = $this->aclRepository->getUserAcl($userId, $pageId);
+        // is computed from (AclRepository::getUserAcl, user scope).
+        $results = $this->cachedUserAcl($userId, $pageId);
 
         if ($results === []) {
             return false;
@@ -111,7 +111,24 @@ class ACLService
         return $this->cache
             ->withCategory(CacheService::CATEGORY_PERMISSIONS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
-            ->getList("user_acl_{$userId}", fn() => $this->aclRepository->getUserAcl($userId));
+            ->getList("user_acl_{$userId}", fn() => $this->cachedUserAcl($userId));
+    }
+
+    /**
+     * The rows of the `get_user_acl` procedure for a user (one page, or all with -1), kept in the permissions
+     * category under the user scope. The repository only queries; the cache is kept here.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function cachedUserAcl(int $userId, ?int $pageId = -1): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->cache
+            ->withCategory(CacheService::CATEGORY_PERMISSIONS)
+            ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
+            ->getList("user_acl_{$pageId}", fn() => $this->aclRepository->getUserAcl($userId, $pageId));
+
+        return $rows;
     }
 
     /**

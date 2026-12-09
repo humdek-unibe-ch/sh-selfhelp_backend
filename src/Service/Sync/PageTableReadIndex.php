@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sync;
 
-use App\Repository\SectionRepository;
+use App\Service\CMS\PageSectionsReader;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Effective\EffectivePage;
 use Doctrine\DBAL\ParameterType;
@@ -32,7 +32,7 @@ final class PageTableReadIndex
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
         private readonly PageTableScanner $scanner,
         private readonly CacheService $cache,
     ) {
@@ -129,7 +129,7 @@ final class PageTableReadIndex
     private function draftPage(int $pageId): EffectivePage
     {
         /** @var list<array<array-key, mixed>> $rows */
-        $rows = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
+        $rows = $this->pageSections->hierarchicalByPageId($pageId);
 
         return EffectivePage::draft($pageId, $rows, fn (int $sectionId): array => $this->liveFields($sectionId));
     }

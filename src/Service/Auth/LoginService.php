@@ -9,6 +9,7 @@
 namespace App\Service\Auth;
 
 use App\Entity\User;
+use App\Repository\AuthRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -22,6 +23,7 @@ class LoginService
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
         private readonly EntityManagerInterface $entityManager,
+        private readonly AuthRepository $authRepository,
     ) {
         $this->userRepository = $userRepository;
         $this->passwordHasher = $passwordHasher;
@@ -50,6 +52,30 @@ class LoginService
     {
         $user->setLastLogin(new \DateTimeImmutable());
         $this->entityManager->flush();
+    }
+
+    /** The user with this id, or null. */
+    public function findUser(int $userId): ?User
+    {
+        return $this->userRepository->find($userId);
+    }
+
+    /**
+     * A new two-factor code for the user (valid for ten minutes), stored for the check in
+     * {@see verifyTwoFactorCode()}. The caller sends it to the user.
+     */
+    public function issueTwoFactorCode(int $userId): int
+    {
+        return $this->authRepository->generateAndStore2faCode($userId);
+    }
+
+    /**
+     * Whether the code is a valid, unused two-factor code of the user; a valid one is marked used and stamps the
+     * sign-in.
+     */
+    public function verifyTwoFactorCode(int $userId, string $code): bool
+    {
+        return $this->authRepository->verify2faCode($userId, $code);
     }
 
 }

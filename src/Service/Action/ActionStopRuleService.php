@@ -11,6 +11,7 @@ namespace App\Service\Action;
 
 use App\Entity\Action;
 use App\Repository\ActionRepository;
+use App\Util\ActionConfig;
 
 /**
  * The stop rules of an action (contract C5, step 8): reasons to stop sending a participant what the action queued.

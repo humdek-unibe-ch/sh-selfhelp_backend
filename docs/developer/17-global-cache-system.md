@@ -3,12 +3,12 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
+Last verified: 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `CacheService`. This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
+The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `CacheService` (`src/Service/Cache/Core/CacheService.php`; its docblocks describe each method, this page is the usage guide). This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
 
 ## Architecture
 
@@ -504,9 +504,9 @@ When any role or group changes, the generation counters increment, making all de
 
 ## Real-World Implementation Examples
 
-### AdminUserService: Complete Cache Integration
+### The user services: Complete Cache Integration
 
-The AdminUserService demonstrates comprehensive cache integration with entity scope invalidation, multi-entity relationships, and proper list management. Here are the key patterns:
+The user services of the admin panel demonstrate comprehensive cache integration with entity scope invalidation, multi-entity relationships, and proper list management. Reads are `AdminUserReader`, account writes are `AdminUserService`, group and role changes are `AdminUserMembershipService`, and what a write clears is `AdminUserCacheInvalidator`. The examples below are shortened from these classes. Here are the key patterns:
 
 #### Entity-Scoped Caching with Dependencies
 
@@ -539,42 +539,32 @@ public function getUserGroups(int $userId): array
 #### Multi-Entity Relationship Invalidation
 
 ```php
-// User update with relationship changes
-public function updateUser(int $userId, array $userData): array
+// User update with relationship changes (AdminUserService::updateUser(), shortened)
+public function updateUser(int $currentUserId, int $userId, array $userData): array
 {
-    return $this->executeInTransaction(function () use ($userId, $userData) {
-        $user = $this->findUserOrThrow($userId);
+    return $this->writes->run(function () use ($userId, $userData) {
+        $user = $this->reader->findUserOrThrow($userId);
         
         // Update user and relationships
         $this->updateUserFromData($user, $userData);
-        $this->handleUserRelationships($user, $userData);
+        $this->memberships->syncRelationships($user, $userData);
         $this->entityManager->flush();
         
         // Get fresh data BEFORE invalidating caches
-        $result = $this->formatUserForDetail($user, true);
+        $result = $this->reader->formatUserForDetail($user, true);
         
         // 1. Primary invalidation - user entity scope
-        $this->invalidateUserCaches($userId);
+        $this->invalidator->invalidateUserCaches($userId);
         
-        // 2. Conditional relationship invalidation
-        if (isset($userData['group_ids']) && !empty($userData['group_ids'])) {
-            $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
-            $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
-            $groupCache->invalidateAllListsInCategory();
-        }
-        
-        if (isset($userData['role_ids']) && !empty($userData['role_ids'])) {
-            $roleCache = $this->cache->withCategory(CacheService::CATEGORY_ROLES);
-            $roleCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_ROLE, $userData['role_ids']);
-            $roleCache->invalidateAllListsInCategory();
-        }
+        // 2. Conditional relationship invalidation (only when group_ids or role_ids were sent)
+        $this->invalidator->invalidateRelatedLists($userData);
         
         return $result;
     });
 }
 
-// Dedicated user cache invalidation method
-private function invalidateUserCaches(int $userId): void
+// Dedicated user cache invalidation method (AdminUserCacheInvalidator)
+public function invalidateUserCaches(int $userId): void
 {
     // Invalidate user lists
     $this->cache
@@ -589,27 +579,27 @@ private function invalidateUserCaches(int $userId): void
 #### Relationship-Specific Operations
 
 ```php
-// Adding groups to user - affects both user and group caches
-public function addGroupsToUser(int $userId, array $groupIds): array
+// Adding groups to user - affects both user and group caches (AdminUserMembershipService::addGroupsToUser(), shortened)
+public function addGroupsToUser(int $currentUserId, int $userId, array $groupIds): array
 {
-    return $this->executeInTransaction(function () use ($userId, $groupIds) {
-        $user = $this->findUserOrThrow($userId);
+    return $this->writes->run(function () use ($userId, $groupIds) {
+        $user = $this->reader->findUserOrThrow($userId);
         
         $this->assignGroupsToUser($user, $groupIds, false);
         $this->entityManager->flush();
         
         // Get fresh data before invalidating caches
-        $result = $this->fetchUserGroupsFromEntity($user);
+        $result = $this->reader->fetchUserGroupsFromEntity($user);
         
         // Invalidate both user and group caches
-        $this->invalidateUserGroupCaches($userId, $groupIds);
+        $this->invalidator->invalidateUserGroupCaches($userId, $groupIds);
         
         return $result;
     });
 }
 
-// Specialized invalidation for user-group relationships
-private function invalidateUserGroupCaches(int $userId, array $groupIds): void
+// Specialized invalidation for user-group relationships (AdminUserCacheInvalidator)
+public function invalidateUserGroupCaches(int $userId, array $groupIds): void
 {
     // 1. Invalidate user's group cache specifically
     $this->cache
@@ -629,51 +619,49 @@ private function invalidateUserGroupCaches(int $userId, array $groupIds): void
 #### List Caching with Pagination
 
 ```php
-// Paginated user lists with complex cache keys
-public function getUsers(
-    int $page = 1,
-    int $pageSize = 20,
-    ?string $search = null,
-    ?string $sort = null,
-    ?string $sortDirection = 'asc'
-): array {
+// AdminUserReader::getFilteredUsers(): paginated user list with a cache key built from all parameters
+public function getFilteredUsers(int $userId, int $page = 1, int $pageSize = self::DEFAULT_PAGE_SIZE, ?string $search = null, ?string $sort = null, string $sortDirection = 'asc', ?string $status = null, ?int $groupId = null, ?int $roleId = null): array
+{
     [$page, $pageSize, $sortDirection] = $this->validatePaginationParams($page, $pageSize, $sortDirection);
-    
-    // Build cache key including all parameters
-    $cacheKey = $this->buildCacheKey('users_list', $page, $pageSize, $search, $sort, $sortDirection);
-    
+    $status = $this->validateStatusBucket($status);
+
+    // Create cache key based on user and parameters
+    $cacheKey = $this->buildCacheKey('filtered_users', $userId, $page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId);
+
     return $this->cache
         ->withCategory(CacheService::CATEGORY_USERS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
         ->getList(
             $cacheKey,
-            fn() => $this->fetchUsersFromDatabase($page, $pageSize, $search, $sort, $sortDirection)
+            fn() => $this->fetchFilteredUsersFromRepository($userId, $page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId)
         );
 }
 
 // Cache key building for complex parameters
-private function buildCacheKey(string $prefix, ...$params): string
+private function buildCacheKey(string $prefix, mixed ...$params): string
 {
     $hashableParams = array_slice($params, 2); // Skip page and pageSize for hash
-    return $prefix . '_' . $params[0] . '_' . $params[1] . '_' . md5(implode('_', $hashableParams));
+    $hashable = array_map(fn (mixed $p): string => $this->asString($p), $hashableParams);
+    return $prefix . '_' . $this->asString($params[0] ?? '') . '_' . $this->asString($params[1] ?? '') . '_' . md5(implode('_', $hashable));
 }
 ```
 
-### Cache Invalidation Best Practices from AdminUserService
+### Cache Invalidation Best Practices from the user services
 
 #### 1. **Transaction-Scoped Cache Operations**
 ```php
 // Always get fresh data BEFORE invalidating caches
-$result = $this->formatUserForDetail($user, true);
+$result = $this->reader->formatUserForDetail($user, true);
 
 // Then invalidate caches
-$this->invalidateUserCaches($userId);
+$this->invalidator->invalidateUserCaches($userId);
 
 return $result;
 ```
 
 #### 2. **Conditional Relationship Invalidation**
 ```php
-// Only invalidate related entities if they were actually modified
+// Only invalidate related entities if they were actually modified (AdminUserCacheInvalidator::invalidateRelatedLists())
 if (isset($userData['group_ids']) && is_array($userData['group_ids']) && !empty($userData['group_ids'])) {
     $groupCache = $this->cache->withCategory(CacheService::CATEGORY_GROUPS);
     $groupCache->invalidateEntityScopes(CacheService::ENTITY_SCOPE_GROUP, $userData['group_ids']);
@@ -683,8 +671,8 @@ if (isset($userData['group_ids']) && is_array($userData['group_ids']) && !empty(
 
 #### 3. **Dedicated Cache Invalidation Methods**
 ```php
-// Centralized cache invalidation logic
-private function invalidateUserCaches(int $userId): void
+// Centralized cache invalidation logic (AdminUserCacheInvalidator)
+public function invalidateUserCaches(int $userId): void
 {
     // List invalidation
     $this->cache
@@ -696,7 +684,7 @@ private function invalidateUserCaches(int $userId): void
 }
 
 // Relationship-specific invalidation
-private function invalidateUserGroupCaches(int $userId, array $groupIds): void
+public function invalidateUserGroupCaches(int $userId, array $groupIds): void
 {
     // Specific item + lists
     $this->cache
@@ -849,8 +837,8 @@ $this->cache->withCategory(CacheService::CATEGORY_GROUPS)->invalidateAllListsInC
 Always get fresh data BEFORE invalidating caches:
 ```php
 // ✅ CORRECT ORDER
-$result = $this->formatUserForDetail($user, true);  // Fresh data first
-$this->invalidateUserCaches($userId);               // Then invalidate
+$result = $this->reader->formatUserForDetail($user, true);  // Fresh data first
+$this->invalidator->invalidateUserCaches($userId);             // Then invalidate
 return $result;
 ```
 

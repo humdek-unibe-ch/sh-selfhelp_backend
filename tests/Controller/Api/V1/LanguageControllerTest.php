@@ -230,6 +230,61 @@ class LanguageControllerTest extends BaseControllerTest
         $this->assertEquals('Cannot update the language-independent row', $content['error']);
     }
 
+    /**
+     * `LanguageService` answers an unknown language with the service exception of the 404 (the same status and
+     * message as before it stopped throwing HTTP exceptions): read, update and delete.
+     */
+    public function testAnUnknownLanguageIsNotFound(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $unknownId = 987654;
+
+        foreach (['GET', 'PUT', 'DELETE'] as $method) {
+            $this->client->request(
+                $method,
+                '/cms-api/v1/admin/languages/' . $unknownId,
+                [],
+                [],
+                ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+                $method === 'PUT' ? (string) json_encode(['locale' => 'qa-Zz', 'language' => 'Unknown']) : null
+            );
+
+            $this->assertEquals(404, $this->client->getResponse()->getStatusCode(), $method . ' of an unknown language');
+            $content = $this->decodeArray();
+            $this->assertEquals('Language not found', $content['error'] ?? null, $method . ' of an unknown language');
+        }
+    }
+
+    /** The three data checks of `LanguageService` answer 400 with their messages; nothing is stored. */
+    public function testInvalidLanguageDataIsABadRequest(): void
+    {
+        $token = $this->getAdminAccessToken();
+
+        $cases = [
+            'Locale is required' => ['language' => 'Qa no locale'],
+            'Language name is required' => ['locale' => 'qa-Ls'],
+            'CSV separator must be a single character' => ['locale' => 'qa-Ls', 'language' => 'Qa long separator', 'csv_separator' => ';;'],
+        ];
+
+        foreach ($cases as $message => $body) {
+            $this->client->request(
+                'POST',
+                '/cms-api/v1/admin/languages',
+                [],
+                [],
+                ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+                (string) json_encode($body)
+            );
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $message);
+            $content = $this->decodeArray();
+            $this->assertEquals($message, $content['error'] ?? null, $message);
+        }
+
+        $stored = $this->entityManager->getRepository(Language::class)->findOneBy(['locale' => 'qa-Ls']);
+        $this->assertNull($stored, 'A refused language is not stored.');
+    }
+
     public function testNonAdminCannotAccessAdminEndpoints(): void
     {
         // Get a regular user token

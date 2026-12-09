@@ -14,7 +14,7 @@ use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataFilterJson;
-use App\Service\CMS\DataQuery\DataQueryEngine;
+use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\DataQueryLimits;
 use App\Service\CMS\DataQuery\DataSort;
@@ -488,7 +488,7 @@ class FormListConfigReader extends BaseService
 
                 return [];
             }
-            if (DataQueryEngine::isRowField($field) && !in_array($field, self::SORTABLE_ROW_FIELDS, true)) {
+            if (DataQueryExpressions::isRowField($field) && !in_array($field, self::SORTABLE_ROW_FIELDS, true)) {
                 $errors[] = ['field' => 'list_sort', 'message' => sprintf('A list cannot be ordered by "%s".', $field)];
 
                 return [];
@@ -645,7 +645,7 @@ class FormListConfigReader extends BaseService
             }
             $assigned = [];
             foreach ($set as $column => $assignedValue) {
-                if (DataQueryEngine::isRowField((string) $column)) {
+                if (DataQueryExpressions::isRowField((string) $column)) {
                     $errors[] = ['field' => 'quick_actions', 'message' => sprintf('The quick action "%s" can only assign columns of the form.', $id)];
 
                     return [];
@@ -725,7 +725,7 @@ class FormListConfigReader extends BaseService
     /** A column of the table or the date of an entry; never a field that names a person. */
     private function mayShowField(string $field): bool
     {
-        return !DataQueryEngine::isRowField($field) || in_array($field, self::VISIBLE_ROW_FIELDS, true);
+        return !DataQueryExpressions::isRowField($field) || in_array($field, self::VISIBLE_ROW_FIELDS, true);
     }
 
     /**

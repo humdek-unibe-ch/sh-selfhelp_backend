@@ -93,12 +93,18 @@ final class NavigationMenuAclVisibilityTest extends QaWebTestCase
 
     private function menuContainsPageKeyword(string $keyword, string $token): bool
     {
-        $envelope = $this->jsonRequest(
+        $this->client->request(
             'GET',
-            '/cms-api/v1/navigation?platform=' . LookupService::PAGE_ACCESS_TYPES_WEB,
-            null,
-            $token,
+            '/cms-api/v1/navigation',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
+                'HTTP_X_CLIENT_TYPE' => LookupService::PAGE_ACCESS_TYPES_WEB,
+            ],
         );
+        $envelope = $this->decode($this->client->getResponse());
         $payload = $this->assertEnvelopeSuccess($envelope);
         if (!isset($payload['menus']) || !is_array($payload['menus'])) {
             return false;

@@ -13,6 +13,7 @@ use App\Entity\Language;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
+use App\Http\FileResponse;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListContextResolver;
 use App\Service\CMS\FormList\FormListCurrentFileService;
@@ -283,14 +284,7 @@ class FormListController extends AbstractController
                 $this->optionalInt($query, 'index', 0),
             );
 
-            $response = new BinaryFileResponse($file['absolutePath']);
-            $response->setContentDisposition($file['disposition'], $file['name']);
-            $response->setPrivate();
-            $response->headers->addCacheControlDirective('no-store');
-            $response->headers->set('X-Content-Type-Options', 'nosniff');
-            $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
-
-            return $response;
+            return FileResponse::of($file);
         } catch (\Throwable $e) {
             return $this->fail($e);
         }
@@ -435,15 +429,12 @@ class FormListController extends AbstractController
 
     /**
      * The platform the caller renders for, as the page endpoints read it:
-     * `X-Client-Type` header, then `?platform`, else web.
+     * `X-Client-Type` header, else web.
      */
     private function platformOf(Request $request): string
     {
-        $candidates = [$request->headers->get('X-Client-Type'), $request->query->get('platform')];
-        foreach ($candidates as $candidate) {
-            if (!is_string($candidate) || $candidate === '') {
-                continue;
-            }
+        $candidate = $request->headers->get('X-Client-Type');
+        if (is_string($candidate) && $candidate !== '') {
             $normalised = strtolower($candidate);
             if (in_array($normalised, [
                 LookupService::PAGE_ACCESS_TYPES_MOBILE,

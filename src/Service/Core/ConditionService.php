@@ -394,7 +394,7 @@ class ConditionService
      * Build the `condition_debug` payload that the frontend renders below
      * a section when `debug` is enabled.
      *
-     * Single source of truth — `PageService::evaluateSectionCondition()` calls
+     * Single source of truth — `SectionTreeProcessor::evaluateSectionCondition()` calls
      * this so the wire shape is identical wherever a condition is evaluated.
      *
      * Note: `evaluateCondition()` may return early without a `debug` key

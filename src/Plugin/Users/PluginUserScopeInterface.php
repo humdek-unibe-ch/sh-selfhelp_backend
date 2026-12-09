@@ -31,7 +31,7 @@ interface PluginUserScopeInterface
      * Whether `$callerId` manages `$userId`.
      *
      * The answer is decided like every other access decision of the admin
-     * screens (`AdminUserService::canAccessUser`), refusals included, so a
+     * screens (`AdminUserGuard::canAccessUser`), refusals included, so a
      * denied check leaves the same audit rows. An unknown `$userId` is managed
      * only by the superuser.
      *

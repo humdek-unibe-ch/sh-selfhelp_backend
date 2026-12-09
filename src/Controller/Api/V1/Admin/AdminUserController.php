@@ -13,6 +13,13 @@ use App\Exception\ServiceException;
 use App\Service\Action\ActionBlinding;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminTestClockService;
+use App\Service\CMS\Admin\AdminUserActivationService;
+use App\Service\CMS\Admin\AdminUserBatchService;
+use App\Service\CMS\Admin\AdminUserCsv;
+use App\Service\CMS\Admin\AdminUserGuard;
+use App\Service\CMS\Admin\AdminUserImpersonationService;
+use App\Service\CMS\Admin\AdminUserMembershipService;
+use App\Service\CMS\Admin\AdminUserReader;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -35,6 +42,13 @@ class AdminUserController extends AbstractController
 
     public function __construct(
         private readonly AdminUserService $adminUserService,
+        private readonly AdminUserReader $adminUserReader,
+        private readonly AdminUserMembershipService $adminUserMemberships,
+        private readonly AdminUserBatchService $adminUserBatch,
+        private readonly AdminUserActivationService $adminUserActivation,
+        private readonly AdminUserImpersonationService $adminUserImpersonation,
+        private readonly AdminUserGuard $adminUserGuard,
+        private readonly AdminUserCsv $adminUserCsv,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
@@ -80,17 +94,10 @@ class AdminUserController extends AbstractController
             $status = $request->query->getString('status') ?: null;
             $groupId = $request->query->getInt('id_groups') ?: null;
             $roleId = $request->query->getInt('id_roles') ?: null;
-            $userId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($userId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $userId = $this->requireCallerId();
 
             // Use service-level filtering for users with permission checking
-            $result = $this->adminUserService->getFilteredUsers(
+            $result = $this->adminUserReader->getFilteredUsers(
                 $userId,
                 $page,
                 $pageSize,
@@ -112,7 +119,7 @@ class AdminUserController extends AbstractController
      * Get user counts per status bucket for the admin Users page tiles.
      *
      * Scoped to the caller's visible users so the tiles reconcile with the
-     * list; see AdminUserService::STATUS_BUCKETS for the precedence rule.
+     * list; see AdminUserReader::STATUS_BUCKETS for the precedence rule.
      *
      * @route /admin/users/stats
      * @method GET
@@ -120,16 +127,9 @@ class AdminUserController extends AbstractController
     public function getUserStats(): JsonResponse
     {
         try {
-            $userId = $this->userContextService->getCurrentUser()?->getId();
+            $userId = $this->requireCallerId();
 
-            if ($userId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            $stats = $this->adminUserService->getUserStats($userId);
+            $stats = $this->adminUserReader->getUserStats($userId);
 
             return $this->responseFormatter->formatSuccess($stats, 'responses/admin/users/user_stats_envelope');
         } catch (\Exception $e) {
@@ -147,16 +147,9 @@ class AdminUserController extends AbstractController
     {
         try {
             $data = $this->validateRequest($request, 'requests/admin/bulk_user_ids', $this->jsonSchemaValidationService);
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            $currentUserId = $this->requireCallerId();
 
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            $result = $this->adminUserService->bulkDeleteUsers(
+            $result = $this->adminUserBatch->bulkDeleteUsers(
                 $currentUserId,
                 $this->userIdsFrom($data)
             );
@@ -179,16 +172,9 @@ class AdminUserController extends AbstractController
             $data = $this->toAssocArray(
                 $this->validateRequest($request, 'requests/admin/bulk_group_membership', $this->jsonSchemaValidationService)
             );
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            $currentUserId = $this->requireCallerId();
 
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            $result = $this->adminUserService->bulkAddUsersToGroups(
+            $result = $this->adminUserBatch->bulkAddUsersToGroups(
                 $currentUserId,
                 is_array($data['user_ids'] ?? null) ? $data['user_ids'] : [],
                 is_array($data['group_ids'] ?? null) ? $data['group_ids'] : []
@@ -212,16 +198,9 @@ class AdminUserController extends AbstractController
             $data = $this->toAssocArray(
                 $this->validateRequest($request, 'requests/admin/bulk_group_membership', $this->jsonSchemaValidationService)
             );
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            $currentUserId = $this->requireCallerId();
 
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            $result = $this->adminUserService->bulkRemoveUsersFromGroups(
+            $result = $this->adminUserBatch->bulkRemoveUsersFromGroups(
                 $currentUserId,
                 is_array($data['user_ids'] ?? null) ? $data['user_ids'] : [],
                 is_array($data['group_ids'] ?? null) ? $data['group_ids'] : []
@@ -243,16 +222,9 @@ class AdminUserController extends AbstractController
     {
         try {
             $data = $this->validateRequest($request, 'requests/admin/bulk_user_ids', $this->jsonSchemaValidationService);
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            $currentUserId = $this->requireCallerId();
 
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            $result = $this->adminUserService->bulkSendActivationMail(
+            $result = $this->adminUserBatch->bulkSendActivationMail(
                 $currentUserId,
                 $this->userIdsFrom($data)
             );
@@ -274,17 +246,9 @@ class AdminUserController extends AbstractController
      */
     public function exportUsers(Request $request): Response
     {
-        $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-        if ($currentUserId === null) {
-            return $this->responseFormatter->formatError(
-                'User not authenticated',
-                Response::HTTP_UNAUTHORIZED
-            );
-        }
-
         try {
-            $rows = $this->adminUserService->exportUsers(
+            $currentUserId = $this->requireCallerId();
+            $rows = $this->adminUserReader->exportUsers(
                 $currentUserId,
                 $request->query->getString('search') ?: null,
                 $request->query->getString('status') ?: null,
@@ -298,21 +262,14 @@ class AdminUserController extends AbstractController
         }
 
         $filename = 'users_' . (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Ymd_His') . '.csv';
-        $columns = AdminUserService::exportColumns();
 
-        $response = new StreamedResponse(function () use ($rows, $columns): void {
+        $response = new StreamedResponse(function () use ($rows): void {
             $out = fopen('php://output', 'w');
             if ($out === false) {
                 return;
             }
 
-            // PHP 8.4: pass $escape explicitly (its default changes to '' in 9.0);
-            // '' yields RFC 4180-correct CSV with no backslash escaping.
-            fputcsv($out, $columns, escape: '');
-
-            foreach ($rows as $row) {
-                fputcsv($out, array_map(static fn(string $c): string => self::csvSafe($row[$c] ?? ''), $columns), escape: '');
-            }
+            $this->adminUserCsv->write($out, $rows);
 
             fclose($out);
         });
@@ -321,15 +278,6 @@ class AdminUserController extends AbstractController
         $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
 
         return $response;
-    }
-
-    /**
-     * Neutralise a CSV cell a spreadsheet would run as a formula (`=`, `+`,
-     * `-`, `@`, tab, CR) by prefixing it with a quote.
-     */
-    private static function csvSafe(string $value): string
-    {
-        return $value !== '' && str_contains("=+-@\t\r", $value[0]) ? "'" . $value : $value;
     }
 
     /**
@@ -350,78 +298,13 @@ class AdminUserController extends AbstractController
                 );
             }
 
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
-            }
+            $currentUserId = $this->requireCallerId();
 
-            $result = $this->adminUserService->importUsers($currentUserId, $this->parseCsvUpload($file));
+            $result = $this->adminUserBatch->importUsers($currentUserId, $this->adminUserCsv->parseUpload($file));
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/users/user_import_result');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
-        }
-    }
-
-    /**
-     * Parse an uploaded CSV into associative rows keyed by header.
-     *
-     * A missing required header fails the whole request: without it we cannot
-     * tell which column is which, so importing would silently write garbage.
-     *
-     * @return list<array<string, string>>
-     */
-    private function parseCsvUpload(UploadedFile $file): array
-    {
-        $extension = strtolower($file->getClientOriginalExtension());
-        if ($extension !== 'csv') {
-            throw new ServiceException('Only .csv files are supported', Response::HTTP_BAD_REQUEST);
-        }
-
-        $handle = fopen($file->getPathname(), 'r');
-        if ($handle === false) {
-            throw new ServiceException('Could not read the uploaded file', Response::HTTP_BAD_REQUEST);
-        }
-
-        try {
-            $header = fgetcsv($handle, escape: '');
-            if (!is_array($header)) {
-                throw new ServiceException('The CSV file is empty', Response::HTTP_BAD_REQUEST);
-            }
-
-            // Strip a UTF-8 BOM so a spreadsheet-exported file's first header
-            // does not silently fail the required-column check below.
-            $header = array_map(
-                static fn(mixed $c): string => strtolower(trim(ltrim((string) $c, "\xEF\xBB\xBF"))),
-                $header
-            );
-
-            $missing = array_diff(AdminUserService::importColumns(), $header);
-            if (!empty($missing)) {
-                throw new ServiceException(
-                    'Missing required CSV column(s): ' . implode(', ', $missing),
-                    Response::HTTP_BAD_REQUEST
-                );
-            }
-
-            $rows = [];
-            while (($values = fgetcsv($handle, escape: '')) !== false) {
-                // Skip blank trailing lines rather than reporting them as errors.
-                // fgetcsv() yields [null] for an empty line.
-                if ($values === [null] || $values === ['']) {
-                    continue;
-                }
-
-                $row = [];
-                foreach ($header as $i => $column) {
-                    $row[$column] = trim((string) ($values[$i] ?? ''));
-                }
-                $rows[] = $row;
-            }
-
-            return $rows;
-        } finally {
-            fclose($handle);
         }
     }
 
@@ -435,24 +318,17 @@ class AdminUserController extends AbstractController
     public function getUserById(int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             // Check if user has permission to view this specific user
             // Admin users bypass permission checks
             if (!$this->dataAccessSecurityService->userHasAdminRole($currentUserId)) {
-                if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+                if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
                     return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
                 }
             }
 
-            $user = $this->adminUserService->getUserById($userId);
+            $user = $this->adminUserReader->getUserById($userId);
             return $this->responseFormatter->formatSuccess($user, 'responses/admin/users/user_envelope');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -470,14 +346,7 @@ class AdminUserController extends AbstractController
     {
         try {
             $data = $this->validateRequest($request, 'requests/admin/create_user', $this->jsonSchemaValidationService);
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             // The service checks the CREATE right on every group and that the
             // caller holds every role they hand out.
@@ -503,14 +372,7 @@ class AdminUserController extends AbstractController
     public function updateUser(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $data = $this->validateRequest($request, 'requests/admin/update_user', $this->jsonSchemaValidationService);
 
@@ -532,14 +394,7 @@ class AdminUserController extends AbstractController
     public function deleteUser(int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $this->adminUserService->deleteUser($currentUserId, $userId);
 
@@ -559,17 +414,10 @@ class AdminUserController extends AbstractController
     public function toggleUserBlock(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             // Check if user has UPDATE permission for this specific user
-            if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
+            if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
                 return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
             }
 
@@ -602,21 +450,14 @@ class AdminUserController extends AbstractController
     public function getUserGroups(int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             // Check if user has permission to view this user's groups
-            if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+            if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
                 return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
             }
 
-            $groups = $this->adminUserService->getUserGroups($userId);
+            $groups = $this->adminUserReader->getUserGroups($userId);
             return $this->responseFormatter->formatSuccess(['groups' => $groups]);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -632,21 +473,14 @@ class AdminUserController extends AbstractController
     public function getMembershipHistory(Request $request, int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
+            $currentUserId = $this->requireCallerId();
 
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
-
-            if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+            if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
                 return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
             }
 
             // A change made by a job of a randomized action shows the neutral text to a caller who may not see arms (C19).
-            return $this->responseFormatter->formatSuccess($this->actionBlinding->blindMembershipHistory($this->adminUserService->getMembershipHistory(
+            return $this->responseFormatter->formatSuccess($this->actionBlinding->blindMembershipHistory($this->adminUserReader->getMembershipHistory(
                 $userId,
                 max(1, (int) $request->query->get('page', 1)),
                 max(1, (int) $request->query->get('page_size', 20)),
@@ -666,21 +500,14 @@ class AdminUserController extends AbstractController
     public function getUserRoles(int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             // Check if user has permission to view this user's roles
-            if (!$this->adminUserService->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
+            if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
                 return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
             }
 
-            $roles = $this->adminUserService->getUserRoles($userId);
+            $roles = $this->adminUserReader->getUserRoles($userId);
             return $this->responseFormatter->formatSuccess(['roles' => $roles]);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -697,14 +524,7 @@ class AdminUserController extends AbstractController
     public function addGroupsToUser(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $data = json_decode($request->getContent(), true);
             $groupIds = is_array($data) ? ($data['group_ids'] ?? []) : [];
@@ -717,7 +537,7 @@ class AdminUserController extends AbstractController
             }
 
             // The service checks UPDATE on the user and on every group added.
-            $groups = $this->adminUserService->addGroupsToUser($currentUserId, $userId, $groupIds);
+            $groups = $this->adminUserMemberships->addGroupsToUser($currentUserId, $userId, $groupIds);
 
             return $this->responseFormatter->formatSuccess(['groups' => $groups]);
         } catch (\Exception $e) {
@@ -734,14 +554,7 @@ class AdminUserController extends AbstractController
     public function removeGroupsFromUser(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $data = json_decode($request->getContent(), true);
             $groupIds = is_array($data) ? ($data['group_ids'] ?? []) : [];
@@ -754,7 +567,7 @@ class AdminUserController extends AbstractController
             }
             
             // The service checks UPDATE on the user and on every group removed.
-            $groups = $this->adminUserService->removeGroupsFromUser($currentUserId, $userId, $groupIds);
+            $groups = $this->adminUserMemberships->removeGroupsFromUser($currentUserId, $userId, $groupIds);
             
             // Invalidate user and permissions cache
             // User cache is automatically invalidated by the service
@@ -775,14 +588,7 @@ class AdminUserController extends AbstractController
     public function addRolesToUser(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $data = json_decode($request->getContent(), true);
             $roleIds = is_array($data) ? ($data['role_ids'] ?? []) : [];
@@ -795,7 +601,7 @@ class AdminUserController extends AbstractController
             }
             
             // The service checks UPDATE on the user and that the caller holds every role added.
-            $roles = $this->adminUserService->addRolesToUser($currentUserId, $userId, $roleIds);
+            $roles = $this->adminUserMemberships->addRolesToUser($currentUserId, $userId, $roleIds);
             
             // Invalidate user and permissions cache
             // User cache is automatically invalidated by the service
@@ -816,14 +622,7 @@ class AdminUserController extends AbstractController
     public function removeRolesFromUser(int $userId, Request $request): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $data = json_decode($request->getContent(), true);
             $roleIds = is_array($data) ? ($data['role_ids'] ?? []) : [];
@@ -836,7 +635,7 @@ class AdminUserController extends AbstractController
             }
             
             // The service checks UPDATE on the user and that the caller holds every role removed.
-            $roles = $this->adminUserService->removeRolesFromUser($currentUserId, $userId, $roleIds);
+            $roles = $this->adminUserMemberships->removeRolesFromUser($currentUserId, $userId, $roleIds);
             
             // Invalidate user and permissions cache
             // User cache is automatically invalidated by the service
@@ -857,7 +656,7 @@ class AdminUserController extends AbstractController
     public function sendActivationMail(int $userId): JsonResponse
     {
         try {
-            $result = $this->adminUserService->sendActivationMail($userId);
+            $result = $this->adminUserActivation->sendActivationMail($userId);
             return $this->responseFormatter->formatSuccess($result);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -873,14 +672,7 @@ class AdminUserController extends AbstractController
     public function cleanUserData(int $userId): JsonResponse
     {
         try {
-            $currentUserId = $this->userContextService->getCurrentUser()?->getId();
-
-            if ($currentUserId === null) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
-            }
+            $currentUserId = $this->requireCallerId();
 
             $result = $this->adminUserService->cleanUserData($currentUserId, $userId);
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/users/clean_user_data');
@@ -911,7 +703,7 @@ class AdminUserController extends AbstractController
                 );
             }
 
-            $result = $this->adminUserService->impersonateUser((int) $currentUser->getId(), $userId);
+            $result = $this->adminUserImpersonation->impersonateUser((int) $currentUser->getId(), $userId);
             return $this->responseFormatter->formatSuccess($result);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -971,7 +763,7 @@ class AdminUserController extends AbstractController
                 );
             }
 
-            $result = $this->adminUserService->stopImpersonateUser($adminUserId, $targetUserId, $token);
+            $result = $this->adminUserImpersonation->stopImpersonateUser($adminUserId, $targetUserId, $token);
             return $this->responseFormatter->formatSuccess($result);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -988,5 +780,18 @@ class AdminUserController extends AbstractController
         $userIds = $this->toAssocArray($data)['user_ids'] ?? null;
 
         return is_array($userIds) ? $userIds : [];
+    }
+
+    /**
+     * The id of the signed-in user; the 401 ends in the same JSON error as before.
+     */
+    private function requireCallerId(): int
+    {
+        $userId = $this->userContextService->getCurrentUser()?->getId();
+        if ($userId === null) {
+            throw new ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+        }
+
+        return $userId;
     }
 } 

@@ -11,6 +11,7 @@ namespace App\Service\Action;
 
 use App\Service\Revision\Kind\ActionRevisionAdapter;
 use App\Service\Revision\RevisionJournal;
+use App\Util\ActionConfig;
 
 /**
  * The plain-English account of how an action randomizes (contract C9, C17, C19): what a researcher copies into a paper.

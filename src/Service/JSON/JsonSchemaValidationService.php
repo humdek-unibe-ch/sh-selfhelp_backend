@@ -13,7 +13,7 @@ use JsonSchema\Constraints\Constraint;
 use JsonSchema\Constraints\Factory;
 use JsonSchema\Uri\UriRetriever;
 use JsonSchema\SchemaStorage;
-use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Exception\FileNotFoundException;
 use RuntimeException;
 use JsonSchema\Exception\ExceptionInterface;
@@ -25,11 +25,11 @@ class JsonSchemaValidationService
     private UriRetriever $retriever;
     private SchemaStorage $schemaStorage;
 
-    public function __construct(KernelInterface $kernel)
+    public function __construct(#[Autowire('%kernel.project_dir%')] string $projectDir)
     {
         
         // Set up the base directory for schemas
-        $this->schemaBaseDir = $kernel->getProjectDir() . '/config/schemas/api/v1/';
+        $this->schemaBaseDir = $projectDir . '/config/schemas/api/v1/';
         $this->schemaBaseDir = str_replace('\\', '/', $this->schemaBaseDir);
         
         // Configure the URI retriever

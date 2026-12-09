@@ -14,6 +14,7 @@ use App\Exception\ServiceException;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
@@ -29,6 +30,7 @@ class AdminDataHistoryService extends BaseService
 {
     public function __construct(
         private readonly DataService $dataService,
+        private readonly RecordRestoreService $recordRestore,
         private readonly DataRecordHistoryService $history,
         private readonly DataAccessSecurityService $security,
     ) {
@@ -108,12 +110,12 @@ class AdminDataHistoryService extends BaseService
         }
 
         if ($dryRun) {
-            $plan = $this->dataService->previewRestore($access['table_id'], $recordId, $version, $fieldKeys, false);
+            $plan = $this->recordRestore->previewRestore($access['table_id'], $recordId, $version, $fieldKeys, false);
 
             return ['dry_run' => true, 'restorable' => $plan->isRestorable()] + $plan->toClient($this->history);
         }
 
-        $newVersion = $this->dataService->restoreRecord(
+        $newVersion = $this->recordRestore->restoreRecord(
             $access['table_id'],
             $recordId,
             $version,

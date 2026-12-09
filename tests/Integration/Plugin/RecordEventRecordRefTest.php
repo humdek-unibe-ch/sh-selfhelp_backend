@@ -19,6 +19,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\Core\LookupService;
 use App\Service\Versioning\VersionRef;
 use App\Tests\Support\InteractsWithFormLists;
@@ -39,6 +40,7 @@ final class RecordEventRecordRefTest extends QaWebTestCase
     use InteractsWithFormLists;
 
     private DataService $data;
+    private RecordRestoreService $restoreService;
     private QaDomainEventListener $listener;
 
     protected function setUp(): void
@@ -47,6 +49,7 @@ final class RecordEventRecordRefTest extends QaWebTestCase
         $this->client->disableReboot();
         $this->setUpFormLists();
         $this->data = $this->service(DataService::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->listener = $this->service(QaDomainEventListener::class);
 
         QaItemPluginFixture::install(
@@ -74,7 +77,7 @@ final class RecordEventRecordRefTest extends QaWebTestCase
         $this->write('qa_c26_evt', ['title' => 'B', 'id_users' => $userId], $recordId);
         self::assertSame(VersionRef::record($recordId, 2), $this->savedEvents()[1]->recordRef);
 
-        $this->data->restoreRecord(
+        $this->restoreService->restoreRecord(
             $this->tableIdByName('qa_c26_evt'),
             $recordId,
             1,

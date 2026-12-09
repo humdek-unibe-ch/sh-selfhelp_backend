@@ -46,13 +46,13 @@ final class XliffTranslationWriter
             $sourceHtml = $line->source ?? '';
             $targetHtml = $line->target;
             $table = InlineMarkup::buildTable($sourceHtml, $targetHtml);
-            $sourceInline = InlineMarkup::toXliff(
+            $sourceInline = InlineMarkupXliff::toXliff(
                 InlineMarkup::tokenize($sourceHtml, $targetHtml, $sourceHtml, $protectTags, $table),
                 $protectTags,
             );
             $targetInline = $targetHtml === null || $targetHtml === ''
                 ? ''
-                : InlineMarkup::toXliff(
+                : InlineMarkupXliff::toXliff(
                     InlineMarkup::tokenize($sourceHtml, $targetHtml, $targetHtml, $protectTags, $table),
                     $protectTags,
                 );

@@ -9,7 +9,6 @@
 namespace App\Repository;
 
 use App\Entity\ScheduledJob;
-use App\Service\Core\LookupService;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
@@ -380,9 +379,10 @@ class ScheduledJobRepository extends ServiceEntityRepository
      * planning job is left out: it commits its claim, its plan and its end together, so a `running` row of that type cannot
      * outlive a process.
      *
+     * @param string $excludedTypeCode the job type (lookup code) left out: the planning job, named by the caller
      * @return list<array{id: int, type: string}>
      */
-    public function findStaleRunningRows(\DateTimeInterface $threshold): array
+    public function findStaleRunningRows(\DateTimeInterface $threshold, string $excludedTypeCode): array
     {
         $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
             "SELECT sj.id AS id, jt.lookup_code AS type
@@ -395,7 +395,7 @@ class ScheduledJobRepository extends ServiceEntityRepository
                 AND sj.date_started <= :threshold
            ORDER BY sj.id ASC",
             [
-                'plan' => LookupService::JOB_TYPES_ACTION_PLAN,
+                'plan' => $excludedTypeCode,
                 'threshold' => \DateTimeImmutable::createFromInterface($threshold)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             ],
         );
