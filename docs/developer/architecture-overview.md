@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
+Last verified: 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
@@ -65,9 +65,11 @@ The SH-Selfhelp backend is a REST API server built with **Symfony 7.4** and **PH
       /Admin                  # Admin-specific services
       /Frontend               # Frontend-specific services
     /Core                     # Core application services
-  /Security                   # Security components
+  /Security                   # Security components (JWTService, token authenticator, login throttle)
     /Voter                    # Authorization voters
-  /Util                       # Utility classes
+  /EventListener              # Kernel listeners (ApiRequestLoggerService)
+  /Http                       # Request context and file response for the layers
+  /Util                       # Utility classes (EntityUtil, DeletedFilter, ActionConfig)
   /Routing                    # Custom route loading
 ```
 
@@ -173,7 +175,6 @@ The service layer implements the core business logic of the application, followi
 ```
 src/Service/
 ├── Auth/                    # Authentication services
-│   ├── JWTService.php       # JWT token creation, validation, and blacklisting
 │   └── LoginService.php     # User authentication and token management
 ├── CMS/                     # Content Management System services
 │   ├── Admin/               # Administrative services
@@ -181,7 +182,9 @@ src/Service/
 │   │   ├── AdminSectionService.php  # Section management
 │   │   └── AdminLookupService.php   # Lookup data management
 │   └── Frontend/            # Frontend services
-│       └── PageService.php  # Public page access
+│       ├── PageService.php          # Public page access (who may read a page)
+│       ├── PagePayloadBuilder.php   # The page payload from the live copy or the draft
+│       └── ...                      # PageTextReader, PageSectionTree, SectionTreeProcessor, PageRenderCache, ...
 ├── ACL/                     # Access Control services
 │   └── ACLService.php       # Permission management
 ├── Core/                    # Core framework services
@@ -190,6 +193,10 @@ src/Service/
 └── Routing/                 # Routing services
     └── ApiRouteLoader.php   # Database-driven route loading
 ```
+
+`JWTService`, the token authenticator and the login throttle are HTTP plumbing and live in
+`src/Security/`; `ApiRequestLoggerService` lives in `src/EventListener/`. A service reads the request
+only through `App\Http\RequestContext` ([32-architecture-layers.md](./32-architecture-layers.md)).
 
 ### Service Layer Principles
 
@@ -440,7 +447,7 @@ The SH-Self-help backend uses JSON Web Tokens (JWT) for stateless API authentica
 #### Key Components:
 
 1. **JWTService**
-   - Located at `src/Service/Auth/JWTService.php`
+   - Located at `src/Security/JWTService.php`
    - Manages token creation, validation, and blacklisting
    - Handles refresh token operations
    - Responsible for token signing using RSA/public-private key pair
@@ -541,7 +548,7 @@ Three moving parts:
    (issued by the bootstrap endpoint).
 
 The trigger for the `acl` notice is `User::bumpAclVersion()` — called
-by `AdminGroupService`, `AdminRoleService`, `AdminUserService`,
+by `AdminUserCacheInvalidator` (every change of a user's groups or roles),
 `ProfileService`, and `TaskJobExecutorService` whenever an ACL-relevant
 mutation happens. Because the publisher is a Doctrine listener,
 *anything* that bumps `acl_version` and flushes is automatically notified
@@ -1641,36 +1648,30 @@ For nested entities like lookups, the schema uses `allOf` to combine the base lo
 
 ### ACL Repository and Caching (2025-05-21)
 
-The ACL system now uses a repository pattern with in-memory caching to optimize performance. This ensures that ACL checks are only executed once per request, even if needed multiple times.
+The ACL system uses a repository for the query and the service for the cache, so the ACL rows of a user are read once and kept until their user scope is cleared. Since 2026-12-08 the repository only queries: a repository calls no service and holds no cache (rule 1.4b).
 
 **Key Components:**
 
 1. **AclRepository**: Repository for efficient ACL queries
    - Located at `src/Repository/AclRepository.php`
-   - Uses Doctrine QueryBuilder for optimized queries
-   - Implements in-memory caching to prevent duplicate database calls
+   - Calls the `get_user_acl` stored procedure
+   - Holds no cache
 
 2. **ACLService**: Service for ACL operations
    - Uses AclRepository for data access
+   - Keeps the rows in the `CacheService` (permissions category, user scope) through `cachedUserAcl()`
    - Provides methods for checking access and retrieving all user ACLs
 
 **Implementation:**
 
 ```php
-// AclRepository - getUserAcl method with in-memory caching
-public function getUserAcl(int $userId, ?int $pageId = -1): array
+// ACLService - the rows of one user and page, cached under the user scope
+private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 {
-    // Check in-memory cache first
-    $cacheKey = $userId . '_' . $pageId;
-    if (isset($this->userAclCache[$cacheKey])) {
-        return $this->userAclCache[$cacheKey];
-    }
-    
-    // Query logic here...
-    
-    // Cache results before returning
-    $this->userAclCache[$cacheKey] = $result;
-    return $result;
+    return $this->cache
+        ->withCategory(CacheService::CATEGORY_PERMISSIONS)
+        ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
+        ->getList("user_acl_{$pageId}", fn() => $this->aclRepository->getUserAcl($userId, $pageId));
 }
 ```
 
@@ -1678,7 +1679,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 
 - Use `ACLService::getAllUserAcls()` when you need ACLs for multiple pages
 - Use `ACLService::hasAccess()` for checking access to a specific page
-- The repository handles caching automatically - no need for manual cache management
+- The service handles caching automatically - no need for manual cache management
 - For bulk operations, fetch all ACLs once and filter in memory
 
 **Performance Benefits:**
@@ -2295,7 +2296,7 @@ public function getUserAcl(int $userId, ?int $pageId = -1): array
 ### Canonical ACL Source: get_user_acl Stored Procedure
 
 ### Global User Context Service
-- Use `App\Service\UserContextService` to get the current authenticated user entity anywhere in Symfony.
+- Use `App\Service\Auth\UserContextService` to get the current authenticated user entity anywhere in Symfony.
 - Call `$this->userContext->getCurrentUser()` to get the `App\Entity\User|null`.
 - This avoids duplicating user-casting logic and is the recommended pattern for all services and controllers.
 - Example:

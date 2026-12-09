@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
+Last verified: 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
@@ -490,9 +490,10 @@ browser's `EventSource` handles transparently.
 `User::bumpAclVersion()` and flushes — Doctrine listener
 `App\EventListener\AclVersionMercurePublisher` queues the `changed` notice
 with the tag `acl` for the user's sync topic on `postFlush`. Those code paths are
-`AdminGroupService`, `AdminRoleService`, `AdminUserService`,
+`AdminUserCacheInvalidator` (every change of a user's groups or roles),
 `ProfileService` and the task job executor (group changes by a job).
-Group and role changes also send the `acl` change notice to the group or role topic.
+Group and role changes (`AdminGroupPageAccessService`, `AdminRoleService`,
+`AdminRolePermissionService`) also send the `acl` change notice to the group or role topic.
 New ACL-mutating code only needs to bump `acl_version` and flush the
 entity — no Mercure wiring required. The former per-user `acl-changed` event
 and its `topic` field are gone: the notice and the access stamp replace them.
