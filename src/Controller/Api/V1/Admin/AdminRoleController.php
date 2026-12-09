@@ -10,6 +10,8 @@ namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\Admin\AdminPermissionCatalogService;
+use App\Service\CMS\Admin\AdminRolePermissionService;
 use App\Service\CMS\Admin\AdminRoleService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -31,6 +33,8 @@ class AdminRoleController extends AbstractController
 
     public function __construct(
         private readonly AdminRoleService $adminRoleService,
+        private readonly AdminRolePermissionService $adminRolePermissions,
+        private readonly AdminPermissionCatalogService $adminPermissionCatalog,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly UserContextService $userContextService,
@@ -188,7 +192,7 @@ class AdminRoleController extends AbstractController
     public function getRolePermissions(int $roleId): JsonResponse
     {
         try {
-            $permissions = $this->adminRoleService->getRolePermissions($roleId);
+            $permissions = $this->adminRolePermissions->getRolePermissions($roleId);
             return $this->responseFormatter->formatSuccess(['permissions' => $permissions]);
         } catch (\Exception $e) {
             return $this->responseFormatter->formatThrowable($e);
@@ -212,7 +216,7 @@ class AdminRoleController extends AbstractController
                 );
             }
 
-            $permissions = $this->adminRoleService->addPermissionsToRole(
+            $permissions = $this->adminRolePermissions->addPermissionsToRole(
                 $this->requireCallerId(),
                 $roleId,
                 $this->toIntList($permissionIds)
@@ -240,7 +244,7 @@ class AdminRoleController extends AbstractController
                 );
             }
 
-            $permissions = $this->adminRoleService->removePermissionsFromRole(
+            $permissions = $this->adminRolePermissions->removePermissionsFromRole(
                 $this->requireCallerId(),
                 $roleId,
                 $this->toIntList($permissionIds)
@@ -260,7 +264,7 @@ class AdminRoleController extends AbstractController
         try {
             $data = $this->validateRequest($request, 'requests/admin/update_role_permissions', $this->jsonSchemaValidationService);
 
-            $permissions = $this->adminRoleService->updateRolePermissions(
+            $permissions = $this->adminRolePermissions->updateRolePermissions(
                 $this->requireCallerId(),
                 $roleId,
                 $this->toIntList($data['permission_ids'] ?? null)
@@ -281,7 +285,7 @@ class AdminRoleController extends AbstractController
     public function getAllPermissions(): JsonResponse
     {
         try {
-            $permissions = $this->adminRoleService->getAllPermissions($this->requireCallerId());
+            $permissions = $this->adminPermissionCatalog->getAllPermissions($this->requireCallerId());
             return $this->responseFormatter->formatSuccess(
                 ['permissions' => $permissions],
                 'responses/admin/permissions/permissions'
@@ -301,7 +305,7 @@ class AdminRoleController extends AbstractController
     public function getApiRoutesWithPermissions(): JsonResponse
     {
         try {
-            $routes = $this->adminRoleService->getApiRoutesWithPermissions();
+            $routes = $this->adminPermissionCatalog->getApiRoutesWithPermissions();
             return $this->responseFormatter->formatSuccess([
                 'routes' => $routes,
                 'total' => count($routes)

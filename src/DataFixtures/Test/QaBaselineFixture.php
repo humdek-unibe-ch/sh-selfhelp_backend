@@ -17,6 +17,7 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Entity\UsersGroup;
 use App\Entity\ValidationCode;
+use App\Service\CMS\Admin\AdminRolePermissionService;
 use App\Service\CMS\Admin\AdminRoleService;
 use App\Service\Core\LookupService;
 use Doctrine\Bundle\FixturesBundle\Fixture;
@@ -75,7 +76,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * `qa.blinded@selfhelp.test` (`admin.access`, `admin.user.read`,
  * `admin.scheduled_job.read`, no arms; read on `qa_access_group` from the
  * access fixture). Roles and their permissions go through
- * {@see AdminRoleService} as qa.admin (Testing Rule 8), never raw SQL. No
+ * {@see AdminRoleService} and {@see AdminRolePermissionService} as qa.admin (Testing Rule 8), never raw SQL. No
  * restricted persona has two-factor login; only the interviewer holds a group
  * (`subject`) so they can open the QA form pages.
  *
@@ -163,6 +164,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly AdminRoleService $adminRoleService,
+        private readonly AdminRolePermissionService $adminRolePermissions,
     ) {
     }
 
@@ -299,7 +301,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
     /**
      * One read-only persona per core `admin.<area>.read`, plus the read/update
      * persona (see the class docblock). Roles are created and filled through
-     * {@see AdminRoleService} as qa.admin, exactly as the Roles screen does.
+     * {@see AdminRoleService} and {@see AdminRolePermissionService} as qa.admin, exactly as the Roles screen does.
      *
      * @param list<Group> $subjectGroups the default `subject` group when present (interviewer page ACL)
      */
@@ -452,7 +454,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
         if (!$role instanceof Role) {
             throw new \RuntimeException(sprintf('QA baseline could not create role %s.', $name));
         }
-        $this->adminRoleService->updateRolePermissions($qaAdminId, (int) $role->getId(), $permissionIds);
+        $this->adminRolePermissions->updateRolePermissions($qaAdminId, (int) $role->getId(), $permissionIds);
 
         return $role;
     }
