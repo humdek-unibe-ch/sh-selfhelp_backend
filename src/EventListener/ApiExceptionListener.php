@@ -10,7 +10,6 @@ namespace App\EventListener;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Plugin\RateLimit\PluginRateLimitedException;
-use App\Service\Core\ApiRequestLoggerService;
 use App\Service\Core\ApiResponseFormatter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;

@@ -12,7 +12,7 @@ namespace App\Service\MobilePreview;
 
 use App\Entity\User;
 use App\Exception\ServiceException;
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use App\Service\Auth\UserDataService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;

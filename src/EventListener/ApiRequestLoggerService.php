@@ -6,7 +6,7 @@
  */
 
 
-namespace App\Service\Core;
+namespace App\EventListener;
 
 use App\Entity\ApiRequestLog;
 use DateTime;

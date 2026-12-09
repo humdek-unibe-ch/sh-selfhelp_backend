@@ -12,7 +12,7 @@ namespace App\Tests\Service\Auth;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\RefreshToken;
 use App\Entity\User;
-use App\Service\Auth\JWTService;
+use App\Security\JWTService;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bridge\PhpUnit\ClockMock;

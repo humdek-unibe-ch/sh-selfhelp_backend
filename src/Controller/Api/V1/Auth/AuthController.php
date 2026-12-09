@@ -11,9 +11,8 @@ namespace App\Controller\Api\V1\Auth;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Entity\User;
 use App\Exception\RequestValidationException;
-use App\Repository\AuthRepository;
-use App\Service\Auth\JWTService;
-use App\Service\Auth\AuthThrottleService;
+use App\Security\JWTService;
+use App\Security\AuthThrottleService;
 use App\Service\Auth\LoginService;
 use App\Service\Auth\PasswordResetService;
 use App\Service\Auth\RegistrationService;
@@ -21,7 +20,6 @@ use App\Service\Auth\UserDataService;
 use App\Service\Auth\UserValidationService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -47,9 +45,7 @@ class AuthController extends AbstractController
         private readonly LoginService $loginService,
         private readonly JWTService $jwtService,
         private readonly ApiResponseFormatter $responseFormatter,
-        private readonly EntityManagerInterface $entityManager,
         private readonly TokenStorageInterface $tokenStorage,
-        private readonly AuthRepository $authRepository,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly UserDataService $userDataService,
         private readonly LoggerInterface $logger,
@@ -126,7 +122,7 @@ class AuthController extends AbstractController
 
             // If the user is found check if 2FA is required
             if ($user->isTwoFactorRequired()) {
-                $code = $this->authRepository->generateAndStore2faCode((int) $user->getId());
+                $code = $this->loginService->issueTwoFactorCode((int) $user->getId());
                 $emailSent = $this->userValidationService->send2faEmail((int) $user->getId(), $code);
                 if (!$emailSent) {
                     return $this->responseFormatter->formatError(
@@ -197,7 +193,7 @@ class AuthController extends AbstractController
                 return $this->tooManyAttempts($blocked);
             }
 
-            $verified = $this->authRepository->verify2faCode($userId, $code);
+            $verified = $this->loginService->verifyTwoFactorCode($userId, $code);
 
             if (!$verified) {
                 $attempt->failed();
@@ -208,7 +204,7 @@ class AuthController extends AbstractController
             }
             $attempt->succeeded();
 
-            $user = $this->entityManager->getRepository(User::class)->find($userId);
+            $user = $this->loginService->findUser($userId);
 
             if (!$user) {
                 return $this->responseFormatter->formatError(
@@ -351,13 +347,7 @@ class AuthController extends AbstractController
                 ], 'responses/auth/logout', Response::HTTP_OK, true); // loggedIn status is now handled by ApiResponseFormatter
             }
 
-            $tokenEntity = $this->entityManager->getRepository(\App\Entity\RefreshToken::class)
-                ->findOneBy(['tokenHash' => $refreshTokenString]);
-
-            if ($tokenEntity) {
-                $this->entityManager->remove($tokenEntity);
-                $this->entityManager->flush();
-            }
+            $this->jwtService->revokeRefreshToken(is_scalar($refreshTokenString) ? (string) $refreshTokenString : '');
 
             $this->tokenStorage->setToken(null); // Clear the security token
 

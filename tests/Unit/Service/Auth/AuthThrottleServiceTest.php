@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Auth;
 
-use App\Service\Auth\AuthThrottleService;
+use App\Security\AuthThrottleService;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;

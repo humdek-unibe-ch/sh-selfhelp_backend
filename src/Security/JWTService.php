@@ -6,7 +6,7 @@
  */
 
 
-namespace App\Service\Auth;
+namespace App\Security;
 
 use App\Entity\RefreshToken;
 use App\Entity\User;
@@ -189,6 +189,21 @@ class JWTService
         } catch (\Exception $e) {
             $this->logger->error('[JWTService] Error during token blacklisting process.', ['exception_class' => get_class($e), 'exception_message' => $e->getMessage()]);
             // Not adding to blacklist if it's already invalid might be acceptable.
+        }
+    }
+
+    /**
+     * End the session of a refresh token: delete the stored row with this hash (a logout). A hash that is not
+     * stored is ignored.
+     */
+    public function revokeRefreshToken(string $tokenHash): void
+    {
+        $tokenEntity = $this->entityManager->getRepository(RefreshToken::class)
+            ->findOneBy(['tokenHash' => $tokenHash]);
+
+        if ($tokenEntity) {
+            $this->entityManager->remove($tokenEntity);
+            $this->entityManager->flush();
         }
     }
 
