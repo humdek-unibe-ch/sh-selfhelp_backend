@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\CMS\Translation\Exchange;
 
 use App\Service\CMS\Translation\Exchange\InlineMarkup;
+use App\Service\CMS\Translation\Exchange\InlineMarkupCsv;
+use App\Service\CMS\Translation\Exchange\InlineMarkupXliff;
 use App\Service\CMS\Translation\TranslationRefusal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -55,11 +57,11 @@ final class InlineMarkupTest extends TestCase
 
         self::assertSame(
             '<g id="1">Hi <g id="2"><ph id="v1">{{user.name}}</ph></g></g>',
-            InlineMarkup::toXliff($tokens),
+            InlineMarkupXliff::toXliff($tokens),
         );
         self::assertSame(
             '{1}Hi {2}{{user.name}}{/2}{/1}',
-            InlineMarkup::toCsv($tokens),
+            InlineMarkupCsv::toCsv($tokens),
         );
     }
 
@@ -68,10 +70,10 @@ final class InlineMarkupTest extends TestCase
         $html = '<p>use {3} here</p>';
         $table = InlineMarkup::buildTable($html, null);
         $tokens = InlineMarkup::tokenize($html, null, $html, true, $table);
-        $csv = InlineMarkup::toCsv($tokens);
+        $csv = InlineMarkupCsv::toCsv($tokens);
         self::assertStringContainsString('\{3}', $csv);
 
-        $back = InlineMarkup::fromCsv($csv, $table);
+        $back = InlineMarkupCsv::fromCsv($csv, $table);
         self::assertNotNull($back);
         self::assertSame($html, InlineMarkup::rebuild($back, $table, true));
     }
@@ -81,17 +83,17 @@ final class InlineMarkupTest extends TestCase
         $source = '<p>A&amp;B&nbsp;C</p>';
         $table = InlineMarkup::buildTable($source, null);
         $tokens = InlineMarkup::tokenize($source, null, $source, true, $table);
-        $csv = InlineMarkup::toCsv($tokens, true);
+        $csv = InlineMarkupCsv::toCsv($tokens, true);
         self::assertSame('{1}A&B' . "\u{a0}" . 'C{/1}', $csv);
 
-        $injected = InlineMarkup::fromCsv('{1}Hi <img src=x onerror=alert(1)>{/1}', $table);
+        $injected = InlineMarkupCsv::fromCsv('{1}Hi <img src=x onerror=alert(1)>{/1}', $table);
         self::assertNotNull($injected);
         $rebuilt = InlineMarkup::rebuild($injected, $table, true);
         self::assertStringNotContainsString('<img', $rebuilt);
         self::assertStringContainsString('&lt;img', $rebuilt);
 
         // File text `Tom & Jerry <b>x</b>` → stored TipTap-style entities (no raw tag).
-        $tom = InlineMarkup::fromCsv('{1}Tom & Jerry <b>x</b>{/1}', $table);
+        $tom = InlineMarkupCsv::fromCsv('{1}Tom & Jerry <b>x</b>{/1}', $table);
         self::assertNotNull($tom);
         self::assertSame(
             '<p>Tom &amp; Jerry &lt;b&gt;x&lt;/b&gt;</p>',
@@ -113,8 +115,8 @@ final class InlineMarkupTest extends TestCase
     {
         $plain = 'Q&amp;A';
         $tokens = InlineMarkup::tokenize($plain, null, $plain, false);
-        self::assertSame('Q&amp;amp;A', InlineMarkup::toXliff($tokens, false));
-        self::assertSame('Q&amp;A', InlineMarkup::toCsv($tokens, false));
+        self::assertSame('Q&amp;amp;A', InlineMarkupXliff::toXliff($tokens, false));
+        self::assertSame('Q&amp;A', InlineMarkupCsv::toCsv($tokens, false));
     }
 
     public function testCheckRefusesMissingUnknownAndCrossedTagsAndVariableSetChanges(): void
@@ -175,7 +177,7 @@ final class InlineMarkupTest extends TestCase
         $tokens = InlineMarkup::tokenize($md, null, $md, false);
         self::assertSame(
             'Hello <ph id="v1">{{user.name}}</ph>&#10;&#10;* list',
-            InlineMarkup::toXliff($tokens),
+            InlineMarkupXliff::toXliff($tokens),
         );
         self::assertSame($md, InlineMarkup::rebuild($tokens, InlineMarkup::buildTable('', null), false));
     }

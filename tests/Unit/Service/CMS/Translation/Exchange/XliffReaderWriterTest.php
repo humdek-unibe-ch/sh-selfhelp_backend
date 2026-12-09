@@ -11,6 +11,7 @@ namespace App\Tests\Unit\Service\CMS\Translation\Exchange;
 
 use App\Exception\ServiceException;
 use App\Service\CMS\Translation\Exchange\InlineMarkup;
+use App\Service\CMS\Translation\Exchange\InlineMarkupXliff;
 use App\Service\CMS\Translation\Exchange\TranslationExchangeLine;
 use App\Service\CMS\Translation\Exchange\XliffTranslationReader;
 use App\Service\CMS\Translation\Exchange\XliffTranslationWriter;
@@ -52,7 +53,7 @@ final class XliffReaderWriterTest extends TestCase
         self::assertSame('textarea', $back->fieldType);
 
         $table = InlineMarkup::buildTable($source, $target);
-        $targetTokens = InlineMarkup::fromXliffInner($back->target ?? '', $table);
+        $targetTokens = InlineMarkupXliff::fromXliffInner($back->target ?? '', $table);
         self::assertNotNull($targetTokens);
         self::assertSame($target, InlineMarkup::rebuild($targetTokens, $table, true));
     }
@@ -100,8 +101,8 @@ final class XliffReaderWriterTest extends TestCase
 
         $back = (new XliffTranslationReader())->read($xml)['lines'][0];
         $table = InlineMarkup::buildTable($source, $target);
-        $sourceTokens = InlineMarkup::fromXliffInner($back->source ?? '', $table);
-        $targetTokens = InlineMarkup::fromXliffInner($back->target ?? '', $table);
+        $sourceTokens = InlineMarkupXliff::fromXliffInner($back->source ?? '', $table);
+        $targetTokens = InlineMarkupXliff::fromXliffInner($back->target ?? '', $table);
         self::assertNotNull($sourceTokens);
         self::assertNotNull($targetTokens);
         self::assertTrue(InlineMarkup::sameTokenForm(

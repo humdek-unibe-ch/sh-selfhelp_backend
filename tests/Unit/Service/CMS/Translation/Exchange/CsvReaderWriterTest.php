@@ -13,6 +13,7 @@ use App\Service\CMS\Translation\Exchange\CsvFormulaGuard;
 use App\Service\CMS\Translation\Exchange\CsvTranslationReader;
 use App\Service\CMS\Translation\Exchange\CsvTranslationWriter;
 use App\Service\CMS\Translation\Exchange\InlineMarkup;
+use App\Service\CMS\Translation\Exchange\InlineMarkupCsv;
 use App\Service\CMS\Translation\Exchange\TranslationExchangeLine;
 use App\Service\CMS\Translation\TranslationUnitRow;
 use PHPUnit\Framework\TestCase;
@@ -70,7 +71,7 @@ final class CsvReaderWriterTest extends TestCase
 
         $parsed = (new CsvTranslationReader())->read($csv);
         $table = InlineMarkup::buildTable($html, $html);
-        $tokens = InlineMarkup::fromCsv($parsed['lines'][0]->target ?? '', $table);
+        $tokens = InlineMarkupCsv::fromCsv($parsed['lines'][0]->target ?? '', $table);
         self::assertNotNull($tokens);
         self::assertSame($html, InlineMarkup::rebuild($tokens, $table, true));
     }

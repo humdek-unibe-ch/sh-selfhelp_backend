@@ -48,13 +48,13 @@ final class CsvTranslationWriter
             $sourceHtml = $line->source ?? '';
             $targetHtml = $line->target;
             $table = InlineMarkup::buildTable($sourceHtml, $targetHtml);
-            $sourceTokens = InlineMarkup::toCsv(
+            $sourceTokens = InlineMarkupCsv::toCsv(
                 InlineMarkup::tokenize($sourceHtml, $targetHtml, $sourceHtml, $protectTags, $table),
                 $protectTags,
             );
             $targetTokens = $targetHtml === null || $targetHtml === ''
                 ? ''
-                : InlineMarkup::toCsv(
+                : InlineMarkupCsv::toCsv(
                     InlineMarkup::tokenize($sourceHtml, $targetHtml, $targetHtml, $protectTags, $table),
                     $protectTags,
                 );

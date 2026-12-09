@@ -108,8 +108,8 @@ final class XliffTranslationReader
                 $sourceEl = self::childElement($unit, 'source');
                 $targetEl = self::childElement($unit, 'target');
                 $noteEl = self::childElement($unit, 'note');
-                $source = $sourceEl !== null ? InlineMarkup::serializeXliffChildren($sourceEl) : '';
-                $target = $targetEl !== null ? InlineMarkup::serializeXliffChildren($targetEl) : '';
+                $source = $sourceEl !== null ? InlineMarkupXliff::serializeXliffChildren($sourceEl) : '';
+                $target = $targetEl !== null ? InlineMarkupXliff::serializeXliffChildren($targetEl) : '';
                 $note = $noteEl !== null ? $noteEl->textContent : '';
                 $parsed = TranslationUnitId::parse($unitId);
                 $kind = $parsed !== null ? $parsed->kind : TranslationKind::PAGE;

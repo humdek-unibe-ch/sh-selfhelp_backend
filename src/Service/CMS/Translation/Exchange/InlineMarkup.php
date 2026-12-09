@@ -18,6 +18,10 @@ use App\Service\CMS\Translation\TranslationUnitRow;
  * HTML and no HTML-parser dependency. Tag tokens and entity decode/escape apply only when the unit's storage
  * {@see TranslationUnitRow::$format} is `html` (not `text` / `markdown`, and never for field type `code`).
  *
+ * This class holds the token model, the lexer, the tag table, rebuild and the import checks; the file forms are
+ * {@see InlineMarkupXliff} and {@see InlineMarkupCsv}, which build tokens with the `tok*` constructors here
+ * (task 2026-12-08-architecture-cleanup part 10).
+ *
  * @phpstan-type TagEntry array{id: string, open: string|null, close: string|null, single: string|null}
  * @phpstan-type TagTable array{tags: array<string, TagEntry>}
  * @phpstan-type Token array{type: 'text'|'open'|'close'|'single'|'variable', id?: string, text?: string, raw?: string}
@@ -93,192 +97,6 @@ final class InlineMarkup
         }
 
         return self::tokenizeWithTags($value, $table);
-    }
-
-    /**
-     * XLIFF 1.2 inline content: pairs as `<g>`, singles as `<x/>`, variables as `<ph>`. For HTML units, text is
-     * entity-decoded then XML-escaped; for plain/markdown/code, text is XML-escaped as stored (no entity decode).
-     * CR, LF and tab stay character references.
-     *
-     * @param TokenList $tokens
-     */
-    public static function toXliff(array $tokens, bool $decodeEntities = true): string
-    {
-        $out = '';
-        foreach ($tokens as $token) {
-            $out .= match ($token['type']) {
-                'text' => self::escXmlText(
-                    $decodeEntities
-                        ? html_entity_decode($token['text'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8')
-                        : ($token['text'] ?? ''),
-                ),
-                'open' => '<g id="' . self::escXmlAttr($token['id'] ?? '') . '">',
-                'close' => '</g>',
-                'single' => '<x id="' . self::escXmlAttr($token['id'] ?? '') . '"/>',
-                'variable' => '<ph id="' . self::escXmlAttr($token['id'] ?? '') . '">'
-                    . self::escXmlText($token['raw'] ?? '') . '</ph>',
-            };
-        }
-
-        return $out;
-    }
-
-    /**
-     * CSV token form: `{1}…{/1}`, `{2/}`, variables stay `{{token}}`. A literal `{` that would read as a token is `\{`.
-     * For HTML units, text is entity-decoded before writing; plain/markdown/code stay byte-transparent.
-     *
-     * @param TokenList $tokens
-     */
-    public static function toCsv(array $tokens, bool $decodeEntities = true): string
-    {
-        $out = '';
-        foreach ($tokens as $token) {
-            $text = $token['text'] ?? '';
-            if ($token['type'] === 'text' && $decodeEntities) {
-                $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            }
-            $out .= match ($token['type']) {
-                'text' => self::escapeCsvText($text),
-                'open' => '{' . ($token['id'] ?? '') . '}',
-                'close' => '{/' . ($token['id'] ?? '') . '}',
-                'single' => '{' . ($token['id'] ?? '') . '/}',
-                'variable' => $token['raw'] ?? '',
-            };
-        }
-
-        return $out;
-    }
-
-    /**
-     * Read the children of an XLIFF `<source>` / `<target>` into tokens. An unknown inline element yields null
-     * (the import refuses with `tags_mismatch`). Text nodes are the DOM-decoded characters (rebuild HTML-escapes
-     * them when `$escapeText` is true for an HTML unit).
-     *
-     * @param TagTable $table
-     * @return TokenList|null
-     */
-    public static function fromXliff(\DOMElement $element, array $table): ?array
-    {
-        $tokens = [];
-        $varNext = 1;
-        if (!self::walkXliff($element, $table, $tokens, $varNext)) {
-            return null;
-        }
-
-        return $tokens;
-    }
-
-    /**
-     * Parse the inner XML of an XLIFF source/target (the serialization the reader stores on the exchange line).
-     *
-     * @param TagTable $table
-     * @return TokenList|null
-     */
-    public static function fromXliffInner(string $innerXml, array $table): ?array
-    {
-        $previous = libxml_use_internal_errors(true);
-        try {
-            $document = new \DOMDocument();
-            $document->resolveExternals = false;
-            $document->substituteEntities = false;
-            $wrapped = '<?xml version="1.0" encoding="UTF-8"?><root xmlns="urn:oasis:names:tc:xliff:document:1.2">'
-                . $innerXml . '</root>';
-            $loaded = @$document->loadXML($wrapped, LIBXML_NONET | LIBXML_COMPACT | LIBXML_NOERROR | LIBXML_NOWARNING);
-            if ($loaded !== true) {
-                return null;
-            }
-            $root = $document->documentElement;
-            if (!$root instanceof \DOMElement) {
-                return null;
-            }
-
-            return self::fromXliff($root, $table);
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
-    }
-
-    /**
-     * Read a CSV token string. Unknown ids yield null.
-     *
-     * @param TagTable $table
-     * @return TokenList|null
-     */
-    public static function fromCsv(string $value, array $table): ?array
-    {
-        $tokens = [];
-        $varSeen = [];
-        $varNext = 1;
-        $length = strlen($value);
-        $i = 0;
-        $text = '';
-        while ($i < $length) {
-            if ($value[$i] === '\\' && $i + 1 < $length && $value[$i + 1] === '{') {
-                $text .= '{';
-                $i += 2;
-                continue;
-            }
-            if ($value[$i] === '{' && $i + 1 < $length && $value[$i + 1] === '{') {
-                if ($text !== '') {
-                    $tokens[] = self::tokText($text);
-                    $text = '';
-                }
-                $end = strpos($value, '}}', $i + 2);
-                if ($end === false) {
-                    $text .= substr($value, $i);
-                    break;
-                }
-                $raw = substr($value, $i, $end + 2 - $i);
-                if (!isset($varSeen[$raw])) {
-                    $varSeen[$raw] = 'v' . $varNext;
-                    ++$varNext;
-                }
-                $tokens[] = self::tokVariable($varSeen[$raw], $raw);
-                $i = $end + 2;
-                continue;
-            }
-            if ($value[$i] === '{' && preg_match('/\G\{(\/?[0-9]+|\/?t[0-9]+|t?[0-9]+\/)\}/', $value, $match, 0, $i) === 1) {
-                if ($text !== '') {
-                    $tokens[] = self::tokText($text);
-                    $text = '';
-                }
-                $body = $match[1];
-                if (str_ends_with($body, '/')) {
-                    $id = substr($body, 0, -1);
-                    if (!isset($table['tags'][$id])) {
-                        return null;
-                    }
-                    $tokens[] = self::tokSingle($id);
-                } elseif (str_starts_with($body, '/')) {
-                    $id = substr($body, 1);
-                    if (!isset($table['tags'][$id])) {
-                        return null;
-                    }
-                    $tokens[] = self::tokClose($id);
-                } else {
-                    $id = $body;
-                    if (!isset($table['tags'][$id])) {
-                        return null;
-                    }
-                    $entry = $table['tags'][$id];
-                    if ($entry['single'] !== null && $entry['open'] === null) {
-                        $tokens[] = self::tokSingle($id);
-                    } else {
-                        $tokens[] = self::tokOpen($id);
-                    }
-                }
-                $i += strlen($match[0]);
-                continue;
-            }
-            $text .= $value[$i];
-            ++$i;
-        }
-        if ($text !== '') {
-            $tokens[] = self::tokText($text);
-        }
-
-        return $tokens;
     }
 
     /**
@@ -388,38 +206,6 @@ final class InlineMarkup
         $nb = self::normalizeTokenForm($b, $decodeEntities);
 
         return $na === $nb;
-    }
-
-    /**
-     * Serialize the children of an XLIFF element (g/x/ph and text) so the import can parse them later with a tag table.
-     */
-    public static function serializeXliffChildren(\DOMElement $element): string
-    {
-        $out = '';
-        foreach ($element->childNodes as $child) {
-            if ($child instanceof \DOMText) {
-                $out .= self::escXmlText($child->data);
-                continue;
-            }
-            if (!$child instanceof \DOMElement) {
-                continue;
-            }
-            $name = strtolower((string) ($child->localName ?? $child->nodeName));
-            if ($name === 'g') {
-                $out .= '<g id="' . self::escXmlAttr($child->getAttribute('id')) . '">'
-                    . self::serializeXliffChildren($child) . '</g>';
-            } elseif ($name === 'x') {
-                $out .= '<x id="' . self::escXmlAttr($child->getAttribute('id')) . '"/>';
-            } elseif ($name === 'ph') {
-                $out .= '<ph id="' . self::escXmlAttr($child->getAttribute('id')) . '">'
-                    . self::escXmlText($child->textContent) . '</ph>';
-            } else {
-                // Unknown inline: keep as a marker the import will refuse.
-                $out .= '<' . $name . '/>';
-            }
-        }
-
-        return $out;
     }
 
     /**
@@ -774,63 +560,6 @@ final class InlineMarkup
     }
 
     /**
-     * @param TagTable $table
-     * @param TokenList $tokens
-     * @param-out TokenList $tokens
-     */
-    private static function walkXliff(\DOMElement $element, array $table, array &$tokens, int &$varNext): bool
-    {
-        foreach ($element->childNodes as $child) {
-            // DOMCdataSection extends DOMText, so one check covers both.
-            if ($child instanceof \DOMText) {
-                $data = $child->data;
-                if ($data !== '') {
-                    // DOM gives decoded Unicode; rebuild() HTML-escapes when the unit stores HTML (K2a).
-                    $tokens[] = self::tokText($data);
-                }
-                continue;
-            }
-            if (!$child instanceof \DOMElement) {
-                continue;
-            }
-            $name = strtolower((string) ($child->localName ?? $child->nodeName));
-            if ($name === 'g') {
-                $id = $child->getAttribute('id');
-                if ($id === '' || !isset($table['tags'][$id])) {
-                    return false;
-                }
-                $tokens[] = self::tokOpen($id);
-                if (!self::walkXliff($child, $table, $tokens, $varNext)) {
-                    return false;
-                }
-                $tokens[] = self::tokClose($id);
-                continue;
-            }
-            if ($name === 'x') {
-                $id = $child->getAttribute('id');
-                if ($id === '' || !isset($table['tags'][$id])) {
-                    return false;
-                }
-                $tokens[] = self::tokSingle($id);
-                continue;
-            }
-            if ($name === 'ph') {
-                $id = $child->getAttribute('id');
-                if ($id === '') {
-                    $id = 'v' . $varNext;
-                    ++$varNext;
-                }
-                $tokens[] = self::tokVariable($id, $child->textContent);
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * @param TokenList $tokens
      * @return array<string, true>
      */
@@ -906,31 +635,31 @@ final class InlineMarkup
     }
 
     /** @return Token */
-    private static function tokText(string $text): array
+    public static function tokText(string $text): array
     {
         return ['type' => 'text', 'text' => $text];
     }
 
     /** @return Token */
-    private static function tokOpen(string $id): array
+    public static function tokOpen(string $id): array
     {
         return ['type' => 'open', 'id' => $id];
     }
 
     /** @return Token */
-    private static function tokClose(string $id): array
+    public static function tokClose(string $id): array
     {
         return ['type' => 'close', 'id' => $id];
     }
 
     /** @return Token */
-    private static function tokSingle(string $id): array
+    public static function tokSingle(string $id): array
     {
         return ['type' => 'single', 'id' => $id];
     }
 
     /** @return Token */
-    private static function tokVariable(string $id, string $raw): array
+    public static function tokVariable(string $id, string $raw): array
     {
         return ['type' => 'variable', 'id' => $id, 'raw' => $raw];
     }
@@ -950,41 +679,5 @@ final class InlineMarkup
         $escaped = htmlspecialchars($text, ENT_NOQUOTES | ENT_HTML5, 'UTF-8');
 
         return str_replace("\u{a0}", '&nbsp;', $escaped);
-    }
-
-    private static function escXmlText(string $value): string
-    {
-        return str_replace(
-            ["\r", "\n", "\t"],
-            ['&#13;', '&#10;', '&#9;'],
-            htmlspecialchars($value, ENT_XML1 | ENT_NOQUOTES, 'UTF-8'),
-        );
-    }
-
-    private static function escXmlAttr(string $value): string
-    {
-        return str_replace(
-            ["\r", "\n", "\t"],
-            ['&#13;', '&#10;', '&#9;'],
-            htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8'),
-        );
-    }
-
-    private static function escapeCsvText(string $text): string
-    {
-        $out = '';
-        $length = strlen($text);
-        $i = 0;
-        while ($i < $length) {
-            if ($text[$i] === '{' && preg_match('/\G\{(\/?[0-9]+|\/?t[0-9]+|t?[0-9]+\/)\}/', $text, $match, 0, $i) === 1) {
-                $out .= '\\' . $match[0];
-                $i += strlen($match[0]);
-                continue;
-            }
-            $out .= $text[$i];
-            ++$i;
-        }
-
-        return $out;
     }
 }
