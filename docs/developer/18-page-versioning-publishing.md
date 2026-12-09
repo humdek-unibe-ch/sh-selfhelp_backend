@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
+Last verified: 2026-12-08 (section restore from a published version is `SectionVersionRestorer` after the part 9 split; `PageService` split by job: the payload is built by `PagePayloadBuilder`, the cache scopes by `PageRenderCache`; the page payload reads the section tree through `PageSectionsReader`, which caches `SectionRepository::fetchSectionsHierarchicalByPageId()`); 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -183,7 +183,7 @@ graph TD
 
 #### Code Implementation
 ```php
-// SectionExportImportService::restoreSectionsFromVersion()
+// SectionVersionRestorer::restoreSectionsFromVersion() (via SectionExportImportService)
 public function restoreSectionsFromVersion(int $pageId, int $versionId): array
 {
     // 1. Permission check, then the page and the published version from the journal
@@ -566,18 +566,20 @@ Page content is resolved exclusively by keyword (the legacy numeric
 
 **Serving Logic Implementation:**
 ```php
-// PageService::getPageByKeyword()
-public function getPageByKeyword(string $keyword, ?int $language_id = null, bool $preview = false, ?string $mode = null): array
-{
-    // Drafts are never served anonymously: preview requires authentication.
-    // Then the page ACL is enforced; finally the serving mode is chosen based
-    // on the preview flag and published-version availability:
-    if (!$preview && $page->isPublished()) {
-        return $this->servePublishedVersion($page_id, $languageId);  // Published mode
-    } else {
-        return $this->serveDraftVersion($page_id, $languageId, $page);  // Draft mode
-    }
-}
+// PageService::getPageByKeyword() finds the page and hands it to resolvePageResponse(),
+// which getPageByPublicPath() uses as well
+public function getPageByKeyword(string $keyword, ?int $language_id = null, bool $preview = false, string $mode = LookupService::PAGE_ACCESS_TYPES_WEB): array
+
+// PageService::resolvePageResponse(): the platform, the page ACL and the preview right are checked
+// first (a draft is never served anonymously: preview requires authentication); then the serving mode
+// is chosen and PagePayloadBuilder builds the payload
+$servesPublished = $this->effectivePages->servesPublished($page, $preview);
+
+$served = $this->clockBoundaries->collect(
+    fn (): array => $servesPublished
+        ? $this->payloads->servePublishedVersion($page_id, $languageId, $routeParams, $routeRequirements)  // Published mode
+        : $this->payloads->serveDraftVersion($page_id, $languageId, $page, $routeParams, $routeRequirements)  // Draft mode
+);
 ```
 
 #### Parameters
@@ -589,7 +591,7 @@ public function getPageByKeyword(string $keyword, ?int $language_id = null, bool
 
 ##### Published Mode (`preview=false` + published version exists)
 - **Source**: The live copy `pages.published_json` (never the journal)
-- **Processing**: `hydratePublishedPage()` - extracts language and re-runs dynamic elements
+- **Processing**: `PagePayloadBuilder::hydratePublishedPage()` - extracts language and re-runs dynamic elements
 - **Caching**: No caching of final interpolated results
 - **Security**: Standard page ACL applies
 
@@ -662,6 +664,13 @@ $page = $pageService->getPageByKeyword($keyword, $languageId, $preview = false);
 // Force draft serving (requires an authenticated caller with page ACL select)
 $draft = $pageService->getPageByKeyword($keyword, $languageId, $preview = true);
 ```
+
+`PageService` decides who may read the page and wraps the result (the `version` about block, plugin resolvers, the
+`sync` block). `PagePayloadBuilder` builds the payload itself: `servePublishedVersion()` from the live copy,
+`serveDraftVersion()` from the draft. The text of the page and its sections is read by `PageTextReader`, the
+section tree is built by `PageSectionTree` and `SectionTreeProcessor`, the cache of the rendered parts is
+`PageRenderCache`, and what depends on the caller or on another entity is added after the cache by
+`PageServeTimeAdditions`. All of them are in `src/Service/CMS/Frontend/`.
 
 ## Utilities
 
@@ -742,45 +751,38 @@ The system implements **separate caching layers** for different types of data to
 
 #### Draft Page Caching (Complex Multi-Entity Scoping)
 ```php
-// PageService::serveDraftVersion()
-private function serveDraftVersion(int $page_id, int $languageId, Page $page, array $routeParams = [], array $routeRequirements = []): array
+// PagePayloadBuilder::serveDraftVersion()
+public function serveDraftVersion(int $page_id, int $languageId, \App\Entity\Page $page, array $routeParams = [], array $routeRequirements = []): array
 {
     $user = $this->userContextAwareService->getCurrentUser();
     $userId = $user ? (int) $user->getId() : UserContextService::GUEST_USER_ID;
     // one entry per route-param set, so /team/7 and /team/8 never collide;
     // the effective default language ends the translation chain, so it is part of the key
-    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}_d{$defaultLanguageId}" . $this->routeCacheSuffix($routeParams);
+    $cacheKey = "page_draft_v2_{$page_id}_{$languageId}_d{$defaultLanguageId}" . PageRouteScope::cacheSuffix($routeParams);
 
     // Extract data table dependencies for cache scoping
-    $flatSections = $this->sectionRepository->fetchSectionsHierarchicalByPageId($page_id);
-    $dataTableConfigs = $this->extractDataTableDependencies($flatSections, $page_id);
+    $flatSections = $this->pageSections->hierarchicalByPageId($page_id);
+    $dataTableConfigs = $this->renderCache->extractDataTableDependencies($flatSections, $page_id);
 
     // Build cache service with multiple entity scopes
     $cacheService = $this->cache
         ->withCategory(CacheService::CATEGORY_PAGES)
         ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
         ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
-        ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, $page->getId());
+        ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, (int) $page->getId());
 
-    // Add data table scopes for dynamic content dependencies
-    foreach ($dataTableConfigs as $dataTableId => $config) {
-        if ($config['has_global_config']) {
-            $cacheService = $cacheService->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $dataTableId);
-        }
-        if ($config['has_current_user_config']) {
-            $cacheService = $cacheService
-                ->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $dataTableId)
-                ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
-        }
-    }
+    // Add data table scopes for dynamic content dependencies (PageRenderCache::withDataTableScopes():
+    // a table everyone sees scopes the entry to the table, a table of the person's own records
+    // scopes it to the table and to the person)
+    $cacheService = $this->renderCache->withDataTableScopes($cacheService, $dataTableConfigs, $userId);
 
     // Cache the page payload (page meta, SEO fields, sections); the entry is
     // dropped when the test clock changes
-    $pageData = $this->rememberUntilClockChanges($cacheService, $cacheKey, function () use (/* ... */) {
+    $pageData = $this->renderCache->rememberUntilClockChanges($cacheService, $cacheKey, function () use (/* ... */) {
         return ['page' => [/* id, keyword, url, title, description, sections, ... */]];
     });
     // asset default alts are added when served, never cached in the payload
-    return $this->withAssetDefaultAltsOnPage($this->asAssocArray($pageData));
+    return $this->additions->withAssetDefaultAltsOnPage($this->asAssocArray($pageData));
 }
 ```
 
@@ -792,14 +794,17 @@ private function serveDraftVersion(int $page_id, int $languageId, Page $page, ar
 
 #### Published Page Caching (Structure Only, No Interpolation Cache)
 ```php
-// PageService::servePublishedVersion()
-private function servePublishedVersion(int $page_id, int $languageId): array
+// PagePayloadBuilder::servePublishedVersion()
+public function servePublishedVersion(int $page_id, int $languageId, array $routeParams = [], array $routeRequirements = []): array
 {
     // Get the live copy of the page (structure only), read from pages.published_json
     $storedPageData = $page->getPublishedSnapshot();
 
     // Always re-run interpolation - NO caching of final result
-    return $this->hydratePublishedPage($storedPageData, $languageId);
+    $hydrated = $this->hydratePublishedPage($page_id, $storedPageData, $languageId, $chain, $routeParams, $routeRequirements);
+
+    // ... the page settings (title, description, modal size) are read from the stored version
+    return $hydrated;
 }
 ```
 

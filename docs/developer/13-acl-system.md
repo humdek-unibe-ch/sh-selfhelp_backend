@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -56,9 +56,8 @@ public function bumpAclVersion(): self
 
 Call sites today:
 
-- `AdminUserService::bumpAclVersion(int $userId)` — single-user updates.
-- `AdminGroupService` — when group membership changes.
-- `AdminRoleService` — when role assignments change.
+- `AdminUserCacheInvalidator` (`invalidateUserCaches()`, `invalidateUserGroupCaches()` and `invalidateUserRoleCaches()` bump the user's `acl_version`) — every change of a user's groups or roles (`AdminUserMembershipService`, `AdminUserService`).
+- `AdminGroupPageAccessService`, `AdminRoleService` and `AdminRolePermissionService` do not bump users: they bump the group's or the role's own `acl_version` when the pages a group sees change, when the permissions of a role change, or when a role is marked deleted or restored (see [31-live-sync-change-notices.md](31-live-sync-change-notices.md)).
 - `ProfileService` — on self-service profile mutations that affect ACL.
 - `TaskJobExecutorService` — when an async job grants/revokes access.
 
@@ -223,7 +222,7 @@ checkAdminAccessById(int $pageId, string $permission): void
 **Admin Page Operations** (CMS Backend):
 - **ACL Bypass**: Admin users bypass frontend ACL restrictions
 - **Data Access Required**: Must pass `DataAccessSecurityService` permission checks
-- **Implementation**: `AdminPageService::getFilteredPages()` returns pages without frontend ACL filtering (admins get all pages; others get their data-access-permitted set)
+- **Implementation**: `AdminPageLister::getFilteredPages()` (via `AdminPageService`) returns pages without frontend ACL filtering (admins get all pages; others get their data-access-permitted set)
 - **Filtering**: the page list keeps only pages the caller's roles hold a grant on (`DataAccessSecurityService::hasPermission()`)
 - **CRUD Permissions**: Sets `crud` field (bitwise: 1=CREATE, 2=READ, 4=UPDATE, 8=DELETE)
 - **Purpose**: Allows admins to manage content while maintaining granular security controls
@@ -292,7 +291,7 @@ Entity: `App\Entity\PageAclGroup` (`acl_select` only).
 
 ## ACL Stored Procedure
 
-`get_user_acl(userId, pageId)` (installed by migration, last replaced in `Version20261128064938`) returns the pages a user may see with `acl_select`, for one page or for all (`pageId` NULL). Groups that are marked deleted grant nothing. `AclRepository::getUserAcl()` calls it and caches the rows with user and page scopes.
+`get_user_acl(userId, pageId)` (installed by migration, last replaced in `Version20261128064938`) returns the pages a user may see with `acl_select`, for one page or for all (`pageId` NULL). Groups that are marked deleted grant nothing. `AclRepository::getUserAcl()` calls it and only queries; `ACLService` caches the rows under the user scope (a repository calls no service and holds no cache, rule 1.4b).
 
 ## ACLService
 

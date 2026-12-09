@@ -3,8 +3,8 @@
 Audience: Backend developers.
 Status: active.
 Applies to: SelfHelp2 backend, `App\Service\CMS\DataQuery\*` (migrations `Version20261113104850`, `Version20261113120844` and `Version20261113135247`).
-Last verified: 2026-11-26.
-Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `LegacyFilterTranslator`, `DataTableRepository`, `DataService`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
+Last verified: 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; legacy reads in `LegacyDataTableReader`; entry rows in `EntryRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
+Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `LegacyFilterTranslator`, `LegacyDataTableReader`, `DataTableRepository`, `DataService`, `DataReadService`, `FormRecordReader`, `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator`, `DataQueryAggregator`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
 
 One structured reader of the generic data store (`data_tables`, `data_cols`,
 `data_rows`, `data_cells`). Every part of the platform that **reads** records
@@ -41,6 +41,13 @@ extremes per group, for plugins; see [Aggregation for plugins](#aggregation-for-
 `columnsOf()`, `compile()` (planning without executing; used by validation and the
 admin preview).
 
+`DataQueryEngine` keeps the entry points, the cache and the execution of a plan. Four classes beside it do one job
+each and are not entry points: `DataQueryPlanner` builds the plan of a read (language chain, owner scope, deleted
+records, filter, search and sort as joins, where parts and parameters; no cell is read), `DataQueryExpressions` turns
+what a query names into SQL (the cell of a column or row field, its typed comparison, filter groups, search; it also
+lists the row fields), `DataQueryHydrator` places the cells of one page of ids into rows, and `DataQueryAggregator`
+runs `aggregate()`. A plugin calls `run()` and `aggregate()` of `DataQueryEngine` only.
+
 ## Limits
 
 `DataQueryLimits`: page size at most 100 (default 25), at most 3 sort keys, at
@@ -60,7 +67,7 @@ and must be chosen on purpose.
 - **Order.** The requested sort keys, then the record id as tie-break in the direction of the first key; without a sort, record id ascending. Rows without a usable typed value come last in both directions. Text comparison follows the column collation.
 - **Deleted.** Records marked deleted (`data_rows.deleted_at`, the deleted marker of contract C3; deleting a record also sets the trigger type `deleted`, the event) are left out unless the query keeps them (`DataQuery::$excludeDeleted`, default true). The condition comes from `DeletedFilter`, so no reader writes it by hand.
 - **Rows without cells** are returned with empty values.
-- **Row fields** a filter or sort may name besides columns: `record_id`, `id_users`, `id_action_trigger_types`, `entry_date`, `user_name`, `user_code`, `triggerType`. Lists never expose the person-identifying ones.
+- **Row fields** a filter or sort may name besides columns: `record_id`, `id_users`, `id_action_trigger_types`, `entry_date`, `user_name`, `user_code`, `triggerType` (`DataQueryExpressions::ROW_FIELDS`). Lists never expose the person-identifying ones.
 
 ## Safety
 
@@ -75,7 +82,7 @@ before planning.
 
 ## Caching
 
-`run()` caches per table: key `dq_<ENGINE_VERSION>_<sha1 of the whole normalized query>` in cache category `CATEGORY_DATA_TABLES` with the table's entity scope. Every write to a table through `DataService` (save, delete, restore) bumps that scope, so a cached page never outlives a change of its data. The key contains the owner scope and user, language, timezone, filter, search, sort, page and projection; queries scoped by group grants are not cached. Raise `ENGINE_VERSION` when the shape of a cached result changes.
+`run()` caches per table: key `dq_<ENGINE_VERSION>_<sha1 of the whole normalized query>` in cache category `CATEGORY_DATA_TABLES` with the table's entity scope. Every write to a table (`DataService` save and delete, `RecordRestoreService`, `RecordExclusionService`) bumps that scope, so a cached page never outlives a change of its data. The key contains the owner scope and user, language, timezone, filter, search, sort, page and projection; queries scoped by group grants are not cached. Raise `ENGINE_VERSION` when the shape of a cached result changes.
 
 ## Aggregation for plugins (`aggregate()`)
 
@@ -121,20 +128,21 @@ $rows = $engine->aggregate(
 ## Reader inventory
 
 Every place that reads generic-store records, how it reads now, and the test that
-pins it. `DataTableRepository::getDataTableWith*()` and `batchesWith*()` are thin
+pins it. `LegacyDataTableReader::getDataTableWith*()` and `batchesWith*()` (`App\Service\CMS`,
+called by `DataReadService`; a repository calls no service) are thin
 adapters (legacy fragment → structured query → engine); the three `get_data_table_*`
 stored procedures are no longer called by any code path.
 
 | Reader | Where | Reads through | Notes | Tests |
 | --- | --- | --- | --- | --- |
 | Form lists and data views | `FormListStateService`, `FormListContextResolver`, `FormListQuickActionService`, `FormListHistoryService` | the engine directly | paged, searched, sorted, projected, counted, faceted; owner scope and fixed filter bound every read | `FormListQueryTest`, `FormListStateTest`, `FormListSecurityTest` |
-| Entry lists and records, repeaters | `PageService::resolveEntryRows()` | `DataService::getData*` → repository → engine | complete result on purpose (the style has no paging); unchanged semantics | `EntryListHydrationTest`, `EntryRecordHydrationTest`, `FormListQueryTest` (equivalence block) |
-| `data_config` retrieval | `SectionUtilityService::fetchData()` (two sites) | `DataService::getData` | complete result on purpose; filter prepared by `DataTableFilterService` | `FilterSafetyTest` |
-| Form prefill and record edit | `DataService` (`getFormRecordDataForRecord`, latest-record prefill, all-languages reads) | repository → engine | one record or the latest record | `FormRecordEditModeTest`, `FormRecordBindingTest`, `DataServiceTest` |
-| Update by field match | `DataService::saveData` (match branch) | `DataService::getData` | equality predicate built from identifier-checked names | `FilterSafetyTest` |
-| Admin data grid | `AdminDataController::getData` | `DataService::getData` / `getDataWithUserGroupFilter` | complete result on purpose (the endpoint has no paging contract); bounded replacement is a finding | `AdminDataControllerTest`, `DataTableRepositoryTest` |
-| Admin data export (one table, selected tables) | `DataTableExportService` | `DataService::getDataInBatches*` | batches of 500, written as they arrive (CSV spools rows through a temporary buffer to write its header once), identical output | `DataTableExportTest` |
-| Page-bundle dataset export | `PageExportImportService` | `DataService::getDataInBatches` | batched; identical output | `PageBundleEntryTablePortabilityTest`, `PageBundleEntryRecordLoadRecordFromTest` |
+| Entry lists and records, repeaters | `EntryRowResolver::resolveEntryRows()` | `DataReadService::getData*` → `LegacyDataTableReader` → engine | complete result on purpose (the style has no paging); unchanged semantics | `EntryListHydrationTest`, `EntryRecordHydrationTest`, `FormListQueryTest` (equivalence block) |
+| `data_config` retrieval | `SectionDataApplicator::fetchData()` (two sites; entry point `SectionUtilityService::retrieveData()`) | `DataReadService::getData` | complete result on purpose; filter prepared by `DataTableFilterService` | `FilterSafetyTest` |
+| Form prefill and record edit | `FormRecordReader` (`getFormRecordDataForRecord`, latest-record prefill, all-languages reads) | `DataReadService` → `LegacyDataTableReader` → engine | one record or the latest record | `FormRecordEditModeTest`, `FormRecordBindingTest`, `DataServiceTest` |
+| Update by field match | `DataService::saveData` (match branch) | `DataReadService::getData` | equality predicate built from identifier-checked names | `FilterSafetyTest` |
+| Admin data grid | `AdminDataController::getData` (through `DataBrowserReader::read`) | `DataReadService::getData` / `getDataWithUserGroupFilter` | complete result on purpose (the endpoint has no paging contract); bounded replacement is a finding | `AdminDataControllerTest`, `DataTableRepositoryTest` |
+| Admin data export (one table, selected tables) | `DataTableExportService` | `DataReadService::getDataInBatches*` | batches of 500, written as they arrive (CSV spools rows through a temporary buffer to write its header once), identical output | `DataTableExportTest` |
+| Page-bundle dataset export | `PageBundleDataTables` (called by `PageBundleExporter`) | `DataReadService::getDataInBatches` | batched; identical output | `PageBundleEntryTablePortabilityTest`, `PageBundleEntryRecordLoadRecordFromTest` |
 | Admin filter preview | `DataQueryPreviewService` | `LegacyFilterTranslator` (no read) | reports what the engine would run | `DataQueryPreviewServiceTest`, `DataQueryPreviewSchemaContractTest` |
 | Single-file delivery, file clean-up | `FormFileUploadService` | one cell by record id and column key; reachability scans after an explicit erasure | not list reads; primary-key lookups and maintenance scans | `FormFileFieldSubmitTest`, `DataRevisionErasureTest` |
 
