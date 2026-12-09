@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\ScheduledJob;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Tests\Support\AssetFixtures;
 use App\Tests\Support\InteractsWithAssetApi;
 use App\Tests\Support\Notifier\RecordingNotifier;
@@ -125,7 +126,7 @@ final class AssetJobAttachmentVersionTest extends QaWebTestCase
 
     private function runJobAndReadTheMail(int $jobId): Email
     {
-        $this->service(JobSchedulerService::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->service(ScheduledJobExecutor::class)->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         $messages = $this->getMailerMessages();
         RecordingNotifier::fromMailerMessages($messages)->assertEmailSentTo(QaBaselineFixture::QA_USER_EMAIL, 'qa asset attachment version');

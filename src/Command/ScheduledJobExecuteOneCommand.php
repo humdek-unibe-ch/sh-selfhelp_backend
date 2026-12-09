@@ -7,8 +7,8 @@
 
 namespace App\Command;
 
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -27,7 +27,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class ScheduledJobExecuteOneCommand extends Command
 {
     public function __construct(
-        private readonly JobSchedulerService $jobSchedulerService
+        private readonly ScheduledJobExecutor $jobExecutor
     ) {
         parent::__construct();
     }
@@ -67,7 +67,7 @@ class ScheduledJobExecuteOneCommand extends Command
             ? LookupService::TRANSACTION_BY_BY_CRON_JOB
             : LookupService::TRANSACTION_BY_BY_SYSTEM;
 
-        $result = $this->jobSchedulerService->executeJob($jobId, $transactionBy);
+        $result = $this->jobExecutor->executeJob($jobId, $transactionBy);
         if (!$result) {
             $io->error(sprintf('Scheduled job %d failed to execute.', $jobId));
             return Command::FAILURE;

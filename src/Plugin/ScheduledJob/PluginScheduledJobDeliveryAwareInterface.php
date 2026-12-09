@@ -19,7 +19,8 @@ use App\Entity\User;
  *
  * Core `email` / `notification` jobs already honour
  * {@see User::receivesEmails()} / {@see User::receivesNotifications()} inside
- * {@see \App\Service\Core\JobSchedulerService}. Plugin job types are dispatched
+ * {@see \App\Service\Core\EmailJobExecutor} / {@see \App\Service\Core\NotificationJobExecutor}.
+ * Plugin job types are dispatched (by {@see \App\Service\Core\ScheduledJobDispatcher})
  * BEFORE the core executors, so a plugin that delivers user-facing email or push
  * would otherwise bypass that gate silently.
  *

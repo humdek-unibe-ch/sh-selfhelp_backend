@@ -28,7 +28,7 @@ use Symfony\Component\Lock\LockFactory;
  *
  * Owns runner settings, the run-history audit, interval gating, and a shared
  * non-blocking lock so overlapping ticks cannot run concurrently. Per-job
- * execution stays in {@see JobSchedulerService::executeJob()}, which also
+ * execution stays in {@see ScheduledJobExecutor::executeJob()}, which also
  * applies the atomic queued->running claim for double-execution safety.
  */
 class ScheduledJobRunnerService
@@ -40,7 +40,8 @@ class ScheduledJobRunnerService
         private readonly ScheduledJobRepository $scheduledJobRepository,
         private readonly ScheduledJobRunnerSettingRepository $settingRepository,
         private readonly ScheduledJobRunnerRunRepository $runRepository,
-        private readonly JobSchedulerService $jobSchedulerService,
+        private readonly ScheduledJobExecutor $jobExecutor,
+        private readonly UnfinishedJobService $unfinishedJobs,
         private readonly TransactionService $transactionService,
         private readonly CacheService $cache,
         private readonly LockFactory $lockFactory,
@@ -103,7 +104,7 @@ class ScheduledJobRunnerService
             if (!$dryRun) {
                 // C18: a job that was started and never finished is `delivery_unknown` (it sends) or `failed`; the check
                 // runs at every tick, so nothing stays `running` for ever.
-                $this->jobSchedulerService->markStaleRunningJobs($settings->getStaleRunningAfterSeconds());
+                $this->unfinishedJobs->markStaleRunningJobs($settings->getStaleRunningAfterSeconds());
                 // The recurring jobs of the core itself (the inactivity scan, time triggers) exist from the first tick on.
                 $this->coreRecurringJobs?->ensureAll();
                 $this->actionLifecycle?->syncPausedOverdue();
@@ -159,7 +160,7 @@ class ScheduledJobRunnerService
                 foreach ($jobs as $job) {
                     $attempted++;
                     try {
-                        $executed = $this->jobSchedulerService->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
+                        $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
                     } catch (\Throwable $e) {
                         // What the job queued for the live-sync hub belongs to this job only (F136/F211).
                         $this->changeNotifier->reset();

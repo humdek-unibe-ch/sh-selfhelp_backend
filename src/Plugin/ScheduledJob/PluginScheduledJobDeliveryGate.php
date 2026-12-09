@@ -17,7 +17,7 @@ use App\Entity\User;
  * Decides whether a plugin scheduled-job's user-facing delivery must be skipped
  * because the recipient disabled that communication channel (issue #36).
  *
- * Pure policy with no side effects: {@see \App\Service\Core\JobSchedulerService}
+ * Pure policy with no side effects: {@see \App\Service\Core\ScheduledJobDispatcher}
  * consults it before invoking a plugin handler and turns a blocked channel into
  * the same audited `skipped_*` outcome a core email/notification job produces.
  */

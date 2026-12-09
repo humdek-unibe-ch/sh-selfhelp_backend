@@ -20,8 +20,9 @@ use App\Repository\ScheduledJobRepository;
 use App\Repository\ScheduledJobRunnerRunRepository;
 use App\Repository\ScheduledJobRunnerSettingRepository;
 use App\Service\Cache\Core\CacheService;
-use App\Service\Core\JobSchedulerService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
+use App\Service\Core\UnfinishedJobService;
 use App\Service\Sync\ChangeNotifier;
 use App\Tests\Support\MercureTestRecorder;
 use Psr\Log\LoggerInterface;
@@ -191,7 +192,7 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
     {
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
-        $runner = $this->runnerWith($this->service(JobSchedulerService::class), $notifier);
+        $runner = $this->runnerWith($this->service(ScheduledJobExecutor::class), $this->service(UnfinishedJobService::class), $notifier);
         $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_notices');
         $notifier->notify(['mercure/sync/public'], ['navigation']);
 
@@ -206,8 +207,8 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
         $sentWhenJobStarted = [];
-        $scheduler = $this->createStub(JobSchedulerService::class);
-        $scheduler->method('executeJob')->willReturnCallback(
+        $executor = $this->createStub(ScheduledJobExecutor::class);
+        $executor->method('executeJob')->willReturnCallback(
             static function () use ($hub, $notifier, &$sentWhenJobStarted): false {
                 // How many messages the hub already holds when a job begins, then this job's own notice.
                 $sentWhenJobStarted[] = count($hub->getUpdates());
@@ -216,7 +217,7 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
                 return false;
             },
         );
-        $runner = $this->runnerWith($scheduler, $notifier);
+        $runner = $this->runnerWith($executor, $this->createStub(UnfinishedJobService::class), $notifier);
         $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_order_one');
         $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_order_two');
 
@@ -232,16 +233,16 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
     {
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
-        $scheduler = $this->createStub(JobSchedulerService::class);
+        $executor = $this->createStub(ScheduledJobExecutor::class);
         // The notice belongs to the job: it is queued while the job runs, and then the job fails.
-        $scheduler->method('executeJob')->willReturnCallback(
+        $executor->method('executeJob')->willReturnCallback(
             static function () use ($notifier): never {
                 $notifier->notify(['mercure/sync/public'], ['navigation']);
 
                 throw new \RuntimeException('qa job failed');
             },
         );
-        $runner = $this->runnerWith($scheduler, $notifier);
+        $runner = $this->runnerWith($executor, $this->createStub(UnfinishedJobService::class), $notifier);
         $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_failed_notices');
 
         $result = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
@@ -255,8 +256,8 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
     {
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
-        $scheduler = $this->createStub(JobSchedulerService::class);
-        $scheduler->method('markStaleRunningJobs')->willReturnCallback(
+        $unfinished = $this->createStub(UnfinishedJobService::class);
+        $unfinished->method('markStaleRunningJobs')->willReturnCallback(
             static function () use ($notifier): int {
                 // A job that was left running was ended: the list of things that need attention changed (C13, C18).
                 $notifier->notify(['mercure/sync/public'], ['attention']);
@@ -264,8 +265,9 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
                 return 1;
             },
         );
-        $scheduler->method('executeJob')->willReturn(false);
-        $runner = $this->runnerWith($scheduler, $notifier);
+        $executor = $this->createStub(ScheduledJobExecutor::class);
+        $executor->method('executeJob')->willReturn(false);
+        $runner = $this->runnerWith($executor, $unfinished, $notifier);
 
         $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
 
@@ -273,14 +275,15 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         self::assertCount(1, $hub->getUpdates(), 'The change is announced even when no job is due to carry it.');
     }
 
-    private function runnerWith(JobSchedulerService $scheduler, ChangeNotifier $notifier): ScheduledJobRunnerService
+    private function runnerWith(ScheduledJobExecutor $executor, UnfinishedJobService $unfinished, ChangeNotifier $notifier): ScheduledJobRunnerService
     {
         return new ScheduledJobRunnerService(
             $this->em,
             $this->service(ScheduledJobRepository::class),
             $this->service(ScheduledJobRunnerSettingRepository::class),
             $this->service(ScheduledJobRunnerRunRepository::class),
-            $scheduler,
+            $executor,
+            $unfinished,
             $this->service(TransactionService::class),
             $this->service(CacheService::class),
             $this->service(LockFactory::class),

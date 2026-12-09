@@ -61,7 +61,7 @@ final class ScheduledJobFactory
     /**
      * Create a queued email job due `now` that is GUARANTEED to fail on
      * execution: its recipient snapshot has no address, so
-     * {@see \App\Service\Core\JobSchedulerService::executeEmailJob()} resolves no
+     * {@see \App\Service\Core\EmailJobExecutor::execute()} resolves no
      * recipients and returns false (status -> failed, send_mail_fail logged).
      *
      * This is a deterministic failure (no time/network dependency) used to cover

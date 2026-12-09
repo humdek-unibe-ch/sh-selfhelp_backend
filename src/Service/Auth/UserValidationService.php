@@ -11,12 +11,15 @@ namespace App\Service\Auth;
 
 use App\Entity\ScheduledJob;
 use App\Entity\User;
+use App\Exception\ServiceException;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Service responsible for user account validation flows.
@@ -37,6 +40,7 @@ class UserValidationService extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly JobSchedulerService $jobSchedulerService,
+        private readonly ScheduledJobExecutor $jobExecutor,
         private readonly TransactionService $transactionService,
         private readonly LoggerInterface $logger,
         private readonly LookupService $lookupService,
@@ -93,6 +97,26 @@ class UserValidationService extends BaseService
                 'error' => $e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * The user a validation link points at, once the token of the link is the one stored for them. Nothing is
+     * changed: the form of the link can be shown before the account is set up.
+     *
+     * @throws ServiceException 404 when the user does not exist, 400 when the token does not match
+     */
+    public function requireUserForToken(int $userId, string $token): User
+    {
+        $user = $this->entityManager->getRepository(User::class)->find($userId);
+        if (!$user) {
+            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+        }
+
+        if ($user->getToken() !== $token) {
+            throw new ServiceException('Invalid validation token', Response::HTTP_BAD_REQUEST);
+        }
+
+        return $user;
     }
 
     /**
@@ -214,7 +238,7 @@ class UserValidationService extends BaseService
                 ];
             }
 
-            $executed = $this->jobSchedulerService->executeJob(
+            $executed = $this->jobExecutor->executeJob(
                 (int) $job->getId(),
                 LookupService::TRANSACTION_BY_BY_SYSTEM
             );
@@ -286,12 +310,12 @@ class UserValidationService extends BaseService
             return false;
         }
 
-        return $this->jobSchedulerService->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) !== false;
+        return $this->jobExecutor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) !== false;
     }
 
     public function executeScheduledValidationEmail(int $jobId): bool
     {
-        return $this->jobSchedulerService->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) !== false;
+        return $this->jobExecutor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) !== false;
     }
 
     private function generateValidationToken(): string

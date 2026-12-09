@@ -44,7 +44,7 @@ final class JobTimelineSource
     /**
      * What the journal of a job starts with when the job is cancelled or marked deleted, as `LIKE` patterns. A line of the
      * journal is a JSON object whose first key is the sentence (`TransactionService`), so a pattern that opens with it
-     * cannot match a sentence that merely appears in the data of a job. `JobSchedulerService` logs "Job cancelled by
+     * cannot match a sentence that merely appears in the data of a job. `ScheduledJobStatusService` logs "Job cancelled by
      * user" and "Job marked as deleted", `ActionCleanupService` logs "Scheduled job marked as deleted (<reason>)". A test
      * ends a job through each of these paths, so a changed sentence is caught.
      */

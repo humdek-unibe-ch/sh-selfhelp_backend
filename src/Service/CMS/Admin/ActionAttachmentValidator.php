@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Repository\AssetRepository;
-use App\Service\Action\ActionConfig;
+use App\Util\ActionConfig;
 use App\Service\Core\BaseService;
 
 /**
@@ -22,7 +22,7 @@ use App\Service\Core\BaseService;
  * is an asset the author cannot see, otherwise an action would be a way to
  * mail out files the author has no right to read.
  *
- * The sender repeats the asset-only rule when it sends (JobSchedulerService),
+ * The sender repeats the asset-only rule when it sends (EmailJobExecutor),
  * so a config that reached the database another way still cannot read a path.
  */
 class ActionAttachmentValidator extends BaseService

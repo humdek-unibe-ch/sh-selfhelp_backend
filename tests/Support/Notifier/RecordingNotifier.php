@@ -22,7 +22,7 @@ use Symfony\Component\Mime\RawMessage;
  *               so nothing leaves the process; messages are still captured by the
  *               framework message logger and surfaced via
  *               WebTestCase::getMailerMessages().
- *   - Push   -> Firebase HTTP (curl) in JobSchedulerService. In test there is no
+ *   - Push   -> Firebase HTTP (curl) in FirebaseMessagingClient. In test there is no
  *               Firebase config, so push jobs fail closed without any network call.
  *   - Realtime -> Mercure HubInterface, aliased to MercureTestRecorder in test.
  *

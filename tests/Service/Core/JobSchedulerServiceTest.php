@@ -18,13 +18,17 @@ use App\Entity\User;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
+use App\Service\Core\ScheduledJobStatusService;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
- * Integration coverage for {@see JobSchedulerService} — the single per-job
- * execution entrypoint shared by the admin "run now" action, the by-id CLI
- * executor and the Docker due-runner (plan Phase 9: core services).
+ * Integration coverage for {@see JobSchedulerService} (scheduling), the single
+ * per-job execution entrypoint {@see ScheduledJobExecutor} and the status
+ * changes of {@see ScheduledJobStatusService}, shared by the admin "run now"
+ * action, the by-id CLI executor and the Docker due-runner (plan Phase 9: core
+ * services).
  *
  * Asserts the real scheduled-job status machine against the seeded lookups:
  * schedule → QUEUED, execute → DONE (with an execution timestamp), cancel →
@@ -35,12 +39,16 @@ use App\Tests\Support\QaKernelTestCase;
 final class JobSchedulerServiceTest extends QaKernelTestCase
 {
     private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
+    private ScheduledJobStatusService $statuses;
     private ScheduledJobFactory $jobs;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
+        $this->statuses = $this->service(ScheduledJobStatusService::class);
         $this->jobs = new ScheduledJobFactory($this->em);
     }
 
@@ -81,7 +89,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
     {
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_scheduler_exec_job');
 
-        $result = $this->scheduler->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result, 'A processed job must return its entity, not false.');
 
@@ -104,7 +112,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         $job = $this->jobs->createDueQueuedEmailJob($user, 'qa_pref_skip_email_job');
         $jobId = $this->jobId($job);
 
-        $result = $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result, 'A skipped job is terminal and must return its entity.');
         $this->em->refresh($job);
@@ -147,7 +155,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
             ]],
         );
 
-        $result = $this->scheduler->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         $this->em->refresh($job);
@@ -180,7 +188,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
             ]],
         );
 
-        $result = $this->scheduler->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         $this->em->refresh($job);
@@ -297,7 +305,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
             ]],
         );
 
-        $this->scheduler->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         $sent = array_values(array_filter(
             self::getMailerMessages(),
@@ -337,7 +345,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         );
         $jobId = $this->jobId($job);
 
-        $result = $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         $this->em->refresh($job);
@@ -367,14 +375,14 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         $job = $this->jobs->createDueQueuedEmailJob($user, 'qa_pref_no_reexec_job');
         $jobId = $this->jobId($job);
 
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
         $this->em->refresh($job);
         self::assertSame(
             LookupService::SCHEDULED_JOBS_STATUS_SKIPPED_USER_DISABLED_EMAILS,
             $job->getStatus()->getLookupCode()
         );
 
-        $second = $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $second = $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertFalse($second, 'A terminal (skipped) job must not be executable again.');
         $this->em->refresh($job);
@@ -389,7 +397,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
     {
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_scheduler_cancel_job');
 
-        $cancelled = $this->scheduler->cancelJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_USER);
+        $cancelled = $this->statuses->cancelJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertTrue($cancelled, 'A queued job must be cancellable.');
 
@@ -402,9 +410,9 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
     {
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_scheduler_cancel_done_job');
         $jobId = $this->jobId($job);
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM);
 
-        $cancelled = $this->scheduler->cancelJob($jobId, LookupService::TRANSACTION_BY_BY_USER);
+        $cancelled = $this->statuses->cancelJob($jobId, LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertFalse($cancelled, 'A finished (DONE) job must not be cancellable.');
 
@@ -420,7 +428,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
     {
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_scheduler_delete_job');
 
-        $deleted = $this->scheduler->deleteJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_USER);
+        $deleted = $this->statuses->deleteJob($this->jobId($job), LookupService::TRANSACTION_BY_BY_USER);
 
         self::assertTrue($deleted, 'Deleting a job must report success.');
 

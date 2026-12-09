@@ -13,8 +13,8 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Lookup;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
-use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\Plugin\QaDeliveryAwarePluginJobHandler;
 use App\Tests\Support\QaKernelTestCase;
@@ -34,14 +34,14 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('security')]
 final class PluginScheduledJobPreferenceTest extends QaKernelTestCase
 {
-    private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
     private ScheduledJobFactory $jobs;
     private QaDeliveryAwarePluginJobHandler $handler;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
         $this->jobs = new ScheduledJobFactory($this->em);
         $this->handler = $this->service(QaDeliveryAwarePluginJobHandler::class);
         $this->ensurePluginJobTypeLookup();
@@ -61,7 +61,7 @@ final class PluginScheduledJobPreferenceTest extends QaKernelTestCase
             'qa_plugin_pref_skip',
         );
 
-        $result = $this->scheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result, 'A skipped job is terminal and must return its entity.');
         $this->em->refresh($job);
@@ -92,7 +92,7 @@ final class PluginScheduledJobPreferenceTest extends QaKernelTestCase
             'qa_plugin_pref_run',
         );
 
-        $result = $this->scheduler->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
+        $result = $this->executor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_SYSTEM);
 
         self::assertInstanceOf(ScheduledJob::class, $result);
         $this->em->refresh($job);

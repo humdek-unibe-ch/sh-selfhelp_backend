@@ -192,7 +192,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Whether the user wants to receive push notifications scheduled by the
-     * platform. Enforced at delivery time by {@see \App\Service\Core\JobSchedulerService}
+     * platform. Enforced at delivery time by {@see \App\Service\Core\NotificationJobExecutor}
      * for notification jobs whose delivery policy respects user preferences.
      */
     #[ORM\Column(name: 'receives_notifications', type: 'boolean', options: ['default' => 1])]
@@ -234,7 +234,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      * Monotonically-bumped token used by the frontend BFF to detect ACL/permission
      * changes so that the navigation cache can be surgically invalidated instead of
      * refetched on every navigation. Bumped inside the same transaction that calls
-     * invalidateUserCaches() in AdminUserService and ProfileService.
+     * invalidateUserCaches() in AdminUserCacheInvalidator and ProfileService.
      */
     #[ORM\Column(name: 'acl_version', type: 'string', length: 36, nullable: true)]
     private ?string $acl_version = null;

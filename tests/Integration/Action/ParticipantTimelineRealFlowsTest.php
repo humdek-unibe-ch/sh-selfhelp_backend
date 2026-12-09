@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Action;
 
 use App\Entity\User;
-use App\Service\Action\ActionConfig;
-use App\Service\Core\JobSchedulerService;
+use App\Util\ActionConfig;
 use App\Service\Core\LookupService;
 use App\Service\Core\ScheduledJobEraser;
+use App\Service\Core\ScheduledJobStatusService;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
 use App\Tests\Support\ReadsTimelinePages;
@@ -119,9 +119,9 @@ final class ParticipantTimelineRealFlowsTest extends QaKernelTestCase
 
         // A person cancels one job and removes another; the stop rule ends the third (the participant finishes the named form).
         $this->actAs($this->admin());
-        $scheduler = $this->service(JobSchedulerService::class);
-        self::assertTrue($scheduler->cancelJob($byCancel, LookupService::TRANSACTION_BY_BY_USER));
-        self::assertTrue($scheduler->deleteJob($byDelete, LookupService::TRANSACTION_BY_BY_USER));
+        $statuses = $this->service(ScheduledJobStatusService::class);
+        self::assertTrue($statuses->cancelJob($byCancel, LookupService::TRANSACTION_BY_BY_USER));
+        self::assertTrue($statuses->deleteJob($byDelete, LookupService::TRANSACTION_BY_BY_USER));
         $this->em->clear();
         $this->saveRecord($user, ['qa_answer' => 'done'], 'qa_tl_flow_stop_table');
         self::assertSame('deleted', $this->statusOf($byStopRule), 'The stop rule ended the one job that was still queued.');

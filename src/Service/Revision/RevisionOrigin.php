@@ -15,7 +15,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * The scope a piece of work runs in, for the header of every revision written while it runs: the scheduled
  * job that is being executed (F286) and the software that does the work (`plugin:<id>@<semver>`, F289).
  *
- * `JobSchedulerService` opens a scope around the execution of a job; a handler (core or plugin) then writes
+ * `ScheduledJobDispatcher` opens a scope around the execution of a job; a handler (core or plugin) then writes
  * records without knowing anything about it, and {@see RevisionTraceResolver} reads the scope when it builds
  * the header. Scopes nest: the innermost job id and the innermost writer that were given win.
  *

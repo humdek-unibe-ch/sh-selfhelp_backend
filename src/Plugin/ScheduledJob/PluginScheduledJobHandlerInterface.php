@@ -27,7 +27,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  *      service id).
  *   2. Registers a service implementing this interface and tags it
  *      with `selfhelp.plugin.scheduled_job_handler`. The host wires
- *      the tagged iterator into {@see \App\Service\Core\JobSchedulerService}
+ *      the tagged iterator into {@see \App\Service\Core\ScheduledJobDispatcher}
  *      which dispatches by `getSupportedJobType()`.
  *
  * The handler MUST be idempotent on retries and MUST NOT throw on

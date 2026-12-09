@@ -20,14 +20,14 @@ use Symfony\Component\Process\Process;
  *
  * Each job runs in its own `app:scheduled-jobs:execute-one <id> --by-cron-job` child, so a slow
  * or stuck job holds up neither the other jobs nor the scheduler. The claim stays atomic: the
- * child's {@see JobSchedulerService::executeJob()} claims the job in one guarded UPDATE, so two
+ * child's {@see ScheduledJobExecutor::executeJob()} claims the job in one guarded UPDATE, so two
  * runners can never run the same job (the second one loses the claim and does nothing).
  *
  * A child that is still running after the timeout of its job type
  * ({@see ScheduledJobTimeouts}, 10 to 900 seconds, 120 for core job types) is stopped. A stopped
  * child leaves nothing behind: its transaction, the claim included, is rolled back with the
  * connection. The pool then marks the job as failed with the reason `timeout`
- * ({@see JobSchedulerService::failJob()}), unless the job reached an end state in the meantime.
+ * ({@see UnfinishedJobService::failJob()}), unless the job reached an end state in the meantime.
  * A child that dies by itself (a fatal error) leaves the job queued, as a job that kills an
  * in-process runner does.
  */
@@ -43,7 +43,7 @@ class ScheduledJobProcessPool
     public const MAX_CONCURRENCY = 32;
 
     public function __construct(
-        private readonly JobSchedulerService $jobScheduler,
+        private readonly UnfinishedJobService $unfinishedJobs,
         private readonly ScheduledJobTimeouts $timeouts,
         private readonly Connection $connection,
         private readonly LoggerInterface $logger,
@@ -167,7 +167,7 @@ class ScheduledJobProcessPool
             'jobType' => $entry['type'],
             'timeoutSeconds' => $entry['timeout'],
         ]);
-        $this->jobScheduler->endTimedOutJob($jobId, $transactionBy);
+        $this->unfinishedJobs->endTimedOutJob($jobId, $transactionBy);
 
         return $this->statusOf($jobId);
     }
