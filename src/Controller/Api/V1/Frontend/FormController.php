@@ -11,22 +11,22 @@ namespace App\Controller\Api\V1\Frontend;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
+use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
 use App\Service\CMS\Effective\FormInputValidator;
 use App\Service\CMS\Effective\FormWriteScope;
 use App\Service\CMS\Effective\PageContentRefService;
-use App\Service\CMS\FormFileUploadService;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListGuard;
 use App\Service\CMS\FormValidationService;
+use App\Service\CMS\FormWrite\FormRequestValues;
+use App\Service\CMS\FormWrite\FormWriteFiles;
 use App\Service\CMS\OnBehalf\OnBehalfGuard;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
 use App\Service\JSON\JsonSchemaValidationService;
-use App\Service\Auth\UserContextService;
 use App\Service\Security\DataAccessSecurityService;
-use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -58,6 +58,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * An update or a delete always names the record version the person saw (`expected_version`): a request without
  * it, or with a malformed one, is refused with 400, and a stale one with 409.
+ *
+ * The strict readers of ids, versions and flags are {@see FormRequestValues}; storing, merging and removing the
+ * uploads of a write is {@see FormWriteFiles}.
  */
 class FormController extends AbstractController
 {
@@ -69,16 +72,16 @@ class FormController extends AbstractController
     public function __construct(
         private readonly DataService $dataService,
         private readonly FormValidationService $formValidationService,
-        private readonly FormFileUploadService $formFileUploadService,
         private readonly FormInputValidator $inputValidator,
         private readonly FormListBoundary $listBoundary,
         private readonly ApiResponseFormatter $apiResponseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly UserContextService $userContextService,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
-        private readonly LoggerInterface $logger,
         private readonly PageContentRefService $contentRefs,
         private readonly OnBehalfGuard $onBehalfGuard,
+        private readonly FormRequestValues $values,
+        private readonly FormWriteFiles $files,
     ) {}
 
     /**
@@ -97,13 +100,13 @@ class FormController extends AbstractController
                 $sectionId = $this->asIntField($requestData, 'section_id');
                 $formData = $this->asArrayField($requestData, 'form_data');
                 $preview = ($requestData['preview'] ?? false) === true;
-                $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+                $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
             } else {
-                $pageId = $this->idOf($request->request->all()['page_id'] ?? null);
-                $sectionId = $this->idOf($request->request->all()['section_id'] ?? null);
+                $pageId = $this->values->idOf($request->request->all()['page_id'] ?? null);
+                $sectionId = $this->values->idOf($request->request->all()['section_id'] ?? null);
                 $formData = $this->multipartFormData($request);
-                $preview = $this->flagOf($request->request->all()['preview'] ?? null);
-                $onBehalfOf = $this->onBehalfIdOf($request->request->all()['on_behalf_of_user_id'] ?? null);
+                $preview = $this->values->flagOf($request->request->all()['preview'] ?? null);
+                $onBehalfOf = $this->values->onBehalfIdOf($request->request->all()['on_behalf_of_user_id'] ?? null);
             }
 
             // Determine if user is authenticated
@@ -120,14 +123,14 @@ class FormController extends AbstractController
             if ($participantId !== null) {
                 $userId = $participantId;
             }
-            $formData = $this->normalizeFormData($formData, !$isJson);
+            $formData = $this->values->normalizeFormData($formData, !$isJson);
             $uploads = $this->uploadsOf($request);
             $this->formValidationService->assertPayloadShape($formData, $uploads !== []);
             $accepted = $this->inputValidator->accept($this->formOf($scope), $formData, $uploads, true);
 
             $stored = [];
             try {
-                $data = $this->withStoredFiles($accepted['data'], $accepted['files'], $scope, $userId, $sectionId, $stored);
+                $data = $this->files->withStoredFiles($accepted['data'], $accepted['files'], $scope, $userId, $sectionId, $stored);
 
                 // The record remembers which version of the page the person was shown (contracts C19 and C15).
                 $context = RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, null)
@@ -147,12 +150,12 @@ class FormController extends AbstractController
                     $context,
                 );
             } catch (\Throwable $e) {
-                $this->discardStoredFiles($stored);
+                $this->files->discardStoredFiles($stored);
                 throw $e;
             }
 
             if ($recordId === false) {
-                $this->discardStoredFiles($stored);
+                $this->files->discardStoredFiles($stored);
 
                 return $this->apiResponseFormatter->formatError(
                     'Failed to save form data',
@@ -216,18 +219,18 @@ class FormController extends AbstractController
                 $sectionId = $this->asIntField($requestData, 'section_id');
                 $formData = $this->asArrayField($requestData, 'form_data');
                 $updateBasedOn = $this->asNullableArrayField($requestData, 'update_based_on');
-                $expectedVersion = $this->expectedVersionOf($requestData['expected_version'] ?? null);
+                $expectedVersion = $this->values->expectedVersionOf($requestData['expected_version'] ?? null);
                 $preview = ($requestData['preview'] ?? false) === true;
-                $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+                $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
             } else {
                 $raw = $request->request->all();
-                $pageId = $this->idOf($raw['page_id'] ?? null);
-                $sectionId = $this->idOf($raw['section_id'] ?? null);
+                $pageId = $this->values->idOf($raw['page_id'] ?? null);
+                $sectionId = $this->values->idOf($raw['section_id'] ?? null);
                 $formData = $this->multipartFormData($request, ['update_based_on', 'expected_version']);
                 // The record version the edit was based on (multipart sends it as text): digits only, no coercion.
-                $expectedVersion = $this->expectedVersionOf($raw['expected_version'] ?? null);
-                $preview = $this->flagOf($raw['preview'] ?? null);
-                $onBehalfOf = $this->onBehalfIdOf($raw['on_behalf_of_user_id'] ?? null);
+                $expectedVersion = $this->values->expectedVersionOf($raw['expected_version'] ?? null);
+                $preview = $this->values->flagOf($raw['preview'] ?? null);
+                $onBehalfOf = $this->values->onBehalfIdOf($raw['on_behalf_of_user_id'] ?? null);
 
                 $updateBasedOn = null;
                 if (array_key_exists('update_based_on', $raw)) {
@@ -253,7 +256,7 @@ class FormController extends AbstractController
             // participant's records can be changed (never the foreign-record path of a shared table).
             $participantId = $this->onBehalfGuard->participantOf($onBehalfOf, $scope);
             $actingOwnerId = $participantId ?? (int) $currentUser->getId();
-            $formData = $this->normalizeFormData($formData, !$isJson);
+            $formData = $this->values->normalizeFormData($formData, !$isJson);
             $uploads = $this->uploadsOf($request);
             $this->formValidationService->assertPayloadShape($formData, $uploads !== []);
             $accepted = $this->inputValidator->accept($this->formOf($scope), $formData, $uploads, false);
@@ -274,10 +277,10 @@ class FormController extends AbstractController
             // of own_entries_only AND UPDATE permission on the form's data
             // table. The rule lives in canUpdateOwnedRecord so it stays in
             // lockstep with the form-record prefill loader
-            // (DataService::getFormRecordDataForRecord).
+            // (FormRecordReader::getFormRecordDataForRecord).
             $effectiveOwnEntriesOnly = true;
             if (isset($updateBasedOn['record_id'])) {
-                $targetRecordId = $this->recordIdOf($updateBasedOn['record_id']);
+                $targetRecordId = $this->values->recordIdOf($updateBasedOn['record_id']);
                 $userId = (int) $currentUser->getId();
                 $dataTable = $this->dataService->getDataTableByName((string) $sectionId);
                 $dataTableId = $dataTable ? (int) $dataTable->getId() : 0;
@@ -339,15 +342,15 @@ class FormController extends AbstractController
 
             // The version the person saw is not optional; a save based on an older one stops here, before an
             // upload is stored (the record lock decides again where it cannot be raced).
-            $expectedVersion = $this->requireVersion($expectedVersion);
+            $expectedVersion = $this->values->requireVersion($expectedVersion);
             if (isset($targetRecordId)) {
                 $this->assertVersionIsCurrent($targetRecordId, $expectedVersion);
             }
 
             $stored = [];
             try {
-                $data = $this->withStoredFiles($accepted['data'], $accepted['files'], $scope, $actingOwnerId, $sectionId, $stored);
-                $data = $this->withFileOps(
+                $data = $this->files->withStoredFiles($accepted['data'], $accepted['files'], $scope, $actingOwnerId, $sectionId, $stored);
+                $data = $this->files->withFileOps(
                     $data,
                     $accepted['file_ops'],
                     $accepted['files'],
@@ -381,12 +384,12 @@ class FormController extends AbstractController
                     $context,
                 );
             } catch (\Throwable $e) {
-                $this->discardStoredFiles($stored);
+                $this->files->discardStoredFiles($stored);
                 throw $e;
             }
 
             if ($recordId === false) {
-                $this->discardStoredFiles($stored);
+                $this->files->discardStoredFiles($stored);
 
                 return $this->apiResponseFormatter->formatError(
                     'Failed to update form data',
@@ -445,9 +448,9 @@ class FormController extends AbstractController
             $recordId = $this->asIntField($requestData, 'record_id');
             $pageId = $this->asIntField($requestData, 'page_id');
             $sectionId = $this->asIntField($requestData, 'section_id');
-            $expectedVersion = $this->expectedVersionOf($requestData['expected_version'] ?? null);
+            $expectedVersion = $this->values->expectedVersionOf($requestData['expected_version'] ?? null);
             $preview = ($requestData['preview'] ?? false) === true;
-            $onBehalfOf = $this->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+            $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
 
             // Validate that the section belongs to the page, is the right type, and the list it sits in offers deleting
             $validation = $this->formValidationService->authorize(FormListGuard::OP_DELETE, $pageId, $sectionId, $preview);
@@ -524,7 +527,7 @@ class FormController extends AbstractController
                 );
             }
 
-            $expectedVersion = $this->requireVersion($expectedVersion);
+            $expectedVersion = $this->values->requireVersion($expectedVersion);
             $this->assertVersionIsCurrent($recordId, $expectedVersion);
 
             $context = RecordWriteContext::interactive(
@@ -583,120 +586,6 @@ class FormController extends AbstractController
     }
 
     /**
-     * An id of the request: a whole number of 1 or more, as an integer or as digits of a multipart text.
-     *
-     * @throws ServiceException 400 when it is missing or malformed
-     */
-    private function idOf(mixed $value): int
-    {
-        if (is_int($value) && $value > 0) {
-            return $value;
-        }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
-        }
-
-        throw new ServiceException('page_id and section_id are required', Response::HTTP_BAD_REQUEST);
-    }
-
-    /**
-     * The `on_behalf_of_user_id` of the request (contract C6): absent is null; a present value is a whole number of 1 or
-     * more, as a number or as the digits of a multipart text. Nothing is coerced, so a malformed value can never turn
-     * into "no participant" and let the write run as the person's own.
-     *
-     * @throws ServiceException 400 `invalid_on_behalf_of_user_id` when a value is present and malformed
-     */
-    private function onBehalfIdOf(mixed $value): ?int
-    {
-        if ($value === null) {
-            return null;
-        }
-        if (is_int($value) && $value >= 1) {
-            return $value;
-        }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
-        }
-
-        throw new ServiceException(
-            'on_behalf_of_user_id must be a user number.',
-            Response::HTTP_BAD_REQUEST,
-            ['reason' => 'invalid_on_behalf_of_user_id'],
-        );
-    }
-
-    /**
-     * The id of a record named by `update_based_on.record_id`.
-     *
-     * @throws ServiceException 400 when it is not a whole number of 1 or more
-     */
-    private function recordIdOf(mixed $value): int
-    {
-        if (is_int($value) && $value > 0) {
-            return $value;
-        }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
-        }
-
-        throw new ServiceException('update_based_on.record_id must be a record number.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
-    }
-
-    /**
-     * The version the person saw, read strictly: exactly a whole number of 1 or more, as a number or as the digits of a
-     * multipart text. Nothing is coerced: a float, a negative number, zero or a text with anything but digits fails
-     * here (400), so none of them can turn into "no version" and skip the conflict check. A value that is absent is
-     * null; {@see self::requireVersion()} refuses that once the request is known to be allowed.
-     *
-     * @throws ServiceException 400 when a value is present and malformed
-     */
-    private function expectedVersionOf(mixed $value): ?int
-    {
-        if ($value === null) {
-            return null;
-        }
-        if (is_int($value) && $value >= 1) {
-            return $value;
-        }
-        if (is_string($value) && preg_match('/^[1-9][0-9]{0,9}$/', $value) === 1) {
-            return (int) $value;
-        }
-
-        throw new ServiceException(
-            'expected_version must be a whole number of 1 or more.',
-            Response::HTTP_BAD_REQUEST,
-            ['reason' => 'invalid_expected_version'],
-        );
-    }
-
-    /**
-     * An update or a delete always names the version the person saw. Asked once the page, the section, the payload and
-     * the target are known to be acceptable, and always before an upload is stored or a row is written.
-     *
-     * @throws ServiceException 400 when the request carries no version
-     */
-    private function requireVersion(?int $expectedVersion): int
-    {
-        if ($expectedVersion === null) {
-            throw new ServiceException(
-                'The version of the entry you are changing is required (expected_version).',
-                Response::HTTP_BAD_REQUEST,
-                ['reason' => 'expected_version_required'],
-            );
-        }
-
-        return $expectedVersion;
-    }
-
-    /**
-     * A multipart flag (`preview`): only `1` and `true` switch it on.
-     */
-    private function flagOf(mixed $value): bool
-    {
-        return $value === true || $value === 1 || (is_string($value) && in_array(strtolower($value), ['1', 'true'], true));
-    }
-
-    /**
      * The values of a multipart request: every part that is not one of the request's own control fields.
      *
      * @param list<string> $extraControlKeys more control fields of the operation
@@ -737,63 +626,6 @@ class FormController extends AbstractController
         return $uploads;
     }
 
-    /**
-     * Put the submitted values into the shape every client gets stored the same way.
-     *
-     * A multipart request carries every value as text, so a translatable value arrives as the JSON text of
-     * its `[{language_id, value}, ...]` list, where a JSON request carries the list itself. It is decoded
-     * here, and {@see DataService} then stores one cell per language (the text of the list used to be stored
-     * as one cell and was shown as JSON).
-     *
-     * @param array<string, mixed> $formData
-     * @return array<string, mixed>
-     */
-    private function normalizeFormData(array $formData, bool $isMultipart): array
-    {
-        if (!$isMultipart) {
-            return $formData;
-        }
-        foreach ($formData as $name => $value) {
-            $translations = $this->translationListOf($value);
-            if ($translations !== null) {
-                $formData[$name] = $translations;
-            }
-        }
-
-        return $formData;
-    }
-
-    /**
-     * The `[{language_id, value}, ...]` list a JSON text holds, or null when the value is anything else.
-     *
-     * @return list<array{language_id: int, value: string}>|null
-     */
-    private function translationListOf(mixed $value): ?array
-    {
-        if (!is_string($value)) {
-            return null;
-        }
-        $text = trim($value);
-        if ($text === '' || $text[0] !== '[' || !str_ends_with($text, ']')) {
-            return null;
-        }
-
-        $decoded = json_decode($text, true);
-        if (!is_array($decoded) || $decoded === [] || !array_is_list($decoded)) {
-            return null;
-        }
-
-        $translations = [];
-        foreach ($decoded as $entry) {
-            if (!is_array($entry) || !is_int($entry['language_id'] ?? null) || !is_string($entry['value'] ?? null)) {
-                return null;
-            }
-            $translations[] = ['language_id' => $entry['language_id'], 'value' => $entry['value']];
-        }
-
-        return $translations;
-    }
-
     private function formOf(FormWriteScope $scope): \App\Service\CMS\Effective\EffectiveForm
     {
         if ($scope->form === null) {
@@ -820,124 +652,6 @@ class FormController extends AbstractController
                 Response::HTTP_CONFLICT,
                 ['reason' => 'stale_version', 'record_id' => $recordId, 'expected_version' => $expectedVersion, 'current_version' => $current],
             );
-        }
-    }
-
-    /**
-     * Store the uploaded files of the (already validated) request and name them in the values to write.
-     * A single-file field is replaced; a multi-file field stores only the new uploads here —
-     * {@see withFileOps()} merges them with what the record already holds.
-     *
-     * @param array<string, mixed> $data values by storage key
-     * @param array<string, list<UploadedFile>> $files storage key => files
-     * @param list<string|list<string>> $stored receives every stored path, so a failed write can remove them again
-     * @return array<string, mixed>
-     */
-    private function withStoredFiles(array $data, array $files, FormWriteScope $scope, int $userId, int $sectionId, array &$stored): array
-    {
-        $form = $this->formOf($scope);
-        foreach ($files as $key => $list) {
-            $input = $form->input($key);
-            if ($input === null) {
-                continue;
-            }
-            // The directory of an upload is named by the input; the stored value names the file.
-            $processed = $this->formFileUploadService->processUploadedFiles([$input->name => $list], $userId, $sectionId);
-            if (!isset($processed[$input->name])) {
-                continue;
-            }
-            $paths = $processed[$input->name];
-            if (is_array($paths)) {
-                $names = array_values(array_filter($paths, 'is_string'));
-                $stored[] = $names;
-                // Same flags as withFileOps: escaped slashes break str_contains(UPLOAD_DIR).
-                $data[$key] = json_encode($names, JSON_UNESCAPED_SLASHES) ?: '[]';
-            } elseif (is_string($paths)) {
-                $stored[] = $paths;
-                $data[$key] = $paths;
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * Apply keep / remove / replace / add for file fields on update (contract 4).
-     * Untouched fields stay out of `$data` so the existing cell is kept.
-     * Old bytes are never deleted here: history still names them.
-     *
-     * @param array<string, mixed> $data
-     * @param array<string, array{remove: bool, remove_indexes: list<int>}> $ops
-     * @param array<string, list<UploadedFile>> $uploads
-     * @return array<string, mixed>
-     */
-    private function withFileOps(array $data, array $ops, array $uploads, FormWriteScope $scope, ?int $recordId): array
-    {
-        if ($recordId === null || $recordId <= 0) {
-            return $data;
-        }
-        $form = $this->formOf($scope);
-        $keys = array_unique([...array_keys($ops), ...array_keys($uploads)]);
-        foreach ($keys as $key) {
-            $input = $form->input($key);
-            if ($input === null || !$input->isFile) {
-                continue;
-            }
-            $cell = $this->formFileUploadService->cellValue($recordId, $input->name)
-                ?? $this->formFileUploadService->cellValue($recordId, $key);
-            $existing = $cell !== null ? FormFileUploadService::keysIn($cell) : [];
-            $op = $ops[$key] ?? null;
-            if ($op !== null && $op['remove']) {
-                $existing = [];
-            } elseif ($op !== null && $op['remove_indexes'] !== []) {
-                $drop = array_flip($op['remove_indexes']);
-                $kept = [];
-                foreach ($existing as $i => $logical) {
-                    if (!isset($drop[$i])) {
-                        $kept[] = $logical;
-                    }
-                }
-                $existing = $kept;
-            }
-
-            $newRaw = isset($data[$key]) && is_string($data[$key]) ? $data[$key] : '';
-            $newKeys = $newRaw !== '' ? FormFileUploadService::keysIn($newRaw) : [];
-            $multi = ($input->maxFiles ?? 1) > 1;
-            if ($newKeys !== []) {
-                // Replace (single) or append (multi) after any removals.
-                $merged = $multi ? [...$existing, ...$newKeys] : $newKeys;
-            } elseif ($op !== null) {
-                $merged = $existing;
-            } else {
-                continue; // upload-only path already wrote $data[$key]
-            }
-
-            if (count($merged) === 0) {
-                $data[$key] = '';
-            } elseif (count($merged) === 1 && !$multi) {
-                $data[$key] = $merged[0];
-            } else {
-                $data[$key] = json_encode($merged, JSON_UNESCAPED_SLASHES) ?: '[]';
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * Remove files that were stored for a write that did not happen.
-     *
-     * @param list<string|list<string>> $stored
-     */
-    private function discardStoredFiles(array $stored): void
-    {
-        if ($stored === []) {
-            return;
-        }
-        try {
-            $this->formFileUploadService->deleteFiles($stored);
-        } catch (\Throwable $e) {
-            $this->logger->warning('Could not remove the files of a refused write: ' . $e->getMessage(), ['exception' => $e]);
         }
     }
 }

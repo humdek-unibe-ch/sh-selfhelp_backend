@@ -17,6 +17,7 @@ use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
@@ -70,7 +71,7 @@ final class PluginFileColumnTest extends QaKernelTestCase
         $this->save(['qa_track' => $answer], $recordId);
 
         $this->em->clear();
-        $columns = $this->service(DataTableService::class)->getColumns(self::TABLE);
+        $columns = $this->service(DataColumnAdminService::class)->getColumns(self::TABLE);
         self::assertIsArray($columns);
         $isFile = array_column($columns, 'isFile', 'fieldKey');
         self::assertTrue($isFile['qa_track'], 'the declared file column is a file column');
