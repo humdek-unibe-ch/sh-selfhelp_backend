@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-07.
+Last verified: 2026-12-08 (the class that executes a scheduled job is `ScheduledJobExecutor` after the split of `JobSchedulerService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > Canonical policy lives in `AGENTS.md` → **Testing Rules** (the 34 canonical rules + backend-specific additions). This document is the *implementation guide*: what exists today, how to run it, and how to copy the reference patterns. It describes the **implemented state**, not aspirations.
@@ -119,7 +119,7 @@ The test Mercure hub (host port 3002) lists its browser origins in `cors_origins
 
 ### Restricted access personas (least-privilege walk, F239)
 
-Besides the four personas above, `QaBaselineFixture` seeds restricted ones for the least-privilege Playwright walk and for permission tests. They are created through `AdminRoleService` as `qa.admin` (the same path as the Roles screen, never raw SQL), have no group, no two-factor login, and the shared `QaBaselineFixture::QA_PASSWORD`.
+Besides the four personas above, `QaBaselineFixture` seeds restricted ones for the least-privilege Playwright walk and for permission tests. They are created through `AdminRoleService` and `AdminRolePermissionService` as `qa.admin` (the same path as the Roles screen, never raw SQL), have no group, no two-factor login, and the shared `QaBaselineFixture::QA_PASSWORD`.
 
 **Naming rule.** For every core permission named `admin.<area>.read` there is one role and one user:
 
@@ -272,7 +272,7 @@ final class ExampleAdminPermissionTest extends QaWebTestCase
 
 **Golden workflow** — two canonical examples to copy:
 
-- `tests/Golden/FormActionJobChainTest.php` drives the real `DataService::saveData()` (what `FormController::submitForm` calls), asserts the saved record, the scheduled job (status `done`), the `send_mail_ok` audit transaction, the captured-but-not-sent email, zero Mercure publishes, then runs `app:scheduled-jobs:execute-due` and the `QaCleanupVerifier`. It also covers the **failure path** (`testScheduledEmailJobWithNoRecipientsFailsAndLogsSendMailFailWithoutOutbound`, `testFailedScheduledJobIsNotAutomaticallyRetriedByExecuteDue`): a job whose recipients cannot be resolved ends `failed`, logs exactly one `send_mail_fail` audit transaction (and is not retried), with no outbound email. **Deviation from the original plan (documented, intentional):** the failure path asserts the transaction-log audit only and `expectedMercurePublishes: 0` — the backend emits **no** Mercure event on scheduled-job execution, success *or* failure (`JobSchedulerService` publishes nothing; verified, not assumed). Mercure is reserved for ACL/auth refreshes and plugin-operation progress (`selfhelp/plugins/state`). No fake "job-failed" event is fabricated to satisfy the test; if a real scheduled-job realtime event is ever added, assert it here with `$this->mercure->assertTopicPublished(...)`.
+- `tests/Golden/FormActionJobChainTest.php` drives the real `DataService::saveData()` (what `FormController::submitForm` calls), asserts the saved record, the scheduled job (status `done`), the `send_mail_ok` audit transaction, the captured-but-not-sent email, zero Mercure publishes, then runs `app:scheduled-jobs:execute-due` and the `QaCleanupVerifier`. It also covers the **failure path** (`testScheduledEmailJobWithNoRecipientsFailsAndLogsSendMailFailWithoutOutbound`, `testFailedScheduledJobIsNotAutomaticallyRetriedByExecuteDue`): a job whose recipients cannot be resolved ends `failed`, logs exactly one `send_mail_fail` audit transaction (and is not retried), with no outbound email. **Deviation from the original plan (documented, intentional):** the failure path asserts the transaction-log audit only and `expectedMercurePublishes: 0` — the backend emits **no** Mercure event on scheduled-job execution, success *or* failure (`ScheduledJobExecutor` publishes nothing; verified, not assumed). Mercure is reserved for ACL/auth refreshes and plugin-operation progress (`selfhelp/plugins/state`). No fake "job-failed" event is fabricated to satisfy the test; if a real scheduled-job realtime event is ever added, assert it here with `$this->mercure->assertTopicPublished(...)`.
 - `tests/Golden/PageVersioningWorkflowTest.php` drives the CMS publishing chain through the admin API: create page → publish (creates a version) → list versions → compare draft against the published version → unpublish → delete page → assert it is gone. It is also the slice's cleanup proof (the page it creates is deleted through the API; DAMA rolls back afterward).
 
 Copy whichever structure matches the new workflow.
@@ -345,9 +345,12 @@ Implemented state:
 
 `phpunit.dist.xml` registers the Symfony PHPUnit bridge clock mock for the
 namespaces that use unqualified `time()` / `date()` (`clock-mock-namespaces`:
-`App`, `App\Service\Sync`, `App\Service\CMS\Admin`, `App\Service\CMS\Frontend`,
-`App\Service\Core`, `App\Service\Auth`). The bridge registers each listed
-namespace only (not recursively). Scope, verified empirically:
+`App`, `App\Security`, `App\Service\Sync`, `App\Service\CMS\Admin`,
+`App\Service\CMS\Frontend`, `App\Service\Core`, `App\Service\Auth`). The bridge
+registers each listed namespace only (not recursively), so a class that moves
+to another namespace loses the frozen clock until that namespace is listed
+(`JWTService` moved from `App\Service\Auth` to `App\Security`). Scope,
+verified empirically:
 
 - **It intercepts** the *unqualified* time functions (`time()`, `microtime()`,
   `date()`, `sleep()`, …) called inside `App\…` classes. Freeze with

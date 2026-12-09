@@ -676,7 +676,7 @@ Tagged services the host collects today:
   surface.
 - **`selfhelp.plugin.scheduled_job_handler`** — collected by
   `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched
-  by `JobSchedulerService::executeByType` when a scheduled job whose
+  by `ScheduledJobDispatcher::executeByType` when a scheduled job whose
   `jobType` matches the handler's `JOB_TYPE` is due.
   - **Communication preferences (required for user-facing delivery).**
     Core `email` / `notification` jobs honour the recipient's

@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
+Last verified: 2026-12-08 (a plugin job type is dispatched by `ScheduledJobDispatcher::executeByType()`, after the split of `JobSchedulerService`; behaviour unchanged); 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document is the system-level overview of the SelfHelp plugin
@@ -344,7 +344,7 @@ anywhere; use the matching event (above) instead.
   `App\Plugin\ScheduledJob\PluginScheduledJobHandlerInterface`
   (auto-tagged via `#[AutoconfigureTag]`); the host indexes them by
   `getSupportedJobType()` and dispatches from
-  `JobSchedulerService::executeByType()`.
+  `ScheduledJobDispatcher::executeByType()`.
 
 ### Backup hooks
 
