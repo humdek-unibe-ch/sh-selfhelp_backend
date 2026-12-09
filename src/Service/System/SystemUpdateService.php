@@ -13,15 +13,8 @@ namespace App\Service\System;
 use App\Entity\System\SystemUpdateOperation;
 use App\Entity\User;
 use App\Exception\ServiceException;
-use App\Plugin\Registry\Unified\CompatibilityError;
-use App\Plugin\Registry\Unified\CoreRelease;
-use App\Plugin\Versioning\PluginCompatibility;
-use App\Plugin\Versioning\SemverHelper;
-use App\Repository\Plugin\PluginRepository;
-use App\Repository\System\SystemUpdateOperationRepository;
 use App\Service\Auth\UserContextService;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,6 +31,10 @@ use Symfony\Component\HttpFoundation\Response;
  * Every method resolves the instance through {@see SystemInstanceService}; no
  * method accepts an instance id from the caller. {@see denyCrossInstance()}
  * turns any client-supplied instance id into a logged 403.
+ *
+ * The preflight checks live in {@see SystemUpdatePreflight} and the manager side (status, claim, write-back)
+ * in {@see SystemUpdateManagerLoop}; this class keeps the requests and the release lists
+ * (task 2026-12-08-architecture-cleanup part 10).
  */
 class SystemUpdateService
 {
@@ -79,31 +76,14 @@ class SystemUpdateService
      */
     public const STATUS_IDLE = 'idle';
 
-    /**
-     * Cache key holding the ISO-8601 timestamp of the manager's last
-     * authenticated call to the manager-loop endpoints (claim / status
-     * write-back). Lets the health UI distinguish "manager polls this
-     * instance" from "requests fall into a black hole".
-     */
-    private const MANAGER_LAST_SEEN_CACHE_KEY = 'selfhelp_manager_last_seen_at';
-
-    /**
-     * An operation still in `requested` after this many seconds means no
-     * manager has picked it up (the manager poller claims within ~15s).
-     */
-    private const REQUESTED_STALE_AFTER_SECONDS = 120;
-
     public function __construct(
         private readonly SystemInstanceService $instance,
-        private readonly SystemUpdateOperationRepository $operations,
-        private readonly PluginRepository $pluginRepository,
         private readonly SystemRegistryReader $registry,
+        private readonly SystemUpdatePreflight $preflight,
+        private readonly SystemUpdateManagerLoop $managerLoop,
         private readonly UserContextService $userContext,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
-        private readonly CacheItemPoolInterface $cache,
-        private readonly string $managerToken = '',
-        private readonly ?\DateTimeImmutable $now = null,
     ) {
     }
 
@@ -215,102 +195,7 @@ class SystemUpdateService
      */
     public function getFrontendPreflight(string $targetVersion): array
     {
-        $currentVersion = $this->instance->getFrontendVersion();
-        $coreVersion = $this->instance->getCmsVersion();
-        $instanceId = $this->instance->getInstanceId();
-
-        /** @var list<array<string,scalar|null>> $checks */
-        $checks = [];
-        /** @var list<array{type:string,version?:string,label:string}> $options */
-        $options = [];
-
-        // The manager performs Docker/resource checks and re-verifies the signed
-        // frontend release + image digest at execution. The frontend ⇄ core
-        // compatibility verdict below is computed from the same signed registry
-        // metadata the manager resolves, so the CMS and manager agree.
-        $checks[] = [
-            'code' => self::CHECK_RESOURCE,
-            'severity' => 'info',
-            'message' => 'Signature re-verification, image-digest checks and Docker checks are performed by the SelfHelp Manager at execution time.',
-        ];
-
-        if (SemverHelper::parse($targetVersion) === null) {
-            $checks[] = [
-                'code' => self::CHECK_VERSION_INVALID,
-                'severity' => 'error',
-                'message' => sprintf('Target frontend version "%s" is not a valid version.', $targetVersion),
-            ];
-        }
-
-        // The downgrade check is only meaningful when BOTH versions are real,
-        // parseable versions. A frontend stamped 'unknown' (a build made before
-        // version stamping) must not masquerade as a downgrade and block the
-        // update — the manager re-resolves and refuses real downgrades anyway.
-        if (
-            SemverHelper::parse($currentVersion) !== null
-            && SemverHelper::parse($targetVersion) !== null
-            && SemverHelper::diffKind($currentVersion, $targetVersion) === 'downgrade'
-        ) {
-            $checks[] = [
-                'code' => self::CHECK_DOWNGRADE,
-                'severity' => 'error',
-                'message' => sprintf('Frontend downgrades are not supported (current %s, target %s).', $currentVersion, $targetVersion),
-            ];
-        }
-
-        // Bidirectional frontend ⇄ core compatibility (the fix that keeps the CMS
-        // preflight consistent with the SelfHelp Manager): a frontend the running
-        // core forbids — or one that needs a different core — must BLOCK here, not
-        // sail through as "OK" only to be rejected by the manager at execution.
-        foreach ($this->frontendCompatibilityChecks($coreVersion, $currentVersion, $targetVersion) as $compatCheck) {
-            $checks[] = $compatCheck;
-        }
-
-        // Advisory: is the requested frontend version published in the registry?
-        // A miss is a warning (not a block) — the manager re-resolves the signed
-        // release and is the final authority on availability + compatibility.
-        $published = $this->registry->listFrontendReleases();
-        if ($published === null) {
-            $checks[] = [
-                'code' => self::CHECK_REGISTRY_UNREACHABLE,
-                'severity' => 'warning',
-                'message' => 'Registry metadata for the frontend is unavailable; the SelfHelp Manager will re-validate availability and compatibility before applying.',
-            ];
-        } elseif (!$this->frontendVersionPublished($published, $targetVersion)) {
-            $checks[] = [
-                'code' => self::CHECK_REGISTRY_UNREACHABLE,
-                'severity' => 'warning',
-                'message' => sprintf('Frontend %s is not listed on the registry; the SelfHelp Manager will re-validate it before applying.', $targetVersion),
-            ];
-        } else {
-            $options[] = [
-                'type' => 'frontend',
-                'version' => $targetVersion,
-                'label' => sprintf('SelfHelp frontend %s', $targetVersion),
-            ];
-        }
-
-        return [
-            'preflight_id' => $this->makeFrontendPreflightId($instanceId, $currentVersion, $targetVersion),
-            'status' => $this->deriveStatus($checks),
-            'instance_id' => $instanceId,
-            'current_version' => $currentVersion,
-            'target_version' => $targetVersion,
-            'checks' => $checks,
-            'options' => $options,
-            // The frontend is stateless: no database migration, no backup needed.
-            'database' => [
-                'destructive' => false,
-                'requires_backup' => false,
-                'manual_confirmation_required' => false,
-            ],
-            // The manager recreates only the frontend container and rolls it back
-            // on a failed health check — rollback is always safe (no migrations).
-            'rollback' => [
-                'automatic_before_migrations' => true,
-                'automatic_after_destructive_migrations' => true,
-            ],
-        ];
+        return $this->preflight->getFrontendPreflight($targetVersion);
     }
 
     /**
@@ -339,100 +224,7 @@ class SystemUpdateService
      */
     public function getMobilePreviewPreflight(string $targetVersion): array
     {
-        $currentVersion = $this->instance->getMobilePreviewVersion();
-        $coreVersion = $this->instance->getCmsVersion();
-        $instanceId = $this->instance->getInstanceId();
-
-        /** @var list<array<string,scalar|null>> $checks */
-        $checks = [];
-        /** @var list<array{type:string,version?:string,label:string}> $options */
-        $options = [];
-
-        // The manager performs Docker/resource checks, re-verifies the signed
-        // preview release + image digest, and re-runs the per-plugin RN/Expo gate
-        // at execution. The preview ⇄ core verdict below is computed from the same
-        // signed registry metadata the manager resolves, so the two agree.
-        $checks[] = [
-            'code' => self::CHECK_RESOURCE,
-            'severity' => 'info',
-            'message' => 'Signature re-verification, image-digest checks, the per-plugin React Native/Expo gate and Docker checks are performed by the SelfHelp Manager at execution time.',
-        ];
-
-        if (SemverHelper::parse($targetVersion) === null) {
-            $checks[] = [
-                'code' => self::CHECK_VERSION_INVALID,
-                'severity' => 'error',
-                'message' => sprintf('Target mobile-preview version "%s" is not a valid version.', $targetVersion),
-            ];
-        }
-
-        // Downgrade only when BOTH versions are real, parseable versions. A
-        // preview stamped 'unknown' (never provisioned) must not masquerade as a
-        // downgrade and block the enable/bootstrap.
-        if (
-            SemverHelper::parse($currentVersion) !== null
-            && SemverHelper::parse($targetVersion) !== null
-            && SemverHelper::diffKind($currentVersion, $targetVersion) === 'downgrade'
-        ) {
-            $checks[] = [
-                'code' => self::CHECK_DOWNGRADE,
-                'severity' => 'error',
-                'message' => sprintf('Mobile-preview downgrades are not supported (current %s, target %s).', $currentVersion, $targetVersion),
-            ];
-        }
-
-        // Preview ⇄ core compatibility (keeps the CMS preflight consistent with
-        // the SelfHelp Manager): a preview that needs a different core must BLOCK
-        // here, not sail through as "OK" only to be rejected at execution.
-        foreach ($this->mobilePreviewCompatibilityChecks($coreVersion, $currentVersion, $targetVersion) as $compatCheck) {
-            $checks[] = $compatCheck;
-        }
-
-        // Advisory: is the requested preview version published in the registry? A
-        // miss is a warning (not a block) — the manager re-resolves the signed
-        // release and is the final authority on availability + compatibility.
-        $published = $this->registry->listMobilePreviewReleases();
-        if ($published === null) {
-            $checks[] = [
-                'code' => self::CHECK_REGISTRY_UNREACHABLE,
-                'severity' => 'warning',
-                'message' => 'Registry metadata for the mobile preview is unavailable; the SelfHelp Manager will re-validate availability and compatibility before applying.',
-            ];
-        } elseif (!$this->mobilePreviewVersionPublished($published, $targetVersion)) {
-            $checks[] = [
-                'code' => self::CHECK_REGISTRY_UNREACHABLE,
-                'severity' => 'warning',
-                'message' => sprintf('Mobile preview %s is not listed on the registry; the SelfHelp Manager will re-validate it before applying.', $targetVersion),
-            ];
-        } else {
-            $options[] = [
-                'type' => 'mobile-preview',
-                'version' => $targetVersion,
-                'label' => sprintf('SelfHelp mobile preview %s', $targetVersion),
-            ];
-        }
-
-        return [
-            'preflight_id' => $this->makeMobilePreviewPreflightId($instanceId, $currentVersion, $targetVersion),
-            'status' => $this->deriveStatus($checks),
-            'instance_id' => $instanceId,
-            'current_version' => $currentVersion,
-            'target_version' => $targetVersion,
-            'checks' => $checks,
-            'options' => $options,
-            // The preview is stateless: no database migration, no backup needed.
-            'database' => [
-                'destructive' => false,
-                'requires_backup' => false,
-                'manual_confirmation_required' => false,
-            ],
-            // The manager recreates only the preview container and rolls it back
-            // on a failed health check — rollback is always safe (no migrations).
-            'rollback' => [
-                'automatic_before_migrations' => true,
-                'automatic_after_destructive_migrations' => true,
-            ],
-        ];
+        return $this->preflight->getMobilePreviewPreflight($targetVersion);
     }
 
     /**
@@ -442,124 +234,7 @@ class SystemUpdateService
      */
     public function getPreflight(string $targetVersion): array
     {
-        $currentVersion = $this->instance->getCmsVersion();
-        $instanceId = $this->instance->getInstanceId();
-
-        /** @var list<array<string,scalar|null>> $checks */
-        $checks = [];
-        /** @var list<array{type:string,version?:string,label:string}> $options */
-        $options = [];
-
-        // CMS does not run resource/Docker checks — always flag that they are
-        // the manager's responsibility so operators are not misled.
-        $checks[] = [
-            'code' => self::CHECK_RESOURCE,
-            'severity' => 'info',
-            'message' => 'Disk, memory, port and Docker checks are performed by the SelfHelp Manager at execution time.',
-        ];
-
-        if (SemverHelper::parse($targetVersion) === null) {
-            $checks[] = [
-                'code' => self::CHECK_VERSION_INVALID,
-                'severity' => 'error',
-                'message' => sprintf('Target version "%s" is not a valid version.', $targetVersion),
-            ];
-        }
-
-        $diff = SemverHelper::diffKind($currentVersion, $targetVersion);
-        if ($diff === 'downgrade') {
-            $checks[] = [
-                'code' => self::CHECK_DOWNGRADE,
-                'severity' => 'error',
-                'message' => sprintf('Downgrades are not supported (current %s, target %s).', $currentVersion, $targetVersion),
-            ];
-        }
-
-        $database = [
-            'destructive' => false,
-            'requires_backup' => true,
-            'manual_confirmation_required' => false,
-        ];
-
-        $release = $this->registry->getCoreRelease($targetVersion);
-        if ($release === null) {
-            $checks[] = [
-                'code' => self::CHECK_REGISTRY_UNREACHABLE,
-                'severity' => 'warning',
-                'message' => 'Registry metadata for the target version is unavailable; the SelfHelp Manager will re-validate compatibility and migrations before applying.',
-            ];
-        } else {
-            $database = $this->readDatabaseFacts($release);
-            if ($database['destructive']) {
-                $checks[] = [
-                    'code' => self::CHECK_DESTRUCTIVE_MIGRATION,
-                    'severity' => 'warning',
-                    'message' => 'This update includes destructive database migrations. A backup is required and the migration risk must be accepted before requesting it.',
-                ];
-            }
-
-            $minDirect = $release->minimumDirectUpgradeFrom;
-            if ($minDirect !== '' && SemverHelper::compare($currentVersion, $minDirect) < 0) {
-                $checks[] = [
-                    'code' => self::CHECK_UPGRADE_PATH,
-                    'severity' => 'error',
-                    'message' => sprintf('Direct upgrade to %s is not supported from %s; upgrade to at least %s first.', $targetVersion, $currentVersion, $minDirect),
-                ];
-            }
-
-            $options[] = [
-                'type' => 'core',
-                'version' => $targetVersion,
-                'label' => sprintf('SelfHelp core %s', $targetVersion),
-            ];
-        }
-
-        // Per the distribution plan ("Core update preflight must check installed
-        // plugins"), an installed plugin that does not declare compatibility with
-        // the target core version BLOCKS the update. The reason is the SAME
-        // standardized compatibility-error object the plugin install/update flow
-        // emits ({@see CompatibilityError}), so the admin/operator sees one shape
-        // regardless of which installer raised it. Pinned plugins are respected
-        // (audit #52): they are never auto-updated, so a pinned incompatible
-        // plugin is a hard block whose reason tells the operator to unpin first.
-        foreach ($this->incompatiblePlugins($targetVersion) as $incompatible) {
-            $error = CompatibilityError::coreUpdateBlockedByPlugin(
-                pluginId: $incompatible['id'],
-                currentCoreVersion: $currentVersion,
-                coreTargetVersion: $targetVersion,
-                requiredCoreRange: $incompatible['range'],
-                pinned: $incompatible['pinned'],
-            );
-            $checks[] = array_merge(
-                [
-                    'code' => self::CHECK_PLUGIN_COMPATIBILITY,
-                    'severity' => 'error',
-                    'pinned' => $incompatible['pinned'],
-                ],
-                $error->toArray(),
-            );
-        }
-
-        $status = $this->deriveStatus($checks);
-
-        return [
-            'preflight_id' => $this->makePreflightId($instanceId, $currentVersion, $targetVersion),
-            'status' => $status,
-            'instance_id' => $instanceId,
-            'current_version' => $currentVersion,
-            'target_version' => $targetVersion,
-            'checks' => $checks,
-            'options' => $options,
-            'database' => $database,
-            'rollback' => [
-                // MVP policy (see distribution plan "Backup And Rollback"):
-                // automatic rollback is ONLY safe before migrations. Once a
-                // destructive migration has run, recovery requires restoring the
-                // verified backup, so this must never claim automatic rollback.
-                'automatic_before_migrations' => true,
-                'automatic_after_destructive_migrations' => false,
-            ],
-        ];
+        return $this->preflight->getPreflight($targetVersion);
     }
 
     /**
@@ -780,60 +455,7 @@ class SystemUpdateService
      */
     public function getStatus(): array
     {
-        $instanceId = $this->instance->getInstanceId();
-        $operation = $this->operations->findLatestForInstance($instanceId);
-
-        if ($operation === null) {
-            $now = $this->utcNow()->format(\DateTimeInterface::ATOM);
-
-            return [
-                'instance_id' => $instanceId,
-                'operation_id' => '',
-                'status' => self::STATUS_IDLE,
-                'target_version' => $this->instance->getCmsVersion(),
-                'kind' => SystemUpdateOperation::KIND_CORE,
-                'target_frontend_version' => null,
-                'target_mobile_preview_version' => null,
-                'progress_percent' => 0,
-                'steps' => [],
-                'requested_at' => $now,
-                'updated_at' => $now,
-                'message' => sprintf('No update has been requested for this instance; it is running version %s.', $this->instance->getCmsVersion()),
-                'manager' => $this->managerStatus(null),
-            ];
-        }
-
-        return [
-            'instance_id' => $operation->getInstanceId(),
-            'operation_id' => $operation->getOperationId(),
-            'status' => $operation->getStatus(),
-            'target_version' => $operation->getTargetVersion(),
-            'kind' => $operation->getKind(),
-            'target_frontend_version' => $operation->getTargetFrontendVersion(),
-            'target_mobile_preview_version' => $operation->getTargetMobilePreviewVersion(),
-            'progress_percent' => $operation->getProgressPercent(),
-            'steps' => $operation->getStepsJson() ?? [],
-            'requested_at' => $operation->getRequestedAt()->format(\DateTimeInterface::ATOM),
-            'updated_at' => $operation->getUpdatedAt()->format(\DateTimeInterface::ATOM),
-            'message' => $operation->getMessage(),
-            'manager' => $this->managerStatus($operation),
-        ];
-    }
-
-    /**
-     * Record that an authenticated manager touched the manager-loop endpoints
-     * just now. Called from the manager-facing service methods only (the
-     * controller verifies the bearer token before they run).
-     */
-    private function recordManagerSeen(): void
-    {
-        try {
-            $item = $this->cache->getItem(self::MANAGER_LAST_SEEN_CACHE_KEY);
-            $item->set($this->utcNow()->format(\DateTimeInterface::ATOM));
-            $this->cache->save($item);
-        } catch (\Throwable) {
-            // A cache hiccup must never fail the manager loop itself.
-        }
+        return $this->managerLoop->getStatus();
     }
 
     /**
@@ -845,49 +467,7 @@ class SystemUpdateService
      */
     public function getManagerLoopInfo(): array
     {
-        $lastSeen = null;
-        try {
-            $stored = $this->cache->getItem(self::MANAGER_LAST_SEEN_CACHE_KEY)->get();
-            if (is_string($stored) && $stored !== '') {
-                $lastSeen = $stored;
-            }
-        } catch (\Throwable) {
-            // Report "never seen" on cache failure rather than erroring.
-        }
-
-        return [
-            'configured' => $this->managerToken !== '',
-            'last_seen_at' => $lastSeen,
-        ];
-    }
-
-    /**
-     * Manager block for {@see getStatus()}: loop facts plus whether the
-     * current operation sits unclaimed in `requested` for too long — the
-     * "I requested an update and nothing happens" signal.
-     *
-     * @return array{configured: bool, last_seen_at: string|null, requested_stale: bool}
-     */
-    private function managerStatus(?SystemUpdateOperation $operation): array
-    {
-        $info = $this->getManagerLoopInfo();
-
-        $stale = false;
-        if ($operation !== null && $operation->getStatus() === SystemUpdateOperation::STATUS_REQUESTED) {
-            $age = $this->utcNow()->getTimestamp() - $operation->getRequestedAt()->getTimestamp();
-            $stale = $age > self::REQUESTED_STALE_AFTER_SECONDS;
-        }
-
-        return [
-            'configured' => $info['configured'],
-            'last_seen_at' => $info['last_seen_at'],
-            'requested_stale' => $stale,
-        ];
-    }
-
-    private function utcNow(): \DateTimeImmutable
-    {
-        return $this->now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        return $this->managerLoop->getManagerLoopInfo();
     }
 
     /**
@@ -899,46 +479,7 @@ class SystemUpdateService
      */
     public function claimPendingOperation(): ?array
     {
-        $this->recordManagerSeen();
-
-        $instanceId = $this->instance->getInstanceId();
-        $operation = $this->operations->findLatestClaimableForInstance($instanceId);
-        if ($operation === null) {
-            return null;
-        }
-
-        // A lightweight swap (frontend or mobile-preview) is stateless: it never
-        // carries destructive migrations, so skip the (core-only) registry
-        // recomputation entirely. For a core update, recompute whether the target
-        // carries destructive migrations so the manager-side approval guard has
-        // accurate input (defense-in-depth on top of the check already enforced
-        // at request time).
-        $destructive = false;
-        if (!$operation->isLightweightUpdate()) {
-            $database = $this->getPreflight($operation->getTargetVersion())['database'] ?? null;
-            $destructive = is_array($database) && ($database['destructive'] ?? false) === true;
-        }
-
-        return [
-            'operation_id' => $operation->getOperationId(),
-            'instance_id' => $operation->getInstanceId(),
-            'target_version' => $operation->getTargetVersion(),
-            'preflight_id' => $operation->getPreflightId() ?? '',
-            // The operation id doubles as the approval token: only the trusted
-            // manager (authenticated by the per-instance manager token) can
-            // claim it, and the backend only emits operations it already
-            // approved at request time.
-            'approval_token' => $operation->getOperationId(),
-            'approved_by_user_id' => $operation->getRequestedBy()?->getId() ?? 0,
-            'accepted_migration_risk' => $operation->isAcceptedMigrationRisk(),
-            'destructive_migration' => $destructive,
-            // Tell the manager which update path to take. A core operation omits
-            // the frontend/preview target (the manager resolves the compatible
-            // one); the lightweight kinds carry their explicit target version.
-            'kind' => $operation->getKind(),
-            'target_frontend_version' => $operation->getTargetFrontendVersion(),
-            'target_mobile_preview_version' => $operation->getTargetMobilePreviewVersion(),
-        ];
+        return $this->managerLoop->claimPendingOperation();
     }
 
     /**
@@ -957,114 +498,7 @@ class SystemUpdateService
         ?array $steps = null,
         ?string $message = null,
     ): array {
-        $this->recordManagerSeen();
-
-        if (!SystemUpdateOperation::isManagerWritableStatus($status)) {
-            throw new ServiceException(
-                sprintf('Status "%s" is not a valid manager-writable operation status.', $status),
-                Response::HTTP_BAD_REQUEST
-            );
-        }
-
-        $instanceId = $this->instance->getInstanceId();
-        $operation = $this->operations->findByOperationId($operationId);
-        if ($operation === null || $operation->getInstanceId() !== $instanceId) {
-            $this->logger->warning('Rejected manager status write-back for unknown/cross-instance operation.', [
-                'operation_id' => $operationId,
-                'trusted_instance_id' => $instanceId,
-            ]);
-            throw new ServiceException('Update operation not found for this instance.', Response::HTTP_NOT_FOUND);
-        }
-
-        if (SystemUpdateOperation::isTerminalStatus($operation->getStatus())) {
-            throw new ServiceException(
-                'Update operation is already in a terminal state and cannot be updated further.',
-                Response::HTTP_CONFLICT
-            );
-        }
-
-        $operation->setStatus($status)->setProgressPercent($progressPercent);
-        if ($steps !== null) {
-            $operation->setStepsJson($steps);
-        }
-        if ($message !== null) {
-            $operation->setMessage($message);
-        }
-        $this->entityManager->flush();
-
-        $this->logger->info('Manager wrote update operation status.', [
-            'instance_id' => $operation->getInstanceId(),
-            'operation_id' => $operation->getOperationId(),
-            'status' => $operation->getStatus(),
-            'progress_percent' => $operation->getProgressPercent(),
-        ]);
-
-        return [
-            'operation_id' => $operation->getOperationId(),
-            'instance_id' => $operation->getInstanceId(),
-            'status' => $operation->getStatus(),
-            'progress_percent' => $operation->getProgressPercent(),
-            'updated_at' => $operation->getUpdatedAt()->format(\DateTimeInterface::ATOM),
-        ];
-    }
-
-    /**
-     * Read the database-migration facts from the SIGNED, signature-verified core
-     * release (see {@see SystemRegistryReader::getCoreRelease()}). The release is
-     * a typed {@see CoreRelease}, so these facts are taken from the verified
-     * document rather than re-parsed from a raw array.
-     *
-     * @return array{destructive:bool,requires_backup:bool,manual_confirmation_required:bool}
-     */
-    private function readDatabaseFacts(CoreRelease $release): array
-    {
-        return [
-            'destructive' => $release->destructive,
-            'requires_backup' => $release->requiresBackup,
-            'manual_confirmation_required' => $release->manualConfirmationRequired,
-        ];
-    }
-
-    /**
-     * @return list<array{id:string,range:string,pinned:bool}> installed plugins incompatible with $targetVersion
-     */
-    private function incompatiblePlugins(string $targetVersion): array
-    {
-        $incompatible = [];
-        foreach ($this->pluginRepository->findAllOrderedByName() as $plugin) {
-            // The CORE-axis compatibility range an installed plugin declares
-            // (manifest `compatibility.selfhelp`),
-            // resolved through the single backend compatibility helper so the
-            // rule matches the version summary, resolver, and validator exactly.
-            $range = PluginCompatibility::manifestCoreRange($plugin->getManifestJson());
-            if ($range !== null && !PluginCompatibility::coreSatisfied($targetVersion, $range)) {
-                $incompatible[] = [
-                    'id' => $plugin->getPluginId(),
-                    'range' => $range,
-                    'pinned' => $plugin->isPinned(),
-                ];
-            }
-        }
-
-        return $incompatible;
-    }
-
-    /**
-     * @param list<array<string,scalar|null>> $checks
-     */
-    private function deriveStatus(array $checks): string
-    {
-        $status = self::STATUS_OK;
-        foreach ($checks as $check) {
-            if ($check['severity'] === 'error') {
-                return self::STATUS_BLOCKED;
-            }
-            if ($check['severity'] === 'warning') {
-                $status = self::STATUS_WARNING;
-            }
-        }
-
-        return $status;
+        return $this->managerLoop->recordManagerStatus($operationId, $status, $progressPercent, $steps, $message);
     }
 
     /**
@@ -1082,162 +516,6 @@ class SystemUpdateService
         }
 
         return 'see preflight checks.';
-    }
-
-    private function makePreflightId(string $instanceId, string $current, string $target): string
-    {
-        return 'pf_' . substr(hash('sha256', $instanceId . '|' . $current . '->' . $target), 0, 16);
-    }
-
-    /**
-     * Registry-backed frontend ⇄ core compatibility checks for a frontend-only
-     * update, mirroring the SelfHelp Manager's `@shm/resolver` rule against the
-     * SAME signed registry metadata so the CMS preflight and the manager agree:
-     *
-     *   1. the running core's `requiredFrontendRange` MUST admit the target
-     *      frontend (the running core forbids an out-of-range frontend);
-     *   2. the target frontend's `backendCompatibility.requiredCoreRange` MUST
-     *      admit the running core (the new frontend needs a different core).
-     *
-     * Each violation is a BLOCKING error carrying the standardized
-     * {@see CompatibilityError} shape. When a release document is unavailable
-     * (offline registry / unpublished version / signature failure) that direction
-     * is skipped — the existing registry-unreachable warning plus the manager's
-     * execution-time check (which also enforces the core range from the instance
-     * lock) remain the final authority, so a missing document never produces a
-     * silent false "compatible".
-     *
-     * @return list<array<string,scalar|null>>
-     */
-    private function frontendCompatibilityChecks(string $coreVersion, string $currentFrontendVersion, string $targetFrontendVersion): array
-    {
-        /** @var list<array<string,scalar|null>> $checks */
-        $checks = [];
-
-        // A range check against a non-version is meaningless; the invalid-version
-        // error already blocks that case.
-        if (SemverHelper::parse($targetFrontendVersion) === null) {
-            return $checks;
-        }
-
-        // Direction 1: does the RUNNING CORE accept this frontend?
-        $core = $this->registry->getCoreRelease($coreVersion);
-        if ($core !== null && !SemverHelper::satisfies($targetFrontendVersion, $core->requiredFrontendRange)) {
-            $checks[] = array_merge(
-                ['code' => self::CHECK_FRONTEND_COMPATIBILITY, 'severity' => 'error'],
-                CompatibilityError::frontendUpdateBlockedByCore(
-                    currentFrontendVersion: $currentFrontendVersion,
-                    targetFrontendVersion: $targetFrontendVersion,
-                    coreVersion: $coreVersion,
-                    requiredFrontendRange: $core->requiredFrontendRange,
-                )->toArray(),
-            );
-        }
-
-        // Direction 2: does this FRONTEND accept the running core?
-        $frontend = $this->registry->getFrontendRelease($targetFrontendVersion);
-        if ($frontend !== null && !SemverHelper::satisfies($coreVersion, $frontend->requiredCoreRange)) {
-            $checks[] = array_merge(
-                ['code' => self::CHECK_FRONTEND_COMPATIBILITY, 'severity' => 'error'],
-                CompatibilityError::frontendUpdateRequiresCore(
-                    currentFrontendVersion: $currentFrontendVersion,
-                    targetFrontendVersion: $targetFrontendVersion,
-                    coreVersion: $coreVersion,
-                    requiredCoreRange: $frontend->requiredCoreRange,
-                )->toArray(),
-            );
-        }
-
-        return $checks;
-    }
-
-    /** Frontend preflight ids carry a distinct prefix from core ones. */
-    private function makeFrontendPreflightId(string $instanceId, string $current, string $target): string
-    {
-        return 'pff_' . substr(hash('sha256', 'frontend|' . $instanceId . '|' . $current . '->' . $target), 0, 16);
-    }
-
-    /**
-     * Whether $version appears in the registry's published frontend list.
-     *
-     * @param list<array{version: string, channel: string, blocked: bool}> $published
-     */
-    private function frontendVersionPublished(array $published, string $version): bool
-    {
-        foreach ($published as $release) {
-            if ($release['version'] === $version) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Registry-backed preview ⇄ core compatibility check for a mobile-preview
-     * update, mirroring the SelfHelp Manager's resolver rule against the SAME
-     * signed registry metadata so the CMS preflight and the manager agree. Only
-     * ONE direction exists (the core declares no required-preview range, the
-     * preview being optional/auxiliary): the target preview's
-     * `backendCompatibility.requiredCoreRange` MUST admit the running core.
-     *
-     * A violation is a BLOCKING error carrying the standardized
-     * {@see CompatibilityError} shape. When the release document is unavailable
-     * (offline registry / unpublished version / signature failure) the check is
-     * skipped — the existing registry-unreachable warning plus the manager's
-     * execution-time check remain the final authority, so a missing document
-     * never produces a silent false "compatible".
-     *
-     * @return list<array<string,scalar|null>>
-     */
-    private function mobilePreviewCompatibilityChecks(string $coreVersion, string $currentMobilePreviewVersion, string $targetMobilePreviewVersion): array
-    {
-        /** @var list<array<string,scalar|null>> $checks */
-        $checks = [];
-
-        // A range check against a non-version is meaningless; the invalid-version
-        // error already blocks that case.
-        if (SemverHelper::parse($targetMobilePreviewVersion) === null) {
-            return $checks;
-        }
-
-        // Does this PREVIEW accept the running core?
-        $preview = $this->registry->getMobilePreviewRelease($targetMobilePreviewVersion);
-        if ($preview !== null && !SemverHelper::satisfies($coreVersion, $preview->requiredCoreRange)) {
-            $checks[] = array_merge(
-                ['code' => self::CHECK_MOBILE_PREVIEW_COMPATIBILITY, 'severity' => 'error'],
-                CompatibilityError::mobilePreviewUpdateRequiresCore(
-                    currentMobilePreviewVersion: $currentMobilePreviewVersion,
-                    targetMobilePreviewVersion: $targetMobilePreviewVersion,
-                    coreVersion: $coreVersion,
-                    requiredCoreRange: $preview->requiredCoreRange,
-                )->toArray(),
-            );
-        }
-
-        return $checks;
-    }
-
-    /** Mobile-preview preflight ids carry a distinct prefix from core/frontend ones. */
-    private function makeMobilePreviewPreflightId(string $instanceId, string $current, string $target): string
-    {
-        return 'pfm_' . substr(hash('sha256', 'mobile-preview|' . $instanceId . '|' . $current . '->' . $target), 0, 16);
-    }
-
-    /**
-     * Whether $version appears in the registry's published mobile-preview list.
-     *
-     * @param list<array{version: string, channel: string, blocked: bool}> $published
-     */
-    private function mobilePreviewVersionPublished(array $published, string $version): bool
-    {
-        foreach ($published as $release) {
-            if ($release['version'] === $version) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function makeOperationId(): string

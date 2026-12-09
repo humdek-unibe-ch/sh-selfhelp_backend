@@ -19,6 +19,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\System\SystemInstanceService;
 use App\Service\System\SystemRegistryReader;
 use App\Service\System\SystemUpdateService;
+use App\Tests\Support\Factories\SystemUpdateServiceFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -95,7 +96,7 @@ final class SystemUpdateServicePreflightTest extends TestCase
             $registry->method('getCoreRelease')->willReturn($release ?? $this->coreRelease());
         }
 
-        return new SystemUpdateService(
+        return SystemUpdateServiceFactory::create(
             $instance,
             $operations ?? $this->createStub(SystemUpdateOperationRepository::class),
             $plugins,
@@ -228,7 +229,7 @@ final class SystemUpdateServicePreflightTest extends TestCase
         $registry = $this->createStub(SystemRegistryReader::class);
         $registry->method('getCoreRelease')->willReturn(null);
 
-        $service = new SystemUpdateService(
+        $service = SystemUpdateServiceFactory::create(
             $instance,
             $this->createStub(SystemUpdateOperationRepository::class),
             $plugins,

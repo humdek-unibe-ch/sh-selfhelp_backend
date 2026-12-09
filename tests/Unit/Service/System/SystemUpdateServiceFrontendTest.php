@@ -21,6 +21,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\System\SystemInstanceService;
 use App\Service\System\SystemRegistryReader;
 use App\Service\System\SystemUpdateService;
+use App\Tests\Support\Factories\SystemUpdateServiceFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -56,7 +57,7 @@ final class SystemUpdateServiceFrontendTest extends TestCase
         $userContext = $this->createStub(UserContextService::class);
         $userContext->method('getActualUserId')->willReturn(0);
 
-        return new SystemUpdateService(
+        return SystemUpdateServiceFactory::create(
             $instance,
             $operations ?? $this->createStub(SystemUpdateOperationRepository::class),
             $plugins,

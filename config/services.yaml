@@ -88,6 +88,11 @@ parameters:
     selfhelp.cms_version: '%env(default:selfhelp_cms_version_default:SELFHELP_CMS_VERSION)%'
     selfhelp_cms_version_default: '0.2.0'
 
+    # Version of the running Symfony framework, for the "about the platform"
+    # block (`PlatformAboutService`). The framework's own constant, so the
+    # service does not depend on the HttpKernel classes.
+    selfhelp.symfony_version: !php/const Symfony\Component\HttpKernel\Kernel::VERSION
+
     # Mobile API compatibility floors. Per-instance overrides may only raise them.
     selfhelp.mobile_app.minimum_version: '%env(default:selfhelp_mobile_app_minimum_version_default:SELFHELP_MOBILE_APP_MINIMUM_VERSION)%'
     selfhelp_mobile_app_minimum_version_default: '0.2.0'
@@ -283,7 +288,7 @@ services:
     # for `selfhelp.plugin.scheduled_job_handler` so plugins can
     # register runtime executors for new `jobTypes` lookup codes
     # (declared via the manifest + `ScheduledJobTypeEvent`). Without
-    # this, `JobSchedulerService::executeByType` had no way to invoke
+    # this, `ScheduledJobDispatcher::executeByType` had no way to invoke
     # plugin-contributed job types â€” they showed up in the admin
     # catalog but always returned `false` at execution time.
     App\Plugin\ScheduledJob\PluginScheduledJobRegistry:
@@ -383,9 +388,9 @@ services:
             $mailerDsn: '%selfhelp.health.mailer_dsn%'
             $messengerTransportDsn: '%selfhelp.health.messenger_dsn%'
 
-    # Instance-scoped update orchestration. The manager token is only used to
-    # report whether the CMS<->Manager loop is enabled (never echoed back).
-    App\Service\System\SystemUpdateService:
+    # Manager side of the instance-scoped update orchestration. The manager token is only used
+    # to report whether the CMS<->Manager loop is enabled (never echoed back).
+    App\Service\System\SystemUpdateManagerLoop:
         arguments:
             $managerToken: '%selfhelp.manager_token%'
 
@@ -496,7 +501,7 @@ services:
             $defaultRegistryUrl: '%selfhelp.plugin_default_registry_url%'
 
     # API Request Logger Services
-    App\Service\Core\ApiRequestLoggerService:
+    App\EventListener\ApiRequestLoggerService:
         arguments:
             $entityManager: '@doctrine.orm.entity_manager'
             $tokenStorage: '@security.token_storage'
@@ -506,7 +511,7 @@ services:
         tags:
             - { name: kernel.event_subscriber }
         arguments:
-            $loggerService: '@App\Service\Core\ApiRequestLoggerService'
+            $loggerService: '@App\EventListener\ApiRequestLoggerService'
     
     # Asset storage locator - resolves the out-of-document-root assets root
     App\Service\CMS\Admin\AssetStorageService:
