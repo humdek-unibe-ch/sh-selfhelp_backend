@@ -21,6 +21,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithFormLists;
@@ -48,6 +49,7 @@ final class PluginRecordEventsTest extends QaWebTestCase
     use InteractsWithFormRecordPages;
 
     private DataService $data;
+    private RecordRestoreService $restoreService;
     private QaDomainEventListener $listener;
 
     protected function setUp(): void
@@ -58,6 +60,7 @@ final class PluginRecordEventsTest extends QaWebTestCase
         $this->client->disableReboot();
         $this->setUpFormLists();
         $this->data = $this->service(DataService::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->listener = $this->service(QaDomainEventListener::class);
 
         QaItemPluginFixture::install(
@@ -212,7 +215,7 @@ final class PluginRecordEventsTest extends QaWebTestCase
         $this->job('qa_evt_restore', ['title' => 'T2'], $this->pluginContext('res:qa_item:5@v2'), $recordId);
         self::assertCount(2, $this->listener->handled);
 
-        $this->data->restoreRecord(
+        $this->restoreService->restoreRecord(
             $this->tableIdByName('qa_evt_restore'),
             $recordId,
             1,

@@ -12,12 +12,14 @@ namespace App\Service\CMS\FormList;
 use App\Entity\Field;
 use App\Entity\Section;
 use App\Repository\SectionRepository;
-use App\Service\CMS\Admin\PageExportImportService;
+use App\Service\CMS\PageSectionsReader;
+use App\Service\CMS\Admin\PageBundleOwnerTokens;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataQuery\DataColValueType;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
+use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\DataSearch;
 use App\Service\CMS\DataQuery\DataSort;
@@ -69,6 +71,7 @@ class FormListConfigValidator extends BaseService
         private readonly DataService $dataService,
         private readonly FormFieldKeyResolver $keyResolver,
         private readonly SectionRepository $sectionRepository,
+        private readonly PageSectionsReader $pageSections,
         private readonly EntityManagerInterface $entityManager,
         private readonly FormListNestingGuard $nestingGuard,
     ) {
@@ -116,7 +119,7 @@ class FormListConfigValidator extends BaseService
         $problems = $this->problems($sectionId, $style, $raw);
         if ($style === StyleNames::STYLE_ENTRY_FORM_LIST) {
             foreach ($this->sectionRepository->getPageIdsContainingSection($sectionId) as $pageId) {
-                $rows = $this->sectionRepository->fetchSectionsHierarchicalByPageId($pageId);
+                $rows = $this->pageSections->hierarchicalByPageId($pageId);
                 if (FormListLayout::hasNestedForm($rows, $sectionId)) {
                     $problems[] = ['field' => 'children', 'message' => FormListLayout::FORM_INSIDE_LIST_MESSAGE];
                     break;
@@ -303,7 +306,7 @@ class FormListConfigValidator extends BaseService
         }
 
         $rowFields = [];
-        foreach (DataQueryEngine::rowFields() as $field => $type) {
+        foreach (DataQueryExpressions::rowFields() as $field => $type) {
             $rowFields[] = [
                 'field' => $field,
                 'label' => self::ROW_FIELD_LABELS[$field] ?? $field,
@@ -350,7 +353,7 @@ class FormListConfigValidator extends BaseService
     private function tableProblems(FormListConfig $config, int $tableId, array $columns): array
     {
         $problems = [];
-        $unknown = static fn (string $field): bool => !isset($columns[$field]) && !DataQueryEngine::isRowField($field);
+        $unknown = static fn (string $field): bool => !isset($columns[$field]) && !DataQueryExpressions::isRowField($field);
 
         foreach ($config->columns as $column) {
             if ($unknown($column->field)) {
@@ -463,7 +466,7 @@ class FormListConfigValidator extends BaseService
      */
     private function isOwnerToken(string $text): bool
     {
-        $prefix = PageExportImportService::OWNER_TOKEN_PREFIX;
+        $prefix = PageBundleOwnerTokens::OWNER_TOKEN_PREFIX;
         $text = trim($text);
 
         return str_starts_with($text, $prefix) && strlen($text) > strlen($prefix);

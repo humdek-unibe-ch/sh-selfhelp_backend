@@ -9,6 +9,7 @@ namespace App\Service\Security;
 
 use App\Entity\DataAccessAudit;
 use App\Entity\User;
+use App\Http\RequestContext;
 use App\Repository\RoleDataAccessRepository;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
@@ -16,7 +17,6 @@ use App\Service\Core\LookupService;
 use App\Service\Sync\ChangeNoticeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Data Access Security Service
@@ -45,7 +45,7 @@ class DataAccessSecurityService
         private LookupService $lookupService,
         private EntityManagerInterface $entityManager,
         private CacheService $cache,
-        private RequestStack $requestStack,
+        private RequestContext $request,
         private LoggerInterface $logger,
         private ChangeNoticeService $notices,
     ) {
@@ -101,11 +101,11 @@ class DataAccessSecurityService
      * Single source of truth for "may this user update this form record?"
      * (issue #30 record edit mode). Shared by the update endpoint
      * (enforcement, FormController::updateForm) and the form-record prefill
-     * loader (DataService::getFormRecordDataForRecord) so the two never drift.
+     * loader (FormRecordReader::getFormRecordDataForRecord) so the two never drift.
      *
      * - own_entries_only=true: the form only ever loads/updates the user's own
-     *   records — DataService enforces ownership at the query, so the decision
-     *   here is always allow.
+     *   records — DataReadService and DataService enforce ownership at the query,
+     *   so the decision here is always allow.
      * - own_entries_only=false: the user may always update their own record;
      *   updating someone else's requires UPDATE permission on the data table.
      *
@@ -222,11 +222,12 @@ class DataAccessSecurityService
             $audit->setPermissionResult($resultLookup);
             $audit->setCrudPermission($permission);
             $audit->setRecordRef($recordRef);
-            $audit->setHttpMethod($this->getHttpMethod());
+            $audit->setHttpMethod($this->request->method());
             $audit->setRequestBodyHash($this->getRequestBodyHash());
-            $audit->setIpAddress($this->getClientIp());
-            $audit->setUserAgent($this->getUserAgent());
-            $audit->setRequestUri($this->getRequestUri());
+            $audit->setIpAddress($this->request->clientAddress());
+            $audit->setUserAgent($this->request->userAgent());
+            // The path without the query string, which may carry a secret (a guest key, a claim token).
+            $audit->setRequestUri($this->request->path());
             $audit->setNotes($notes);
 
             $this->entityManager->persist($audit);
@@ -331,46 +332,13 @@ class DataAccessSecurityService
 
 
     /**
-     * Helper methods for audit logging
+     * Helper for the audit row: the hash of the request body, null for no request or an empty body.
      */
-    private function getHttpMethod(): ?string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        return $request ? $request->getMethod() : null;
-    }
-
     private function getRequestBodyHash(): ?string
     {
-        $request = $this->requestStack->getCurrentRequest();
-        if (!$request) {
-            return null;
-        }
+        $body = $this->request->body();
 
-        $body = $request->getContent();
         return $body ? hash('sha256', $body) : null;
-    }
-
-    private function getClientIp(): ?string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        if (!$request) {
-            return null;
-        }
-
-        return $request->getClientIp();
-    }
-
-    private function getUserAgent(): ?string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        return $request ? $request->headers->get('User-Agent') : null;
-    }
-
-    /** The path without the query string, which may carry a secret (a guest key, a claim token). */
-    private function getRequestUri(): ?string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        return $request ? $request->getBaseUrl() . $request->getPathInfo() : null;
     }
 
 }

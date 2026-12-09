@@ -11,7 +11,7 @@ namespace App\Service\CMS\FormList;
 
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataQuery\DataFilterGroup;
-use App\Service\CMS\DataQuery\DataQueryEngine;
+use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataQuery\DataSort;
 
 /**
@@ -262,7 +262,7 @@ final readonly class FormListConfig
 
         $fields = [];
         foreach ($this->columns as $column) {
-            if (!DataQueryEngine::isRowField($column->field)) {
+            if (!DataQueryExpressions::isRowField($column->field)) {
                 $fields[] = $column->field;
             }
         }

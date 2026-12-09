@@ -22,6 +22,7 @@ use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordContentRefReader;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\InteractsWithFormRecordPages;
@@ -57,6 +58,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private const FIELD = 'qa_field';
 
     private DataService $data;
+    private RecordRestoreService $restoreService;
     private DataRevisionService $revisions;
     private bool $pluginInstalled = false;
 
@@ -68,6 +70,7 @@ final class RecordContentRefTest extends QaWebTestCase
         $this->client->disableReboot();
         $this->setUpFormLists();
         $this->data = $this->service(DataService::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->revisions = $this->service(DataRevisionService::class);
     }
 
@@ -254,7 +257,7 @@ final class RecordContentRefTest extends QaWebTestCase
 
         // The context of the caller names another reference: the restore takes the one of the revision it brings back.
         $context = (new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2))->withContentRef('res:qa_item:5@v9');
-        $version = $this->data->restoreRecord($tableId, $recordId, 1, null, false, $context);
+        $version = $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, $context);
 
         self::assertSame(3, $version);
         self::assertSame('res:qa_item:5@v1', $this->revisionRef($recordId, 3));
@@ -271,7 +274,7 @@ final class RecordContentRefTest extends QaWebTestCase
         $this->save('qa_cref_restore_none', ['title' => 'N2'], $this->pluginContext('res:qa_item:5@v2'), $recordId);
         $tableId = $this->tableIdByName('qa_cref_restore_none');
 
-        $this->data->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
+        $this->restoreService->restoreRecord($tableId, $recordId, 1, null, false, new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM, 2));
 
         self::assertNull($this->revisionRef($recordId, 3), 'The state it restores was written without a reference.');
         self::assertSame('res:qa_item:5@v2', $this->rowRef($recordId), 'A write without a reference never clears the record\'s.');

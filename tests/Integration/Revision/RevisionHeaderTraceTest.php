@@ -22,8 +22,9 @@ use App\Service\CMS\Admin\DataTableExportService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
-use App\Service\Core\JobSchedulerService;
+use App\Service\CMS\DataWrite\RecordRestoreService;
 use App\Service\Core\LookupService;
+use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\UserDataCleanerService;
 use App\Service\Revision\ActorKind;
 use App\Service\Revision\RevisionOrigin;
@@ -59,8 +60,9 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 final class RevisionHeaderTraceTest extends QaKernelTestCase
 {
     private DataService $dataService;
+    private RecordRestoreService $restoreService;
     private DataRevisionService $revisions;
-    private JobSchedulerService $scheduler;
+    private ScheduledJobExecutor $executor;
     private RevisionOrigin $origin;
     private RequestStack $requests;
     private UserFactory $users;
@@ -73,8 +75,9 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
     {
         parent::setUp();
         $this->dataService = $this->service(DataService::class);
+        $this->restoreService = $this->service(RecordRestoreService::class);
         $this->revisions = $this->service(DataRevisionService::class);
-        $this->scheduler = $this->service(JobSchedulerService::class);
+        $this->executor = $this->service(ScheduledJobExecutor::class);
         $this->origin = $this->service(RevisionOrigin::class);
         $this->requests = $this->service(RequestStack::class);
         $this->users = new UserFactory(
@@ -246,7 +249,7 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
             );
         };
 
-        $this->scheduler->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
+        $this->executor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_CRON_JOB);
 
         $calls = $this->handlerCalls();
         self::assertCount(1, $calls, 'The handler of the plugin ran the job once.');
@@ -369,7 +372,7 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
         $recordId = $this->save('qa_trace_restore', ['title' => 'One'], context: (new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM))->forPage('page:7@v3'));
         $this->save('qa_trace_restore', ['title' => 'Two'], $recordId, (new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_FORM))->forPage('page:7@v4'));
 
-        $this->dataService->restoreRecord(
+        $this->restoreService->restoreRecord(
             $this->tableId('qa_trace_restore'),
             $recordId,
             1,

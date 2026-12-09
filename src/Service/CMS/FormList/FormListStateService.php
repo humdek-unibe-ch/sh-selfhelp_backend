@@ -17,8 +17,10 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataSearch;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
+use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\FormFileUploadService;
-use App\Service\CMS\Frontend\PageService;
+use App\Service\CMS\Frontend\RecordFileTemplateVars;
+use App\Service\CMS\Frontend\SectionTreeProcessor;
 use App\Service\Core\BaseService;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\DBAL\ArrayParameterType;
@@ -47,10 +49,11 @@ class FormListStateService extends BaseService
     public function __construct(
         private readonly DataQueryEngine $engine,
         private readonly DataService $dataService,
+        private readonly FormRecordReader $formRecords,
         private readonly DataAccessSecurityService $security,
         private readonly FormListCurrentFileService $currentFiles,
         private readonly EntityManagerInterface $entityManager,
-        private readonly PageService $pageService,
+        private readonly SectionTreeProcessor $sectionProcessor,
     ) {
     }
 
@@ -391,7 +394,7 @@ class FormListStateService extends BaseService
                     $row[$key . '__url'] = new \App\Service\Core\ServerBuiltString($firstUrl);
                     $row[$key . '__files'] = json_encode($files, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
                     $row[$key . '__links'] = new \App\Service\Core\ServerBuiltString(
-                        \App\Service\CMS\Frontend\PageService::fileLinksHtml($files),
+                        RecordFileTemplateVars::fileLinksHtml($files),
                     );
                     continue;
                 }
@@ -405,7 +408,7 @@ class FormListStateService extends BaseService
             $tokens[] = $row;
         }
 
-        $sections = $this->pageService->renderRowTemplate(
+        $sections = $this->sectionProcessor->renderRowTemplate(
             $ctx->template,
             $tokens,
             $ctx->tableId,
@@ -696,7 +699,7 @@ class FormListStateService extends BaseService
         if ($config->isEditable() && $can['update']) {
             $table = $this->dataService->getDataTableById($ctx->tableId);
             $raw = $table !== null
-                ? $this->dataService->getFormRecordDataForRecord((string) $table->getName(), $url->recordId, $config->ownEntriesOnly, false)
+                ? $this->formRecords->getFormRecordDataForRecord((string) $table->getName(), $url->recordId, $config->ownEntriesOnly, false)
                 : [];
             $formValues = $this->withFilePrefill($ctx, $url->recordId, $raw);
         }
