@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
+Last verified: 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -250,7 +250,13 @@ Record writes of a list follow [form-lists.md](form-lists.md) (owner scope,
 `PageExportImportService` serializes one or more pages — metadata, surface,
 `page_routes[]`, content fields, and the full nested section/style tree (via
 `SectionExportImportService`) — into a portable JSON **bundle**
-(`format: selfhelp/page-bundle`).
+(`format: selfhelp/page-bundle`). It is the entry point; the work is split by job
+into classes next to it in `src/Service/CMS/Admin/`: `PageBundleExporter` (export),
+`PageBundleValidator` (validation), `PageBundleImporter` (import), `PageBundleOwnerTokens`
+(the `@section:` tokens, both directions), `PageBundleDataTables` (owned tables and rows),
+`PageBundleColumnRelinker` (the columns of imported views), `PageBundleCmsApp` (the CMS app of a
+CMS-in-CMS bundle), `PageBundleRoutePrefix` (keyword and route prefix) and `PageBundleReader`
+(what a bundle array carries).
 
 Endpoints (admin):
 
@@ -276,7 +282,8 @@ Endpoints (admin):
 Core CMS forms write to a data table **named by the form section id**, so an
 `entry-list` / `entry-record` / `entry-table` `fields.data_table` reference that
 points at an in-bundle form section would break on import (the id changes). The
-exporter solves this without a naming convention:
+exporter solves this without a naming convention (the token prefix is
+`PageBundleOwnerTokens::OWNER_TOKEN_PREFIX`; the export rewrite and the import relink both live in that class):
 
 - **Export** rewrites any `fields.data_table` on `entry-list`, `entry-record`, or
   `entry-table` sections that is a numeric id of a form section *inside the
@@ -292,7 +299,8 @@ exporter solves this without a naming convention:
 - **Data is opt-in.** `options.includeDataTables` emits a `data_tables[]` block
   (one entry per owned table: `owner_section_name` + human `columns`);
   `includeDataRows` additionally exports `rows` keyed by human field name (read
-  via `DataService` and remapped from the immutable `section_<id>` keys).
+  via `DataReadService` and remapped from the immutable `section_<id>` keys by
+  `FormRecordReader`).
 - **Import** builds a bundle-wide `source section name -> new section id` map as it
   recreates sections (`SectionExportImportService` now returns each section's
   original `source_name`), then relinks every `@section:` token on

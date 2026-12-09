@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-11-30.
+Last verified: 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
@@ -150,28 +150,29 @@ src/
 ├── DataFixtures/       # QA fixtures (Test/QaBaselineFixture.php, ...)
 ├── Doctrine/           # Doctrine extensions
 ├── Entity/             # Doctrine entities (one per table; 66 files)
-├── EventListener/      # API security, exceptions, request log, version, ACL stamp, change notices, maintenance, page draft guard, ...
+├── EventListener/      # API security, exceptions, request log (ApiRequestLoggerService), version, ACL stamp, change notices, maintenance, page draft guard, ...
 ├── Exception/          # RequestValidationException, ServiceException, NameTakenException, ...
+├── Http/               # RequestContext (the request facts a service may use), FileResponse (draws a DeliveredFile)
 ├── Navigation/         # navigation support classes
 ├── Plugin/             # plugin host (manifest, lifecycle, registry, security, resources, revisions, ...)
 ├── Repository/         # Doctrine repositories
 ├── Routing/ApiRouteLoader.php
-├── Security/JWTTokenAuthenticator.php
+├── Security/           # JWTService, JWTTokenAuthenticator, AuthThrottleService, AuthAttemptGuard
 ├── Service/            # ACL, Access, Action, Auth, CMS, Cache, Core, JSON, Membership, Mercure,
 │                       # MobilePreview, Revision, Security, Sync, System, Versioning
-└── Util/
+└── Util/               # EntityUtil, DeletedFilter, ActionConfig, ...
 ```
 
 ## Core Services
 
 ### Authentication & Authorization
-- **JWTService**: Token generation, validation, blacklisting
+- **JWTService** (`src/Security`): Token generation, validation, blacklisting
 - **LoginService**: User authentication and login logic
-- **UserContextService**: Current user context management
+- **UserContextService**: Current user context management (reads the token payload through `RequestContext`)
 - **UserDataService**: the user-data payload (roles, permissions, groups, language, `acl_stamp`)
 - **ProfileService**: User profile management (name, password changes)
 - **UserValidationService**: User validation and activation
-- **JWTTokenAuthenticator**: Symfony authenticator implementation
+- **JWTTokenAuthenticator** (`src/Security`): Symfony authenticator implementation
 - **ACLService**: page ACL (group `select` per page; reads cached rows from `get_user_acl`)
 - **DataAccessSecurityService**: per-role data-access grants on pages, data tables, assets and groups
 
@@ -188,8 +189,8 @@ src/
 
 ### System Services
 - **TransactionService**: Audit trail and change logging
-- **JobSchedulerService** / **ScheduledJobRunnerService**: scheduled jobs (the one queue for deferred work)
-- **DataService** / **DataQueryEngine**: writes and reads of the generic data store
+- **JobSchedulerService** (creates a job) / **ScheduledJobExecutor** (runs one) / **ScheduledJobRunnerService** (the due-runner): scheduled jobs (the one queue for deferred work)
+- **DataService** / **DataReadService** / **DataQueryEngine**: writes and reads of the generic data store (`DataService::saveData()` and `deleteData()` are the one write door; `DataReadService` reads with a filter fragment, `DataQueryEngine` reads with a structured query)
 - **RevisionJournal**: the one history of every versioned kind
 - **ChangeNoticeService**: live-sync notices over Mercure
 - **ApiResponseFormatter**: Standardized response formatting
