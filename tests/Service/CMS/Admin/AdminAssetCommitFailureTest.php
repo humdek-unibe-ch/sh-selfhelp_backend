@@ -15,7 +15,10 @@ use App\Entity\User;
 use App\Repository\AssetRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\AdminAssetFolderService;
+use App\Service\CMS\Admin\AdminAssetReader;
 use App\Service\CMS\Admin\AdminAssetService;
+use App\Service\CMS\Admin\AdminAssetWriter;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\Core\DeletedMarker;
@@ -58,7 +61,23 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
 
         $this->storage = $this->service(AssetStorageService::class);
         $this->failing = new FailingCommitEntityManager($this->em);
-        $this->assets = new AdminAssetService(
+        $reader = new AdminAssetReader(
+            $repository,
+            $this->service(CacheService::class),
+            $this->service(AssetAccessService::class),
+            $this->storage,
+            $this->service(RevisionHistoryService::class),
+        );
+        $folders = new AdminAssetFolderService(
+            $repository,
+            $this->failing,
+            $this->service(TransactionService::class),
+            $this->service(CacheService::class),
+            $this->service(AssetAccessService::class),
+            $this->service(DeletedMarker::class),
+            $this->service(UserContextService::class),
+        );
+        $writer = new AdminAssetWriter(
             $repository,
             $this->failing,
             $this->service(TransactionService::class),
@@ -69,10 +88,12 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             $this->service(ChangeNoticeService::class),
             $this->service(RevisionRecorder::class),
             $this->service(AssetRevisionAdapter::class),
-            $this->service(RevisionHistoryService::class),
             $this->service(DeletedMarker::class),
             $this->service(UserContextService::class),
+            $reader,
+            $folders,
         );
+        $this->assets = new AdminAssetService($reader, $folders, $writer);
     }
 
 
