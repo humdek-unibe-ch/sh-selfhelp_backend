@@ -1129,7 +1129,7 @@ class AdminSectionControllerTest extends BaseControllerTest
         $importedSection = $this->asArray($importedSections[0]);
         $this->assertArrayHasKey('id', $importedSection);
         $this->assertArrayHasKey('section_name', $importedSection);
-        // The importer appends a "-{timestamp}" suffix for uniqueness (see SectionExportImportService::importSections).
+        // The importer appends a "-{timestamp}" suffix for uniqueness (see SectionImporter::importSections).
         $this->assertStringStartsWith('qa-imported-test-section', $this->asString($importedSection['section_name']));
         
         // Clean up - delete the imported section
