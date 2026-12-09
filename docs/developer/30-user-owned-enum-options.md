@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 option-based CMS form styles.
-Last verified: 2026-12-01 (the labels follow the translation chain of `TranslationResolver`).
+Last verified: 2026-12-08 (`EntryRowResolver` and `SectionTreeProcessor` call the hydrator after the `PageService` split); 2026-12-01 (the labels follow the translation chain of `TranslationResolver`).
 Source of truth: `src/Service/CMS/Frontend/OptionLabelHydrator.php`, `src/Service/CMS/DataColumnService.php`, migration `Version20260710093048`, and `@selfhelp/shared/src/content/optionLabels.ts`.
 
 User-owned enums are style configuration, not system lookups. Existing `select`, `radio`, `combobox`, and `segmented-control` styles use two fields:
@@ -20,7 +20,7 @@ Form rows store selected codes only. Labels never enter `data_cells`.
 
 ## Hydration
 
-`PageService` delegates entry-row projection to `OptionLabelHydrator`. It discovers option controls under the data table's owning form section, resolves the requested language, and adds:
+`EntryRowResolver` (the rows of an entry holder) and `SectionTreeProcessor` (the row template of a data view) delegate entry-row projection to `OptionLabelHydrator`. It discovers option controls under the data table's owning form section, resolves the requested language, and adds:
 
 - `_{field}_label` for single select, radio, and segmented control.
 - `_{field}_labels` for multi select and multi combobox.

@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (backend field contract, `@selfhelp/shared` types, frontend/mobile renderers).
-Last verified: 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
+Last verified: 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
@@ -16,7 +16,7 @@ A style is a reusable CMS building block. At runtime:
 
 - the backend stores it as a row in `styles` (with `id_group`, `description`, and `can_have_children`);
 - it owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `display` flag, a `default_value`, and `help` text;
-- `PageService` renders a **section** that instantiates the style, resolves each field's content for the active locale, evaluates the visibility condition, and recurses into child sections;
+- `PageService` serves the page, and `SectionTreeProcessor` renders a **section** that instantiates the style (`PageTextReader` resolves each field's content for the active locale): it evaluates the visibility condition, and recurses into child sections;
 - `@selfhelp/shared` exposes the typed contract (`src/types/styles/<category>.ts`) and the registry entry (`src/registry/styles.registry.ts`);
 - the frontend renders it from `src/app/components/frontend/styles/`, and the mobile app renders the `frontendOnly` styles.
 

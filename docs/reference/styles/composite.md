@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 composite styles (`@selfhelp/shared` `composite` category).
-Last verified: 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
+Last verified: 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
 Source of truth: `src/types/styles/composite.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Composite styles combine child sections into a richer widget (accordions, tabs,
@@ -161,7 +161,7 @@ the matching item children inside it.
 
 You **may** still add Data configuration on the same section when you need **helper scopes** only — for example a `filters` scope whose values you reference inside the **Filter** property field (`{{filters.category}}`). Helper scopes do not replace **Data table**.
 
-**Developers.** Pure holder driven by style property fields (`data_table`, `own_entries_only`, `filter`, `scope`, `load_as_table`, `selected_columns`); the **backend** clones the child template once per bound row during page render (`PageService::resolveEntryRows` / `processSectionsRecursively`, Step 8) and flattens each row's columns into top-level interpolation tokens, so `{{name}}` / `{{record_id}}` resolve per clone (row keys are remapped from the immutable `section_<id>` field keys back to the current input names). Row table and retrieve mode come **only** from those property fields — never from `data_config.table`. `data_config` on the same section may still run earlier in the pipeline to populate helper scopes (e.g. `filters`) that the author `filter` field may reference via `{{filters.*}}`. Filters pass through `DataTableFilterService` (typed route params, SQL denylist). The web/mobile renderers just render the already-cloned children. No rows → no children. Carries no presentational fields of its own. Pairs with `entry-record` / `entry-record-delete`. See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md).
+**Developers.** Pure holder driven by style property fields (`data_table`, `own_entries_only`, `filter`, `scope`, `load_as_table`, `selected_columns`); the **backend** clones the child template once per bound row during page render (`EntryRowResolver::resolveEntryRows` / `SectionTreeProcessor::processSectionsRecursively`, Step 8) and flattens each row's columns into top-level interpolation tokens, so `{{name}}` / `{{record_id}}` resolve per clone (row keys are remapped from the immutable `section_<id>` field keys back to the current input names). Row table and retrieve mode come **only** from those property fields — never from `data_config.table`. `data_config` on the same section may still run earlier in the pipeline to populate helper scopes (e.g. `filters`) that the author `filter` field may reference via `{{filters.*}}`. Filters pass through `DataTableFilterService` (typed route params, SQL denylist). The web/mobile renderers just render the already-cloned children. No rows → no children. Carries no presentational fields of its own. Pairs with `entry-record` / `entry-record-delete`. See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md).
 
 **Distinctive fields.** `data_table` (`select-data_table`), `own_entries_only` (checkbox), `filter` (code/SQL), `scope` (text), `load_as_table` (checkbox), `selected_columns` (`select-data_table_columns`, optional column subset).
 
@@ -185,7 +185,7 @@ There is **no author SQL filter** on this style. The server reads the named rout
 
 **Data binding (important).** The record comes **only** from property fields (**Data table**, **Own entries only**, **Load record from route parameter**, **Fixed filter**, **Scope**). **Data configuration** → *Table* does **not** load the record.
 
-**Developers.** `PageService::resolveEntryRows()` for `entry-record` builds `AND record_id = <int>` from `load_record_from` + the matched route params, then checks `fixed_filter` via `DataQueryEngine` (F166). The current-file route uses the same filter through `FormListContextResolver::entryRecordContext`. See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md) and [22-form-lists.md](../api/22-form-lists.md).
+**Developers.** `EntryRowResolver::resolveEntryRows()` for `entry-record` builds `AND record_id = <int>` from `load_record_from` + the matched route params, then checks `fixed_filter` via `DataQueryEngine` (F166). The current-file route uses the same filter through `FormListContextResolver::entryRecordContext`. See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md) and [22-form-lists.md](../api/22-form-lists.md).
 
 **Distinctive fields.** `data_table` (`select-data_table`), `own_entries_only` (checkbox), `load_record_from` (text; route param name, default `record_id`), `fixed_filter` (json; default empty group), `scope` (text). Removed: `url_param`, author `filter`.
 
@@ -213,7 +213,7 @@ There is **no author SQL filter** on this style. The server reads the named rout
 
 **Administrators.** Repeat a block of child sections once per item in a data set, interpolating each item's values. Use when you have a list of items to template that is not a form-log table.
 
-**Developers.** Server-hydrated repeater, same mechanism as `entry-list`: the backend clones the child template once per row and flattens the row's keys into the interpolation data, so `{{key}}` resolves per item (see `PageService::processSectionsRecursively`). Rows come from the first `data_config` entry when one is bound; otherwise from the style's `loop` field — a static JSON array of row objects that is itself interpolated before decoding, so it may reference parent scopes. No rows means no children. Like the other holders it must **not** overwrite the read-only `route` interpolation scope, so child sections can still reference `{{route.*}}` URL params inside a loop.
+**Developers.** Server-hydrated repeater, same mechanism as `entry-list`: the backend clones the child template once per row and flattens the row's keys into the interpolation data, so `{{key}}` resolves per item (see `SectionTreeProcessor::processSectionsRecursively`). Rows come from the first `data_config` entry when one is bound; otherwise from the style's `loop` field — a static JSON array of row objects that is itself interpolated before decoding, so it may reference parent scopes. No rows means no children. Like the other holders it must **not** overwrite the read-only `route` interpolation scope, so child sections can still reference `{{route.*}}` URL params inside a loop.
 
 **Distinctive fields.** `loop` (static JSON array of row objects, e.g. `[{"title":"First"},{"title":"Second"}]`); binding via `data_config` takes precedence.
 
