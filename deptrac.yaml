@@ -3,9 +3,10 @@
 #
 # Backend layer rules (rule 1.4b). Existing breaks live in deptrac.baseline.yaml
 # (F575) and only shrink. Never add a new break to the baseline: fix it.
-# Unconstrained App\ folders (Command, EventListener, Security, Plugin, Routing,
-# Util, Navigation, Doctrine, DataFixtures, Exception, …) sit in Infrastructure:
-# they are not checked as Controllers/Services/Repositories/Entities.
+# Unconstrained App\ folders (Command, EventListener, Http, Security, Plugin,
+# Routing, Util, Navigation, Doctrine, DataFixtures, Exception, …) sit in
+# Infrastructure: they are not checked as Controllers/Services/Repositories/
+# Entities.
 
 imports:
   - deptrac.baseline.yaml
@@ -76,6 +77,7 @@ deptrac:
           value: ^Symfony\\Component\\HttpFoundation\\File\\UploadedFile$
 
     # Forbidden in services: request objects, response builders, HttpKernel.
+    # A service asks App\Http\RequestContext (Infrastructure) for request facts.
     - name: HttpRequest
       collectors:
         - type: classLike

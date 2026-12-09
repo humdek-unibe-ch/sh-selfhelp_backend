@@ -1,88 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# F575 layer breaks only (controller → repository/persistence; service →
-# HttpRequest; repository → service). The named response-formatter exception
-# is allowed by its own layer in deptrac.yaml, not by skip entries here.
+# F575 layer breaks that stay: the two field translation repositories read
+# through TranslationResolver (a service). The text store (task
+# 2026-12-04-text-store, its P1) deletes both classes, and this list with them.
+# Every other break was fixed in task 2026-12-08-architecture-cleanup (part 1).
+# The named response-formatter exception is allowed by its own layer in
+# deptrac.yaml, not by skip entries here.
 # This file only shrinks; never add entries.
 
 deptrac:
   skip_violations:
-    App\Controller\Api\V1\Admin\AdminDataAccessController:
-      - App\Repository\RoleDataAccessRepository
-    App\Controller\Api\V1\Admin\AdminStyleController:
-      - App\Repository\StyleRepository
-    App\Controller\Api\V1\AssetController:
-      - App\Repository\AssetRepository
-    App\Controller\Api\V1\Auth\AuthController:
-      - App\Repository\AuthRepository
-      - Doctrine\ORM\EntityManagerInterface
-    App\Controller\Api\V1\Auth\UserValidationController:
-      - Doctrine\ORM\EntityManagerInterface
-    App\Controller\Api\V1\HealthController:
-      - Doctrine\DBAL\Connection
-    App\Controller\Api\V1\Plugin\PluginManifestController:
-      - App\Repository\Plugin\PluginFeatureFlagRepository
-    App\Repository\AclRepository:
-      - App\Service\Cache\Core\CacheService
-    App\Repository\ActionRepository:
-      - App\Service\Action\ActionConfig
-      - App\Service\Core\DeletedFilter
-    App\Repository\AssetRepository:
-      - App\Service\Core\DeletedFilter
-    App\Repository\DataTableRepository:
-      - App\Service\CMS\Common\DataTableFilterService
-      - App\Service\CMS\DataQuery\AnalysisScope
-      - App\Service\CMS\DataQuery\DataFilter
-      - App\Service\CMS\DataQuery\DataFilterGroup
-      - App\Service\CMS\DataQuery\DataQuery
-      - App\Service\CMS\DataQuery\DataQueryEngine
-      - App\Service\CMS\DataQuery\DataQueryException
-      - App\Service\CMS\DataQuery\DataSort
-      - App\Service\CMS\DataQuery\LegacyFilterTranslator
-      - App\Service\CMS\FormFieldKeyResolver
-    App\Repository\PageRepository:
-      - App\Service\Core\DeletedFilter
     App\Repository\PagesFieldsTranslationRepository:
       - App\Service\CMS\Translation\TranslationResolver
-    App\Repository\RoleDataAccessRepository:
-      - App\Service\Core\DeletedFilter
-    App\Repository\ScheduledJobRepository:
-      - App\Service\Core\LookupService
-    App\Repository\SectionRepository:
-      - App\Service\Cache\Core\CacheService
     App\Repository\SectionsFieldsTranslationRepository:
       - App\Service\CMS\Translation\TranslationResolver
-    App\Service\Auth\AuthThrottleService:
-      - Symfony\Component\HttpFoundation\Request
-    App\Service\Auth\JWTService:
-      - Symfony\Component\HttpFoundation\Request
-    App\Service\Auth\UserContextService:
-      - Symfony\Component\HttpFoundation\RequestStack
-    App\Service\CMS\Admin\AdminAuditService:
-      - Symfony\Component\HttpFoundation\Request
-    App\Service\CMS\FormFileDelivery:
-      - Symfony\Component\HttpFoundation\BinaryFileResponse
-      - Symfony\Component\HttpFoundation\ResponseHeaderBag
-    App\Service\CMS\FormList\FormListCurrentFileService:
-      - Symfony\Component\HttpFoundation\ResponseHeaderBag
-    App\Service\CMS\Frontend\PageViewTrackerService:
-      - Symfony\Component\HttpFoundation\Request
-    App\Service\CMS\LanguageService:
-      - Symfony\Component\HttpKernel\Exception\BadRequestHttpException
-      - Symfony\Component\HttpKernel\Exception\NotFoundHttpException
-    App\Service\Core\ApiRequestLoggerService:
-      - Symfony\Component\HttpFoundation\Request
-    App\Service\Core\TransactionService:
-      - Symfony\Component\HttpFoundation\RequestStack
-    App\Service\Core\VariableResolverService:
-      - Symfony\Component\HttpFoundation\Request
-      - Symfony\Component\HttpFoundation\RequestStack
-    App\Service\JSON\JsonSchemaValidationService:
-      - Symfony\Component\HttpKernel\KernelInterface
-    App\Service\Revision\RevisionTraceResolver:
-      - Symfony\Component\HttpFoundation\RequestStack
-    App\Service\Security\DataAccessSecurityService:
-      - Symfony\Component\HttpFoundation\RequestStack
-    App\Service\System\PlatformAboutService:
-      - Symfony\Component\HttpKernel\Kernel
