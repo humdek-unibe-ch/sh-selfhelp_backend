@@ -37,7 +37,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 #[PhpUnitGroup('security')]
 final class PluginStyleResolverTest extends QaWebTestCase
 {
-    private const LANGUAGE_ID = 2;
+    private const LANGUAGE_ID = 1;
     private const ITEM = 5;
     private const OTHER_ITEM = 9;
 
@@ -150,7 +150,7 @@ final class PluginStyleResolverTest extends QaWebTestCase
         $hidden = $this->pages->createSection('prh3_hidden_no', QaItemPluginFixture::STYLE);
         $this->pages->linkSectionToPage($page, $hidden, 20);
         $this->pages->setSectionField($hidden, QaItemPluginFixture::FIELD, (string) self::OTHER_ITEM);
-        $hidden->setCondition('{"==":[1,0]}');
+        $this->pages->setSectionField($hidden, 'condition', '{"==":[1,0]}');
         $this->service(\Doctrine\ORM\EntityManagerInterface::class)->flush();
         $this->pages->invalidatePageScopedCaches();
 

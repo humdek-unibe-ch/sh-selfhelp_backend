@@ -100,10 +100,7 @@ class AdminStyleController extends AbstractController
         try {
             $markdown = $this->promptTemplateService->render($only);
         } catch (\RuntimeException $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
 
         $response = new Response($markdown);

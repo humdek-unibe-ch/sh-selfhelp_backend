@@ -35,9 +35,9 @@
                                         "scope": {
                                             "type": "string",
                                             "enum": ["content", "common", "web", "mobile"],
-                                            "description": "Field scope (mobile rendering plan, section 6.4). Derived centrally by the backend from translatability (display) and platform prefix; the CMS must group by this value and must not re-derive scope from the field name or display flag. content=translatable copy (display=1), common=unprefixed cross-platform behavior/data/visual property, web=web_* Mantine/browser-specific, mobile=mobile_* native-only."
+                                            "description": "Field scope (mobile rendering plan, section 6.4). Derived centrally by the backend from translatability and platform prefix; the CMS must group by this value and must not re-derive scope from the field name or the translatable flag. content=translatable copy (translatable=true), common=unprefixed cross-platform behavior/data/visual property, web=web_* Mantine/browser-specific, mobile=mobile_* native-only."
                                         },
-                                        "display": { "type": "integer" },
+                                        "translatable": { "type": "boolean", "description": "true: a text per language; false: a property, one value for everybody" },
                                         "default_value": { "type": ["string", "null"] },
                                         "help": { "type": ["string", "null"] },
                                         "title": { "type": ["string", "null"] },
@@ -57,7 +57,7 @@
                                             }
                                         }
                                     },
-                                    "required": ["type", "scope", "display", "default_value", "options"]
+                                    "required": ["type", "scope", "translatable", "default_value", "options"]
                                 }
                             },
                             "allowed_children": {

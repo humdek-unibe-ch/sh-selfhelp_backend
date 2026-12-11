@@ -185,10 +185,8 @@ final class VersionStyleAboutTest extends QaWebTestCase
         // permission, but clear only the permission cache: the page itself
         // must still come from the cache.
         $this->connection()->executeStatement(
-            'UPDATE sections_fields_translation t '
-            . 'JOIN sections s ON s.id = t.id_sections '
-            . 'JOIN fields f ON f.id = t.id_fields '
-            . 'SET t.content = ? WHERE s.name = ? AND f.name = ? AND t.id_languages = ?',
+            "UPDATE texts t JOIN sections s ON s.id = t.owner_id AND t.owner_kind = 'section' "
+            . 'SET t.content = ? WHERE s.name = ? AND t.text_key = ? AND t.id_languages = ?',
             ['Changed after caching', self::IMPRESSUM_ABOUT_SECTION, 'title', $enGb],
         );
         $this->connection()->executeStatement(
@@ -330,16 +328,14 @@ final class VersionStyleAboutTest extends QaWebTestCase
                 $cardId = $sectionId;
             }
             if ($name === 'impressum-sys-stack-text') {
-                $fieldId = $this->coerceInt(
-                    $conn->fetchOne("SELECT id FROM fields WHERE name = 'content' LIMIT 1"),
-                    'A content field must exist.',
-                );
                 $langId = $this->languageId('en-GB');
-                $conn->insert('sections_fields_translation', [
-                    'id_sections' => $sectionId,
-                    'id_fields' => $fieldId,
+                $conn->insert('texts', [
+                    'owner_kind' => 'section',
+                    'owner_id' => $sectionId,
+                    'text_key' => 'content',
                     'id_languages' => $langId,
                     'content' => 'Operator rewrote the SH1 intro on purpose.',
+                    'updated_at' => gmdate('Y-m-d H:i:s'),
                 ]);
             }
         }

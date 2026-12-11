@@ -74,11 +74,11 @@ $styles = $pdo->query("
 
 $fieldRows = $pdo->query("
     SELECT rfs.id_styles, f.name AS field_name, ft.name AS field_type,
-           f.display, rfs.default_value, rfs.help
+           f.translatable, rfs.default_value, rfs.help
     FROM rel_fields_styles rfs
     JOIN fields f ON f.id = rfs.id_fields
     LEFT JOIN field_types ft ON ft.id = f.id_field_types
-    ORDER BY f.display DESC, f.name
+    ORDER BY f.translatable DESC, f.name
 ")->fetchAll();
 $fieldsByStyle = [];
 foreach ($fieldRows as $r) {
@@ -176,8 +176,8 @@ $fieldUse = [];
 // Mirrors StyleRepository::deriveFieldScope: no prefix = `common` (both
 // platforms); the `shared_` prefix was retired in Version20260622165615, so the
 // three reserved-name fields (shared_height/width/icon) classify as `common`.
-$deriveScope = static function (string $name, int $display): string {
-    if ($display === 1) {
+$deriveScope = static function (string $name, int $translatable): string {
+    if ($translatable === 1) {
         return 'content';
     }
     foreach (['web_' => 'web', 'mobile_' => 'mobile'] as $prefix => $scope) {
@@ -192,14 +192,14 @@ foreach ($styles as $s) {
     $fields = [];
     $scopes = ['content' => 0, 'common' => 0, 'web' => 0, 'mobile' => 0];
     foreach ($fieldsByStyle[$s['id']] ?? [] as $f) {
-        $scope = $deriveScope($f['field_name'], (int) $f['display']);
+        $scope = $deriveScope($f['field_name'], (int) $f['translatable']);
         $scopes[$scope]++;
         $scopeTotals[$scope]++;
         $fieldUse[$f['field_name']] = ($fieldUse[$f['field_name']] ?? 0) + 1;
         $fields[$f['field_name']] = [
             'type' => $f['field_type'],
             'scope' => $scope,
-            'display' => (int) $f['display'],
+            'translatable' => (int) $f['translatable'],
             'default' => $f['default_value'],
         ];
     }
@@ -208,8 +208,8 @@ foreach ($styles as $s) {
     $tNames = $typeFields[$name] ?? null;
 
     $dupes = [];
-    if (isset($fields['value'], $fields['content']) && $fields['value']['display'] === 0 && $fields['content']['display'] === 1) {
-        $dupes[] = 'value (display0) duplicates translatable content';
+    if (isset($fields['value'], $fields['content']) && $fields['value']['translatable'] === 0 && $fields['content']['translatable'] === 1) {
+        $dupes[] = 'value (a property) duplicates translatable content';
     }
 
     $report[$name] = [

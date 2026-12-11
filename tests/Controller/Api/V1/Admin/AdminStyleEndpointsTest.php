@@ -54,7 +54,7 @@ final class AdminStyleEndpointsTest extends QaWebTestCase
     public function testGetStylesSchemaEmitsFieldScopeForEveryField(): void
     {
         // Mobile rendering plan section 6.4: every field carries a backend-derived
-        // `scope` computed from two dimensions — translatability (display) and the
+        // `scope` computed from two dimensions — translatability (`translatable`) and the
         // platform prefix. The CMS groups by this value, so a missing/wrong scope
         // is a contract break.
         $envelope = $this->jsonRequest('GET', '/cms-api/v1/admin/styles/schema', null, $this->loginAsQaAdmin());
@@ -74,14 +74,14 @@ final class AdminStyleEndpointsTest extends QaWebTestCase
                     continue;
                 }
                 self::assertArrayHasKey('scope', $fieldMeta, "Field '{$fieldName}' on style '{$styleName}' must expose a scope.");
-                self::assertArrayHasKey('display', $fieldMeta, "Field '{$fieldName}' on style '{$styleName}' must expose display.");
+                self::assertArrayHasKey('translatable', $fieldMeta, "Field '{$fieldName}' on style '{$styleName}' must expose translatable.");
                 $scope = $fieldMeta['scope'];
                 self::assertContains($scope, $validScopes, "Field '{$fieldName}' on '{$styleName}' has an invalid scope.");
 
                 $name = (string) $fieldName;
-                $display = self::asInt($fieldMeta['display']);
-                $expected = StyleRepository::deriveFieldScope($name, $display);
-                self::assertSame($expected, $scope, "Emitted scope for field '{$name}' (display={$display}) must match the central derivation.");
+                $translatable = $fieldMeta['translatable'] === true;
+                $expected = StyleRepository::deriveFieldScope($name, $translatable);
+                self::assertSame($expected, $scope, "Emitted scope for field '{$name}' (translatable=" . ($translatable ? '1' : '0') . ") must match the central derivation.");
 
                 $sawContent = $sawContent || $scope === 'content';
                 $sawCommon = $sawCommon || $scope === 'common';
@@ -91,8 +91,8 @@ final class AdminStyleEndpointsTest extends QaWebTestCase
         }
 
         self::assertGreaterThan(0, $checked, 'The style schema must expose fields with a scope.');
-        self::assertTrue($sawContent, 'The catalog must expose translatable content fields (display=1).');
-        self::assertTrue($sawCommon, 'The catalog must expose unprefixed common properties (behaviour, data, and cross-platform presentation; display=0).');
+        self::assertTrue($sawContent, 'The catalog must expose translatable content fields (translatable=1).');
+        self::assertTrue($sawCommon, 'The catalog must expose unprefixed common properties (behaviour, data, and cross-platform presentation; translatable=0).');
         self::assertTrue($sawWeb, 'The catalog must expose web_* fields.');
     }
 
