@@ -183,7 +183,7 @@ class AdminUserService extends BaseService
     {
         // Check permission before any operations
         if (!$this->guard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_DELETE)) {
-            throw new ServiceException('Insufficient permissions to delete user', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to delete user', Response::HTTP_FORBIDDEN);
         }
 
         $outcome = $this->writes->run(function () use ($userId) {
@@ -191,7 +191,7 @@ class AdminUserService extends BaseService
 
             // Prevent deletion of system users
             if ($user->isSystem()) {
-                throw new ServiceException('Cannot delete system users', Response::HTTP_FORBIDDEN);
+                throw ServiceException::withText('cannot_delete_system_users', 'Cannot delete system users', Response::HTTP_FORBIDDEN);
             }
 
             // Log transaction before deletion
@@ -302,14 +302,14 @@ class AdminUserService extends BaseService
         // resource-side check on top of it: erasure is irreversible, so the
         // caller must also have delete-level access to this particular user.
         if (!$this->guard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_DELETE)) {
-            throw new ServiceException('Insufficient permissions to clean user data', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to clean user data', Response::HTTP_FORBIDDEN);
         }
 
         $outcome = $this->writes->run(function () use ($userId) {
             $user = $this->reader->findUserOrThrow($userId);
 
             if ($user->isSystem()) {
-                throw new ServiceException('Cannot clean data of system users', Response::HTTP_FORBIDDEN);
+                throw ServiceException::withText('cannot_clean_system_users', 'Cannot clean data of system users', Response::HTTP_FORBIDDEN);
             }
 
             // Phase 1 of the shared erasure, inside this transaction: jobs,
@@ -387,7 +387,7 @@ class AdminUserService extends BaseService
                 $this->asString($userData['status_code'])
             );
             if (!$status) {
-                throw new ServiceException('Invalid user status', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_user_status', 'Invalid user status', Response::HTTP_BAD_REQUEST);
             }
             $user->setStatus($status);
         }
@@ -446,12 +446,6 @@ class AdminUserService extends BaseService
     {
         if (isset($userData['id_languages'])) {
             $languageId = $this->asInt($userData['id_languages']);
-            if ($languageId === Language::INDEPENDENT_ID) {
-                throw new ServiceException(
-                    'Cannot set a user language to the language-independent row',
-                    Response::HTTP_BAD_REQUEST
-                );
-            }
             $language = $this->entityManager->getRepository(Language::class)->find($languageId);
             $user->setLanguage($language);
         }
@@ -459,7 +453,7 @@ class AdminUserService extends BaseService
         if (isset($userData['user_type_id'])) {
             $userType = $this->lookupService->findById($this->asInt($userData['user_type_id']));
             if (!$userType || $userType->getTypeCode() !== LookupService::USER_TYPES) {
-                throw new ServiceException('Invalid user type', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_user_type', 'Invalid user type', Response::HTTP_BAD_REQUEST);
             }
             $user->setUserType($userType);
         } elseif (!$user->getUserType()) {
@@ -476,7 +470,7 @@ class AdminUserService extends BaseService
     private function validateUserData(array $data, bool $isCreate, ?User $existingUser = null): void
     {
         if ($isCreate && empty($data['email'])) {
-            throw new ServiceException('Email is required', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('email_required', 'Email is required', Response::HTTP_BAD_REQUEST);
         }
 
         $this->validateUniqueEmail($data, $existingUser);
@@ -496,7 +490,7 @@ class AdminUserService extends BaseService
 
         $existingUserWithEmail = $this->userRepository->findOneByEmail($this->asString($data['email']));
         if ($existingUserWithEmail && (!$existingUser || $existingUserWithEmail->getId() !== $existingUser->getId())) {
-            throw new ServiceException('Email already exists', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('email_taken', 'Email already exists', Response::HTTP_BAD_REQUEST);
         }
     }
 
@@ -513,7 +507,7 @@ class AdminUserService extends BaseService
 
         $existingUserWithUserName = $this->userRepository->findOneBy(['user_name' => $data['user_name']]);
         if ($existingUserWithUserName && (!$existingUser || $existingUserWithUserName->getId() !== $existingUser->getId())) {
-            throw new ServiceException('Username already exists', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('username_taken', 'Username already exists', Response::HTTP_BAD_REQUEST);
         }
     }
 }

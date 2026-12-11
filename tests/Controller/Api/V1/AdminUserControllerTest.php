@@ -504,15 +504,14 @@ class AdminUserControllerTest extends BaseControllerTest
     }
 
     /**
+     * Language 1 is a real language (there is no language-independent row any more): a user can have it.
+     *
      * @group user-management
      */
-    public function testUpdateUserLanguageIndependentIdIsRejected(): void
+    public function testUpdateUserLanguageStoresTheFirstRealLanguage(): void
     {
-        $created = $this->createTestUser('langindep');
+        $created = $this->createTestUser('langfirst');
         $userId = $this->asInt($created['id']);
-        $before = $this->entityManager->getRepository(User::class)->find($userId);
-        self::assertInstanceOf(User::class, $before);
-        $previousLanguageId = $before->getLanguage()?->getId();
 
         $this->client->request(
             'PUT',
@@ -526,15 +525,12 @@ class AdminUserControllerTest extends BaseControllerTest
             (string) json_encode(['id_languages' => 1])
         );
 
-        $response = $this->client->getResponse();
-        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
-        $content = $this->decodeArray();
-        $this->assertStringContainsString('language-independent', $this->asString($content['error'] ?? ''));
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
         $this->entityManager->clear();
         $after = $this->entityManager->getRepository(User::class)->find($userId);
         self::assertInstanceOf(User::class, $after);
-        $this->assertSame($previousLanguageId, $after->getLanguage()?->getId());
+        $this->assertSame(1, $after->getLanguage()?->getId());
     }
 
     /**

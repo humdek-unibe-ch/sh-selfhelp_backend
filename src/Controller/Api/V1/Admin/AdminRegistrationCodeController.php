@@ -134,7 +134,7 @@ class AdminRegistrationCodeController extends AbstractController
             }
 
             if ($groupIds === []) {
-                return $this->responseFormatter->formatError('At least one group must be selected.', Response::HTTP_UNPROCESSABLE_ENTITY);
+                return $this->responseFormatter->formatError('group_required', Response::HTTP_UNPROCESSABLE_ENTITY, message: 'At least one group must be selected.');
             }
 
             $result = $this->registrationCodeService->generate($count, $groupIds);
@@ -143,9 +143,9 @@ class AdminRegistrationCodeController extends AbstractController
         } catch (RequestValidationException $e) {
             throw $e;
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            return $this->responseFormatter->formatError(ApiResponseFormatter::ERROR_INVALID_ARGUMENT, Response::HTTP_UNPROCESSABLE_ENTITY, message: $e->getMessage());
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError('Failed to generate registration codes.', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_generate_registration_codes', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to generate registration codes.');
         }
     }
 

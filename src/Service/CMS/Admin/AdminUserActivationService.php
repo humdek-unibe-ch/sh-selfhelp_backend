@@ -48,7 +48,7 @@ class AdminUserActivationService extends BaseService
             $validationResult = $this->userValidationService->resendValidationEmail($userId);
 
             if (!$validationResult['success']) {
-                throw new ServiceException('Failed to send activation email: ' . $this->asString($validationResult['error']), Response::HTTP_INTERNAL_SERVER_ERROR);
+                throw ServiceException::withText('failed_send_activation_email', 'Failed to send activation email: ' . $this->asString($validationResult['error']), Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
             // Log transaction
@@ -100,7 +100,7 @@ class AdminUserActivationService extends BaseService
         );
 
         if (!$validationResult['success']) {
-            throw new ServiceException('Failed to setup user validation: ' . $this->asString($validationResult['error']), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_setup_user_validation', 'Failed to setup user validation: ' . $this->asString($validationResult['error']), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return $validationResult;
@@ -149,7 +149,7 @@ class AdminUserActivationService extends BaseService
 
         if ($existingCode) {
             if ($existingCode->getConsumed()) {
-                throw new ServiceException('Validation code already used', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('validation_code_already_used', 'Validation code already used', Response::HTTP_BAD_REQUEST);
             }
             $existingCode->setUser($user);
             $existingCode->setConsumed(new \DateTime());

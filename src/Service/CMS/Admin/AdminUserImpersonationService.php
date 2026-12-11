@@ -64,7 +64,8 @@ class AdminUserImpersonationService extends BaseService
     public function impersonateUser(int $currentUserId, int $targetUserId): array
     {
         if ($currentUserId === $targetUserId) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cannot_impersonate_yourself',
                 'Cannot impersonate yourself',
                 Response::HTTP_BAD_REQUEST
             );
@@ -73,14 +74,16 @@ class AdminUserImpersonationService extends BaseService
         $targetUser = $this->reader->findUserOrThrow($targetUserId);
 
         if ($targetUser->isSystem()) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cannot_impersonate_system_users',
                 'Cannot impersonate system users',
                 Response::HTTP_FORBIDDEN
             );
         }
 
         if ($targetUser->isBlocked()) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cannot_impersonate_blocked_user',
                 'Cannot impersonate a blocked user',
                 Response::HTTP_FORBIDDEN
             );

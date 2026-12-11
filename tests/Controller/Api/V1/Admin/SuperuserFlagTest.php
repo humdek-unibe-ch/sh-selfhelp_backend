@@ -140,7 +140,8 @@ final class SuperuserFlagTest extends QaWebTestCase
         );
         self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
         $body = $this->decode($this->client->getResponse());
-        self::assertSame('This role holds full access and cannot be deleted.', $body['error'] ?? null);
+        self::assertSame('role_full_access', $body['error'] ?? null);
+        self::assertSame('This role holds full access and cannot be deleted.', $body['message'] ?? null);
     }
 
     public function testRoleUpdateRejectsIsSuperuserKey(): void

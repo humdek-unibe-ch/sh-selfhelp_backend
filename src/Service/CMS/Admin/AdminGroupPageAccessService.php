@@ -60,7 +60,7 @@ class AdminGroupPageAccessService extends BaseService
             ->getItem($cacheKey, function () use ($groupId) {
                 $group = $this->entityManager->getRepository(Group::class)->find($groupId);
                 if (!$group || $group->isDeleted()) {
-                    throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
                 }
 
                 /** @var list<PageAclGroup> $acls */
@@ -92,7 +92,7 @@ class AdminGroupPageAccessService extends BaseService
     {
         $group = $this->entityManager->getRepository(Group::class)->find($groupId);
         if (!$group || $group->isDeleted()) {
-            throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
         }
 
         $this->assertMayChangeGroupPageVisibility($callerUserId, $group, $aclsData);
@@ -163,7 +163,7 @@ class AdminGroupPageAccessService extends BaseService
     private function validateAclData(mixed $data): void
     {
         if (!is_array($data) || !isset($data['page_id']) || !is_numeric($data['page_id'])) {
-            throw new ServiceException('Valid page_id is required for ACL', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('page_id_required', 'Valid page_id is required for ACL', Response::HTTP_BAD_REQUEST);
         }
     }
 
@@ -186,7 +186,8 @@ class AdminGroupPageAccessService extends BaseService
             $groupId,
             DataAccessSecurityService::PERMISSION_UPDATE
         )) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'access_denied',
                 'Access denied: you need update on group ' . $groupId . '.',
                 Response::HTTP_FORBIDDEN
             );
@@ -217,7 +218,8 @@ class AdminGroupPageAccessService extends BaseService
         }
 
         if ($missingPageIds !== []) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'access_denied',
                 'Access denied: you need update on page ' . implode(', ', $missingPageIds) . ' to change who sees it.',
                 Response::HTTP_FORBIDDEN
             );
@@ -379,7 +381,7 @@ class AdminGroupPageAccessService extends BaseService
                 }
                 $pageId = $this->asInt($aclData['page_id']);
                 if (!isset($pageMap[$pageId])) {
-                    throw new ServiceException('Page not found: ' . $pageId, Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('page_not_found', 'Page not found: ' . $pageId, Response::HTTP_NOT_FOUND);
                 }
 
                 // A row means "can see". Omitting the page from the list removes

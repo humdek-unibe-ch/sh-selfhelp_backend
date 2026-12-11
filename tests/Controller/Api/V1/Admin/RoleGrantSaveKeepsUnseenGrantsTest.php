@@ -102,9 +102,10 @@ final class RoleGrantSaveKeepsUnseenGrantsTest extends QaWebTestCase
         );
 
         $this->assertEnvelope403($denied);
+        self::assertSame('role_not_fully_held', $denied['error'] ?? null);
         self::assertSame(
             'You can only change or delete a role whose rights you all hold.',
-            $denied['error'] ?? null
+            $denied['message'] ?? null
         );
         self::assertSame(
             [$this->pageXId, $this->pageYId],

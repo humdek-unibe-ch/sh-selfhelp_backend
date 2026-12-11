@@ -43,10 +43,10 @@ final class DeletedListAccess
 
         $user = $this->userContext->getCurrentUser();
         if ($user === null) {
-            throw new ServiceException('Authentication required', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
         }
         if (!$this->holdings->holdsPermission((int) $user->getId(), $deletePermission)) {
-            throw new ServiceException('Listing deleted items needs the delete right', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('delete_right_required', 'Listing deleted items needs the delete right', Response::HTTP_FORBIDDEN);
         }
 
         return $filter;

@@ -222,7 +222,8 @@ class AdminUserReader extends BaseService
 
         $allowed = array_merge(self::STATUS_BUCKETS, [self::STATUS_BUCKET_BLOCKED]);
         if (!in_array($status, $allowed, true)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_status_filter',
                 'Invalid status filter. Allowed values: ' . implode(', ', $allowed),
                 Response::HTTP_BAD_REQUEST
             );
@@ -354,7 +355,7 @@ class AdminUserReader extends BaseService
     {
         $user = $this->userRepository->find($userId);
         if (!$user) {
-            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('user_not_found', 'User not found', Response::HTTP_NOT_FOUND);
         }
         return $user;
     }

@@ -61,8 +61,9 @@ class AdminGroupController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -145,8 +146,9 @@ class AdminGroupController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -154,7 +156,7 @@ class AdminGroupController extends AbstractController
             // Admin users bypass permission checks
             if (!$this->dataAccessSecurityService->userHasAdminRole($userId)) {
                 if (!$this->adminGroupService->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-                    return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                    return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
                 }
             }
 
@@ -181,8 +183,9 @@ class AdminGroupController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -190,7 +193,7 @@ class AdminGroupController extends AbstractController
             // Admin users bypass permission checks
             if (!$this->dataAccessSecurityService->userHasAdminRole($userId)) {
                 if (!$this->adminGroupService->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_DELETE)) {
-                    return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                    return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
                 }
             }
 
@@ -217,8 +220,9 @@ class AdminGroupController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -290,8 +294,9 @@ class AdminGroupController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -319,7 +324,7 @@ class AdminGroupController extends AbstractController
     {
         $currentUserId = $this->userContextService->getCurrentUser()?->getId();
         if ($currentUserId === null) {
-            return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            return $this->responseFormatter->formatError('user_not_authenticated', Response::HTTP_UNAUTHORIZED, message: 'User not authenticated');
         }
 
         if (!$this->dataAccessSecurityService->hasPermission(
@@ -329,8 +334,9 @@ class AdminGroupController extends AbstractController
             DataAccessSecurityService::PERMISSION_READ
         )) {
             return $this->responseFormatter->formatError(
-                'Access denied: you cannot read group ' . $groupId,
-                Response::HTTP_FORBIDDEN
+                'access_denied',
+                Response::HTTP_FORBIDDEN,
+                message: 'Access denied: you cannot read group ' . $groupId,
             );
         }
 

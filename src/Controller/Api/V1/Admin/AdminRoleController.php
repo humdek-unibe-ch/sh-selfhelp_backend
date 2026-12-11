@@ -211,8 +211,9 @@ class AdminRoleController extends AbstractController
 
             if (!is_array($permissionIds) || empty($permissionIds)) {
                 return $this->responseFormatter->formatError(
-                    'permission_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'permission_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'permission_ids array is required',
                 );
             }
 
@@ -239,8 +240,9 @@ class AdminRoleController extends AbstractController
 
             if (!is_array($permissionIds) || empty($permissionIds)) {
                 return $this->responseFormatter->formatError(
-                    'permission_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'permission_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'permission_ids array is required',
                 );
             }
 
@@ -319,7 +321,7 @@ class AdminRoleController extends AbstractController
     {
         $userId = $this->userContextService->getCurrentUser()?->getId();
         if ($userId === null) {
-            throw new \App\Exception\ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            throw \App\Exception\ServiceException::withText('user_not_authenticated', 'User not authenticated', Response::HTTP_UNAUTHORIZED);
         }
 
         return $userId;

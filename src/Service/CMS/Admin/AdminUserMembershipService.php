@@ -43,14 +43,15 @@ class AdminUserMembershipService
     public function assertGroupsExist(array $groupIds): void
     {
         if (empty($groupIds)) {
-            throw new ServiceException('group_ids must not be empty', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('group_ids_required', 'group_ids must not be empty', Response::HTTP_BAD_REQUEST);
         }
 
         $found = $this->batchLoadGroups($groupIds);
         $missing = array_values(array_diff($groupIds, array_keys($found)));
 
         if (!empty($missing)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'unknown_group_ids',
                 'Unknown group_ids: ' . implode(', ', $missing),
                 Response::HTTP_BAD_REQUEST
             );

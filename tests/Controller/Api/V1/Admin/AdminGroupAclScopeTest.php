@@ -123,9 +123,9 @@ final class AdminGroupAclScopeTest extends QaWebTestCase
             $token
         );
         $this->assertEnvelope403($denied);
-        self::assertIsString($denied['error']);
-        self::assertStringContainsString((string) $this->pageP2Id, (string) $denied['error']);
-        self::assertStringContainsString('update on page', (string) $denied['error']);
+        self::assertSame('access_denied', $denied['error']);
+        self::assertStringContainsString((string) $this->pageP2Id, self::coerceString($denied['message'] ?? ''));
+        self::assertStringContainsString('update on page', self::coerceString($denied['message'] ?? ''));
         self::assertSame(
             [$this->pageP1Id],
             $this->selectPageIdsOfGroup($this->groupGId),
@@ -168,10 +168,10 @@ final class AdminGroupAclScopeTest extends QaWebTestCase
             $token
         );
         $this->assertEnvelope403($denied);
-        self::assertIsString($denied['error']);
+        self::assertSame('access_denied', $denied['error']);
         self::assertStringContainsString(
             'update on group ' . $this->groupHId,
-            (string) $denied['error']
+            self::coerceString($denied['message'] ?? '')
         );
         self::assertSame([], $this->selectPageIdsOfGroup($this->groupHId));
     }
@@ -184,18 +184,18 @@ final class AdminGroupAclScopeTest extends QaWebTestCase
 
         $deniedGroup = $this->jsonRequest('GET', self::GROUPS_URI . '/' . $this->groupHId, null, $token);
         $this->assertEnvelope403($deniedGroup);
-        self::assertIsString($deniedGroup['error']);
+        self::assertSame('access_denied', $deniedGroup['error']);
         self::assertStringContainsString(
             'you cannot read group ' . $this->groupHId,
-            (string) $deniedGroup['error']
+            self::coerceString($deniedGroup['message'] ?? '')
         );
 
         $deniedAcls = $this->jsonRequest('GET', $this->aclsUri($this->groupHId), null, $token);
         $this->assertEnvelope403($deniedAcls);
-        self::assertIsString($deniedAcls['error']);
+        self::assertSame('access_denied', $deniedAcls['error']);
         self::assertStringContainsString(
             'you cannot read group ' . $this->groupHId,
-            (string) $deniedAcls['error']
+            self::coerceString($deniedAcls['message'] ?? '')
         );
 
         $okGroup = $this->jsonRequest('GET', self::GROUPS_URI . '/' . $this->groupGId, null, $token);

@@ -156,11 +156,12 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
             $token
         );
         $this->assertEnvelope403($denied);
+        self::assertSame('rights_not_held', $denied['error'] ?? null);
         self::assertStringContainsString(
             'You can only give a role rights you hold yourself:',
-            self::coerceString($denied['error'] ?? null)
+            self::coerceString($denied['message'] ?? null)
         );
-        self::assertStringContainsString('admin.user.impersonate', self::coerceString($denied['error'] ?? null));
+        self::assertStringContainsString('admin.user.impersonate', self::coerceString($denied['message'] ?? null));
         self::assertNull(
             $this->entityManager()->getRepository(Role::class)->findOneBy(['name' => 'qa_role_hold_created_bad'])
         );
@@ -265,9 +266,10 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
             $token
         );
         $this->assertEnvelope403($deniedPage);
+        self::assertSame('rights_not_held', $deniedPage['error'] ?? null);
         self::assertStringContainsString(
             'You can only give a role rights you hold yourself:',
-            self::coerceString($deniedPage['error'] ?? null)
+            self::coerceString($deniedPage['message'] ?? null)
         );
 
         $ok = $this->jsonRequest(
@@ -341,8 +343,9 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         $this->assertEnvelope403($denied);
         self::assertSame(
             'Changing a role\'s permissions needs admin.role.permissions.',
-            $denied['error']
+            $denied['message']
         );
+        self::assertSame('role_permissions_required', $denied['error']);
 
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'PUT',
