@@ -18,6 +18,7 @@ use App\Entity\PageAclGroup;
 use App\Entity\Section;
 use App\Entity\SectionsHierarchy;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Repository\SectionRepository;
 use App\Service\ACL\ACLService;
 use App\Tests\Support\QaKernelTestCase;
@@ -149,7 +150,7 @@ final class QaFrontendGoldenFixtureSmokeTest extends QaKernelTestCase
             return $property;
         }
         $text = $connection->fetchOne(
-            'SELECT content FROM texts WHERE owner_kind = :kind AND owner_id = :section AND text_key = :name ORDER BY id_languages LIMIT 1',
+            'SELECT content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':kind') . ' AND owner_id = :section AND text_key = :name ORDER BY id_languages LIMIT 1',
             ['kind' => 'section', 'section' => (int) $section->getId(), 'name' => $fieldName],
         );
 

@@ -12,6 +12,7 @@ namespace App\Tests\Integration\CMS;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
@@ -466,7 +467,7 @@ final class DataRevisionTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]));
+        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]));
     }
 
     private function valueCount(int $recordId): int
@@ -511,7 +512,7 @@ final class DataRevisionTest extends QaKernelTestCase
         $row = $this->db->fetchAssociative(
             'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations JOIN lookups src ON src.id = r.id_sources'
-            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = :v",
+            . " WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version = :v",
             ['id' => $recordId, 'v' => $version],
         );
         self::assertIsArray($row, "revision $version of record $recordId");

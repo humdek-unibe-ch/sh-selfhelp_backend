@@ -18,6 +18,7 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Util\ActionConfig;
 use App\Service\Cache\Core\CacheService;
@@ -126,7 +127,7 @@ final class FormControllerTest extends QaWebTestCase
 
         $revision = $this->em->getConnection()->fetchAssociative(
             "SELECT actor_kind, id_users, id_impersonating_users, id_scheduled_jobs, writer FROM revisions"
-            . " WHERE kind = 'record' AND item_id = :id AND version = 1",
+            . ' WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId("'record'") . ' AND item_id = :id AND version = 1',
             ['id' => $recordId],
         );
         self::assertIsArray($revision, 'The anonymous submit wrote the first revision of the record.');
@@ -510,7 +511,7 @@ final class FormControllerTest extends QaWebTestCase
         self::assertSame($this->qaUserId(), self::coerceInt($db->fetchOne('SELECT id_users FROM data_rows WHERE id = :id', ['id' => $recordId])));
 
         $ops = $db->fetchFirstColumn(
-            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
             ['id' => $recordId],
         );
         self::assertSame(['create', 'update', 'update'], $ops);
@@ -519,7 +520,7 @@ final class FormControllerTest extends QaWebTestCase
             "SELECT rv.content FROM revision_changes rc
              JOIN revisions r ON r.id = rc.id_revisions
              JOIN revision_values rv ON rv.id = rc.id_after_values
-             WHERE r.kind = 'record' AND r.item_id = :id AND rc.path LIKE '%qa_answer%'
+             WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND rc.path LIKE '%qa_answer%'
              ORDER BY r.version, rc.id",
             ['id' => $recordId],
         );
@@ -573,13 +574,13 @@ final class FormControllerTest extends QaWebTestCase
         self::assertSame(
             ['create', 'update', 'update', 'update'],
             $db->fetchFirstColumn(
-                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
                 ['id' => $recordId],
             ),
         );
 
         $revisionCount = self::coerceInt($db->fetchOne(
-            "SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id",
+            "SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id",
             ['id' => $recordId],
         ));
         $plansBefore = $this->planningJobsForRecord($recordId);
@@ -605,7 +606,7 @@ final class FormControllerTest extends QaWebTestCase
         self::assertSame('protected_field', $withTriggerData['reason'] ?? null);
 
         self::assertSame($revisionCount, self::coerceInt($db->fetchOne(
-            "SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id",
+            "SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id",
             ['id' => $recordId],
         )), 'Refused writes leave the revision journal alone.');
         self::assertSame($plansBefore, $this->planningJobsForRecord($recordId), 'Refused writes queue no new plans.');

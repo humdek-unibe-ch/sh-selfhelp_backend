@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Text;
 
 use App\Entity\Field;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\SectionExportImportService;
 use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationReader;
@@ -193,7 +194,7 @@ final class SectionTextCopyTest extends QaKernelTestCase
         $db = $this->em->getConnection();
         $texts = [];
         foreach ($db->fetchAllAssociative(
-            "SELECT text_key, id_languages, content FROM texts WHERE owner_kind = 'section' AND owner_id = ? ORDER BY text_key, id_languages",
+            "SELECT text_key, id_languages, content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = ? ORDER BY text_key, id_languages",
             [$sectionId],
         ) as $row) {
             $texts[self::coerceString($row['text_key'])][self::coerceInt($row['id_languages'])] = self::coerceString($row['content']);

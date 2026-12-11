@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Frontend;
 
 use App\Entity\Page;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -167,7 +168,7 @@ final class PageSettingsPublishTest extends QaWebTestCase
     private function storedField(int $pageId, string $fieldName): ?string
     {
         $content = $this->em->getConnection()->fetchOne(
-            'SELECT content FROM texts WHERE owner_kind = :kind AND owner_id = :page AND text_key = :key AND id_languages = :language',
+            'SELECT content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':kind') . ' AND owner_id = :page AND text_key = :key AND id_languages = :language',
             ['kind' => 'page', 'page' => $pageId, 'key' => $fieldName, 'language' => self::LANGUAGE_ID],
         );
 

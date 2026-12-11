@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\NavigationExportImportService;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\NavigationItemRevisionAdapter;
@@ -161,7 +162,7 @@ final class NavigationItemHistoryTest extends QaWebTestCase
         $journal = $this->service(RevisionJournal::class);
         $connection = $this->service(EntityManagerInterface::class)->getConnection();
         $newId = self::coerceInt($connection->fetchOne(
-            "SELECT MAX(i.id) FROM navigation_menu_items i INNER JOIN texts t ON t.owner_kind = 'navigation_item' AND t.owner_id = i.id AND t.text_key = 'label' WHERE t.content = ?",
+            "SELECT MAX(i.id) FROM navigation_menu_items i INNER JOIN texts t ON t.id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'navigation_item'") . " AND t.owner_id = i.id AND t.text_key = 'label' WHERE t.content = ?",
             ['QA History Import'],
         ));
         self::assertGreaterThan($oldId, $newId, 'The replace policy brought a new item with the same label.');

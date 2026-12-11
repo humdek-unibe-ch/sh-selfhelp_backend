@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Golden;
 
 use App\Entity\Field;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\BundleEnvelope;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
@@ -194,7 +195,7 @@ final class SectionImportLocalizationWorkflowTest extends QaWebTestCase
         self::assertStringContainsString('xx-XX', $this->asString($this->asArray($warnings[0])['path'] ?? null), 'The warning says where the text stood.');
 
         $stored = $this->db->fetchAllAssociative(
-            "SELECT id_languages, content FROM texts WHERE owner_kind = 'section' AND owner_id = :id AND text_key = 'text'",
+            "SELECT id_languages, content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = :id AND text_key = 'text'",
             ['id' => $this->importedId($answer, 'text')],
         );
         self::assertCount(1, $stored, 'Only the text in a language of this install is stored.');
@@ -246,12 +247,12 @@ final class SectionImportLocalizationWorkflowTest extends QaWebTestCase
         self::assertSame('Neuer Titel', $this->headerOf($destination, $listId, self::LANG_DE, $admin));
         self::assertSame(
             'Neuer Titel',
-            $this->db->fetchOne("SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = :id AND text_key = :key AND id_languages = :language", ['id' => $listId, 'key' => 'list_columns.' . $inputKey, 'language' => self::LANG_DE]),
+            $this->db->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = :id AND text_key = :key AND id_languages = :language", ['id' => $listId, 'key' => 'list_columns.' . $inputKey, 'language' => self::LANG_DE]),
             'The edit is the text of the destination list, under the key of the destination input.',
         );
         self::assertSame(
             'Titel',
-            $this->db->fetchOne("SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = :id AND text_key = :key AND id_languages = :language", ['id' => (int) $sourceList->getId(), 'key' => 'list_columns.' . $keys['title'], 'language' => self::LANG_DE]),
+            $this->db->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = :id AND text_key = :key AND id_languages = :language", ['id' => (int) $sourceList->getId(), 'key' => 'list_columns.' . $keys['title'], 'language' => self::LANG_DE]),
             'The source list keeps its header.',
         );
 

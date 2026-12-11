@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\CMS\Translation;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Translation\Exchange\CsvTranslationWriter;
 use App\Service\CMS\Translation\Exchange\TranslationExchangeLine;
 use App\Service\CMS\Translation\Exchange\TranslationExportService;
@@ -209,7 +210,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
         // Menu label (format text): literal &amp; in plain text is not entity-decoded on export.
         $menu = $this->menuWorld('Q&A');
         $this->em->getConnection()->executeStatement(
-            "UPDATE texts SET content = :v WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = :i AND id_languages = :l",
+            "UPDATE texts SET content = :v WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'navigation_item'") . " AND text_key = 'label' AND owner_id = :i AND id_languages = :l",
             ['v' => 'Q&amp;A literal', 'i' => $menu['itemId'], 'l' => self::SOURCE],
             ['v' => ParameterType::STRING, 'i' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER],
         );
@@ -296,7 +297,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
     private function targetText(int $sectionId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT content FROM texts WHERE owner_kind = \'section\' AND owner_id = :s AND text_key = \'text\' AND id_languages = :l',
+            'SELECT content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'section'") . ' AND owner_id = :s AND text_key = \'text\' AND id_languages = :l',
             ['s' => $sectionId, 'l' => self::TARGET],
             ['s' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER],
         );

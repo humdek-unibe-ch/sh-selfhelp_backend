@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS\Admin;
 
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormList\FormListPortability;
 use App\Service\Core\LookupService;
@@ -155,7 +156,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             'The columns are the keys of the new inputs.',
         );
         $storedTexts = $this->db->fetchAllKeyValue(
-            'SELECT text_key, content FROM texts WHERE owner_kind = :k AND owner_id = :id AND text_key LIKE :p',
+            'SELECT text_key, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':k') . ' AND owner_id = :id AND text_key LIKE :p',
             ['k' => 'section', 'id' => $newTableId, 'p' => 'fields_map.%'],
         );
         ksort($storedTexts);
@@ -399,7 +400,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         // The sample records arrive through the import door: every one has a first version, written by the import.
         $doors = $this->db->fetchFirstColumn(
             'SELECT DISTINCT src.lookup_code FROM revisions r'
-            . ' JOIN lookups src ON src.id = r.id_sources JOIN data_rows d ON r.kind = \'record\' AND d.id = r.item_id'
+            . ' JOIN lookups src ON src.id = r.id_sources JOIN data_rows d ON r.id_revision_kinds = ' . LookupCodeSql::revisionKindId("'record'") . ' AND d.id = r.item_id'
             . ' WHERE d.id_data_tables = :t',
             ['t' => $this->dataTableIdOf($firstForm)],
         );
@@ -826,7 +827,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             . ' UNION ALL'
             . ' SELECT h.id_child_section FROM rel_sections_hierarchy h JOIN tree ON tree.id = h.id_parent_section'
             . ') SELECT sp.content FROM section_properties sp JOIN tree ON tree.id = sp.id_sections'
-            . ' UNION ALL SELECT t.content FROM texts t JOIN tree ON t.owner_kind = \'section\' AND t.owner_id = tree.id',
+            . ' UNION ALL SELECT t.content FROM texts t JOIN tree ON t.id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'section'") . ' AND t.owner_id = tree.id',
         );
 
         return implode("\n", array_map(static fn (mixed $content): string => is_string($content) ? $content : '', $contents));

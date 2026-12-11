@@ -16,6 +16,7 @@ use App\Entity\Page;
 use App\Entity\Role;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
@@ -170,7 +171,7 @@ trait InteractsWithTimeline
     private function timelineStampRecord(int $recordId, string $at): void
     {
         $this->db->executeStatement(
-            "UPDATE revisions SET created_at = :at WHERE kind = 'record' AND item_id = :id",
+            "UPDATE revisions SET created_at = :at WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id",
             ['at' => $at, 'id' => $recordId],
         );
     }

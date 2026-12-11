@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS;
 
 use App\Entity\Page;
+use App\Repository\LookupCodeSql;
 use App\Repository\PageRepository;
 use App\Repository\PageSearchIndexRepository;
 use App\Service\CMS\NavigationCacheInvalidator;
@@ -345,10 +346,11 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
     {
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
+        $pageKind = LookupCodeSql::textOwnerKindId("'page'");
         $em->getConnection()->executeStatement(
-            <<<'SQL'
-                INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at)
-                VALUES ('page', :pageId, 'title', :languageId, :title, UTC_TIMESTAMP())
+            <<<SQL
+                INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at)
+                VALUES ({$pageKind}, :pageId, 'title', :languageId, :title, UTC_TIMESTAMP())
                 ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = VALUES(updated_at)
                 SQL,
             ['pageId' => $pageId, 'languageId' => $languageId, 'title' => $title],

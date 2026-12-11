@@ -14,6 +14,7 @@ use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Role;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionKeyService;
 use App\Service\CMS\Admin\ActionBundleReferences;
 use App\Service\CMS\Admin\ActionBundleService;
@@ -416,7 +417,7 @@ final class ActionBundleTest extends QaKernelTestCase
         self::assertSame($this->grantBits($author['role'], $normalId), $this->grantBits($importer['role'], $importedId), 'The same rights as a normal creation.');
         self::assertSame(0, $this->grantBits($author['role'], $importedId), 'A role that did not import gets nothing from it.');
         self::assertSame(1, self::coerceInt($this->db()->fetchOne(
-            "SELECT COUNT(*) FROM revisions WHERE kind = 'action' AND item_id = :id",
+            "SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id",
             ['id' => $importedId],
         )), 'The first version of the new action is written, as for a normal creation.');
     }
@@ -585,7 +586,7 @@ final class ActionBundleTest extends QaKernelTestCase
     {
         $texts = [];
         foreach ($this->db()->fetchAllAssociative(
-            "SELECT text_key, id_languages, content FROM texts WHERE owner_kind = 'action' AND owner_id = :id ORDER BY text_key, id_languages",
+            "SELECT text_key, id_languages, content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = :id ORDER BY text_key, id_languages",
             ['id' => $actionId],
         ) as $row) {
             $texts[self::coerceString($row['text_key']) . '|' . self::coerceString($row['id_languages'])] = self::coerceString($row['content']);
@@ -615,9 +616,9 @@ final class ActionBundleTest extends QaKernelTestCase
 
         return [
             'actions' => $count('SELECT COUNT(*) FROM actions'),
-            'texts' => $count("SELECT COUNT(*) FROM texts WHERE owner_kind = 'action'"),
+            'texts' => $count("SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . ""),
             'grants' => $count("SELECT COUNT(*) FROM role_data_access rda JOIN lookups l ON l.id = rda.id_resource_types WHERE l.lookup_code = 'action'"),
-            'revisions' => $count("SELECT COUNT(*) FROM revisions WHERE kind = 'action'"),
+            'revisions' => $count("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . ""),
             'transactions' => $count("SELECT COUNT(*) FROM transactions WHERE table_name = 'actions'"),
         ];
     }

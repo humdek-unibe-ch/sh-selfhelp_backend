@@ -21,6 +21,7 @@ use App\Entity\Transaction;
 use App\Entity\User;
 use App\Entity\UserNavigationState;
 use App\Plugin\Event\UserDataCleanupEvent;
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminUserService;
 use App\Service\CMS\DataService;
@@ -505,7 +506,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     private function membershipRevisions(int $userId): int
     {
-        return $this->coerceInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'membership' AND item_id = :id", ['id' => $userId]));
+        return $this->coerceInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . " AND item_id = :id", ['id' => $userId]));
     }
 
     private function countByLog(string $marker): int

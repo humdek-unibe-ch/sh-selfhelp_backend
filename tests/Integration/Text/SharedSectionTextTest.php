@@ -12,6 +12,7 @@ namespace App\Tests\Integration\Text;
 use App\Entity\Field;
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\PageDraftVersionService;
@@ -288,7 +289,7 @@ final class SharedSectionTextTest extends QaWebTestCase
     private function storedText(Section $section): ?string
     {
         $content = $this->em->getConnection()->fetchOne(
-            "SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = ? AND text_key = 'text' AND id_languages = ?",
+            "SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = ? AND text_key = 'text' AND id_languages = ?",
             [$section->getId(), self::GERMAN],
         );
 

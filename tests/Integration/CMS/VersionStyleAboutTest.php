@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Service\System\PlatformAboutService;
@@ -185,7 +186,7 @@ final class VersionStyleAboutTest extends QaWebTestCase
         // permission, but clear only the permission cache: the page itself
         // must still come from the cache.
         $this->connection()->executeStatement(
-            "UPDATE texts t JOIN sections s ON s.id = t.owner_id AND t.owner_kind = 'section' "
+            "UPDATE texts t JOIN sections s ON s.id = t.owner_id AND t.id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " "
             . 'SET t.content = ? WHERE s.name = ? AND t.text_key = ? AND t.id_languages = ?',
             ['Changed after caching', self::IMPRESSUM_ABOUT_SECTION, 'title', $enGb],
         );
@@ -330,7 +331,10 @@ final class VersionStyleAboutTest extends QaWebTestCase
             if ($name === 'impressum-sys-stack-text') {
                 $langId = $this->languageId('en-GB');
                 $conn->insert('texts', [
-                    'owner_kind' => 'section',
+                    'id_text_owner_kinds' => $this->coerceInt(
+                        $conn->fetchOne('SELECT ' . LookupCodeSql::textOwnerKindId("'section'")),
+                        'The section text owner kind must exist.',
+                    ),
                     'owner_id' => $sectionId,
                     'text_key' => 'content',
                     'id_languages' => $langId,

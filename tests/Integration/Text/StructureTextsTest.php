@@ -12,6 +12,7 @@ namespace App\Tests\Integration\Text;
 use App\Entity\Field;
 use App\Entity\Section;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\AdminSectionService;
 use App\Service\CMS\Translation\Exchange\TranslationExchangeLine;
 use App\Service\CMS\Translation\Exchange\TranslationExportService;
@@ -622,7 +623,9 @@ final class StructureTextsTest extends QaKernelTestCase
     /** @return list<array<string, mixed>> every row of the store (to prove that nothing changed) */
     private function allTexts(): array
     {
-        return $this->em->getConnection()->fetchAllAssociative('SELECT owner_kind, owner_id, text_key, id_languages, content FROM texts ORDER BY owner_kind, owner_id, text_key, id_languages');
+        return $this->em->getConnection()->fetchAllAssociative(
+            'SELECT ' . LookupCodeSql::textOwnerKindCode('id_text_owner_kinds') . ' AS owner_kind, owner_id, text_key, id_languages, content FROM texts ORDER BY owner_kind, owner_id, text_key, id_languages',
+        );
     }
 
     private function field(string $name): Field

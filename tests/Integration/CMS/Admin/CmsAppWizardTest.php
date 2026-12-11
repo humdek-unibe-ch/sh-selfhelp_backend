@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\Admin;
 
 use App\Entity\Page;
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\CMS\DataQuery\DataFilter;
@@ -196,7 +197,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertNotSame('', $sections, 'The scaffold created sections.');
 
             $rows = $db->fetchAllAssociative(
-                "SELECT owner_kind, owner_id, text_key, id_languages FROM texts WHERE (owner_kind = 'section' AND owner_id IN ({$sections})) OR (owner_kind = 'page' AND owner_id IN ({$pages}))",
+                'SELECT ' . LookupCodeSql::textOwnerKindCode('id_text_owner_kinds') . " AS owner_kind, owner_id, text_key, id_languages FROM texts WHERE (id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id IN ({$sections})) OR (id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'page'") . " AND owner_id IN ({$pages}))",
             );
             self::assertGreaterThan(10, count($rows), 'The scaffold generated texts.');
 

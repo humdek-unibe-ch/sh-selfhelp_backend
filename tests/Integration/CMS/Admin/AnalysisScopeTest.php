@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\Admin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
@@ -84,7 +85,7 @@ final class AnalysisScopeTest extends QaWebTestCase
 
         // The record revision names the operation and the reason.
         $revision = $this->db->fetchAssociative(
-            "SELECT op.lookup_code AS operation, r.label FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id AND r.version = :v",
+            "SELECT op.lookup_code AS operation, r.label FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version = :v",
             ['id' => $this->pilotRecord, 'v' => $before + 1],
         );
         self::assertIsArray($revision);

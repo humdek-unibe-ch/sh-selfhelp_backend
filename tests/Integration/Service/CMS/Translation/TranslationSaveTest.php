@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Service\CMS\Translation;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\PageDraftVersionService;
 use App\Service\CMS\Admin\PageEditLockService;
@@ -122,7 +123,7 @@ final class TranslationSaveTest extends QaKernelTestCase
     private function pageField(int $pageId, string $field, int $languageId = self::TARGET): ?string
     {
         $value = $this->db()->fetchOne(
-            "SELECT content FROM texts WHERE owner_kind = 'page' AND owner_id = ? AND text_key = ? AND id_languages = ?",
+            "SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'page'") . " AND owner_id = ? AND text_key = ? AND id_languages = ?",
             [$pageId, $field, $languageId],
         );
 
@@ -132,7 +133,7 @@ final class TranslationSaveTest extends QaKernelTestCase
     private function sectionField(int $sectionId, string $field, int $languageId = self::TARGET): ?string
     {
         $value = $this->db()->fetchOne(
-            "SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = ? AND text_key = ? AND id_languages = ?",
+            "SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = ? AND text_key = ? AND id_languages = ?",
             [$sectionId, $field, $languageId],
         );
 
@@ -146,14 +147,14 @@ final class TranslationSaveTest extends QaKernelTestCase
 
     private function revisionVersion(string $kind, int $itemId): int
     {
-        return self::coerceInt($this->db()->fetchOne('SELECT COALESCE(MAX(version), 0) FROM revisions WHERE kind = ? AND item_id = ?', [$kind, $itemId]));
+        return self::coerceInt($this->db()->fetchOne('SELECT COALESCE(MAX(version), 0) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId('?') . ' AND item_id = ?', [$kind, $itemId]));
     }
 
     /** The lookup code of the door of the newest revision of an item. */
     private function newestDoor(string $kind, int $itemId): string
     {
         return self::coerceString($this->db()->fetchOne(
-            'SELECT l.lookup_code FROM revisions r INNER JOIN lookups l ON l.id = r.id_sources WHERE r.kind = ? AND r.item_id = ? ORDER BY r.version DESC LIMIT 1',
+            'SELECT l.lookup_code FROM revisions r INNER JOIN lookups l ON l.id = r.id_sources WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId('?') . ' AND r.item_id = ? ORDER BY r.version DESC LIMIT 1',
             [$kind, $itemId],
         ));
     }
@@ -290,7 +291,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame(2, $answer['saved']);
         self::assertSame($versionBefore + 1, $this->revisionVersion('action', $world['actionId']), 'The texts of an action are one new version of the action.');
         $stored = $this->db()->fetchAllKeyValue(
-            "SELECT text_key, content FROM texts WHERE owner_kind = 'action' AND owner_id = ? AND id_languages = ?",
+            "SELECT text_key, content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = ? AND id_languages = ?",
             [$world['actionId'], self::TARGET],
         );
         self::assertContains('Subject', $stored);
@@ -314,7 +315,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame(1, $answer['saved']);
         self::assertSame(
             'QA Legal',
-            $this->db()->fetchOne("SELECT content FROM texts WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = ? AND id_languages = ?", [$world['itemId'], self::TARGET]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'navigation_item'") . " AND text_key = 'label' AND owner_id = ? AND id_languages = ?", [$world['itemId'], self::TARGET]),
         );
         self::assertSame($before + 1, $this->revisionVersion('navigation_item', $world['itemId']), 'One revision of the item.');
         self::assertSame(LookupService::DATA_REVISION_SOURCES_TRANSLATION, $this->newestDoor('navigation_item', $world['itemId']), 'The history says it was the Translations screen.');
@@ -636,7 +637,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame('not_found', $default['results'][0]['reason'] ?? null);
         self::assertNull($this->pageField($world['pageId'], 'title'));
         self::assertSame(0, self::coerceInt($this->db()->fetchOne(
-            "SELECT COUNT(*) FROM texts WHERE owner_kind = 'page' AND owner_id = ? AND content = ?",
+            "SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'page'") . " AND owner_id = ? AND content = ?",
             [$world['pageId'], 'Title'],
         )), 'Nothing was written under any language.');
     }

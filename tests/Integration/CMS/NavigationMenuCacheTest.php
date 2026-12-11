@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Entity\NavigationMenuItem;
 use App\Entity\Page;
+use App\Repository\LookupCodeSql;
 use App\Repository\NavigationMenuItemRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\Admin\AdminNavigationService;
@@ -91,7 +92,7 @@ final class NavigationMenuCacheTest extends QaWebTestCase
         // The page has a title in German only.
         $connection = $this->entityManager()->getConnection();
         $connection->executeStatement(
-            "INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) VALUES ('page', :page, 'title', :language, :content, UTC_TIMESTAMP())",
+            'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) VALUES (' . LookupCodeSql::textOwnerKindId("'page'") . ", :page, 'title', :language, :content, UTC_TIMESTAMP())",
             ['page' => $pageId, 'language' => self::GERMAN, 'content' => 'Qa Titel DE'],
         );
 

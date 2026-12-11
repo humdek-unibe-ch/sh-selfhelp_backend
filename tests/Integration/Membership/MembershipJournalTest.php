@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Group;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataRevision\RecordRevisionAdapter;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
@@ -154,7 +155,7 @@ final class MembershipJournalTest extends QaWebTestCase
     private function membershipRefOfRecord(int $recordId): ?string
     {
         $ref = $this->em->getConnection()->fetchOne(
-            'SELECT membership_ref FROM revisions WHERE kind = :kind AND item_id = :id ORDER BY version DESC LIMIT 1',
+            'SELECT membership_ref FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :id ORDER BY version DESC LIMIT 1',
             ['kind' => RecordRevisionAdapter::KIND, 'id' => $recordId],
         );
 

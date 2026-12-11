@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\Timeline\JobTimelineSource;
 use App\Service\CMS\Admin\Timeline\RecordTimelineSource;
 use App\Service\CMS\Admin\Timeline\TriggerTimelineSource;
@@ -203,7 +204,7 @@ final class AdminUserTimelineTest extends QaWebTestCase
         $world = $this->timelineWorld('qa_tl_refs');
         $record = $this->timelineSubmit($this->loginAs((string) $world['participant']->getEmail()), $world, 'with refs');
         $this->db->executeStatement(
-            "UPDATE revisions SET content_ref = 'res:qa_plugin_type:7@v2', page_ref = 'page:3@v3' WHERE kind = 'record' AND item_id = :id",
+            "UPDATE revisions SET content_ref = 'res:qa_plugin_type:7@v2', page_ref = 'page:3@v3' WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id",
             ['id' => $record],
         );
 
@@ -706,8 +707,8 @@ final class AdminUserTimelineTest extends QaWebTestCase
 
         $admin = $this->loginAsQaAdmin();
         $this->assertEnvelopeSuccess($this->jsonRequest('POST', sprintf('/cms-api/v1/admin/users/%d/groups', $pat), ['group_ids' => [(int) $world['elsewhere']->getId()]], $admin));
-        $this->db->executeStatement("UPDATE revisions SET created_at = '2026-03-01 10:40:00' WHERE kind = 'membership' AND item_id = :id", ['id' => $pat]);
-        $version = self::coerceInt($this->db->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'membership' AND item_id = :id", ['id' => $pat]));
+        $this->db->executeStatement("UPDATE revisions SET created_at = '2026-03-01 10:40:00' WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . " AND item_id = :id", ['id' => $pat]);
+        $version = self::coerceInt($this->db->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . " AND item_id = :id", ['id' => $pat]));
 
         $ids = [
             'record1' => $refs[0],
@@ -887,13 +888,13 @@ final class AdminUserTimelineTest extends QaWebTestCase
     private function writeRecordRevision(int $recordId, int $version, string $operation, string $at, string $reason): void
     {
         $first = $this->db->fetchAssociative(
-            "SELECT id_users, id_owner_users, id_sources, actor_kind, scope_key, writer FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 1",
+            "SELECT id_users, id_owner_users, id_sources, actor_kind, scope_key, writer FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = 1",
             ['id' => $recordId],
         );
         self::assertIsArray($first, 'The record has its first revision.');
 
         $this->db->insert('revisions', [
-            'kind' => 'record',
+            'id_revision_kinds' => $this->timelineLookup(LookupService::REVISION_KINDS, 'record'),
             'item_id' => $recordId,
             'version' => $version,
             'scope_key' => $first['scope_key'],

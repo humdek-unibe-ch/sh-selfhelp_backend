@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -497,7 +498,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
+        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]);
     }
 
     private function currentValue(int $recordId, string $fieldKey): ?string

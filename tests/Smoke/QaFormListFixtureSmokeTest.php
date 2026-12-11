@@ -18,6 +18,7 @@ use App\Entity\PageAclGroup;
 use App\Entity\PageType;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\CMS\FormList\FormListConfigReader;
 use App\Routing\PageRouteResolverService;
@@ -130,7 +131,7 @@ final class QaFormListFixtureSmokeTest extends QaKernelTestCase
             $labels = $this->em->getConnection()->fetchFirstColumn(
                 'SELECT t.content FROM rel_sections_hierarchy h
                    INNER JOIN sections input ON input.id = h.id_child_section
-                   INNER JOIN texts t ON t.owner_kind = \'section\' AND t.owner_id = input.id AND t.text_key = \'label\'
+                   INNER JOIN texts t ON t.id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'section'") . ' AND t.owner_id = input.id AND t.text_key = \'label\'
                    INNER JOIN languages l ON l.id = t.id_languages AND l.locale = \'en-GB\'
                   WHERE h.id_parent_section = :list',
                 ['list' => (int) $list->getId()]

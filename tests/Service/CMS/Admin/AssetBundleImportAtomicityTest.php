@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Repository\AssetRepository;
 use App\Repository\LanguageRepository;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetReader;
@@ -352,8 +353,8 @@ final class AssetBundleImportAtomicityTest extends QaKernelTestCase
             'assets' => 'SELECT COUNT(*) FROM assets',
             'groups of assets' => 'SELECT COUNT(*) FROM rel_assets_groups',
             'grants' => 'SELECT COUNT(*) FROM role_data_access',
-            'texts of assets' => "SELECT COUNT(*) FROM texts WHERE owner_kind = 'asset'",
-            'versions of assets' => "SELECT COUNT(*) FROM revisions WHERE kind = 'asset'",
+            'texts of assets' => "SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'asset'") . "",
+            'versions of assets' => "SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'asset'") . "",
             'folders' => 'SELECT COUNT(*) FROM assets_folders',
             'transactions' => 'SELECT COUNT(*) FROM transactions',
         ];

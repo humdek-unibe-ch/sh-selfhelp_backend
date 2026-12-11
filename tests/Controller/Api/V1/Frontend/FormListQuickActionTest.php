@@ -14,6 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
@@ -331,7 +332,7 @@ final class FormListQuickActionTest extends QaWebTestCase
         return [
             'values' => ['title' => $this->cell($recordId, 'title'), 'status' => $this->cell($recordId, 'status')],
             'version' => self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId])),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId])),
             'jobs' => $this->jobsOf($watcher),
         ];
     }
@@ -358,7 +359,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     {
         $sources = [];
         foreach ($this->db->fetchFirstColumn(
-            "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.kind = 'record' AND r.item_id = :id AND r.version > 1 ORDER BY r.version",
+            "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version > 1 ORDER BY r.version",
             ['id' => $recordId],
         ) as $source) {
             $sources[] = self::coerceString($source);

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Entity\ScheduledJob;
+use App\Repository\LookupCodeSql;
 use App\Repository\ScheduledJobRepository;
 use App\Service\Action\ActionJobExecutor;
 use App\Service\Action\ActionPlanner;
@@ -45,7 +46,7 @@ final class ActionPlanningJobTest extends QaKernelTestCase
     /** The newest version number the journal holds for an action. */
     private function currentVersion(int $actionId): int
     {
-        return self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE kind = :kind AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
+        return self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
     }
 
     private function makeDue(int $jobId): void

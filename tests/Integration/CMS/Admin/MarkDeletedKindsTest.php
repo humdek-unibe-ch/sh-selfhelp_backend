@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS\Admin;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Role;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -451,7 +452,7 @@ final class MarkDeletedKindsTest extends QaWebTestCase
 
     private function revisionCount(string $kind, int $itemId): int
     {
-        return $this->scalar('SELECT COUNT(*) FROM revisions WHERE kind = :kind AND item_id = :id', ['kind' => $kind, 'id' => $itemId]);
+        return $this->scalar('SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :id', ['kind' => $kind, 'id' => $itemId]);
     }
 
     /**

@@ -12,6 +12,7 @@ namespace App\Tests\Integration\Revision;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Revision\ActorKind;
 use App\Service\Revision\RevisionDraft;
@@ -51,6 +52,13 @@ final class RevisionJournalTest extends QaKernelTestCase
         parent::setUp();
         $this->journal = $this->service(RevisionJournal::class);
         $this->db = $this->em->getConnection();
+        // The journal refuses a kind that is no `revisionKinds` lookup (D263); the made-up kind gets its row here.
+        $this->db->insert('lookups', [
+            'type_code' => LookupCodeSql::REVISION_KINDS,
+            'lookup_code' => self::KIND,
+            'lookup_value' => 'QA item',
+            'lookup_description' => 'Made-up kind of the journal test',
+        ]);
         $this->adapter = new class implements RevisionKindAdapter {
             public function kind(): string
             {
@@ -99,7 +107,7 @@ final class RevisionJournalTest extends QaKernelTestCase
         $row = $this->db->fetchAssociative(
             'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations JOIN lookups src ON src.id = r.id_sources'
-            . ' WHERE r.kind = :kind AND r.item_id = 9001 AND r.version = 1',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = 9001 AND r.version = 1',
             ['kind' => self::KIND],
         );
         self::assertIsArray($row);
@@ -215,7 +223,7 @@ final class RevisionJournalTest extends QaKernelTestCase
 
         $checkpoints = [];
         foreach ($this->db->fetchFirstColumn(
-            'SELECT version FROM revisions WHERE kind = :kind AND item_id = :item AND is_checkpoint = 1 ORDER BY version',
+            'SELECT version FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND is_checkpoint = 1 ORDER BY version',
             ['kind' => self::KIND, 'item' => $item],
         ) as $version) {
             $checkpoints[] = $this->asInt($version);
@@ -228,7 +236,7 @@ final class RevisionJournalTest extends QaKernelTestCase
         foreach ([20, 40] as $version) {
             self::assertSame(2, $this->asInt($this->db->fetchOne(
                 'SELECT COUNT(*) FROM revision_changes ch JOIN revisions r ON r.id = ch.id_revisions'
-                . ' WHERE r.kind = :kind AND r.item_id = :item AND r.version = :version AND ch.is_snapshot = 1',
+                . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item AND r.version = :version AND ch.is_snapshot = 1',
                 ['kind' => self::KIND, 'item' => $item, 'version' => $version],
             )), "The checkpoint at version $version lists both parts.");
         }
@@ -238,7 +246,7 @@ final class RevisionJournalTest extends QaKernelTestCase
         // Cut the history before the checkpoint at version 20: a state after it must not need any of it.
         $this->db->executeStatement(
             'DELETE ch FROM revision_changes ch JOIN revisions r ON r.id = ch.id_revisions'
-            . ' WHERE r.kind = :kind AND r.item_id = :item AND r.version BETWEEN 2 AND 19',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item AND r.version BETWEEN 2 AND 19',
             ['kind' => self::KIND, 'item' => $item],
         );
 
@@ -273,7 +281,7 @@ final class RevisionJournalTest extends QaKernelTestCase
         }
 
         self::assertSame(1, $this->asInt($this->db->fetchOne(
-            'SELECT is_checkpoint FROM revisions WHERE kind = :kind AND item_id = :item AND version = 7',
+            'SELECT is_checkpoint FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND version = 7',
             ['kind' => self::KIND, 'item' => $item],
         )), 'A baseline is stored whole.');
         $state = $this->journal->stateAt(self::KIND, $item, 7);
@@ -361,7 +369,7 @@ final class RevisionJournalTest extends QaKernelTestCase
 
         self::assertGreaterThanOrEqual(1, $detachedAdmin);
         $row = $this->db->fetchAssociative(
-            'SELECT id_users, id_impersonating_users, id_owner_users FROM revisions WHERE kind = :kind AND item_id = 9050',
+            'SELECT id_users, id_impersonating_users, id_owner_users FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = 9050',
             ['kind' => self::KIND],
         );
         self::assertIsArray($row);
@@ -488,7 +496,7 @@ final class RevisionJournalTest extends QaKernelTestCase
     private function revisionCount(int $itemId): int
     {
         return $this->asInt($this->db->fetchOne(
-            'SELECT COUNT(*) FROM revisions WHERE kind = :kind AND item_id = :item',
+            'SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item',
             ['kind' => self::KIND, 'item' => $itemId],
         ));
     }
@@ -496,7 +504,7 @@ final class RevisionJournalTest extends QaKernelTestCase
     private function changeCount(int $itemId): int
     {
         return $this->asInt($this->db->fetchOne(
-            'SELECT COUNT(*) FROM revision_changes ch JOIN revisions r ON r.id = ch.id_revisions WHERE r.kind = :kind AND r.item_id = :item',
+            'SELECT COUNT(*) FROM revision_changes ch JOIN revisions r ON r.id = ch.id_revisions WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item',
             ['kind' => self::KIND, 'item' => $itemId],
         ));
     }

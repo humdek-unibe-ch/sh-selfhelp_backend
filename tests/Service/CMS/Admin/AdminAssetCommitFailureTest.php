@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\CMS\Admin;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\AssetTexts;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
@@ -231,13 +232,13 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
     private function currentVersionOf(int $assetId): int
     {
         return $this->asInt($this->em->getConnection()->fetchOne(
-            "SELECT COALESCE(MAX(version), 0) FROM revisions WHERE kind = 'asset' AND item_id = :id",
+            "SELECT COALESCE(MAX(version), 0) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'asset'") . " AND item_id = :id",
             ['id' => $assetId],
         ));
     }
 
     private function assetRevisionCount(): int
     {
-        return $this->asInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'asset'"));
+        return $this->asInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'asset'") . ""));
     }
 }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Admin;
 
+use App\Repository\LookupCodeSql;
 use App\Tests\Support\AssetFixtures;
 use App\Service\CMS\GlobalVariableService;
 use App\DataFixtures\Test\QaBaselineFixture;
@@ -234,7 +235,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
     private function storedSectionText(int $sectionId, int $languageId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            "SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = ? AND text_key = 'text' AND id_languages = ?",
+            "SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = ? AND text_key = 'text' AND id_languages = ?",
             [$sectionId, $languageId],
         );
 

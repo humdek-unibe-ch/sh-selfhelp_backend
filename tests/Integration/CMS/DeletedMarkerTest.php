@@ -14,6 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Group;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminAnalyticsService;
 use App\Service\CMS\Admin\DataTableExportService;
@@ -396,7 +397,7 @@ final class DeletedMarkerTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]));
+        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]));
     }
 
     private function cellText(int $recordId, string $fieldKey): ?string

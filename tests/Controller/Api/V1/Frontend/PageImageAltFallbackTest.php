@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Frontend;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\AssetTexts;
 use App\Entity\Asset;
 use App\Entity\Field;
@@ -102,7 +103,7 @@ final class PageImageAltFallbackTest extends QaWebTestCase
         }
 
         $this->em->getConnection()->executeStatement(
-            "UPDATE texts t INNER JOIN assets a ON a.id = t.owner_id SET t.content = :alt WHERE t.owner_kind = 'asset' AND t.text_key = 'alt' AND a.uuid = :uuid",
+            "UPDATE texts t INNER JOIN assets a ON a.id = t.owner_id SET t.content = :alt WHERE t.id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'asset'") . " AND t.text_key = 'alt' AND a.uuid = :uuid",
             ['alt' => 'qa alt changed later', 'uuid' => $uuid],
         );
         $this->em->clear();

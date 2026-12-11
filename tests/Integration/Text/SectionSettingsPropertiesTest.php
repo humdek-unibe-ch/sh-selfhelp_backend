@@ -14,6 +14,7 @@ use App\Entity\Page;
 use App\Entity\Plugin\Plugin;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Manifest\PluginManifest;
+use App\Repository\LookupCodeSql;
 use App\Repository\StyleRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminSectionService;
@@ -284,7 +285,7 @@ final class SectionSettingsPropertiesTest extends QaKernelTestCase
     private function textRows(int $sectionId, string $key): int
     {
         return self::integer($this->connection->fetchOne(
-            "SELECT COUNT(*) FROM texts WHERE owner_kind = 'section' AND owner_id = :id AND text_key = :key",
+            "SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = :id AND text_key = :key",
             ['id' => $sectionId, 'key' => $key],
         ));
     }

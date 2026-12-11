@@ -11,6 +11,7 @@ namespace App\Tests\Integration\Text;
 
 use App\Entity\Field;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationResolver;
@@ -78,7 +79,7 @@ final class TextStoreTest extends QaKernelTestCase
     public function testATextKeyIsComparedByteForByteAsAscii(): void
     {
         $columns = $this->em->getConnection()->fetchAllAssociative(
-            "SELECT column_name AS name, collation_name AS collation, character_maximum_length AS max FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'texts' AND column_name IN ('text_key', 'owner_kind')",
+            "SELECT column_name AS name, collation_name AS collation, character_maximum_length AS max FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'texts' AND column_name = 'text_key'",
         );
         $byName = [];
         foreach ($columns as $column) {
@@ -87,7 +88,6 @@ final class TextStoreTest extends QaKernelTestCase
 
         self::assertSame('ascii_bin', $byName['text_key']['collation'] ?? null);
         self::assertSame(TextKey::MAX_BYTES, self::coerceInt($byName['text_key']['max'] ?? 0));
-        self::assertSame('ascii_bin', $byName['owner_kind']['collation'] ?? null);
     }
 
     // -- writing and reading ---------------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ final class TextStoreTest extends QaKernelTestCase
             ],
             $this->sorted($this->texts->all(TextStore::OWNER_SECTION, [$id])[$id] ?? []),
         );
-        self::assertSame(3, self::coerceInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM texts WHERE owner_kind = 'section' AND owner_id = ?", [$id])));
+        self::assertSame(3, self::coerceInt($this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'section'") . " AND owner_id = ?", [$id])));
     }
 
     public function testASectionAndAPageWithTheSameNumberHaveTheirOwnTexts(): void

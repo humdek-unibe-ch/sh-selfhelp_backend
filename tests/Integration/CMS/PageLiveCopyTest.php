@@ -14,6 +14,7 @@ use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminSectionService;
@@ -354,7 +355,7 @@ final class PageLiveCopyTest extends QaWebTestCase
     private function contentRefOf(int $recordId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            "SELECT content_ref FROM revisions WHERE kind = 'record' AND item_id = :id ORDER BY version ASC LIMIT 1",
+            "SELECT content_ref FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id ORDER BY version ASC LIMIT 1",
             ['id' => $recordId],
         );
 

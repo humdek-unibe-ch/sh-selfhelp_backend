@@ -12,6 +12,7 @@ namespace App\Tests\Controller\Api\V1\Frontend;
 use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -93,7 +94,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         self::assertTrue($this->isDeleted($recordId));
 
         $operations = $this->em->getConnection()->fetchFirstColumn(
-            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
             ['id' => $recordId],
         );
         self::assertSame(['create', 'update', 'update', 'delete'], $operations);
@@ -109,7 +110,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         $row = $this->em->getConnection()->fetchAssociative(
             'SELECT r.id_users, u.email, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups src ON src.id = r.id_sources LEFT JOIN users u ON u.id = r.id_users'
-            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = 1",
+            . " WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version = 1",
             ['id' => $recordId],
         );
         self::assertIsArray($row);

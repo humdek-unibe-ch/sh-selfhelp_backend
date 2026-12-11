@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\AdminNavigationService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithCmsDefaultLanguage;
@@ -100,7 +101,7 @@ final class NavigationMenuItemTextReplaceTest extends QaWebTestCase
         $rows = [];
         // The texts of the item (owner `navigation_item` of the text store); `id` is the row of its label
         foreach ($this->service(EntityManagerInterface::class)->getConnection()->fetchAllAssociative(
-            "SELECT id, id_languages, text_key, content FROM texts WHERE owner_kind = 'navigation_item' AND owner_id = ? ORDER BY id_languages",
+            "SELECT id, id_languages, text_key, content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'navigation_item'") . " AND owner_id = ? ORDER BY id_languages",
             [$itemId],
         ) as $row) {
             $languageId = self::coerceInt($row['id_languages']);

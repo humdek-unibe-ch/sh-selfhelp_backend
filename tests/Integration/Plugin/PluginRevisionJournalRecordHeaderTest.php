@@ -18,6 +18,7 @@ use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Revision\PluginRandomSeedInterface;
 use App\Plugin\Revision\PluginRevisionJournalInterface;
 use App\Plugin\Users\PluginRecordWriterInterface;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
@@ -399,7 +400,7 @@ final class PluginRevisionJournalRecordHeaderTest extends QaKernelTestCase
         $row = $this->db->fetchAssociative(
             'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations JOIN lookups src ON src.id = r.id_sources'
-            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = :v",
+            . " WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version = :v",
             ['id' => $recordId, 'v' => $version],
         );
         self::assertIsArray($row, "revision $version of record $recordId");

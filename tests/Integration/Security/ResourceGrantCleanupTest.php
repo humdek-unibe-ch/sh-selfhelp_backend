@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Lifecycle\PluginPurger;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetService;
@@ -186,7 +187,7 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
 
         self::assertSame(0, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $ownTable), 'the grant on a table of the plugin ends with the table');
         self::assertSame(1, $this->grantCount(LookupService::RESOURCE_TYPES_DATA_TABLE, $coreTable), 'the grant on a table of the core stays');
-        $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'role' AND item_id = :id AND version > 1", ['id' => $roleId]);
+        $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'role'") . " AND item_id = :id AND version > 1", ['id' => $roleId]);
         self::assertSame(1, self::coerceInt($changes), 'the role has a revision of the lost grant');
         self::assertNotSame($before, $this->aclVersion($roleId), 'the role drops its cached rights');
         self::assertContains('acl', $this->notifier->pending()[$this->topics->syncRoleTopic($roleId)] ?? [], 'the role topic is told to refresh');
@@ -210,7 +211,7 @@ final class ResourceGrantCleanupTest extends QaKernelTestCase
         self::assertSame(0, $this->grantCount(QaItemPluginFixture::TYPE_CODE, 55));
         self::assertSame(1, $this->grantCount(QaItemPluginFixture::TYPE_CODE, 56), 'the grant on another item stays');
         foreach ([$first, $second] as $role) {
-            $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'role' AND item_id = :id AND version > 1", ['id' => $role->getId()]);
+            $changes = $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'role'") . " AND item_id = :id AND version > 1", ['id' => $role->getId()]);
             self::assertSame(1, self::coerceInt($changes), 'each role that lost a grant has a revision of it, with no transaction of the caller');
         }
         self::assertSame([], $service->revokeAll(QaItemPluginFixture::TYPE_CODE, 55), 'nothing left to remove');

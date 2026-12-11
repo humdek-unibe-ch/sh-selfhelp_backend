@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS\Admin;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\RoleRevisionAdapter;
 use App\Service\Revision\RevisionJournal;
@@ -64,7 +65,7 @@ final class RoleRevisionTest extends QaWebTestCase
         $days = [1 => '2026-03-01 10:00:00', 2 => '2026-03-02 10:00:00', 3 => '2026-03-03 10:00:00'];
         foreach ($days as $version => $at) {
             $this->db->executeStatement(
-                "UPDATE revisions SET created_at = :at WHERE kind = 'role' AND item_id = :id AND version = :version",
+                "UPDATE revisions SET created_at = :at WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'role'") . " AND item_id = :id AND version = :version",
                 ['at' => $at, 'id' => $roleId, 'version' => $version],
             );
         }
@@ -125,7 +126,7 @@ final class RoleRevisionTest extends QaWebTestCase
 
     private function currentVersion(int $roleId): int
     {
-        return $this->coerceInt($this->db->fetchOne("SELECT COALESCE(MAX(version), 0) FROM revisions WHERE kind = 'role' AND item_id = :id", ['id' => $roleId]));
+        return $this->coerceInt($this->db->fetchOne("SELECT COALESCE(MAX(version), 0) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'role'") . " AND item_id = :id", ['id' => $roleId]));
     }
 
     private function intOf(mixed $value): int

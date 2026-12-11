@@ -14,6 +14,7 @@ use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
 use App\Entity\Page;
 use App\Repository\LanguageRepository;
+use App\Repository\LookupCodeSql;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\NavigationMenuService;
@@ -241,7 +242,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         // A label in the other language is there too: the lowest language decides, not the order the labels were written.
         $connection = $this->service(EntityManagerInterface::class)->getConnection();
         $connection->executeStatement(
-            "INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) VALUES ('navigation_item', ?, 'label', ?, ?, UTC_TIMESTAMP())",
+            'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) VALUES (' . LookupCodeSql::textOwnerKindId("'navigation_item'") . ", ?, 'label', ?, ?, UTC_TIMESTAMP())",
             [$groupItemId, self::ENGLISH, 'QA English label'],
         );
 
@@ -307,7 +308,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
 
         // An empty stored label counts as missing.
         $connection->executeStatement(
-            "UPDATE texts SET content = :empty WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = :item AND id_languages = :language",
+            "UPDATE texts SET content = :empty WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'navigation_item'") . " AND text_key = 'label' AND owner_id = :item AND id_languages = :language",
             ['empty' => '', 'item' => $both['item'], 'language' => self::ENGLISH],
         );
         $em->clear();
