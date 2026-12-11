@@ -561,6 +561,17 @@ final class PluginManifest
         return $this->listOrNull('settings') ?? [];
     }
 
+    /**
+     * The system texts the plugin declares (plugin API 0.6.0): `key`, `default` (English), `format`, `audience` and
+     * optional `group`, `placeholders`, `required_placeholders`. The host names them `<plugin id>.<key>`.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function getTexts(): array
+    {
+        return $this->listOrNull('texts') ?? [];
+    }
+
     /** @return list<array<string,mixed>> */
     public function getRateLimits(): array
     {
