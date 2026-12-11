@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "System texts of one audience",
+  "description": "Every system text of one audience (`web` or `mobile`, plugin texts of that audience included) in the request language: key => text. `language_id` is the language the texts were picked in.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["language_id", "texts"],
+          "properties": {
+            "language_id": { "type": "integer", "minimum": 1 },
+            "texts": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}
