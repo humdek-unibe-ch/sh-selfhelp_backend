@@ -1,0 +1,1341 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Texts the mobile app draws itself (visitor side): the update screens and built-in labels.
+texts:
+  - key: mobile.update_required.title
+    format: text
+    audience: mobile
+    group: update_required
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Update required"
+  - key: mobile.update_required.text
+    format: text
+    audience: mobile
+    group: update_required
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Please update the app to continue."
+  - key: mobile.update_required.checking
+    format: text
+    audience: mobile
+    group: update_required
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Checking for an update…"
+  - key: mobile.update_required.store_button
+    format: text
+    audience: mobile
+    group: update_required
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Open store"
+  - key: mobile.update_required.try_again_button
+    format: text
+    audience: mobile
+    group: update_required
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Try again"
+  - key: mobile.update_available.title
+    format: text
+    audience: mobile
+    group: update_available
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Update available"
+  - key: mobile.update_available.text
+    format: text
+    audience: mobile
+    group: update_available
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "A new version of the app is available."
+  - key: mobile.update_available.store_button
+    format: text
+    audience: mobile
+    group: update_available
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Open store"
+  - key: mobile.update_available.dismiss_button
+    format: text
+    audience: mobile
+    group: update_available
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Dismiss for this session"
+  - key: mobile.form_list.add
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Add entry"
+  - key: mobile.form_list.empty
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries yet."
+  - key: mobile.form_list.empty_filtered
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries match your search or filters."
+  - key: mobile.form_list.search
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Search"
+  - key: mobile.form_list.search_short
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Type at least 2 characters to search."
+  - key: mobile.form_list.clear_search
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Clear search"
+  - key: mobile.form_list.reset_filters
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reset search and filters"
+  - key: mobile.form_list.filters
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Filters"
+  - key: mobile.form_list.any_value
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Any"
+  - key: mobile.form_list.yes
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Yes"
+  - key: mobile.form_list.no
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No"
+  - key: mobile.form_list.from
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "from"
+  - key: mobile.form_list.to
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "to"
+  - key: mobile.form_list.confirm_delete
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete this entry? This cannot be undone."
+  - key: mobile.form_list.loading
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Loading entries"
+  - key: mobile.form_list.load_failed
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The list could not be loaded."
+  - key: mobile.form_list.refresh_failed
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The list could not be refreshed. The entries shown may be out of date."
+  - key: mobile.form_list.updating
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Updating"
+  - key: mobile.form_list.refresh
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Refresh"
+  - key: mobile.form_list.retry
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Try again"
+  - key: mobile.form_list.back_to_list
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Back to the list"
+  - key: mobile.form_list.view
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "View"
+  - key: mobile.form_list.edit
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit"
+  - key: mobile.form_list.delete
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete"
+  - key: mobile.form_list.history
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "History"
+  - key: mobile.form_list.details
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Details"
+  - key: mobile.form_list.cancel
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cancel"
+  - key: mobile.form_list.close
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Close"
+  - key: mobile.form_list.done
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Done"
+  - key: mobile.form_list.entry
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry"
+  - key: mobile.form_list.edit_title
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit entry"
+  - key: mobile.form_list.saved
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry saved."
+  - key: mobile.form_list.created
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry created."
+  - key: mobile.form_list.deleted
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry deleted."
+  - key: mobile.form_list.action_done
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Done."
+  - key: mobile.form_list.restored
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Version restored."
+  - key: mobile.form_list.discard_title
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Discard your changes?"
+  - key: mobile.form_list.discard_body
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You have changes that are not saved. If you leave now they are lost."
+  - key: mobile.form_list.discard_confirm
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Discard changes"
+  - key: mobile.form_list.keep_editing
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Keep editing"
+  - key: mobile.form_list.not_found
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This entry no longer exists or you may not open it."
+  - key: mobile.form_list.no_form
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list has no form to create or edit entries."
+  - key: mobile.form_list.not_configured
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list is not configured yet."
+  - key: mobile.form_list.cannot_edit
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not edit this entry."
+  - key: mobile.form_list.conflict_title
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Someone else changed this entry"
+  - key: mobile.form_list.conflict_body
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your changes were not saved, and what you typed is still in the form."
+  - key: mobile.form_list.conflict_review
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Review what changed"
+  - key: mobile.form_list.conflict_keep
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Keep my changes and save over theirs"
+  - key: mobile.form_list.conflict_reload
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Load the latest version"
+  - key: mobile.form_list.conflict_keep_hint
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your changes will replace the newer version when you save."
+  - key: mobile.form_list.conflict_delete_body
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This entry was changed by someone else, so it was not changed. Reload the list to see the latest version."
+  - key: mobile.form_list.conflict_reload_list
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reload the list"
+  - key: mobile.form_list.login_required
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to see your entries."
+  - key: mobile.form_list.forbidden
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not use this list."
+  - key: mobile.form_list.invalid_link
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This link does not describe a valid list state."
+  - key: mobile.form_list.show_all
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Show the whole list"
+  - key: mobile.form_list.sort_by
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sort by"
+  - key: mobile.form_list.previous
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Previous"
+  - key: mobile.form_list.next
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Next"
+  - key: mobile.form_list.history_empty
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No earlier versions are available."
+  - key: mobile.form_list.history_current
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Current version"
+  - key: mobile.form_list.history_compare
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Compare selected"
+  - key: mobile.form_list.history_compare_current
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Compare with current"
+  - key: mobile.form_list.history_restore
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore this version"
+  - key: mobile.form_list.history_restore_preview
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "What a restore would change"
+  - key: mobile.form_list.history_restore_confirm
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore"
+  - key: mobile.form_list.history_restore_only_possible
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore only what can be restored"
+  - key: mobile.form_list.history_blocked_title
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Some fields cannot be restored"
+  - key: mobile.form_list.history_nothing_to_restore
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The entry already matches this version."
+  - key: mobile.form_list.history_checks
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Select two versions to compare"
+  - key: mobile.form_list.history_available_no
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "file no longer available"
+  - key: mobile.form_list.history_download
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Download"
+  - key: mobile.form_list.history_download_failed
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This file could not be downloaded. Try again."
+  - key: mobile.form_list.history_download_denied
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not download this file."
+  - key: mobile.form_list.history_download_gone
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This file is no longer available."
+  - key: mobile.form_list.history_download_saved
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The file is in the app storage; this phone has no way to open it from here."
+  - key: mobile.form_list.history_denied
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The history of this entry is not available to you."
+  - key: mobile.form_list.history_op_create
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Created"
+  - key: mobile.form_list.history_op_update
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Updated"
+  - key: mobile.form_list.history_op_delete
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Deleted"
+  - key: mobile.form_list.history_op_restore
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restored"
+  - key: mobile.form_list.history_op_baseline
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Earlier state"
+  - key: mobile.form_list.history_op_exclude
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Excluded from analysis"
+  - key: mobile.form_list.history_op_include
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Included again"
+  - key: mobile.form_list.history_door_form
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "form"
+  - key: mobile.form_list.history_door_admin
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "administration"
+  - key: mobile.form_list.history_door_quick_action
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "quick action"
+  - key: mobile.form_list.history_door_job
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "scheduled job"
+  - key: mobile.form_list.history_door_import
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "import"
+  - key: mobile.form_list.history_door_system
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "system"
+  - key: mobile.form_list.history_door_plugin
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "plugin"
+  - key: mobile.form_list.history_actor_user
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "user"
+  - key: mobile.form_list.history_actor_visitor
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "visitor"
+  - key: mobile.form_list.history_actor_system
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "system"
+  - key: mobile.form_list.history_actor_job
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "job"
+  - key: mobile.form_list.history_actor_on_behalf
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "on behalf"
+  - key: mobile.form_list.history_on_behalf_by
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "on behalf by"
+  - key: mobile.form_list.history_unknown_actor
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "unknown"
+  - key: mobile.form_list.history_user_fallback
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: [id]
+    required_placeholders: []
+    defaults:
+      en-GB: "user {{id}}"
+  - key: mobile.form_list.history_from_version
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: [version]
+    required_placeholders: []
+    defaults:
+      en-GB: "from version {{version}}"
+  - key: mobile.form_list.history_via
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "via"
+  - key: mobile.form_list.history_by
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "by"
+  - key: mobile.form_list.nothing_changed
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Nothing changed."
+  - key: mobile.form_list.empty_cell
+    format: text
+    audience: mobile
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Empty"
+  - key: mobile.form_user_input.on_behalf_title
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Fill in for"
+  - key: mobile.form_user_input.on_behalf_search
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Search participants"
+  - key: mobile.form_user_input.on_behalf_clear
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Clear selection"
+  - key: mobile.form_user_input.on_behalf_self
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Myself"
+  - key: mobile.form_user_input.on_behalf_empty
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No managed participants match."
+  - key: mobile.form_user_input.on_behalf_load_failed
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The participant list could not be loaded."
+  - key: mobile.form_user_input.on_behalf_previous
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Previous"
+  - key: mobile.form_user_input.on_behalf_next
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Next"
+  - key: mobile.form_user_input.on_behalf_close
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Close"
+  - key: mobile.form_user_input.on_behalf_pick
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Choose a participant"
+  - key: mobile.form_user_input.submit
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Submit"
+  - key: mobile.form_user_input.alert_success_title
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Success"
+  - key: mobile.form_user_input.alert_error_title
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Error"
+  - key: mobile.form_user_input.confirm_message
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Are you sure you want to submit?"
+  - key: mobile.form_user_input.cancel
+    format: text
+    audience: mobile
+    group: form_user_input
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cancel"
+  - key: mobile.validate.label_password
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Password"
+  - key: mobile.validate.label_password_confirm
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Confirm password"
+  - key: mobile.validate.label_submit
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Activate account"
+  - key: mobile.validate.error_title
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Error"
+  - key: mobile.validate.passwords_mismatch
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Passwords do not match"
+  - key: mobile.validate.invalid_link
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid validation link"
+  - key: mobile.validate.activated_title
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Account activated"
+  - key: mobile.validate.activated_message
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You can now log in."
+  - key: mobile.validate.failed_title
+    format: text
+    audience: mobile
+    group: validate
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Activation failed"
+  - key: mobile.reset_password.label_email
+    format: text
+    audience: mobile
+    group: reset_password
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Email"
+  - key: mobile.reset_password.label_submit
+    format: text
+    audience: mobile
+    group: reset_password
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Send reset link"
+  - key: mobile.reset_password.sent_title
+    format: text
+    audience: mobile
+    group: reset_password
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reset link sent"
+  - key: mobile.reset_password.sent_message
+    format: text
+    audience: mobile
+    group: reset_password
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Check your email."
+  - key: mobile.reset_password.failed_title
+    format: text
+    audience: mobile
+    group: reset_password
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Request failed"
+  - key: mobile.error_screen.title
+    format: text
+    audience: mobile
+    group: error_screen
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Something went wrong"
+  - key: mobile.error_screen.retry
+    format: text
+    audience: mobile
+    group: error_screen
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Retry"
+  - key: mobile.error_screen.continue
+    format: text
+    audience: mobile
+    group: error_screen
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Continue"
+  - key: mobile.plugin_version_mismatch_banner.hint_host_newer
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Ship a new EAS build so the app picks up the new plugin code."
+  - key: mobile.plugin_version_mismatch_banner.hint_app_newer
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Update the host plugin so its version matches the app."
+  - key: mobile.plugin_version_mismatch_banner.hint_not_bundled
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This plugin has no mobile package in the current EAS profile. The web app will continue to work via the \"open on web\" fallback."
+  - key: mobile.plugin_version_mismatch_banner.title_one
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: [count]
+    required_placeholders: []
+    defaults:
+      en-GB: "{{count}} plugin out of sync"
+  - key: mobile.plugin_version_mismatch_banner.title_many
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: [count]
+    required_placeholders: []
+    defaults:
+      en-GB: "{{count}} plugins out of sync"
+  - key: mobile.plugin_version_mismatch_banner.dismiss
+    format: text
+    audience: mobile
+    group: plugin_version_mismatch_banner
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Dismiss for this session"
+  - key: mobile.page_list.empty
+    format: text
+    audience: mobile
+    group: page_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No pages available"
+  - key: mobile.entry_table.empty
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries found."
+  - key: mobile.entry_table.delete_title
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete entry"
+  - key: mobile.entry_table.delete_body
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This action cannot be undone."
+  - key: mobile.entry_table.error_title
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Error"
+  - key: mobile.entry_table.delete_failed
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to delete entry."
+  - key: mobile.entry_table.cancel
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cancel"
+  - key: mobile.entry_table.delete
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete"
+  - key: mobile.entry_table.add_new_label
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Add new entry"
+  - key: mobile.entry_table.add_new
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Add new"
+  - key: mobile.entry_table.edit_entry
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: [id]
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit entry {{id}}"
+  - key: mobile.entry_table.edit
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit"
+  - key: mobile.entry_table.delete_entry
+    format: text
+    audience: mobile
+    group: entry_table
+    placeholders: [id]
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete entry {{id}}"
+  - key: mobile.system_surfaces.no_access_title
+    format: text
+    audience: mobile
+    group: system_surfaces
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Access denied"
+  - key: mobile.system_surfaces.not_found_title
+    format: text
+    audience: mobile
+    group: system_surfaces
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Page not found"
+  - key: mobile.system_surfaces.missing_title
+    format: text
+    audience: mobile
+    group: system_surfaces
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Content unavailable"

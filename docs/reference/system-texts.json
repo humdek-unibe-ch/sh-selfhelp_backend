@@ -1,0 +1,4965 @@
+{
+    "version": 1,
+    "texts": [
+        {
+            "key": "mail.2fa.body",
+            "format": "html",
+            "audience": "mail",
+            "group": "2fa",
+            "placeholders": [
+                "system.user_name",
+                "system.user_code"
+            ],
+            "required_placeholders": [
+                "system.user_code"
+            ],
+            "defaults": {
+                "en-GB": "<h2>Two-Factor Authentication</h2>\n<p>Hello {{system.user_name}},</p>\n<p>Your verification code is:</p>\n<p style=\"text-align: center\"><span class=\"email-code\">{{system.user_code}}</span></p>\n<p>This code expires in <strong>10 minutes</strong>. Do not share it with anyone.</p>\n<hr>\n<p class=\"email-muted\">This is an automated message from the SelfHelp Platform. Please do not reply to this email.</p>\n",
+                "de-CH": "<h2>Zwei-Faktor-Authentifizierung</h2>\n<p>Hallo {{system.user_name}},</p>\n<p>Ihr Verifizierungscode lautet:</p>\n<p style=\"text-align: center\"><span class=\"email-code\">{{system.user_code}}</span></p>\n<p>Dieser Code läuft in <strong>10 Minuten</strong> ab. Bitte geben Sie ihn nicht weiter.</p>\n<hr>\n<p class=\"email-muted\">Dies ist eine automatisch generierte Nachricht der SelfHelp-Plattform. Bitte antworten Sie nicht auf diese E-Mail.</p>\n"
+            }
+        },
+        {
+            "key": "mail.2fa.subject",
+            "format": "text",
+            "audience": "mail",
+            "group": "2fa",
+            "placeholders": [
+                "system.user_name",
+                "system.user_code"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your verification code",
+                "de-CH": "Ihr Verifizierungscode"
+            }
+        },
+        {
+            "key": "mail.confirm.body",
+            "format": "html",
+            "audience": "mail",
+            "group": "confirm",
+            "placeholders": [
+                "system.user_name",
+                "system.special.activation_link"
+            ],
+            "required_placeholders": [
+                "system.special.activation_link"
+            ],
+            "defaults": {
+                "en-GB": "<h2>Welcome to SelfHelp Platform!</h2>\n<p>Hello {{system.user_name}},</p>\n<p>Thank you for registering with our platform. To complete your registration and activate your account, please click the button below:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.activation_link}}\" class=\"email-button\">Validate Your Account</a></p>\n<p><strong>Important:</strong> This validation link will expire in 24 hours for security reasons.</p>\n<p>If you did not create this account, please ignore this email and the account will remain inactive.</p>\n<hr>\n<p class=\"email-muted\">This is an automated message from the SelfHelp Platform. Please do not reply to this email.</p>\n",
+                "de-CH": "<h2>Willkommen bei der SelfHelp-Plattform!</h2>\n<p>Hallo {{system.user_name}},</p>\n<p>Vielen Dank für Ihre Registrierung. Um Ihre Registrierung abzuschliessen und Ihr Konto zu aktivieren, klicken Sie bitte auf die folgende Schaltfläche:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.activation_link}}\" class=\"email-button\">Konto bestätigen</a></p>\n<p><strong>Wichtig:</strong> Dieser Bestätigungslink läuft aus Sicherheitsgründen in 24 Stunden ab.</p>\n<p>Falls Sie dieses Konto nicht erstellt haben, ignorieren Sie diese E-Mail bitte – das Konto bleibt dann inaktiv.</p>\n<hr>\n<p class=\"email-muted\">Dies ist eine automatisch generierte Nachricht der SelfHelp-Plattform. Bitte antworten Sie nicht auf diese E-Mail.</p>\n"
+            }
+        },
+        {
+            "key": "mail.confirm.subject",
+            "format": "text",
+            "audience": "mail",
+            "group": "confirm",
+            "placeholders": [
+                "system.user_name",
+                "system.special.activation_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Please validate your account",
+                "de-CH": "Bitte bestätigen Sie Ihr Konto"
+            }
+        },
+        {
+            "key": "mail.password_changed.body",
+            "format": "html",
+            "audience": "mail",
+            "group": "password_changed",
+            "placeholders": [
+                "system.user_name",
+                "system.special.platform_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "<h2>Your password was changed</h2>\n<p>Hello {{system.user_name}},</p>\n<p>This is a confirmation that the password for your SelfHelp account was changed successfully.</p>\n<p>If you made this change, no further action is needed.</p>\n<p>If you did not change your password, please reset it again immediately and contact support.</p>\n<p>You can return to the platform here:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.platform_link}}\" class=\"email-button\">Go to the platform</a></p>\n<hr>\n<p class=\"email-muted\">Thank you, the SelfHelp team.</p>\n",
+                "de-CH": "<h2>Ihr Passwort wurde geändert</h2>\n<p>Hallo {{system.user_name}},</p>\n<p>Dies ist eine Bestätigung, dass das Passwort Ihres SelfHelp-Kontos erfolgreich geändert wurde.</p>\n<p>Falls Sie diese Änderung selbst vorgenommen haben, ist keine weitere Aktion erforderlich.</p>\n<p>Falls Sie Ihr Passwort nicht selbst geändert haben, setzen Sie es bitte sofort erneut zurück und kontaktieren Sie den Support.</p>\n<p>Hier gelangen Sie zur Plattform:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.platform_link}}\" class=\"email-button\">Zur Plattform</a></p>\n<hr>\n<p class=\"email-muted\">Vielen Dank, Ihr SelfHelp-Team.</p>\n"
+            }
+        },
+        {
+            "key": "mail.password_changed.subject",
+            "format": "text",
+            "audience": "mail",
+            "group": "password_changed",
+            "placeholders": [
+                "system.user_name",
+                "system.special.platform_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your password was changed",
+                "de-CH": "Ihr Passwort wurde geändert"
+            }
+        },
+        {
+            "key": "mail.recovery.body",
+            "format": "html",
+            "audience": "mail",
+            "group": "recovery",
+            "placeholders": [
+                "system.user_name",
+                "system.special.reset_link"
+            ],
+            "required_placeholders": [
+                "system.special.reset_link"
+            ],
+            "defaults": {
+                "en-GB": "<h2>Reset your password</h2>\n<p>Hello {{system.user_name}},</p>\n<p>We received a request to reset the password for your SelfHelp Platform account. Click the button below to choose a new password:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.reset_link}}\" class=\"email-button\">Reset Password</a></p>\n<p><strong>Important:</strong> This link will expire in 1 hour for security reasons.</p>\n<p>If you did not request a password reset, please ignore this email — your password will remain unchanged.</p>\n<hr>\n<p class=\"email-muted\">This is an automated message from the SelfHelp Platform. Please do not reply to this email.</p>\n",
+                "de-CH": "<h2>Passwort zurücksetzen</h2>\n<p>Hallo {{system.user_name}},</p>\n<p>Wir haben eine Anfrage zum Zurücksetzen des Passworts für Ihr SelfHelp-Konto erhalten. Klicken Sie auf die folgende Schaltfläche, um ein neues Passwort zu wählen:</p>\n<p style=\"text-align: center\"><a href=\"{{system.special.reset_link}}\" class=\"email-button\">Passwort zurücksetzen</a></p>\n<p><strong>Wichtig:</strong> Dieser Link läuft aus Sicherheitsgründen in 1 Stunde ab.</p>\n<p>Falls Sie kein Zurücksetzen Ihres Passworts angefordert haben, ignorieren Sie diese E-Mail bitte – Ihr Passwort bleibt unverändert.</p>\n<hr>\n<p class=\"email-muted\">Dies ist eine automatisch generierte Nachricht der SelfHelp-Plattform. Bitte antworten Sie nicht auf diese E-Mail.</p>\n"
+            }
+        },
+        {
+            "key": "mail.recovery.subject",
+            "format": "text",
+            "audience": "mail",
+            "group": "recovery",
+            "placeholders": [
+                "system.user_name",
+                "system.special.reset_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reset your password",
+                "de-CH": "Passwort zurücksetzen"
+            }
+        },
+        {
+            "key": "mail.welcome.body",
+            "format": "html",
+            "audience": "mail",
+            "group": "welcome",
+            "placeholders": [
+                "system.user_name",
+                "system.special.platform_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "<h2>Welcome to SelfHelp Platform!</h2>\n<p>Hello {{system.user_name}},</p>\n<p><strong>Congratulations!</strong> Your account has been successfully validated and is now active.</p>\n<p>You can now access all the features of our platform:</p>\n<ul>\n    <li>Access your personalized dashboard</li>\n    <li>Connect with our community</li>\n    <li>Explore available resources and tools</li>\n    <li>Participate in discussions and activities</li>\n</ul>\n<p style=\"text-align: center\"><a href=\"{{system.special.platform_link}}\" class=\"email-button\">Get Started</a></p>\n<p>If you have any questions or need assistance, please don't hesitate to contact our support team.</p>\n<p>Thank you for joining us, and welcome aboard!</p>\n<hr>\n<p class=\"email-muted\">This is an automated message from the SelfHelp Platform.</p>\n",
+                "de-CH": "<h2>Willkommen bei der SelfHelp-Plattform!</h2>\n<p>Hallo {{system.user_name}},</p>\n<p><strong>Herzlichen Glückwunsch!</strong> Ihr Konto wurde erfolgreich bestätigt und ist nun aktiv.</p>\n<p>Sie haben jetzt Zugriff auf alle Funktionen unserer Plattform:</p>\n<ul>\n    <li>Zugriff auf Ihr persönliches Dashboard</li>\n    <li>Austausch mit unserer Community</li>\n    <li>Verfügbare Ressourcen und Tools entdecken</li>\n    <li>Teilnahme an Diskussionen und Aktivitäten</li>\n</ul>\n<p style=\"text-align: center\"><a href=\"{{system.special.platform_link}}\" class=\"email-button\">Loslegen</a></p>\n<p>Bei Fragen oder Anliegen wenden Sie sich bitte an unser Support-Team.</p>\n<p>Vielen Dank für Ihre Anmeldung – herzlich willkommen!</p>\n<hr>\n<p class=\"email-muted\">Dies ist eine automatisch generierte Nachricht der SelfHelp-Plattform.</p>\n"
+            }
+        },
+        {
+            "key": "mail.welcome.subject",
+            "format": "text",
+            "audience": "mail",
+            "group": "welcome",
+            "placeholders": [
+                "system.user_name",
+                "system.special.platform_link"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Welcome to SelfHelp Platform - your account is now active!",
+                "de-CH": "Willkommen bei der SelfHelp-Plattform - Ihr Konto ist nun aktiv!"
+            }
+        },
+        {
+            "key": "mobile.entry_table.add_new",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Add new"
+            }
+        },
+        {
+            "key": "mobile.entry_table.add_new_label",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Add new entry"
+            }
+        },
+        {
+            "key": "mobile.entry_table.cancel",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cancel"
+            }
+        },
+        {
+            "key": "mobile.entry_table.delete",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete"
+            }
+        },
+        {
+            "key": "mobile.entry_table.delete_body",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This action cannot be undone."
+            }
+        },
+        {
+            "key": "mobile.entry_table.delete_entry",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [
+                "id"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete entry {{id}}"
+            }
+        },
+        {
+            "key": "mobile.entry_table.delete_failed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to delete entry."
+            }
+        },
+        {
+            "key": "mobile.entry_table.delete_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete entry"
+            }
+        },
+        {
+            "key": "mobile.entry_table.edit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit"
+            }
+        },
+        {
+            "key": "mobile.entry_table.edit_entry",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [
+                "id"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit entry {{id}}"
+            }
+        },
+        {
+            "key": "mobile.entry_table.empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries found."
+            }
+        },
+        {
+            "key": "mobile.entry_table.error_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "entry_table",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Error"
+            }
+        },
+        {
+            "key": "mobile.error_screen.continue",
+            "format": "text",
+            "audience": "mobile",
+            "group": "error_screen",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Continue"
+            }
+        },
+        {
+            "key": "mobile.error_screen.retry",
+            "format": "text",
+            "audience": "mobile",
+            "group": "error_screen",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Retry"
+            }
+        },
+        {
+            "key": "mobile.error_screen.title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "error_screen",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Something went wrong"
+            }
+        },
+        {
+            "key": "mobile.form_list.action_done",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Done."
+            }
+        },
+        {
+            "key": "mobile.form_list.add",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Add entry"
+            }
+        },
+        {
+            "key": "mobile.form_list.any_value",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Any"
+            }
+        },
+        {
+            "key": "mobile.form_list.back_to_list",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Back to the list"
+            }
+        },
+        {
+            "key": "mobile.form_list.cancel",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cancel"
+            }
+        },
+        {
+            "key": "mobile.form_list.cannot_edit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not edit this entry."
+            }
+        },
+        {
+            "key": "mobile.form_list.clear_search",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Clear search"
+            }
+        },
+        {
+            "key": "mobile.form_list.close",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Close"
+            }
+        },
+        {
+            "key": "mobile.form_list.confirm_delete",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete this entry? This cannot be undone."
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_body",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your changes were not saved, and what you typed is still in the form."
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_delete_body",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This entry was changed by someone else, so it was not changed. Reload the list to see the latest version."
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_keep",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Keep my changes and save over theirs"
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_keep_hint",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your changes will replace the newer version when you save."
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_reload",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Load the latest version"
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_reload_list",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reload the list"
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_review",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Review what changed"
+            }
+        },
+        {
+            "key": "mobile.form_list.conflict_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Someone else changed this entry"
+            }
+        },
+        {
+            "key": "mobile.form_list.created",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry created."
+            }
+        },
+        {
+            "key": "mobile.form_list.delete",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete"
+            }
+        },
+        {
+            "key": "mobile.form_list.deleted",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry deleted."
+            }
+        },
+        {
+            "key": "mobile.form_list.details",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Details"
+            }
+        },
+        {
+            "key": "mobile.form_list.discard_body",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You have changes that are not saved. If you leave now they are lost."
+            }
+        },
+        {
+            "key": "mobile.form_list.discard_confirm",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Discard changes"
+            }
+        },
+        {
+            "key": "mobile.form_list.discard_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Discard your changes?"
+            }
+        },
+        {
+            "key": "mobile.form_list.done",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Done"
+            }
+        },
+        {
+            "key": "mobile.form_list.edit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit"
+            }
+        },
+        {
+            "key": "mobile.form_list.edit_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit entry"
+            }
+        },
+        {
+            "key": "mobile.form_list.empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries yet."
+            }
+        },
+        {
+            "key": "mobile.form_list.empty_cell",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Empty"
+            }
+        },
+        {
+            "key": "mobile.form_list.empty_filtered",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries match your search or filters."
+            }
+        },
+        {
+            "key": "mobile.form_list.entry",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry"
+            }
+        },
+        {
+            "key": "mobile.form_list.filters",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Filters"
+            }
+        },
+        {
+            "key": "mobile.form_list.forbidden",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not use this list."
+            }
+        },
+        {
+            "key": "mobile.form_list.from",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "from"
+            }
+        },
+        {
+            "key": "mobile.form_list.history",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "History"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_actor_job",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "job"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_actor_on_behalf",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "on behalf"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_actor_system",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "system"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_actor_user",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "user"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_actor_visitor",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "visitor"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_available_no",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "file no longer available"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_blocked_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Some fields cannot be restored"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_by",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "by"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_checks",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Select two versions to compare"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_compare",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Compare selected"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_compare_current",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Compare with current"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_current",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Current version"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_denied",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The history of this entry is not available to you."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_admin",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "administration"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_form",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "form"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_import",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "import"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_job",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "scheduled job"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_plugin",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "plugin"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_quick_action",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "quick action"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_door_system",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "system"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_download",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Download"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_download_denied",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not download this file."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_download_failed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This file could not be downloaded. Try again."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_download_gone",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This file is no longer available."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_download_saved",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The file is in the app storage; this phone has no way to open it from here."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No earlier versions are available."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_from_version",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [
+                "version"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "from version {{version}}"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_nothing_to_restore",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The entry already matches this version."
+            }
+        },
+        {
+            "key": "mobile.form_list.history_on_behalf_by",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "on behalf by"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_baseline",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Earlier state"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_create",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Created"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_delete",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Deleted"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_exclude",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Excluded from analysis"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_include",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Included again"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_restore",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restored"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_op_update",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Updated"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_restore",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore this version"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_restore_confirm",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_restore_only_possible",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore only what can be restored"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_restore_preview",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "What a restore would change"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_unknown_actor",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "unknown"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_user_fallback",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [
+                "id"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "user {{id}}"
+            }
+        },
+        {
+            "key": "mobile.form_list.history_via",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "via"
+            }
+        },
+        {
+            "key": "mobile.form_list.invalid_link",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This link does not describe a valid list state."
+            }
+        },
+        {
+            "key": "mobile.form_list.keep_editing",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Keep editing"
+            }
+        },
+        {
+            "key": "mobile.form_list.load_failed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The list could not be loaded."
+            }
+        },
+        {
+            "key": "mobile.form_list.loading",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Loading entries"
+            }
+        },
+        {
+            "key": "mobile.form_list.login_required",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to see your entries."
+            }
+        },
+        {
+            "key": "mobile.form_list.next",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Next"
+            }
+        },
+        {
+            "key": "mobile.form_list.no",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No"
+            }
+        },
+        {
+            "key": "mobile.form_list.no_form",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list has no form to create or edit entries."
+            }
+        },
+        {
+            "key": "mobile.form_list.not_configured",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list is not configured yet."
+            }
+        },
+        {
+            "key": "mobile.form_list.not_found",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This entry no longer exists or you may not open it."
+            }
+        },
+        {
+            "key": "mobile.form_list.nothing_changed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Nothing changed."
+            }
+        },
+        {
+            "key": "mobile.form_list.previous",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Previous"
+            }
+        },
+        {
+            "key": "mobile.form_list.refresh",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Refresh"
+            }
+        },
+        {
+            "key": "mobile.form_list.refresh_failed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The list could not be refreshed. The entries shown may be out of date."
+            }
+        },
+        {
+            "key": "mobile.form_list.reset_filters",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reset search and filters"
+            }
+        },
+        {
+            "key": "mobile.form_list.restored",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Version restored."
+            }
+        },
+        {
+            "key": "mobile.form_list.retry",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Try again"
+            }
+        },
+        {
+            "key": "mobile.form_list.saved",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry saved."
+            }
+        },
+        {
+            "key": "mobile.form_list.search",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Search"
+            }
+        },
+        {
+            "key": "mobile.form_list.search_short",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Type at least 2 characters to search."
+            }
+        },
+        {
+            "key": "mobile.form_list.show_all",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Show the whole list"
+            }
+        },
+        {
+            "key": "mobile.form_list.sort_by",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sort by"
+            }
+        },
+        {
+            "key": "mobile.form_list.to",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "to"
+            }
+        },
+        {
+            "key": "mobile.form_list.updating",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Updating"
+            }
+        },
+        {
+            "key": "mobile.form_list.view",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "View"
+            }
+        },
+        {
+            "key": "mobile.form_list.yes",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Yes"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.alert_error_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Error"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.alert_success_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Success"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.cancel",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cancel"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.confirm_message",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Are you sure you want to submit?"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_clear",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Clear selection"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_close",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Close"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No managed participants match."
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_load_failed",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The participant list could not be loaded."
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_next",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Next"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_pick",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Choose a participant"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_previous",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Previous"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_search",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Search participants"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_self",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Myself"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.on_behalf_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Fill in for"
+            }
+        },
+        {
+            "key": "mobile.form_user_input.submit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "form_user_input",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Submit"
+            }
+        },
+        {
+            "key": "mobile.page_list.empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "page_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No pages available"
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.dismiss",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Dismiss for this session"
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.hint_app_newer",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Update the host plugin so its version matches the app."
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.hint_host_newer",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Ship a new EAS build so the app picks up the new plugin code."
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.hint_not_bundled",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This plugin has no mobile package in the current EAS profile. The web app will continue to work via the \"open on web\" fallback."
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.title_many",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [
+                "count"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "{{count}} plugins out of sync"
+            }
+        },
+        {
+            "key": "mobile.plugin_version_mismatch_banner.title_one",
+            "format": "text",
+            "audience": "mobile",
+            "group": "plugin_version_mismatch_banner",
+            "placeholders": [
+                "count"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "{{count}} plugin out of sync"
+            }
+        },
+        {
+            "key": "mobile.reset_password.failed_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "reset_password",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Request failed"
+            }
+        },
+        {
+            "key": "mobile.reset_password.label_email",
+            "format": "text",
+            "audience": "mobile",
+            "group": "reset_password",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Email"
+            }
+        },
+        {
+            "key": "mobile.reset_password.label_submit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "reset_password",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Send reset link"
+            }
+        },
+        {
+            "key": "mobile.reset_password.sent_message",
+            "format": "text",
+            "audience": "mobile",
+            "group": "reset_password",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Check your email."
+            }
+        },
+        {
+            "key": "mobile.reset_password.sent_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "reset_password",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reset link sent"
+            }
+        },
+        {
+            "key": "mobile.system_surfaces.missing_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "system_surfaces",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Content unavailable"
+            }
+        },
+        {
+            "key": "mobile.system_surfaces.no_access_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "system_surfaces",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Access denied"
+            }
+        },
+        {
+            "key": "mobile.system_surfaces.not_found_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "system_surfaces",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page not found"
+            }
+        },
+        {
+            "key": "mobile.update_available.dismiss_button",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_available",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Dismiss for this session"
+            }
+        },
+        {
+            "key": "mobile.update_available.store_button",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_available",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Open store"
+            }
+        },
+        {
+            "key": "mobile.update_available.text",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_available",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "A new version of the app is available."
+            }
+        },
+        {
+            "key": "mobile.update_available.title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_available",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Update available"
+            }
+        },
+        {
+            "key": "mobile.update_required.checking",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_required",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Checking for an update…"
+            }
+        },
+        {
+            "key": "mobile.update_required.store_button",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_required",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Open store"
+            }
+        },
+        {
+            "key": "mobile.update_required.text",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_required",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Please update the app to continue."
+            }
+        },
+        {
+            "key": "mobile.update_required.title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_required",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Update required"
+            }
+        },
+        {
+            "key": "mobile.update_required.try_again_button",
+            "format": "text",
+            "audience": "mobile",
+            "group": "update_required",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Try again"
+            }
+        },
+        {
+            "key": "mobile.validate.activated_message",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You can now log in."
+            }
+        },
+        {
+            "key": "mobile.validate.activated_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Account activated"
+            }
+        },
+        {
+            "key": "mobile.validate.error_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Error"
+            }
+        },
+        {
+            "key": "mobile.validate.failed_title",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Activation failed"
+            }
+        },
+        {
+            "key": "mobile.validate.invalid_link",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid validation link"
+            }
+        },
+        {
+            "key": "mobile.validate.label_password",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Password"
+            }
+        },
+        {
+            "key": "mobile.validate.label_password_confirm",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Confirm password"
+            }
+        },
+        {
+            "key": "mobile.validate.label_submit",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Activate account"
+            }
+        },
+        {
+            "key": "mobile.validate.passwords_mismatch",
+            "format": "text",
+            "audience": "mobile",
+            "group": "validate",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Passwords do not match"
+            }
+        },
+        {
+            "key": "server.auth.access_token_missing",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No access token provided. Logout cannot be completed."
+            }
+        },
+        {
+            "key": "server.auth.authentication_required",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Authentication required"
+            }
+        },
+        {
+            "key": "server.auth.invalid_credentials",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid credentials"
+            }
+        },
+        {
+            "key": "server.auth.invalid_json",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid JSON payload."
+            }
+        },
+        {
+            "key": "server.auth.invalid_language",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid language ID"
+            }
+        },
+        {
+            "key": "server.auth.invalid_refresh_token",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid or expired refresh token."
+            }
+        },
+        {
+            "key": "server.auth.invalid_refresh_token_json",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid JSON payload for refresh token."
+            }
+        },
+        {
+            "key": "server.auth.invalid_verification_code",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid or expired verification code"
+            }
+        },
+        {
+            "key": "server.auth.login_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred during login."
+            }
+        },
+        {
+            "key": "server.auth.logout_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred during logout."
+            }
+        },
+        {
+            "key": "server.auth.not_authenticated",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "User not authenticated"
+            }
+        },
+        {
+            "key": "server.auth.refresh_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred while refreshing the token."
+            }
+        },
+        {
+            "key": "server.auth.set_language_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while setting user language."
+            }
+        },
+        {
+            "key": "server.auth.too_many_attempts",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Too many failed attempts. Please try again later."
+            }
+        },
+        {
+            "key": "server.auth.too_many_reset_requests",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Too many reset requests. Please try again later."
+            }
+        },
+        {
+            "key": "server.auth.two_factor_email_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to send 2FA email."
+            }
+        },
+        {
+            "key": "server.auth.two_factor_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred during two-factor verification."
+            }
+        },
+        {
+            "key": "server.auth.user_not_found",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "User not found"
+            }
+        },
+        {
+            "key": "server.events.mercure_host_mismatch",
+            "format": "text",
+            "audience": "server",
+            "group": "events",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Browser Mercure cookie mode requires MERCURE_PUBLIC_URL to use the same host as the API request host. Put the hub behind the same public host as the app/API."
+            }
+        },
+        {
+            "key": "server.events.mercure_not_configured",
+            "format": "text",
+            "audience": "server",
+            "group": "events",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Mercure JWT secret is not configured"
+            }
+        },
+        {
+            "key": "server.form.delete_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to delete form data or record not found"
+            }
+        },
+        {
+            "key": "server.form.delete_forbidden",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You do not have permission to delete this entry."
+            }
+        },
+        {
+            "key": "server.form.delete_not_bound",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This delete action is not bound to a data table."
+            }
+        },
+        {
+            "key": "server.form.empty_form_data",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Form data cannot be empty"
+            }
+        },
+        {
+            "key": "server.form.field_name_not_string",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field names must be strings"
+            }
+        },
+        {
+            "key": "server.form.field_name_too_long",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field name '{{field}}' is too long (max 255 characters)"
+            }
+        },
+        {
+            "key": "server.form.field_not_allowed",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field '{{field}}' is not allowed in form data"
+            }
+        },
+        {
+            "key": "server.form.file_type",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This type of file is not accepted here."
+            }
+        },
+        {
+            "key": "server.form.form_not_available",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This form is not available"
+            }
+        },
+        {
+            "key": "server.form.format_email",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not an email address."
+            }
+        },
+        {
+            "key": "server.form.format_url",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not a web address."
+            }
+        },
+        {
+            "key": "server.form.invalid",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This value is not valid."
+            }
+        },
+        {
+            "key": "server.form.invalid_file_value",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The file field \"{{field}}\" takes an uploaded file, not a value."
+            }
+        },
+        {
+            "key": "server.form.invalid_form_data",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field",
+                "message"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The entry could not be saved: {{field}}: {{message}}"
+            }
+        },
+        {
+            "key": "server.form.invalid_section_type",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid section type for submission"
+            }
+        },
+        {
+            "key": "server.form.invalid_section_type_delete",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid section type for delete operation"
+            }
+        },
+        {
+            "key": "server.form.invalid_translation_format",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field '{{field}}' contains invalid translation data format"
+            }
+        },
+        {
+            "key": "server.form.max",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "max"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The value must be at most {{max}}."
+            }
+        },
+        {
+            "key": "server.form.max_date",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "date"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The date must not be after {{date}}."
+            }
+        },
+        {
+            "key": "server.form.max_length",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "max"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "At most {{max}} characters."
+            }
+        },
+        {
+            "key": "server.form.min",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "min"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The value must be at least {{min}}."
+            }
+        },
+        {
+            "key": "server.form.min_date",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "date"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The date must not be before {{date}}."
+            }
+        },
+        {
+            "key": "server.form.not_available",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This field is not available."
+            }
+        },
+        {
+            "key": "server.form.only_one",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Only one value is allowed."
+            }
+        },
+        {
+            "key": "server.form.option",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not one of the offered choices."
+            }
+        },
+        {
+            "key": "server.form.protected_field",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The field \"{{field}}\" is not a value a form can set."
+            }
+        },
+        {
+            "key": "server.form.read_only",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This field cannot be changed."
+            }
+        },
+        {
+            "key": "server.form.record_not_found",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Record not found"
+            }
+        },
+        {
+            "key": "server.form.required",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This field is required."
+            }
+        },
+        {
+            "key": "server.form.required_now",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This field is required now, so the earlier version without it cannot be restored."
+            }
+        },
+        {
+            "key": "server.form.save_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to save form data"
+            }
+        },
+        {
+            "key": "server.form.section_not_found",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Section not found"
+            }
+        },
+        {
+            "key": "server.form.section_not_on_page",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Section does not belong to this page"
+            }
+        },
+        {
+            "key": "server.form.stale_version",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The entry was changed by someone else. Reload it and try again."
+            }
+        },
+        {
+            "key": "server.form.too_many_choices",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "max"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Choose at most {{max}}."
+            }
+        },
+        {
+            "key": "server.form.too_many_files",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "max"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "At most {{max}} files."
+            }
+        },
+        {
+            "key": "server.form.type_boolean",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not a yes/no value."
+            }
+        },
+        {
+            "key": "server.form.type_date",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not a valid date (YYYY-MM-DD)."
+            }
+        },
+        {
+            "key": "server.form.type_datetime",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not a valid date and time."
+            }
+        },
+        {
+            "key": "server.form.type_number",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This is not a number."
+            }
+        },
+        {
+            "key": "server.form.unknown_field",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The field \"{{field}}\" is not an input of this form."
+            }
+        },
+        {
+            "key": "server.form.update_based_on_not_object",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "update_based_on must be a JSON object."
+            }
+        },
+        {
+            "key": "server.form.update_based_on_required",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An update names the entry it changes (update_based_on)."
+            }
+        },
+        {
+            "key": "server.form.update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to update form data"
+            }
+        },
+        {
+            "key": "server.form.update_forbidden",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You do not have permission to update this entry."
+            }
+        },
+        {
+            "key": "server.form.value_not_scalar",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field '{{field}}' must contain a scalar value"
+            }
+        },
+        {
+            "key": "server.form.value_too_long",
+            "format": "text",
+            "audience": "server",
+            "group": "form",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field '{{field}}' value is too long (max 65535 characters)"
+            }
+        },
+        {
+            "key": "server.form_list.action_not_available",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This action is not available for the entry any more."
+            }
+        },
+        {
+            "key": "server.form_list.action_save_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The action could not be saved."
+            }
+        },
+        {
+            "key": "server.form_list.edit_forbidden",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not edit this entry."
+            }
+        },
+        {
+            "key": "server.form_list.expected_version_required",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The version of the entry you are changing is required (expected_version)."
+            }
+        },
+        {
+            "key": "server.form_list.field_not_restorable",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [
+                "field"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The field \"{{field}}\" cannot be restored here."
+            }
+        },
+        {
+            "key": "server.form_list.file_not_found",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "File not found"
+            }
+        },
+        {
+            "key": "server.form_list.form_inside_list",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An Entry List with Form is already a form: put the inputs directly in the list."
+            }
+        },
+        {
+            "key": "server.form_list.history_disabled",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list does not show the history of entries."
+            }
+        },
+        {
+            "key": "server.form_list.history_forbidden",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You do not have permission to see the history of this entry."
+            }
+        },
+        {
+            "key": "server.form_list.invalid_expected_version",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "expected_version must be a whole number of 1 or more."
+            }
+        },
+        {
+            "key": "server.form_list.invalid_language_id",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "`language_id` is a language id."
+            }
+        },
+        {
+            "key": "server.form_list.invalid_request",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The request is not valid."
+            }
+        },
+        {
+            "key": "server.form_list.invalid_route",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "`route` must name route parameters with text values, like route[record_id]=7."
+            }
+        },
+        {
+            "key": "server.form_list.invalid_version_range",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "`from` and `to` are version numbers."
+            }
+        },
+        {
+            "key": "server.form_list.operation_disabled",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [
+                "operation"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list does not allow to {{operation}} entries."
+            }
+        },
+        {
+            "key": "server.form_list.page_id_required",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "`page_id` is required."
+            }
+        },
+        {
+            "key": "server.form_list.restore_blocked",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [
+                "version"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Version {{version}} cannot be restored as it is: some of its values no longer fit this form."
+            }
+        },
+        {
+            "key": "server.form_list.restore_forbidden",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not restore this entry."
+            }
+        },
+        {
+            "key": "server.form_list.sign_in_actions",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to work with entries."
+            }
+        },
+        {
+            "key": "server.form_list.sign_in_history",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to see the history of entries."
+            }
+        },
+        {
+            "key": "server.form_list.sign_in_list",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to see your entries."
+            }
+        },
+        {
+            "key": "server.form_list.sign_in_own_entries",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to work with your entries."
+            }
+        },
+        {
+            "key": "server.form_list.table_mismatch",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The form does not write into the table of this list."
+            }
+        },
+        {
+            "key": "server.form_list.unknown_action",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Unknown quick action."
+            }
+        },
+        {
+            "key": "server.form_list.validation_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Validation failed"
+            }
+        },
+        {
+            "key": "server.form_list.whole_number",
+            "format": "text",
+            "audience": "server",
+            "group": "form_list",
+            "placeholders": [
+                "name"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "`{{name}}` is a whole number."
+            }
+        },
+        {
+            "key": "server.page.not_found",
+            "format": "text",
+            "audience": "server",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page not found"
+            }
+        },
+        {
+            "key": "server.page.not_open_access",
+            "format": "text",
+            "audience": "server",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page is not open access"
+            }
+        },
+        {
+            "key": "server.page.path_required",
+            "format": "text",
+            "audience": "server",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Missing required query parameter: path"
+            }
+        },
+        {
+            "key": "server.password_reset.failed",
+            "format": "text",
+            "audience": "server",
+            "group": "password_reset",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while resetting the password."
+            }
+        },
+        {
+            "key": "server.password_reset.invalid_link",
+            "format": "text",
+            "audience": "server",
+            "group": "password_reset",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This password-reset link is invalid or has expired."
+            }
+        },
+        {
+            "key": "server.password_reset.request_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "password_reset",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Unable to process the password-reset request."
+            }
+        },
+        {
+            "key": "server.profile.account_delete_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while deleting account."
+            }
+        },
+        {
+            "key": "server.profile.email_mismatch",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Email confirmation does not match your account email"
+            }
+        },
+        {
+            "key": "server.profile.invalid_timezone",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid timezone ID"
+            }
+        },
+        {
+            "key": "server.profile.name_update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while updating name."
+            }
+        },
+        {
+            "key": "server.profile.not_a_timezone",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The provided ID is not a valid timezone"
+            }
+        },
+        {
+            "key": "server.profile.password_update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while updating password."
+            }
+        },
+        {
+            "key": "server.profile.preferences_update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while updating communication preferences."
+            }
+        },
+        {
+            "key": "server.profile.system_account",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cannot delete system accounts"
+            }
+        },
+        {
+            "key": "server.profile.timezone_update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while updating timezone."
+            }
+        },
+        {
+            "key": "server.profile.wrong_password",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Current password is incorrect"
+            }
+        },
+        {
+            "key": "server.registration.code_required",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "A registration code is required."
+            }
+        },
+        {
+            "key": "server.registration.code_used",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This registration code has already been used."
+            }
+        },
+        {
+            "key": "server.registration.code_without_group",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Registration code has no group assigned."
+            }
+        },
+        {
+            "key": "server.registration.email_taken",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An account with this email address already exists."
+            }
+        },
+        {
+            "key": "server.registration.failed",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Registration failed. Please try again later."
+            }
+        },
+        {
+            "key": "server.registration.group_missing",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Registration group is not configured for this section."
+            }
+        },
+        {
+            "key": "server.registration.invalid_code",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid registration code."
+            }
+        },
+        {
+            "key": "server.registration.invalid_group",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid registration group configuration."
+            }
+        },
+        {
+            "key": "server.registration.no_section",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No register section found for this page."
+            }
+        },
+        {
+            "key": "server.registration.section_not_loaded",
+            "format": "text",
+            "audience": "server",
+            "group": "registration",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Register section could not be loaded."
+            }
+        },
+        {
+            "key": "server.validation.already_active",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Account is already active."
+            }
+        },
+        {
+            "key": "server.validation.check_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while validating the token."
+            }
+        },
+        {
+            "key": "server.validation.complete_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while completing validation."
+            }
+        },
+        {
+            "key": "server.validation.invalid_request",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The request is not valid."
+            }
+        },
+        {
+            "key": "server.validation.invalid_route_parameters",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid route parameters"
+            }
+        },
+        {
+            "key": "server.validation.invalid_token",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid validation token"
+            }
+        },
+        {
+            "key": "server.validation.system_error",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Validation failed due to system error"
+            }
+        },
+        {
+            "key": "server.validation.token_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "validation",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Token validation failed"
+            }
+        },
+        {
+            "key": "web.entry_table_style.actions",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Actions"
+            }
+        },
+        {
+            "key": "web.entry_table_style.date",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Date"
+            }
+        },
+        {
+            "key": "web.entry_table_style.delete_body",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This action cannot be undone."
+            }
+        },
+        {
+            "key": "web.entry_table_style.delete_record",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [
+                "id"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete record {{id}}"
+            }
+        },
+        {
+            "key": "web.entry_table_style.delete_title",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete entry"
+            }
+        },
+        {
+            "key": "web.entry_table_style.edit_record",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [
+                "id"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit record {{id}}"
+            }
+        },
+        {
+            "key": "web.entry_table_style.empty",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries found."
+            }
+        },
+        {
+            "key": "web.entry_table_style.sort_by",
+            "format": "text",
+            "audience": "web",
+            "group": "entry_table_style",
+            "placeholders": [
+                "column"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sort by {{column}}"
+            }
+        },
+        {
+            "key": "web.form_list.action_done",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Done."
+            }
+        },
+        {
+            "key": "web.form_list.add",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Add entry"
+            }
+        },
+        {
+            "key": "web.form_list.back_to_list",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Back to the list"
+            }
+        },
+        {
+            "key": "web.form_list.cancel",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cancel"
+            }
+        },
+        {
+            "key": "web.form_list.cannot_edit",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not edit this entry."
+            }
+        },
+        {
+            "key": "web.form_list.clear_search",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Clear search"
+            }
+        },
+        {
+            "key": "web.form_list.close",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Close"
+            }
+        },
+        {
+            "key": "web.form_list.confirm_delete",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete this entry? This cannot be undone."
+            }
+        },
+        {
+            "key": "web.form_list.conflict_body",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your changes were not saved, and what you typed is still in the form."
+            }
+        },
+        {
+            "key": "web.form_list.conflict_delete_body",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This entry was changed by someone else, so it was not deleted. Reload the list to see the latest version."
+            }
+        },
+        {
+            "key": "web.form_list.conflict_keep",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Keep my changes and save over theirs"
+            }
+        },
+        {
+            "key": "web.form_list.conflict_keep_hint",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your changes will replace the newer version when you press save."
+            }
+        },
+        {
+            "key": "web.form_list.conflict_reload",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Load the latest version"
+            }
+        },
+        {
+            "key": "web.form_list.conflict_reload_list",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reload the list"
+            }
+        },
+        {
+            "key": "web.form_list.conflict_review",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Review what changed"
+            }
+        },
+        {
+            "key": "web.form_list.conflict_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Someone else changed this entry"
+            }
+        },
+        {
+            "key": "web.form_list.created",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry created."
+            }
+        },
+        {
+            "key": "web.form_list.delete",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Delete"
+            }
+        },
+        {
+            "key": "web.form_list.deleted",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry deleted."
+            }
+        },
+        {
+            "key": "web.form_list.details",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Details"
+            }
+        },
+        {
+            "key": "web.form_list.discard_body",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You have changes that are not saved. If you leave now they are lost."
+            }
+        },
+        {
+            "key": "web.form_list.discard_confirm",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Discard changes"
+            }
+        },
+        {
+            "key": "web.form_list.discard_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Discard your changes?"
+            }
+        },
+        {
+            "key": "web.form_list.edit",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit"
+            }
+        },
+        {
+            "key": "web.form_list.edit_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Edit entry"
+            }
+        },
+        {
+            "key": "web.form_list.empty",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries yet."
+            }
+        },
+        {
+            "key": "web.form_list.empty_filtered",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries match your search or filters."
+            }
+        },
+        {
+            "key": "web.form_list.entry",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry"
+            }
+        },
+        {
+            "key": "web.form_list.filter_any",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Any"
+            }
+        },
+        {
+            "key": "web.form_list.forbidden",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "You may not use this list."
+            }
+        },
+        {
+            "key": "web.form_list.history",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "History"
+            }
+        },
+        {
+            "key": "web.form_list.history_available_no",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "file no longer available"
+            }
+        },
+        {
+            "key": "web.form_list.history_blocked_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Some fields cannot be restored"
+            }
+        },
+        {
+            "key": "web.form_list.history_checks",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Select two versions to compare"
+            }
+        },
+        {
+            "key": "web.form_list.history_compare",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Compare selected"
+            }
+        },
+        {
+            "key": "web.form_list.history_compare_current",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Compare with current"
+            }
+        },
+        {
+            "key": "web.form_list.history_current",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Current version"
+            }
+        },
+        {
+            "key": "web.form_list.history_denied",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The history of this entry is not available to you."
+            }
+        },
+        {
+            "key": "web.form_list.history_empty",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No earlier versions are available."
+            }
+        },
+        {
+            "key": "web.form_list.history_nothing_to_restore",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The entry already matches this version."
+            }
+        },
+        {
+            "key": "web.form_list.history_restore",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore this version"
+            }
+        },
+        {
+            "key": "web.form_list.history_restore_confirm",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore"
+            }
+        },
+        {
+            "key": "web.form_list.history_restore_only_possible",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Restore only what can be restored"
+            }
+        },
+        {
+            "key": "web.form_list.history_restore_preview",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "What a restore would change"
+            }
+        },
+        {
+            "key": "web.form_list.invalid_link",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This link does not describe a valid list state."
+            }
+        },
+        {
+            "key": "web.form_list.keep_editing",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Keep editing"
+            }
+        },
+        {
+            "key": "web.form_list.load_failed",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The list could not be loaded."
+            }
+        },
+        {
+            "key": "web.form_list.loading",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Loading entries"
+            }
+        },
+        {
+            "key": "web.form_list.login_required",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in to see your entries."
+            }
+        },
+        {
+            "key": "web.form_list.next",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Next"
+            }
+        },
+        {
+            "key": "web.form_list.no_form",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list has no form to create or edit entries."
+            }
+        },
+        {
+            "key": "web.form_list.not_configured",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This list is not configured yet."
+            }
+        },
+        {
+            "key": "web.form_list.not_found",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This entry no longer exists or you may not open it."
+            }
+        },
+        {
+            "key": "web.form_list.previous",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Previous"
+            }
+        },
+        {
+            "key": "web.form_list.refresh_failed",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The list could not be refreshed. The entries shown may be out of date."
+            }
+        },
+        {
+            "key": "web.form_list.reset_filters",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reset search and filters"
+            }
+        },
+        {
+            "key": "web.form_list.retry",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Try again"
+            }
+        },
+        {
+            "key": "web.form_list.saved",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry saved."
+            }
+        },
+        {
+            "key": "web.form_list.search",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Search"
+            }
+        },
+        {
+            "key": "web.form_list.search_short",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Type at least 2 characters to search."
+            }
+        },
+        {
+            "key": "web.form_list.show_all",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Show the whole list"
+            }
+        },
+        {
+            "key": "web.form_list.sort_by",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sort by"
+            }
+        },
+        {
+            "key": "web.form_list.view",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "View"
+            }
+        },
+        {
+            "key": "web.form_list.view_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry"
+            }
+        },
+        {
+            "key": "web.form_list_style.first_page",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "First page"
+            }
+        },
+        {
+            "key": "web.form_list_style.last_page",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Last page"
+            }
+        },
+        {
+            "key": "web.form_list_style.no_entries",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No entries."
+            }
+        },
+        {
+            "key": "web.form_list_style.page",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list_style",
+            "placeholders": [
+                "page"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page {{page}}"
+            }
+        },
+        {
+            "key": "web.form_list_style.version_restored",
+            "format": "text",
+            "audience": "web",
+            "group": "form_list_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Version restored."
+            }
+        },
+        {
+            "key": "web.form_style.alert_error_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Error"
+            }
+        },
+        {
+            "key": "web.form_style.alert_success_title",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Success"
+            }
+        },
+        {
+            "key": "web.form_style.cancel",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cancel"
+            }
+        },
+        {
+            "key": "web.form_style.confirm_message",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Are you sure you want to submit?"
+            }
+        },
+        {
+            "key": "web.form_style.field",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Field"
+            }
+        },
+        {
+            "key": "web.form_style.invalid_emails",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [
+                "fields"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Please enter valid email addresses for: {{fields}}"
+            }
+        },
+        {
+            "key": "web.form_style.missing_required",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [
+                "fields"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Please fill in the following required fields: {{fields}}"
+            }
+        },
+        {
+            "key": "web.form_style.page_id_required",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page ID is required for form submission"
+            }
+        },
+        {
+            "key": "web.form_style.participant_not_saved",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The participant could not be saved."
+            }
+        },
+        {
+            "key": "web.form_style.save",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Save"
+            }
+        },
+        {
+            "key": "web.form_style.submit_failed",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Failed to submit form. Please try again."
+            }
+        },
+        {
+            "key": "web.form_style.update",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Update"
+            }
+        },
+        {
+            "key": "web.form_style.version_missing",
+            "format": "text",
+            "audience": "web",
+            "group": "form_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This entry cannot be saved because the page did not say which version of it you are editing. Reload the page and try again."
+            }
+        },
+        {
+            "key": "web.header_brand.logo_alt",
+            "format": "text",
+            "audience": "web",
+            "group": "header_brand",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your Logo"
+            }
+        },
+        {
+            "key": "web.login_style.alert_fail",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Invalid email or password."
+            }
+        },
+        {
+            "key": "web.login_style.error_title",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Error"
+            }
+        },
+        {
+            "key": "web.login_style.label_login",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in"
+            }
+        },
+        {
+            "key": "web.login_style.label_password",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Password"
+            }
+        },
+        {
+            "key": "web.login_style.label_password_reset",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Forgot password?"
+            }
+        },
+        {
+            "key": "web.login_style.label_register",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Create account"
+            }
+        },
+        {
+            "key": "web.login_style.label_user",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Email/Username"
+            }
+        },
+        {
+            "key": "web.login_style.success_message",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Successfully logged in"
+            }
+        },
+        {
+            "key": "web.login_style.success_title",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Success"
+            }
+        },
+        {
+            "key": "web.login_style.title",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Welcome back!"
+            }
+        },
+        {
+            "key": "web.login_style.two_factor_message",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Please verify your identity"
+            }
+        },
+        {
+            "key": "web.login_style.two_factor_title",
+            "format": "text",
+            "audience": "web",
+            "group": "login_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Two-Factor Authentication"
+            }
+        },
+        {
+            "key": "web.not_found_style.button_label",
+            "format": "text",
+            "audience": "web",
+            "group": "not_found_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Back to home"
+            }
+        },
+        {
+            "key": "web.not_found_style.login_label",
+            "format": "text",
+            "audience": "web",
+            "group": "not_found_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Sign in"
+            }
+        },
+        {
+            "key": "web.not_found_style.message",
+            "format": "text",
+            "audience": "web",
+            "group": "not_found_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The page you are looking for does not exist or has been moved."
+            }
+        },
+        {
+            "key": "web.not_found_style.title",
+            "format": "text",
+            "audience": "web",
+            "group": "not_found_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Page not found"
+            }
+        },
+        {
+            "key": "web.on_behalf.choose_again",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Choose again"
+            }
+        },
+        {
+            "key": "web.on_behalf.empty",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No participants found"
+            }
+        },
+        {
+            "key": "web.on_behalf.label",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Enter for a participant"
+            }
+        },
+        {
+            "key": "web.on_behalf.load_more",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Load more"
+            }
+        },
+        {
+            "key": "web.on_behalf.myself",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Myself"
+            }
+        },
+        {
+            "key": "web.on_behalf.result_count",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [
+                "shown",
+                "total"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "{{shown}} of {{total}} participants"
+            }
+        },
+        {
+            "key": "web.on_behalf.saved_for",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [
+                "name"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Saved for {{name}}."
+            }
+        },
+        {
+            "key": "web.on_behalf.saving_for",
+            "format": "text",
+            "audience": "web",
+            "group": "on_behalf",
+            "placeholders": [
+                "name"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Saving for {{name}}"
+            }
+        },
+        {
+            "key": "web.reset_password_style.alert_success",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "If an account exists for that email, a reset link is on its way. Check your inbox (and your spam folder)."
+            }
+        },
+        {
+            "key": "web.reset_password_style.label_back_home",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Back to home"
+            }
+        },
+        {
+            "key": "web.reset_password_style.label_back_to_login",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Back to sign in"
+            }
+        },
+        {
+            "key": "web.reset_password_style.label_pw_reset",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Send reset link"
+            }
+        },
+        {
+            "key": "web.reset_password_style.placeholder",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Enter your email address"
+            }
+        },
+        {
+            "key": "web.reset_password_style.request_label_email",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Email Address"
+            }
+        },
+        {
+            "key": "web.reset_password_style.request_subtitle",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Enter your email address and we will send you a reset link."
+            }
+        },
+        {
+            "key": "web.reset_password_style.request_success_title",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Email Sent"
+            }
+        },
+        {
+            "key": "web.reset_password_style.request_title",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Reset password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_alert_success",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your password has been reset."
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_error_invalid_token",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "This reset link is invalid or has expired. Please request a new one."
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_error_pw_mismatch",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The two passwords do not match."
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_error_pw_short",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Your new password must be at least 8 characters long."
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_label_pw",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "New password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_label_pw_confirm",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Confirm new password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_label_submit",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Set new password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_pw_confirm_placeholder",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Repeat your new password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_pw_placeholder",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Choose a new password"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_redirect_text",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [
+                "seconds"
+            ],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Redirecting to sign in in {{seconds}}s..."
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_success_title",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Password updated"
+            }
+        },
+        {
+            "key": "web.reset_password_style.reset_title",
+            "format": "text",
+            "audience": "web",
+            "group": "reset_password_style",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Set a new password"
+            }
+        }
+    ]
+}
