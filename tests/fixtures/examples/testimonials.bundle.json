@@ -1,6 +1,6 @@
 {
     "format": "selfhelp/page-bundle",
-    "version": "1.0",
+    "version": "3.0",
     "exported_at": "2026-07-06T00:00:00+00:00",
     "core_version": "0.1.x",
     "title": "Testimonials",
@@ -108,22 +108,12 @@
             "url": "/cms/testimonials",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Zitate verwalten"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Manage testimonials"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Zitate verwalten",
+                    "en-GB": "Manage testimonials"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/cms/testimonials",
@@ -138,262 +128,264 @@
                 {
                     "section_name": "testimonials-cms-list",
                     "style_name": "entry-form-list",
-                    "fields": {
-                        "title": {
-                            "de-CH": {
-                                "content": "Zitate"
+                    "properties": {
+                        "list_key": "testimonials",
+                        "list_layout": "table",
+                        "form_presentation": "modal",
+                        "page_size": "25",
+                        "list_columns": [
+                            {
+                                "field": "author",
+                                "sortable": true,
+                                "searchable": true
                             },
-                            "en-GB": {
-                                "content": "Testimonials"
+                            {
+                                "field": "role",
+                                "searchable": true
+                            },
+                            {
+                                "field": "quote",
+                                "searchable": true
+                            },
+                            {
+                                "field": "status",
+                                "sortable": true,
+                                "format": "badge"
                             }
-                        },
-                        "list_key": {
-                            "all": {
-                                "content": "testimonials"
+                        ],
+                        "list_sort": [
+                            {
+                                "field": "entry_date",
+                                "direction": "desc"
                             }
-                        },
-                        "list_layout": {
-                            "all": {
-                                "content": "table"
+                        ],
+                        "list_controls": [
+                            {
+                                "id": "status",
+                                "type": "select",
+                                "field": "status",
+                                "options": [
+                                    {
+                                        "value": "Pending"
+                                    },
+                                    {
+                                        "value": "Approved"
+                                    },
+                                    {
+                                        "value": "Hidden"
+                                    }
+                                ]
                             }
-                        },
-                        "form_presentation": {
-                            "all": {
-                                "content": "modal"
+                        ],
+                        "quick_actions": [
+                            {
+                                "id": "approve",
+                                "set": {
+                                    "status": "Approved"
+                                },
+                                "when": {
+                                    "mode": "or",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Pending"
+                                        },
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Hidden"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "id": "hide",
+                                "set": {
+                                    "status": "Hidden"
+                                },
+                                "when": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Approved"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        "page_size": {
-                            "all": {
-                                "content": "25"
-                            }
-                        },
-                        "list_columns": {
-                            "all": {
-                                "content": "[{\"field\":\"author\",\"label\":{\"de-CH\":\"Autorin / Autor\",\"en-GB\":\"Author\"},\"sortable\":true,\"searchable\":true},{\"field\":\"role\",\"label\":{\"de-CH\":\"Rolle\",\"en-GB\":\"Role\"},\"searchable\":true},{\"field\":\"quote\",\"label\":{\"de-CH\":\"Zitat\",\"en-GB\":\"Quote\"},\"searchable\":true},{\"field\":\"status\",\"label\":{\"de-CH\":\"Status\",\"en-GB\":\"Status\"},\"sortable\":true,\"format\":\"badge\"}]"
-                            }
-                        },
-                        "list_sort": {
-                            "all": {
-                                "content": "[{\"field\":\"entry_date\",\"direction\":\"desc\"}]"
-                            }
-                        },
-                        "list_controls": {
-                            "all": {
-                                "content": "[{\"id\":\"status\",\"type\":\"select\",\"field\":\"status\",\"label\":{\"de-CH\":\"Status\",\"en-GB\":\"Status\"},\"options\":[{\"value\":\"Pending\",\"label\":{\"de-CH\":\"Zu prüfen\",\"en-GB\":\"Pending\"}},{\"value\":\"Approved\",\"label\":{\"de-CH\":\"Freigegeben\",\"en-GB\":\"Approved\"}},{\"value\":\"Hidden\",\"label\":{\"de-CH\":\"Ausgeblendet\",\"en-GB\":\"Hidden\"}}]}]"
-                            }
-                        },
-                        "quick_actions": {
-                            "all": {
-                                "content": "[{\"id\":\"approve\",\"label\":{\"de-CH\":\"Freigeben\",\"en-GB\":\"Approve\"},\"confirm\":{\"de-CH\":\"Dieses Zitat veröffentlichen?\",\"en-GB\":\"Publish this testimonial?\"},\"set\":{\"status\":\"Approved\"},\"when\":{\"mode\":\"or\",\"children\":[{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Pending\"},{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Hidden\"}]}},{\"id\":\"hide\",\"label\":{\"de-CH\":\"Ausblenden\",\"en-GB\":\"Hide\"},\"set\":{\"status\":\"Hidden\"},\"when\":{\"mode\":\"and\",\"children\":[{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Approved\"}]}}]"
-                            }
-                        },
-                        "own_entries_only": {
-                            "all": {
-                                "content": "0"
-                            }
-                        },
-                        "allow_create": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_update": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_delete": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "show_history": {
-                            "all": {
-                                "content": "1"
-                            }
+                        ],
+                        "own_entries_only": "0",
+                        "allow_create": "1",
+                        "allow_update": "1",
+                        "allow_delete": "1",
+                        "show_history": "1"
+                    },
+                    "texts": {
+                        "title": {
+                            "de-CH": "Zitate",
+                            "en-GB": "Testimonials"
                         },
                         "label_add": {
-                            "de-CH": {
-                                "content": "Zitat hinzufügen"
-                            },
-                            "en-GB": {
-                                "content": "Add testimonial"
-                            }
+                            "de-CH": "Zitat hinzufügen",
+                            "en-GB": "Add testimonial"
                         },
                         "label_empty": {
-                            "de-CH": {
-                                "content": "Noch keine Zitate."
-                            },
-                            "en-GB": {
-                                "content": "No testimonials yet."
-                            }
+                            "de-CH": "Noch keine Zitate.",
+                            "en-GB": "No testimonials yet."
                         },
                         "label_search": {
-                            "de-CH": {
-                                "content": "Zitate durchsuchen"
-                            },
-                            "en-GB": {
-                                "content": "Search testimonials"
-                            }
+                            "de-CH": "Zitate durchsuchen",
+                            "en-GB": "Search testimonials"
                         },
                         "label_confirm_delete": {
-                            "de-CH": {
-                                "content": "Dieses Zitat löschen?"
-                            },
-                            "en-GB": {
-                                "content": "Delete this testimonial?"
-                            }
+                            "de-CH": "Dieses Zitat löschen?",
+                            "en-GB": "Delete this testimonial?"
                         },
                         "alert_success": {
-                            "de-CH": {
-                                "content": "Zitat gespeichert."
-                            },
-                            "en-GB": {
-                                "content": "Testimonial saved."
-                            }
+                            "de-CH": "Zitat gespeichert.",
+                            "en-GB": "Testimonial saved."
                         },
                         "btn_save_label": {
-                            "de-CH": {
-                                "content": "Speichern"
-                            },
-                            "en-GB": {
-                                "content": "Save"
-                            }
+                            "de-CH": "Speichern",
+                            "en-GB": "Save"
                         },
                         "btn_update_label": {
-                            "de-CH": {
-                                "content": "Aktualisieren"
-                            },
-                            "en-GB": {
-                                "content": "Update"
-                            }
+                            "de-CH": "Aktualisieren",
+                            "en-GB": "Update"
+                        },
+                        "list_columns.author": {
+                            "de-CH": "Autorin / Autor",
+                            "en-GB": "Author"
+                        },
+                        "list_columns.role": {
+                            "de-CH": "Rolle",
+                            "en-GB": "Role"
+                        },
+                        "list_columns.quote": {
+                            "de-CH": "Zitat",
+                            "en-GB": "Quote"
+                        },
+                        "list_columns.status": {
+                            "de-CH": "Status",
+                            "en-GB": "Status"
+                        },
+                        "list_controls.status": {
+                            "de-CH": "Status",
+                            "en-GB": "Status"
+                        },
+                        "list_controls.status.option.Pending": {
+                            "de-CH": "Zu prüfen",
+                            "en-GB": "Pending"
+                        },
+                        "list_controls.status.option.Approved": {
+                            "de-CH": "Freigegeben",
+                            "en-GB": "Approved"
+                        },
+                        "list_controls.status.option.Hidden": {
+                            "de-CH": "Ausgeblendet",
+                            "en-GB": "Hidden"
+                        },
+                        "quick_actions.approve": {
+                            "de-CH": "Freigeben",
+                            "en-GB": "Approve"
+                        },
+                        "quick_actions.approve.confirm": {
+                            "de-CH": "Dieses Zitat veröffentlichen?",
+                            "en-GB": "Publish this testimonial?"
+                        },
+                        "quick_actions.hide": {
+                            "de-CH": "Ausblenden",
+                            "en-GB": "Hide"
                         }
                     },
                     "children": [
                         {
                             "section_name": "testimonials-form-author",
                             "style_name": "text-input",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "author"
-                                    }
-                                },
+                            "properties": {
+                                "name": "author",
+                                "is_required": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Autorin / Autor"
-                                    },
-                                    "en-GB": {
-                                        "content": "Author"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Autorin / Autor",
+                                    "en-GB": "Author"
                                 }
                             }
                         },
                         {
                             "section_name": "testimonials-form-role",
                             "style_name": "text-input",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "role"
-                                    }
-                                },
+                            "properties": {
+                                "name": "role",
+                                "translatable": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Rolle"
-                                    },
-                                    "en-GB": {
-                                        "content": "Role"
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Rolle",
+                                    "en-GB": "Role"
                                 }
                             }
                         },
                         {
                             "section_name": "testimonials-form-quote",
                             "style_name": "textarea",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "quote"
-                                    }
-                                },
+                            "properties": {
+                                "name": "quote",
+                                "translatable": "1",
+                                "rows": "4",
+                                "is_required": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Zitat"
-                                    },
-                                    "en-GB": {
-                                        "content": "Quote"
-                                    }
+                                    "de-CH": "Zitat",
+                                    "en-GB": "Quote"
                                 },
                                 "description": {
-                                    "de-CH": {
-                                        "content": "Übersetzbar — pro Sprache einen eigenen Text erfassen."
-                                    },
-                                    "en-GB": {
-                                        "content": "Translatable — enter a separate text per language."
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "rows": {
-                                    "all": {
-                                        "content": "4"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Übersetzbar — pro Sprache einen eigenen Text erfassen.",
+                                    "en-GB": "Translatable — enter a separate text per language."
                                 }
                             }
                         },
                         {
                             "section_name": "testimonials-form-status",
                             "style_name": "select",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "status"
+                            "properties": {
+                                "name": "status",
+                                "options": [
+                                    {
+                                        "value": "Pending",
+                                        "sort": 1
+                                    },
+                                    {
+                                        "value": "Approved",
+                                        "sort": 2
+                                    },
+                                    {
+                                        "value": "Hidden",
+                                        "sort": 3
                                     }
-                                },
+                                ],
+                                "value": "Pending"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Status"
-                                    },
-                                    "en-GB": {
-                                        "content": "Status"
-                                    }
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
                                 },
-                                "options": {
-                                    "all": {
-                                        "content": "[{\"value\":\"Pending\",\"sort\":1},{\"value\":\"Approved\",\"sort\":2},{\"value\":\"Hidden\",\"sort\":3}]"
-                                    }
+                                "options.Pending": {
+                                    "de-CH": "Zu prüfen",
+                                    "en-GB": "Pending"
                                 },
-                                "option_labels": {
-                                    "de-CH": {
-                                        "content": "{\"Pending\":\"Zu prüfen\",\"Approved\":\"Freigegeben\",\"Hidden\":\"Ausgeblendet\"}"
-                                    },
-                                    "en-GB": {
-                                        "content": "{\"Pending\":\"Pending\",\"Approved\":\"Approved\",\"Hidden\":\"Hidden\"}"
-                                    }
+                                "options.Approved": {
+                                    "de-CH": "Freigegeben",
+                                    "en-GB": "Approved"
                                 },
-                                "value": {
-                                    "all": {
-                                        "content": "Pending"
-                                    }
+                                "options.Hidden": {
+                                    "de-CH": "Ausgeblendet",
+                                    "en-GB": "Hidden"
                                 }
                             }
                         }
@@ -410,22 +402,12 @@
             "url": "/testimonials",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Stimmen"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Voices"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Stimmen",
+                    "en-GB": "Voices"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/testimonials",
@@ -440,38 +422,25 @@
                 {
                     "section_name": "testimonials-page",
                     "style_name": "container",
-                    "fields": {
-                        "size": {
-                            "all": {
-                                "content": "lg"
-                            }
-                        },
+                    "properties": {
+                        "size": "lg",
                         "spacing": {
-                            "all": {
-                                "content": "{\"pt\":\"xl\",\"pb\":\"xl\",\"ps\":\"md\",\"pe\":\"md\"}"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                            "pt": "xl",
+                            "pb": "xl",
+                            "ps": "md",
+                            "pe": "md"
+                        },
                         "css_mobile": "px-4 py-6"
                     },
                     "children": [
                         {
                             "section_name": "testimonials-hero",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "sm"
-                                    }
-                                },
+                            "properties": {
+                                "gap": "sm",
                                 "spacing": {
-                                    "all": {
-                                        "content": "{\"mb\":\"xl\"}"
-                                    }
-                                }
-                            },
-                            "global_fields": {
+                                    "mb": "xl"
+                                },
                                 "css": "relative overflow-hidden rounded-3xl px-6 py-10 md:px-10 md:py-14 bg-gradient-to-br from-sky-50 via-white to-indigo-50 dark:from-slate-900 dark:via-slate-950 dark:to-indigo-950 border border-sky-100/80 dark:border-slate-800 shadow-sm",
                                 "css_mobile": "flex flex-col gap-2 mb-6"
                             },
@@ -479,79 +448,45 @@
                                 {
                                     "section_name": "testimonials-hero-eyebrow",
                                     "style_name": "badge",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "light",
+                                        "color": "orange",
+                                        "size": "sm",
+                                        "radius": "xl"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Stimmen"
-                                            },
-                                            "en-GB": {
-                                                "content": "Voices"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "light"
-                                            }
-                                        },
-                                        "color": {
-                                            "all": {
-                                                "content": "orange"
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "xl"
-                                            }
+                                            "de-CH": "Stimmen",
+                                            "en-GB": "Voices"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "testimonials-hero-title",
                                     "style_name": "title",
-                                    "fields": {
-                                        "content": {
-                                            "de-CH": {
-                                                "content": "Was andere sagen"
-                                            },
-                                            "en-GB": {
-                                                "content": "What people say"
-                                            }
-                                        },
-                                        "title_order": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "title_order": "1",
                                         "css": "tracking-tight text-4xl md:text-5xl font-semibold text-slate-900 dark:text-white max-w-3xl"
+                                    },
+                                    "texts": {
+                                        "content": {
+                                            "de-CH": "Was andere sagen",
+                                            "en-GB": "What people say"
+                                        }
                                     }
                                 },
                                 {
                                     "section_name": "testimonials-hero-subtitle",
                                     "style_name": "text",
-                                    "fields": {
-                                        "text": {
-                                            "de-CH": {
-                                                "content": "Erfahrungen aus der Studie, in den Worten der Beteiligten."
-                                            },
-                                            "en-GB": {
-                                                "content": "Experiences from the study, in the words of the people involved."
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "lg"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "size": "lg",
                                         "css": "max-w-2xl text-slate-600 dark:text-slate-300 leading-relaxed"
+                                    },
+                                    "texts": {
+                                        "text": {
+                                            "de-CH": "Erfahrungen aus der Studie, in den Worten der Beteiligten.",
+                                            "en-GB": "Experiences from the study, in the words of the people involved."
+                                        }
                                     }
                                 }
                             ]
@@ -559,99 +494,74 @@
                         {
                             "section_name": "testimonials-view",
                             "style_name": "data-view",
-                            "fields": {
-                                "list_key": {
-                                    "all": {
-                                        "content": "testimonials"
-                                    }
-                                },
-                                "list_layout": {
-                                    "all": {
-                                        "content": "custom"
-                                    }
-                                },
-                                "page_size": {
-                                    "all": {
-                                        "content": "6"
-                                    }
-                                },
-                                "list_columns": {
-                                    "all": {
-                                        "content": "[{\"field\":\"quote\",\"label\":{\"de-CH\":\"Zitat\",\"en-GB\":\"Quote\"}},{\"field\":\"author\",\"label\":{\"de-CH\":\"Von\",\"en-GB\":\"From\"},\"sortable\":true},{\"field\":\"role\",\"label\":{\"de-CH\":\"Rolle\",\"en-GB\":\"Role\"}}]"
-                                    }
-                                },
-                                "list_sort": {
-                                    "all": {
-                                        "content": "[{\"field\":\"entry_date\",\"direction\":\"desc\"}]"
-                                    }
-                                },
-                                "list_controls": {
-                                    "all": {
-                                        "content": "[]"
-                                    }
-                                },
-                                "own_entries_only": {
-                                    "all": {
-                                        "content": "0"
-                                    }
-                                },
-                                "label_empty": {
-                                    "de-CH": {
-                                        "content": "Noch keine Zitate."
+                            "properties": {
+                                "list_key": "testimonials",
+                                "list_layout": "custom",
+                                "page_size": "6",
+                                "list_columns": [
+                                    {
+                                        "field": "quote"
                                     },
-                                    "en-GB": {
-                                        "content": "No testimonials yet."
+                                    {
+                                        "field": "author",
+                                        "sortable": true
+                                    },
+                                    {
+                                        "field": "role"
                                     }
+                                ],
+                                "list_sort": [
+                                    {
+                                        "field": "entry_date",
+                                        "direction": "desc"
+                                    }
+                                ],
+                                "list_controls": "[]",
+                                "own_entries_only": "0",
+                                "data_table": "@section:testimonials-cms-list",
+                                "list_fixed_filter": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Approved"
+                                        }
+                                    ]
+                                },
+                                "list_row_css": "grid grid-cols-1 md:grid-cols-2 gap-6",
+                                "css": "mt-2"
+                            },
+                            "texts": {
+                                "label_empty": {
+                                    "de-CH": "Noch keine Zitate.",
+                                    "en-GB": "No testimonials yet."
                                 },
                                 "label_search": {
-                                    "de-CH": {
-                                        "content": "Zitate suchen"
-                                    },
-                                    "en-GB": {
-                                        "content": "Search testimonials"
-                                    }
+                                    "de-CH": "Zitate suchen",
+                                    "en-GB": "Search testimonials"
                                 },
-                                "data_table": {
-                                    "all": {
-                                        "content": "@section:testimonials-cms-list"
-                                    }
+                                "list_columns.quote": {
+                                    "de-CH": "Zitat",
+                                    "en-GB": "Quote"
                                 },
-                                "list_fixed_filter": {
-                                    "all": {
-                                        "content": "{\"mode\":\"and\",\"children\":[{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Approved\"}]}"
-                                    }
+                                "list_columns.author": {
+                                    "de-CH": "Von",
+                                    "en-GB": "From"
                                 },
-                                "list_row_css": {
-                                    "all": {
-                                        "content": "grid grid-cols-1 md:grid-cols-2 gap-6"
-                                    }
+                                "list_columns.role": {
+                                    "de-CH": "Rolle",
+                                    "en-GB": "Role"
                                 }
-                            },
-                            "global_fields": {
-                                "css": "mt-2"
                             },
                             "children": [
                                 {
                                     "section_name": "testimonials-view-card",
                                     "style_name": "card",
-                                    "fields": {
-                                        "border": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "xl"
-                                            }
-                                        },
-                                        "web_card_shadow": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "border": "1",
+                                        "radius": "xl",
+                                        "web_card_shadow": "sm",
                                         "css": "h-full flex flex-col transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl bg-white/90 dark:bg-slate-900/80 backdrop-blur-sm bg-gradient-to-br from-amber-50 to-white dark:from-slate-900 dark:to-slate-950 border-amber-100 dark:border-slate-800",
                                         "css_mobile": "flex flex-col mb-4 px-4 py-4 gap-3"
                                     },
@@ -659,136 +569,72 @@
                                         {
                                             "section_name": "testimonials-view-card-quote",
                                             "style_name": "blockquote",
-                                            "fields": {
+                                            "properties": {
+                                                "web_left_icon": "IconQuote"
+                                            },
+                                            "texts": {
                                                 "blockquote_content": {
-                                                    "de-CH": {
-                                                        "content": "{{quote}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{quote}}"
-                                                    }
-                                                },
-                                                "web_left_icon": {
-                                                    "all": {
-                                                        "content": "IconQuote"
-                                                    }
+                                                    "de-CH": "{{quote}}",
+                                                    "en-GB": "{{quote}}"
                                                 }
                                             }
                                         },
                                         {
                                             "section_name": "testimonials-view-card-author",
                                             "style_name": "group",
-                                            "fields": {
-                                                "gap": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
-                                                "align": {
-                                                    "all": {
-                                                        "content": "center"
-                                                    }
-                                                },
-                                                "web_group_wrap": {
-                                                    "all": {
-                                                        "content": "nowrap"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "gap": "sm",
+                                                "align": "center",
+                                                "web_group_wrap": "nowrap",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"sm\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "sm"
+                                                },
                                                 "css_mobile": "flex flex-row items-center gap-3 mt-2"
                                             },
                                             "children": [
                                                 {
                                                     "section_name": "testimonials-view-card-avatar",
                                                     "style_name": "avatar",
-                                                    "fields": {
-                                                        "name": {
-                                                            "all": {
-                                                                "content": "{{author}}"
-                                                            }
-                                                        },
-                                                        "color": {
-                                                            "all": {
-                                                                "content": "initials"
-                                                            }
-                                                        },
-                                                        "size": {
-                                                            "all": {
-                                                                "content": "md"
-                                                            }
-                                                        },
-                                                        "radius": {
-                                                            "all": {
-                                                                "content": "50%"
-                                                            }
-                                                        }
+                                                    "properties": {
+                                                        "name": "{{author}}",
+                                                        "color": "initials",
+                                                        "size": "md",
+                                                        "radius": "50%"
                                                     }
                                                 },
                                                 {
                                                     "section_name": "testimonials-view-card-author-text",
                                                     "style_name": "stack",
-                                                    "fields": {
-                                                        "gap": {
-                                                            "all": {
-                                                                "content": "xs"
-                                                            }
-                                                        }
-                                                    },
-                                                    "global_fields": {
+                                                    "properties": {
+                                                        "gap": "xs",
                                                         "css_mobile": "flex-1 flex flex-col items-start gap-1"
                                                     },
                                                     "children": [
                                                         {
                                                             "section_name": "testimonials-view-card-author-name",
                                                             "style_name": "text",
-                                                            "fields": {
+                                                            "properties": {
+                                                                "size": "sm",
+                                                                "web_text_font_weight": "600"
+                                                            },
+                                                            "texts": {
                                                                 "text": {
-                                                                    "de-CH": {
-                                                                        "content": "{{author}}"
-                                                                    },
-                                                                    "en-GB": {
-                                                                        "content": "{{author}}"
-                                                                    }
-                                                                },
-                                                                "size": {
-                                                                    "all": {
-                                                                        "content": "sm"
-                                                                    }
-                                                                },
-                                                                "web_text_font_weight": {
-                                                                    "all": {
-                                                                        "content": "600"
-                                                                    }
+                                                                    "de-CH": "{{author}}",
+                                                                    "en-GB": "{{author}}"
                                                                 }
                                                             }
                                                         },
                                                         {
                                                             "section_name": "testimonials-view-card-author-role",
                                                             "style_name": "text",
-                                                            "fields": {
+                                                            "properties": {
+                                                                "size": "xs",
+                                                                "color": "gray"
+                                                            },
+                                                            "texts": {
                                                                 "text": {
-                                                                    "de-CH": {
-                                                                        "content": "{{role}}"
-                                                                    },
-                                                                    "en-GB": {
-                                                                        "content": "{{role}}"
-                                                                    }
-                                                                },
-                                                                "size": {
-                                                                    "all": {
-                                                                        "content": "xs"
-                                                                    }
-                                                                },
-                                                                "color": {
-                                                                    "all": {
-                                                                        "content": "gray"
-                                                                    }
+                                                                    "de-CH": "{{role}}",
+                                                                    "en-GB": "{{role}}"
                                                                 }
                                                             }
                                                         }

@@ -1,6 +1,6 @@
 {
     "format": "selfhelp/page-bundle",
-    "version": "1.0",
+    "version": "3.0",
     "exported_at": "2026-07-06T00:00:00+00:00",
     "core_version": "0.1.x",
     "title": "Events",
@@ -100,22 +100,12 @@
             "url": "/cms/events",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Veranstaltungen verwalten"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Manage events"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Veranstaltungen verwalten",
+                    "en-GB": "Manage events"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/cms/events",
@@ -130,304 +120,275 @@
                 {
                     "section_name": "events-cms-list",
                     "style_name": "entry-form-list",
-                    "fields": {
-                        "title": {
-                            "de-CH": {
-                                "content": "Veranstaltungen"
+                    "properties": {
+                        "list_key": "events",
+                        "list_layout": "table",
+                        "form_presentation": "modal",
+                        "page_size": "25",
+                        "list_columns": [
+                            {
+                                "field": "title",
+                                "sortable": true,
+                                "searchable": true
                             },
-                            "en-GB": {
-                                "content": "Events"
+                            {
+                                "field": "event_date",
+                                "sortable": true,
+                                "format": "datetime"
+                            },
+                            {
+                                "field": "location",
+                                "sortable": true,
+                                "searchable": true
+                            },
+                            {
+                                "field": "status",
+                                "sortable": true,
+                                "format": "badge"
                             }
-                        },
-                        "list_key": {
-                            "all": {
-                                "content": "events"
+                        ],
+                        "list_sort": [
+                            {
+                                "field": "event_date",
+                                "direction": "asc"
                             }
-                        },
-                        "list_layout": {
-                            "all": {
-                                "content": "table"
+                        ],
+                        "list_controls": [
+                            {
+                                "id": "status",
+                                "type": "select",
+                                "field": "status",
+                                "options": [
+                                    {
+                                        "value": "Scheduled"
+                                    },
+                                    {
+                                        "value": "Cancelled"
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "date",
+                                "type": "date_range",
+                                "field": "event_date"
                             }
-                        },
-                        "form_presentation": {
-                            "all": {
-                                "content": "modal"
+                        ],
+                        "quick_actions": [
+                            {
+                                "id": "cancel",
+                                "set": {
+                                    "status": "Cancelled"
+                                },
+                                "when": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Scheduled"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "id": "reopen",
+                                "set": {
+                                    "status": "Scheduled"
+                                },
+                                "when": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "Cancelled"
+                                        }
+                                    ]
+                                }
                             }
-                        },
-                        "page_size": {
-                            "all": {
-                                "content": "25"
-                            }
-                        },
-                        "list_columns": {
-                            "all": {
-                                "content": "[{\"field\":\"title\",\"label\":{\"de-CH\":\"Titel\",\"en-GB\":\"Title\"},\"sortable\":true,\"searchable\":true},{\"field\":\"event_date\",\"label\":{\"de-CH\":\"Datum\",\"en-GB\":\"Date\"},\"sortable\":true,\"format\":\"datetime\"},{\"field\":\"location\",\"label\":{\"de-CH\":\"Ort\",\"en-GB\":\"Location\"},\"sortable\":true,\"searchable\":true},{\"field\":\"status\",\"label\":{\"de-CH\":\"Status\",\"en-GB\":\"Status\"},\"sortable\":true,\"format\":\"badge\"}]"
-                            }
-                        },
-                        "list_sort": {
-                            "all": {
-                                "content": "[{\"field\":\"event_date\",\"direction\":\"asc\"}]"
-                            }
-                        },
-                        "list_controls": {
-                            "all": {
-                                "content": "[{\"id\":\"status\",\"type\":\"select\",\"field\":\"status\",\"label\":{\"de-CH\":\"Status\",\"en-GB\":\"Status\"},\"options\":[{\"value\":\"Scheduled\",\"label\":{\"de-CH\":\"Geplant\",\"en-GB\":\"Scheduled\"}},{\"value\":\"Cancelled\",\"label\":{\"de-CH\":\"Abgesagt\",\"en-GB\":\"Cancelled\"}}]},{\"id\":\"date\",\"type\":\"date_range\",\"field\":\"event_date\",\"label\":{\"de-CH\":\"Datum\",\"en-GB\":\"Date\"}}]"
-                            }
-                        },
-                        "quick_actions": {
-                            "all": {
-                                "content": "[{\"id\":\"cancel\",\"label\":{\"de-CH\":\"Absagen\",\"en-GB\":\"Cancel event\"},\"confirm\":{\"de-CH\":\"Diese Veranstaltung absagen?\",\"en-GB\":\"Cancel this event?\"},\"set\":{\"status\":\"Cancelled\"},\"when\":{\"mode\":\"and\",\"children\":[{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Scheduled\"}]}},{\"id\":\"reopen\",\"label\":{\"de-CH\":\"Wieder öffnen\",\"en-GB\":\"Reopen\"},\"set\":{\"status\":\"Scheduled\"},\"when\":{\"mode\":\"and\",\"children\":[{\"column\":\"status\",\"operator\":\"eq\",\"value\":\"Cancelled\"}]}}]"
-                            }
-                        },
-                        "own_entries_only": {
-                            "all": {
-                                "content": "0"
-                            }
-                        },
-                        "allow_create": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_update": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_delete": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "show_history": {
-                            "all": {
-                                "content": "1"
-                            }
+                        ],
+                        "own_entries_only": "0",
+                        "allow_create": "1",
+                        "allow_update": "1",
+                        "allow_delete": "1",
+                        "show_history": "1"
+                    },
+                    "texts": {
+                        "title": {
+                            "de-CH": "Veranstaltungen",
+                            "en-GB": "Events"
                         },
                         "label_add": {
-                            "de-CH": {
-                                "content": "Veranstaltung hinzufügen"
-                            },
-                            "en-GB": {
-                                "content": "Add event"
-                            }
+                            "de-CH": "Veranstaltung hinzufügen",
+                            "en-GB": "Add event"
                         },
                         "label_empty": {
-                            "de-CH": {
-                                "content": "Noch keine Veranstaltungen."
-                            },
-                            "en-GB": {
-                                "content": "No events yet."
-                            }
+                            "de-CH": "Noch keine Veranstaltungen.",
+                            "en-GB": "No events yet."
                         },
                         "label_search": {
-                            "de-CH": {
-                                "content": "Veranstaltungen durchsuchen"
-                            },
-                            "en-GB": {
-                                "content": "Search events"
-                            }
+                            "de-CH": "Veranstaltungen durchsuchen",
+                            "en-GB": "Search events"
                         },
                         "label_confirm_delete": {
-                            "de-CH": {
-                                "content": "Diese Veranstaltung löschen?"
-                            },
-                            "en-GB": {
-                                "content": "Delete this event?"
-                            }
+                            "de-CH": "Diese Veranstaltung löschen?",
+                            "en-GB": "Delete this event?"
                         },
                         "alert_success": {
-                            "de-CH": {
-                                "content": "Veranstaltung gespeichert."
-                            },
-                            "en-GB": {
-                                "content": "Event saved."
-                            }
+                            "de-CH": "Veranstaltung gespeichert.",
+                            "en-GB": "Event saved."
                         },
                         "btn_save_label": {
-                            "de-CH": {
-                                "content": "Speichern"
-                            },
-                            "en-GB": {
-                                "content": "Save"
-                            }
+                            "de-CH": "Speichern",
+                            "en-GB": "Save"
                         },
                         "btn_update_label": {
-                            "de-CH": {
-                                "content": "Aktualisieren"
-                            },
-                            "en-GB": {
-                                "content": "Update"
-                            }
+                            "de-CH": "Aktualisieren",
+                            "en-GB": "Update"
+                        },
+                        "list_columns.title": {
+                            "de-CH": "Titel",
+                            "en-GB": "Title"
+                        },
+                        "list_columns.event_date": {
+                            "de-CH": "Datum",
+                            "en-GB": "Date"
+                        },
+                        "list_columns.location": {
+                            "de-CH": "Ort",
+                            "en-GB": "Location"
+                        },
+                        "list_columns.status": {
+                            "de-CH": "Status",
+                            "en-GB": "Status"
+                        },
+                        "list_controls.status": {
+                            "de-CH": "Status",
+                            "en-GB": "Status"
+                        },
+                        "list_controls.status.option.Scheduled": {
+                            "de-CH": "Geplant",
+                            "en-GB": "Scheduled"
+                        },
+                        "list_controls.status.option.Cancelled": {
+                            "de-CH": "Abgesagt",
+                            "en-GB": "Cancelled"
+                        },
+                        "list_controls.date": {
+                            "de-CH": "Datum",
+                            "en-GB": "Date"
+                        },
+                        "quick_actions.cancel": {
+                            "de-CH": "Absagen",
+                            "en-GB": "Cancel event"
+                        },
+                        "quick_actions.cancel.confirm": {
+                            "de-CH": "Diese Veranstaltung absagen?",
+                            "en-GB": "Cancel this event?"
+                        },
+                        "quick_actions.reopen": {
+                            "de-CH": "Wieder öffnen",
+                            "en-GB": "Reopen"
                         }
                     },
                     "children": [
                         {
                             "section_name": "events-form-title",
                             "style_name": "text-input",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "title"
-                                    }
-                                },
+                            "properties": {
+                                "name": "title",
+                                "is_required": "1",
+                                "translatable": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Titel"
-                                    },
-                                    "en-GB": {
-                                        "content": "Title"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Titel",
+                                    "en-GB": "Title"
                                 }
                             }
                         },
                         {
                             "section_name": "events-form-date",
                             "style_name": "datepicker",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "event_date"
-                                    }
-                                },
+                            "properties": {
+                                "name": "event_date",
+                                "is_required": "1",
+                                "web_datepicker_type": "datetime",
+                                "web_datepicker_format": "YYYY-MM-DD HH:mm"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Datum und Zeit"
-                                    },
-                                    "en-GB": {
-                                        "content": "Date and time"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "web_datepicker_type": {
-                                    "all": {
-                                        "content": "datetime"
-                                    }
-                                },
-                                "web_datepicker_format": {
-                                    "all": {
-                                        "content": "YYYY-MM-DD HH:mm"
-                                    }
+                                    "de-CH": "Datum und Zeit",
+                                    "en-GB": "Date and time"
                                 },
                                 "datepicker_placeholder": {
-                                    "de-CH": {
-                                        "content": "2026-07-06 14:30"
-                                    },
-                                    "en-GB": {
-                                        "content": "2026-07-06 14:30"
-                                    }
+                                    "de-CH": "2026-07-06 14:30",
+                                    "en-GB": "2026-07-06 14:30"
                                 }
                             }
                         },
                         {
                             "section_name": "events-form-location",
                             "style_name": "text-input",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "location"
-                                    }
-                                },
+                            "properties": {
+                                "name": "location",
+                                "translatable": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Ort"
-                                    },
-                                    "en-GB": {
-                                        "content": "Location"
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Ort",
+                                    "en-GB": "Location"
                                 }
                             }
                         },
                         {
                             "section_name": "events-form-status",
                             "style_name": "select",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "status"
+                            "properties": {
+                                "name": "status",
+                                "options": [
+                                    {
+                                        "value": "Scheduled",
+                                        "sort": 1
+                                    },
+                                    {
+                                        "value": "Cancelled",
+                                        "sort": 2
                                     }
-                                },
+                                ],
+                                "value": "Scheduled"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Status"
-                                    },
-                                    "en-GB": {
-                                        "content": "Status"
-                                    }
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
                                 },
-                                "options": {
-                                    "all": {
-                                        "content": "[{\"value\":\"Scheduled\",\"sort\":1},{\"value\":\"Cancelled\",\"sort\":2}]"
-                                    }
+                                "options.Scheduled": {
+                                    "de-CH": "Geplant",
+                                    "en-GB": "Scheduled"
                                 },
-                                "option_labels": {
-                                    "de-CH": {
-                                        "content": "{\"Scheduled\":\"Geplant\",\"Cancelled\":\"Abgesagt\"}"
-                                    },
-                                    "en-GB": {
-                                        "content": "{\"Scheduled\":\"Scheduled\",\"Cancelled\":\"Cancelled\"}"
-                                    }
-                                },
-                                "value": {
-                                    "all": {
-                                        "content": "Scheduled"
-                                    }
+                                "options.Cancelled": {
+                                    "de-CH": "Abgesagt",
+                                    "en-GB": "Cancelled"
                                 }
                             }
                         },
                         {
                             "section_name": "events-form-description",
                             "style_name": "textarea",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "description"
-                                    }
-                                },
+                            "properties": {
+                                "name": "description",
+                                "translatable": "1",
+                                "rows": "5"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Beschreibung"
-                                    },
-                                    "en-GB": {
-                                        "content": "Description"
-                                    }
+                                    "de-CH": "Beschreibung",
+                                    "en-GB": "Description"
                                 },
                                 "description": {
-                                    "de-CH": {
-                                        "content": "Übersetzbar — pro Sprache einen eigenen Text erfassen."
-                                    },
-                                    "en-GB": {
-                                        "content": "Translatable — enter a separate text per language."
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "rows": {
-                                    "all": {
-                                        "content": "5"
-                                    }
+                                    "de-CH": "Übersetzbar — pro Sprache einen eigenen Text erfassen.",
+                                    "en-GB": "Translatable — enter a separate text per language."
                                 }
                             }
                         }
@@ -444,22 +405,12 @@
             "url": "/events",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Veranstaltungen"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Events"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Veranstaltungen",
+                    "en-GB": "Events"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/events",
@@ -474,38 +425,25 @@
                 {
                     "section_name": "events-page",
                     "style_name": "container",
-                    "fields": {
-                        "size": {
-                            "all": {
-                                "content": "lg"
-                            }
-                        },
+                    "properties": {
+                        "size": "lg",
                         "spacing": {
-                            "all": {
-                                "content": "{\"pt\":\"xl\",\"pb\":\"xl\",\"ps\":\"md\",\"pe\":\"md\"}"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                            "pt": "xl",
+                            "pb": "xl",
+                            "ps": "md",
+                            "pe": "md"
+                        },
                         "css_mobile": "px-4 py-6"
                     },
                     "children": [
                         {
                             "section_name": "events-hero",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "sm"
-                                    }
-                                },
+                            "properties": {
+                                "gap": "sm",
                                 "spacing": {
-                                    "all": {
-                                        "content": "{\"mb\":\"xl\"}"
-                                    }
-                                }
-                            },
-                            "global_fields": {
+                                    "mb": "xl"
+                                },
                                 "css": "relative overflow-hidden rounded-3xl px-6 py-10 md:px-10 md:py-14 bg-gradient-to-br from-sky-50 via-white to-indigo-50 dark:from-slate-900 dark:via-slate-950 dark:to-indigo-950 border border-sky-100/80 dark:border-slate-800 shadow-sm",
                                 "css_mobile": "flex flex-col gap-2 mb-6"
                             },
@@ -513,79 +451,45 @@
                                 {
                                     "section_name": "events-hero-eyebrow",
                                     "style_name": "badge",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "light",
+                                        "color": "violet",
+                                        "size": "sm",
+                                        "radius": "xl"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Termine"
-                                            },
-                                            "en-GB": {
-                                                "content": "Calendar"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "light"
-                                            }
-                                        },
-                                        "color": {
-                                            "all": {
-                                                "content": "violet"
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "xl"
-                                            }
+                                            "de-CH": "Termine",
+                                            "en-GB": "Calendar"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "events-hero-title",
                                     "style_name": "title",
-                                    "fields": {
-                                        "content": {
-                                            "de-CH": {
-                                                "content": "Veranstaltungen"
-                                            },
-                                            "en-GB": {
-                                                "content": "Events"
-                                            }
-                                        },
-                                        "title_order": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "title_order": "1",
                                         "css": "tracking-tight text-4xl md:text-5xl font-semibold text-slate-900 dark:text-white max-w-3xl"
+                                    },
+                                    "texts": {
+                                        "content": {
+                                            "de-CH": "Veranstaltungen",
+                                            "en-GB": "Events"
+                                        }
                                     }
                                 },
                                 {
                                     "section_name": "events-hero-subtitle",
                                     "style_name": "text",
-                                    "fields": {
-                                        "text": {
-                                            "de-CH": {
-                                                "content": "Webinare, Workshops und Treffen rund um die Studie."
-                                            },
-                                            "en-GB": {
-                                                "content": "Webinars, workshops and meetups around the study."
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "lg"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "size": "lg",
                                         "css": "max-w-2xl text-slate-600 dark:text-slate-300 leading-relaxed"
+                                    },
+                                    "texts": {
+                                        "text": {
+                                            "de-CH": "Webinare, Workshops und Treffen rund um die Studie.",
+                                            "en-GB": "Webinars, workshops and meetups around the study."
+                                        }
                                     }
                                 }
                             ]
@@ -593,99 +497,105 @@
                         {
                             "section_name": "events-view",
                             "style_name": "data-view",
-                            "fields": {
-                                "list_key": {
-                                    "all": {
-                                        "content": "events"
-                                    }
-                                },
-                                "list_layout": {
-                                    "all": {
-                                        "content": "custom"
-                                    }
-                                },
-                                "page_size": {
-                                    "all": {
-                                        "content": "6"
-                                    }
-                                },
-                                "list_columns": {
-                                    "all": {
-                                        "content": "[{\"field\":\"title\",\"label\":{\"de-CH\":\"Titel\",\"en-GB\":\"Title\"},\"sortable\":true,\"searchable\":true},{\"field\":\"event_date\",\"label\":{\"de-CH\":\"Datum\",\"en-GB\":\"Date\"},\"sortable\":true,\"format\":\"datetime\"},{\"field\":\"location\",\"label\":{\"de-CH\":\"Ort\",\"en-GB\":\"Location\"},\"sortable\":true,\"searchable\":true},{\"field\":\"status\",\"label\":{\"de-CH\":\"Status\",\"en-GB\":\"Status\"},\"format\":\"badge\"},{\"field\":\"description\",\"label\":{\"de-CH\":\"Beschreibung\",\"en-GB\":\"Description\"}}]"
-                                    }
-                                },
-                                "list_sort": {
-                                    "all": {
-                                        "content": "[{\"field\":\"event_date\",\"direction\":\"asc\"}]"
-                                    }
-                                },
-                                "list_controls": {
-                                    "all": {
-                                        "content": "[{\"id\":\"location\",\"type\":\"select\",\"field\":\"location\",\"label\":{\"de-CH\":\"Ort\",\"en-GB\":\"Location\"},\"options_from\":\"data\"},{\"id\":\"date\",\"type\":\"date_range\",\"field\":\"event_date\",\"label\":{\"de-CH\":\"Datum\",\"en-GB\":\"Date\"}}]"
-                                    }
-                                },
-                                "own_entries_only": {
-                                    "all": {
-                                        "content": "0"
-                                    }
-                                },
-                                "label_empty": {
-                                    "de-CH": {
-                                        "content": "Keine Veranstaltungen gefunden."
+                            "properties": {
+                                "list_key": "events",
+                                "list_layout": "custom",
+                                "page_size": "6",
+                                "list_columns": [
+                                    {
+                                        "field": "title",
+                                        "sortable": true,
+                                        "searchable": true
                                     },
-                                    "en-GB": {
-                                        "content": "No events found."
+                                    {
+                                        "field": "event_date",
+                                        "sortable": true,
+                                        "format": "datetime"
+                                    },
+                                    {
+                                        "field": "location",
+                                        "sortable": true,
+                                        "searchable": true
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "description"
                                     }
+                                ],
+                                "list_sort": [
+                                    {
+                                        "field": "event_date",
+                                        "direction": "asc"
+                                    }
+                                ],
+                                "list_controls": [
+                                    {
+                                        "id": "location",
+                                        "type": "select",
+                                        "field": "location",
+                                        "options_from": "data"
+                                    },
+                                    {
+                                        "id": "date",
+                                        "type": "date_range",
+                                        "field": "event_date"
+                                    }
+                                ],
+                                "own_entries_only": "0",
+                                "data_table": "@section:events-cms-list",
+                                "detail_url": "/events/{record_id}",
+                                "list_row_css": "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6",
+                                "css": "mt-2"
+                            },
+                            "texts": {
+                                "label_empty": {
+                                    "de-CH": "Keine Veranstaltungen gefunden.",
+                                    "en-GB": "No events found."
                                 },
                                 "label_search": {
-                                    "de-CH": {
-                                        "content": "Veranstaltungen suchen"
-                                    },
-                                    "en-GB": {
-                                        "content": "Search events"
-                                    }
+                                    "de-CH": "Veranstaltungen suchen",
+                                    "en-GB": "Search events"
                                 },
-                                "data_table": {
-                                    "all": {
-                                        "content": "@section:events-cms-list"
-                                    }
+                                "list_columns.title": {
+                                    "de-CH": "Titel",
+                                    "en-GB": "Title"
                                 },
-                                "detail_url": {
-                                    "all": {
-                                        "content": "/events/{record_id}"
-                                    }
+                                "list_columns.event_date": {
+                                    "de-CH": "Datum",
+                                    "en-GB": "Date"
                                 },
-                                "list_row_css": {
-                                    "all": {
-                                        "content": "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
-                                    }
+                                "list_columns.location": {
+                                    "de-CH": "Ort",
+                                    "en-GB": "Location"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
+                                },
+                                "list_columns.description": {
+                                    "de-CH": "Beschreibung",
+                                    "en-GB": "Description"
+                                },
+                                "list_controls.location": {
+                                    "de-CH": "Ort",
+                                    "en-GB": "Location"
+                                },
+                                "list_controls.date": {
+                                    "de-CH": "Datum",
+                                    "en-GB": "Date"
                                 }
-                            },
-                            "global_fields": {
-                                "css": "mt-2"
                             },
                             "children": [
                                 {
                                     "section_name": "events-view-card",
                                     "style_name": "card",
-                                    "fields": {
-                                        "border": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "xl"
-                                            }
-                                        },
-                                        "web_card_shadow": {
-                                            "all": {
-                                                "content": "md"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "border": "1",
+                                        "radius": "xl",
+                                        "web_card_shadow": "md",
                                         "css": "h-full flex flex-col transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl bg-white/90 dark:bg-slate-900/80 backdrop-blur-sm border-t-4 border-t-violet-400",
                                         "css_mobile": "mb-4 px-4 py-4"
                                     },
@@ -693,92 +603,42 @@
                                         {
                                             "section_name": "events-view-card-head",
                                             "style_name": "group",
-                                            "fields": {
-                                                "gap": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
-                                                "align": {
-                                                    "all": {
-                                                        "content": "center"
-                                                    }
-                                                },
-                                                "justify": {
-                                                    "all": {
-                                                        "content": "space-between"
-                                                    }
-                                                },
-                                                "web_group_wrap": {
-                                                    "all": {
-                                                        "content": "wrap"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                            "properties": {
+                                                "gap": "sm",
+                                                "align": "center",
+                                                "justify": "space-between",
+                                                "web_group_wrap": "wrap",
                                                 "css_mobile": "flex flex-row items-center justify-between gap-3"
                                             },
                                             "children": [
                                                 {
                                                     "section_name": "events-view-card-date",
                                                     "style_name": "badge",
-                                                    "fields": {
+                                                    "properties": {
+                                                        "variant": "light",
+                                                        "color": "violet",
+                                                        "radius": "xl"
+                                                    },
+                                                    "texts": {
                                                         "label": {
-                                                            "de-CH": {
-                                                                "content": "{{event_date}}"
-                                                            },
-                                                            "en-GB": {
-                                                                "content": "{{event_date}}"
-                                                            }
-                                                        },
-                                                        "variant": {
-                                                            "all": {
-                                                                "content": "light"
-                                                            }
-                                                        },
-                                                        "color": {
-                                                            "all": {
-                                                                "content": "violet"
-                                                            }
-                                                        },
-                                                        "radius": {
-                                                            "all": {
-                                                                "content": "xl"
-                                                            }
+                                                            "de-CH": "{{event_date}}",
+                                                            "en-GB": "{{event_date}}"
                                                         }
                                                     }
                                                 },
                                                 {
                                                     "section_name": "events-view-card-status",
                                                     "style_name": "badge",
-                                                    "fields": {
+                                                    "properties": {
+                                                        "variant": "outline",
+                                                        "color": "gray",
+                                                        "size": "sm",
+                                                        "radius": "xl"
+                                                    },
+                                                    "texts": {
                                                         "label": {
-                                                            "de-CH": {
-                                                                "content": "{{_status_label}}"
-                                                            },
-                                                            "en-GB": {
-                                                                "content": "{{_status_label}}"
-                                                            }
-                                                        },
-                                                        "variant": {
-                                                            "all": {
-                                                                "content": "outline"
-                                                            }
-                                                        },
-                                                        "color": {
-                                                            "all": {
-                                                                "content": "gray"
-                                                            }
-                                                        },
-                                                        "size": {
-                                                            "all": {
-                                                                "content": "sm"
-                                                            }
-                                                        },
-                                                        "radius": {
-                                                            "all": {
-                                                                "content": "xl"
-                                                            }
+                                                            "de-CH": "{{_status_label}}",
+                                                            "en-GB": "{{_status_label}}"
                                                         }
                                                     }
                                                 }
@@ -787,140 +647,74 @@
                                         {
                                             "section_name": "events-view-card-title",
                                             "style_name": "title",
-                                            "fields": {
-                                                "content": {
-                                                    "de-CH": {
-                                                        "content": "{{title}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{title}}"
-                                                    }
-                                                },
-                                                "title_order": {
-                                                    "all": {
-                                                        "content": "3"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "title_order": "3",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"sm\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "sm"
+                                                },
                                                 "css": "tracking-tight",
                                                 "css_mobile": "mt-3"
+                                            },
+                                            "texts": {
+                                                "content": {
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-view-card-location",
                                             "style_name": "text",
-                                            "fields": {
-                                                "text": {
-                                                    "de-CH": {
-                                                        "content": "{{location}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{location}}"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
-                                                "color": {
-                                                    "all": {
-                                                        "content": "gray"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                            "properties": {
+                                                "size": "sm",
+                                                "color": "gray",
                                                 "css_mobile": "mt-1"
+                                            },
+                                            "texts": {
+                                                "text": {
+                                                    "de-CH": "{{location}}",
+                                                    "en-GB": "{{location}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-view-card-teaser",
                                             "style_name": "text",
-                                            "fields": {
-                                                "text": {
-                                                    "de-CH": {
-                                                        "content": "{{description}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{description}}"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
-                                                "web_text_line_clamp": {
-                                                    "all": {
-                                                        "content": "3"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "size": "sm",
+                                                "web_text_line_clamp": "3",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"sm\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "sm"
+                                                },
                                                 "css_mobile": "mt-3"
+                                            },
+                                            "texts": {
+                                                "text": {
+                                                    "de-CH": "{{description}}",
+                                                    "en-GB": "{{description}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-view-card-open",
                                             "style_name": "button",
-                                            "fields": {
-                                                "label": {
-                                                    "de-CH": {
-                                                        "content": "Details ansehen"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "View details"
-                                                    }
-                                                },
-                                                "is_link": {
-                                                    "all": {
-                                                        "content": "1"
-                                                    }
-                                                },
-                                                "url": {
-                                                    "all": {
-                                                        "content": "/events/{{record_id}}"
-                                                    }
-                                                },
-                                                "variant": {
-                                                    "all": {
-                                                        "content": "light"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
-                                                "color": {
-                                                    "all": {
-                                                        "content": "violet"
-                                                    }
-                                                },
-                                                "radius": {
-                                                    "all": {
-                                                        "content": "xl"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "is_link": "1",
+                                                "url": "/events/{{record_id}}",
+                                                "variant": "light",
+                                                "size": "sm",
+                                                "color": "violet",
+                                                "radius": "xl",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"md\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "md"
+                                                },
                                                 "css_mobile": "mt-4"
+                                            },
+                                            "texts": {
+                                                "label": {
+                                                    "de-CH": "Details ansehen",
+                                                    "en-GB": "View details"
+                                                }
                                             }
                                         }
                                     ]
@@ -940,22 +734,12 @@
             "url": "/events/{record_id}",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Veranstaltung"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Event"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Veranstaltung",
+                    "en-GB": "Event"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/events/{record_id}",
@@ -971,17 +755,15 @@
                 {
                     "section_name": "events-record-page",
                     "style_name": "container",
-                    "fields": {
-                        "size": {
-                            "all": {
-                                "content": "lg"
-                            }
-                        },
+                    "properties": {
+                        "size": "lg",
                         "spacing": {
-                            "all": {
-                                "content": "{\"pt\":\"xl\",\"pb\":\"xl\",\"ps\":\"md\",\"pe\":\"md\"}"
-                            }
-                        }
+                            "pt": "xl",
+                            "pb": "xl",
+                            "ps": "md",
+                            "pe": "md"
+                        },
+                        "css_mobile": "mt-4 px-4 py-6"
                     },
                     "children": [
                         {
@@ -991,205 +773,115 @@
                                 {
                                     "section_name": "events-detail-container",
                                     "style_name": "container",
-                                    "fields": {
-                                        "size": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
+                                    "properties": {
+                                        "size": "sm",
                                         "spacing": {
-                                            "all": {
-                                                "content": "{\"mt\":\"lg\"}"
-                                            }
+                                            "mt": "lg"
                                         }
                                     },
                                     "children": [
                                         {
                                             "section_name": "events-detail-date",
                                             "style_name": "badge",
-                                            "fields": {
+                                            "properties": {
+                                                "variant": "light",
+                                                "size": "lg",
+                                                "web_left_icon": "IconCalendar"
+                                            },
+                                            "texts": {
                                                 "label": {
-                                                    "de-CH": {
-                                                        "content": "{{event.event_date}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{event.event_date}}"
-                                                    }
-                                                },
-                                                "variant": {
-                                                    "all": {
-                                                        "content": "light"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "lg"
-                                                    }
-                                                },
-                                                "web_left_icon": {
-                                                    "all": {
-                                                        "content": "IconCalendar"
-                                                    }
+                                                    "de-CH": "{{event.event_date}}",
+                                                    "en-GB": "{{event.event_date}}"
                                                 }
                                             }
                                         },
                                         {
                                             "section_name": "events-detail-title",
                                             "style_name": "title",
-                                            "fields": {
-                                                "content": {
-                                                    "de-CH": {
-                                                        "content": "{{event.title}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{event.title}}"
-                                                    }
-                                                },
-                                                "title_order": {
-                                                    "all": {
-                                                        "content": "1"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "title_order": "1",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"sm\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "sm"
+                                                },
                                                 "css_mobile": "mb-2"
+                                            },
+                                            "texts": {
+                                                "content": {
+                                                    "de-CH": "{{event.title}}",
+                                                    "en-GB": "{{event.title}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-detail-location",
                                             "style_name": "text",
-                                            "fields": {
-                                                "text": {
-                                                    "de-CH": {
-                                                        "content": "Ort: {{event._location_label}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "Location: {{event._location_label}}"
-                                                    }
-                                                },
-                                                "color": {
-                                                    "all": {
-                                                        "content": "dimmed"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                            "properties": {
+                                                "color": "dimmed",
                                                 "css_mobile": "mb-2"
+                                            },
+                                            "texts": {
+                                                "text": {
+                                                    "de-CH": "Ort: {{event._location_label}}",
+                                                    "en-GB": "Location: {{event._location_label}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-detail-divider",
                                             "style_name": "divider",
-                                            "fields": {
+                                            "properties": {
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"md\",\"mb\":\"md\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "md",
+                                                    "mb": "md"
+                                                },
                                                 "css_mobile": "mt-4 mb-4"
                                             }
                                         },
                                         {
                                             "section_name": "events-detail-description",
                                             "style_name": "text",
-                                            "fields": {
-                                                "text": {
-                                                    "de-CH": {
-                                                        "content": "{{event.description}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{event.description}}"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "md"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                            "properties": {
+                                                "size": "md",
                                                 "css_mobile": "mt-2"
+                                            },
+                                            "texts": {
+                                                "text": {
+                                                    "de-CH": "{{event.description}}",
+                                                    "en-GB": "{{event.description}}"
+                                                }
                                             }
                                         },
                                         {
                                             "section_name": "events-detail-back",
                                             "style_name": "button",
-                                            "fields": {
-                                                "label": {
-                                                    "de-CH": {
-                                                        "content": "Zurück zu den Veranstaltungen"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "Back to all events"
-                                                    }
-                                                },
-                                                "is_link": {
-                                                    "all": {
-                                                        "content": "1"
-                                                    }
-                                                },
-                                                "url": {
-                                                    "all": {
-                                                        "content": "/events"
-                                                    }
-                                                },
-                                                "variant": {
-                                                    "all": {
-                                                        "content": "subtle"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
-                                                },
+                                            "properties": {
+                                                "is_link": "1",
+                                                "url": "/events",
+                                                "variant": "subtle",
+                                                "size": "sm",
                                                 "spacing": {
-                                                    "all": {
-                                                        "content": "{\"mt\":\"lg\"}"
-                                                    }
-                                                }
-                                            },
-                                            "global_fields": {
+                                                    "mt": "lg"
+                                                },
                                                 "css_mobile": "mt-4"
+                                            },
+                                            "texts": {
+                                                "label": {
+                                                    "de-CH": "Zurück zu den Veranstaltungen",
+                                                    "en-GB": "Back to all events"
+                                                }
                                             }
                                         }
                                     ]
                                 }
                             ],
-                            "fields": {
-                                "data_table": {
-                                    "all": {
-                                        "content": "@section:events-cms-list"
-                                    }
-                                },
-                                "own_entries_only": {
-                                    "all": {
-                                        "content": "0"
-                                    }
-                                },
-                                "scope": {
-                                    "all": {
-                                        "content": "event"
-                                    }
-                                },
-                                "load_record_from": {
-                                    "all": {
-                                        "content": "record_id"
-                                    }
-                                }
+                            "properties": {
+                                "data_table": "@section:events-cms-list",
+                                "own_entries_only": "0",
+                                "scope": "event",
+                                "load_record_from": "record_id"
                             }
                         }
-                    ],
-                    "global_fields": {
-                        "css_mobile": "mt-4 px-4 py-6"
-                    }
+                    ]
                 }
             ],
             "cms_app_role": "public_detail"

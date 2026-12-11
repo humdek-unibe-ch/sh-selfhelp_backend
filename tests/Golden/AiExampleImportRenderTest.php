@@ -11,6 +11,7 @@ namespace App\Tests\Golden;
 
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
@@ -19,30 +20,31 @@ use PHPUnit\Framework\Attributes\Group as TestGroup;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * End-to-end proof that the curated AI examples shipped in
- * `sh-selfhelp_frontend/docs/reference/ai-prompts/generated-examples/*.json`
+ * End-to-end proof that the curated section examples shipped in
+ * `sh-selfhelp_frontend/examples/sections/*.json` (section bundles, version 3.0)
  * actually import through the real
  * `POST /admin/pages/{id}/sections/import` endpoint AND render correctly in
  * BOTH content languages — the precise worry behind making the examples
  * bilingual.
  *
  * A REPRESENTATIVE subset of the curated files (broad style coverage, distinct
- * German vs English copy) is imported in a SINGLE call onto ONE qa_ page (their
- * top-level nodes are independent), then the page is rendered through the
- * PUBLIC frontend API once per locale. The subset keeps this write-heavy
- * workflow within a feasible runtime; the full set of curated files is checked
- * structurally (styles/fields/locales + mandatory default-language content) by
- * the DB-free `scripts/validate-ai-examples.mjs` in the frontend repo. The test
- * asserts that every authored real-locale `content` value shows up in the
- * render of its OWN locale — in particular every de-CH (the CMS default) value,
- * so no example renders blank for the default audience.
+ * German vs English copy) is merged into one section bundle and imported in a
+ * SINGLE call onto ONE qa_ page (their top-level nodes are independent), then
+ * the page is rendered through the PUBLIC frontend API once per locale. The
+ * subset keeps this write-heavy workflow within a feasible runtime; the full
+ * set of curated files is checked structurally (styles, properties, texts,
+ * locales, mandatory default-language text) by the DB-free
+ * `scripts/validate-ai-examples.mjs` in the frontend repo. The test asserts
+ * that every authored text of a real locale shows up in the render of its OWN
+ * locale — in particular every de-CH (the CMS default) text, so no example
+ * renders blank for the default audience.
  *
  * The examples live in the sibling frontend repo; when that checkout is not
  * present beside the backend (e.g. backend-only CI) the test skips instead of
  * failing. All data is qa_-prefixed and rolled back by the DAMA transaction.
  *
  * @see SectionImportLocalizationWorkflowTest for the synthetic-payload contract
- *      (property `all` locale, bilingual content, default-language fallback).
+ *      (one value per property, bilingual texts, skipped unknown locales).
  */
 #[TestGroup('golden')]
 final class AiExampleImportRenderTest extends QaWebTestCase
@@ -61,8 +63,8 @@ final class AiExampleImportRenderTest extends QaWebTestCase
         'modern-team-list.json',
     ];
 
-    private const LANG_DE = 2; // de-CH — seeded CMS default language
-    private const LANG_EN = 3; // en-GB
+    private const LANG_DE = 1; // de-CH — seeded CMS default language
+    private const LANG_EN = 2; // en-GB
 
     /** locale code => language id */
     private const LOCALES = ['en-GB' => self::LANG_EN, 'de-CH' => self::LANG_DE];
@@ -94,7 +96,7 @@ final class AiExampleImportRenderTest extends QaWebTestCase
     {
         $dir = self::examplesDir();
         if ($dir === null) {
-            self::markTestSkipped('Frontend generated-examples directory not found beside the backend repo.');
+            self::markTestSkipped('Frontend section examples directory not found beside the backend repo.');
         }
 
         $files = [];
@@ -118,9 +120,11 @@ final class AiExampleImportRenderTest extends QaWebTestCase
             self::assertIsString($raw, sprintf('Cannot read example "%s".', $base));
             /** @var mixed $decoded */
             $decoded = json_decode($raw, true);
-            self::assertIsArray($decoded, sprintf('Example "%s" must be a JSON array of section nodes.', $base));
+            self::assertIsArray($decoded, sprintf('Example "%s" must be a section bundle.', $base));
+            self::assertSame(BundleEnvelope::FORMAT_SECTION, $decoded['format'] ?? null, sprintf('Example "%s" must be a section bundle.', $base));
+            self::assertSame(BundleEnvelope::VERSION, $decoded['version'] ?? null, sprintf('Example "%s" must be a bundle of the current version.', $base));
             /** @var list<array<string, mixed>> $sections */
-            $sections = array_values(array_filter($decoded, 'is_array'));
+            $sections = array_values(array_filter(is_array($decoded['sections'] ?? null) ? $decoded['sections'] : [], 'is_array'));
             self::assertNotEmpty($sections, sprintf('Example "%s" has no importable sections.', $base));
 
             $prefix = sprintf('qa_ex%d_', $i);
@@ -153,11 +157,11 @@ final class AiExampleImportRenderTest extends QaWebTestCase
             $this->jsonRequest(
                 'POST',
                 sprintf('/cms-api/v1/admin/pages/%d/sections/import', $pageId),
-                ['position' => 0, 'sections' => $allSections],
+                ['format' => BundleEnvelope::FORMAT_SECTION, 'version' => BundleEnvelope::VERSION, 'position' => 0, 'sections' => $allSections],
                 $admin
             )
         );
-        $importedList = $this->asList($imported['imported_sections'] ?? $imported['sections'] ?? $imported);
+        $importedList = $this->asList($imported['imported_sections'] ?? $imported['importedSections'] ?? $imported);
         self::assertNotEmpty($importedList, 'Combined import must report created sections.');
 
         // Drop page-scoped caches so the public render observes this run.
@@ -191,7 +195,7 @@ final class AiExampleImportRenderTest extends QaWebTestCase
         // tests/Golden -> backend root -> SelfHelp root -> frontend repo.
         $backendRoot = dirname(__DIR__, 2);
         $candidate = dirname($backendRoot)
-            . '/sh-selfhelp_frontend/docs/reference/ai-prompts/generated-examples';
+            . '/sh-selfhelp_frontend/examples/sections';
 
         return is_dir($candidate) ? $candidate : null;
     }
@@ -221,9 +225,9 @@ final class AiExampleImportRenderTest extends QaWebTestCase
     }
 
     /**
-     * Recursively gather every authored real-locale (en-GB / de-CH) `content`
-     * string from a section tree. Property fields (the `all` locale) and
-     * `global_fields` (css/css_mobile) are intentionally ignored.
+     * Recursively gather every authored real-locale (en-GB / de-CH) text from a
+     * section tree (`texts.<key>.<locale>`). Properties (one value for every
+     * language, css and css_mobile included) are intentionally ignored.
      *
      * @param list<array<string, mixed>> $nodes
      * @return array<string, list<string>> locale => content values
@@ -233,18 +237,14 @@ final class AiExampleImportRenderTest extends QaWebTestCase
         $out = ['en-GB' => [], 'de-CH' => []];
 
         foreach ($nodes as $node) {
-            $fields = $node['fields'] ?? null;
-            if (is_array($fields)) {
-                foreach ($fields as $translations) {
-                    if (!is_array($translations)) {
+            $texts = $node['texts'] ?? null;
+            if (is_array($texts)) {
+                foreach ($texts as $byLocale) {
+                    if (!is_array($byLocale)) {
                         continue;
                     }
                     foreach (array_keys(self::LOCALES) as $locale) {
-                        $entry = $translations[$locale] ?? null;
-                        if (!is_array($entry)) {
-                            continue;
-                        }
-                        $content = $entry['content'] ?? null;
+                        $content = $byLocale[$locale] ?? null;
                         if (is_string($content) && $content !== '') {
                             $out[$locale][] = $content;
                         }

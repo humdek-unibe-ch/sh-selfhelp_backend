@@ -1,6 +1,6 @@
 {
     "format": "selfhelp/page-bundle",
-    "version": "1.0",
+    "version": "3.0",
     "title": "Mobile onboarding landing",
     "description": "Compact mobile-first onboarding screen for guest users: welcome hero, three value points, and register/login actions. Assign it as the mobile guest start page, or link it from the app menu. Works in dark and light mode.",
     "exported_at": "2026-07-06T00:00:00+00:00",
@@ -16,36 +16,16 @@
             "url": "/mobile-onboarding",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Willkommen"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Welcome"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Willkommen",
+                    "en-GB": "Welcome"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Onboarding-Startseite für Gäste in der mobilen App."
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Guest onboarding start screen for the mobile app."
-                        }
-                    ]
+                "description": {
+                    "de-CH": "Onboarding-Startseite für Gäste in der mobilen App.",
+                    "en-GB": "Guest onboarding start screen for the mobile app."
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/mobile-onboarding",
@@ -59,152 +39,84 @@
                 {
                     "section_name": "mobile-onboarding-shell",
                     "style_name": "container",
-                    "fields": {
-                        "size": {
-                            "all": {
-                                "content": "sm"
-                            }
-                        }
+                    "properties": {
+                        "size": "sm"
                     },
                     "children": [
                         {
                             "section_name": "mobile-onboarding-space-top",
                             "style_name": "space",
-                            "fields": {
-                                "size": {
-                                    "all": {
-                                        "content": "lg"
-                                    }
-                                }
+                            "properties": {
+                                "size": "lg"
                             }
                         },
                         {
                             "section_name": "mobile-onboarding-hero",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "md"
-                                    }
-                                },
-                                "align": {
-                                    "all": {
-                                        "content": "center"
-                                    }
-                                }
+                            "properties": {
+                                "gap": "md",
+                                "align": "center"
                             },
                             "children": [
                                 {
                                     "section_name": "mobile-onboarding-hero-image",
                                     "style_name": "image",
-                                    "fields": {
+                                    "properties": {
+                                        "is_fluid": "1",
+                                        "radius": "lg",
+                                        "web_image_fit": "cover",
+                                        "web_height": "260px"
+                                    },
+                                    "texts": {
                                         "img_src": {
-                                            "de-CH": {
-                                                "content": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop"
-                                            },
-                                            "en-GB": {
-                                                "content": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop"
-                                            }
+                                            "de-CH": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop",
+                                            "en-GB": "https://images.unsplash.com/photo-1512438248247-f0f2a5a8b7f0?w=900&q=80&auto=format&fit=crop"
                                         },
                                         "alt": {
-                                            "de-CH": {
-                                                "content": "Person nutzt eine Gesundheits-App auf dem Smartphone"
-                                            },
-                                            "en-GB": {
-                                                "content": "Person using a health app on a smartphone"
-                                            }
-                                        },
-                                        "is_fluid": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "lg"
-                                            }
-                                        },
-                                        "web_image_fit": {
-                                            "all": {
-                                                "content": "cover"
-                                            }
-                                        },
-                                        "web_height": {
-                                            "all": {
-                                                "content": "260px"
-                                            }
+                                            "de-CH": "Person nutzt eine Gesundheits-App auf dem Smartphone",
+                                            "en-GB": "Person using a health app on a smartphone"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "mobile-onboarding-badge",
                                     "style_name": "badge",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "light",
+                                        "radius": "full",
+                                        "web_left_icon": "IconHeartHandshake"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Ihr Programm"
-                                            },
-                                            "en-GB": {
-                                                "content": "Your program"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "light"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "full"
-                                            }
-                                        },
-                                        "web_left_icon": {
-                                            "all": {
-                                                "content": "IconHeartHandshake"
-                                            }
+                                            "de-CH": "Ihr Programm",
+                                            "en-GB": "Your program"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "mobile-onboarding-title",
                                     "style_name": "title",
-                                    "fields": {
+                                    "properties": {
+                                        "title_order": "2"
+                                    },
+                                    "texts": {
                                         "content": {
-                                            "de-CH": {
-                                                "content": "Schön, dass Sie da sind"
-                                            },
-                                            "en-GB": {
-                                                "content": "Good to have you here"
-                                            }
-                                        },
-                                        "title_order": {
-                                            "all": {
-                                                "content": "2"
-                                            }
+                                            "de-CH": "Schön, dass Sie da sind",
+                                            "en-GB": "Good to have you here"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "mobile-onboarding-lead",
                                     "style_name": "text",
-                                    "fields": {
+                                    "properties": {
+                                        "text_align": "center",
+                                        "color": "gray"
+                                    },
+                                    "texts": {
                                         "text": {
-                                            "de-CH": {
-                                                "content": "In wenigen Minuten eingerichtet: Konto erstellen, Programm wählen und im eigenen Tempo starten."
-                                            },
-                                            "en-GB": {
-                                                "content": "Set up in minutes: create an account, pick your program, and start at your own pace."
-                                            }
-                                        },
-                                        "text_align": {
-                                            "all": {
-                                                "content": "center"
-                                            }
-                                        },
-                                        "color": {
-                                            "all": {
-                                                "content": "gray"
-                                            }
+                                            "de-CH": "In wenigen Minuten eingerichtet: Konto erstellen, Programm wählen und im eigenen Tempo starten.",
+                                            "en-GB": "Set up in minutes: create an account, pick your program, and start at your own pace."
                                         }
                                     }
                                 }
@@ -213,83 +125,45 @@
                         {
                             "section_name": "mobile-onboarding-space-mid",
                             "style_name": "space",
-                            "fields": {
-                                "size": {
-                                    "all": {
-                                        "content": "md"
-                                    }
-                                }
+                            "properties": {
+                                "size": "md"
                             }
                         },
                         {
                             "section_name": "mobile-onboarding-points",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "sm"
-                                    }
-                                }
+                            "properties": {
+                                "gap": "sm"
                             },
                             "children": [
                                 {
                                     "section_name": "mobile-onboarding-point-1",
                                     "style_name": "group",
-                                    "fields": {
-                                        "gap": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "align": {
-                                            "all": {
-                                                "content": "flex-start"
-                                            }
-                                        }
+                                    "properties": {
+                                        "gap": "sm",
+                                        "align": "flex-start"
                                     },
                                     "children": [
                                         {
                                             "section_name": "mobile-onboarding-point-1-icon",
                                             "style_name": "theme-icon",
-                                            "fields": {
-                                                "web_variant": {
-                                                    "all": {
-                                                        "content": "light"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "md"
-                                                    }
-                                                },
-                                                "radius": {
-                                                    "all": {
-                                                        "content": "full"
-                                                    }
-                                                },
-                                                "web_left_icon": {
-                                                    "all": {
-                                                        "content": "IconRoute"
-                                                    }
-                                                }
+                                            "properties": {
+                                                "web_variant": "light",
+                                                "size": "md",
+                                                "radius": "full",
+                                                "web_left_icon": "IconRoute"
                                             }
                                         },
                                         {
                                             "section_name": "mobile-onboarding-point-1-text",
                                             "style_name": "text",
-                                            "fields": {
+                                            "properties": {
+                                                "size": "sm"
+                                            },
+                                            "texts": {
                                                 "text": {
-                                                    "de-CH": {
-                                                        "content": "Ein klarer Weg: Schritt für Schritt durch Ihr Programm."
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "A clear path: step by step through your program."
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
+                                                    "de-CH": "Ein klarer Weg: Schritt für Schritt durch Ihr Programm.",
+                                                    "en-GB": "A clear path: step by step through your program."
                                                 }
                                             }
                                         }
@@ -298,61 +172,31 @@
                                 {
                                     "section_name": "mobile-onboarding-point-2",
                                     "style_name": "group",
-                                    "fields": {
-                                        "gap": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "align": {
-                                            "all": {
-                                                "content": "flex-start"
-                                            }
-                                        }
+                                    "properties": {
+                                        "gap": "sm",
+                                        "align": "flex-start"
                                     },
                                     "children": [
                                         {
                                             "section_name": "mobile-onboarding-point-2-icon",
                                             "style_name": "theme-icon",
-                                            "fields": {
-                                                "web_variant": {
-                                                    "all": {
-                                                        "content": "light"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "md"
-                                                    }
-                                                },
-                                                "radius": {
-                                                    "all": {
-                                                        "content": "full"
-                                                    }
-                                                },
-                                                "web_left_icon": {
-                                                    "all": {
-                                                        "content": "IconBellRinging"
-                                                    }
-                                                }
+                                            "properties": {
+                                                "web_variant": "light",
+                                                "size": "md",
+                                                "radius": "full",
+                                                "web_left_icon": "IconBellRinging"
                                             }
                                         },
                                         {
                                             "section_name": "mobile-onboarding-point-2-text",
                                             "style_name": "text",
-                                            "fields": {
+                                            "properties": {
+                                                "size": "sm"
+                                            },
+                                            "texts": {
                                                 "text": {
-                                                    "de-CH": {
-                                                        "content": "Sanfte Erinnerungen halten Sie auf Kurs – Sie bestimmen das Tempo."
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "Gentle reminders keep you on track – you set the pace."
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
+                                                    "de-CH": "Sanfte Erinnerungen halten Sie auf Kurs – Sie bestimmen das Tempo.",
+                                                    "en-GB": "Gentle reminders keep you on track – you set the pace."
                                                 }
                                             }
                                         }
@@ -361,61 +205,31 @@
                                 {
                                     "section_name": "mobile-onboarding-point-3",
                                     "style_name": "group",
-                                    "fields": {
-                                        "gap": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "align": {
-                                            "all": {
-                                                "content": "flex-start"
-                                            }
-                                        }
+                                    "properties": {
+                                        "gap": "sm",
+                                        "align": "flex-start"
                                     },
                                     "children": [
                                         {
                                             "section_name": "mobile-onboarding-point-3-icon",
                                             "style_name": "theme-icon",
-                                            "fields": {
-                                                "web_variant": {
-                                                    "all": {
-                                                        "content": "light"
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "md"
-                                                    }
-                                                },
-                                                "radius": {
-                                                    "all": {
-                                                        "content": "full"
-                                                    }
-                                                },
-                                                "web_left_icon": {
-                                                    "all": {
-                                                        "content": "IconLock"
-                                                    }
-                                                }
+                                            "properties": {
+                                                "web_variant": "light",
+                                                "size": "md",
+                                                "radius": "full",
+                                                "web_left_icon": "IconLock"
                                             }
                                         },
                                         {
                                             "section_name": "mobile-onboarding-point-3-text",
                                             "style_name": "text",
-                                            "fields": {
+                                            "properties": {
+                                                "size": "sm"
+                                            },
+                                            "texts": {
                                                 "text": {
-                                                    "de-CH": {
-                                                        "content": "Ihre Daten bleiben geschützt und gehören Ihnen."
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "Your data stays protected and belongs to you."
-                                                    }
-                                                },
-                                                "size": {
-                                                    "all": {
-                                                        "content": "sm"
-                                                    }
+                                                    "de-CH": "Ihre Daten bleiben geschützt und gehören Ihnen.",
+                                                    "en-GB": "Your data stays protected and belongs to you."
                                                 }
                                             }
                                         }
@@ -426,115 +240,51 @@
                         {
                             "section_name": "mobile-onboarding-space-cta",
                             "style_name": "space",
-                            "fields": {
-                                "size": {
-                                    "all": {
-                                        "content": "lg"
-                                    }
-                                }
+                            "properties": {
+                                "size": "lg"
                             }
                         },
                         {
                             "section_name": "mobile-onboarding-actions",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "sm"
-                                    }
-                                }
+                            "properties": {
+                                "gap": "sm"
                             },
                             "children": [
                                 {
                                     "section_name": "mobile-onboarding-cta-register",
                                     "style_name": "button",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "filled",
+                                        "size": "md",
+                                        "radius": "md",
+                                        "full_width": "1",
+                                        "is_link": "1",
+                                        "page_keyword": "register",
+                                        "web_right_icon": "IconArrowRight"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Konto erstellen"
-                                            },
-                                            "en-GB": {
-                                                "content": "Create account"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "filled"
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "md"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "md"
-                                            }
-                                        },
-                                        "full_width": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "is_link": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "page_keyword": {
-                                            "all": {
-                                                "content": "register"
-                                            }
-                                        },
-                                        "web_right_icon": {
-                                            "all": {
-                                                "content": "IconArrowRight"
-                                            }
+                                            "de-CH": "Konto erstellen",
+                                            "en-GB": "Create account"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "mobile-onboarding-cta-login",
                                     "style_name": "button",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "subtle",
+                                        "size": "md",
+                                        "radius": "md",
+                                        "full_width": "1",
+                                        "is_link": "1",
+                                        "page_keyword": "login"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Ich habe bereits ein Konto"
-                                            },
-                                            "en-GB": {
-                                                "content": "I already have an account"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "subtle"
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "md"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "md"
-                                            }
-                                        },
-                                        "full_width": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "is_link": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        },
-                                        "page_keyword": {
-                                            "all": {
-                                                "content": "login"
-                                            }
+                                            "de-CH": "Ich habe bereits ein Konto",
+                                            "en-GB": "I already have an account"
                                         }
                                     }
                                 }
@@ -543,12 +293,8 @@
                         {
                             "section_name": "mobile-onboarding-space-bottom",
                             "style_name": "space",
-                            "fields": {
-                                "size": {
-                                    "all": {
-                                        "content": "lg"
-                                    }
-                                }
+                            "properties": {
+                                "size": "lg"
                             }
                         }
                     ]

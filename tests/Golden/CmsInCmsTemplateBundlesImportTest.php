@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Golden;
 
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Tests\Support\ExampleBundleTestPaths;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,6 +25,10 @@ use PHPUnit\Framework\Attributes\Group;
  * Imported with a `qa_` keyword prefix AND a `/qa-tpl` route prefix (the exact
  * one-click "Start from template" flow); pages are deleted in a finally block
  * and DAMA rolls back the surrounding transaction.
+ *
+ * Every example the gallery ships is a bundle of the one shape (P1-A18): a template or a page example is a
+ * `selfhelp/page-bundle`, a section example a `selfhelp/section-bundle`, all in version 3.0, so an import never meets
+ * an older envelope.
  */
 #[Group('golden')]
 final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
@@ -63,6 +68,31 @@ final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
         return $cases;
     }
 
+    public function testEveryShippedExampleIsABundleOfItsKindInTheCurrentVersion(): void
+    {
+        $frontend = dirname(__DIR__, 3) . '/sh-selfhelp_frontend/examples';
+        $files = [];
+        foreach (['pages' => BundleEnvelope::FORMAT_PAGE, 'cms-in-cms' => BundleEnvelope::FORMAT_PAGE, 'sections' => BundleEnvelope::FORMAT_SECTION] as $directory => $format) {
+            foreach (glob($frontend . '/' . $directory . '/*.json') ?: [] as $path) {
+                $files[$path] = $format;
+            }
+        }
+        // The copies this repository carries for a checkout without the frontend (the menu example is a navigation bundle, not this part's)
+        foreach (glob(dirname(__DIR__) . '/fixtures/examples/*.json') ?: [] as $path) {
+            if (!str_starts_with(basename($path), 'menu-demo')) {
+                $files[$path] = BundleEnvelope::FORMAT_PAGE;
+            }
+        }
+        self::assertNotSame([], $files, 'There are examples to check.');
+
+        foreach ($files as $path => $format) {
+            $bundle = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($bundle, $path);
+            self::assertSame($format, $bundle['format'] ?? null, $path . ' is a bundle of its kind.');
+            self::assertSame(BundleEnvelope::VERSION, $bundle['version'] ?? null, $path . ' is a bundle of the current version.');
+        }
+    }
+
     /**
      * @param list<string> $markers
      */
@@ -78,6 +108,8 @@ final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
         foreach ($decoded as $key => $value) {
             $bundle[(string) $key] = $value;
         }
+        self::assertSame(BundleEnvelope::FORMAT_PAGE, $bundle['format'] ?? null, 'A template is a page bundle.');
+        self::assertSame(BundleEnvelope::VERSION, $bundle['version'] ?? null, 'A template is a bundle of the current version.');
 
         $options = [
             'keywordPrefix' => self::KEYWORD_PREFIX,

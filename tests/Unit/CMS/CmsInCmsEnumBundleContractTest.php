@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\CMS;
 
+use App\Service\Text\TextKey;
 use App\Tests\Support\ExampleBundleTestPaths;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -96,11 +97,16 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
         foreach ($optionSections as $section) {
             $styleName = $section['style_name'];
             $catalogField = self::CATALOG_FIELDS[$styleName];
-            $fields = $section['fields'];
-            $fieldName = $this->fieldContent($fields, 'name', 'all');
+            $properties = $section['properties'];
+            $texts = $section['texts'];
+            $fieldName = $properties['name'] ?? null;
+            self::assertIsString($fieldName);
 
-            $catalogRaw = $this->fieldContent($fields, $catalogField, 'all');
-            $catalog = json_decode($catalogRaw, true, 512, JSON_THROW_ON_ERROR);
+            // A bundle carries the catalogue as a list (or as its JSON text).
+            $catalog = $properties[$catalogField] ?? null;
+            if (is_string($catalog)) {
+                $catalog = json_decode($catalog, true, 512, JSON_THROW_ON_ERROR);
+            }
             self::assertIsArray($catalog);
             $codes = [];
             foreach ($catalog as $option) {
@@ -113,14 +119,14 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
                 $codes[] = $option['value'];
             }
 
+            // The label of an option is a text of the section: `<catalogue field>.<code>` => locale => label.
             foreach (['de-CH', 'en-GB'] as $locale) {
-                $labelsRaw = $this->fieldContent($fields, 'option_labels', $locale);
-                $labels = json_decode($labelsRaw, true, 512, JSON_THROW_ON_ERROR);
-                self::assertIsArray($labels);
                 foreach ($codes as $code) {
-                    self::assertArrayHasKey($code, $labels);
-                    self::assertIsString($labels[$code]);
-                    self::assertNotSame('', trim($labels[$code]));
+                    $key = TextKey::item($catalogField, $code);
+                    self::assertIsArray($texts[$key] ?? null, sprintf('%s: option "%s" needs the text %s.', $id, $code, $key));
+                    $label = $texts[$key][$locale] ?? null;
+                    self::assertIsString($label, sprintf('%s: option "%s" needs a %s label.', $id, $code, $locale));
+                    self::assertNotSame('', trim($label));
                 }
             }
 
@@ -138,8 +144,8 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
                 continue;
             }
 
-            $isMultiple = ($this->fieldContentOptional($fields, 'is_multiple', 'all') ?? '') === '1'
-                || ($this->fieldContentOptional($fields, 'web_combobox_multi_select', 'all') ?? '') === '1';
+            $isMultiple = ($properties['is_multiple'] ?? null) === '1'
+                || ($properties['web_combobox_multi_select'] ?? null) === '1';
             $labelSuffix = $isMultiple ? '_labels' : '_label';
             $labelColumn = '_' . $fieldName . $labelSuffix;
             // Accept unscoped `{{_role_label}}` or scoped `{{team_member._role_label}}`.
@@ -168,7 +174,7 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
 
     /**
      * @param mixed $pages
-     * @return list<array{style_name: string, fields: array<string, mixed>}>
+     * @return list<array{style_name: string, properties: array<string, mixed>, texts: array<string, mixed>}>
      */
     private function optionSections(mixed $pages): array
     {
@@ -189,7 +195,7 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
 
     /**
      * @param mixed $sections
-     * @return list<array{style_name: string, fields: array<string, mixed>}>
+     * @return list<array{style_name: string, properties: array<string, mixed>, texts: array<string, mixed>}>
      */
     private function walkSections(mixed $sections): array
     {
@@ -203,17 +209,13 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
                 continue;
             }
             $styleName = $section['style_name'] ?? null;
-            $fields = $section['fields'] ?? null;
-            if (is_string($styleName) && isset(self::CATALOG_FIELDS[$styleName]) && is_array($fields)) {
-                $normalizedFields = [];
-                foreach ($fields as $fieldName => $fieldValue) {
-                    if (is_string($fieldName)) {
-                        $normalizedFields[$fieldName] = $fieldValue;
-                    }
-                }
+            $properties = $section['properties'] ?? null;
+            if (is_string($styleName) && isset(self::CATALOG_FIELDS[$styleName]) && is_array($properties)) {
+                $texts = is_array($section['texts'] ?? null) ? $section['texts'] : [];
                 $result[] = [
                     'style_name' => $styleName,
-                    'fields' => $normalizedFields,
+                    'properties' => self::stringKeys($properties),
+                    'texts' => self::stringKeys($texts),
                 ];
             }
             $result = [...$result, ...$this->walkSections($section['children'] ?? [])];
@@ -223,31 +225,16 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $fields
+     * @param array<array-key, mixed> $values
+     * @return array<string, mixed>
      */
-    private function fieldContent(array $fields, string $fieldName, string $languageCode): string
+    private static function stringKeys(array $values): array
     {
-        $content = $this->fieldContentOptional($fields, $fieldName, $languageCode);
-        self::assertIsString($content);
-
-        return $content;
-    }
-
-    /**
-     * @param array<string, mixed> $fields
-     */
-    private function fieldContentOptional(array $fields, string $fieldName, string $languageCode): ?string
-    {
-        $field = $fields[$fieldName] ?? null;
-        if (!is_array($field)) {
-            return null;
+        $result = [];
+        foreach ($values as $key => $value) {
+            $result[(string) $key] = $value;
         }
-        $translation = $field[$languageCode] ?? null;
-        if (!is_array($translation)) {
-            return null;
-        }
-        $content = $translation['content'] ?? null;
 
-        return is_string($content) ? $content : null;
+        return $result;
     }
 }

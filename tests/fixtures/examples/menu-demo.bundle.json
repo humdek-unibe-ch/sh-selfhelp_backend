@@ -1,6 +1,6 @@
 {
     "format": "selfhelp/navigation-bundle",
-    "version": "2.0",
+    "version": "3.0",
     "title": "Menu demo mini-site",
     "description": "22-page realistic demo with all four navigation menus wired: double-dropdown header with top-row utility links, mega-menu descriptions and a three-level Services branch (Training grandchildren), grouped footer columns with a standalone link and an external status link, nested mobile drawer, and bottom tabs with a segment child plus a More holder tab (first-child redirect).",
     "min_core_version": "0.1.33",
@@ -26,7 +26,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-careers",
+                    "page": "@page:demo-careers",
                     "icon": "IconUsers",
                     "layer": "top"
                 },
@@ -40,18 +40,16 @@
                     "icon": "IconExternalLink",
                     "layer": "top",
                     "label": "University",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "University",
-                            "aria_label": "University website (external)"
+                    "texts": {
+                        "label": {
+                            "en-GB": "University",
+                            "de-CH": "Universität"
                         },
-                        {
-                            "locale": "de-CH",
-                            "label": "Universität",
-                            "aria_label": "Universitätswebseite (extern)"
+                        "aria_label": {
+                            "en-GB": "University website (external)",
+                            "de-CH": "Universitätswebseite (extern)"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-home",
@@ -59,7 +57,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-home",
+                    "page": "@page:demo-home",
                     "icon": "IconHome"
                 },
                 {
@@ -68,7 +66,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-about",
+                    "page": "@page:demo-about",
                     "icon": "IconInfoCircle"
                 },
                 {
@@ -77,7 +75,7 @@
                     "item_type": "page",
                     "position": 30,
                     "is_active": true,
-                    "page_keyword": "demo-services",
+                    "page": "@page:demo-services",
                     "icon": "IconBriefcase"
                 },
                 {
@@ -86,20 +84,14 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-services-consulting",
+                    "page": "@page:demo-services-consulting",
                     "icon": "IconStethoscope",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "Personal guidance from our expert team"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Persönliche Beratung durch unser Expertenteam"
+                    "texts": {
+                        "description": {
+                            "en-GB": "Personal guidance from our expert team",
+                            "de-CH": "Persönliche Beratung durch unser Expertenteam"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-training",
@@ -107,20 +99,14 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-services-training",
+                    "page": "@page:demo-services-training",
                     "icon": "IconSchool",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "Workshops and trainings for your team"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Workshops und Schulungen für Ihr Team"
+                    "texts": {
+                        "description": {
+                            "en-GB": "Workshops and trainings for your team",
+                            "de-CH": "Workshops und Schulungen für Ihr Team"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-training-basics",
@@ -128,7 +114,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-services-training-basics"
+                    "page": "@page:demo-services-training-basics"
                 },
                 {
                     "ref": "wh-training-cert",
@@ -136,7 +122,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-services-training-cert"
+                    "page": "@page:demo-services-training-cert"
                 },
                 {
                     "ref": "wh-support",
@@ -144,20 +130,14 @@
                     "item_type": "page",
                     "position": 30,
                     "is_active": true,
-                    "page_keyword": "demo-services-support",
+                    "page": "@page:demo-services-support",
                     "icon": "IconLifebuoy",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "Fast help whenever you need it"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Schnelle Hilfe, wann immer Sie sie brauchen"
+                    "texts": {
+                        "description": {
+                            "en-GB": "Fast help whenever you need it",
+                            "de-CH": "Schnelle Hilfe, wann immer Sie sie brauchen"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-products",
@@ -165,7 +145,7 @@
                     "item_type": "page",
                     "position": 40,
                     "is_active": true,
-                    "page_keyword": "demo-products",
+                    "page": "@page:demo-products",
                     "icon": "IconPackage"
                 },
                 {
@@ -174,20 +154,14 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-products-a",
+                    "page": "@page:demo-products-a",
                     "icon": "IconBox",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "Our platform for structured programs"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Unsere Plattform für strukturierte Programme"
+                    "texts": {
+                        "description": {
+                            "en-GB": "Our platform for structured programs",
+                            "de-CH": "Unsere Plattform für strukturierte Programme"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-product-b",
@@ -195,20 +169,14 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-products-b",
+                    "page": "@page:demo-products-b",
                     "icon": "IconBox",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "Add-ons and integrations for existing setups"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Erweiterungen und Integrationen für bestehende Setups"
+                    "texts": {
+                        "description": {
+                            "en-GB": "Add-ons and integrations for existing setups",
+                            "de-CH": "Erweiterungen und Integrationen für bestehende Setups"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-news",
@@ -216,7 +184,7 @@
                     "item_type": "page",
                     "position": 50,
                     "is_active": true,
-                    "page_keyword": "demo-news",
+                    "page": "@page:demo-news",
                     "icon": "IconNews"
                 },
                 {
@@ -227,19 +195,19 @@
                     "is_active": true,
                     "icon": "IconBook",
                     "label": "Resources",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "Resources",
-                            "description": "Guides and updates",
-                            "aria_label": "Resources menu"
+                    "texts": {
+                        "label": {
+                            "en-GB": "Resources",
+                            "de-CH": "Ressourcen"
                         },
-                        {
-                            "locale": "de-CH",
-                            "label": "Ressourcen",
-                            "description": "Anleitungen und Neuigkeiten"
+                        "description": {
+                            "en-GB": "Guides and updates",
+                            "de-CH": "Anleitungen und Neuigkeiten"
+                        },
+                        "aria_label": {
+                            "en-GB": "Resources menu"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-res-overview",
@@ -247,19 +215,13 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-resources",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "All guides and materials at a glance"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Alle Anleitungen und Materialien im Überblick"
+                    "page": "@page:demo-resources",
+                    "texts": {
+                        "description": {
+                            "en-GB": "All guides and materials at a glance",
+                            "de-CH": "Alle Anleitungen und Materialien im Überblick"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-res-blog",
@@ -267,19 +229,13 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-blog",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": null,
-                            "description": "News and insights from the team"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": null,
-                            "description": "Neuigkeiten und Einblicke aus dem Team"
+                    "page": "@page:demo-blog",
+                    "texts": {
+                        "description": {
+                            "en-GB": "News and insights from the team",
+                            "de-CH": "Neuigkeiten und Einblicke aus dem Team"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wh-contact",
@@ -287,7 +243,7 @@
                     "item_type": "page",
                     "position": 60,
                     "is_active": true,
-                    "page_keyword": "demo-contact",
+                    "page": "@page:demo-contact",
                     "icon": "IconMail"
                 }
             ]
@@ -304,19 +260,19 @@
                     "position": 10,
                     "is_active": true,
                     "label": "Company",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "Company",
-                            "description": "About our organisation",
-                            "aria_label": "Company footer links"
+                    "texts": {
+                        "label": {
+                            "en-GB": "Company",
+                            "de-CH": "Unternehmen"
                         },
-                        {
-                            "locale": "de-CH",
-                            "label": "Unternehmen",
-                            "description": "Über unsere Organisation"
+                        "description": {
+                            "en-GB": "About our organisation",
+                            "de-CH": "Über unsere Organisation"
+                        },
+                        "aria_label": {
+                            "en-GB": "Company footer links"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wf-about",
@@ -324,7 +280,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-about"
+                    "page": "@page:demo-about"
                 },
                 {
                     "ref": "wf-team",
@@ -332,7 +288,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-team"
+                    "page": "@page:demo-team"
                 },
                 {
                     "ref": "wf-careers",
@@ -340,7 +296,7 @@
                     "item_type": "page",
                     "position": 30,
                     "is_active": true,
-                    "page_keyword": "demo-careers"
+                    "page": "@page:demo-careers"
                 },
                 {
                     "ref": "wf-legal",
@@ -349,17 +305,12 @@
                     "position": 20,
                     "is_active": true,
                     "label": "Legal",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "Legal"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": "Rechtliches",
-                            "description": null
+                    "texts": {
+                        "label": {
+                            "en-GB": "Legal",
+                            "de-CH": "Rechtliches"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wf-privacy",
@@ -367,7 +318,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-privacy"
+                    "page": "@page:demo-privacy"
                 },
                 {
                     "ref": "wf-imprint",
@@ -375,7 +326,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-imprint"
+                    "page": "@page:demo-imprint"
                 },
                 {
                     "ref": "wf-resources",
@@ -384,17 +335,12 @@
                     "position": 30,
                     "is_active": true,
                     "label": "Resources",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "Resources"
-                        },
-                        {
-                            "locale": "de-CH",
-                            "label": "Ressourcen",
-                            "description": null
+                    "texts": {
+                        "label": {
+                            "en-GB": "Resources",
+                            "de-CH": "Ressourcen"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "wf-faq",
@@ -402,7 +348,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-faq"
+                    "page": "@page:demo-faq"
                 },
                 {
                     "ref": "wf-blog",
@@ -410,7 +356,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-blog"
+                    "page": "@page:demo-blog"
                 },
                 {
                     "ref": "wf-partners",
@@ -418,7 +364,7 @@
                     "item_type": "page",
                     "position": 40,
                     "is_active": true,
-                    "page_keyword": "demo-partners"
+                    "page": "@page:demo-partners"
                 },
                 {
                     "ref": "wf-status",
@@ -428,18 +374,16 @@
                     "is_active": true,
                     "external_url": "https://status.example.org",
                     "label": "Service status",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "Service status",
-                            "aria_label": "Service status page (external)"
+                    "texts": {
+                        "label": {
+                            "en-GB": "Service status",
+                            "de-CH": "Systemstatus"
                         },
-                        {
-                            "locale": "de-CH",
-                            "label": "Systemstatus",
-                            "aria_label": "Systemstatus-Seite (extern)"
+                        "aria_label": {
+                            "en-GB": "Service status page (external)",
+                            "de-CH": "Systemstatus-Seite (extern)"
                         }
-                    ]
+                    }
                 }
             ]
         },
@@ -454,7 +398,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-home",
+                    "page": "@page:demo-home",
                     "mobile_icon": "House"
                 },
                 {
@@ -463,7 +407,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-services",
+                    "page": "@page:demo-services",
                     "mobile_icon": "Briefcase"
                 },
                 {
@@ -472,7 +416,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-services-consulting",
+                    "page": "@page:demo-services-consulting",
                     "mobile_icon": "Users"
                 },
                 {
@@ -481,7 +425,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-services-training",
+                    "page": "@page:demo-services-training",
                     "mobile_icon": "GraduationCap"
                 },
                 {
@@ -490,7 +434,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-services-training-basics",
+                    "page": "@page:demo-services-training-basics",
                     "mobile_icon": "BookOpen"
                 },
                 {
@@ -499,7 +443,7 @@
                     "item_type": "page",
                     "position": 30,
                     "is_active": true,
-                    "page_keyword": "demo-news",
+                    "page": "@page:demo-news",
                     "mobile_icon": "Bell"
                 },
                 {
@@ -508,7 +452,7 @@
                     "item_type": "page",
                     "position": 40,
                     "is_active": true,
-                    "page_keyword": "demo-contact",
+                    "page": "@page:demo-contact",
                     "mobile_icon": "Mail"
                 }
             ]
@@ -524,7 +468,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-home",
+                    "page": "@page:demo-home",
                     "mobile_icon": "House"
                 },
                 {
@@ -533,7 +477,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-services",
+                    "page": "@page:demo-services",
                     "mobile_icon": "Briefcase"
                 },
                 {
@@ -542,7 +486,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-services-consulting",
+                    "page": "@page:demo-services-consulting",
                     "mobile_icon": "Users"
                 },
                 {
@@ -551,7 +495,7 @@
                     "item_type": "page",
                     "position": 30,
                     "is_active": true,
-                    "page_keyword": "demo-news",
+                    "page": "@page:demo-news",
                     "mobile_icon": "Bell"
                 },
                 {
@@ -562,18 +506,16 @@
                     "is_active": true,
                     "mobile_icon": "Menu",
                     "label": "More",
-                    "translations": [
-                        {
-                            "locale": "en-GB",
-                            "label": "More",
-                            "aria_label": "More pages"
+                    "texts": {
+                        "label": {
+                            "en-GB": "More",
+                            "de-CH": "Mehr"
                         },
-                        {
-                            "locale": "de-CH",
-                            "label": "Mehr",
-                            "aria_label": "Weitere Seiten"
+                        "aria_label": {
+                            "en-GB": "More pages",
+                            "de-CH": "Weitere Seiten"
                         }
-                    ]
+                    }
                 },
                 {
                     "ref": "mb-faq",
@@ -581,7 +523,7 @@
                     "item_type": "page",
                     "position": 10,
                     "is_active": true,
-                    "page_keyword": "demo-faq",
+                    "page": "@page:demo-faq",
                     "mobile_icon": "CircleQuestionMark"
                 },
                 {
@@ -590,7 +532,7 @@
                     "item_type": "page",
                     "position": 20,
                     "is_active": true,
-                    "page_keyword": "demo-contact",
+                    "page": "@page:demo-contact",
                     "mobile_icon": "Mail"
                 }
             ]
@@ -607,34 +549,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Home"
-                            },
-                            "de-CH": {
-                                "content": "Startseite"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Home",
+                            "de-CH": "Startseite"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Welcome to the SelfHelp navigation demo."
-                            },
-                            "de-CH": {
-                                "content": "Willkommen zur SelfHelp-Navigationsdemo."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Welcome to the SelfHelp navigation demo.",
+                            "de-CH": "Willkommen zur SelfHelp-Navigationsdemo."
+                        }
                     }
                 }
             ],
@@ -646,36 +580,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Home"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Startseite"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Home",
+                    "de-CH": "Startseite"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Welcome to the SelfHelp navigation demo."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Willkommen zur SelfHelp-Navigationsdemo."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Welcome to the SelfHelp navigation demo.",
+                    "de-CH": "Willkommen zur SelfHelp-Navigationsdemo."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-about",
@@ -687,34 +601,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "About us"
-                            },
-                            "de-CH": {
-                                "content": "Über uns"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "About us",
+                            "de-CH": "Über uns"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Learn who we are and what we do."
-                            },
-                            "de-CH": {
-                                "content": "Erfahren Sie, wer wir sind und was wir tun."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Learn who we are and what we do.",
+                            "de-CH": "Erfahren Sie, wer wir sind und was wir tun."
+                        }
                     }
                 }
             ],
@@ -726,36 +632,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "About us"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Über uns"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "About us",
+                    "de-CH": "Über uns"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Learn who we are and what we do."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Erfahren Sie, wer wir sind und was wir tun."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Learn who we are and what we do.",
+                    "de-CH": "Erfahren Sie, wer wir sind und was wir tun."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services",
@@ -767,34 +653,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Services"
-                            },
-                            "de-CH": {
-                                "content": "Dienstleistungen"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Services",
+                            "de-CH": "Dienstleistungen"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Explore our service offerings."
-                            },
-                            "de-CH": {
-                                "content": "Entdecken Sie unser Dienstleistungsangebot."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Explore our service offerings.",
+                            "de-CH": "Entdecken Sie unser Dienstleistungsangebot."
+                        }
                     }
                 }
             ],
@@ -806,36 +684,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Services"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Dienstleistungen"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Services",
+                    "de-CH": "Dienstleistungen"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Explore our service offerings."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Entdecken Sie unser Dienstleistungsangebot."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Explore our service offerings.",
+                    "de-CH": "Entdecken Sie unser Dienstleistungsangebot."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services-consulting",
@@ -847,34 +705,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Consulting"
-                            },
-                            "de-CH": {
-                                "content": "Beratung"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Consulting",
+                            "de-CH": "Beratung"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Expert consulting for digital health projects."
-                            },
-                            "de-CH": {
-                                "content": "Expertenberatung für digitale Gesundheitsprojekte."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Expert consulting for digital health projects.",
+                            "de-CH": "Expertenberatung für digitale Gesundheitsprojekte."
+                        }
                     }
                 }
             ],
@@ -887,36 +737,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Consulting"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Beratung"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Consulting",
+                    "de-CH": "Beratung"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Expert consulting for digital health projects."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Expertenberatung für digitale Gesundheitsprojekte."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Expert consulting for digital health projects.",
+                    "de-CH": "Expertenberatung für digitale Gesundheitsprojekte."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services-training",
@@ -928,34 +758,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Training"
-                            },
-                            "de-CH": {
-                                "content": "Schulungen"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Training",
+                            "de-CH": "Schulungen"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Workshops and training for your team."
-                            },
-                            "de-CH": {
-                                "content": "Workshops und Schulungen für Ihr Team."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Workshops and training for your team.",
+                            "de-CH": "Workshops und Schulungen für Ihr Team."
+                        }
                     }
                 }
             ],
@@ -968,36 +790,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Training"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Schulungen"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Training",
+                    "de-CH": "Schulungen"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Workshops and training for your team."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Workshops und Schulungen für Ihr Team."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Workshops and training for your team.",
+                    "de-CH": "Workshops und Schulungen für Ihr Team."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services-training-basics",
@@ -1009,34 +811,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Training basics"
-                            },
-                            "de-CH": {
-                                "content": "Grundlagen"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Training basics",
+                            "de-CH": "Grundlagen"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Introductory workshop for new teams: first steps, core concepts, and hands-on exercises."
-                            },
-                            "de-CH": {
-                                "content": "Einstiegsworkshop für neue Teams: erste Schritte, Kernkonzepte und praktische Übungen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Introductory workshop for new teams: first steps, core concepts, and hands-on exercises.",
+                            "de-CH": "Einstiegsworkshop für neue Teams: erste Schritte, Kernkonzepte und praktische Übungen."
+                        }
                     }
                 }
             ],
@@ -1049,36 +843,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Training basics"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Grundlagen"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Training basics",
+                    "de-CH": "Grundlagen"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Introductory workshop for new teams."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Einstiegsworkshop für neue Teams."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Introductory workshop for new teams.",
+                    "de-CH": "Einstiegsworkshop für neue Teams."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services-training-cert",
@@ -1090,34 +864,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Certification"
-                            },
-                            "de-CH": {
-                                "content": "Zertifizierung"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Certification",
+                            "de-CH": "Zertifizierung"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Advanced program with a final assessment and an official certificate for your organisation."
-                            },
-                            "de-CH": {
-                                "content": "Aufbauprogramm mit Abschlussprüfung und offiziellem Zertifikat für Ihre Organisation."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Advanced program with a final assessment and an official certificate for your organisation.",
+                            "de-CH": "Aufbauprogramm mit Abschlussprüfung und offiziellem Zertifikat für Ihre Organisation."
+                        }
                     }
                 }
             ],
@@ -1130,36 +896,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Certification"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Zertifizierung"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Certification",
+                    "de-CH": "Zertifizierung"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Advanced program with certificate."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Aufbauprogramm mit Zertifikat."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Advanced program with certificate.",
+                    "de-CH": "Aufbauprogramm mit Zertifikat."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-services-support",
@@ -1171,34 +917,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Support"
-                            },
-                            "de-CH": {
-                                "content": "Support"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Support",
+                            "de-CH": "Support"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Ongoing support when you need it."
-                            },
-                            "de-CH": {
-                                "content": "Laufender Support, wenn Sie ihn brauchen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Ongoing support when you need it.",
+                            "de-CH": "Laufender Support, wenn Sie ihn brauchen."
+                        }
                     }
                 }
             ],
@@ -1211,36 +949,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Support"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Support"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Support",
+                    "de-CH": "Support"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Ongoing support when you need it."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Laufender Support, wenn Sie ihn brauchen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Ongoing support when you need it.",
+                    "de-CH": "Laufender Support, wenn Sie ihn brauchen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-products",
@@ -1252,34 +970,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Products"
-                            },
-                            "de-CH": {
-                                "content": "Produkte"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Products",
+                            "de-CH": "Produkte"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Browse our product catalogue."
-                            },
-                            "de-CH": {
-                                "content": "Durchstöbern Sie unser Produktangebot."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Browse our product catalogue.",
+                            "de-CH": "Durchstöbern Sie unser Produktangebot."
+                        }
                     }
                 }
             ],
@@ -1291,36 +1001,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Products"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Produkte"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Products",
+                    "de-CH": "Produkte"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Browse our product catalogue."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Durchstöbern Sie unser Produktangebot."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Browse our product catalogue.",
+                    "de-CH": "Durchstöbern Sie unser Produktangebot."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-products-a",
@@ -1332,34 +1022,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Product A"
-                            },
-                            "de-CH": {
-                                "content": "Produkt A"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Product A",
+                            "de-CH": "Produkt A"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Details for Product A."
-                            },
-                            "de-CH": {
-                                "content": "Details zu Produkt A."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Details for Product A.",
+                            "de-CH": "Details zu Produkt A."
+                        }
                     }
                 }
             ],
@@ -1372,36 +1054,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Product A"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Produkt A"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Product A",
+                    "de-CH": "Produkt A"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Details for Product A."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Details zu Produkt A."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Details for Product A.",
+                    "de-CH": "Details zu Produkt A."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-products-b",
@@ -1413,34 +1075,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Product B"
-                            },
-                            "de-CH": {
-                                "content": "Produkt B"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Product B",
+                            "de-CH": "Produkt B"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Details for Product B."
-                            },
-                            "de-CH": {
-                                "content": "Details zu Produkt B."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Details for Product B.",
+                            "de-CH": "Details zu Produkt B."
+                        }
                     }
                 }
             ],
@@ -1453,36 +1107,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Product B"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Produkt B"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Product B",
+                    "de-CH": "Produkt B"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Details for Product B."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Details zu Produkt B."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Details for Product B.",
+                    "de-CH": "Details zu Produkt B."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-news",
@@ -1494,34 +1128,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "News"
-                            },
-                            "de-CH": {
-                                "content": "Neuigkeiten"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "News",
+                            "de-CH": "Neuigkeiten"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Latest updates and announcements."
-                            },
-                            "de-CH": {
-                                "content": "Aktuelle Updates und Ankündigungen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Latest updates and announcements.",
+                            "de-CH": "Aktuelle Updates und Ankündigungen."
+                        }
                     }
                 }
             ],
@@ -1533,36 +1159,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "News"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Neuigkeiten"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "News",
+                    "de-CH": "Neuigkeiten"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Latest updates and announcements."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Aktuelle Updates und Ankündigungen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Latest updates and announcements.",
+                    "de-CH": "Aktuelle Updates und Ankündigungen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-team",
@@ -1574,34 +1180,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Team"
-                            },
-                            "de-CH": {
-                                "content": "Team"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Team",
+                            "de-CH": "Team"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Meet the people behind the project."
-                            },
-                            "de-CH": {
-                                "content": "Lernen Sie die Menschen hinter dem Projekt kennen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Meet the people behind the project.",
+                            "de-CH": "Lernen Sie die Menschen hinter dem Projekt kennen."
+                        }
                     }
                 }
             ],
@@ -1613,36 +1211,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Team"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Team"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Team",
+                    "de-CH": "Team"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Meet the people behind the project."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Lernen Sie die Menschen hinter dem Projekt kennen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Meet the people behind the project.",
+                    "de-CH": "Lernen Sie die Menschen hinter dem Projekt kennen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-faq",
@@ -1654,34 +1232,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "FAQ"
-                            },
-                            "de-CH": {
-                                "content": "FAQ"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "FAQ",
+                            "de-CH": "FAQ"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Frequently asked questions answered."
-                            },
-                            "de-CH": {
-                                "content": "Antworten auf häufig gestellte Fragen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Frequently asked questions answered.",
+                            "de-CH": "Antworten auf häufig gestellte Fragen."
+                        }
                     }
                 }
             ],
@@ -1693,36 +1263,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "FAQ"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "FAQ"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "FAQ",
+                    "de-CH": "FAQ"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Frequently asked questions answered."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Antworten auf häufig gestellte Fragen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Frequently asked questions answered.",
+                    "de-CH": "Antworten auf häufig gestellte Fragen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-contact",
@@ -1734,34 +1284,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Contact"
-                            },
-                            "de-CH": {
-                                "content": "Kontakt"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Contact",
+                            "de-CH": "Kontakt"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Get in touch with us."
-                            },
-                            "de-CH": {
-                                "content": "Nehmen Sie Kontakt mit uns auf."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Get in touch with us.",
+                            "de-CH": "Nehmen Sie Kontakt mit uns auf."
+                        }
                     }
                 }
             ],
@@ -1773,36 +1315,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Contact"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Kontakt"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Contact",
+                    "de-CH": "Kontakt"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Get in touch with us."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Nehmen Sie Kontakt mit uns auf."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Get in touch with us.",
+                    "de-CH": "Nehmen Sie Kontakt mit uns auf."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-legal",
@@ -1814,34 +1336,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Legal"
-                            },
-                            "de-CH": {
-                                "content": "Rechtliches"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Legal",
+                            "de-CH": "Rechtliches"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Legal information overview."
-                            },
-                            "de-CH": {
-                                "content": "Übersicht zu rechtlichen Informationen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Legal information overview.",
+                            "de-CH": "Übersicht zu rechtlichen Informationen."
+                        }
                     }
                 }
             ],
@@ -1853,36 +1367,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Legal"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Rechtliches"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Legal",
+                    "de-CH": "Rechtliches"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Legal information overview."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Übersicht zu rechtlichen Informationen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Legal information overview.",
+                    "de-CH": "Übersicht zu rechtlichen Informationen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-privacy",
@@ -1894,34 +1388,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Privacy"
-                            },
-                            "de-CH": {
-                                "content": "Datenschutz"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Privacy",
+                            "de-CH": "Datenschutz"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "How we handle your data."
-                            },
-                            "de-CH": {
-                                "content": "Wie wir mit Ihren Daten umgehen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "How we handle your data.",
+                            "de-CH": "Wie wir mit Ihren Daten umgehen."
+                        }
                     }
                 }
             ],
@@ -1934,36 +1420,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Privacy"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Datenschutz"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Privacy",
+                    "de-CH": "Datenschutz"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "How we handle your data."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Wie wir mit Ihren Daten umgehen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "How we handle your data.",
+                    "de-CH": "Wie wir mit Ihren Daten umgehen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-imprint",
@@ -1975,34 +1441,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Imprint"
-                            },
-                            "de-CH": {
-                                "content": "Impressum"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Imprint",
+                            "de-CH": "Impressum"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Publisher and contact details."
-                            },
-                            "de-CH": {
-                                "content": "Herausgeber und Kontaktangaben."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Publisher and contact details.",
+                            "de-CH": "Herausgeber und Kontaktangaben."
+                        }
                     }
                 }
             ],
@@ -2015,36 +1473,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Imprint"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Impressum"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Imprint",
+                    "de-CH": "Impressum"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Publisher and contact details."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Herausgeber und Kontaktangaben."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Publisher and contact details.",
+                    "de-CH": "Herausgeber und Kontaktangaben."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-resources",
@@ -2056,34 +1494,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Resources"
-                            },
-                            "de-CH": {
-                                "content": "Ressourcen"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Resources",
+                            "de-CH": "Ressourcen"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Guides, downloads, and references."
-                            },
-                            "de-CH": {
-                                "content": "Leitfäden, Downloads und Referenzen."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Guides, downloads, and references.",
+                            "de-CH": "Leitfäden, Downloads und Referenzen."
+                        }
                     }
                 }
             ],
@@ -2095,36 +1525,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Resources"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Ressourcen"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Resources",
+                    "de-CH": "Ressourcen"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Guides, downloads, and references."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Leitfäden, Downloads und Referenzen."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Guides, downloads, and references.",
+                    "de-CH": "Leitfäden, Downloads und Referenzen."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-blog",
@@ -2136,34 +1546,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Blog"
-                            },
-                            "de-CH": {
-                                "content": "Blog"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Blog",
+                            "de-CH": "Blog"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Articles and insights from our team."
-                            },
-                            "de-CH": {
-                                "content": "Artikel und Einblicke von unserem Team."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Articles and insights from our team.",
+                            "de-CH": "Artikel und Einblicke von unserem Team."
+                        }
                     }
                 }
             ],
@@ -2175,36 +1577,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Blog"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Blog"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Blog",
+                    "de-CH": "Blog"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Articles and insights from our team."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Artikel und Einblicke von unserem Team."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Articles and insights from our team.",
+                    "de-CH": "Artikel und Einblicke von unserem Team."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-careers",
@@ -2216,34 +1598,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Careers"
-                            },
-                            "de-CH": {
-                                "content": "Karriere"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Careers",
+                            "de-CH": "Karriere"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Open roles and how to apply."
-                            },
-                            "de-CH": {
-                                "content": "Offene Stellen und Bewerbung."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Open roles and how to apply.",
+                            "de-CH": "Offene Stellen und Bewerbung."
+                        }
                     }
                 }
             ],
@@ -2255,36 +1629,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Careers"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Karriere"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Careers",
+                    "de-CH": "Karriere"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Open roles and how to apply."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Offene Stellen und Bewerbung."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Open roles and how to apply.",
+                    "de-CH": "Offene Stellen und Bewerbung."
                 }
-            ]
+            }
         },
         {
             "keyword": "demo-partners",
@@ -2296,34 +1650,26 @@
             "sections": [
                 {
                     "style_name": "title",
-                    "fields": {
-                        "content": {
-                            "en-GB": {
-                                "content": "Partners"
-                            },
-                            "de-CH": {
-                                "content": "Partner"
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "mt-4 px-4 mb-2"
+                    },
+                    "texts": {
+                        "content": {
+                            "en-GB": "Partners",
+                            "de-CH": "Partner"
+                        }
                     }
                 },
                 {
                     "style_name": "text",
-                    "fields": {
-                        "text": {
-                            "en-GB": {
-                                "content": "Organisations we collaborate with."
-                            },
-                            "de-CH": {
-                                "content": "Organisationen, mit denen wir zusammenarbeiten."
-                            }
-                        }
-                    },
-                    "global_fields": {
+                    "properties": {
                         "css_mobile": "px-4 mb-4"
+                    },
+                    "texts": {
+                        "text": {
+                            "en-GB": "Organisations we collaborate with.",
+                            "de-CH": "Organisationen, mit denen wir zusammenarbeiten."
+                        }
                     }
                 }
             ],
@@ -2335,36 +1681,16 @@
                     "priority": 0
                 }
             ],
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Partners"
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Partner"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "en-GB": "Partners",
+                    "de-CH": "Partner"
                 },
-                {
-                    "name": "description",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "en-GB",
-                            "content": "Organisations we collaborate with."
-                        },
-                        {
-                            "language_code": "de-CH",
-                            "content": "Organisationen, mit denen wir zusammenarbeiten."
-                        }
-                    ]
+                "description": {
+                    "en-GB": "Organisations we collaborate with.",
+                    "de-CH": "Organisationen, mit denen wir zusammenarbeiten."
                 }
-            ]
+            }
         }
     ]
 }

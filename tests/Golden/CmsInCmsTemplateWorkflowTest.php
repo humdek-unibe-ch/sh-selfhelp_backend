@@ -282,8 +282,8 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         // The bio is a translatable input: a multipart request (a file is part of it) carries the JSON text of its
         // list of languages, exactly what the web form sends.
         $values = ['bio' => (string) json_encode([
-            ['language_id' => 2, 'value' => 'Entwicklerin mit Portrait.'],
-            ['language_id' => 3, 'value' => 'Developer with a portrait.'],
+            ['language_id' => 1, 'value' => 'Entwicklerin mit Portrait.'],
+            ['language_id' => 2, 'value' => 'Developer with a portrait.'],
         ])] + self::RECORDS['team-members']['values'];
 
         $tmp = (string) tempnam(sys_get_temp_dir(), 'qa_portrait_');
@@ -300,13 +300,13 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $version = self::coerceInt($created['version'] ?? 1);
 
         // Drafts stay off the public page; Publish makes the bio and portrait visible.
-        self::assertFalse(self::has($this->publicPayload($app, 2), 'Entwicklerin mit Portrait.'), 'A draft team member is absent from the public page.');
+        self::assertFalse(self::has($this->publicPayload($app, 1), 'Entwicklerin mit Portrait.'), 'A draft team member is absent from the public page.');
         $published = $this->assertEnvelopeSuccess($this->action($admin, $app['cms'], $app['list'], $recordId, 'publish', $version));
         $version = self::coerceInt($published['version'] ?? ($version + 1));
 
         // Visitors read the bio in their own language, never the list it was sent as.
-        $de = $this->publicPayload($app, 2);
-        $en = $this->publicPayload($app, 3);
+        $de = $this->publicPayload($app, 1);
+        $en = $this->publicPayload($app, 2);
         self::assertTrue(self::has($de, 'Entwicklerin mit Portrait.'), 'German visitors read the German bio.');
         self::assertFalse(self::has($de, 'Developer with a portrait.'));
         self::assertTrue(self::has($en, 'Developer with a portrait.'), 'English visitors read the English bio.');
@@ -360,8 +360,8 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     public function testThePublicPageShowsTheLabelOfAnOptionInTheLanguageOfTheVisitor(string $id, string $german, string $english): void
     {
         $app = $this->install($id);
-        $de = $this->publicPayload($app, 2);
-        $en = $this->publicPayload($app, 3);
+        $de = $this->publicPayload($app, 1);
+        $en = $this->publicPayload($app, 2);
 
         self::assertTrue(self::has($de, $german), $id . ': German visitors read the German label.');
         self::assertFalse(self::has($en, $german), $id . ': English visitors do not.');
@@ -374,8 +374,8 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $app = $this->install('contact-directory');
         $department = $app['keys']['department'];
 
-        $de = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), 'language_id=2', null));
-        $en = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), 'language_id=3', null));
+        $de = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), 'language_id=1', null));
+        $en = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), 'language_id=2', null));
         self::assertContains('Studienkoordination', $this->distinct($de, $department));
         self::assertContains('Study Coordination', $this->distinct($en, $department));
     }
@@ -400,7 +400,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $app = $this->install($id);
         $key = $app['keys'][$heading];
 
-        foreach ([2 => 'German', 3 => 'English'] as $languageId => $language) {
+        foreach ([1 => 'German', 2 => 'English'] as $languageId => $language) {
             $state = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), 'language_id=' . $languageId, null));
             $info = $this->at($state, 'list');
             self::assertSame('custom', $info['layout'] ?? null, $id . ': the view draws the template of one record.');
@@ -485,17 +485,17 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         $latest = $this->pages->createSection('qa_tw_wizard_latest', 'text');
         $this->pages->linkSectionToPage($public, $latest, 5);
         $this->pages->setSectionField($latest, 'text', 'Latest: {{latest.' . $keys['title'] . '}} / {{latest.' . $keys['notes'] . '}}', 1);
-        $latest->setDataConfig(json_encode([['scope' => 'latest', 'table' => $tableName, 'retrieve' => 'last', 'current_user' => false]], JSON_THROW_ON_ERROR));
-        $latest->setCss('rounded-xl bg-sky-50 p-4 text-sm');
-        $latest->setCssMobile('flex flex-col gap-2');
+        $this->pages->setSectionField($latest, 'data_config', json_encode([['scope' => 'latest', 'table' => $tableName, 'retrieve' => 'last', 'current_user' => false]], JSON_THROW_ON_ERROR));
+        $this->pages->setSectionField($latest, 'css', 'rounded-xl bg-sky-50 p-4 text-sm');
+        $this->pages->setSectionField($latest, 'css_mobile', 'flex flex-col gap-2');
         $german = $this->pages->createSection('qa_tw_wizard_german', 'text');
         $this->pages->linkSectionToPage($public, $german, 6);
         $this->pages->setSectionField($german, 'text', 'Nur auf Deutsch sichtbar', 1);
-        $german->setCondition('{"==":[{"var":"language"},2]}');
+        $this->pages->setSectionField($german, 'condition', '{"==":[{"var":"language"},1]}');
         $english = $this->pages->createSection('qa_tw_wizard_english', 'text');
         $this->pages->linkSectionToPage($public, $english, 7);
-        $this->pages->setSectionField($english, 'text', 'Only visible in English', 1);
-        $english->setCondition('{"==":[{"var":"language"},3]}');
+        $this->pages->setSectionField($english, 'text', 'Only visible in English', 2);
+        $this->pages->setSectionField($english, 'condition', '{"==":[{"var":"language"},2]}');
         $this->em->flush();
         $this->pages->invalidatePageScopedCaches();
 
@@ -504,8 +504,8 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             $this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode($url) . '&preview=true&language_id=' . $language, null, $admin),
         ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        $de = $resolve(2);
-        $en = $resolve(3);
+        $de = $resolve(1);
+        $en = $resolve(2);
         self::assertTrue(self::has($de, 'Latest: Second entry / Notes of the second entry'), 'data_config with retrieve "last" fills the scope that the text interpolates.');
         self::assertTrue(self::has($de, 'rounded-xl bg-sky-50 p-4 text-sm'), 'The classes of the section reach the page.');
         self::assertTrue(self::has($de, 'Nur auf Deutsch sichtbar'), 'A section for German visitors is shown to them.');
@@ -608,7 +608,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             $state = $this->assertEnvelopeSuccess($this->state($app['public'], $this->viewOf($app), '', null));
             $haystack = (string) json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         } else {
-            $haystack = $this->publicPayload($app, 2);
+            $haystack = $this->publicPayload($app, 1);
         }
 
         return self::has($haystack, trim((string) json_encode($text, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), '"'));
@@ -739,7 +739,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 
@@ -815,9 +815,9 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
     private function inputKeys(int $formId): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT h.id_child_section AS id, t.content AS name FROM rel_sections_hierarchy h'
-            . ' JOIN sections_fields_translation t ON t.id_sections = h.id_child_section'
-            . ' JOIN fields f ON f.id = t.id_fields AND f.name = :field'
+            'SELECT h.id_child_section AS id, p.content AS name FROM rel_sections_hierarchy h'
+            . ' JOIN section_properties p ON p.id_sections = h.id_child_section'
+            . ' JOIN fields f ON f.id = p.id_fields AND f.name = :field'
             . ' WHERE h.id_parent_section = :form',
             ['field' => 'name', 'form' => $formId],
         );

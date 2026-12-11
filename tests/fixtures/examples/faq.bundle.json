@@ -1,6 +1,6 @@
 {
     "format": "selfhelp/page-bundle",
-    "version": "1.0",
+    "version": "3.0",
     "exported_at": "2026-07-06T00:00:00+00:00",
     "core_version": "0.1.x",
     "title": "FAQ accordion",
@@ -89,22 +89,12 @@
             "url": "/cms/faq",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "FAQ verwalten"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "Manage FAQ"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "FAQ verwalten",
+                    "en-GB": "Manage FAQ"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/cms/faq",
@@ -119,248 +109,192 @@
                 {
                     "section_name": "faq-cms-list",
                     "style_name": "entry-form-list",
-                    "fields": {
-                        "title": {
-                            "de-CH": {
-                                "content": "Fragen"
+                    "properties": {
+                        "list_key": "faq",
+                        "list_layout": "table",
+                        "form_presentation": "modal",
+                        "page_size": "25",
+                        "list_columns": [
+                            {
+                                "field": "category",
+                                "sortable": true,
+                                "format": "badge"
                             },
-                            "en-GB": {
-                                "content": "Questions"
+                            {
+                                "field": "question",
+                                "sortable": true,
+                                "searchable": true
+                            },
+                            {
+                                "field": "answer",
+                                "searchable": true
                             }
-                        },
-                        "list_key": {
-                            "all": {
-                                "content": "faq"
+                        ],
+                        "list_sort": [
+                            {
+                                "field": "category",
+                                "direction": "asc"
+                            },
+                            {
+                                "field": "question",
+                                "direction": "asc"
                             }
-                        },
-                        "list_layout": {
-                            "all": {
-                                "content": "table"
+                        ],
+                        "list_controls": [
+                            {
+                                "id": "category",
+                                "type": "select",
+                                "field": "category",
+                                "options_from": "data"
                             }
-                        },
-                        "form_presentation": {
-                            "all": {
-                                "content": "modal"
-                            }
-                        },
-                        "page_size": {
-                            "all": {
-                                "content": "25"
-                            }
-                        },
-                        "list_columns": {
-                            "all": {
-                                "content": "[{\"field\":\"category\",\"label\":{\"de-CH\":\"Kategorie\",\"en-GB\":\"Category\"},\"sortable\":true,\"format\":\"badge\"},{\"field\":\"question\",\"label\":{\"de-CH\":\"Frage\",\"en-GB\":\"Question\"},\"sortable\":true,\"searchable\":true},{\"field\":\"answer\",\"label\":{\"de-CH\":\"Antwort\",\"en-GB\":\"Answer\"},\"searchable\":true}]"
-                            }
-                        },
-                        "list_sort": {
-                            "all": {
-                                "content": "[{\"field\":\"category\",\"direction\":\"asc\"},{\"field\":\"question\",\"direction\":\"asc\"}]"
-                            }
-                        },
-                        "list_controls": {
-                            "all": {
-                                "content": "[{\"id\":\"category\",\"type\":\"select\",\"field\":\"category\",\"label\":{\"de-CH\":\"Kategorie\",\"en-GB\":\"Category\"},\"options_from\":\"data\"}]"
-                            }
-                        },
-                        "quick_actions": {
-                            "all": {
-                                "content": "[]"
-                            }
-                        },
-                        "own_entries_only": {
-                            "all": {
-                                "content": "0"
-                            }
-                        },
-                        "allow_create": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_update": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "allow_delete": {
-                            "all": {
-                                "content": "1"
-                            }
-                        },
-                        "show_history": {
-                            "all": {
-                                "content": "1"
-                            }
+                        ],
+                        "quick_actions": "[]",
+                        "own_entries_only": "0",
+                        "allow_create": "1",
+                        "allow_update": "1",
+                        "allow_delete": "1",
+                        "show_history": "1"
+                    },
+                    "texts": {
+                        "title": {
+                            "de-CH": "Fragen",
+                            "en-GB": "Questions"
                         },
                         "label_add": {
-                            "de-CH": {
-                                "content": "Frage hinzufügen"
-                            },
-                            "en-GB": {
-                                "content": "Add question"
-                            }
+                            "de-CH": "Frage hinzufügen",
+                            "en-GB": "Add question"
                         },
                         "label_empty": {
-                            "de-CH": {
-                                "content": "Noch keine Fragen."
-                            },
-                            "en-GB": {
-                                "content": "No questions yet."
-                            }
+                            "de-CH": "Noch keine Fragen.",
+                            "en-GB": "No questions yet."
                         },
                         "label_search": {
-                            "de-CH": {
-                                "content": "Fragen durchsuchen"
-                            },
-                            "en-GB": {
-                                "content": "Search questions"
-                            }
+                            "de-CH": "Fragen durchsuchen",
+                            "en-GB": "Search questions"
                         },
                         "label_confirm_delete": {
-                            "de-CH": {
-                                "content": "Diese Frage löschen?"
-                            },
-                            "en-GB": {
-                                "content": "Delete this question?"
-                            }
+                            "de-CH": "Diese Frage löschen?",
+                            "en-GB": "Delete this question?"
                         },
                         "alert_success": {
-                            "de-CH": {
-                                "content": "Frage gespeichert."
-                            },
-                            "en-GB": {
-                                "content": "Question saved."
-                            }
+                            "de-CH": "Frage gespeichert.",
+                            "en-GB": "Question saved."
                         },
                         "btn_save_label": {
-                            "de-CH": {
-                                "content": "Speichern"
-                            },
-                            "en-GB": {
-                                "content": "Save"
-                            }
+                            "de-CH": "Speichern",
+                            "en-GB": "Save"
                         },
                         "btn_update_label": {
-                            "de-CH": {
-                                "content": "Aktualisieren"
-                            },
-                            "en-GB": {
-                                "content": "Update"
-                            }
+                            "de-CH": "Aktualisieren",
+                            "en-GB": "Update"
+                        },
+                        "list_columns.category": {
+                            "de-CH": "Kategorie",
+                            "en-GB": "Category"
+                        },
+                        "list_columns.question": {
+                            "de-CH": "Frage",
+                            "en-GB": "Question"
+                        },
+                        "list_columns.answer": {
+                            "de-CH": "Antwort",
+                            "en-GB": "Answer"
+                        },
+                        "list_controls.category": {
+                            "de-CH": "Kategorie",
+                            "en-GB": "Category"
                         }
                     },
                     "children": [
                         {
                             "section_name": "faq-form-category",
                             "style_name": "select",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "category"
+                            "properties": {
+                                "name": "category",
+                                "is_required": "1",
+                                "options": [
+                                    {
+                                        "value": "Account",
+                                        "sort": 1
+                                    },
+                                    {
+                                        "value": "Mobile",
+                                        "sort": 2
+                                    },
+                                    {
+                                        "value": "Privacy",
+                                        "sort": 3
+                                    },
+                                    {
+                                        "value": "Studies",
+                                        "sort": 4
+                                    },
+                                    {
+                                        "value": "Compatibility",
+                                        "sort": 5
                                     }
-                                },
+                                ],
+                                "value": "Account"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Kategorie"
-                                    },
-                                    "en-GB": {
-                                        "content": "Category"
-                                    }
+                                    "de-CH": "Kategorie",
+                                    "en-GB": "Category"
                                 },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                "options.Account": {
+                                    "de-CH": "Konto",
+                                    "en-GB": "Account"
                                 },
-                                "options": {
-                                    "all": {
-                                        "content": "[{\"value\":\"Account\",\"sort\":1},{\"value\":\"Mobile\",\"sort\":2},{\"value\":\"Privacy\",\"sort\":3},{\"value\":\"Studies\",\"sort\":4},{\"value\":\"Compatibility\",\"sort\":5}]"
-                                    }
+                                "options.Mobile": {
+                                    "de-CH": "Mobile Nutzung",
+                                    "en-GB": "Mobile use"
                                 },
-                                "option_labels": {
-                                    "de-CH": {
-                                        "content": "{\"Account\":\"Konto\",\"Mobile\":\"Mobile Nutzung\",\"Privacy\":\"Datenschutz\",\"Studies\":\"Studienteilnahme\",\"Compatibility\":\"Kompatibilität\"}"
-                                    },
-                                    "en-GB": {
-                                        "content": "{\"Account\":\"Account\",\"Mobile\":\"Mobile use\",\"Privacy\":\"Privacy\",\"Studies\":\"Study participation\",\"Compatibility\":\"Compatibility\"}"
-                                    }
+                                "options.Privacy": {
+                                    "de-CH": "Datenschutz",
+                                    "en-GB": "Privacy"
                                 },
-                                "value": {
-                                    "all": {
-                                        "content": "Account"
-                                    }
+                                "options.Studies": {
+                                    "de-CH": "Studienteilnahme",
+                                    "en-GB": "Study participation"
+                                },
+                                "options.Compatibility": {
+                                    "de-CH": "Kompatibilität",
+                                    "en-GB": "Compatibility"
                                 }
                             }
                         },
                         {
                             "section_name": "faq-form-question",
                             "style_name": "text-input",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "question"
-                                    }
-                                },
+                            "properties": {
+                                "name": "question",
+                                "is_required": "1",
+                                "translatable": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Frage"
-                                    },
-                                    "en-GB": {
-                                        "content": "Question"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Frage",
+                                    "en-GB": "Question"
                                 }
                             }
                         },
                         {
                             "section_name": "faq-form-answer",
                             "style_name": "textarea",
-                            "fields": {
-                                "name": {
-                                    "all": {
-                                        "content": "answer"
-                                    }
-                                },
+                            "properties": {
+                                "name": "answer",
+                                "translatable": "1",
+                                "rows": "5",
+                                "is_required": "1"
+                            },
+                            "texts": {
                                 "label": {
-                                    "de-CH": {
-                                        "content": "Antwort"
-                                    },
-                                    "en-GB": {
-                                        "content": "Answer"
-                                    }
+                                    "de-CH": "Antwort",
+                                    "en-GB": "Answer"
                                 },
                                 "description": {
-                                    "de-CH": {
-                                        "content": "Übersetzbar — pro Sprache einen eigenen Text erfassen."
-                                    },
-                                    "en-GB": {
-                                        "content": "Translatable — enter a separate text per language."
-                                    }
-                                },
-                                "translatable": {
-                                    "all": {
-                                        "content": "1"
-                                    }
-                                },
-                                "rows": {
-                                    "all": {
-                                        "content": "5"
-                                    }
-                                },
-                                "is_required": {
-                                    "all": {
-                                        "content": "1"
-                                    }
+                                    "de-CH": "Übersetzbar — pro Sprache einen eigenen Text erfassen.",
+                                    "en-GB": "Translatable — enter a separate text per language."
                                 }
                             }
                         }
@@ -377,22 +311,12 @@
             "url": "/faq",
             "parent_keyword": null,
             "is_system": false,
-            "fields": [
-                {
-                    "name": "title",
-                    "display": true,
-                    "translations": [
-                        {
-                            "language_code": "de-CH",
-                            "content": "Häufige Fragen"
-                        },
-                        {
-                            "language_code": "en-GB",
-                            "content": "FAQ"
-                        }
-                    ]
+            "texts": {
+                "title": {
+                    "de-CH": "Häufige Fragen",
+                    "en-GB": "FAQ"
                 }
-            ],
+            },
             "routes": [
                 {
                     "path_pattern": "/faq",
@@ -406,35 +330,25 @@
                 {
                     "section_name": "faq-page",
                     "style_name": "container",
-                    "fields": {
-                        "size": {
-                            "all": {
-                                "content": "lg"
-                            }
-                        },
+                    "properties": {
+                        "size": "lg",
                         "spacing": {
-                            "all": {
-                                "content": "{\"pt\":\"xl\",\"pb\":\"xl\",\"ps\":\"md\",\"pe\":\"md\"}"
-                            }
-                        }
+                            "pt": "xl",
+                            "pb": "xl",
+                            "ps": "md",
+                            "pe": "md"
+                        },
+                        "css_mobile": "px-4 py-6"
                     },
                     "children": [
                         {
                             "section_name": "faq-hero",
                             "style_name": "stack",
-                            "fields": {
-                                "gap": {
-                                    "all": {
-                                        "content": "sm"
-                                    }
-                                },
+                            "properties": {
+                                "gap": "sm",
                                 "spacing": {
-                                    "all": {
-                                        "content": "{\"mb\":\"xl\"}"
-                                    }
-                                }
-                            },
-                            "global_fields": {
+                                    "mb": "xl"
+                                },
                                 "css": "relative overflow-hidden rounded-3xl px-6 py-10 md:px-10 md:py-14 bg-gradient-to-br from-sky-50 via-white to-indigo-50 dark:from-slate-900 dark:via-slate-950 dark:to-indigo-950 border border-sky-100/80 dark:border-slate-800 shadow-sm",
                                 "css_mobile": "flex flex-col gap-2 mb-6"
                             },
@@ -442,79 +356,45 @@
                                 {
                                     "section_name": "faq-hero-eyebrow",
                                     "style_name": "badge",
-                                    "fields": {
+                                    "properties": {
+                                        "variant": "light",
+                                        "color": "teal",
+                                        "size": "sm",
+                                        "radius": "xl"
+                                    },
+                                    "texts": {
                                         "label": {
-                                            "de-CH": {
-                                                "content": "Hilfe"
-                                            },
-                                            "en-GB": {
-                                                "content": "Help"
-                                            }
-                                        },
-                                        "variant": {
-                                            "all": {
-                                                "content": "light"
-                                            }
-                                        },
-                                        "color": {
-                                            "all": {
-                                                "content": "teal"
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "sm"
-                                            }
-                                        },
-                                        "radius": {
-                                            "all": {
-                                                "content": "xl"
-                                            }
+                                            "de-CH": "Hilfe",
+                                            "en-GB": "Help"
                                         }
                                     }
                                 },
                                 {
                                     "section_name": "faq-hero-title",
                                     "style_name": "title",
-                                    "fields": {
-                                        "content": {
-                                            "de-CH": {
-                                                "content": "Häufige Fragen"
-                                            },
-                                            "en-GB": {
-                                                "content": "Frequently asked questions"
-                                            }
-                                        },
-                                        "title_order": {
-                                            "all": {
-                                                "content": "1"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "title_order": "1",
                                         "css": "tracking-tight text-4xl md:text-5xl font-semibold text-slate-900 dark:text-white max-w-3xl"
+                                    },
+                                    "texts": {
+                                        "content": {
+                                            "de-CH": "Häufige Fragen",
+                                            "en-GB": "Frequently asked questions"
+                                        }
                                     }
                                 },
                                 {
                                     "section_name": "faq-hero-subtitle",
                                     "style_name": "text",
-                                    "fields": {
-                                        "text": {
-                                            "de-CH": {
-                                                "content": "Antworten auf die häufigsten Fragen, gepflegt im Admin-Bereich."
-                                            },
-                                            "en-GB": {
-                                                "content": "Answers to the most common questions, maintained in the admin area."
-                                            }
-                                        },
-                                        "size": {
-                                            "all": {
-                                                "content": "lg"
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "size": "lg",
                                         "css": "max-w-2xl text-slate-600 dark:text-slate-300 leading-relaxed"
+                                    },
+                                    "texts": {
+                                        "text": {
+                                            "de-CH": "Antworten auf die häufigsten Fragen, gepflegt im Admin-Bereich.",
+                                            "en-GB": "Answers to the most common questions, maintained in the admin area."
+                                        }
                                     }
                                 }
                             ]
@@ -522,17 +402,9 @@
                         {
                             "section_name": "faq-accordion",
                             "style_name": "accordion",
-                            "fields": {
-                                "accordion_variant": {
-                                    "all": {
-                                        "content": "separated"
-                                    }
-                                },
-                                "radius": {
-                                    "all": {
-                                        "content": "md"
-                                    }
-                                }
+                            "properties": {
+                                "accordion_variant": "separated",
+                                "radius": "md"
                             },
                             "children": [
                                 {
@@ -542,79 +414,44 @@
                                         {
                                             "section_name": "faq-accordion-item",
                                             "style_name": "accordion-item",
-                                            "fields": {
+                                            "properties": {
+                                                "web_accordion_item_value": "faq-{{record_id}}"
+                                            },
+                                            "texts": {
                                                 "label": {
-                                                    "de-CH": {
-                                                        "content": "{{_category_label}} — {{question}}"
-                                                    },
-                                                    "en-GB": {
-                                                        "content": "{{_category_label}} — {{question}}"
-                                                    }
-                                                },
-                                                "web_accordion_item_value": {
-                                                    "all": {
-                                                        "content": "faq-{{record_id}}"
-                                                    }
+                                                    "de-CH": "{{_category_label}} — {{question}}",
+                                                    "en-GB": "{{_category_label}} — {{question}}"
                                                 }
                                             },
                                             "children": [
                                                 {
                                                     "section_name": "faq-accordion-item-answer",
                                                     "style_name": "text",
-                                                    "fields": {
-                                                        "text": {
-                                                            "de-CH": {
-                                                                "content": "{{answer}}"
-                                                            },
-                                                            "en-GB": {
-                                                                "content": "{{answer}}"
-                                                            }
-                                                        },
-                                                        "size": {
-                                                            "all": {
-                                                                "content": "sm"
-                                                            }
-                                                        }
-                                                    },
-                                                    "global_fields": {
+                                                    "properties": {
+                                                        "size": "sm",
                                                         "css_mobile": "py-2"
+                                                    },
+                                                    "texts": {
+                                                        "text": {
+                                                            "de-CH": "{{answer}}",
+                                                            "en-GB": "{{answer}}"
+                                                        }
                                                     }
                                                 }
                                             ]
                                         }
                                     ],
-                                    "fields": {
-                                        "data_table": {
-                                            "all": {
-                                                "content": "@section:faq-cms-list"
-                                            }
-                                        },
-                                        "own_entries_only": {
-                                            "all": {
-                                                "content": "0"
-                                            }
-                                        },
-                                        "filter": {
-                                            "all": {
-                                                "content": ""
-                                            }
-                                        },
-                                        "scope": {
-                                            "all": {
-                                                "content": ""
-                                            }
-                                        }
-                                    },
-                                    "global_fields": {
+                                    "properties": {
+                                        "data_table": "@section:faq-cms-list",
+                                        "own_entries_only": "0",
+                                        "filter": "",
+                                        "scope": "",
                                         "css_mobile": "flex flex-col gap-4"
                                     }
                                 }
                             ]
                         }
-                    ],
-                    "global_fields": {
-                        "css_mobile": "px-4 py-6"
-                    }
+                    ]
                 }
             ],
             "cms_app_role": "public_list"
