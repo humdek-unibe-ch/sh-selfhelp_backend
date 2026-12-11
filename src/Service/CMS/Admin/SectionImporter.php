@@ -5,40 +5,47 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
+declare(strict_types=1);
+
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\PagesSection;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Repository\StyleRepository;
-use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
-use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\CMS\FormList\FormListPortability;
-use App\Service\CMS\PageSectionsReader;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
-use Doctrine\DBAL\ArrayParameterType;
+use App\Service\Text\FieldValueStore;
+use App\Service\Text\TextStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Imports a section tree onto a page or under a parent section (task 2026-12-08-architecture-cleanup part 9).
+ * Imports a section tree onto a page or under a parent section.
+ *
+ * The tree is the `sections` of a `selfhelp/section-bundle` or of one page of a `selfhelp/page-bundle` (see
+ * {@see SectionExporter} for the node). Every node becomes a new section: its properties go to the property store, its
+ * texts to the text store ({@see FieldValueStore}, {@see TextStore}); a text in a locale this install does not have is
+ * skipped (the validation listed it as a warning).
  */
 class SectionImporter extends BaseService
 {
+    /** @var array<string, Field>|null field name => field, every registered field */
+    private ?array $fieldsByName = null;
+
+    /** @var array<string, int>|null locale => language id */
+    private ?array $localeMap = null;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly StyleRepository $styleRepository,
@@ -50,46 +57,48 @@ class SectionImporter extends BaseService
         private readonly UserContextAwareService $userContextAwareService,
         private readonly FormListPortability $listPortability,
         private readonly SectionImportValidator $importValidator,
+        private readonly FieldValueStore $fieldValues,
+        private readonly TextStore $texts,
+        private readonly BundleReferences $references,
+        private readonly PageBundleReader $reader,
     ) {
     }
 
     /**
      * Import sections from JSON into a target page
-     * 
+     *
      * @param int $pageId The ID of the target page
-     * @param array<int, array<string, mixed>> $sectionsData The sections data to import
+     * @param array<int, array<string, mixed>> $sectionsData The section nodes to import
      * @param int|null $position The position where the sections should be inserted
+     * @param list<array{path: string, code: string, message: string}> $warnings receives what the import skipped (a text in a locale this install does not have)
+     * @param bool $standalone true for a section import: its references (`@section:`, `@table:`) are checked and resolved
+     *        inside this payload. A page bundle passes false: it checks and resolves them across all of its pages itself.
+     * @param-out list<array{path: string, code: string, message: string}> $warnings
      * @return list<array<string, mixed>> Result of the import operation
      * @throws ServiceException If page not found or access denied
      */
-    public function importSectionsToPage(int $pageId, array $sectionsData, ?int $position = null): array
+    public function importSectionsToPage(int $pageId, array $sectionsData, ?int $position = null, array &$warnings = [], bool $standalone = true): array
     {
-        // Permission check
-       $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
-        
-        // Get the page
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+
         $page = $this->pageRepository->find($pageId);
         if (!$page) {
             $this->throwNotFound('Page not found');
         }
 
         // Phase 1: Dry-run validation — collect ALL issues, abort the request if any were found.
-        $this->importValidator->assertImportPayloadIsValid($sectionsData);
-        // F07: the importer may bind only tables their role can read. Checked
-        // before anything is written.
-        $this->importValidator->assertImportBindingsAllowed($sectionsData);
+        $warnings = $this->assertImportable($sectionsData, $standalone);
+        $this->forgetLookups();
 
-        // Start transaction
         $this->entityManager->beginTransaction();
-        
+
         try {
             $importedSections = $this->importSections($sectionsData, $page, null, $position);
+            $this->resolveReferences($importedSections, $standalone);
             $this->relinkImportedLists($importedSections);
 
-            // Page-level audit entry so the import is visible in the page's
-            // transaction history (mirrors restoreSectionsFromVersion()).
-            // Without this, a user sees "page created" but no entry for the
-            // import that materially modified the page's section tree.
+            // Page-level audit entry so the import is visible in the page's transaction history (mirrors
+            // restoreSectionsFromVersion()).
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
@@ -107,15 +116,14 @@ class SectionImporter extends BaseService
 
             $this->invalidateImportCaches((int) $page->getId());
 
-            // Commit transaction
             $this->entityManager->commit();
-            
+
             return $importedSections;
         } catch (\Throwable $e) {
-            // Rollback transaction
             $this->entityManager->rollback();
-            
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_import_sections',
                 'Failed to import sections: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -125,42 +133,39 @@ class SectionImporter extends BaseService
 
     /**
      * Import sections from JSON into a specific section
-     * 
+     *
      * @param int $pageId The ID of the target page
      * @param int $parentSectionId The ID of the parent section to import into
-     * @param array<int, array<string, mixed>> $sectionsData The sections data to import
+     * @param array<int, array<string, mixed>> $sectionsData The section nodes to import
      * @param int|null $position The position where the sections should be inserted
+     * @param list<array{path: string, code: string, message: string}> $warnings receives what the import skipped
+     * @param-out list<array{path: string, code: string, message: string}> $warnings
      * @return list<array<string, mixed>> Result of the import operation
      * @throws ServiceException If section not found or access denied
      */
-    public function importSectionsToSection(int $pageId, int $parentSectionId, array $sectionsData, ?int $position = null): array
+    public function importSectionsToSection(int $pageId, int $parentSectionId, array $sectionsData, ?int $position = null, array &$warnings = []): array
     {
-        // Permission check
-       $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'update');
         $this->sectionRelationshipService->checkSectionInPage($pageId, $parentSectionId);
-        
-        // Get the parent section
+
         $parentSection = $this->sectionRepository->find($parentSectionId);
         if (!$parentSection) {
             $this->throwNotFound('Parent section not found');
         }
 
         // Phase 1: Dry-run validation — collect ALL issues, abort the request if any were found.
-        $this->importValidator->assertImportPayloadIsValid($sectionsData);
-        // F07: the importer may bind only tables their role can read. Checked
-        // before anything is written.
-        $this->importValidator->assertImportBindingsAllowed($sectionsData);
+        $warnings = $this->assertImportable($sectionsData, true);
+        $this->forgetLookups();
 
-        // Start transaction
         $this->entityManager->beginTransaction();
-        
+
         try {
             $importedSections = $this->importSections($sectionsData, null, $parentSection, $position);
+            $this->resolveReferences($importedSections, true);
             $this->relinkImportedLists($importedSections);
 
-            // Page-level audit entry so the import shows up in the parent
-            // page's transaction history. Without this the page audit trail
-            // would silently miss every nested-section import operation.
+            // Page-level audit entry so the import shows up in the parent page's transaction history. Without this the
+            // page audit trail would silently miss every nested-section import operation.
             $page = $this->pageRepository->find($pageId);
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
@@ -181,15 +186,14 @@ class SectionImporter extends BaseService
 
             $this->invalidateImportCaches($pageId);
 
-            // Commit transaction
             $this->entityManager->commit();
-            
+
             return $importedSections;
         } catch (\Throwable $e) {
-            // Rollback transaction
             $this->entityManager->rollback();
-            
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_import_sections',
                 'Failed to import sections: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -198,9 +202,53 @@ class SectionImporter extends BaseService
     }
 
     /**
+     * What a refused import must not have touched: the payload is valid, binds only what the editor may read, and
+     * every reference resolves.
+     *
+     * @param array<int, array<string, mixed>> $sectionsData
+     * @return list<array{path: string, code: string, message: string}> the warnings of the validation
+     */
+    private function assertImportable(array $sectionsData, bool $standalone): array
+    {
+        $warnings = $this->importValidator->assertImportPayloadIsValid($sectionsData, $standalone);
+        // F07: the importer may bind only tables their role can read. Checked before anything is written.
+        $this->importValidator->assertImportBindingsAllowed($sectionsData);
+
+        return $warnings;
+    }
+
+    /**
+     * Resolve the `@section:` / `@table:` references of the sections this import created, by the names the payload
+     * gave them. A page bundle resolves them itself, once its pages are all imported.
+     *
+     * @param list<array<string, mixed>> $importedSections the result of {@see importSections()}
+     */
+    private function resolveReferences(array $importedSections, bool $standalone): void
+    {
+        if (!$standalone) {
+            return;
+        }
+        $ids = [];
+        $nameToId = [];
+        foreach ($importedSections as $imported) {
+            $id = $this->asInt($imported['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $ids[] = $id;
+            $source = $this->asString($imported['source_name'] ?? '');
+            if ($source !== '') {
+                $nameToId[$source] = $id;
+            }
+        }
+        $this->references->relinkDataConfigs($ids, $nameToId);
+        $this->references->relinkTableProperties($ids, $nameToId);
+    }
+
+    /**
      * Give the lists of an import the column keys of the form inputs the import
      * created: the bundle names the columns by input name. A list bound to a table
-     * the import has not created yet (an owner token of a page bundle) is
+     * the import has not created yet (a reference of a page bundle) is
      * relinked by the bundle import once the table exists.
      *
      * @param list<array<string, mixed>> $importedSections the result of {@see importSections()}
@@ -222,12 +270,12 @@ class SectionImporter extends BaseService
      * - PAGES: scoped to the affected page (its sections list / page payload).
      * - SECTIONS: every list — imported / restored sections can land anywhere in
      *   the hierarchy and we don't track per-list keys.
-     * - CONDITIONS: imported sections can carry `global_fields.condition`, so
+     * - CONDITIONS: imported sections can carry the `condition` property, so
      *   condition-cache entries for the page must be dropped too.
      *
      * Kept centralized so the three import paths
      * ({@see importSectionsToPage()}, {@see importSectionsToSection()},
-     * {@see restoreSectionsFromVersion()}) stay in sync as cache categories evolve.
+     * {@see SectionVersionRestorer}) stay in sync as cache categories evolve.
      */
     public function invalidateImportCaches(int $pageId): void
     {
@@ -249,7 +297,7 @@ class SectionImporter extends BaseService
      * imports can never collide. The `restoreSectionsFromVersion` flow does NOT
      * go through this method — it preserves IDs via `performSmartSectionRestoration`.
      *
-     * @param array<int, array<string, mixed>> $sectionsData The sections data to import
+     * @param array<int, array<string, mixed>> $sectionsData The section nodes to import
      * @param Page|null $page The target page (if importing to page)
      * @param Section|null $parentSection The parent section (if importing to section)
      * @param int|null $globalPosition The global position for the first level of imported sections
@@ -269,7 +317,7 @@ class SectionImporter extends BaseService
             $sectionName = $baseName . '-' . time();
 
             $section->setName($sectionName);
-            
+
             // Find style by name
             $styleName = $this->asStringOrNull($sectionData['style_name'] ?? null);
             if ($styleName) {
@@ -289,38 +337,13 @@ class SectionImporter extends BaseService
                 }
             }
 
-            // Import global fields if present
-            if (isset($sectionData['global_fields']) && is_array($sectionData['global_fields'])) {
-                $globalFields = $sectionData['global_fields'];
-
-                if (isset($globalFields['condition'])) {
-                    $section->setCondition($this->asStringOrNull($globalFields['condition']));
-                }
-                if (isset($globalFields['data_config'])) {
-                    $section->setDataConfig($this->asStringOrNull($globalFields['data_config']));
-                }
-                if (isset($globalFields['css'])) {
-                    $section->setCss($this->asStringOrNull($globalFields['css']));
-                }
-                if (isset($globalFields['css_mobile'])) {
-                    $section->setCssMobile($this->asStringOrNull($globalFields['css_mobile']));
-                }
-                if (isset($globalFields['debug'])) {
-                    $section->setDebug((bool)$globalFields['debug']);
-                }
-            }
-
-            // Persist section
             $this->entityManager->persist($section);
             $this->entityManager->flush();
-            
-            // Import fields and translations using new simplified format
-            if (isset($sectionData['fields']) && is_array($sectionData['fields']) && !empty($sectionData['fields'])) {
-                /** @var array<string, mixed> $fieldsData */
-                $fieldsData = $sectionData['fields'];
-                $this->importSectionFieldsSimplified($section, $fieldsData);
-            }
-            
+
+            // Properties first (a structured property fixes the items its texts may have), then the texts
+            $this->writeProperties($section, $this->mapOf($sectionData['properties'] ?? null));
+            $this->writeTexts($section, $this->mapOf($sectionData['texts'] ?? null));
+
             // Determine position for this section
             $sectionPosition = null;
             if ($currentPosition !== null) {
@@ -330,14 +353,13 @@ class SectionImporter extends BaseService
                 // Use section-specific position if provided, otherwise auto-assign
                 $sectionPosition = $this->asIntOrNull($sectionData['position'] ?? null);
             }
-            
+
             // Add section to page or parent section
             if ($page) {
-                // Add to page
                 $pageSection = new PagesSection();
                 $pageSection->setPage($page);
                 $pageSection->setSection($section);
-                
+
                 if ($sectionPosition !== null) {
                     $pageSection->setPosition($sectionPosition);
                 } else {
@@ -351,14 +373,13 @@ class SectionImporter extends BaseService
                         ->getSingleScalarResult();
                     $pageSection->setPosition($maxPosition + 1);
                 }
-                
+
                 $this->entityManager->persist($pageSection);
             } elseif ($parentSection) {
-                // Add to parent section
                 $sectionHierarchy = new SectionsHierarchy();
                 $sectionHierarchy->setParentSection($parentSection);
                 $sectionHierarchy->setChildSection($section);
-                
+
                 if ($sectionPosition !== null) {
                     $sectionHierarchy->setPosition($sectionPosition);
                 } else {
@@ -372,26 +393,26 @@ class SectionImporter extends BaseService
                         ->getSingleScalarResult();
                     $sectionHierarchy->setPosition($maxPosition + 1);
                 }
-                
+
                 $this->entityManager->persist($sectionHierarchy);
             }
-            
+
             $this->entityManager->flush();
-            
+
             // Record the imported section. `source_name` is the ORIGINAL bundle
             // section name (before the `-{timestamp}` collision suffix this
             // method appends) — the page bundle importer needs it to build a
             // deterministic `bundle section_name -> new section id` map so it can
             // relink entry-list/entry-record `data_config` `@section:<name>`
-            // owner tokens to the freshly-created form section's id (issue #30).
+            // references to the freshly-created form section's id (issue #30).
             $importedSections[] = [
                 'id' => $section->getId(),
                 'section_name' => $section->getName(),
                 'source_name' => $this->asString($sectionData['section_name'] ?? ''),
                 'style_name' => $styleName,
-                'position' => $sectionPosition
+                'position' => $sectionPosition,
             ];
-            
+
             // Import child sections recursively if present
             if (isset($sectionData['children']) && is_array($sectionData['children'])) {
                 /** @var array<int, array<string, mixed>> $childSections */
@@ -405,131 +426,89 @@ class SectionImporter extends BaseService
     }
 
     /**
-     * Import section fields using simplified format (modular method)
-     * Only processes field names with their values - minimal data needed
+     * Store the properties of an imported node. Pre-validation guarantees every field exists, is valid for the style
+     * and is a property.
      *
-     * @param Section $section The section to import fields for
-     * @param array<string, mixed> $fieldsData The simplified fields data to import
+     * @param array<string, mixed> $properties field name => value as the bundle carries it
      */
-    private function importSectionFieldsSimplified(Section $section, array $fieldsData): void
+    private function writeProperties(Section $section, array $properties): void
     {
-        foreach ($fieldsData as $fieldName => $localeData) {
-            // Find field by name. Pre-validation guarantees the field exists and is valid for this style.
-            $field = $this->entityManager->getRepository(Field::class)
-                ->findOneBy(['name' => $fieldName]);
-
-            if (!$field) {
+        foreach ($properties as $name => $value) {
+            $field = $this->field((string) $name);
+            $content = BundlePropertyValue::toStored($value);
+            if ($field === null || $content === null || $field->isTranslatable()) {
                 // Should be unreachable thanks to assertImportPayloadIsValid(); guard anyway.
-                throw new ServiceException(
-                    "Unknown field '{$fieldName}' encountered during import (post-validation).",
+                throw ServiceException::withText(
+                    'property_not_importable',
+                    "Property '{$name}' cannot be imported (post-validation).",
                     Response::HTTP_UNPROCESSABLE_ENTITY
                 );
             }
-
-            if (!is_array($localeData)) {
-                continue;
-            }
-
-            // Process each locale
-            foreach ($localeData as $locale => $translationData) {
-                $locale = (string) $locale;
-                if (!is_array($translationData)) {
-                    continue;
-                }
-
-                // Find language by locale. Pre-validation guarantees the locale exists.
-                $language = $this->entityManager->getRepository(Language::class)
-                    ->findOneBy(['locale' => $locale]);
-
-                if (!$language) {
-                    throw new ServiceException(
-                        "Unknown locale '{$locale}' encountered during import (post-validation).",
-                        Response::HTTP_UNPROCESSABLE_ENTITY
-                    );
-                }
-
-                // The request schema and the pre-validation guarantee that `content` is text (an empty string is
-                // a blank value): the column `sections_fields_translation.content` is `TEXT NOT NULL`.
-                $content = $this->asString($translationData['content'] ?? '');
-                // C10 (the write itself; the dry run lists the item first): translatable text never goes to id 1.
-                if ($field->isDisplay() === true) {
-                    TranslatableWriteGuard::assertAllowed((int) $language->getId(), $content, sprintf('section field %s', $fieldName));
-                }
-
-                // Check if translation already exists
-                $existingTranslation = $this->entityManager->getRepository(SectionsFieldsTranslation::class)
-                    ->findOneBy([
-                        'section' => $section,
-                        'field' => $field,
-                        'language' => $language,
-                    ]);
-
-                if ($existingTranslation) {
-                    // Update existing translation
-                    $existingTranslation->setContent($content);
-                } else {
-                    // Create new translation
-                    $translation = new SectionsFieldsTranslation();
-                    $translation->setSection($section);
-                    $translation->setField($field);
-                    $translation->setLanguage($language);
-                    $translation->setContent($content);
-
-                    $this->entityManager->persist($translation);
-                }
-            }
+            $this->fieldValues->writeSectionField((int) $section->getId(), $field, null, $content);
         }
-
-        $this->entityManager->flush();
     }
 
     /**
-     * Import translations for a section
+     * Store the texts of an imported node: one row per key and locale. A locale this install does not have is skipped.
      *
-     * @param Section $section The section
-     * @param array<string, mixed> $translations Translations data
+     * @param array<string, mixed> $texts text key => locale => text
      */
-    public function importSectionTranslations(Section $section, array $translations): void
+    private function writeTexts(Section $section, array $texts): void
     {
-        foreach ($translations as $languageId => $languageTranslations) {
-            $language = $this->entityManager->getRepository(\App\Entity\Language::class)->find($languageId);
-            if (!$language) continue;
-            if (!is_array($languageTranslations)) {
+        $locales = $this->localeMap();
+        foreach ($texts as $key => $byLocale) {
+            if (!is_array($byLocale)) {
                 continue;
             }
-
-            foreach ($languageTranslations as $fieldName => $fieldData) {
-                $field = $this->entityManager->getRepository(\App\Entity\Field::class)
-                    ->findOneBy(['name' => $fieldName]);
-
-                if ($field && is_array($fieldData)) {
-                    $translation = new \App\Entity\SectionsFieldsTranslation();
-                    $translation->setSection($section);
-                    $translation->setField($field);
-                    $translation->setLanguage($language);
-                    $translation->setContent($this->asString($fieldData['content'] ?? ''));
-
-                    $this->entityManager->persist($translation);
+            foreach ($byLocale as $locale => $content) {
+                $languageId = $locales[(string) $locale] ?? null;
+                if ($languageId !== null && is_string($content)) {
+                    $this->texts->write(TextStore::OWNER_SECTION, (int) $section->getId(), (string) $key, $languageId, $content);
                 }
             }
         }
+    }
 
-        $this->entityManager->flush();
+    /** The fields and locales are read once per import, not once per request: a field or a language may be added between two imports. */
+    private function forgetLookups(): void
+    {
+        $this->fieldsByName = null;
+        $this->localeMap = null;
     }
 
     /**
-     * Clear all translations for a section
-     *
-     * @param Section $section The section
+     * @return array<string, mixed>
      */
-    public function clearSectionTranslations(Section $section): void
+    private function mapOf(mixed $value): array
     {
-        $this->entityManager->createQueryBuilder()
-            ->delete(\App\Entity\SectionsFieldsTranslation::class, 'sft')
-            ->where('sft.section = :section')
-            ->setParameter('section', $section)
-            ->getQuery()
-            ->execute();
+        if (!is_array($value)) {
+            return [];
+        }
+        $map = [];
+        foreach ($value as $key => $entry) {
+            $map[(string) $key] = $entry;
+        }
+
+        return $map;
     }
 
+    private function field(string $name): ?Field
+    {
+        if ($this->fieldsByName === null) {
+            $this->fieldsByName = [];
+            foreach ($this->entityManager->getRepository(Field::class)->findAll() as $field) {
+                $this->fieldsByName[(string) $field->getName()] = $field;
+            }
+        }
+
+        return $this->fieldsByName[$name] ?? null;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function localeMap(): array
+    {
+        return $this->localeMap ??= $this->reader->buildLocaleMap();
+    }
 }

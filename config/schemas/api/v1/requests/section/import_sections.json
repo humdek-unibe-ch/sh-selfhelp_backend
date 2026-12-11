@@ -1,12 +1,22 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Import Sections Request",
-    "description": "Request schema for importing sections to a page or parent section. Supports the minimized export shape: omitted fields fall back to styles_fields.default_value at render time.",
+    "description": "A section bundle (format selfhelp/section-bundle, version 3.0) to import onto a page or under a parent section. A section node holds its properties (one value for everybody) and its texts (one text per locale); whatever equals the style default may be left out.",
     "type": "object",
     "properties": {
+        "format": {
+            "type": "string",
+            "description": "Bundle format: 'selfhelp/section-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
+        },
+        "version": {
+            "type": "string",
+            "description": "Bundle version: '3.0'. Any other version is refused with 400 bundle_version before this schema is read."
+        },
+        "exported_at": { "type": ["string", "null"] },
+        "core_version": { "type": ["string", "null"] },
         "sections": {
             "type": "array",
-            "description": "Array of sections to import",
+            "description": "Section nodes to import",
             "items": {
                 "type": "object",
                 "properties": {
@@ -18,46 +28,35 @@
                         "type": "string",
                         "description": "The name of the style to use for the section. Required."
                     },
-                    "fields": {
+                    "properties": {
                         "type": "object",
-                        "description": "Translatable / property fields. Only fields that differ from their style default should be present.",
+                        "description": "Properties: field name => value (one value for everybody; a text, a number, a boolean, or a list or object for a structured property such as the options of a select). Includes the section settings condition, data_config, css, css_mobile, debug. Only values that differ from their style default should be present.",
                         "additionalProperties": {
-                            "type": "object",
-                            "description": "Locale → translation",
-                            "additionalProperties": {
-                                "type": "object",
-                                "properties": {
-                                    "content": {
-                                        "type": "string",
-                                        "description": "Field content as text (an empty string is a blank value). Omit the entire entry when equal to the style default."
-                                    }
-                                },
-                                "required": ["content"],
-                                "additionalProperties": false
-                            }
+                            "type": ["string", "number", "boolean", "array", "object"]
                         }
                     },
-                    "global_fields": {
+                    "texts": {
                         "type": "object",
-                        "description": "Section-level non-translatable fields (condition, data_config, css, css_mobile, debug). All keys optional.",
-                        "properties": {
-                            "condition":   { "type": ["string", "null"] },
-                            "data_config": { "type": ["string", "null"] },
-                            "css":         { "type": ["string", "null"] },
-                            "css_mobile":  { "type": ["string", "null"] },
-                            "debug":       { "type": "boolean" }
-                        },
-                        "additionalProperties": false
+                        "description": "Texts: text key => locale => text. A text key is a translatable field name, or `<field>.<item id>[.<member>]` for the text of an item of a structured property. A locale this install does not have is skipped and listed in the warnings.",
+                        "additionalProperties": {
+                            "type": "object",
+                            "additionalProperties": { "type": "string" }
+                        }
+                    },
+                    "position": {
+                        "type": "integer",
+                        "description": "Optional position among the siblings."
                     },
                     "children": {
                         "type": "array",
-                        "description": "Child sections to import. Omit when empty.",
+                        "description": "Child section nodes to import. Omit when empty.",
                         "items": {
                             "$ref": "#/properties/sections/items"
                         }
                     }
                 },
-                "required": ["style_name"]
+                "required": ["style_name"],
+                "additionalProperties": false
             }
         },
         "position": {
@@ -65,5 +64,5 @@
             "description": "The position where the sections should be inserted"
         }
     },
-    "required": ["sections"]
+    "required": ["format", "version", "sections"]
 }
