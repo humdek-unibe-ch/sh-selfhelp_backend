@@ -11,14 +11,14 @@ namespace App\Tests\Plugin\Text;
 
 use App\Entity\Plugin\Plugin;
 use App\Plugin\Cache\PluginCacheInvalidator;
-use App\Plugin\Event\Lifecycle\PluginPurgedEvent;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
+use App\Plugin\Lifecycle\PluginPurger;
 use App\Plugin\Text\PluginTextServiceInterface;
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Text\TextStore;
 use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * P3-A6: a plugin keeps the texts of its items through {@see PluginTextServiceInterface} (owner `res:<type>`), and a
@@ -82,9 +82,16 @@ final class PluginTextServiceTest extends QaKernelTestCase
     {
         $this->pluginTexts->write(QaItemPluginFixture::TYPE_CODE, self::ITEM, 'title', self::GERMAN, 'Hallo');
         $this->pluginTexts->write(QaItemPluginFixture::TYPE_CODE, self::ITEM + 1, 'title', self::ENGLISH, 'Hello');
+        self::assertSame([self::ITEM, self::ITEM + 1], $this->service(TextStore::class)->ownerIdsOf(self::OWNER));
+        $db = $this->em->getConnection();
+        $kindId = $db->fetchOne('SELECT ' . LookupCodeSql::textOwnerKindId(':kind'), ['kind' => self::OWNER]);
+        self::assertNotNull($kindId, 'The plugin type has its text owner kind.');
 
-        $this->service(EventDispatcherInterface::class)->dispatch(new PluginPurgedEvent($this->plugin, null));
+        // The purge deletes the texts itself (F644); the event after it only refreshes the catalogue.
+        $purger = $this->service(PluginPurger::class);
+        (new \ReflectionMethod($purger, 'deletePluginTaggedRows'))->invoke($purger, $this->plugin->getId());
 
-        self::assertSame([], $this->service(TextStore::class)->ownerIdsOf(self::OWNER), 'No text of res:qa_item is left.');
+        self::assertSame(0, self::coerceInt($db->fetchOne('SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = :kind', ['kind' => $kindId])), 'No text of res:qa_item is left.');
+        self::assertSame([], $this->service(TextStore::class)->ownerIdsOf(self::OWNER));
     }
 }
