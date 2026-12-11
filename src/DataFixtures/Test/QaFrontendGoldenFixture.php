@@ -16,16 +16,16 @@ use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Page;
 use App\Entity\PageRoute;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\PagesSection;
 use App\Entity\PageType;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Service\Text\TextStore;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,7 +50,7 @@ use Doctrine\Persistence\ObjectManager;
  * on that test-only class from `src/`):
  *
  *   page  keyword=qa-feedback url=/qa-feedback (NOT open access — ACL governs)
- *     └─ section  style=form-log  name=qa_feedback_form  alert_success=…
+ *     └─ section  style=form-log  alert_success=…
  *          └─ section  style=text-input  name=qa_message  label/placeholder=…
  *   ACL   subject group → select + insert  (qa.user@selfhelp.test is in the
  *         subject group via QaBaselineFixture, so it inherits view + submit)
@@ -62,12 +62,11 @@ use Doctrine\Persistence\ObjectManager;
  * frontend FormStyle shows its success Alert only when `alert_success` has
  * content, so seeding it is what makes the spec's "Success" assertion pass.
  *
- * Non-translatable property fields (`name`, `type_input`) are stored under
- * property fields (language-independent row, locale `all`); translatable
- * fields (`alert_success`, `label`, `placeholder`) are stored for every
- * shipped content locale (de-CH + en-GB) so the form renders correctly
- * whatever the resolved CMS language is — the exact convention the system-page
- * seed migration (`Version20260501000600`) uses.
+ * Non-translatable fields (`name`, `type_input`) are properties of their
+ * section (`section_properties`), stored once; translatable fields
+ * (`alert_success`, `label`, `placeholder`) are texts (`texts`) stored for
+ * every shipped content locale (de-CH + en-GB) so the form renders correctly
+ * whatever the resolved CMS language is.
  *
  * Tagged with the `qa` group so `doctrine:fixtures:load --group=qa --append`
  * loads it on top of the migration baseline.
@@ -92,11 +91,15 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
     /** Content locales every shipped install carries (de-CH + en-GB). */
     private const CONTENT_LOCALES = ['de-CH', 'en-GB'];
 
+    /** @var list<array{owner: Section|Page, key: string, locale: string, content: string}> texts that wait until their owner has an id */
+    private array $queuedTexts = [];
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ACLService $aclService,
         private readonly LookupService $lookupService,
         private readonly CacheService $cache,
+        private readonly TextStore $texts,
     ) {
     }
 
@@ -126,7 +129,7 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
 
         $page = $this->createPage();
 
-        // Page title (pages_fields_translation → `title` field). A real CMS page
+        // Page title (a text of the page: key `title`). A real CMS page
         // always carries one; without it the frontend resolves `title: undefined`
         // and renders no <title>, which the a11y suite (rightly) flags. Seeding it
         // keeps the QA page representative and makes the document accessible.
@@ -137,7 +140,6 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
 
         // Form section (log form: no data-table read on render).
         $formSection = $this->createSection(self::QA_FORM_SECTION_NAME, 'form-log');
-        $this->setPropertyField($formSection, 'name', 'qa_feedback_form');
         $this->setTranslatableField($formSection, 'alert_success', [
             'de-CH' => 'Ihr Feedback wurde gespeichert.',
             'en-GB' => 'Your feedback was saved.',
@@ -160,12 +162,12 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
 
         // Flush first so the page/sections have positive ids: addGroupAcl
         // invalidates the page entity scope by id and rejects id 0.
-        $this->em->flush();
+        $this->flush();
 
         // qa.user (subject group) must be able to view (select) and submit
         // (insert) — the authenticated form path the golden spec exercises.
         $this->aclService->addGroupAcl($page, $subjectGroup, $this->em);
-        $this->em->flush();
+        $this->flush();
 
         // Redis persists across runs while reset-db recreates the DB and reuses
         // auto-increment ids, so drop the page/section/permission generations so
@@ -225,11 +227,15 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
     }
 
     /**
-     * Store a non-translatable field value under the property language (id 1).
+     * Store a non-translatable field value: a property of the section, stored once.
      */
     private function setPropertyField(Section $section, string $fieldName, string $content): void
     {
-        $this->persistTranslation($section, $fieldName, $this->language(Language::INDEPENDENT_ID), $content);
+        $property = new SectionProperty();
+        $property->setSection($section);
+        $property->setField($this->field($fieldName));
+        $property->setContent($content);
+        $this->em->persist($property);
     }
 
     /**
@@ -243,25 +249,35 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
             if (!isset($byLocale[$locale])) {
                 continue;
             }
-            $this->persistTranslation($section, $fieldName, $this->languageByLocale($locale), $byLocale[$locale]);
+            $this->queuedTexts[] = ['owner' => $section, 'key' => $fieldName, 'locale' => $locale, 'content' => $byLocale[$locale]];
         }
     }
 
-    private function persistTranslation(Section $section, string $fieldName, Language $language, string $content): void
+    /**
+     * Flush, then write the texts whose owners have an id now: a text names its owner by id.
+     */
+    private function flush(): void
     {
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($this->field($fieldName));
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
+        $this->em->flush();
+        $queued = $this->queuedTexts;
+        $this->queuedTexts = [];
+        foreach ($queued as $text) {
+            $owner = $text['owner'];
+            $this->texts->write(
+                $owner instanceof Section ? TextStore::OWNER_SECTION : TextStore::OWNER_PAGE,
+                (int) $owner->getId(),
+                $text['key'],
+                (int) $this->languageByLocale($text['locale'])->getId(),
+                $text['content'],
+            );
+        }
+        $this->em->flush();
     }
 
     /**
-     * Store the page-level `title` for every shipped content locale
-     * (`pages_fields_translation`), the source the frontend resolves into the
-     * document `<title>` — see the shipped page-title backfill in
-     * `Version20260501000600`.
+     * Store the page-level `title` for every shipped content locale (a text of
+     * the page, `texts`), the source the frontend resolves into the document
+     * `<title>`.
      *
      * @param array<string, string> $byLocale locale => title
      */
@@ -271,12 +287,7 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
             if (!isset($byLocale[$locale])) {
                 continue;
             }
-            $translation = new PagesFieldsTranslation();
-            $translation->setPage($page);
-            $translation->setField($this->field('title'));
-            $translation->setLanguage($this->languageByLocale($locale));
-            $translation->setContent($byLocale[$locale]);
-            $this->em->persist($translation);
+            $this->queuedTexts[] = ['owner' => $page, 'key' => 'title', 'locale' => $locale, 'content' => $byLocale[$locale]];
         }
     }
 
@@ -329,16 +340,6 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
         }
 
         return $field;
-    }
-
-    private function language(int $id): Language
-    {
-        $language = $this->em->getRepository(Language::class)->find($id);
-        if (!$language instanceof Language) {
-            throw new \RuntimeException(sprintf('Missing language id %d (the property language). The reference-data seed migration must run first.', $id));
-        }
-
-        return $language;
     }
 
     private function languageByLocale(string $locale): Language

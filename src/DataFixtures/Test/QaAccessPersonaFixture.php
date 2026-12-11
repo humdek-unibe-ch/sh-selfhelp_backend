@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\DataFixtures\Test;
 
+use App\Service\Action\ActionKeyService;
 use App\Entity\DataTable;
 use App\Entity\Group;
 use App\Entity\Lookup;
@@ -287,7 +288,20 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
             ActionConfig::SEND_AFTER => 30,
             ActionConfig::SEND_AFTER_TYPE => LookupService::TIME_PERIOD_DAYS,
         ];
-        $emailJob = static function (string $key, string $subject, string $body) use ($mailSchedule): array {
+        // A notification names its texts by key (rule 6.2b); the texts go in with the action, the same in every language.
+        $translations = [];
+        $languageIds = array_map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0, $this->connection->fetchFirstColumn('SELECT id FROM languages ORDER BY id'));
+        $emailJob = static function (string $blockKey, string $key, string $subject, string $body) use ($mailSchedule, $languageIds, &$translations): array {
+            foreach (['subject' => $subject, 'body' => $body] as $field => $content) {
+                foreach ($languageIds as $languageId) {
+                    $translations[] = [
+                        'translation_key' => ActionKeyService::textKey($blockKey, $key, null, $field),
+                        'id_languages' => $languageId,
+                        'content' => $content,
+                    ];
+                }
+            }
+
             return [
                 ActionConfig::KEY => $key,
                 ActionConfig::JOB_NAME => 'qa_job_' . $key,
@@ -296,8 +310,8 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
                 ActionConfig::NOTIFICATION => [
                     ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
                     ActionConfig::RECIPIENT => '{{recipient.email}}',
-                    ActionConfig::SUBJECT => $subject,
-                    ActionConfig::BODY => $body,
+                    ActionConfig::SUBJECT => ActionKeyService::textKey($blockKey, $key, null, 'subject'),
+                    ActionConfig::BODY => ActionKeyService::textKey($blockKey, $key, null, 'body'),
                     ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
                     ActionConfig::FROM_NAME => 'QA',
                 ],
@@ -325,18 +339,19 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
                         ActionConfig::KEY => 'qablindwalka0001',
                         ActionConfig::JOBS => [
                             $groupJob('qablindwalkgrpa01'),
-                            $emailJob('qablindwalkjoba01', self::QA_BLIND_WALK_SUBJECTS[0], 'qa-blind-walk-body-a'),
+                            $emailJob('qablindwalka0001', 'qablindwalkjoba01', self::QA_BLIND_WALK_SUBJECTS[0], 'qa-blind-walk-body-a'),
                         ],
                     ],
                     [
                         ActionConfig::KEY => 'qablindwalkb0001',
                         ActionConfig::JOBS => [
                             $groupJob('qablindwalkgrpb01'),
-                            $emailJob('qablindwalkjobb01', self::QA_BLIND_WALK_SUBJECTS[1], 'qa-blind-walk-body-b'),
+                            $emailJob('qablindwalkb0001', 'qablindwalkjobb01', self::QA_BLIND_WALK_SUBJECTS[1], 'qa-blind-walk-body-b'),
                         ],
                     ],
                 ],
             ],
+            'translations' => $translations,
         ]);
         $rawId = $created['id'] ?? null;
         if (!is_numeric($rawId)) {

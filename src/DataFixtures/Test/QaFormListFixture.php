@@ -14,12 +14,11 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\PageRoute;
 use App\Entity\PagesSection;
 use App\Entity\PageType;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Service\ACL\ACLService;
@@ -27,6 +26,8 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\NavigationAssignmentService;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\Core\LookupService;
+use App\Service\Text\TextKey;
+use App\Service\Text\TextStore;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\DBAL\ParameterType;
@@ -103,10 +104,11 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
     public const EVENT_COUNT = 12;
     public const EVENTS_TABLE_NAME = 'qa_events_table';
 
-    /** Property language id used for non-translatable fields (`all`). */
-
     /** Content locales every shipped install carries. */
     private const CONTENT_LOCALES = ['de-CH', 'en-GB'];
+
+    /** @var list<array{owner: Section|Page, key: string, locale: string, content: string}> texts that wait until their owner has an id */
+    private array $queuedTexts = [];
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -115,6 +117,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         private readonly CacheService $cache,
         private readonly NavigationAssignmentService $navigationAssignment,
         private readonly NavigationCacheInvalidator $navigationCache,
+        private readonly TextStore $texts,
     ) {
     }
 
@@ -164,7 +167,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $entryStatus = $this->input($entries, 'qa-entry-status', 'select', 'qa_entry_status', 'Status', 20);
         $entryNotes = $this->input($entries, 'qa-entry-notes', 'textarea', 'qa_entry_notes', 'Notes', 30);
         $this->required($entryTitle);
-        $this->property($entryStatus, 'options', '[{"value":"open","label":"Open"},{"value":"done","label":"Done"}]');
+        $this->structure($entryStatus, 'options', 'value', [['value' => 'open', 'label' => 'Open'], ['value' => 'done', 'label' => 'Done']]);
         $this->property($entryStatus, 'value', 'open');
         $this->link($page, $entries, 10);
 
@@ -177,7 +180,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->link($page, $tasks, 20);
 
         // Ids are needed for the column keys and for the ACL row.
-        $this->em->flush();
+        $this->flush();
 
         $titleKey = $this->key($entryTitle);
         $statusKey = $this->key($entryStatus);
@@ -189,15 +192,15 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->property($entries, 'show_history', '1');
         // December walk (P10): interviewer fills this list on behalf of qa.participant.
         $this->property($entries, 'allow_on_behalf', '1');
-        $this->property($entries, 'list_columns', $this->json([
+        $this->structure($entries, 'list_columns', 'field', [
             ['field' => $titleKey, 'label' => 'Title', 'sortable' => true, 'searchable' => true],
             ['field' => $statusKey, 'label' => 'Status', 'sortable' => true],
             ['field' => $notesKey, 'label' => 'Notes', 'searchable' => true],
-        ]));
-        $this->property($entries, 'list_controls', $this->json([
+        ]);
+        $this->structure($entries, 'list_controls', 'id', [
             ['id' => 'status', 'type' => 'select', 'field' => $statusKey, 'label' => 'Status', 'options_from' => 'data'],
-        ]));
-        $this->property($entries, 'quick_actions', $this->json([
+        ]);
+        $this->structure($entries, 'quick_actions', 'id', [
             [
                 'id' => 'done',
                 'label' => 'Mark done',
@@ -205,7 +208,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
                 'set' => [$statusKey => 'done'],
                 'when' => ['mode' => 'and', 'children' => [['column' => $statusKey, 'operator' => 'eq', 'value' => 'open']]],
             ],
-        ]));
+        ]);
 
         $taskTitleKey = $this->key($taskTitle);
         $taskNotesKey = $this->key($taskNotes);
@@ -214,20 +217,20 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->translated($tasks, 'title', 'Tasks');
         $this->property($tasks, 'form_presentation', 'page');
         $this->property($tasks, 'page_size', '25');
-        $this->property($tasks, 'list_columns', $this->json([
+        $this->structure($tasks, 'list_columns', 'field', [
             ['field' => $taskTitleKey, 'label' => 'Task', 'sortable' => true, 'searchable' => true],
             ['field' => $taskNotesKey, 'label' => 'Details'],
             ['field' => $taskFileKey, 'label' => 'Attachment', 'format' => 'file'],
-        ]));
+        ]);
 
-        $this->em->flush();
+        $this->flush();
         $this->aclService->addGroupAcl($page, $subject, $this->em);
-        $this->em->flush();
+        $this->flush();
 
         // A menu entry of the mobile drawer, so the app draws it as a route screen. The events page stays
         // off the menu (the app opens it as a page sheet), which lets the mobile flows cover both.
         $this->navigationAssignment->applyAssignmentsForPage($page, [['menuKey' => 'mobile_drawer', 'position' => 20]]);
-        $this->em->flush();
+        $this->flush();
     }
 
     private function seedEventsPage(): void
@@ -238,22 +241,22 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
 
         $view = $this->section(self::EVENTS_VIEW_SECTION_NAME, 'data-view');
         $this->link($page, $view, 10);
-        $this->em->flush();
+        $this->flush();
 
         $this->property($view, 'list_key', self::EVENTS_LIST_KEY);
         $this->translated($view, 'title', 'Events');
         $this->property($view, 'data_table', (string) $tableId);
         $this->property($view, 'page_size', '5');
-        $this->property($view, 'list_columns', $this->json([
+        $this->structure($view, 'list_columns', 'field', [
             ['field' => 'title', 'label' => 'Title', 'sortable' => true, 'searchable' => true],
             ['field' => 'city', 'label' => 'City', 'sortable' => true, 'searchable' => true],
             ['field' => 'starts', 'label' => 'Starts', 'sortable' => true, 'format' => 'date'],
-        ]));
+        ]);
         $this->property($view, 'list_sort', $this->json([['field' => 'starts', 'direction' => 'asc']]));
-        $this->property($view, 'list_controls', $this->json([
+        $this->structure($view, 'list_controls', 'id', [
             ['id' => 'city', 'type' => 'select', 'field' => 'city', 'label' => 'City', 'options_from' => 'data'],
-        ]));
-        $this->em->flush();
+        ]);
+        $this->flush();
     }
 
     /**
@@ -272,26 +275,26 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
 
         $view = $this->section(self::CARDS_VIEW_SECTION_NAME, 'data-view');
         $this->link($page, $view, 10);
-        $this->em->flush();
+        $this->flush();
 
         $this->property($view, 'list_key', self::CARDS_LIST_KEY);
         $this->property($view, 'data_table', (string) $tableId);
         $this->property($view, 'list_layout', 'custom');
         $this->property($view, 'list_row_css', 'grid grid-cols-1 gap-4 md:grid-cols-2');
         $this->property($view, 'page_size', '4');
-        $this->property($view, 'list_columns', $this->json([
+        $this->structure($view, 'list_columns', 'field', [
             ['field' => 'title', 'label' => 'Title', 'sortable' => true, 'searchable' => true],
             ['field' => 'city', 'label' => 'City', 'sortable' => true, 'searchable' => true],
             ['field' => 'starts', 'label' => 'Starts', 'sortable' => true, 'format' => 'date'],
-        ]));
+        ]);
         $this->property($view, 'list_sort', $this->json([['field' => 'starts', 'direction' => 'asc']]));
-        $this->property($view, 'list_controls', $this->json([
+        $this->structure($view, 'list_controls', 'id', [
             ['id' => 'city', 'type' => 'select', 'field' => 'city', 'label' => 'City', 'options_from' => 'data'],
-        ]));
+        ]);
 
         $card = $this->section('qa-event-card', 'container');
         $this->child($view, $card, 10);
-        $card->setCss('qa-event-card rounded border p-4');
+        $this->property($card, 'css', 'qa-event-card rounded border p-4');
         $badge = $this->section('qa-event-card-date', 'badge');
         $this->child($card, $badge, 10);
         $this->translated($badge, 'label', '{{starts}}');
@@ -302,7 +305,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $city = $this->section('qa-event-card-city', 'text');
         $this->child($card, $city, 30);
         $this->translated($city, 'text', '{{city}}');
-        $this->em->flush();
+        $this->flush();
     }
 
     /**
@@ -333,7 +336,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         }
 
         // Ids are needed for the column keys and for the ACL row.
-        $this->em->flush();
+        $this->flush();
 
         foreach ($lists as $index => [, $listKey, $title, $presentation]) {
             [$list, $inputs] = $built[$index];
@@ -351,12 +354,12 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
             $this->property($list, 'form_presentation', $presentation);
             $this->property($list, 'page_size', '10');
             $this->property($list, 'show_history', '1');
-            $this->property($list, 'list_columns', $this->json($columns));
+            $this->structure($list, 'list_columns', 'field', $columns);
         }
 
-        $this->em->flush();
+        $this->flush();
         $this->aclService->addGroupAcl($page, $subject, $this->em);
-        $this->em->flush();
+        $this->flush();
     }
 
     /**
@@ -371,7 +374,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $kind = $n === 24 ? 'switch' : ($n === 23 ? 'radio' : $kinds[($n - 1) % count($kinds)]);
         $input = $this->input($form, sprintf('%s-input-%02d', str_replace('_', '-', $prefix), $n), $kind, sprintf('%s_%02d', $prefix, $n), $this->longLabel($n), $n * 10);
         if ($kind === 'select' || $kind === 'radio') {
-            $this->property($input, 'options', '[{"value":"a","label":"Option A"},{"value":"b","label":"Option B"},{"value":"c","label":"Option C"}]');
+            $this->structure($input, 'options', 'value', [['value' => 'a', 'label' => 'Option A'], ['value' => 'b', 'label' => 'Option B'], ['value' => 'c', 'label' => 'Option C']]);
         }
         // The first, a middle and the last text-like input must be filled in: the error summary has to name inputs
         // that are far apart, with their long labels, and keyboard focus has to go to the first one that is wrong.
@@ -450,9 +453,9 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
             ];
             foreach ($cells as $key => $value) {
                 $db->executeStatement(
-                    'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, `value`) VALUES (:r, :c, :l, :v)',
-                    ['r' => $rowId, 'c' => $columns[$key], 'l' => Language::INDEPENDENT_ID, 'v' => $value],
-                    ['r' => ParameterType::INTEGER, 'c' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER, 'v' => ParameterType::STRING]
+                    'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, `value`) VALUES (:r, :c, NULL, :v)',
+                    ['r' => $rowId, 'c' => $columns[$key], 'v' => $value],
+                    ['r' => ParameterType::INTEGER, 'c' => ParameterType::INTEGER, 'v' => ParameterType::STRING]
                 );
             }
         }
@@ -499,13 +502,30 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
     private function pageTitle(Page $page, string $title): void
     {
         foreach (self::CONTENT_LOCALES as $locale) {
-            $translation = new PagesFieldsTranslation();
-            $translation->setPage($page);
-            $translation->setField($this->field('title'));
-            $translation->setLanguage($this->languageByLocale($locale));
-            $translation->setContent($title);
-            $this->em->persist($translation);
+            $this->queuedTexts[] = ['owner' => $page, 'key' => 'title', 'locale' => $locale, 'content' => $title];
         }
+    }
+
+    /**
+     * Flush, then write the texts whose owners have an id now: a text names its owner by id, a property by the
+     * owner itself.
+     */
+    private function flush(): void
+    {
+        $this->em->flush();
+        $queued = $this->queuedTexts;
+        $this->queuedTexts = [];
+        foreach ($queued as $text) {
+            $owner = $text['owner'];
+            $this->texts->write(
+                $owner instanceof Section ? TextStore::OWNER_SECTION : TextStore::OWNER_PAGE,
+                (int) $owner->getId(),
+                $text['key'],
+                (int) $this->languageByLocale($text['locale'])->getId(),
+                $text['content'],
+            );
+        }
+        $this->em->flush();
     }
 
     private function section(string $name, string $styleName): Section
@@ -555,28 +575,49 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->em->persist($link);
     }
 
-    /** A field that is not translated: stored once under the property language. */
+    /** A field that is not translated: a property, stored once. */
     private function property(Section $section, string $fieldName, string $content): void
     {
-        $this->translation($section, $fieldName, $this->language(Language::INDEPENDENT_ID), $content);
+        $property = new SectionProperty();
+        $property->setSection($section);
+        $property->setField($this->field($fieldName));
+        $property->setContent($content);
+        $this->em->persist($property);
     }
 
-    /** A field that is translated: stored for every content locale. */
+    /**
+     * A structured property (an option catalogue, the columns of a list): the property holds the items without their
+     * text member (`label`); the text of an item is a text of the section in every content locale, under the key
+     * `<field>.<item id>`, the way the text store keeps it.
+     *
+     * @param list<array<string, mixed>> $items
+     */
+    private function structure(Section $section, string $fieldName, string $idMember, array $items): void
+    {
+        $stored = [];
+        foreach ($items as $item) {
+            // The label is the main text of the item, a confirm text (a quick action) its second one
+            $label = $item['label'] ?? null;
+            $confirm = $item['confirm'] ?? null;
+            unset($item['label'], $item['confirm']);
+            $stored[] = $item;
+            $id = $item[$idMember] ?? null;
+            if (is_string($label) && is_string($id)) {
+                $this->translated($section, TextKey::item($fieldName, $id), $label);
+            }
+            if (is_string($confirm) && is_string($id)) {
+                $this->translated($section, TextKey::item($fieldName, $id, 'confirm'), $confirm);
+            }
+        }
+        $this->property($section, $fieldName, $this->json($stored));
+    }
+
+    /** A field that is translated: a text stored for every content locale. */
     private function translated(Section $section, string $fieldName, string $content): void
     {
         foreach (self::CONTENT_LOCALES as $locale) {
-            $this->translation($section, $fieldName, $this->languageByLocale($locale), $content);
+            $this->queuedTexts[] = ['owner' => $section, 'key' => $fieldName, 'locale' => $locale, 'content' => $content];
         }
-    }
-
-    private function translation(Section $section, string $fieldName, Language $language, string $content): void
-    {
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($this->field($fieldName));
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
     }
 
     /** The immutable column key of an input in its form's table. */
@@ -613,15 +654,6 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         return $field;
     }
 
-    private function language(int $id): Language
-    {
-        $language = $this->em->getRepository(Language::class)->find($id);
-        if (!$language instanceof Language) {
-            throw new \RuntimeException(sprintf('Missing language id %d (the property language). The reference-data seed migration must run first.', $id));
-        }
-
-        return $language;
-    }
 
     private function languageByLocale(string $locale): Language
     {

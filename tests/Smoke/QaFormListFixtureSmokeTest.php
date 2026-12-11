@@ -12,6 +12,7 @@ namespace App\Tests\Smoke;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\DataFixtures\Test\QaFormListFixture;
 use App\Entity\Group;
+use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageAclGroup;
 use App\Entity\PageType;
@@ -22,6 +23,8 @@ use App\Service\CMS\FormList\FormListConfigReader;
 use App\Routing\PageRouteResolverService;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\Core\LookupService;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextKey;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
 
@@ -107,14 +110,18 @@ final class QaFormListFixtureSmokeTest extends QaKernelTestCase
             $list = $this->em->getRepository(Section::class)->findOneBy(['name' => $name]);
             self::assertInstanceOf(Section::class, $list, $name);
             $fields = $reader->rawFields((int) $list->getId());
+            $english = $this->em->getRepository(Language::class)->findOneBy(['locale' => 'en-GB']);
+            self::assertInstanceOf(Language::class, $english);
 
-            // Stored once under the property language (id 1): field name => language id => content.
-            $columns = json_decode($fields['list_columns'][1] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
+            // The columns are stored once, without a language; the label of a column is the text of its item:
+            // field name (or text key) => language key => content.
+            $columns = json_decode($fields['list_columns'][PropertyStore::NO_LANGUAGE] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
             self::assertIsArray($columns);
             self::assertCount(QaFormListFixture::WIDE_COLUMN_COUNT, $columns, $name . ' lists twelve columns.');
             foreach ($columns as $column) {
                 self::assertIsArray($column);
-                $label = $column['label'] ?? null;
+                self::assertArrayNotHasKey('label', $column, 'A column holds no text: its label is a text of the section.');
+                $label = $fields[TextKey::item('list_columns', self::coerceString($column['field'] ?? ''))][(int) $english->getId()] ?? null;
                 self::assertIsString($label);
                 self::assertGreaterThan(90, strlen($label), 'A column label is long.');
                 self::assertMatchesRegularExpression('/[^\s]{40,}/', $label, 'A column label holds a run of 40 characters without a break.');
@@ -123,8 +130,7 @@ final class QaFormListFixtureSmokeTest extends QaKernelTestCase
             $labels = $this->em->getConnection()->fetchFirstColumn(
                 'SELECT t.content FROM rel_sections_hierarchy h
                    INNER JOIN sections input ON input.id = h.id_child_section
-                   INNER JOIN sections_fields_translation t ON t.id_sections = input.id
-                   INNER JOIN fields f ON f.id = t.id_fields AND f.name = \'label\'
+                   INNER JOIN texts t ON t.owner_kind = \'section\' AND t.owner_id = input.id AND t.text_key = \'label\'
                    INNER JOIN languages l ON l.id = t.id_languages AND l.locale = \'en-GB\'
                   WHERE h.id_parent_section = :list',
                 ['list' => (int) $list->getId()]
