@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the user list service is `AdminUserReader::getFilteredUsers`, checked against the code); 2026-12-03.
+Last verified: 2026-12-10 (every error answer names a code: `CODE_PATTERN`, `ErrorCodeShapeTest`, `withText` for admin texts, the `BaseService` default codes, the listener codes `request_invalid`, `invalid_argument`, `httpErrorCode()`, `internal_error`; checked against the code); 2026-12-10 (error contract: code in `error`, text in `message`, `meta.message_key`; `ServiceException::keyed`, `MessageText`, `language_id`; the 426 texts are system texts); 2026-12-08 (the user list service is `AdminUserReader::getFilteredUsers`, checked against the code); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
@@ -33,16 +33,16 @@ All API responses follow a consistent JSON envelope structure:
 
 ### Response Fields
 - **`status`**: HTTP status code (200, 400, 401, 403, 404, 500, etc.)
-- **`message`**: Human-readable status message
-- **`error`**: Error details (null for successful responses)
+- **`message`**: Human-readable text: `OK` and the like on success; on an error the text of the message in the request language (see [Error Handling Pattern](#error-handling-pattern))
+- **`error`**: The error code (null for successful responses)
 - **`logged_in`**: Boolean indicating authentication status
-- **`meta`**: Response metadata (version, timestamp, pagination, etc.)
+- **`meta`**: Response metadata (version, timestamp, pagination, etc.); an error answer also has `message_key`
 - **`data`**: The actual response payload
 
 A mobile API request with a missing, malformed or unsupported `X-Client-Version` receives HTTP
 426 with `error: "client_update_required"` and `data` shaped as
 `{ minimum_version, recommended_version, texts }` where `texts` holds the nine update-screen
-strings from `sh-mobile-config` (same shape as `GET /cms-api/v1/client-version`).
+strings, the system texts `mobile.*` in the request language ([26-texts.md](../reference/api/26-texts.md); same shape as `GET /cms-api/v1/client-version`).
 On replies to supported mobile releases below the recommendation, `X-Client-Update: available`
 signals that a newer release is available. Both the public version read and the 426 use
 `config/schemas/api/v1/responses/frontend/client_version.json`.
@@ -86,20 +86,21 @@ class ApiResponseFormatter
         return new JsonResponse($responseData, $status);
     }
 
-    public function formatError(string $error, int $status = Response::HTTP_BAD_REQUEST, $data = null, ?array $validationErrors = null): JsonResponse
+    public function formatError(string $error, int $status = Response::HTTP_BAD_REQUEST, $data = null, ?array $validationErrors = null, array $meta = [], ?string $message = null, ?string $messageKey = null, array $messageParams = []): JsonResponse
     {
         $isLoggedIn = $this->security->getUser() !== null;
+        $text = $messageKey !== null ? $this->resolveMessageText(new MessageText($messageKey, $messageParams)) : $message;
 
         $responseData = [
             'status' => $status,
-            'message' => Response::$statusTexts[$status] ?? 'Unknown status',
+            'message' => $text ?? Response::$statusTexts[$status] ?? 'Unknown status',
             'error' => $error,
             'logged_in' => $isLoggedIn,
             'meta' => [
                 'version' => 'v1',
-                'timestamp' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM)
-            ],
-            'data' => $data
+                'timestamp' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            ] + $meta + ['message_key' => $messageKey],
+            'data' => $this->resolveMessageTexts($data),
         ];
 
         // Add validation errors if provided
@@ -350,28 +351,70 @@ Request bodies are validated against schemas in `config/schemas/api/v1/requests/
 ### Error Response Structure
 ```json
 {
-    "status": 404,
-    "message": "Not Found",
-    "error": "Page not found",
-    "logged_in": true,
-    "meta": { "version": "v1", "timestamp": "2026-12-01T10:30:00+00:00" },
+    "status": 401,
+    "message": "Invalid credentials",
+    "error": "invalid_credentials",
+    "logged_in": false,
+    "meta": { "version": "v1", "timestamp": "2026-12-10T10:30:00+00:00", "message_key": "server.auth.invalid_credentials" },
     "data": null
 }
 ```
 
+- **`error`** is the code: stable, English, `snake_case`. A client branches on it.
+- **`message`** is the text a person reads, in the **request language**: an explicit language, else the `language_id`
+  query parameter, else the signed-in user's language, else the effective default language (`RequestLanguage`). A
+  visitor request (web or mobile) sends `language_id`.
+- **`meta.message_key`** is the system text the message comes from ([26-texts.md](../reference/api/26-texts.md)), or
+  `null` for a message without a key (its own text, else the HTTP reason phrase).
+
 `data` may carry a domain payload (for example a `reason` such as `arms_hidden`); `validation` is added only for
-request validation errors.
+request validation errors. A `MessageText` anywhere in `data` (a field error's `message`) is replaced by its text in the
+same language. Keys are resolved only in `ApiResponseFormatter`; a service never picks a language for a message.
 
 ### Exception Handling
-Services throw `ServiceException` with the HTTP status as its code (`throwNotFound`, `throwForbidden`,
-`throwBadRequest`, ...). A controller either catches it and returns `formatException($e)`, or lets it bubble to
+**Every error answer names a code.** The `error` of a `ServiceException` and of `formatError()` must match
+`ServiceException::CODE_PATTERN` (`^[a-z][a-z0-9_]{0,63}$`); both throw `\InvalidArgumentException` on a sentence, and
+`tests/Unit/Architecture/ErrorCodeShapeTest.php` fails on any string literal under `src/` that is not a code. The text
+goes into `message`, never into `error`.
+
+Services throw `ServiceException` with the HTTP status as its code. A message a visitor reads is keyed:
+
+```php
+throw ServiceException::keyed('invalid_credentials', 'server.auth.invalid_credentials', Response::HTTP_UNAUTHORIZED);
+throw ServiceException::keyed('protected_field', 'server.form.field_not_allowed', Response::HTTP_BAD_REQUEST, $data, ['field' => $name]);
+```
+
+An admin answer carries a fixed English text:
+
+```php
+throw ServiceException::withText('group_name_taken', 'Group name already exists', Response::HTTP_CONFLICT);
+return $this->responseFormatter->formatError('group_name_taken', Response::HTTP_CONFLICT, message: 'Group name already exists');
+```
+
+`keyed(error, messageKey, code, data, messageParams)` names the code and the system text (the key must be in
+`config/texts/server.yaml`; `{{name}}` parameters are values, never translated, and may themselves be a `MessageText`).
+`withText(error, text, code, data)` carries the text. `new ServiceException('code', 404)` answers its code as `error`
+and the reason phrase as `message`. A per-field message is `new MessageText(key, params)`.
+
+The `BaseService` helpers (`throwNotFound`, `throwForbidden`, `throwBadRequest`, `throwUnauthorized`,
+`throwValidationError`, `throwConflict`) take the text and an optional code; without one they answer `not_found`,
+`forbidden`, `bad_request`, `unauthorized`, `validation_failed` and `conflict`. `getMessage()` of a `ServiceException`
+is the code; `getText()` is its fixed text and `displayText()` the text else the code (for log lines, CLI output and
+problem lists).
+
+A controller either catches it and returns `formatException($e)` (a catch-all block returns `formatThrowable($e)`,
+which answers a `ServiceException` as itself and anything else as below), or lets it bubble to
 `ApiExceptionListener::onKernelException()` (only for paths under `/cms-api/`), which handles, in order:
 
-1. `RequestValidationException`: 400 with `validation`.
-2. `\InvalidArgumentException` (often a JSON parse error): 400.
+1. `RequestValidationException`: 400 `request_invalid`, message `Request validation failed`, with `validation`.
+2. `\InvalidArgumentException` (often a JSON parse error): 400 `invalid_argument`, the exception message as `message`.
 3. `PluginRateLimitedException`: 429 `rate_limited` with `meta.retry_after` and a `Retry-After` header.
-4. `ServiceException`: its code as the status, its data as `data`.
-5. Anything else: the `HttpExceptionInterface` status or 500. Outside debug a 5xx message becomes the generic
+4. `ServiceException`: its code as `error`, its status, its text or message key, its data as `data`.
+5. An `HttpExceptionInterface` (an unknown route, a wrong method): the code of its status, `bad_request` 400,
+   `unauthorized` 401, `forbidden` 403, `not_found` 404, `method_not_allowed` 405, `conflict` 409, `unprocessable`
+   422, `too_many_requests` 429, else `http_<status>` (`ApiResponseFormatter::httpErrorCode()`); the exception
+   message as `message`.
+6. Anything else: 500 `internal_error`. Outside debug a 5xx message becomes the generic
    `ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR`, so internals do not leak.
 
 ### Status codes in use

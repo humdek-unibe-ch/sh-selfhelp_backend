@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (section restore from a published version is `SectionVersionRestorer` after the part 9 split; `PageService` split by job: the payload is built by `PagePayloadBuilder`, the cache scopes by `PageRenderCache`; the page payload reads the section tree through `PageSectionsReader`, which caches `SectionRepository::fetchSectionsHierarchicalByPageId()`); 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
+Last verified: 2026-12-10 (text store part 3: `sh-mobile-config` stays without fields; its texts are the `mobile.update_*` system texts, shown in place by the configuration editor); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of menu items, the logo, assets, actions and global values have no draft and are live at once); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a version holds every page field, the texts under `page.fields` and the properties under `page.properties`, and on a section node the texts under `translations`, the stored properties under `properties` and the five settings flat; languages are numbered from 1 and there is no row for "all"; the old list of versioned page fields is gone); 2026-12-08 (section restore from a published version is `SectionVersionRestorer` after the part 9 split; `PageService` split by job: the payload is built by `PagePayloadBuilder`, the cache scopes by `PageRenderCache`; the page payload reads the section tree through `PageSectionsReader`, which caches `SectionRepository::fetchSectionsHierarchicalByPageId()`); 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -62,19 +62,26 @@ Published versions store complete page structures with all language translations
     "id": 87,
     "url": "/forms",
     "keyword": "forms",
+    "fields": {
+      "title": {"1": "Formulare", "2": "Forms"},
+      "description": {"2": "All forms"}
+    },
+    "properties": {"open_in_modal": "0"},
     "sections": [
       {
         "id": 78,
         "data_config": {...},
         "condition": "{...}",
+        "css": "p-3",
+        "properties": {"color": "primary"},
         "translations": {
+          "1": {
+            "text": {"content": "Deutscher Text"},
+            "label": {"content": "Etikett"}
+          },
           "2": {
             "text": {"content": "English text"},
             "label": {"content": "Label"}
-          },
-          "3": {
-            "text": {"content": "French text"},
-            "label": {"content": "Étiquette"}
           }
         }
       }
@@ -85,7 +92,7 @@ Published versions store complete page structures with all language translations
 
 When serving, the system picks every field along the translation chain (the requested language, then the effective default language; an empty value counts as missing, see [cms-translation.md](./cms-translation.md)) and re-runs dynamic elements.
 
-The version holds each language's own text and the properties (language-independent, stored under language id `1`); it does **not** copy the default language's text into the section. The chain is applied when the version is served, so a change of the CMS default language shows at once on a published page, without publishing again. A version published before this change still carries the default language's text at the top of the section: that text only fills a field that has no value along the chain, so it never wins over a translation. No stored version is rewritten.
+The version holds each language's own text (`translations` on a section, `page.fields` on the page) and the properties (no language: `properties` on a section, `page.properties` on the page); a text is `texts` rows, a property is `section_properties` / `page_properties` rows ([cms-translation.md](./cms-translation.md)). The five settings of a section (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are properties too and stay flat on the node. The version does **not** copy the default language's text into the section. The chain is applied when the version is served, so a change of the CMS default language shows at once on a published page, without publishing again. Nothing in the version is converted from an older shape: before 1.0 every environment starts from a brand-new database, and the system pages are published again after a migration.
 
 ### Fast Unpublished Changes Detection
 
@@ -109,14 +116,15 @@ $hasChanges = $pageVersionService->hasUnpublishedChanges($pageId);
 - Navigation warnings
 - Dashboard overviews
 
-**Unpublished translations.** A text saved through the Translations screen
+**Unpublished translations.** A page or section text saved through the Translations screen
 (`PUT /admin/translations/entries`) lands in the draft like any other edit, so it
-is invisible to visitors until the page is published.
+is invisible to visitors until the page is published (the texts of menu items, the
+logo, assets, actions and global values have no draft: they are live at once).
 `GET /admin/translations/unpublished` lists the pages whose draft holds translated
 text the published copy does not: it compares the draft texts with
 `pages.published_json` per real language (a page never published counts when it
 holds text; the pages read live, `sh-global-values`, `sh-mail-config`,
-`sh-cms-preferences` and `sh-mobile-config`, have no draft and are never listed) and says per page
+`sh-mobile-config` and `sh-cms-preferences`, have no draft and are never listed) and says per page
 whether the caller may publish it (`admin.page_version.publish` and the update
 grant). Nothing is stored for it
 ([25-admin-translations.md](../reference/api/25-admin-translations.md#unpublished)).
@@ -125,15 +133,14 @@ grant). Nothing is stored for it
 
 **Stored in Published JSON:**
 - Page metadata (id, keyword, url, etc.)
-- Page settings `title`, `description`, `open_in_modal`, `modal_width`,
-  `modal_height` (`PageSnapshotBuilder::VERSIONED_PAGE_FIELDS`) under `page.fields`
-  as `name => {language id => content}`. A published page serves them from
-  the version, so editing them waits for Publish; the public page list (menu
-  labels) uses the published title and description too. Admin views and
-  preview read the live values. A version without `page.fields` (published
-  before settings were versioned, on a development database) holds no
-  settings: its page serves none, and the unpublished-changes check reports
-  the draft as changed until the next Publish writes them.
+- Every page field. The texts of the page (`title`, `description`) are under
+  `page.fields` as `name => {language id => content}`, its properties
+  (for example `open_in_modal`, `modal_width`, `modal_height`, `search_visibility`) under
+  `page.properties` as `name => content`. A published page serves them from
+  the version, so editing any of them waits for Publish; the public page list
+  (menu labels) uses the published title and description too. Admin views and
+  preview read the live values. There is no list of versioned page fields:
+  a field added to a page type is versioned with the page.
 - Section structure and hierarchy
 - Field configurations and properties
 - Translation content for all languages
@@ -260,20 +267,24 @@ and is safe inside a transaction (F82):
 ```php
 private function createSectionWithId(array $sectionData): Section
 {
-    // Build the section from the snapshot (name, style, condition, data config, css, debug) ...
-    // ... and insert it under its old id, then read it back and import its translations
+    // Insert the row under its old id (name and style) and read it back ...
     $conn->executeStatement(
-        'INSERT INTO sections (id, name, id_styles, `condition`, data_config, css, css_mobile, debug) VALUES (...)',
+        'INSERT INTO sections (id, name, id_styles) VALUES (:id, :name, :style_id)',
         [...]
     );
+    $section = $this->sectionRepository->find($sectionId);
 
-    return $this->sectionRepository->find($sectionId);
+    // ... then write what the version stored for it, through the text and property stores: the texts of every
+    // language, the properties and the five settings (flat on the node)
+    $this->restoreSectionValues($section, $sectionData);
+
+    return $section;
 }
 ```
 
 #### Limitations
-- **Scope**: Restores the sections and the versioned page settings (title,
-  description, modal); not the URL, routes, ACLs or other page properties
+- **Scope**: Restores the sections and every page field (the page's texts and properties,
+  for example title, description and modal); not the URL, routes or ACLs, which are always live
 - **Granularity**: Cannot restore individual fields or specific sections
 - **Relationships**: May break section-to-section relationships if parent sections are not restored
 
@@ -803,7 +814,7 @@ public function servePublishedVersion(int $page_id, int $languageId, array $rout
     // Always re-run interpolation - NO caching of final result
     $hydrated = $this->hydratePublishedPage($page_id, $storedPageData, $languageId, $chain, $routeParams, $routeRequirements);
 
-    // ... the page settings (title, description, modal size) are read from the stored version
+    // ... the page's texts (title, description) and properties are read from the stored version
     return $hydrated;
 }
 ```

@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
+Last verified: 2026-12-10 (the `texts` tag: `ChangeNoticeService::systemTextsChanged()`, sent by `SystemTextService` and `PluginTextsListener`); 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
 Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/CMS/Frontend/PageRenderCache.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
@@ -28,6 +28,7 @@ A message carries names and ids only, never content. A client ignores tags it do
 | `acl` | The caller's groups, roles or grants changed: refresh user data (this runs the existing ACL cascade). |
 | `navigation` | A menu or the pages in a menu changed. |
 | `global_values` | Global values were saved. |
+| `texts` | The system texts changed (an override written or reset, a plugin's texts added or removed): refetch `GET /texts/{audience}` ([26-texts.md](../reference/api/26-texts.md)). |
 | `attention` | The needs-attention list changed: refetch `GET /admin/attention`. |
 | `page:<id>` | The published page changed (publish, unpublish, version published, its ACL). |
 | `page_draft:<id>` | A draft write on the page, or a section of it was saved. |
@@ -55,6 +56,7 @@ Groups see, roles edit. `ChangeNoticeService` is the one place that decides who 
 | Data record saved, deleted, restored, quick action | `table:<id>` | the record's owner; roles with a grant on the table; superuser roles; groups with `select` on a published page that reads the table for all users; `public` when such a page is open access |
 | Navigation of any kind | `navigation` | `public` |
 | Global values saved | `global_values` | `public` |
+| System texts changed (`systemTextsChanged`) | `texts` | `public` |
 | Needs-attention item opened or closed (`attentionChanged`) | `attention` | roles with a grant on the action; superuser roles (an item of no action: superuser roles only) |
 | Section saved in the admin | `section:<id>`, `page_draft:<page id>` (per page) | roles with a grant on the page; superuser roles |
 | Asset changed | `asset:<id>` | roles with a grant on the asset; superuser roles |

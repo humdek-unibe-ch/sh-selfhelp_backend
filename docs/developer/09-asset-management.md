@@ -3,8 +3,8 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-12-08 (asset upload/replace is `AdminAssetWriter`, folders are `AdminAssetFolderService`, after the part 9 split of `AdminAssetService`; the mail attachment is resolved by `EmailJobExecutor::resolveAssetAttachment()` and pinned by `JobSchedulerService::pinAttachments()`, after the split of `JobSchedulerService`; the controller asks `AssetAccessService::findForDelivery()`; the default alt is added by `PageServeTimeAdditions` after the `PageService` split); 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
-Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/Admin/{AdminAssetService,AdminAssetReader,AdminAssetWriter,AdminAssetFolderService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
+Last verified: 2026-12-10 (the upload checks moved to `AssetUploadInspector`, fix 1 of `2026-12-04-text-store`); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt of an asset is a text of the store (owner `asset`, key `alt`, one per real language, `AssetTexts`), not a column; the bundle is `selfhelp/asset-bundle` `3.0` in the one envelope of every bundle, an entry carries `texts` and `@group:` references, and the import is all or nothing in one transaction with the result `{ imported, warnings }`; migration `Version20261209182708`); 2026-12-08 (asset upload/replace is `AdminAssetWriter`, folders are `AdminAssetFolderService`, after the part 9 split of `AdminAssetService`; the mail attachment is resolved by `EmailJobExecutor::resolveAssetAttachment()` and pinned by `JobSchedulerService::pinAttachments()`, after the split of `JobSchedulerService`; the controller asks `AssetAccessService::findForDelivery()`; the default alt is added by `PageServeTimeAdditions` after the `PageService` split); 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
+Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/AssetTexts.php`, `src/Service/CMS/Admin/{AdminAssetService,AdminAssetReader,AdminAssetWriter,AssetUploadInspector,AdminAssetFolderService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
 
 The endpoint-by-endpoint contract is in
 [`docs/reference/api/06-admin-assets.md`](../reference/api/06-admin-assets.md).
@@ -32,7 +32,6 @@ erDiagram
         string mime_type
         string content_hash "SHA-256, the stored file name, indexed, nullable"
         int size
-        string alt "default alt"
         int id_assets_folders "nullable"
         datetime deleted_at "nullable, marked deleted"
     }
@@ -46,6 +45,13 @@ erDiagram
   attachments are named `<name>-<uuid>.<extension>` (`AssetStorageService::
   downloadName()`, also the `file_name` of the asset object) and pickers show
   `name.<extension>`.
+- **The alt is a text, not a column.** The default alt of an asset is the text
+  `alt` of owner `asset` in the text store, one per real language, at most 500
+  characters (`AssetTexts`, the one door of the asset code to it). The admin
+  answers and writes it as `translations: [{ language_id, alt }]` (the whole set:
+  a language the list leaves out, or sends empty, loses its text), and the
+  Translations screen writes one language at a time. Changing it is a revision of
+  kind `asset` ([record-history.md](./record-history.md)) and clears the asset lists.
 - **No overwrite.** Uploading a name that already exists creates a second
   asset. Changing bytes is an explicit edit (`updateAsset` with a file): the
   new bytes are stored under their own hash and the row points at them, so
@@ -62,7 +68,7 @@ bytes cannot tell a CSV from plain text or a DOCX from a ZIP. So the
 extension, checked against the allowlist `AssetFileTypes::ALLOWED_EXTENSIONS`,
 is what gives the right MIME type (the canonical type of the extension: a CSV
 is `text/csv`), the right download name and the right program. Two checks run
-at upload and replace, in `AdminAssetWriter::validateUpload()`:
+at upload and replace, in `AssetUploadInspector::validate()`:
 
 1. the extension is on the allowlist (`400` otherwise);
 2. the bytes fit the extension: the file is sniffed with `finfo`
@@ -260,7 +266,10 @@ for a draft (`PagePayloadBuilder::serveDraftVersion()` fills the cached payload'
 cached page and the cached sections hold no alt that belongs to an asset) and
 in `PagePayloadBuilder::hydratePublishedPage()` for a published page. It collects every section
 whose `img_src` is an asset and whose `alt` is empty, resolves them in **one**
-query (`AssetRepository::findByUuids()`), and fills `alt` from the asset. A
+query (`AssetRepository::findByUuids()`), reads their alts in **one** query of the
+text store along the language chain of the request (`AssetTexts::alts()`: the
+requested language, then the effective default language, nothing else), and fills
+`alt` from the asset. A
 section's own alt always wins. Because the alt is read per request, editing an
 asset's alt shows on every page at once and needs **no cache flush**
 (`PageImageAltFallbackTest` changes the alt behind the cache's back to prove
@@ -290,28 +299,49 @@ a deleted asset cannot be pinned any more. Covered by
 
 ## Export / import (`AssetExportImportService`)
 
-Bundle `selfhelp/asset-bundle` 2.0: `manifest.json` plus
+Bundle `selfhelp/asset-bundle` `3.0`: `manifest.json` plus
 `files/<name>-<uuid>.<ext>` (the download name, so an unpacked bundle opens in
 the right program; the manifest's `bundle_path` names each file and the importer
-reads by it). Entries carry uuid, name, alt, MIME type, `extension` (an older
-bundle without it takes the extension of its MIME type), group **names** and the **folder path** as a
+reads by it). The manifest is the envelope every bundle has
+(`{ format, version, exported_at, core_version, assets: [...] }`, `BundleEnvelope`).
+Entries carry uuid, name, `texts` (`{ "alt": { "<locale>": "<text>" } }`, the alt
+in every language by the locale of the language), MIME type, `extension`, `groups`
+as **`@group:<name>` references** and the **folder path** as a
 list of folder names from the top level down (`"folder_path": ["Courses",
 "Week 1"]`; ids differ between instances, so only names travel). The managing
 roles do not travel: the importer's roles that may create assets manage what
 they import, like a normal upload. Export covers only assets the caller may
 manage.
 
-Import never overwrites — an existing uuid is skipped (an asset marked deleted
+Import never overwrites — an existing uuid is kept as it is and listed in the
+result's `warnings` as `already_present` (an asset marked deleted
 still exists: restore it instead) — and otherwise recreates
-the asset under the same uuid. Folders are recreated by name where they do not
+the asset under the same uuid. An action or a page that names the asset resolves
+to the one that is there. Folders are recreated by name where they do not
 exist and **reused** where they do (`AdminAssetFolderService::ensureFolderPath()`);
-`folder_path` is optional (absent, `null` or `[]` = the top level), so a bundle
-made before it existed still imports, and a `folder_path` that is not a list of
-at most 20 non-empty names refuses that entry (`Invalid folder path`). An entry that names a group
-this instance does not have is **not imported** and appears in the result's
-`errors` (`Unknown group name(s): ...`): silently dropping the group would turn a
-restricted asset public (no groups = public). Other bundle versions are
-rejected.
+`folder_path` is optional (absent, `null` or `[]` = the top level), and a `folder_path`
+that is not a list of at most 20 non-empty names refuses the import (`invalid_folder_path`).
+
+The import is **all or nothing** (`AssetExportImportService::importFromZip`): the
+whole manifest is checked first and **every** problem is collected before anything
+is written, then one transaction creates every asset
+(`AdminAssetService::createAssets()`: one savepoint per asset, so a failure part
+way leaves no asset, grant, text, version or folder behind). A refusal is
+`400 bundle_invalid` with `data.errors: [{ path, code, message }]` (`path` is the
+place in the manifest, `assets[3]`), or `400 bundle_reference` when every problem
+is a reference. Codes: `invalid_bundle_path`, `file_missing`, `invalid_uuid`,
+`duplicate_uuid`, `invalid_folder_path`, `file_too_large`, `bundle_too_large`,
+`invalid_asset`, and `bundle_reference` for a `@group:` that this instance does not
+have (dropping the group would turn a restricted asset public: no groups =
+public). Another format answers `400 bundle_format`, another version
+`400 bundle_version` (a `2.0` bundle included; there is no path for an older one).
+A success answers `{ imported, warnings }`; a warning is `already_present` or
+`unknown_locale` (an alt in a locale the install does not have is left out).
+Stored bytes are never removed (F97): the file of an entry written before a failure
+stays as an unreferenced file, bytes that were there before (a file shared with
+another asset included) are untouched, the staged copy of the failed entry is
+discarded, and the asset lists are cleared once, after the outer commit
+(`AssetBundleImportAtomicityTest`).
 
 An uploaded bundle is **untrusted**:
 
@@ -332,8 +362,8 @@ An uploaded bundle is **untrusted**:
 | --- | --- | --- |
 | assets (manifest entries; the archive may hold at most this + 1 entries) | 2000 | 400, no asset is imported |
 | `manifest.json` | 8 MB | 400 |
-| one file | 512 MB | that entry is reported in `errors`, the others still import |
-| files in total | 4 GB | the import stops where it is crossed and keeps what came before; the entry is reported |
+| one file | 512 MB | `400 bundle_invalid`, code `file_too_large` for that entry; nothing is imported |
+| files in total | 4 GB | `400 bundle_invalid`, code `bundle_too_large`; nothing is imported |
 
 The limits are class constants (`AssetExportImportService::MAX_*`) and
 constructor arguments, so tests (`AssetExportImportLimitsTest`) can lower them.
@@ -364,6 +394,9 @@ admin role on assets. `down()` reverses the schema and the route; the admin
 grants are not restored, which is harmless because the admin role short-circuits.
 Existing assets keep a NULL extension and hash.
 
+`Version20261209182708` (text store, part 2) moves `assets.alt` to the text store (owner `asset`, key `alt`, in the
+effective default language) and drops the column; `down()` puts the default-language text back.
+
 ## Tests
 
 | Test | Covers |
@@ -375,7 +408,8 @@ Existing assets keep a NULL extension and hash.
 | `tests/Integration/CMS/Admin/AssetJobAttachmentVersionTest.php` | a job pins `asset:<id>@v<n>` and sends that version's bytes after a replace; the replace writes `asset` revisions and keeps the old bytes; the page snapshot keeps the asset version |
 | `tests/Integration/CMS/Admin/MarkDeletedKindsTest.php`, `tests/Controller/Api/V1/Admin/LifecycleEndpointsTest.php` | deleting an asset or folder marks it, the `deleted` filter, restore (`409 name_taken`), the history route, permission matrix and response schemas |
 | `tests/Service/CMS/Admin/AdminAssetCommitFailureTest.php` | a commit that fails on purpose: create, edit and delete leave the rows and the files exactly as before |
-| `tests/Controller/Api/V1/Admin/AssetBundleTest.php` | bundle round trip with `folder_path`, folder reuse, old bundles, invalid or hostile paths, entries the manifest does not name, entry / manifest limits, no temporary file left |
+| `tests/Controller/Api/V1/Admin/AssetBundleTest.php` | bundle round trip with `texts`, `@group:` references and `folder_path`, folder reuse, `already_present`, other formats and versions, invalid or hostile paths, entries the manifest does not name, entry / manifest limits, no temporary file left |
+| `tests/Service/CMS/Admin/AssetBundleImportAtomicityTest.php` | all or nothing: a valid first entry and an invalid second one leave nothing; a failure while an asset is written leaves no asset, grant, text, version or folder and keeps the bytes that were there; the lists are cleared once, after the outer commit |
 | `tests/Service/CMS/Admin/AssetExportImportLimitsTest.php` | export and import caps (count, one file, total bytes), with small caps injected |
 | `tests/Controller/Api/V1/Admin/ActionAttachmentAccessTest.php` | email attachments: assets only, the author must be allowed to view the asset, nothing stored on a refusal |
 | `tests/Unit/Service/CMS/Admin/AssetAccessRightsTest.php` | the `can_*` decision alone: admin, public asset, group membership, update/delete bits per asset |

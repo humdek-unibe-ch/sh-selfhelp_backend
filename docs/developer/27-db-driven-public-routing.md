@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
+Last verified: 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -160,7 +160,7 @@ They carry no presentational fields of their own.
 > child `{{…}}` tokens. See [composite.md](../reference/styles/composite.md#entry-list).
 
 **Entry-list / entry-record load rows only through style property fields** (`data_table`, `own_entries_only`,
-`filter`, `scope`, …). `global_fields.data_config` must not choose the row
+`filter`, `scope`, …). the `data_config` of the section must not choose the row
 table or retrieve mode, but it may still run on the same section to populate
 helper scopes (e.g. `filters`) that the author `filter` field references via
 `{{filters.*}}`.
@@ -248,12 +248,16 @@ Record writes of a list follow [form-lists.md](form-lists.md) (owner scope,
 ## Page export / import (portable CMS-in-CMS bundles)
 
 `PageExportImportService` serializes one or more pages — metadata, surface,
-`page_routes[]`, content fields, and the full nested section/style tree (via
-`SectionExportImportService`) — into a portable JSON **bundle**
-(`format: selfhelp/page-bundle`). It is the entry point; the work is split by job
+`page_routes[]`, the `texts` and `properties` of the page, and the full nested
+section tree (via `SectionExportImportService`) — into a portable JSON **bundle**
+(`format: selfhelp/page-bundle`, `version: 3.0`, the envelope of
+[section-export-import.md](./section-export-import.md#bundle-shape)). It is the entry point; the work is split by job
 into classes next to it in `src/Service/CMS/Admin/`: `PageBundleExporter` (export),
-`PageBundleValidator` (validation), `PageBundleImporter` (import), `PageBundleOwnerTokens`
-(the `@section:` tokens, both directions), `PageBundleDataTables` (owned tables and rows),
+`PageBundleValidator` (validation), `PageBundleImporter` (import), `BundleReferences`
+(the portable references of every bundle kind, both directions: `@section:` and `@table:`
+here, `@page:`, `@asset:` and `@group:` for menus, assets and actions, see
+[the other references](#the-other-references-page-asset-group)), `BundleEnvelope` (the
+envelope and its refusals `bundle_format`, `bundle_version`, `bundle_reference`), `PageBundleDataTables` (owned tables and rows),
 `PageBundleColumnRelinker` (the columns of imported views), `PageBundleCmsApp` (the CMS app of a
 CMS-in-CMS bundle), `PageBundleRoutePrefix` (keyword and route prefix) and `PageBundleReader`
 (what a bundle array carries).
@@ -280,15 +284,15 @@ Endpoints (admin):
 ### Portable data-table links (`@section:` owner token)
 
 Core CMS forms write to a data table **named by the form section id**, so an
-`entry-list` / `entry-record` / `entry-table` `fields.data_table` reference that
+`entry-list` / `entry-record` / `entry-table` `properties.data_table` reference that
 points at an in-bundle form section would break on import (the id changes). The
 exporter solves this without a naming convention (the token prefix is
-`PageBundleOwnerTokens::OWNER_TOKEN_PREFIX`; the export rewrite and the import relink both live in that class):
+`BundleReferences::SECTION`; the export rewrite and the import relink both live in that class):
 
-- **Export** rewrites any `fields.data_table` on `entry-list`, `entry-record`, or
+- **Export** rewrites any `properties.data_table` on `entry-list`, `entry-record`, or
   `entry-table` sections that is a numeric id of a form section *inside the
   bundle* to the portable token `"@section:<owner section name>"`, and records
-  that owner. An entry style binds its rows through `fields.data_table` only; a
+  that owner. An entry style binds its rows through `properties.data_table` only; a
   numeric `data_config.table` on any style (entry holders included, as a helper
   scope) that names an in-bundle form is rewritten to the same token. Owner section
   **names must be unique** within the bundle (export fails loudly otherwise; the
@@ -304,10 +308,10 @@ exporter solves this without a naming convention (the token prefix is
 - **Import** builds a bundle-wide `source section name -> new section id` map as it
   recreates sections (`SectionExportImportService` now returns each section's
   original `source_name`), then relinks every `@section:` token on
-  `fields.data_table` (entry holders + admin grid) to the new form-owned table id.
+  `properties.data_table` (entry holders + admin grid) to the new form-owned table id.
   The `table` tokens of every section's `data_config` are relinked the same way.
-  A token whose owner is not in the bundle is a validation error
-  (`missing_owner_section`, any style) and the import creates nothing. With
+  A token whose owner is not in the bundle is refused as `400 bundle_reference`
+  (any style) and the import creates nothing. With
   `options.importData` it (re)creates the owned table and
   re-inserts the rows through the **normal form-save path** (`DataService::saveData`
   remaps the human keys to the new `section_<id>` columns). An owner token /
@@ -319,6 +323,28 @@ exporter solves this without a naming convention (the token prefix is
   `edit_url`, `redirect_on_save`, `btn_cancel_url` fields — onto the prefixed
   routes, so a demo copy imported under `/demo-x` links to itself, not to the
   original app's URLs.
+
+### The other references (`@page:`, `@asset:`, `@group:`)
+
+Every bundle kind names what it points at with the same prefixed tokens, made and read by
+`BundleReferences` (`to()` and `nameOf()`; the old separate mappings of the page column
+relinker, the navigation importer and the asset importer are gone):
+
+| Token | Names | Used by |
+|-------|-------|---------|
+| `@section:<name>` | the form section that owns a table | page and section bundles |
+| `@table:<name>` | a data table by its name | page and section bundles, action bundles (trigger table) |
+| `@page:<keyword>` | a page by its keyword | menu (navigation) bundles; the importer adds the keyword prefix of the import |
+| `@asset:<uuid>` | an asset by its uuid (the uuid is the same on every install) | action bundles (attachments); an asset itself is carried by the asset bundle |
+| `@group:<name>` | a group by its name | asset bundles (who may view an asset), action bundles (a named task group) |
+
+A token that names nothing on the destination (and is not made by the bundle itself) refuses the
+whole import as `400 bundle_reference` with the list of the unresolved tokens in `data.errors`; nothing
+is created. An asset whose uuid already exists on the destination is kept as it is (warning
+`already_present`), so an action or page that names it resolves to it
+([09-asset-management.md](./09-asset-management.md#export--import-assetexportimportservice),
+[14-admin-actions.md](../reference/api/14-admin-actions.md#export-and-import),
+[29-navigation-menu-builder.md](./29-navigation-menu-builder.md#navigation-bundle-exportimport)).
 
 ### Out-of-band conflict guard
 

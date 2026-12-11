@@ -3,7 +3,7 @@
 Audience: Developers and technical operators (backend, frontend, mobile, shared).
 Status: active.
 Applies to: SelfHelp2 navigation refactor across backend, frontend, shared, and mobile.
-Last verified: 2026-11-30 (payload `branding`, root-item limits per menu, admin routes, icon columns).
+Last verified: 2026-12-09 (the navigation bundle is `3.0`; the texts of a menu item and the logo alt are rows of the text store, see 29-navigation-menu-builder.md); 2026-11-30 (payload `branding`, root-item limits per menu, admin routes, icon columns).
 Source of truth: runtime code in `NavigationMenuService`, `GET /cms-api/v1/navigation`, the final tables created by `Version20260710092337.php`, and the menu-builder contract seeded by `Version20260710093045.php`.
 
 > **This document supersedes the earlier per-page `web_nav_render` / `mobile_nav_render`
@@ -64,7 +64,8 @@ Under `/cms-api/v1/admin/navigation` (permissions `admin.navigation.read` /
   `PUT /admin/navigation/settings`
 - `POST /admin/navigation/export` (`admin.navigation.export`),
   `POST /admin/navigation/import/validate` and `POST /admin/navigation/import`
-  (`admin.navigation.import`): `selfhelp/navigation-bundle` v2.0
+  (`admin.navigation.import`): `selfhelp/navigation-bundle` v3.0 (texts per menu item, `@page:` references; see
+  [29-navigation-menu-builder.md](./29-navigation-menu-builder.md#navigation-bundle-exportimport))
 
 ### Page icons
 

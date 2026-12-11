@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
+Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
@@ -337,8 +337,8 @@ Validation errors are automatically captured and returned in standardized format
 ```json
 {
     "status": 400,
-    "message": "Bad Request",
-    "error": "Validation failed",
+    "message": "Request validation failed",
+    "error": "request_invalid",
     "logged_in": true,
     "meta": { "version": "v1", "timestamp": "..." },
     "data": null,
@@ -743,9 +743,9 @@ class AdminPageController
 
 ```json
 {
-  "status": 422,
-  "message": "Validation Failed",
-  "error": "Request validation failed",
+  "status": 400,
+  "message": "Request validation failed",
+  "error": "request_invalid",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -1180,19 +1180,18 @@ The BaseApiController provides several helper methods for consistent response fo
 
 ## Language Management API (2025-06-10)
 
-The Language Management API provides endpoints for managing system languages. It includes public routes for listing real languages (excluding the language-independent row) and admin routes for CRUD operations on languages.
+The Language Management API provides endpoints for managing system languages. It includes public routes for listing languages and admin routes for CRUD operations on languages.
 
 ### Key Components
 
 #### Entity and Repository
 
 - **Language Entity**: Represents a language in the system with fields: `id`, `locale`, `language`, and `csvSeparator`.
-- **LanguageRepository**: Provides methods to fetch all languages and all languages except the default one (ID > 1).
+- **LanguageRepository**: Provides methods to fetch all languages (`findAllLanguages`, ids start at 1) and the lowest language id (`findLowestLanguageId`).
 
 #### Service Layer
 
 - **LanguageService**: Encapsulates business logic for language CRUD operations.
-  - Prevents deletion or update of the language-independent row (ID = 1).
   - Uses `EntityUtil::convertEntityToArray` for consistent entity-to-array conversion.
   - Throws appropriate HTTP exceptions for error handling.
 
@@ -1250,7 +1249,7 @@ Comprehensive tests have been implemented for the language management functional
 - **LanguageServiceTest**: Unit tests for the LanguageService.
 - **LanguageControllerTest**: Functional tests for both public and admin language API endpoints.
 
-Tests cover successful operations, validation errors, and security restrictions (e.g., preventing deletion of the language-independent row).
+Tests cover successful operations, validation errors, and security restrictions (e.g., an unknown language id).
 
 ### API Response Schema Standardization (2025-06-11)
 
@@ -1500,9 +1499,9 @@ The system now supports retrieving page fields with their translations. This fun
 
 ### Key Components
 
-- **PagesFieldRepository**: A new repository that provides methods to fetch page fields with their translations
+- **PageFieldService::getPageWithFields()**: reads the page's fields: the words of a translatable field from `texts` (`TextStore`), a property from `page_properties` (`PropertyStore`)
 - **AdminPageService::getPageWithFields()**: Returns page data along with fields and translations
-- **AdminPageController::getPageFields()**: API endpoint that formats and returns the data
+- **AdminPageController::getPage()**: API endpoint (`GET /admin/pages/{page_id}`) that formats and returns the data
 
 ### Data Structure
 
@@ -1519,21 +1518,24 @@ The API returns data in the following format:
     "page_keyword": "about-us",
     "fields": [
       {
-        "id": 1,
+        "id": 22,
         "name": "title",
-        "type": "text",
-        "default_value": "About Us",
+        "title": "Page title",
+        "type": "markdown-inline",
+        "default_value": "",
         "help": "Main page title",
+        "config": null,
+        "translatable": true,
         "translations": [
           {
             "language_id": 1,
-            "language_code": "en",
-            "content": "About Us"
+            "language_code": "de-CH",
+            "content": "Über uns"
           },
           {
             "language_id": 2,
-            "language_code": "de",
-            "content": "Über uns"
+            "language_code": "en-GB",
+            "content": "About Us"
           }
         ]
       }
@@ -1542,9 +1544,11 @@ The API returns data in the following format:
 }
 ```
 
+The `fields` entry shows today's shape: `translatable: true` marks a text, which carries one `{ language_id, language_code, content }` per language; languages are numbered from 1 (`de-CH` = 1, `en-GB` = 2 here). The page header of this sample is shortened: the current answer, with `data.page`, is in [04-admin-pages-sections.md](../reference/api/04-admin-pages-sections.md).
+
 ### Implementation Details
 
-- Fields are fetched using a join query that combines data from `PagesField`, `Field`, and `PagesFieldsTranslation` entities
+- Fields are fetched using a join query that combines data from `Field`, `Text` and `PageProperty` entities
 - Translations are grouped by field for easy access
 - The response includes both the field metadata and all available translations
 
@@ -1552,8 +1556,8 @@ The API returns data in the following format:
 
 - The `getPageWithFields` API response is validated against a JSON schema defined in `config/schemas/api/v1/responses/admin/get_page_fields.json`
 - The schema extends the common response envelope and defines the structure for page data and fields array
-- Fields are categorized as either content fields (`display=1`) or property fields (`display=0`)
-- Content fields support multiple language translations, while property fields have a single language-independent value (`Language::INDEPENDENT_ID`)
+- Fields are categorized as either translatable fields (`translatable=1`, the words of the page, rows of `texts`) or property fields (`translatable=0`, one value without a language, rows of `page_properties`)
+- Translatable fields support multiple language translations, while a property field has a single value
 - The schema validation is performed by the `JsonSchemaValidationService` in the test environment
 
 ```php
@@ -1799,7 +1803,7 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id`: int (PK)
 - `name`: string
 - `id_type`: int (FK to field_types) — legacy column name retained
-- `display`: bool
+- `translatable`: bool
 
 ### field_types
 - `id`: int (PK)
@@ -1887,11 +1891,10 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `default_value`: string (nullable)
 - `help`: text (nullable)
 
-### pages_fields_translation
-- `id_pages`: int (PK, FK to pages)
-- `id_fields`: int (PK, FK to fields)
-- `id_languages`: int (PK, FK to languages)
-- `content`: text
+### page_properties
+- `id_pages`: int (PK, FK to pages, cascades)
+- `id_fields`: int (PK, FK to fields, cascades)
+- `content`: mediumtext
 
 ### rel_pages_sections (relation: pure link)
 - `id_pages`: int (PK, FK to pages)
@@ -2001,11 +2004,19 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id_styles`: int (FK to styles)
 - `name`: string
 
-### sections_fields_translation
-- `id_sections`: int (PK, FK to sections)
-- `id_fields`: int (PK, FK to fields)
-- `id_languages`: int (PK, FK to languages)
-- `content`: text
+### section_properties
+- `id_sections`: int (PK, FK to sections, cascades)
+- `id_fields`: int (PK, FK to fields, cascades)
+- `content`: mediumtext
+
+### texts (the words of a section or a page, written only by `TextStore`)
+- `id`: bigint (PK)
+- `owner_kind`: ascii_bin, at most 80 (`section`, `page`)
+- `owner_id`: bigint (no foreign key: the owner is a page or a section, as `owner_kind` says)
+- `text_key`: ascii_bin, at most 191 bytes (a field name, or `<field>.<id>[.<member>]` for a text of an item)
+- `id_languages`: int (FK to languages, cascades; never null)
+- `content`: mediumtext
+- `updated_at`: datetime; unique on `(owner_kind, owner_id, text_key, id_languages)`
 
 ### rel_sections_hierarchy (relation: pure link, parent/child sections)
 - `id_parent_section`: int (PK, FK to sections)
@@ -2159,7 +2170,7 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id`: int (PK)
 - `name`: string (length 100)
 - `id_type`: int (FK to field_types) — legacy column name retained
-- `display`: bool (default 1)
+- `translatable`: bool
 
 ### field_types
 - `id`: int (PK)
@@ -2504,7 +2515,7 @@ VALUES (
 - Implemented in Symfony:
   - Controller: `App\Controller\Api\V1\Frontend\PageController::getPages()`
   - Service: `App\Service\CMS\Frontend\PageService::getAllAccessiblePagesForUser()`
-  - Repository: `App\Repository\PageRepository::getLookupIdByCode()`
+  - Lookup: `App\Service\Core\LookupService::getLookupIdByCode()`
 - Returns JSON: `{ status: 'success', data: [ ...pages... ] }`
 - Follows REST and Symfony best practices.
 

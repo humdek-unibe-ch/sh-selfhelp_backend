@@ -3,8 +3,8 @@
 Audience: Developers and technical product owners.
 Status: active.
 Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
-Last verified: 2026-12-07 (page-bundle `navigation` schema refuses `assignments` via request validation; public menu: kind not settings).
-Source of truth: `NavigationMenuService`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the label, description and aria label of a menu item and the logo alt are rows of the text store, owners `navigation_item` and `navigation_settings`; `navigation_menu_item_translations`, `navigation_menu_items.label` and `navigation_settings.logo_alt` are dropped; the navigation bundle is `3.0` with a `texts` map per item and `@page:` references, and its import is all or nothing; the journal kinds `navigation_menu` and `navigation_settings` have history routes); 2026-12-09 (there is no language-independent row, so no guard against it; languages are numbered from 1); 2026-12-07 (page-bundle `navigation` schema refuses `assignments` via request validation; public menu: kind not settings).
+Source of truth: `NavigationMenuService`, `NavigationItemTexts`, `NavigationSettingsTexts`, `NavigationBundleExporter`, `NavigationBundleImporter`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
 
 ## Overview
 
@@ -30,8 +30,9 @@ flowchart LR
         AdminAPI[Admin navigation APIs]
     end
     subgraph storage [Database]
-        Menus[navigation_menus / items / translations]
+        Menus[navigation_menus / items]
         Settings[navigation_settings]
+        Texts[texts: owners navigation_item and navigation_settings]
         State[user_navigation_state]
         SearchIdx[page_search_index]
     end
@@ -41,9 +42,11 @@ flowchart LR
     end
     Builder --> AdminAPI --> Menus
     Builder --> Settings
+    AdminAPI --> Texts
     PublicAPI --> NavSvc
     NavSvc --> Menus
     NavSvc --> Settings
+    NavSvc --> Texts
     NavSvc --> State
 ```
 
@@ -60,15 +63,14 @@ Each stored item (`navigation_menu_items`) has:
   row of double presets, `NULL` means the main nav row. Ignored (and rejected on
   write) for children and non-header menus
 - **label (page items)** — resolved from the linked page title (translatable via page fields), along the translation chain below, then the page keyword; menu row `icon` / `mobile_icon` override page defaults per menu
-- **label (group / external_url)** — stored in `navigation_menu_item_translations` per language; `navigation_menu_items.label` holds the default-language cache/fallback. Public resolve order: requested language → effective default language → stored `label` column. The first two steps are the translation chain of `TranslationResolver` (an empty stored label counts as missing and falls through); the item's own `label` is the last step
-- **description / aria_label** — per-language presentation texts in
-  `navigation_menu_item_translations`; always present in the public payload
-  (`null` when unset). They follow the same chain (requested language → effective default language, no `label` step). `description` feeds mega-menu/footer link subtext,
+- **label (group / external_url)** — the text `label` of the item in the text store (owner `navigation_item`, one text per real language; `NavigationItemTexts` is the only door of the menu code to it). There is no label column on the item. Public resolve order: requested language → effective default language, the translation chain of `TranslationResolver` (an empty stored label counts as missing and falls through); nothing else is read
+- **description / aria_label** — the texts `description` and `aria_label` of the same owner, per language; always present in the public payload
+  (`null` when unset). They follow the same chain (requested language → effective default language). `description` feeds mega-menu/footer link subtext,
   `aria_label` overrides the accessible name
 
-The effective default language is the CMS setting `default_language_id`, else the real language with the lowest id ([cms-translation.md](./cms-translation.md)). It is part of the cache key of the public navigation (`navigation_<mode>_<language>_<user>_d<default>`), so a change of the setting never serves a stale label.
+The effective default language is the CMS setting `default_language_id`, else the language with the lowest id ([cms-translation.md](./cms-translation.md)). It is part of the cache key of the public navigation (`navigation_<mode>_<language>_<user>_d<default>`), so a change of the setting never serves a stale label.
 
-The three texts belong to a **real language**: a `label`, `description` or `aria_label` under the language-independent row (language id `1`, locale `all`) is refused with `400 language_independent_not_translatable` on every path that writes it (the builder, the Translations screen, a navigation bundle import, the page-create assignment), and nothing is written. An empty text under id `1` is not refused.
+The three texts belong to a **language** of the `languages` table (numbered from 1). There is no language-independent row and no guard against it: the refusal `language_independent_not_translatable` is gone.
 
 Child pages appear in a menu only when an admin creates a **stored menu item** for that page (directly, via the add-page checkbox flow below, or via **Add existing child page** on a parent row).
 
@@ -116,7 +118,9 @@ The following were removed before the first public release:
 | `navigation_menu_items.id_child_source` + `auto_include_depth` columns, `navigationChildSources` lookups | Dropped entirely (navigation overhaul migration) — all items are manual |
 | `navigation_menus.config` JSON (`footer_layout` key) | Typed `id_preset` lookup on the menu (`columns` / `inline` in `navigationMenuPresets`) |
 | Bundle v1.0 `n` translation key | `aria_label` (the DB column was created as `aria_label` from the start — no column rename happened) |
-| `selfhelp/navigation-bundle` v1.0 | v2.0 only; v1.0 imports are rejected |
+| `selfhelp/navigation-bundle` v1.0 and v2.0 | v3.0 only; an older bundle is refused with `400 bundle_version` |
+| `navigation_menu_item_translations` (table), `navigation_menu_items.label` (column) | The texts `label`, `description` and `aria_label` of owner `navigation_item` in the text store; the stored label and the fallback to it are gone |
+| `navigation_settings.logo_alt` (column) | The text `logo_alt` of owner `navigation_settings` (owner id 0), one per language |
 | `navigation_menu_item_exclusions` | Not needed — hide a page by not adding it (or remove its menu item) |
 | `POST .../convert-auto-children` | Not needed — children are stored from the start when selected |
 | `POST/DELETE .../exclusions` | Removed |
@@ -126,7 +130,7 @@ Fresh installs and dev resets use **manual-only** menu items. Database seeds no 
 
 ## Groups and external links
 
-- **group** — label-only parent; children are manual menu items. Labels are editable per language in the admin builder (`translations[]` on create/update). On update, `translations[]` is the whole set of texts: the languages it names are updated in place (or created) and the languages it leaves out are removed (`NavigationMenuItemTranslationSupport::replaceTranslationsFromPayload`). The Translations screen writes one text at a time instead and leaves every other text as it is.
+- **group** — label-only parent; children are manual menu items. Labels are editable per language in the admin builder (`translations[]` on create/update). On update, `translations[]` is the whole set of texts: the languages it names are written (a text that is empty or missing is removed) and the languages it leaves out are removed (`NavigationMenuItemTranslationSupport::syncMenuItemTranslations`, which replaces the texts of the item through `NavigationItemTexts::replace`). The Translations screen writes one text at a time instead and leaves every other text as it is (`NavigationMenuItemTranslationSupport::writeText`). A group or an external link needs a label in at least one language.
 - **external_url** — opens absolute URL; not tied to a page record. Same per-language label model as groups.
 
 ## Web header presets
@@ -163,14 +167,14 @@ contract (`navigationChildrenNavModes` lookup type):
 
 - **Menu-level default:** `navigation_menus.id_children_nav` (web menus only;
   seeded `sidebar` for `web_header`). Set via
-  `PATCH /admin/navigation/menus/{key}` (`children_nav`).
+  `PUT /admin/navigation/menus/{menu_key}` (`children_nav`).
 - **Per-parent override:** `navigation_menu_items.id_children_nav`
   (NULL = inherit). Set via menu-item create/update (`children_nav`).
 - **Breadcrumbs:** `navigation_menus.show_breadcrumbs` renders a breadcrumb
-  trail above nested pages (menu-level toggle, same PATCH).
+  trail above nested pages (menu-level toggle, same PUT).
 - **Payload:** web menus always emit `children_nav` + `show_breadcrumbs`;
   mobile menus emit `null`/`false` (native presentation). The navigation
-  bundle v2.0 carries both.
+  bundle v3.0 carries both.
 - **Resolution** lives in `@selfhelp/shared` `branchNav`
   (`resolveWebBranchNavContext`): effective mode (item override → menu default
   → `sidebar`), branch group, breadcrumb trail, and the prev/next pager
@@ -227,7 +231,11 @@ finds the page.
 `branding` in `GET /navigation`:
 
 - `logo_asset_path` / `logo_alt` — asset served as the header/drawer logo
-  (falls back to the plain product name when unset)
+  (falls back to the plain product name when unset). `logo_alt` is a text per
+  language (key `logo_alt` of owner `navigation_settings` in the text store,
+  `NavigationSettingsTexts`), read along the translation chain; the settings
+  write takes it as `translations: [{ language_id, logo_alt }]`, the whole set
+  (a language the list leaves out loses its text)
 - `id_logo_link_page` — page the logo links to (`link_url` in the payload;
   home when unset)
 - `logo_size` — `sm` | `md` | `lg` | `xl` (logo heights 24/32/44/56 px,
@@ -235,7 +243,7 @@ finds the page.
   `resolveBrandingPresentation` / `NAVIGATION_BRANDING_LOGO_HEIGHTS`)
 - `logo_variant` — `logo-and-name` (default) | `logo-only` | `name-only`
 
-All five are accepted by `PATCH /admin/navigation/settings`
+All five are accepted by `PUT /admin/navigation/settings`
 (schema-validated enums; unknown values are rejected with 422). The admin
 builder's Settings tab exposes them with a live preview; the asset dropdown
 refetches on open so newly uploaded assets appear without a page reload.
@@ -261,15 +269,18 @@ Admin page create/update accepts `navigationAssignments` to add the new page to 
 
 ## Page bundle import/export
 
-Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v2.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. The page-bundle schema describes `navigation` as an object with no properties (`additionalProperties: false`); the export omits the key. A bundle that sends `navigation.assignments` is refused by request validation (400 naming the key). Assign pages to menus in the Navigation builder after import.
+Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v3.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. The page-bundle schema describes `navigation` as an object with no properties (`additionalProperties: false`); the export omits the key. A bundle that sends `navigation.assignments` is refused by request validation (400 naming the key). Assign pages to menus in the Navigation builder after import.
 
 ### Navigation bundle export/import
 
-- Format: `selfhelp/navigation-bundle` v2.0 (independent from `selfhelp/page-bundle` v2.0). `1.0` bundles are rejected with a clear error — there is no legacy import path.
-- Menus carry `preset` / `max_depth` / `item_limit`; items carry `layer` and per-language `label` / `description` / `aria_label` translation objects. No `config` object exists anywhere in the bundle.
+- Format: `selfhelp/navigation-bundle` version `3.0`, the envelope every bundle has (`format`, `version`, `exported_at`, `core_version`; `BundleEnvelope`), independent from `selfhelp/page-bundle` `3.0`. Another format answers `400 bundle_format`; an older version (`1.0`, `2.0`) answers `400 bundle_version`; there is no legacy import path.
+- Menus (by menu key) carry `preset` / `max_depth` / `item_limit` (web menus also `children_nav`, `show_breadcrumbs`, `show_pager`) and `items`. An item carries `ref`, `parent_ref`, `item_type`, `position`, `layer`, `children_nav`, `show_pager`, `icon`, `mobile_icon`, `external_url`, `is_active`, `texts` and, for a page item, `page`. No `config` object exists anywhere in the bundle.
+- `texts` is `text key => locale => text` with the keys `label`, `description` and `aria_label`; a text in a locale this install does not have is left out on import. `page` is the reference `@page:<keyword>` of the shared reference mapper (`BundleReferences`, the one the page and action bundles use).
+- With `include_settings` the bundle carries `settings`: the search, start-page (as `@page:` references) and route-sync settings and `texts: { "logo_alt": { "<locale>": "<text>" } }`; the import applies it when the option `import_settings` is true.
 - Export modes: `full_snapshot` (whole menu(s)) or `branch` (selected pages + ancestor/sibling branches).
 - Optional embedded `pages[]` when `include_pages` is true.
-- Import options: `missing_pages_mode` (`strict` | `skip_missing` | `create_stubs`), per-menu `menu_policies` (`replace` | `merge` | `append`), optional `keyword_prefix`.
+- Import options: `missing_pages_mode` (`strict` | `create_stubs`), per-menu `menu_policies` (`replace` | `merge` | `append`), optional `keyword_prefix` and `route_prefix`.
+- The import is **all or nothing**. A page that an item names and that neither the bundle nor this install has refuses the import as `400 bundle_reference` (`data.errors` names the menu and the page) and creates no menu and no item (before, the item was skipped); `create_stubs` creates such a page instead. The embedded pages, the menus and the settings are one transaction. `skipped_items` in the answer counts only the items a policy leaves out (`append` leaves a page that already is in the menu).
 - Menu depth is capped at **three levels** (top-level + children + grandchildren) on write and in bundles (`NavigationMenuDepthSupport::MAX_LEVEL = 2`). Grandchildren render as indented sub-links in web dropdown/mega panels and as a third collapsible level in the mobile drawer; deeper page-tree descendants are flattened on bulk add.
 
 Permissions: `admin.navigation.export`, `admin.navigation.import`.
@@ -286,7 +297,7 @@ Canonical location: **`sh-selfhelp_frontend/examples/`** (`pages/`, `cms-in-cms/
 - `cms-in-cms/team-members.bundle.json` — list+detail CMS-in-CMS demo
 - `navigation/menu-demo.bundle.json` — 22-page mini-site with all four menus wired (incl. mega-menu descriptions and a three-level Services > Training branch)
 
-Import pages via admin **Import / Export** or `POST /admin/pages/import`. Import navigation via **Navigation** export/import or `POST /admin/navigation/import`.
+Import pages via admin **Import / Export** or `POST /admin/pages/import`. Import navigation via **Navigation** export/import or `POST /admin/navigation/import`. Every example file (pages, sections, `cms-in-cms` and the navigation example, all version `3.0`) is imported and exported again by `tests/Integration/Bundle/ExampleBundleRoundTripTest.php`, which compares the `texts` maps.
 
 ## Admin UI
 
@@ -322,7 +333,16 @@ revision is `admin` (the builder), `translation` (the Translations screen) or `i
 newest first, in the shape of the other history routes (`config/schemas/api/v1/responses/admin/revision_history.json`;
 [25-admin-translations.md](../reference/api/25-admin-translations.md#menu-item-history)). The parts of a revision are
 named by what they are: the setting (`position`, `layer`, ...), and a text by its name and its language
-(`label` in language 3). There is no restore route: the journal is the trace.
+(`label` in language 3). There is no restore route: the journal is the trace. The journal adapter reads the texts of the
+item from the text store (`NavigationItemRevisionAdapter`).
+
+Two more journal kinds keep what the item kind does not hold, each with a history route of the same shape and the same
+permission `admin.navigation.read`:
+
+| Kind | What a revision holds | Route |
+| --- | --- | --- |
+| `navigation_menu` | the settings of one of the four menus: preset, depth, item limit, child navigation, breadcrumbs, pager (written by `AdminNavigationMenuService::updateMenuDefinition()`) | `GET /admin/navigation/menus/{menu_key}/history` |
+| `navigation_settings` | the one row of navigation settings (search, start pages, route sync, logo) and the logo alt in every language (owner `navigation_settings` of the text store; written by `AdminNavigationMenuService::updateSettings()`) | `GET /admin/navigation/settings/history` |
 
 ## Caching
 

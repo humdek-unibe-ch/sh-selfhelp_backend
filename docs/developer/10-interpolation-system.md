@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `EntryRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
+Last verified: 2026-12-10 (text store part 3: mail bodies are the system texts `mail.<type>.body`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the settings `css`, `css_mobile`, `condition`, `data_config` and `debug` are properties of the section and flat on the node, there is no `css_classes` field; the default language of a condition is never a sentinel row; part 2: the global values are the texts of the owner `global` (owner id 0, the key is the variable name) read and written by `GlobalVariableService`, the `global_values` field of the global-values page is gone); 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `EntryRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -198,10 +198,10 @@ Interpolation **ONLY** runs on specific content fields to be efficient:
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `content` | string | Main section content (HTML/text) |
-| `condition` | string | Section display condition |
+| `content` | string | Main section content (HTML/text); every other text field of the section is interpolated the same way |
+| `condition` | string | Section display condition (as text only when `debug` is on) |
 | `data_config` | JSON string | Database query configuration |
-| `css_classes` | string | CSS class definitions |
+| `css`, `css_mobile` | string | CSS class definitions for web and mobile (properties of the section, flat on the node) |
 
 ### **NOT Interpolated (Performance Reasons)**
 - `section_name` - Static identifier
@@ -289,8 +289,9 @@ page and `PageSectionTree` builds the section tree they walk)
 **Location:** `src/Service/CMS/GlobalVariableService.php`
 
 **New centralized service:**
-- `getGlobalVariableValues(int $languageId)` - Values for interpolation
+- `getGlobalVariableValues(int $languageId)` - Values for interpolation: the texts of the owner `global` (owner id 0, the key is the variable name; `texts`), read along the language chain and memoized per request
 - `getGlobalVariableNames()` - Names for admin UI
+- `listForAdmin()`, `writeEntries()`, `writeText()`, `getHistory()` - The admin side (`GET`/`PUT /admin/texts/global`, the Translations screen, the history of the journal kind `global_values`; [25-admin-translations.md](../reference/api/25-admin-translations.md#global-values))
 
 ---
 
@@ -318,13 +319,13 @@ System variables contain context about the current request and user session.
 | `system.project_name` | string | Project name | `SelfHelp` |
 
 ### **2. Global Variables (`globals.*`)**
-Global variables are defined in the `sh-global-values` page and are language-specific.
+Global variables are texts of the owner `global` of the text store (owner id 0, the key is the variable name, one row per language). They are edited on the global values screen of the `sh-global-values` settings page (`GET`/`PUT /admin/texts/global`) and in the Translations screen, and are language-specific.
 
 **Access Pattern:** `{{globals.variable_name}}`
 
 **Characteristics:**
 - Defined per language
-- A variable that is missing (absent or empty) in the requested language reads the effective default language's value, variable by variable (the translation chain of [cms-translation.md](./cms-translation.md)); a variable no language of the chain fills is still listed, empty
+- A variable that is missing (absent or empty) in the requested language reads the effective default language's value, variable by variable (the translation chain of [cms-translation.md](./cms-translation.md)); a variable that has a row in a language of the chain but no value there is listed, empty (a variable with no row in any language of the chain is not listed)
 - Managed via admin UI
 - Can contain any custom data
 - Cached per language and effective default language (`global_variable_values_{language}_d{default}`)
@@ -458,7 +459,8 @@ markup stays valid and the URL resolves at send time.
 
 ## Mail rendering and email styles
 
-Transactional mail bodies (`sh-mail-config`) are authored as **rich-text
+Transactional mail bodies (the system texts `mail.<type>.body`,
+[26-texts.md](../reference/api/26-texts.md)) are authored as **rich-text
 fragments**, not full HTML documents. At send time
 `EmailJobExecutor::execute()` passes the HTML body through
 `App\Service\Auth\MailHtmlRenderer::render()`, which inlines email-safe CSS
@@ -753,9 +755,10 @@ $vars = $variableResolverService->getAllVariables(42, 3, false);
 
 ### `GlobalVariableService`
 
-`getGlobalPage()` and `getGlobalVariableValues($languageId)` are also
-memoized for the request lifetime. The `sh-global-values` Page lookup, which
-previously ran once per interpolated section, now runs once per request.
+`getGlobalVariableValues($languageId)` is also memoized for the request
+lifetime (and cached, key `global_variable_values_<language>_d<default language>`). The
+read of the global texts, which previously ran once per interpolated section,
+now runs once per request and language; a write clears the page caches.
 
 ### When does memoization break?
 
@@ -797,8 +800,7 @@ the user had a saved language preference.
 **nullable** (`?int $languageId = null`). When callers omit it (action
 runtime, scheduled jobs, CLI commands), the service resolves the language
 via `CmsPreferenceService::getEffectiveDefaultLanguageId()` (the CMS
-setting, else the real language with the lowest id; never the
-language-independent row). So `ActionConditionEvaluatorService` and the
+setting, else the real language with the lowest id). So `ActionConditionEvaluatorService` and the
 execution condition of a scheduled job (`ScheduledJobExecutor`) evaluate
 against the effective default language, not a hard-coded `1`.
 
@@ -806,7 +808,7 @@ against the effective default language, not a hard-coded `1`.
 
 The wire shape sent to the frontend (`{result, error, variables, condition_object}`)
 used to be assembled in two places (`SectionTreeProcessor::evaluateSectionCondition`
-and `ConditionService::filterSectionsByConditions` — the latter has been
+and a second method of `ConditionService`, which has been
 deleted as dead code). It now lives in
 `ConditionService::buildConditionDebug()` so any future change updates both
 flows automatically.

@@ -8,13 +8,14 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (state after task `2026-12-08-architecture-cleanup`: baseline of two entries, class sizes).
-Source of truth: `deptrac.yaml`, `deptrac.baseline.yaml`, `src/Http/RequestContext.php`, `src/Http/FileResponse.php`, `src/Service/CMS/DeliveredFile.php`, and `composer deptrac` in this repository.
+Last verified: 2026-12-10 (`RequestContext::requestedLanguageId()`, `RequestLanguage`, message keys resolved only in `ApiResponseFormatter`, task `2026-12-04-text-store` part 3); 2026-12-09 (the baseline is empty: the two field translation repositories are gone with the text store (F575)); 2026-12-08 (state after task `2026-12-08-architecture-cleanup`: baseline of two entries, class sizes).
+Source of truth: `deptrac.yaml`, `deptrac.baseline.yaml`, `src/Http/RequestContext.php`, `src/Service/Text/RequestLanguage.php`, `src/Http/FileResponse.php`, `src/Service/CMS/DeliveredFile.php`, and `composer deptrac` in this repository.
 
 Deptrac enforces the backend layer rules of `concepts/rules.md` **1.4b**.
 It runs in the same CI job as PHPStan (`core-backend-check`) and fails on
-any new layer break. Two old breaks (the field translation repositories) stay
-in a baseline until the text store removes those classes (F575).
+any new layer break. The baseline is empty: the two old breaks (the field
+translation repositories) went with those classes when the text store replaced
+the field translation tables (F575).
 
 ## Layers
 
@@ -51,6 +52,7 @@ the request it runs in comes from one class, `App\Http\RequestContext`
 | `method()`, `path()`, `pathInfo()`, `host()`, `body()` | the HTTP method; the base URL plus the path info (never the query string, which may carry a secret); the path info alone; the host; the raw body |
 | `clientAddress()` | the address Symfony resolves: the peer, or the `X-Forwarded-For` address of a trusted proxy (`SYMFONY_TRUSTED_PROXIES`). The login throttle keeps its own, stricter rule in `AuthThrottleService::visitorAddress()` |
 | `userAgent()`, `clientType()`, `referrerHost()` | the headers `User-Agent`, `X-Client-Type` and `X-Referrer-Host`, as sent |
+| `requestedLanguageId()` | the `language_id` query parameter as a positive whole number, else `null` |
 
 Outside a request every method answers `null` (`false` for `hasRequest()`);
 the service decides what that means. The class holds no business rule, calls
@@ -63,6 +65,14 @@ Who uses it: `UserContextService` (token payload), `TransactionService` (path),
 `VariableResolverService` (path info, client type), `PageViewTrackerService`
 (address, user agent, host, referrer host) and the token authenticator that
 stores the payload (`JWTTokenAuthenticator`, constant `RequestContext::TOKEN_PAYLOAD_ATTRIBUTE`).
+
+**The request language.** "In which language does this request run" has one answer, `App\Service\Text\RequestLanguage::languageId(?int $explicit)`:
+the explicit language, else `RequestContext::requestedLanguageId()`, else the signed-in user's language, else the
+effective default language. Pages, system texts, server messages and the recheck of a form's condition on submit use
+it. A service raises a message as a key (`ServiceException::keyed`, `MessageText`), never as a text in a language it
+picked: the key is resolved in `ApiResponseFormatter` only, in `RequestLanguage`'s language
+([05-api-patterns.md](05-api-patterns.md#error-handling-pattern)). A mail goes to a recipient, not to the caller, so it
+takes the recipient's language first (`MailTemplateService`).
 
 A value that is the **input** of the use case is not read by the service: the
 controller reads it and passes it on. `PageController` hands the access mode to
@@ -141,17 +151,12 @@ plugin namespace (or any other unknown root).
 
 File: `deptrac.baseline.yaml`, imported from `deptrac.yaml`.
 
-It holds two entries, both Repository → Service:
-
-| Class | Calls |
-| --- | --- |
-| `App\Repository\PagesFieldsTranslationRepository` | `App\Service\CMS\Translation\TranslationResolver` |
-| `App\Repository\SectionsFieldsTranslationRepository` | `App\Service\CMS\Translation\TranslationResolver` |
-
-Both repositories are deleted by the text store (task `2026-12-04-text-store`,
-part 1), and the entries go with them. The baseline only shrinks. A new break
-is fixed, not added. Never put `ApiResponseFormatter` into it.
-`composer deptrac -- --report-skipped` lists exactly these two.
+It is empty (`skip_violations: {}`). It held two entries, both Repository →
+Service: the two field translation repositories read through
+`TranslationResolver`. The text store (task `2026-12-04-text-store`, part 1)
+deleted both classes, and the entries went with them. The file stays so that
+`deptrac.yaml` keeps its import. A new break is fixed, not added. Never put
+`ApiResponseFormatter` into it.
 
 ## Class size (rule 1.4d)
 

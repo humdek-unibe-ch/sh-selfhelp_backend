@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL; no `NULL`-means-`both` default); 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
+Last verified: 2026-12-09 (the field flag is the boolean `translatable` (was `display`); the scopes are `content`, `common`, `web`, `mobile`); 2026-12-04 (`styles.id_render_target` is NOT NULL; no `NULL`-means-`both` default); 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## `GET /cms-api/v1/admin/styles/schema`
@@ -28,10 +28,10 @@ relationships.
       "description": "Generic Mantine container component…",
       "renderTarget": "both",          // 'web' | 'mobile' | 'both' (styles.id_render_target is NOT NULL)
       "fields": {
-        "web_size":      { "type": "slider",   "scope": "web",     "display": 0, "default_value": null, "help": "…", "title": "Size" },
-        "spacing":{ "type": "spacing",  "scope": "shared",  "display": 0, "default_value": null },
-        "title":         { "type": "text",     "scope": "content", "display": 1, "default_value": null },
-        "use_web_style": { "type": "checkbox", "scope": "common",  "display": 0, "default_value": "1", "hidden": 1 }
+        "web_size":      { "type": "slider",   "scope": "web",     "translatable": false, "default_value": null, "help": "…", "title": "Size" },
+        "spacing":{ "type": "spacing",  "scope": "common",  "translatable": false, "default_value": null },
+        "title":         { "type": "text",     "scope": "content", "translatable": true, "default_value": null },
+        "use_web_style": { "type": "checkbox", "scope": "common",  "translatable": false, "default_value": "1", "hidden": 1 }
       },
       "allowed_children": ["card", "text", "flex"],
       "allowed_parents":  []
@@ -50,23 +50,22 @@ no `pages.id_platform`; page-level targeting stays on `pageAccessTypes`.
 
 ### Field scope (`scope`)
 
-Every field carries a backend-derived `scope` (`content` | `common` | `shared` |
+Every field carries a backend-derived `scope` (`content` | `common` |
 `web` | `mobile`) — the single source of truth the CMS groups by. It is computed
 once in `StyleRepository::deriveFieldScope()` from two independent dimensions —
-translatability (`display`) and the canonical name prefix. Translatability wins
+translatability (`translatable`) and the canonical name prefix. Translatability wins
 first (a translatable field is always authored content), then property fields
 split by prefix:
 
-| Field (`display`)        | `scope`   | Meaning                                            |
-|--------------------------|-----------|----------------------------------------------------|
-| any name (`display=1`)   | `content` | Translatable authored copy, grouped per language   |
-| `shared_*` (`display=0`) | `shared`  | Portable visual semantics mapped per platform      |
-| `web_*` (`display=0`)    | `web`     | Mantine / browser-specific presentation            |
-| `mobile_*` (`display=0`) | `mobile`  | HeroUI Native / native-device presentation         |
-| (unprefixed, `display=0`)| `common`  | Cross-platform behavior / data property            |
+| Field (`translatable`)               | `scope`   | Meaning                                            |
+|--------------------------------------|-----------|----------------------------------------------------|
+| any name (`translatable`)            | `content` | Translatable authored copy, grouped per language   |
+| `web_*` (not translatable)           | `web`     | Mantine / browser-specific presentation            |
+| `mobile_*` (not translatable)        | `mobile`  | HeroUI Native / native-device presentation         |
+| (unprefixed, not translatable)       | `common`  | Cross-platform behavior / data property, and presentation both platforms read |
 
 The CMS must consume `scope` directly and must not re-derive it from the field
-name or the `display` flag. The same `scope` is emitted per field by the admin
+name or the `translatable` flag. The same `scope` is emitted per field by the admin
 section endpoint (`responses/admin/sections/section.json`).
 
 ### Consumers

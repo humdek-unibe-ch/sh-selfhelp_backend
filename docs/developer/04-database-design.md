@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0 (working tree of 2026-11-30, including the December revision rework).
-Last verified: 2026-12-08 (the readers that map stored keys back to input names are `FormRecordReader`'s, after the split of `DataService`; `DeletedFilter` is `App\Util\DeletedFilter`); 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` and `sections_fields_translation.meta` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: `navigation_menu_item_translations` and `action_translations` dropped, and the columns `navigation_menu_items.label`, `navigation_settings.logo_alt` and `assets.alt`; their texts are `texts` rows of the owners `navigation_item`, `navigation_settings`, `asset` and `action`, and the global values those of the owner `global`; migration `Version20261209182708`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: `texts`, `section_properties` and `page_properties` replace the two field translation tables, no language `all`, languages from 1, `fields.translatable`, the five section settings are properties, `data_cells` has a surrogate id and a nullable language); 2026-12-08 (the readers that map stored keys back to input names are `FormRecordReader`'s, after the split of `DataService`; `DeletedFilter` is `App\Util\DeletedFilter`); 2026-12-04 (seed files in `db/seed/`; `system_update_operations.kind` has no default; `users.id_user_types` has no default; `validation_codes.id_groups` removed; `styles.id_render_target` and `pages.id_page_access_types` NOT NULL; `page_types.kind`; `pages.is_system` and `rel_fields_pages` removed).
 Source of truth: the Doctrine entities in `src/Entity/` and the migrations in `migrations/`. The column reference below was generated from the entity mapping (`php bin/console doctrine:schema:create --dump-sql`); CI keeps mapping and migrations in sync (`composer validate-db`).
 
 This page holds the **column-level detail** of the backend schema. For the big picture (which tables exist, what each is for and how they relate) read the workspace overview [concepts/data-model.md](../../../concepts/data-model.md); for the concepts behind the tables read [concepts/concepts.md](../../../concepts/concepts.md). A one-line purpose per table is in the [database inventory](../reference/database-inventory.md).
@@ -21,14 +21,15 @@ This page holds the **column-level detail** of the backend schema. For the big p
 - Pure relation tables `rel_<a>_<b>` with a composite primary key (`rel_groups_users`, `rel_roles_users`, `rel_permissions_roles`, `rel_api_routes_permissions`, `rel_pages_sections`, `rel_sections_hierarchy`, `rel_fields_styles`, `rel_fields_page_types`, `rel_assets_groups`, `rel_styles_allowed_relationships`).
 - Indexes and constraints `idx_`, `uq_`, `fk_` (Doctrine generates `IDX_<hash>` / `FK_<hash>` names where a mapping gives none).
 - Every datetime is stored in UTC and converted on output.
-- Exceptions kept on purpose: `assets_folders`, `pages_fields_translation`, `sections_fields_translation`, `page_acl_groups`, `role_data_access`, `user_2fa_codes`, `validation_code_groups`, and the time column `data_rows.timestamp`.
+- Exceptions kept on purpose: `assets_folders`, `section_properties`, `page_properties`, `page_acl_groups`, `role_data_access`, `user_2fa_codes`, `validation_code_groups`, and the time column `data_rows.timestamp`.
 
 ## Notes per area
 
 ### Languages and translations
 
-- `languages` id `1` is the **language-independent** row (`locale = all`). It holds properties and plain values and is never a real language: it cannot be edited, deleted, chosen as a user language or as the CMS default. Code names it only as `Language::INDEPENDENT_ID`.
-- `sections_fields_translation`, `pages_fields_translation` and `navigation_menu_item_translations` store one row per item, field and language. The default language is the CMS setting `default_language_id`, else the real language with the lowest id (`CmsPreferenceService::getEffectiveDefaultLanguageId()`). A text is read along one chain, requested language then effective default, an empty value counting as missing (`TranslationResolver`, [cms-translation.md](./cms-translation.md)); nothing is copied between languages when it is stored.
+- Languages are numbered from `1`, and every row of `languages` is a real language (for example `1` de-CH, `2` en-GB). There is no row for "all languages" and no sentinel id: a value that is the same for everybody has no language (a property, or a data cell with a NULL language, below).
+- `texts` holds every text a person reads in a language: one row per owner (`owner_kind` + `owner_id`; today `section`, `page`, `navigation_item`, `navigation_settings`, `action`, `asset` and `global`), `text_key` and real language. The key is the field name, or `<field>.<item id>[.<member>]` for the text of one item of a structured property such as an option label (`options.release`). The owner has no foreign key (the pattern of `role_data_access`); only `App\Service\Text\TextStore` writes the table. `section_properties` and `page_properties` hold the values of fields that are not translatable (`fields.translatable = 0`): one value per section or page and field, no language; only `App\Service\Text\PropertyStore` writes them. The texts of menu items (`label`, `description`, `aria_label`), the logo alt (owner id 0, key `logo_alt`), the alt of an asset (key `alt`), the subject and body of an action (the text keys its config holds) and the global values (owner id 0, the variable name as the key) are rows of `texts` too: there is no table or column left for them.
+- The default language is the CMS setting `default_language_id`, else the real language with the lowest id (`CmsPreferenceService::getEffectiveDefaultLanguageId()`). A text is read along one chain, requested language then effective default, an empty value counting as missing (`TranslationResolver`, [cms-translation.md](./cms-translation.md)); nothing is copied between languages when it is stored.
 
 ### Lookups
 
@@ -42,7 +43,7 @@ User and editor data never gets its own SQL table. It lives in `data_tables`, `d
 - **`data_cols.field_key`** is the immutable storage key, unique among the live columns of a table (`uq (id_data_tables, field_key_live)`; `field_key_live` is a generated column that is `NULL` once the column is marked deleted). Core forms use `section_<input section id>`: `DataService::saveData()` rewrites input names to keys through `FormFieldKeyResolver` (`mapFormFieldKeys()`), and the readers map keys back to the current input names (`FormRecordReader::remapRecordKeysToInputNames()`, `remapEntriesToInputNames()`). The resolver returns no mapping for a non-numeric table name, so plugin and system tables keep their own keys.
 - **`display_name`** on `data_tables` and `data_cols` is the mutable label. `id_display_name_source` (lookup group `dataColDisplayNameSource`: NULL = `auto`, `manual`) records whether an admin set it (`PATCH /admin/data/tables/{tableName}/display-name`, `.../columns/display-name`); a manual label is never overwritten by a save.
 - **`data_cols.id_value_type`** (lookup group `dataColValueTypes`: `text`, `number`, `date`, `datetime`, `boolean`, `file`; NULL = text) tells `DataQueryEngine` how to compare and sort the cell text. `file` marks a column of uploaded files without a `file-input` section (`DataColumnService::markFileColumns()`).
-- **`data_cells`** has one value per row, column and language (`id_languages`). A plain value is stored under language 1; a translated value as one cell per real language in the same row.
+- **`data_cells`** has one value per row, column and language. `id_languages` is NULL for a cell without a language (a plain value, the same for everybody) and a real language id for a translated value, one cell per language in the same row. `language_key` (`COALESCE(id_languages, 0)`, generated by the database) carries the unique key `(id_data_rows, id_data_cols, language_key)`, so a row has at most one cell without a language and one per language. A read follows the chain requested language, the cell without a language, effective default ([data-query-engine.md](./data-query-engine.md)).
 - **`data_rows`**: `id_users` is the owner (NULL for anonymous; an index, no foreign key: `UserDataCleanerService` removes a user's rows); `id_action_trigger_types` the last trigger; `version` the record version, raised with every change (a stale `expected_version` is a 409); `content_ref` and `page_ref` the content and page version the newest write named (`page:<id>@v<n>`, `page:<id>@draft`, `res:<type>:<id>@v<n>`); `excluded_at`, `excluded_reason`, `id_excluded_by_users` mark a record left out of analysis; `deleted_at`, `id_deleted_by_users` the soft delete. Two covering indexes serve list reads: `idx_data_rows_table_timestamp (id_data_tables, timestamp, id, deleted_at)` and `idx_data_rows_table_user_timestamp (id_data_tables, id_users, timestamp, id, deleted_at)`.
 
 See [data-query-engine.md](./data-query-engine.md) for reads and [record-history.md](./record-history.md) for history.
@@ -351,13 +352,8 @@ Primary key: `id`. Unique: `(id_pages,path_pattern)`.
 | `id` | INT auto | no |  |  |
 | `id_styles` | INT | no |  | `styles`, cascade |
 | `name` | VARCHAR(100) | no |  |  |
-| `debug` | TINYINT | yes | `0` |  |
-| `condition` | LONGTEXT | yes |  |  |
-| `data_config` | LONGTEXT | yes |  |  |
-| `css` | LONGTEXT | yes |  |  |
-| `css_mobile` | LONGTEXT | yes |  |  |
 
-Primary key: `id`.
+Primary key: `id`. The five section settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are not columns: they are the non-translatable fields of the same names, linked to every style, and their values are rows of `section_properties`.
 
 #### `rel_pages_sections`
 
@@ -420,7 +416,7 @@ Primary key: `id_parent_style,id_child_style`.
 | --- | --- | --- | --- | --- |
 | `id` | INT auto | no |  |  |
 | `name` | VARCHAR(100) | no |  |  |
-| `display` | TINYINT | no |  |  |
+| `translatable` | TINYINT | no |  |  |
 | `config` | JSON | yes |  |  |
 | `id_field_types` | INT | no |  | `field_types`, cascade |
 | `id_plugins` | INT | yes |  | `plugins`, set null |
@@ -464,27 +460,39 @@ Primary key: `id_styles,id_fields`.
 
 Primary key: `id_page_types,id_fields`.
 
-#### `sections_fields_translation`
+#### `texts`
 
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
-| `content` | LONGTEXT | no |  |  |
+| `id` | BIGINT auto, unsigned | no |  |  |
+| `owner_kind` | VARCHAR(80), ascii_bin | no |  |  |
+| `owner_id` | BIGINT, unsigned | no |  |  |
+| `text_key` | VARCHAR(191), ascii_bin | no |  |  |
+| `content` | MEDIUMTEXT | no |  |  |
+| `updated_at` | DATETIME | no |  |  |
+| `id_languages` | INT | no |  | `languages`, cascade |
+
+Primary key: `id`. Unique: `(owner_kind,owner_id,text_key,id_languages)`. The owner (`owner_kind` `section`, `page`, `navigation_item`, `navigation_settings`, `action`, `asset` or `global`, `owner_id` the id of the section, page, menu item, action or asset, and `0` for the navigation settings and the global values) has no foreign key; the texts of a deleted owner are removed by the service that deletes it. `owner_kind` and `text_key` compare byte for byte, so `options.A` and `options.a` are two keys. Only `TextStore` writes the table.
+
+#### `section_properties`
+
+| Column | Type | Null | Default | References |
+| --- | --- | --- | --- | --- |
+| `content` | MEDIUMTEXT | no |  |  |
 | `id_sections` | INT | no |  | `sections`, cascade |
 | `id_fields` | INT | no |  | `fields`, cascade |
-| `id_languages` | INT | no |  | `languages`, cascade |
 
-Primary key: `id_sections,id_fields,id_languages`.
+Primary key: `id_sections,id_fields`. The value of a field with `translatable = 0` of a section, with no language; the five section settings are rows here. Only `PropertyStore` writes the table.
 
-#### `pages_fields_translation`
+#### `page_properties`
 
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
-| `content` | LONGTEXT | no |  |  |
+| `content` | MEDIUMTEXT | no |  |  |
 | `id_pages` | INT | no |  | `pages`, cascade |
 | `id_fields` | INT | no |  | `fields`, cascade |
-| `id_languages` | INT | no |  | `languages`, cascade |
 
-Primary key: `id_pages,id_fields,id_languages`.
+Primary key: `id_pages,id_fields`. The value of a field with `translatable = 0` of a page (for example `open_in_modal`, `search_visibility`), with no language. Only `PropertyStore` writes the table.
 
 #### `languages`
 
@@ -573,7 +581,6 @@ Primary key: `id`. Unique: `(id_navigation_menu_key)`.
 | `external_url` | VARCHAR(500) | yes |  |  |
 | `icon` | VARCHAR(100) | yes |  |  |
 | `mobile_icon` | VARCHAR(100) | yes |  |  |
-| `label` | VARCHAR(255) | yes |  |  |
 | `position` | INT | no |  |  |
 | `layer` | VARCHAR(16) | yes |  |  |
 | `show_pager` | TINYINT | yes |  |  |
@@ -586,18 +593,7 @@ Primary key: `id`. Unique: `(id_navigation_menu_key)`.
 
 Primary key: `id`.
 
-#### `navigation_menu_item_translations`
-
-| Column | Type | Null | Default | References |
-| --- | --- | --- | --- | --- |
-| `id` | INT auto | no |  |  |
-| `label` | VARCHAR(255) | yes |  |  |
-| `description` | VARCHAR(500) | yes |  |  |
-| `aria_label` | VARCHAR(255) | yes |  |  |
-| `id_navigation_menu_items` | INT | no |  | `navigation_menu_items`, cascade |
-| `id_languages` | INT | no |  | `languages`, cascade |
-
-Primary key: `id`. Unique: `(id_navigation_menu_items,id_languages)`.
+The texts of an item (`label`, `description`, `aria_label`) are rows of `texts` with the owner `navigation_item`.
 
 #### `navigation_settings`
 
@@ -607,7 +603,6 @@ Primary key: `id`. Unique: `(id_navigation_menu_items,id_languages)`.
 | `web_header_search_min_chars` | INT | no | `2` |  |
 | `web_header_search_result_limit` | INT | no | `8` |  |
 | `logo_asset_path` | VARCHAR(500) | yes |  |  |
-| `logo_alt` | VARCHAR(255) | yes |  |  |
 | `logo_size` | VARCHAR(8) | no | `'md'` |  |
 | `logo_variant` | VARCHAR(16) | no | `'logo-and-name'` |  |
 | `id_web_header_search_mode` | INT | no |  | `lookups` |
@@ -638,7 +633,6 @@ Primary key: `id`.
 | `extension` | VARCHAR(20) | yes |  |  |
 | `size` | INT | yes |  |  |
 | `content_hash` | CHAR(64) | yes |  |  |
-| `alt` | VARCHAR(500) | yes |  |  |
 | `created_at` | DATETIME | no | `CURRENT_TIMESTAMP` |  |
 | `updated_at` | DATETIME | no | `CURRENT_TIMESTAMP` |  |
 | `deleted_at` | DATETIME | yes |  |  |
@@ -646,7 +640,7 @@ Primary key: `id`.
 | `id_assets_folders` | INT | yes |  | `assets_folders`, set null |
 | `id_deleted_by_users` | INT | yes |  | `users`, set null |
 
-Primary key: `id`. Unique: `(uuid)`.
+Primary key: `id`. Unique: `(uuid)`. The default alt of an asset is a row of `texts` with the owner `asset` and the key `alt`, one per real language.
 
 #### `assets_folders`
 
@@ -726,12 +720,14 @@ Primary key: `id`.
 
 | Column | Type | Null | Default | References |
 | --- | --- | --- | --- | --- |
-| `value` | LONGTEXT | no |  |  |
+| `id` | BIGINT auto, unsigned | no |  |  |
 | `id_data_rows` | INT | no |  | `data_rows`, cascade |
 | `id_data_cols` | INT | no |  | `data_cols`, cascade |
-| `id_languages` | INT | no | `1` | `languages`, cascade |
+| `value` | LONGTEXT | no |  |  |
+| `id_languages` | INT | yes |  | `languages`, cascade |
+| `language_key` | INT, generated (virtual) `COALESCE(id_languages, 0)` | no |  |  |
 
-Primary key: `id_data_rows,id_data_cols,id_languages`.
+Primary key: `id`. Unique: `(id_data_rows,id_data_cols,language_key)`. `id_languages` NULL is a cell without a language.
 
 ### Revision journal
 
@@ -813,19 +809,7 @@ Primary key: `id`.
 
 Primary key: `id`.
 
-#### `action_translations`
-
-| Column | Type | Null | Default | References |
-| --- | --- | --- | --- | --- |
-| `id` | INT auto | no |  |  |
-| `translation_key` | VARCHAR(255) | no |  |  |
-| `content` | LONGTEXT | no |  |  |
-| `created_at` | DATETIME | no | `CURRENT_TIMESTAMP` |  |
-| `updated_at` | DATETIME | no | `CURRENT_TIMESTAMP` |  |
-| `id_actions` | INT | no |  | `actions`, cascade |
-| `id_languages` | INT | no |  | `languages`, cascade |
-
-Primary key: `id`. Unique: `(id_actions,translation_key,id_languages)`.
+The subject and body texts of an action are rows of `texts` with the owner `action`; the key is the text key the action's `config` holds ([14-admin-actions.md](../reference/api/14-admin-actions.md)).
 
 #### `action_trigger_logs`
 

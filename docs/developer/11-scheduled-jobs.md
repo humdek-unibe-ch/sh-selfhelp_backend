@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
+Last verified: 2026-12-11 (blinding covers the Translations screen: `ActionTranslationAdapter` leaves out randomized actions); 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -135,8 +135,8 @@ algorithm, the position, the inputs and the `action_ref` it was drawn under.
   see arms gets it.
 - **Blinding.** A caller without `admin.action.arms.read` sees no arm and no randomized block text: the action detail,
   history and compare answer `403 arms_hidden`, the job lists, job transactions and task-job config show `Hidden
-  (randomized)`, trigger logs have no `blocks`, and a group added by a randomized block shows no group name in the
-  membership history.
+  (randomized)`, trigger logs have no `blocks`, a group added by a randomized block shows no group name in the
+  membership history, and the Translations screen lists, exports and saves no text of the action.
 
 ## Test participants
 

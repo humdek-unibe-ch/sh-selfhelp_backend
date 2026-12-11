@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
+Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (the field flag is `translatable`; a property carries `value`, a text carries `translations`; `item_texts`; no `global_fields`; the texts come from `texts` and the properties from `section_properties`); 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Get Section
@@ -38,74 +38,47 @@ Requires `admin.page.read` and the read grant on the page (data access). The sup
   "message": "OK",
   "error": null,
   "logged_in": true,
-  "meta": {
-    "version": "v1",
-    "timestamp": "2023-06-11T08:37:35+00:00"
-  },
+  "meta": { "version": "v1", "timestamp": "2026-12-09T08:37:35+00:00" },
   "data": {
     "section": {
-      "id": 123,
+      "id": 1721,
       "name": "Example Section",
-      "style": {
-        "id": 456,
-        "name": "Container",
-        "idType": 1,
-        "idGroup": 2,
-        "description": "A container style",
-        "canHaveChildren": true
-      }
+      "id_styles": 146,
+      "style_name": "select",
+      "style": { "id": 146, "name": "select", "description": "…", "canHaveChildren": false }
     },
     "fields": [
       {
-        "id": 1,
-        "name": "title",
-        "type": "text",
-        "default_value": "Default Title",
-        "help": "Enter a title",
-        "disabled": false,
-        "hidden": false,
-        "display": "block",
-        "translations": [
-          {
-            "language_id": 1,
-            "content": "Example Title"
-          },
-          {
-            "language_id": 2,
-            "content": "Titre d'exemple"
-          }
-        ]
+        "id": 8, "name": "label", "scope": "content", "title": "Label", "type": "markdown-inline",
+        "default_value": null, "help": "…", "disabled": false, "hidden": 0,
+        "translatable": true, "config": [],
+        "translations": [ { "language_id": 1, "language_code": "de-CH", "content": "Auswahl" } ]
       },
       {
-        "id": 2,
-        "name": "content",
-        "type": "textarea",
-        "default_value": "Default Content",
-        "help": "Enter content",
-        "disabled": false,
-        "hidden": false,
-        "display": "block",
-        "translations": [
-          {
-            "language_id": 1,
-            "content": "Example Content"
-          }
+        "id": 802, "name": "css", "scope": "common", "title": "CSS Classes", "type": "select-css",
+        "default_value": null, "help": "…", "disabled": false, "hidden": 0,
+        "translatable": false, "config": [], "translations": [],
+        "value": "px-4"
+      },
+      {
+        "id": 295, "name": "options", "scope": "common", "title": "Options", "type": "json",
+        "translatable": false,
+        "config": { "rows": 5, "text_keys": [ { "id": "value", "items": "[*]", "texts": [ "label" ] } ] },
+        "translations": [],
+        "value": "[{\"value\":\"a\"},{\"value\":\"b\"}]",
+        "item_texts": [
+          { "item_id": "a", "part": null, "translations": [ { "language_id": 1, "language_code": "de-CH", "content": "Alpha" } ] },
+          { "item_id": "b", "part": null, "translations": [ { "language_id": 1, "language_code": "de-CH", "content": "Beta" } ] }
         ]
       }
     ],
-    "languages": [
-      {
-        "id": 1,
-        "locale": "en"
-      },
-      {
-        "id": 2,
-        "locale": "fr"
-      }
-    ]
+    "languages": [ { "id": 1, "locale": "de-CH" } ]
   }
 }
 ```
+
+The example is abridged. The full shape, with the settings and the save request, is in
+[04-admin-pages-sections.md](../reference/api/04-admin-pages-sections.md).
 
 #### Error Responses
 
@@ -114,8 +87,8 @@ Requires `admin.page.read` and the read grant on the page (data access). The sup
 ```json
 {
   "status": 404,
-  "message": "Not Found",
-  "error": "Section not found",
+  "message": "Section not found",
+  "error": "not_found",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -130,8 +103,8 @@ Requires `admin.page.read` and the read grant on the page (data access). The sup
 ```json
 {
   "status": 403,
-  "message": "Forbidden",
-  "error": "Access denied to section",
+  "message": "You do not have permission to access this API endpoint.",
+  "error": "forbidden",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -147,16 +120,16 @@ The response follows the standard API envelope pattern and includes the followin
 
 - `section`: The section entity with basic properties and its associated style.
 - `fields`: An array of fields associated with the section's style, including:
-  - Basic field properties (id, name, type, etc.)
-  - Default values and display settings
-  - Translations for each field, grouped by language
-- `languages`: An array of languages found in the translations, with their IDs and locale codes.
+  - Basic field properties (id, name, type, scope, title, etc.) and `translatable`
+  - A translatable field carries `translations` (`language_id`, `language_code`, `content`) and no `value`; a property carries `value` (`null` when nothing is stored) and an empty `translations`
+  - A field that holds a list of items with words (`options`, `radio_options`, `combobox_options`, `segmented_control_data`, `list_columns`) declares them in `config.text_keys` and answers the texts of the items as `item_texts`
+- `languages`: An array of the languages in which the section holds a text, with their IDs and locale codes.
 - `data_table`: only for form sections: the data table submissions are stored in (name, admin lock, link to the data browser).
 - `list_source`: only for `entry-form-list` and `data-view` sections whose table is found: the columns, by immutable key and label, that the list editor may offer (the same set the save check accepts).
 
 Each field also carries `scope` (`content`, `common`, `web` or `mobile`, derived by the backend; the inspector groups by it) and `title`. The example above is abridged.
 
-A translation entry is `{language_id, content}` and nothing else (the SelfHelp 1 `meta` of a field value was retired on 2026-12-04). A field whose scope is not `content` has at most one entry, for the language-independent row, with `language_code` `all`.
+A translation entry is `{language_id, language_code, content}` and nothing else (the SelfHelp 1 `meta` of a field value was retired on 2026-12-04). There is no language-independent row: a field that is not translatable has no entry and carries `value`. The five settings of a section (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are ordinary fields of scope `common` and are not part of any other member of the answer (there is no `global_fields`).
 
 ### JSON Schema
 
@@ -167,14 +140,14 @@ The response is validated against the JSON schema located at:
 
 - The endpoint checks if the user has permission to view the section.
 - It retrieves the section entity, its style, and all style fields.
-- It fetches translations for the section's fields from the `sections_fields_translation` table.
+- It reads the texts of the section from `texts` (owner kind `section`, the key is the field name) and the properties from `section_properties`.
 - Translations are grouped by field ID, language ID
-- The response includes all languages present in the translations.
+- The response includes all languages present in the texts.
 
 ### Related Entities
 
 - `Section`: The main section entity.
 - `Style`: The style associated with the section.
 - `StylesField`: The fields associated with the style.
-- `SectionsFieldsTranslation`: The translations for each field in the section.
+- `Text` and `SectionProperty`: the texts and the property values of the section.
 - `Language`: The languages used in translations.

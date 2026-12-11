@@ -17,18 +17,19 @@
 
 ## Your task
 
-You generate **CMS content for SH-SelfHelp** as a single JSON **array of
-sections**. The JSON is imported as-is via **Import Sections**
+You generate **CMS content for SH-SelfHelp** as a single JSON **section
+bundle**: an object that holds the **array of sections** to import. The JSON
+is imported as-is via **Import Sections**
 (`POST /cms-api/v1/admin/pages/{page_id}/sections/import`).
 
 Replace the two placeholders and return **only valid JSON** (no prose, no
 Markdown fences):
 
 - `<LOCALES>` — the **content** languages to author in: comma-separated real
-  locales (never `all`), e.g. `en-GB,de-CH`. The catalog below lists the
-  install's active content languages and marks the **default**. Author every
-  `content` field in **all** of them, and the **default is mandatory** (see
-  rule 5). Property fields are separate and always use locale `all`.
+  locales, e.g. `en-GB,de-CH`. The catalog below lists the install's active
+  content languages and marks the **default**. Author every text in **all**
+  of them, and the **default is mandatory** (see rule 5). Properties have no
+  language.
 - `<DESCRIBE_WHAT_YOU_WANT>` — freeform English description of the page.
 
 Pages render on **three surfaces from the same JSON**: desktop web, narrow /
@@ -39,33 +40,38 @@ three by default (see *Cross-platform authoring*).
 
 ## Output contract (STRICT)
 
-1. The top-level value MUST be a JSON **array** of section objects.
+1. The top-level value MUST be a section **bundle** (an object), never a bare
+   array of sections:
+   `{ "format": "selfhelp/section-bundle", "version": "3.0", "sections": [ … ] }`.
+   Another `format`, another `version` or a bare array is refused.
 2. Every section MUST have a `style_name` that exists in the catalog below.
    `section_name` is optional (the backend auto-names from the style).
 3. **Omit any field equal to its catalog `default`.** The importer restores
    defaults. Smaller is better — a compact page is a correct page.
-4. `fields` is an object keyed by CMS field name. Each field is keyed by
-   **locale**, and each locale holds `{ "content": "…" }` and nothing else
-   (any other key, `meta` included, is refused by the importer).
-5. **Field scope decides the locale key** (the catalog prints the scope of
+4. A section holds its values in two objects, both optional, and nothing
+   else (any other key, `fields` and `global_fields` included, is refused):
+   - `properties` — field name → value, one value for everybody.
+   - `texts` — text key → locale → text, one text per language:
+     `"texts": { "label": { "en-GB": "Save", "de-CH": "Speichern" } }`.
+5. **Field scope decides where a field goes** (the catalog prints the scope of
    every field — never guess it from the name):
-   - `content` → translatable copy. Author **one entry per content language
-     listed in the catalog** (e.g. `en-GB` AND `de-CH`), and you **MUST**
-     include the **default** language. **Never** `all`. A `content` field that
-     omits the default language renders **EMPTY for the default audience** —
-     render-time fallback only fills *non-default* locales from the default,
-     never the default itself. (Repeat the same value across locales when a
-     string is identical, e.g. an asset path, a name, or a product term.)
-   - `common` / `web` / `mobile` → properties. **Always** the single locale
-     key `"all"`, no matter how many content languages you listed.
-   - Mixing is illegal: never put a property under a real locale, never put
-     content under `all`.
-6. `global_fields` holds `condition`, `data_config`, `css`, `css_mobile`,
-   `debug`. Omit empty keys; omit `global_fields` entirely when all empty.
-   `debug` only appears when literally `true`.
+   - `content` → translatable copy, goes into `texts`. The key is the field
+     name. Author **one entry per content language listed in the catalog**
+     (e.g. `en-GB` AND `de-CH`), and you **MUST** include the **default**
+     language. A text that omits the default language renders **EMPTY for the
+     default audience** — render-time fallback only fills *non-default*
+     locales from the default, never the default itself. (Repeat the same
+     value across locales when a string is identical, e.g. an asset path, a
+     name, or a product term.)
+   - `common` / `web` / `mobile` → properties, go into `properties`. The
+     value is plain: no locale, no `content` wrapper.
+   - Mixing is illegal: never put a property under `texts`, never put a
+     content field under `properties`.
+6. The settings `condition`, `data_config`, `css`, `css_mobile` and `debug`
+   are properties of every section: put them in `properties` like any other.
+   Omit empty ones. `debug` only appears when on (`"1"`).
 7. `children` is an array; **omit when empty**.
-8. Booleans stored in a field are **strings** (`"0"` / `"1"`). Real JSON
-   booleans are only allowed in `global_fields.debug`.
+8. Booleans stored in a field are **strings** (`"0"` / `"1"`).
 9. Do NOT include `id`, `position`, `timestamp`, or any ID-like key — the
    backend assigns them.
 10. **Enum values are exact.** When the catalog shows `options: "a" | "b"`,
@@ -77,17 +83,33 @@ three by default (see *Cross-platform authoring*).
 
 ### Field value representation (quick reference)
 
-- Plain text / markdown / number / boolean → the string goes in `content`.
+- Plain text / markdown / number / boolean → the string is the value (in
+  `properties`) or the text of a locale (in `texts`).
 - Enum (`select` / `segment` / `slider` with options) → the exact option
   `value` string.
-- `spacing` type → a **stringified JSON** object of Mantine spacing keys,
-  under locale `all` (it is a `common` field). Keys: `mt mb ms me`
-  (margin top/bottom/inline-start/inline-end) and `pt pb ps pe` (padding).
-  Values: Mantine tokens `"none"|"xs"|"sm"|"md"|"lg"|"xl"` or a px string
-  (`"8"`). Omit keys you do not set. Example:
-  `"spacing": { "all": { "content": "{\"pt\":\"lg\",\"pb\":\"lg\"}" } }`.
-  Never put Tailwind classes here — those go in `global_fields.css`.
-- `json` type → stringified JSON in `content`.
+- `spacing` type → a JSON object of Mantine spacing keys, in `properties`
+  (it is a `common` field). Keys: `mt mb ms me` (margin top/bottom/inline-start/
+  inline-end) and `pt pb ps pe` (padding). Values: Mantine tokens
+  `"none"|"xs"|"sm"|"md"|"lg"|"xl"` or a px string (`"8"`). Omit keys you do
+  not set. Example: `"spacing": { "pt": "lg", "pb": "lg" }`. Never put
+  Tailwind classes here — those go in the `css` property.
+- `json` type → the object or list itself in `properties` (a stringified JSON
+  is accepted too).
+- A structured property whose items carry words (the `options` of a
+  `select`, the `list_columns` of a list) lists the **items without their
+  words**; the word of an item is a **text** under the key
+  `<field>.<item id>`, where the item id is the member that names the item
+  (`value` for an option, `field` for a column):
+  ```json
+  "properties": { "name": "mood", "options": [ { "value": "good" }, { "value": "bad" } ] },
+  "texts": {
+    "label": { "en-GB": "Mood", "de-CH": "Stimmung" },
+    "options.good": { "en-GB": "Good", "de-CH": "Gut" },
+    "options.bad": { "en-GB": "Bad", "de-CH": "Schlecht" }
+  }
+  ```
+  A word inside the structured property, or a text for an item the property
+  does not list, is refused.
 - Image fields (`img_src`, `poster_src`, …) → an asset path. For
   placeholder art use `/assets/image-holder.png` (relative). Native cannot
   fetch `localhost` / `http://`; use HTTPS or relative paths only.
@@ -121,10 +143,10 @@ The same JSON is rendered by Mantine (web) and HeroUI Native + Uniwind
 
 ### `css` vs `css_mobile`
 
-- `global_fields.css` is **web Tailwind**. It may use responsive (`sm:`,
+- The `css` property is **web Tailwind**. It may use responsive (`sm:`,
   `md:`, `lg:`), state (`hover:`, `focus-visible:`) and `dark:` variants.
   This is the default place for web polish.
-- `global_fields.css_mobile` is the **cross-platform mobile** field:
+- The `css_mobile` property is the **cross-platform mobile** field:
   - On **web** every token is auto-prefixed with `max-md:` (applies below
     the `md` breakpoint, <768px).
   - On **native** it is run through the shared Uniwind allow-list / remap
@@ -161,17 +183,18 @@ The same JSON is rendered by Mantine (web) and HeroUI Native + Uniwind
   mobile + native column count; `web_cols_sm` / `web_cols_md` / `web_cols_lg`
   override it per web breakpoint:
   ```json
-  "fields": {
-    "cols": { "all": { "content": "1" } },
-    "web_cols_sm": { "all": { "content": "2" } },
-    "web_cols_lg": { "all": { "content": "3" } }
+  "properties": {
+    "cols": "1",
+    "web_cols_sm": "2",
+    "web_cols_lg": "3"
   }
   ```
   There is **no** responsive-object syntax for columns anymore — use these
   fields, not a stringified `{base,sm,lg}` object.
 - **Buttons** — wrap multiple `button`s in a `group`; it lays them out in a
   row on web and stacks gracefully. Use `web_group_wrap` = `"1"` to allow
-  wrapping; for a vertical stack on mobile add `css_mobile: "flex-col"`.
+  wrapping; for a vertical stack on mobile add the property
+  `css_mobile: "flex-col"`.
 - **Cards** — a `card` (set `border`, `radius`) containing a `card-segment`
   for padded content; put `min-w-0 overflow-hidden` in the card `css` so
   long text wraps instead of overflowing.
@@ -233,152 +256,144 @@ legend at its top — trust it over any naming intuition.
 
 `<LOCALES>` = `en-GB,de-CH` (de-CH is this install's **default** — see the
 catalog). A hero + responsive feature grid + FAQ. Note: **every** content field
-carries BOTH locales (the default is mandatory), property fields stay under
-`all`, defaults omitted.
+carries BOTH locales under `texts` (the default is mandatory), property fields
+sit plain under `properties`, defaults omitted.
 
 ```json
-[
-  {
-    "section_name": "hero",
-    "style_name": "container",
-    "global_fields": { "css": "px-4 py-12 sm:py-16 lg:py-20 max-w-5xl mx-auto" },
-    "children": [
-      {
-        "style_name": "stack",
-        "fields": { "gap": { "all": { "content": "md" } }, "align": { "all": { "content": "center" } } },
-        "children": [
-          {
-            "style_name": "title",
-            "fields": {
-              "content": {
-                "en-GB": { "content": "Build pages once, ship everywhere" },
-                "de-CH": { "content": "Seiten einmal bauen, überall ausspielen" }
+{
+  "format": "selfhelp/section-bundle",
+  "version": "3.0",
+  "sections": [
+    {
+      "section_name": "hero",
+      "style_name": "container",
+      "properties": { "css": "px-4 py-12 sm:py-16 lg:py-20 max-w-5xl mx-auto" },
+      "children": [
+        {
+          "style_name": "stack",
+          "properties": { "gap": "md", "align": "center" },
+          "children": [
+            {
+              "style_name": "title",
+              "properties": {
+                "text_align": "center",
+                "css": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-gray-900 dark:text-gray-50"
               },
-              "text_align": { "all": { "content": "center" } }
-            },
-            "global_fields": { "css": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-gray-900 dark:text-gray-50" }
-          },
-          {
-            "style_name": "text",
-            "fields": {
-              "text": {
-                "en-GB": { "content": "One import renders on web, mobile web and native." },
-                "de-CH": { "content": "Ein Import rendert im Web, im mobilen Web und nativ." }
-              },
-              "text_align": { "all": { "content": "center" } }
-            },
-            "global_fields": { "css": "text-base text-gray-600 dark:text-gray-300 max-w-2xl break-words" }
-          },
-          {
-            "style_name": "group",
-            "fields": { "justify": { "all": { "content": "center" } } },
-            "global_fields": { "css_mobile": "flex-col" },
-            "children": [
-              {
-                "style_name": "button",
-                "fields": {
-                  "label": {
-                    "en-GB": { "content": "Get started" },
-                    "de-CH": { "content": "Loslegen" }
-                  },
-                  "size": { "all": { "content": "md" } }
-                }
-              },
-              {
-                "style_name": "button",
-                "fields": {
-                  "label": {
-                    "en-GB": { "content": "Learn more" },
-                    "de-CH": { "content": "Mehr erfahren" }
-                  },
-                  "variant": { "all": { "content": "default" } },
-                  "size": { "all": { "content": "md" } }
+              "texts": {
+                "content": {
+                  "en-GB": "Build pages once, ship everywhere",
+                  "de-CH": "Seiten einmal bauen, überall ausspielen"
                 }
               }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "style_name": "simple-grid",
-    "fields": {
-      "cols": { "all": { "content": "1" } },
-      "web_cols_sm": { "all": { "content": "2" } },
-      "web_cols_lg": { "all": { "content": "3" } }
-    },
-    "global_fields": { "css": "px-4 max-w-6xl mx-auto" },
-    "children": [
-      {
-        "style_name": "card",
-        "fields": { "border": { "all": { "content": "1" } }, "radius": { "all": { "content": "lg" } } },
-        "global_fields": { "css": "min-w-0 overflow-hidden" },
-        "children": [
-          {
-            "style_name": "card-segment",
-            "children": [
-              {
-                "style_name": "title",
-                "fields": {
-                  "content": {
-                    "en-GB": { "content": "Fast" },
-                    "de-CH": { "content": "Schnell" }
-                  },
-                  "title_order": { "all": { "content": "3" } }
-                }
+            },
+            {
+              "style_name": "text",
+              "properties": {
+                "text_align": "center",
+                "css": "text-base text-gray-600 dark:text-gray-300 max-w-2xl break-words"
               },
-              {
-                "style_name": "text",
-                "fields": {
-                  "text": {
-                    "en-GB": { "content": "Pre-rendered pages reach users in milliseconds." },
-                    "de-CH": { "content": "Vorgerenderte Seiten erreichen Nutzer in Millisekunden." }
+              "texts": {
+                "text": {
+                  "en-GB": "One import renders on web, mobile web and native.",
+                  "de-CH": "Ein Import rendert im Web, im mobilen Web und nativ."
+                }
+              }
+            },
+            {
+              "style_name": "group",
+              "properties": { "justify": "center", "css_mobile": "flex-col" },
+              "children": [
+                {
+                  "style_name": "button",
+                  "properties": { "size": "md" },
+                  "texts": {
+                    "label": { "en-GB": "Get started", "de-CH": "Loslegen" }
                   }
                 },
-                "global_fields": { "css": "break-words" }
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "style_name": "accordion",
-    "fields": { "accordion_variant": { "all": { "content": "separated" } } },
-    "global_fields": { "css": "px-4 max-w-3xl mx-auto" },
-    "children": [
-      {
-        "style_name": "accordion-item",
-        "fields": {
-          "label": {
-            "en-GB": { "content": "Does it work on native?" },
-            "de-CH": { "content": "Funktioniert es nativ?" }
-          }
-        },
-        "children": [
-          {
-            "style_name": "text",
-            "fields": {
-              "text": {
-                "en-GB": { "content": "Yes — the same JSON renders with HeroUI Native." },
-                "de-CH": { "content": "Ja – dasselbe JSON rendert mit HeroUI Native." }
+                {
+                  "style_name": "button",
+                  "properties": { "variant": "default", "size": "md" },
+                  "texts": {
+                    "label": { "en-GB": "Learn more", "de-CH": "Mehr erfahren" }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "style_name": "simple-grid",
+      "properties": {
+        "cols": "1",
+        "web_cols_sm": "2",
+        "web_cols_lg": "3",
+        "css": "px-4 max-w-6xl mx-auto"
+      },
+      "children": [
+        {
+          "style_name": "card",
+          "properties": { "border": "1", "radius": "lg", "css": "min-w-0 overflow-hidden" },
+          "children": [
+            {
+              "style_name": "card-segment",
+              "children": [
+                {
+                  "style_name": "title",
+                  "properties": { "title_order": "3" },
+                  "texts": {
+                    "content": { "en-GB": "Fast", "de-CH": "Schnell" }
+                  }
+                },
+                {
+                  "style_name": "text",
+                  "properties": { "css": "break-words" },
+                  "texts": {
+                    "text": {
+                      "en-GB": "Pre-rendered pages reach users in milliseconds.",
+                      "de-CH": "Vorgerenderte Seiten erreichen Nutzer in Millisekunden."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "style_name": "accordion",
+      "properties": { "accordion_variant": "separated", "css": "px-4 max-w-3xl mx-auto" },
+      "children": [
+        {
+          "style_name": "accordion-item",
+          "texts": {
+            "label": { "en-GB": "Does it work on native?", "de-CH": "Funktioniert es nativ?" }
+          },
+          "children": [
+            {
+              "style_name": "text",
+              "texts": {
+                "text": {
+                  "en-GB": "Yes — the same JSON renders with HeroUI Native.",
+                  "de-CH": "Ja – dasselbe JSON rendert mit HeroUI Native."
+                }
               }
             }
-          }
-        ]
-      }
-    ]
-  }
-]
+          ]
+        }
+      ]
+    }
+  ]
+}
 ```
 
-Multi-locale is the norm, not an extra: replicate every `content` entry across
+Multi-locale is the norm, not an extra: replicate every text across
 **all** content languages from the catalog — including the default
-(`"content": { "en-GB": { "content": "…" }, "de-CH": { "content": "…" } }`) —
-while property fields keep the single `all` key. Skipping the default language
-leaves the field blank for the default audience.
+(`"content": { "en-GB": "…", "de-CH": "…" }`) — while properties are written
+once, plain. Skipping the default language leaves the text blank for the
+default audience.
 
 ---
 
@@ -395,15 +410,29 @@ the linked page.
 
 ## Validation you can anticipate
 
-The importer pre-validates the whole tree and returns HTTP **422** with
-`{path, type, detail}` errors before writing anything:
+A body that is not a section bundle of version `3.0` is refused with HTTP
+**400** (`bundle_format`, `bundle_version`) before anything is read. A
+reference (`@section:<name>`, `@table:<name>`) that cannot be resolved is
+refused with HTTP **400** `bundle_reference`.
+
+The importer then pre-validates the whole tree and returns HTTP **422** with
+`{path, code, message}` errors before writing anything:
 
 - `unknown_style` — `style_name` not registered.
 - `unknown_field` — field name not in the `fields` table.
 - `invalid_field_for_style` — field not part of that style's schema.
-- `unknown_locale` — locale not in `languages.locale` (registered: `all`,
-  `en-GB`, `de-CH`).
-- `missing_style` / `missing_content` — required keys missing.
+- `text_in_properties` — a content field was put under `properties`; it
+  belongs under `texts`.
+- `property_in_texts` — a property was put under `texts`; it belongs under
+  `properties`.
+- `text_in_structure` — a word sits inside a structured property (an option's
+  `label`); it belongs under `texts` as `<field>.<item id>`.
+- `unknown_text_key` — a text for an item the structured property does not
+  list.
+- `missing_style` — required key missing.
+
+A locale that is not in `languages.locale` (`unknown_locale`) is not an
+error: that text is skipped and listed in the `warnings` of the answer.
 
 Fix the offending node(s) and re-emit. Return JSON only.
 

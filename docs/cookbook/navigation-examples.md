@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and CMS operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend `0.1.33+`.
-Last verified: 2026-12-07 (a page bundle with `navigation.assignments` is refused by request schema validation); the rest 2026-07-02.
+Last verified: 2026-12-09 (the navigation bundle is version 3.0 with a `texts` map per item and `@page:` references, and its import is all or nothing; the page bundle is version 3.0; bundles of an older version are refused with `400 bundle_version`); 2026-12-07 (a page bundle with `navigation.assignments` is refused by request schema validation); the rest 2026-07-02.
 Source of truth: `sh-selfhelp_frontend/examples/`, `NavigationExportImportService`, admin navigation import API.
 
 ## Canonical example location
@@ -41,7 +41,9 @@ Import via **Navigation → Export / Import** (or `POST /cms-api/v1/admin/naviga
 
 | Format | Purpose |
 | --- | --- |
-| `selfhelp/page-bundle` v2.0 | Pages, sections, routes, optional data — **no menu membership** |
-| `selfhelp/navigation-bundle` v1.0 | Menu trees, item metadata, optional embedded pages |
+| `selfhelp/page-bundle` v3.0 | Pages, sections, routes, optional data — **no menu membership** |
+| `selfhelp/navigation-bundle` v3.0 | Menu trees, item metadata, the texts of every item (`texts`: `label`, `description`, `aria_label` per locale), `@page:<keyword>` references to the pages, optional embedded pages and settings |
 
 A page bundle that carries `navigation.assignments` is refused by request schema validation (400 naming the key): remove the key and assign the pages in the Navigation builder.
+
+A navigation bundle is imported **all or nothing**: an item that names a page that neither the bundle nor the install has refuses the import (`400 bundle_reference`, nothing is created); import with `missing_pages_mode: create_stubs` to create the page empty instead. A bundle of version `1.0` or `2.0` is refused with `400 bundle_version`. The menu demo and every other example are imported and exported again by `tests/Integration/Bundle/ExampleBundleRoundTripTest.php`.

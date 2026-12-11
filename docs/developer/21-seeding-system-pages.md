@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
+Last verified: 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -23,15 +23,18 @@ A system page is a CMS-managed page that
   remove the row),
 - is published by `SystemPagePublisher` after migrations (pages of kind `system` only),
 - carries one or more sections that hold the actual content,
-- is fully translatable through the standard
-  `pages_fields_translation` / `sections_fields_translation` mechanism, and
+- keeps its words in the text store (`texts`: one row per page or section, key and
+  language) and the values of its other fields in `page_properties` /
+  `section_properties` ([cms-translation.md](./cms-translation.md#where-translations-live)), and
 - is reachable from the dynamic slug catch-all (`src/app/[[...slug]]/page.tsx`
   in the frontend) like any other CMS page.
 
 **Settings pages** (kind `settings`: `sh-cms-preferences`, `sh-global-values`,
 `sh-global-css`, `sh-mail-config`, `sh-mobile-config`) are also never deleted
 (`rights.can_delete` false) and are read live without publish. Each has its own
-page type with `kind = settings` and its fields in `rel_fields_page_types`. To
+page type with `kind = settings` and its fields in `rel_fields_page_types`
+(`sh-mobile-config` has none: the configuration editor shows the `mobile.update_*`
+system texts on it, as it shows the `mail.*` texts on `sh-mail-config`). To
 add a new settings page: create its type (name + kind settings), link its fields,
 seed the page row, all in a generated migration.
 
@@ -67,6 +70,13 @@ line, ids written out. No SelfHelp 1 dump is read, and rows nothing in
 SelfHelp 2 uses are not seeded. Before 1.0 a seeded row changes by editing
 its line in the file; the later migrations (`Version20260501000500..000900`
 and every follow-up) apply on top of the seeded state.
+
+The seed files `sections_fields_translation.sql` and `pages_fields_translation.sql`
+and the migrations `Version20260501000400..000900` write the two translation
+tables that existed when they were written. `Version20261209075307` (the text
+store) copies those rows into `texts`, `section_properties` and
+`page_properties` and drops the old tables, so a migration written after it
+writes the new tables (section 3.1).
 
 ## 2. The components in play
 
@@ -195,9 +205,10 @@ A single migration touches up to four tables:
    **For the pages already shipped by `db/seed/pages.sql` (login, home,
    profile…) this step is skipped — only the content is seeded.**
 
-2. **`pages_fields_translation`** — page-level `title` and `description`
-   per locale (used for the `<title>` tab text, the meta description, and
-   the footer link label).
+2. **`texts`** (owner kind `page`, key `title` / `description`) — page-level
+   `title` and `description` per locale (used for the `<title>` tab text, the
+   meta description, and the footer link label). Languages are numbered from 1:
+   use the id of the locale in `languages`.
 
 3. **`page_acl_groups`** — one row per group that should see the page.
    The convention is:
@@ -219,25 +230,31 @@ A single migration touches up to four tables:
    `add_to_new_pages` set, with no code involved. Anonymous visitors are
    handled by the `is_open_access` flag, not by ACL rows.
 
-4. **`sections` + `rel_pages_sections` + `rel_sections_hierarchy` + `sections_fields_translation`**:
+4. **`sections` + `rel_pages_sections` + `rel_sections_hierarchy` + `section_properties` + `texts`**:
    - one row per section
    - `rel_pages_sections` for top-level sections (link to the page)
    - `rel_sections_hierarchy` for nested children (link to the parent section)
-   - one `sections_fields_translation` row per non-translatable property
-     (always `id_languages = 1`, the `all` locale)
-   - one row per (translatable field × locale) combination
+   - one `section_properties` row per non-translatable field (it has no
+     language; a section setting that is empty, or `debug` that is off, is not stored)
+   - one `texts` row (owner kind `section`, key = the field name) per
+     (translatable field × locale) combination
 
 ### 3.2 What `down()` deletes
 
-`pages.id` cascades into `rel_pages_sections`, `pages_fields_translation`, and
-`page_acl_groups` — but **not** into `sections`. A migration that creates
-sections must explicitly delete them. The privacy migration does it
-through a name-prefix pattern:
+`pages.id` cascades into `rel_pages_sections`, `page_properties`, and
+`page_acl_groups` — but **not** into `sections`, and **not into `texts`**:
+`texts` has no foreign key to its owner (the owner is a page or a section, as
+`owner_kind` says), so a migration that creates pages or sections must delete
+their texts itself, before it deletes the owner. `sections.id` cascades into
+`section_properties`. A migration written after the text store does it through
+a name-prefix pattern:
 
 ```php
 public function down(Schema $schema): void
 {
+    $this->addSql("DELETE FROM `texts` WHERE `owner_kind` = 'section' AND `owner_id` IN (SELECT `id` FROM `sections` WHERE `name` LIKE 'privacy-%')");
     $this->addSql("DELETE FROM `sections` WHERE `name` LIKE 'privacy-%'");
+    $this->addSql("DELETE FROM `texts` WHERE `owner_kind` = 'page' AND `owner_id` IN (SELECT `id` FROM `pages` WHERE `keyword` = 'privacy')");
     $this->addSql("DELETE FROM `pages` WHERE `keyword` = 'privacy'");
 }
 ```
@@ -249,8 +266,9 @@ page row itself — so the catalogue stays consistent across rollbacks.
 ### 3.3 Idempotency
 
 - `INSERT IGNORE` is used everywhere a unique constraint exists
-  (`pages.keyword`, `pages_fields_translation` PK, `sections.name` if
-  unique, `page_acl_groups` PK).
+  (`pages.keyword`, the unique key of `texts`, the primary keys of
+  `page_properties` and `section_properties`, `sections.name` if unique,
+  `page_acl_groups` PK).
 - The migration tracker prevents re-runs in normal use, so the only
   realistic re-run scenario is a developer running a single migration by
   number after partially completing it. The `INSERT IGNORE` pattern keeps
@@ -363,8 +381,10 @@ Filename: `migrations/Version<timestamp>.php`. Copy the structure of
 2. A `SECTIONS` constant array describing every section in display order.
    Each entry: `key`, `style`, optional `parent`, `fields`, `translations`.
 3. `up()` calls helper methods: `insertPageRow()` (skip if the page row
-   already ships in `db/seed/pages.sql`), `insertPageTranslations()`,
-   `insertAclRows()`, `insertSections()`.
+   already ships in `db/seed/pages.sql`), `insertPageTranslations()` (rows of
+   `texts`), `insertAclRows()`, `insertSections()` (rows of `sections`,
+   `section_properties` and `texts`). Copy the structure, not the table names:
+   `Version20260501000500` wrote the two translation tables of its day.
 4. `down()` deletes sections by `name LIKE '<prefix>-%'` and (when the
    migration also created the page row) deletes the page by keyword.
 
@@ -425,7 +445,7 @@ curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.dat
 |---|---|---|
 | `Version20260501000500` | `privacy` | First migration in this family; demonstrates the pattern in isolation. |
 | `Version20260501000600` | `login`, `two-factor-authentication`, `reset_password`, `validate`, `profile`, `home`, `missing`, `no_access`, `no_access_guest`, `agb`, `impressum`, `disclaimer` | All grouped because they ship together as the "out-of-the-box system surface". Splitting into 12 migrations would multiply the cache-clear step and add nothing testable. |
-| `Version20260501000700` | privacy CSS polish | Layers a `sections_fields_translation` `css` field on top of the privacy sections. Kept distinct so cosmetic tweaks can be reverted without touching the GDPR copy. |
+| `Version20260501000700` | privacy CSS polish | Layers a `css` value on top of the privacy sections (written to `sections_fields_translation`; `Version20261209075307` turned it into the `css` property of the section). Kept distinct so cosmetic tweaks can be reverted without touching the GDPR copy. |
 | `Version20260501000800` | publishing flags + cleanup + section CSS polish | Publishes the auth / status pages by setting `is_open_access = 1`; flags `missing` / `no_access` / `no_access_guest` as `is_headless = 1`; physically deletes `profile-link` and `logout` (pure-action pages with no body content); writes Tailwind utility classes onto `sections.css` for every system page so the rendered layout is centred, padded, and visually grouped. |
 
 ## 6. Common pitfalls
@@ -448,12 +468,14 @@ curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.dat
    `UNION ALL` branch that exposes open-access pages to anonymous visitors;
    without the flag the page is invisible to logged-out users.
 
-4. **Mixing translatable and property fields.** Property fields
-   (booleans, sizes, options) live under `id_languages = 1` (`all`) and
-   appear in the migration under `'fields'`. Translatable fields
-   (labels, paragraphs) live under each real locale and appear under
-   `'translations'`. Putting a label under `all` makes it untranslatable;
-   putting a property under `en-GB` makes it locale-specific by accident.
+4. **Mixing translatable and property fields.** A field is either
+   translatable (`fields.translatable = 1`: its words are `texts` rows, one per
+   locale) or not (a property: one `section_properties` / `page_properties` row
+   with no language). Property fields (booleans, sizes, options) appear in the
+   migration under `'fields'`; translatable fields (labels, paragraphs) appear
+   under `'translations'`. The stores decide by the field, so a label written as
+   a property, or a property written as a text, is not read back where the
+   renderer looks for it.
 
 5. **Reusing a section name.** `sections.name` is not enforced unique
    by the schema, but is treated as a stable handle by the migration

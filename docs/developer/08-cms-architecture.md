@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
+Last verified: 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `sh-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -59,11 +59,14 @@ erDiagram
     Section }o--|| Section : parent_child
     
     Field }o--|| FieldType : field_type
-    Field ||--o{ FieldsTranslation : translations
-    FieldsTranslation }o--|| Language : in_language
-    
-    Page ||--o{ PagesFieldsTranslation : page_translations
-    PagesFieldsTranslation }o--|| Language : in_language
+    Section ||--o{ SectionProperty : properties
+    Page ||--o{ PageProperty : page_properties
+    SectionProperty }o--|| Field : of_field
+    PageProperty }o--|| Field : of_field
+
+    Section ||--o{ Text : texts_owner_kind_section
+    Page ||--o{ Text : texts_owner_kind_page
+    Text }o--|| Language : in_language
 ```
 
 ## Page Management
@@ -122,7 +125,7 @@ class Page
 ```
 
 ### Page Types
-A page type declares which page-level fields a page has (`rel_fields_page_types`) and a closed `kind` (`content`, `system` or `settings` on `page_types.kind`, PHP enum `App\Entity\PageKind`). `page_types` holds `id`, unique `name` and `kind`; code resolves a type by name or by kind, never by id. Seeded types: `content` (every editor page, was `experiment`), `system` (platform pages, was `core`), and one settings type each (`global_values`, `global_css`, `cms_preferences`, `mail_config`, `mobile_config`). A public menu may link to any page whose kind is not `settings`.
+A page type declares which page-level fields a page has (`rel_fields_page_types`) and a closed `kind` (`content`, `system` or `settings` on `page_types.kind`, PHP enum `App\Entity\PageKind`). `page_types` holds `id`, unique `name` and `kind`; code resolves a type by name or by kind, never by id. Seeded types: `content` (every editor page, was `experiment`), `system` (platform pages, was `core`), and one settings type each (`global_values`, `global_css`, `cms_preferences`, `mail_config`, `mobile_config`; `mobile_config` has no fields: the configuration editor shows the `mobile.update_*` system texts on its page). A public menu may link to any page whose kind is not `settings`.
 
 ### Page Features
 - **Hierarchical Structure**: Pages can have parent-child relationships
@@ -161,7 +164,8 @@ class Section
     #[ORM\JoinColumn(name: 'id_styles', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Style $style = null;
 
-    // Also: debug, condition (JSON Logic), data_config, css, css_mobile.
+    // The settings condition (JSON Logic), data_config, css, css_mobile and debug are not
+    // columns: they are fields linked to every style, stored in section_properties.
     // A section has no parent or position column: its place in the tree is
     // stored in rel_pages_sections (top level of a page) and
     // rel_sections_hierarchy (id_parent_section, id_child_section, position).
@@ -318,17 +322,18 @@ A style is the component type of a section (`button`, `form-record`, `entry-form
 
 ## Field Management
 
-A field is a named property of a style or a page (`fields`: `id`, `name` in snake_case, `display` = translatable content or a property, `config` JSON, `id_field_types`, `id_plugins`). Its field type (`field_types`: `id`, kebab-case `name`, `position`, `id_plugins`) picks the editor widget, for example `text`, `textarea`, `markdown-inline`, `json`, `code`, `select`, `checkbox`, `color-picker`, `select-group`. Prefixes `web_` and `mobile_` mark platform-specific fields.
+A field is a named property of a style or a page (`fields`: `id`, `name` in snake_case, `translatable` = a text per language or a property, `config` JSON, `id_field_types`, `id_plugins`). Its field type (`field_types`: `id`, kebab-case `name`, `position`, `id_plugins`) picks the editor widget, for example `text`, `textarea`, `markdown-inline`, `json`, `code`, `select`, `checkbox`, `color-picker`, `select-group`. Prefixes `web_` and `mobile_` mark platform-specific fields.
 
 - **Which fields a style has:** `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `help`, `title`, `disabled`, `hidden`).
 - **Which fields a page type has:** `rel_fields_page_types` only (the one page field schema).
-- **Values of a section:** `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`), one row per section, field and language. There is no `sections_fields` link table.
-- **Values of a page:** `pages_fields_translation` (`id_pages`, `id_fields`, `id_languages`, `content`), for example the page title and description.
+- **Texts of a section or a page** (fields with `translatable = 1`, and the texts of the items of a structured property such as the label of an option): `texts` (`owner_kind` `section` or `page`, `owner_id`, `text_key`, `id_languages`, `content`), one row per owner, key and real language. The key is the field name, or `<field>.<item id>[.<member>]` for an item text. Only `App\Service\Text\TextStore` writes it. There is no `sections_fields` link table.
+- **Properties of a section or a page** (fields with `translatable = 0`: a colour, a switch, the five section settings `condition`, `data_config`, `css`, `css_mobile`, `debug`): `section_properties` (`id_sections`, `id_fields`, `content`) and `page_properties` (`id_pages`, `id_fields`, `content`), one value per owner and field, no language. Only `App\Service\Text\PropertyStore` writes them. `App\Service\Text\FieldValueStore` decides which of the two a field's value goes to.
+- The page title and description are texts of the page (`texts`, owner kind `page`, keys `title` and `description`).
 
 ## Multi-language Support
 
-- `languages` (`id`, `locale`, `language`, `csv_separator`). Id `1` is the language-independent row (`locale = all`): properties (a colour, a switch) are stored under it; it is never a real language and is named in code only as `Language::INDEPENDENT_ID`.
-- Translatable content is stored once per real language. A missing translation is read along one chain: the requested language, then the effective default language (the CMS setting `default_language_id`, else the real language with the lowest id); an empty value counts as missing. `App\Service\CMS\Translation\TranslationResolver` owns that chain and every reader of per-language text uses it; see [cms-translation.md](./cms-translation.md).
+- `languages` (`id`, `locale`, `language`, `csv_separator`), numbered from `1`. Every row is a real language; there is no row for "all languages" and no sentinel id. A value that is the same for everybody has no language: it is a property, or a data cell with a NULL language.
+- A text is stored once per real language (`texts`). A missing translation is read along one chain: the requested language, then the effective default language (the CMS setting `default_language_id`, else the real language with the lowest id); an empty value counts as missing. `App\Service\CMS\Translation\TranslationResolver` owns that chain and every reader of per-language text uses it; see [cms-translation.md](./cms-translation.md).
 - Languages are managed under `/admin/languages` (`admin.language.read`, `admin.language.update`); see [../reference/api/05-admin-languages.md](../reference/api/05-admin-languages.md) and [cms-translation.md](./cms-translation.md).
 
 ## CMS Services

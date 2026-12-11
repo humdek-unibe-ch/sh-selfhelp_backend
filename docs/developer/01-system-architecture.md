@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
+Last verified: 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
@@ -216,7 +216,8 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 - **`page_acl_groups`**: which group sees which page (one right, `acl_select`)
 - **`role_data_access`**: per-role grants on single pages, data tables, assets and groups
 - **`pages`, `sections`, `fields`**: CMS content structure
-- **`pages_fields_translation`, `sections_fields_translation`**: Multi-language field content
+- **`texts`**: every text a person reads, one row per owner (a section or a page), key and language; only `TextStore` writes it
+- **`section_properties`**, **`page_properties`**: the value of every field that is not a text, one row per section or page and field; only `PropertyStore` writes them
 - **`revisions`, `revision_changes`, `revision_values`**: The revision journal: page versions, record history and the history of page access, assets, groups, roles, memberships and actions (the live copy of a published page is `pages.published_json`)
 - **`transactions`**: Audit trail of data changes
 - **`actions`**, **`scheduled_jobs`**: reactions to data and the job queue

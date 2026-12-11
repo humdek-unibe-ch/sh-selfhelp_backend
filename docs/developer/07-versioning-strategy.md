@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.2.0, plugin API 0.5.0.
-Last verified: 2026-12-04 (plugin API 0.5.0, frontend floor 0.2.2).
+Applies to: SelfHelp2 Symfony backend 0.3.0, plugin API 0.6.0.
+Last verified: 2026-12-10 (core 0.3.0, plugin API 0.6.0, frontend floor 0.3.0); 2026-12-04 (plugin API 0.5.0, frontend floor 0.2.2).
 Source of truth: `config/services.yaml`, `release-manifest.json`, `CHANGELOG.md`, `.github/workflows/docker-release.yml`, `migrations/`, `src/Routing/ApiRouteLoader.php`.
 
 This page says which version numbers the backend has, where each one lives and what moves it. How the core, frontend, shared package, manager and plugins line up across repositories is in [cross-repo-compatibility-matrix.md](./cross-repo-compatibility-matrix.md) and [../operations/platform-and-plugin-ecosystem.md](../operations/platform-and-plugin-ecosystem.md).
@@ -12,9 +12,9 @@ This page says which version numbers the backend has, where each one lives and w
 
 | Version | Where it lives | Current |
 | --- | --- | --- |
-| Core (CMS) version | `selfhelp_cms_version_default` in `config/services.yaml` (container parameter `selfhelp.cms_version`, overridable with `SELFHELP_CMS_VERSION`), the `CHANGELOG.md` entry and the git tag `v<version>` | `0.2.0` |
-| Plugin API version | `selfhelp_plugin_api_version_default` in `config/services.yaml` (`selfhelp.plugin_api_version`) and `release-manifest.json` `pluginApiVersion` | `0.5.0` |
-| Compatibility floors | `release-manifest.json` `supports.frontend`, `supports.manager` | frontend `>=0.2.2 <0.3.0`, manager `>=1.7.0` |
+| Core (CMS) version | `selfhelp_cms_version_default` in `config/services.yaml` (container parameter `selfhelp.cms_version`, overridable with `SELFHELP_CMS_VERSION`), the `CHANGELOG.md` entry and the git tag `v<version>` | `0.3.0` |
+| Plugin API version | `selfhelp_plugin_api_version_default` in `config/services.yaml` (`selfhelp.plugin_api_version`) and `release-manifest.json` `pluginApiVersion` | `0.6.0` |
+| Compatibility floors | `release-manifest.json` `supports.frontend`, `supports.manager` | frontend `>=0.3.0 <0.4.0`, manager `>=1.7.0` |
 | API version | the URL (`/cms-api/v1`) and `api_routes.version` | `v1` |
 | Database schema | the Doctrine migrations applied (`doctrine_migration_versions`) | latest file in `migrations/` |
 

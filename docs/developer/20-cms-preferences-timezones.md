@@ -3,22 +3,22 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
+- **Last verified:** 2026-12-10 (the mobile update texts are system texts); 2026-12-09 (the preferences are `page_properties`; the default language must be a language of the install; the lowest language is `findLowestLanguageId()`); 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
 - **Source of truth:** `src/Service/CMS/CmsPreferenceService.php`, `src/Service/CMS/Admin/AdminCmsPreferenceService.php`, `src/Service/CMS/Admin/PageFieldService.php`, `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`.
 
 ## Where the preferences live
 
-Instance preferences are page fields of the system page `sh-cms-preferences` (`CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD`), stored in `pages_fields_translation` on the language-independent row (id 1). There is no preferences table. See `concepts/concepts.md`, "Settings pages".
+Instance preferences are page fields of the system page `sh-cms-preferences` (`CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD`), stored in `page_properties` (the value of a property has no language). There is no preferences table. See `concepts/concepts.md`, "Settings pages".
 
 | Field | Meaning | Read with |
 | --- | --- | --- |
-| `default_language_id` | The CMS default language. Never the language-independent row: saving `1` is refused with 400 (`PageFieldService`). | `getDefaultLanguageId()` (raw, may be null), `getEffectiveDefaultLanguageId()` (the setting, else the real language with the lowest id) |
+| `default_language_id` | The CMS default language: the id of a language of the install. A value that names no language is refused with 400 (`PageFieldService`). | `getDefaultLanguageId()` (raw, may be null), `getEffectiveDefaultLanguageId()` (the setting, else the language with the lowest id) |
 | `default_timezone` | Id of a `timezones` lookup row (IANA code such as `Europe/Zurich`). | `getDefaultTimezoneId()`, `getDefaultTimezone()`, `getDefaultTimezoneCode()` (falls back to `Europe/Zurich`) |
 | `anonymous_users` | Number of anonymous users. | `getAnonymousUsers()` |
 | `firebase_config` | Firebase configuration text for push. | `getFirebaseConfig()` |
 
-Mobile update-screen texts are not preferences: they live on the separate configuration
-page `sh-mobile-config` (see [cms-translation.md](cms-translation.md)).
+Mobile update-screen texts are not preferences: they are system texts `mobile.update_*`
+(see [26-texts.md](../reference/api/26-texts.md)).
 
 Code that reads a per-language text does not read the default language here: it asks `TranslationResolver` for the chain (`chain()`, `effectiveDefaultLanguageId()`), which calls `getEffectiveDefaultLanguageId()` (rule 2.8, [cms-translation.md](cms-translation.md)). `getDefaultLanguageId()` (the raw setting) is read only by the preference services and `LanguageService`. `tests/Unit/Architecture/TranslationFallbackGuardTest.php` enforces both, with a short recorded allowlist for code that needs the default language as an identity, not as text. No `?? 1` (rule 2.7).
 
@@ -26,7 +26,7 @@ Code that reads a per-language text does not read the default language here: it 
 
 `CmsPreferenceService::getCmsPreferences()` reads all four fields in one query and caches them in category `cms_preferences`, scoped to the preferences page. When the page is missing it returns defaults (timezone `Europe/Zurich`, everything else empty).
 
-`getEffectiveDefaultLanguageId()` returns the setting when it names a real language; otherwise the lowest real language id, read once with `LanguageRepository::findLowestRealLanguageId()` and kept as the list entry `lowest_real_language_id` of the `languages` cache category (a list, so adding, changing or deleting a language in the language admin clears it).
+`getEffectiveDefaultLanguageId()` returns the setting when it is set; otherwise the lowest language id, read once with `LanguageRepository::findLowestLanguageId()` and kept as the list entry `lowest_language_id` of the `languages` cache category (a list, so adding, changing or deleting a language in the language admin clears it).
 
 `AdminCmsPreferenceService::getCmsPreferences()` adds the default language object for the admin.
 

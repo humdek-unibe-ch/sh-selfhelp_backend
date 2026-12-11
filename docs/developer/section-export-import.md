@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; a translation entry is `{content}` only and `null` content is refused, `meta` retired; the refusal of text under the locale `all` added on 2026-12-01; style types live in `@selfhelp/shared`, no frontend codegen).
+Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the text keys of the structured properties of part 2 are listed with the texts, an entry table names its columns by input name in `fields_map` and in the keys of its header texts); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a section node is `{ section_name, style_name, properties?, texts?, children? }` inside a `selfhelp/section-bundle` of version 3.0; the settings `condition`, `data_config`, `css`, `css_mobile` and `debug` are properties; a text is `text key => locale => text`; there is no `global_fields`, no `fields` and no locale `all`, so the refusal `language_independent_not_translatable` is gone; the import answers `importedSections` and `warnings`); 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; style types live in `@selfhelp/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -41,13 +41,32 @@ Two supporting endpoints power AI-assisted authoring:
   — serves the static markdown the admin UI copies to the user's clipboard
   when they click *Copy AI prompt* in the import modal.
 
-## Minimized JSON shape
+## Bundle shape
 
-Both export and import use a **minimized** JSON payload: any field whose
-value equals the DB default (`rel_fields_styles.default_value`) is dropped from
-the export, and a missing field in an import falls back to that same DB
-default. This keeps payloads small and makes hand-authored or AI-generated
-JSON much easier to write correctly.
+Both export and import use a **section bundle**: the envelope
+`{ format: "selfhelp/section-bundle", version: "3.0", exported_at, core_version, sections: [...] }`
+shared with the page bundle (`BundleEnvelope`). The import refuses a body that is
+no section bundle (`400 bundle_format`, a bare list of sections included) and a
+bundle of another version (`400 bundle_version`); there is no path for an older
+shape, so a bundle is read in one shape only. A section node is
+`{ section_name, style_name, properties?, texts?, children? }`; any other key
+(the retired `fields` and `global_fields` of an older shape) is refused as
+`unknown_key`, never ignored.
+
+- **`properties`**: field name => value. A property is the same for everybody
+  (a colour, a switch, the options of a select, and the five settings
+  `condition`, `data_config`, `css`, `css_mobile`, `debug`). A property whose text
+  is a JSON list or object travels as that list or object; any other property as
+  its text, and the import also takes a number or a boolean (`true` is `"1"`).
+- **`texts`**: text key => locale => text. A text key is a translatable field
+  name, or `<field>.<item id>[.<member>]` for the text of an item of a structured
+  property (`options.A`: the label of the option with the value `A`; `list_controls.<id>.option.<value>`,
+  `quick_actions.<id>.confirm`, `slider_marks_values.<value>`, `fields_map.<field_key>` and
+  `data_config.<scope>.fields.<field_holder>.not_found_text` are the others, see
+  [the style conventions](../reference/styles/_conventions.md#structured-properties-and-their-texts)).
+  A locale is the `locale` of an installed language (`en-GB`); a locale this install does not
+  have is skipped and listed in `warnings`. An entry table names its columns by input name, in `fields_map` and in the keys of
+  its header texts, and the import turns both into the keys of the new inputs.
 
 The page import validation reads a bundle the same way. For example, an
 `entry-record` section without `load_record_from` means the default route
@@ -58,43 +77,43 @@ parameter name, is refused (`missing_entry_record_load_record_from`,
 Example (minimized export of one hero container):
 
 ```json
-[
-  {
-    "section_name": "hero",
-    "style_name": "container",
-    "fields": {
-      "web_size": { "en-GB": { "content": "md" } }
+{
+  "format": "selfhelp/section-bundle",
+  "version": "3.0",
+  "exported_at": "2026-12-09T08:00:00+00:00",
+  "core_version": "0.2.0",
+  "sections": [
+    {
+      "section_name": "hero",
+      "style_name": "container",
+      "properties": { "web_size": "md" },
+      "texts": { "label": { "en-GB": "Welcome", "de-CH": "Willkommen" } }
     }
-  }
-]
+  ]
+}
 ```
 
 Emission rules:
 
-- A field translation entry is emitted **only** when
-  `content !== rel_fields_styles.default_value`.
-- An entry is `{ "content": "…" }` and nothing else. Any other key is refused
-  on import, the `meta` of the retired SelfHelp 1 field value included.
-- `global_fields` (holds `condition`, `data_config`, `css`, `css_mobile`,
-  `debug`) — each key is emitted only when non-null/non-empty; `debug` only
-  when `true`. The whole object is omitted when every key would be.
-- `fields` is omitted when no field survives the filter.
-- `children` is omitted when empty.
+- A property is emitted **only** when its value differs from
+  `rel_fields_styles.default_value` (the import reads an absent property as the
+  default). A text is emitted as it is stored, also when it equals the default of
+  the style: the default is no text, and a reader of that language would fall back to
+  the default language, not to the default of the style (rule 2.8). Only a text that a
+  reader treats as missing (an empty one) is left out.
+- The five settings are properties like any other: each is emitted only when it is
+  set (`debug` only when it is on). A section with no property has no `properties`.
+- `properties` and `texts` are omitted when empty, `children` when empty.
 - `section_name` is optional on import — backend auto-generates `"-{timestamp}"`.
-- Booleans are stored as `"0"` / `"1"` strings in translation entries;
-  `global_fields.debug` is the only real JSON boolean.
-- `content` is a text; an empty string is a blank value. A missing or `null`
-  `content` is refused on import (by the request schema on the section import
-  route, `missing_content` in the 422 `data.errors[]` of a bundle). The column
-  `sections_fields_translation.content` is
-  `TEXT NOT NULL`, so a translation is never `null`.
-- A key other than `content` in a translation entry (for example the retired
-  `meta`) is refused the same way: by the request schema of the section import
-  route (the message names the key), and as `unknown_key` with the path of the
-  key in the 422 `data.errors[]` of a bundle.
+- A text is a string; an empty string is a blank text. A text that is not a string
+  is refused (`invalid_text`).
+- A text cannot sit under `properties` and a property cannot sit under `texts`
+  (`text_in_properties`, `property_in_texts`): a field is one or the other
+  (`fields.translatable`). A structured property that carries a text member is
+  refused too (`text_in_structure`): the words of an item are its `texts`.
 
 The frontend helper `readJsonFile` now only enforces that the top-level is
-an array and that each entry has a `style_name`. Every other integrity check
+a bundle and that each entry has a `style_name`. Every other integrity check
 happens server-side in the pre-validation pass.
 
 ## Request / Response shape
@@ -104,13 +123,19 @@ happens server-side in the pre-validation pass.
 ```json
 {
   "data": {
-    "sectionsData": [
-      {
-        "section_name": "hero",
-        "style_name": "container",
-        "fields": { "web_size": { "en-GB": { "content": "md" } } }
-      }
-    ]
+    "sectionsData": {
+      "format": "selfhelp/section-bundle",
+      "version": "3.0",
+      "exported_at": "2026-12-09T08:00:00+00:00",
+      "core_version": "0.2.0",
+      "sections": [
+        {
+          "section_name": "hero",
+          "style_name": "container",
+          "properties": { "web_size": "md" }
+        }
+      ]
+    }
   }
 }
 ```
@@ -119,31 +144,39 @@ happens server-side in the pre-validation pass.
 
 ```json
 {
+  "format": "selfhelp/section-bundle",
+  "version": "3.0",
   "sections": [
     {
       "section_name": "hero",
       "style_name": "container",
-      "fields": { "web_size": { "en-GB": { "content": "md" } } }
+      "properties": { "web_size": "md" },
+      "texts": { "label": { "en-GB": "Welcome" } }
     }
   ],
   "position": 0
 }
 ```
 
-`section_name`, `fields`, `global_fields`, and `children` are all optional.
+`section_name`, `properties`, `texts` and `children` are all optional;
+`style_name` is required. The request schema is
+`config/schemas/api/v1/requests/section/import_sections.json`.
 
 ### Import success response
 
 The backend returns a flat list of imported sections (root + every nested
-child). Field names match the actual `SectionImporter::importSections`
-output:
+child) as `importedSections`, and the `warnings` of the validation. Field names
+match the actual `SectionImporter::importSections` output:
 
 ```json
 {
-  "data": [
-    { "id": 123, "section_name": "hero-1719834000", "style_name": "container", "position": 0 },
-    { "id": 124, "section_name": "card-1719834000", "style_name": "card",      "position": null }
-  ]
+  "data": {
+    "importedSections": [
+      { "id": 123, "section_name": "hero-1719834000", "style_name": "container", "position": 0 },
+      { "id": 124, "section_name": "card-1719834000", "style_name": "card",      "position": null }
+    ],
+    "warnings": []
+  }
 }
 ```
 
@@ -156,7 +189,7 @@ Notes:
 ### Import validation failure (HTTP 422)
 
 When the two-phase pre-validation pass detects any problem (unknown style,
-unknown field for that style, unknown locale, structural error), the entire
+unknown field for that style, structural error), the entire
 payload is rejected **before** `beginTransaction` — no partial writes.
 
 The error travels through `ServiceException` → `ApiResponseFormatter::formatException()`
@@ -167,8 +200,8 @@ code (not the string `"error"`):
 ```json
 {
   "status": 422,
-  "message": "Unprocessable Entity",
-  "error": "Import validation failed. See `data.errors[]` for per-node details.",
+  "message": "Import validation failed. See `data.errors[]` for per-node details.",
+  "error": "import_validation_failed",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -176,30 +209,33 @@ code (not the string `"error"`):
   },
   "data": {
     "errors": [
-      { "path": "$.sections[0]",                    "type": "unknown_style",  "detail": "Style 'herro' is not registered in the CMS." },
-      { "path": "$.sections[0].fields.title",       "type": "unknown_field",  "detail": "Field 'title' is not valid for style 'container'." },
-      { "path": "$.sections[0].fields.title.de-XX", "type": "unknown_locale", "detail": "Locale 'de-XX' is not registered." }
+      { "path": "$.sections[0].style_name",        "code": "unknown_style",           "message": "Style 'herro' is not registered in the CMS." },
+      { "path": "$.sections[1].properties.title",   "code": "invalid_field_for_style", "message": "Field 'title' is not valid for style 'container'." }
+    ],
+    "warnings": [
+      { "path": "$.sections[1].texts.label.de-XX",  "code": "unknown_locale",          "message": "Locale 'de-XX' is not installed; the text is skipped." }
     ]
   }
 }
 ```
 
 The admin UI (`AddSectionModal`) reads `response.data.errors[]` and surfaces
-it as a Mantine alert list so users can fix the JSON before retrying.
+it as a Mantine alert list so users can fix the JSON before retrying. The codes
+are `unknown_key`, `missing_style`, `unknown_style`, `invalid_properties`,
+`unknown_field`, `invalid_field_for_style`, `invalid_property_value`,
+`text_in_properties`, `property_in_texts`, `invalid_texts`, `invalid_text_key`,
+`invalid_text_entry`, `invalid_text`, `unknown_text_key` (a text key that names an
+item the section's structured property does not have) and the list rules
+`invalid_list_config` and `form_inside_list`. A reference (`@section:<name>`,
+`@table:<name>`) that nothing resolves is `400 bundle_reference`.
 
-### Text under the locale `all` (HTTP 400)
+### Languages of a text
 
-A field with `display = 1` (a text a person reads) belongs to a real language, so a
-bundle that gives it a non-empty text under the locale `all` (the
-language-independent row) is refused **whole**, before any write, with
-`400 language_independent_not_translatable`: `error` is the code and
-`data.errors[]` lists each refused entry in the shape of the 422 list above (`path`,
-`type` = `language_independent_not_translatable`, `detail`). This check comes before
-the other validation answers. A property (`display = 0`) keeps its value under `all`,
-and an empty text under `all` is not refused. A value that is language-independent
-in practice (an image address, a placeholder) is put under each real language the
-bundle carries. The same rule holds for a page bundle and a navigation bundle
-([cms-translation.md](./cms-translation.md#translatable-text-and-the-language-independent-row)).
+A text belongs to a real language: a bundle names it by the locale of an installed
+language and there is no locale `all`. A value that is the same in every language
+(an image address, a placeholder) is a **property**, with no locale. A page bundle
+and a navigation bundle follow the same rule
+([cms-translation.md](./cms-translation.md#where-translations-live)).
 
 ## Transactions & caching
 
@@ -208,7 +244,7 @@ bundle carries. The same rule holds for a page bundle and a navigation bundle
 - On `commit`, the relevant cache categories (`pages`, `sections`,
   `conditions`) are invalidated. `styles` is intentionally **not** touched
   — imports never mutate the style schema, only section instances and
-  their `global_fields.condition` blobs.
+  their `condition` properties.
 - Pre-validation + persistence share the same `StyleSchemaService` cached
   view of the style schema — no extra queries per request.
 
