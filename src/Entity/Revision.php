@@ -15,8 +15,8 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * One event in the history of one versioned item: the header of the revision journal (contract C2).
  *
- * Every kind of item shares this table (`kind` + `item_id`; for now `record`, the rows of the generic
- * data store). A header says who (actor, the administrator behind an impersonated session, the
+ * Every kind of item shares this table (`id_revision_kinds` + `item_id`; the kind is a lookup of the group
+ * `revisionKinds`, D263). A header says who (actor, the administrator behind an impersonated session, the
  * owner of the item), through which door, what happened, and with which software wrote it
  * (`writer`: `core@<version>` or `plugin:<id>@<semver>`). What changed is in {@see RevisionChange}; the
  * values are in {@see RevisionValue}.
@@ -30,8 +30,8 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'revisions')]
-#[ORM\UniqueConstraint(name: 'uq_revisions_kind_item_version', columns: ['kind', 'item_id', 'version'])]
-#[ORM\Index(name: 'idx_revisions_kind_item_created_at', columns: ['kind', 'item_id', 'created_at'])]
+#[ORM\UniqueConstraint(name: 'uq_revisions_kind_item_version', columns: ['id_revision_kinds', 'item_id', 'version'])]
+#[ORM\Index(name: 'idx_revisions_kind_item_created_at', columns: ['id_revision_kinds', 'item_id', 'created_at'])]
 #[ORM\Index(name: 'idx_revisions_id_owner_users_created_at', columns: ['id_owner_users', 'created_at'])]
 #[ORM\Index(name: 'idx_revisions_scope_key', columns: ['scope_key'])]
 #[ORM\Index(name: 'idx_revisions_id_users', columns: ['id_users'])]
@@ -48,9 +48,10 @@ class Revision
     #[ORM\Column(name: 'id', type: Types::BIGINT)]
     private ?int $id = null;
 
-    /** The kind of item (`record`). */
-    #[ORM\Column(name: 'kind', type: Types::STRING, length: 64)]
-    private string $kind = '';
+    /** Lookup group `revisionKinds`: the kind of item (`record`, `page`, `res:<type>`, ...; D263). */
+    #[ORM\ManyToOne(targetEntity: Lookup::class)]
+    #[ORM\JoinColumn(name: 'id_revision_kinds', referencedColumnName: 'id', nullable: false)]
+    private ?Lookup $kind = null;
 
     #[ORM\Column(name: 'item_id', type: Types::BIGINT)]
     private ?int $itemId = null;
@@ -160,7 +161,14 @@ class Revision
 
     public function getKind(): string
     {
-        return $this->kind;
+        return $this->kind?->getLookupCode() ?? '';
+    }
+
+    public function setKind(Lookup $kind): static
+    {
+        $this->kind = $kind;
+
+        return $this;
     }
 
     public function getItemId(): ?int

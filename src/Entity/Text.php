@@ -16,18 +16,19 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * One stored text of the text store: the content of one key of one owner in one real language.
  *
- * The owner is named by kind and id (`section` + the section id, `page` + the page id, later `global`, `system`,
- * `asset`, ...) and has no foreign key, the same pattern as `role_data_access`: an owner kind lives in another
- * table, or in none (`system`, `global`). Only {@see \App\Service\Text\TextStore} writes this table.
+ * The owner is named by kind and id (`section` + the section id, `page` + the page id, `global`, `system`,
+ * `asset`, ...). The kind is a lookup of the group `textOwnerKinds` (D263), with a foreign key and no cascade; the
+ * owner id has no foreign key, the same pattern as `role_data_access.id_resource_types`: an owner kind lives in
+ * another table, or in none (`system`, `global`). Only {@see \App\Service\Text\TextStore} writes this table.
  *
- * `owner_kind` and `text_key` are ASCII and compared byte for byte (`ascii_bin`), so the keys `options.A` and
- * `options.a` are two keys. A text a person reads belongs to a real language; a value that is the same in every
- * language is a property (`section_properties`, `page_properties`), not a text.
+ * `text_key` is ASCII and compared byte for byte (`ascii_bin`), so the keys `options.A` and `options.a` are two
+ * keys. A text a person reads belongs to a real language; a value that is the same in every language is a property
+ * (`section_properties`, `page_properties`), not a text.
  */
 #[ORM\Entity(repositoryClass: TextRepository::class)]
 #[ORM\Table(name: 'texts')]
-#[ORM\UniqueConstraint(name: 'uq_texts_owner_key_language', columns: ['owner_kind', 'owner_id', 'text_key', 'id_languages'])]
-#[ORM\Index(name: 'idx_texts_owner', columns: ['owner_kind', 'owner_id'])]
+#[ORM\UniqueConstraint(name: 'uq_texts_owner_key_language', columns: ['id_text_owner_kinds', 'owner_id', 'text_key', 'id_languages'])]
+#[ORM\Index(name: 'idx_texts_owner', columns: ['id_text_owner_kinds', 'owner_id'])]
 #[ORM\Index(name: 'idx_texts_id_languages', columns: ['id_languages'])]
 class Text
 {
@@ -36,8 +37,10 @@ class Text
     #[ORM\Column(name: 'id', type: Types::BIGINT, options: ['unsigned' => true])]
     private ?int $id = null;
 
-    #[ORM\Column(name: 'owner_kind', type: Types::STRING, length: 80, options: ['charset' => 'ascii', 'collation' => 'ascii_bin'])]
-    private string $ownerKind = '';
+    /** Lookup group `textOwnerKinds`. */
+    #[ORM\ManyToOne(targetEntity: Lookup::class)]
+    #[ORM\JoinColumn(name: 'id_text_owner_kinds', referencedColumnName: 'id', nullable: false)]
+    private ?Lookup $ownerKind = null;
 
     #[ORM\Column(name: 'owner_id', type: Types::BIGINT, options: ['unsigned' => true])]
     private int $ownerId = 0;
@@ -67,10 +70,10 @@ class Text
 
     public function getOwnerKind(): string
     {
-        return $this->ownerKind;
+        return $this->ownerKind?->getLookupCode() ?? '';
     }
 
-    public function setOwnerKind(string $ownerKind): static
+    public function setOwnerKind(Lookup $ownerKind): static
     {
         $this->ownerKind = $ownerKind;
 
