@@ -15,7 +15,6 @@ use App\Repository\RoleDataAccessRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\PageFieldService;
 use App\Service\CMS\Admin\SectionRelationshipService;
-use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\CMS\PageSectionsReader;
@@ -38,7 +37,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AdminPageService extends BaseService
 {
-    use TranslationManagerTrait;
 
     /** Route permission each page right needs, besides the grant bit on the page. */
     private const RIGHT_PERMISSIONS = [
@@ -259,7 +257,8 @@ class AdminPageService extends BaseService
             // System and settings pages cannot be deleted (F35). Editors can still
             // change their content; only deleting the page is blocked.
             if ($page->isSystem() || $page->isSettings()) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    $page->isSettings() ? 'settings_page_protected' : 'system_page_protected',
                     $page->isSettings()
                         ? 'Cannot delete settings pages. Configuration pages are required for the platform to function correctly.'
                         : 'Cannot delete system pages. This page is a system page and is required for the platform to function correctly.',
@@ -270,7 +269,8 @@ class AdminPageService extends BaseService
             // Check if the page has live children
             $children = $this->pageRepository->findBy(['parentPage' => $page->getId()]);
             if (count($children) > 0) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'page_has_children',
                     'Cannot delete page with children. Remove child pages first.',
                     Response::HTTP_BAD_REQUEST
                 );
@@ -305,7 +305,8 @@ class AdminPageService extends BaseService
             return $page;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_delete_page',
                 'Failed to delete page: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -381,7 +382,8 @@ class AdminPageService extends BaseService
             return $page;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_restore_page',
                 'Failed to restore page: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]

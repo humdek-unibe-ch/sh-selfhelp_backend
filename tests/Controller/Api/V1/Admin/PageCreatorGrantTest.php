@@ -234,7 +234,7 @@ final class PageCreatorGrantTest extends QaWebTestCase
             'url' => '/' . $keyword,
             'sections' => [[
                 'style_name' => 'title',
-                'fields' => ['content' => ['en-GB' => ['content' => 'Imported']]],
+                'texts' => ['content' => ['en-GB' => 'Imported']],
             ]],
         ]];
 

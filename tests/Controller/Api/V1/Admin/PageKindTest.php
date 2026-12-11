@@ -120,7 +120,7 @@ final class PageKindTest extends QaWebTestCase
         $systemCount = count(array_filter($byKeyword, static fn (array $p): bool => $p['is_system'] === true));
         self::assertSame($expectedSystem, $systemCount, 'is_system matches every page of kind system');
         $settingsCount = count(array_filter($byKeyword, static fn (array $p): bool => $p['is_settings'] === true));
-        self::assertSame(5, $settingsCount, 'Exactly five settings pages');
+        self::assertSame(count(self::SETTINGS_KEYWORDS), $settingsCount, 'Exactly the settings pages of SETTINGS_KEYWORDS');
     }
 
     public function testNewPageIsAlwaysContentType(): void

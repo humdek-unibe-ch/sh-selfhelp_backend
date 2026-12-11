@@ -16,13 +16,11 @@ use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\PageTypeRepository;
-use App\Repository\PagesFieldsTranslationRepository;
 use App\Repository\RoleDataAccessRepository;
 use App\Service\ACL\ACLService;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\PageFieldService;
 use App\Service\CMS\Admin\SectionRelationshipService;
-use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\NavigationAssignmentService;
@@ -286,7 +284,8 @@ class AdminPageWriter extends BaseService
             // (hub FKs via CmsAppHubSyncService; never set hubs here).
             if ($cmsAppId !== null) {
                 if ($cmsAppRole === null || $cmsAppRole === '') {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'cms_app_role_required',
                         'cms_app_role is required when cms_app_id is set on page create.',
                         Response::HTTP_BAD_REQUEST
                     );
@@ -307,7 +306,8 @@ class AdminPageWriter extends BaseService
                 $this->recorder->abandon($groupScope);
             }
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_create_page_assign_acls',
                 'Failed to create page and assign ACLs: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -369,7 +369,8 @@ class AdminPageWriter extends BaseService
                 );
 
                 if (!$pageAccessType) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'invalid_page_access_type',
                         'Invalid page access type',
                         Response::HTTP_BAD_REQUEST
                     );
@@ -389,7 +390,8 @@ class AdminPageWriter extends BaseService
                         $this->asString($pageData['surface'])
                     );
                     if (!$pageSurface) {
-                        throw new ServiceException(
+                        throw ServiceException::withText(
+                            'invalid_page_surface',
                             'Invalid page surface',
                             Response::HTTP_BAD_REQUEST
                         );
@@ -446,7 +448,8 @@ class AdminPageWriter extends BaseService
                 // Get the page type ID from the page entity
                 $pageType = $page->getPageType();
                 if (!$pageType) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'page_type_missing',
                         sprintf("Page %s does not have a page type assigned", $page->getKeyword()),
                         Response::HTTP_BAD_REQUEST
                     );
@@ -471,7 +474,8 @@ class AdminPageWriter extends BaseService
                 $invalidFieldIds = array_diff($fieldIds, $validFieldIds);
 
                 if (!empty($invalidFieldIds)) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'fields_not_in_page_type',
                         sprintf(
                             "Fields [%s] do not belong to page type %s (page %s)",
                             implode(', ', $invalidFieldIds),
@@ -516,15 +520,9 @@ class AdminPageWriter extends BaseService
                 ->invalidateAllListsInCategory();
             $this->navigationCacheInvalidator->invalidateForPage((int) $page->getId());
 
-            // Live sync: URL, open access, headless and page fields are live, not versioned,
-            // so the page and the menu changed for everyone who may see it.
+            // Live sync: URL, open access and headless are live, not versioned, so the page and the menu
+            // changed for everyone who may see it. The page fields wait for the next publish.
             $this->notices->pagePublishedChanged((int) $page->getId());
-
-            // The global values live in a field of the `sh-global-values` page: every page
-            // that interpolates `{{globals.*}}` has to be read again by everybody.
-            if ($page->getKeyword() === 'sh-global-values') {
-                $this->notices->globalValuesChanged();
-            }
 
             // Check if this is the CMS preferences page
             if ($page->getKeyword() == CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD) {
@@ -542,7 +540,8 @@ class AdminPageWriter extends BaseService
                 $this->recorder->abandon($accessScope);
             }
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_update_page',
                 'Failed to update page: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -580,7 +579,8 @@ class AdminPageWriter extends BaseService
             : ($currentAppId !== null ? (int) $currentAppId : null);
 
         if ($targetAppId === null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_id_required',
                 'cms_app_id is required when setting cms_app_role on a page that is not already assigned.',
                 Response::HTTP_BAD_REQUEST
             );
@@ -591,7 +591,8 @@ class AdminPageWriter extends BaseService
             : ($page->getCmsAppRole() ?? '');
 
         if ($role === '') {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_role_required',
                 'cms_app_role is required when assigning a page to a CMS app.',
                 Response::HTTP_BAD_REQUEST
             );

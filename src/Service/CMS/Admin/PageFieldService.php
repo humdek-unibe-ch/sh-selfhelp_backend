@@ -12,9 +12,7 @@ use App\Entity\Field;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageTypeField;
-use App\Entity\PagesFieldsTranslation;
 use App\Exception\ServiceException;
-use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\Admin\Traits\FieldValidatorTrait;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\NavigationAssignmentService;
@@ -22,6 +20,9 @@ use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\FieldValueStore;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -30,7 +31,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class PageFieldService extends BaseService
 {
-    use TranslationManagerTrait;
     use FieldValidatorTrait;
 
     public function __construct(
@@ -41,6 +41,9 @@ class PageFieldService extends BaseService
         private readonly PageRouteService $pageRouteService,
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly NavigationAssignmentService $navigationAssignmentService,
+        private readonly TextStore $texts,
+        private readonly PropertyStore $properties,
+        private readonly FieldValueStore $fieldValues,
     ) {
     }
 
@@ -87,7 +90,8 @@ class PageFieldService extends BaseService
 
         $pageType = $page->getPageType();
         if (!$pageType) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'page_type_missing',
                 sprintf("Page %s does not have a page type assigned", $page->getKeyword()),
                 \Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST
             );
@@ -116,24 +120,16 @@ class PageFieldService extends BaseService
             }
         }
 
-        // Get all translations for this page's fields
-        $translationsMap = [];
-        $translations = $this->entityManager->getRepository(PagesFieldsTranslation::class)
-            ->findBy(['page' => $page]);
-
-        foreach ($translations as $translation) {
-            $fieldId = $translation->getField()?->getId();
-            $langId = $translation->getLanguage()?->getId();
-            if ($fieldId === null || $langId === null) {
-                continue;
-            }
-            if (!isset($translationsMap[$fieldId])) {
-                $translationsMap[$fieldId] = [];
-            }
-            $translationsMap[$fieldId][$langId] = $translation;
+        // What the page stores: its texts (field name => language id => content) and its properties (field name => content)
+        $pageId = (int) $page->getId();
+        $texts = $this->texts->all(TextStore::OWNER_PAGE, [$pageId])[$pageId] ?? [];
+        $properties = $this->properties->ofPages([$pageId])[$pageId] ?? [];
+        $localeOf = [];
+        foreach ($this->entityManager->getRepository(Language::class)->findAll() as $language) {
+            $localeOf[(int) $language->getId()] = (string) $language->getLocale();
         }
 
-        // Format fields with translations
+        // Format fields with their texts or their value
         $formattedFields = [];
         foreach ($pageTypeFields as $pageTypeField) {
             $field = $pageTypeField->getField();
@@ -153,36 +149,21 @@ class PageFieldService extends BaseService
                 'default_value' => $pageField ? $pageField->getDefaultValue() : null,
                 'help' => $pageField ? $pageField->getHelp() : null,
                 'config' => $field->getConfig(),
-                'display' => $field->isDisplay(),  // Whether it's a content field (1) or property field (0)
-                'translations' => []
+                'translatable' => $field->isTranslatable(),  // a text (per language) or a property (stored once)
+                'translations' => [],
             ];
 
-            // Handle translations based on display flag
-            if ($field->isDisplay()) {
-                // Content field (display=1) - can have translations for each language
-                if (isset($translationsMap[$fieldId])) {
-                    foreach ($translationsMap[$fieldId] as $translation) {
-                        $language = $translation->getLanguage();
-                        if (!$language) {
-                            continue;
-                        }
-                        $fieldData['translations'][] = [
-                            'language_id' => $language->getId(),
-                            'language_code' => $language->getLocale(),
-                            'content' => $translation->getContent()
-                        ];
-                    }
-                }
-            } else {
-                // Property field (display=0) - language-independent row only
-                $propertyTranslation = $translationsMap[$fieldId][Language::INDEPENDENT_ID] ?? null;
-                if ($propertyTranslation) {
+            $name = (string) $field->getName();
+            if ($field->isTranslatable()) {
+                foreach ($texts[$name] ?? [] as $languageId => $content) {
                     $fieldData['translations'][] = [
-                        'language_id' => Language::INDEPENDENT_ID,
-                        'language_code' => 'property',  // This is a property, not actually language-specific
-                        'content' => $propertyTranslation->getContent()
+                        'language_id' => $languageId,
+                        'language_code' => $localeOf[$languageId] ?? '',
+                        'content' => $content,
                     ];
                 }
+            } else {
+                $fieldData['value'] = $properties[$name] ?? null;
             }
 
             $formattedFields[] = $fieldData;
@@ -251,18 +232,32 @@ class PageFieldService extends BaseService
         $fieldIds = array_map(fn ($v): int => $this->asInt($v), array_column($fields, 'fieldId'));
         $pageType = $page->getPageType();
         if (!$pageType) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'page_type_missing',
                 sprintf("Page %s does not have a page type assigned", $page->getKeyword()),
                 Response::HTTP_BAD_REQUEST
             );
         }
 
         $this->validatePageTypeFields($fieldIds, (int) $pageType->getId(), $this->entityManager);
-        $this->assertCmsDefaultLanguageNotIndependent($page, $fields);
+        $this->assertCmsDefaultLanguageExists($page, $fields);
 
-        // Update field translations using trait method
-        $this->updatePageFieldTranslations((int) $page->getId(), $fields, $this->entityManager);
-
+        foreach ($fields as $fieldData) {
+            $field = $this->entityManager->getRepository(Field::class)->find($this->asInt($fieldData['fieldId'] ?? null));
+            if (!$field instanceof Field) {
+                continue; // validatePageTypeFields has refused an unknown field
+            }
+            $content = $this->asString($fieldData['content'] ?? null);
+            if (!$field->isTranslatable()) {
+                $this->fieldValues->writePageField((int) $page->getId(), $field, null, $content);
+                continue;
+            }
+            $languageId = $this->asInt($fieldData['languageId'] ?? null);
+            if ($this->entityManager->getRepository(Language::class)->find($languageId) === null) {
+                throw new ServiceException('language_unknown', Response::HTTP_BAD_REQUEST, ['code' => 'language_unknown', 'language_id' => $languageId]);
+            }
+            $this->fieldValues->writePageField((int) $page->getId(), $field, $languageId, $content);
+        }
         // Invalidate page cache after updates
         $this->cache
             ->withCategory(CacheService::CATEGORY_PAGES)
@@ -274,28 +269,26 @@ class PageFieldService extends BaseService
     }
 
     /**
-     * The CMS default language must be a real language, never the language-independent row.
+     * The CMS default language must be a language of the install: a value that is no language would leave every
+     * reader of a text without a language to ask for.
      *
      * @param list<array<string, mixed>> $fields
+     * @throws ServiceException 400 when the value is no language
      */
-    private function assertCmsDefaultLanguageNotIndependent(Page $page, array $fields): void
+    private function assertCmsDefaultLanguageExists(Page $page, array $fields): void
     {
         if ($page->getKeyword() !== CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD) {
             return;
         }
 
         foreach ($fields as $fieldData) {
-            $fieldId = $this->asInt($fieldData['fieldId'] ?? null);
-            $field = $this->entityManager->getRepository(Field::class)->find($fieldId);
-            if ($field === null || $field->getName() !== 'default_language_id') {
+            $field = $this->entityManager->getRepository(Field::class)->find($this->asInt($fieldData['fieldId'] ?? null));
+            if (!$field instanceof Field || $field->getName() !== 'default_language_id') {
                 continue;
             }
             $content = trim($this->asString($fieldData['content'] ?? ''));
-            if ($content !== '' && (int) $content === Language::INDEPENDENT_ID) {
-                throw new ServiceException(
-                    'Cannot set the CMS default language to the language-independent row',
-                    Response::HTTP_BAD_REQUEST
-                );
+            if ($content !== '' && $this->entityManager->getRepository(Language::class)->find((int) $content) === null) {
+                throw ServiceException::withText('invalid_default_language', 'The CMS default language must be a language of the install', Response::HTTP_BAD_REQUEST);
             }
         }
     }

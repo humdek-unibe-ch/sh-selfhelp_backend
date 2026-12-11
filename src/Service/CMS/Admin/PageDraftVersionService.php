@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
+use App\Entity\PageKind;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -73,6 +75,28 @@ final class PageDraftVersionService
     public function unclaim(int $pageId, int $expected): void
     {
         $this->swap($pageId, $expected + 1, $expected);
+    }
+
+    /**
+     * Raise the version of every page in `$pageIds` by one, without an expected value: the pages that show a section
+     * another page's editor just changed. Their editors see the change live and meet `409 stale_page_version` when
+     * they save on the old view. A settings page has no draft and keeps its number.
+     *
+     * @param list<int> $pageIds
+     */
+    public function raise(array $pageIds): void
+    {
+        if ($pageIds === []) {
+            return;
+        }
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE pages p
+             INNER JOIN page_types pt ON pt.id = p.id_page_types
+             SET p.draft_version = p.draft_version + 1
+             WHERE p.id IN (:ids) AND pt.kind <> :settings',
+            ['ids' => $pageIds, 'settings' => PageKind::Settings->value],
+            ['ids' => ArrayParameterType::INTEGER, 'settings' => ParameterType::STRING],
+        );
     }
 
     private function swap(int $pageId, int $from, int $to): bool

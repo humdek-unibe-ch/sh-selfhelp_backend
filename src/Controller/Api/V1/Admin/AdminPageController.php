@@ -13,6 +13,7 @@ use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminPageService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\CMS\Admin\PageDraftVersionService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Security\DeletedListAccess;
@@ -63,8 +64,9 @@ class AdminPageController extends AbstractController
 
             if ($userId === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -82,11 +84,7 @@ class AdminPageController extends AbstractController
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
             // Attempt to get a valid HTTP status code from the exception, default to 500
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) ? $e->getCode() : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -112,10 +110,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -136,10 +131,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -206,10 +198,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -231,10 +220,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -256,10 +242,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -282,10 +265,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -321,10 +301,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -379,7 +356,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -399,7 +376,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -412,6 +389,7 @@ class AdminPageController extends AbstractController
     public function validateImportPages(Request $request): JsonResponse
     {
         try {
+            $this->assertPageBundleEnvelope($request);
             $data = $this->validateRequest($request, 'requests/admin/import_pages', $this->jsonSchemaValidationService);
             $report = $this->pageExportImportService->validateImport(
                 $this->asArrayField($data, 'bundle'),
@@ -424,7 +402,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -437,6 +415,7 @@ class AdminPageController extends AbstractController
     public function importPages(Request $request): JsonResponse
     {
         try {
+            $this->assertPageBundleEnvelope($request);
             $data = $this->validateRequest($request, 'requests/admin/import_pages', $this->jsonSchemaValidationService);
             $result = $this->pageExportImportService->importBundle(
                 $this->asArrayField($data, 'bundle'),
@@ -449,8 +428,18 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
+    }
+
+    /**
+     * Refuse a body whose bundle is not a page bundle of this version (`bundle_format`, `bundle_version`) before any
+     * other check reads it.
+     */
+    private function assertPageBundleEnvelope(Request $request): void
+    {
+        $body = json_decode($request->getContent(), true);
+        BundleEnvelope::assertImportable(is_array($body) ? ($body['bundle'] ?? null) : null, BundleEnvelope::FORMAT_PAGE);
     }
 
     /**
@@ -470,7 +459,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -508,8 +497,9 @@ class AdminPageController extends AbstractController
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
             return $this->responseFormatter->formatError(
-                'Bulk delete failed: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'bulk_delete_failed',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Bulk delete failed: ' . $e->getMessage(),
             );
         }
     }

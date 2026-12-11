@@ -168,7 +168,7 @@ class PageVersionService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException('Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_publish_version', 'Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $this->afterPublishedChange($pageId, $version);
@@ -224,7 +224,7 @@ class PageVersionService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException('Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_publish_version', 'Failed to publish version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $this->afterPublishedChange($pageId, $versionId);
@@ -274,7 +274,7 @@ class PageVersionService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException('Failed to unpublish page: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_unpublish_page', 'Failed to unpublish page: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $this->invalidatePublishedSettingsCaches($pageId);
@@ -592,7 +592,7 @@ class PageVersionService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException('Failed to delete version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_delete_version', 'Failed to delete version: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 

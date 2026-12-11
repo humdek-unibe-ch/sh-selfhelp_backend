@@ -252,7 +252,8 @@ class AdminPageControllerTest extends BaseControllerTest
             
             $responseData = $this->decodeArray();
             $this->assertArrayHasKey('error', $responseData, 'Response should have error key');
-            $this->assertStringContainsString('do not belong to page', $this->asString($responseData['error']), 'Error message should mention invalid fields');
+            $this->assertSame('fields_not_in_page_type', $responseData['error']);
+            $this->assertStringContainsString('do not belong to page', $this->asString($responseData['message']), 'Error message should mention invalid fields');
             
         } finally {
             // Clean up: delete the test page

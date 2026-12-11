@@ -9,10 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Frontend;
 
-use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -30,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class PageSettingsPublishTest extends QaWebTestCase
 {
     private const KEYWORD = 'qa_page_settings_publish';
-    private const LANGUAGE_ID = 2;
+    private const LANGUAGE_ID = 1;
 
     private EntityManagerInterface $em;
     private PageSectionFactory $pages;
@@ -124,23 +121,7 @@ final class PageSettingsPublishTest extends QaWebTestCase
 
     private function setPageField(Page $page, string $fieldName, string $content): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        $language = $this->em->getRepository(Language::class)->find(self::LANGUAGE_ID);
-        self::assertInstanceOf(Field::class, $field, sprintf('The %s field must be seeded.', $fieldName));
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = $this->em->getRepository(PagesFieldsTranslation::class)
-            ->findOneBy(['page' => $page, 'field' => $field, 'language' => $language]);
-        if ($translation === null) {
-            $translation = new PagesFieldsTranslation();
-            $translation->setPage($page);
-            $translation->setField($field);
-            $translation->setLanguage($language);
-            $this->em->persist($translation);
-        }
-        $translation->setContent($content);
-        $this->em->flush();
-        $this->pages->invalidatePageScopedCaches();
+        $this->pages->setPageField($page, $fieldName, $content, self::LANGUAGE_ID);
     }
 
     private function publish(Page $page, string $admin): int
@@ -185,12 +166,11 @@ final class PageSettingsPublishTest extends QaWebTestCase
 
     private function storedField(int $pageId, string $fieldName): ?string
     {
-        $translation = $this->em->getRepository(PagesFieldsTranslation::class)->findOneBy([
-            'page' => $pageId,
-            'field' => $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]),
-            'language' => self::LANGUAGE_ID,
-        ]);
+        $content = $this->em->getConnection()->fetchOne(
+            'SELECT content FROM texts WHERE owner_kind = :kind AND owner_id = :page AND text_key = :key AND id_languages = :language',
+            ['kind' => 'page', 'page' => $pageId, 'key' => $fieldName, 'language' => self::LANGUAGE_ID],
+        );
 
-        return $translation?->getContent();
+        return is_string($content) ? $content : null;
     }
 }

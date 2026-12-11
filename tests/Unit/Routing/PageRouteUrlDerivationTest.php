@@ -81,8 +81,9 @@ final class PageRouteUrlDerivationTest extends TestCase
             self::fail('A URL with a SelfHelp 1 token must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
-            self::assertStringContainsString('{param}', $e->getMessage());
-            self::assertStringContainsString($token, $e->getMessage());
+            self::assertSame('invalid_route_pattern', $e->getMessage());
+            self::assertStringContainsString('{param}', $e->displayText());
+            self::assertStringContainsString($token, $e->displayText());
         }
     }
 
