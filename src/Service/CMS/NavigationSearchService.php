@@ -7,11 +7,13 @@
 
 namespace App\Service\CMS;
 
-use App\Repository\PagesFieldsTranslationRepository;
+use App\Repository\PageRepository;
 use App\Service\CMS\Frontend\PageService;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextStore;
 
 /**
  * ACL-aware public search across page metadata and published display-text fields.
@@ -23,7 +25,9 @@ class NavigationSearchService extends BaseService
         private readonly TranslationResolver $translationResolver,
         private readonly NavigationMenuService $navigationMenuService,
         private readonly NavigationSearchIndexService $navigationSearchIndexService,
-        private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
+        private readonly TextStore $texts,
+        private readonly PropertyStore $properties,
+        private readonly PageRepository $pages,
     ) {
     }
 
@@ -142,9 +146,16 @@ class NavigationSearchService extends BaseService
         // Cross-language metadata: a query typed in ANY site language must find
         // the page even when the current UI language uses a different title
         // ("Impressum" from the English UI). Hits still render current-language.
-        $allLanguageTexts = $this->pagesFieldsTranslationRepository->fetchDisplayFieldTextsAllLanguages(
-            array_keys($this->flattenPageIds($tree)),
-        );
+        $allLanguageTexts = [];
+        foreach ($this->texts->all(TextStore::OWNER_PAGE, array_keys($this->flattenPageIds($tree))) as $textPageId => $byKey) {
+            foreach ($byKey as $byLanguage) {
+                foreach ($byLanguage as $content) {
+                    if (trim($content) !== '') {
+                        $allLanguageTexts[$textPageId][] = $content;
+                    }
+                }
+            }
+        }
         $needle = mb_strtolower($query);
         $results = [];
         $seenPageIds = [];
@@ -364,12 +375,19 @@ class NavigationSearchService extends BaseService
             return [];
         }
 
-        $properties = $this->pagesFieldsTranslationRepository->fetchPropertyFieldsForPages($pageIds, ['search_visibility']);
+        // A visitor gets the page as it was published (every page change waits for Publish): the published copy says
+        // whether the page may be found; a page that was never published has no copy and is read as its draft.
+        $published = $this->pages->fetchPublishedPageProperties($pageIds);
+        $draftIds = array_values(array_diff($pageIds, array_keys($published)));
+        $draft = $draftIds === [] ? [] : $this->properties->ofPages($draftIds, ['search_visibility']);
+
         $out = [];
-        foreach ($properties as $pageId => $fields) {
-            $value = $fields['search_visibility'] ?? null;
+        foreach ($pageIds as $pageId) {
+            $value = array_key_exists($pageId, $published)
+                ? ($published[$pageId]['search_visibility'] ?? null)
+                : ($draft[$pageId]['search_visibility'] ?? null);
             if (is_string($value) && $value !== '') {
-                $out[(int) $pageId] = $value;
+                $out[$pageId] = $value;
             }
         }
 

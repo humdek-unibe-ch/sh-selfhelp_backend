@@ -58,7 +58,7 @@ class NavigationController extends AbstractController
         try {
             $user = $this->userContextService->getCurrentUser();
             if ($user === null) {
-                return $this->responseFormatter->formatError('Authentication required', Response::HTTP_UNAUTHORIZED);
+                return $this->responseFormatter->formatError('authentication_required', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.authentication_required');
             }
 
             /** @var array<string, mixed> $payload */

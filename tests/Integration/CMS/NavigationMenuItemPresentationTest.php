@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Navigation\NavigationItemTexts;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
 use App\Entity\Page;
@@ -30,9 +31,9 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
 
     private const PAGE_KEYWORD = 'qa_nav_page_icons';
 
-    /** The real languages of the test CMS (id 1 is the language-independent row, never a language). */
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    /** The languages of the test CMS: de-CH is 1, en-GB is 2. */
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     protected function tearDown(): void
     {
@@ -95,7 +96,6 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $externalItem = (new NavigationMenuItem())
             ->setNavigationMenu($menu)
             ->setExternalUrl('https://example.test/support')
-            ->setLabel('External help')
             ->setItemType($em->getReference(\App\Entity\Lookup::class, (int) $lookup->getLookupIdByCode(
                 LookupService::NAVIGATION_MENU_ITEM_TYPES,
                 LookupService::NAVIGATION_ITEM_TYPE_EXTERNAL_URL,
@@ -104,6 +104,10 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
             ->setIsActive(true);
         $em->persist($externalItem);
         $em->flush();
+        // The label of an external link is a text of the item (owner `navigation_item`)
+        $itemTexts = self::getContainer()->get(NavigationItemTexts::class);
+        self::assertInstanceOf(NavigationItemTexts::class, $itemTexts);
+        $itemTexts->write((int) $externalItem->getId(), 1, 'label', 'External help');
 
         /** @var NavigationMenuService $navigationMenuService */
         $navigationMenuService = self::getContainer()->get(NavigationMenuService::class);
@@ -204,18 +208,18 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
     }
 
     /**
-     * With no CMS default language, a read without a language uses the real
-     * language with the lowest id, never the language-independent row (fix-1).
+     * With no CMS default language, a read without a language uses the language
+     * with the lowest id.
      */
-    public function testPublicPayloadWithoutCmsDefaultUsesLowestRealLanguage(): void
+    public function testPublicPayloadWithoutCmsDefaultUsesLowestLanguage(): void
     {
         $admin = $this->loginAsQaAdmin();
         $this->saveCmsDefaultLanguageAsAdmin(null, $admin);
 
         $languages = self::getContainer()->get(LanguageRepository::class);
         self::assertInstanceOf(LanguageRepository::class, $languages);
-        $lowest = $languages->findLowestRealLanguageId();
-        self::assertGreaterThan(1, $lowest);
+        $lowest = $languages->findLowestLanguageId();
+        self::assertSame(1, $lowest, 'The seeded languages are numbered from 1.');
 
         $createGroup = $this->jsonRequest(
             'POST',
@@ -234,12 +238,11 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $groupItemId = $itemPayload['id'] ?? null;
         self::assertIsInt($groupItemId);
 
-        // A label under id 1 can only be old data: the write routes refuse it (rule 8.4: it is read around, never
-        // rewritten), so the test plants one the way an upgraded instance may still hold it.
+        // A label in the other language is there too: the lowest language decides, not the order the labels were written.
         $connection = $this->service(EntityManagerInterface::class)->getConnection();
         $connection->executeStatement(
-            'INSERT INTO navigation_menu_item_translations (id_navigation_menu_items, id_languages, label) VALUES (?, 1, ?)',
-            [$groupItemId, 'QA Independent label'],
+            "INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) VALUES ('navigation_item', ?, 'label', ?, ?, UTC_TIMESTAMP())",
+            [$groupItemId, self::ENGLISH, 'QA English label'],
         );
 
         $createPage = $this->jsonRequest('POST', '/cms-api/v1/admin/pages', [
@@ -267,7 +270,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $payload = $navigationMenuService->getPublicNavigationPayload(LookupService::PAGE_ACCESS_TYPES_WEB);
         $group = $this->findItemById($this->footerItems($payload), $groupItemId);
         self::assertNotNull($group);
-        self::assertSame('QA Real label', $group['label'], 'No CMS default: the lowest real language, not id 1');
+        self::assertSame('QA Real label', $group['label'], 'No CMS default: the lowest language');
 
         $this->jsonRequest('DELETE', '/cms-api/v1/admin/navigation/items/' . $groupItemId, null, $admin);
         $this->jsonRequest('DELETE', '/cms-api/v1/admin/pages/' . $pageId, null, $admin);
@@ -293,12 +296,6 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         self::assertInstanceOf(EntityManagerInterface::class, $em);
         $connection = $em->getConnection();
-        // The item with only an English label keeps its own stored label, which is the last step of the chain.
-        $connection->executeStatement(
-            'UPDATE navigation_menu_items SET label = :label WHERE id = :item',
-            ['label' => 'QA Chain stored label', 'item' => $onlyEnglish['item']],
-        );
-        // The items the requests above loaded are in the identity map with the label they had.
         $em->clear();
 
         $this->navigation()->invalidateNavigationCaches();
@@ -306,11 +303,11 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         self::assertSame('QA Chain both EN', $this->footerLabel($both['item'], self::ENGLISH));
         self::assertSame('QA Chain beide DE', $this->footerLabel($both['item'], self::GERMAN));
         self::assertSame('QA Chain nur Deutsch', $this->footerLabel($onlyGerman['item'], self::ENGLISH), 'Missing in English: the default (German) label.');
-        self::assertSame('QA Chain stored label', $this->footerLabel($onlyEnglish['item'], self::GERMAN), 'No label in the requested language or the default: the item\'s own label.');
+        self::assertNull($this->footerLabel($onlyEnglish['item'], self::GERMAN), 'No label in the requested language or the default: none (there is no stored label any more).');
 
         // An empty stored label counts as missing.
         $connection->executeStatement(
-            'UPDATE navigation_menu_item_translations SET label = :empty WHERE id_navigation_menu_items = :item AND id_languages = :language',
+            "UPDATE texts SET content = :empty WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = :item AND id_languages = :language",
             ['empty' => '', 'item' => $both['item'], 'language' => self::ENGLISH],
         );
         $em->clear();
@@ -320,7 +317,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
         // English becomes the default. Only the preference cache is cleared: the labels cached for the former default must
         // not be served, because the default is part of the cache key.
         $this->writeCmsDefaultLanguage(self::ENGLISH, keepResults: true);
-        self::assertSame('QA Chain only EN', $this->footerLabel($onlyEnglish['item'], self::GERMAN), 'Missing in German: the new default (English) comes before the item\'s own label.');
+        self::assertSame('QA Chain only EN', $this->footerLabel($onlyEnglish['item'], self::GERMAN), 'Missing in German: the new default (English).');
         self::assertSame('QA Chain nur Deutsch', $this->footerLabel($onlyGerman['item'], self::GERMAN));
 
         foreach ([$onlyGerman, $both, $onlyEnglish] as $created) {

@@ -7,19 +7,22 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
+use App\Service\Revision\Kind\NavigationMenuRevisionAdapter;
+use App\Service\Revision\Kind\NavigationSettingsRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Entity\Lookup;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
 use App\Entity\NavigationSettings;
 use App\Entity\Page;
+use App\Navigation\NavigationSettingsTexts;
 use App\Navigation\NavigationHeaderLayerSupport;
 use App\Navigation\NavigationMenuChildPagesSupport;
 use App\Navigation\NavigationMenuDepthSupport;
 use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
@@ -46,13 +49,18 @@ class AdminNavigationMenuService extends BaseService
         private readonly NavigationMenuDepthSupport $navigationMenuDepthSupport,
         private readonly NavigationMenuItemLimitSupport $navigationMenuItemLimitSupport,
         private readonly AdminNavigationSupport $navigationSupport,
+        private readonly NavigationSettingsTexts $settingsTexts,
+        private readonly RevisionRecorder $recorder,
+        private readonly NavigationMenuRevisionAdapter $menuAdapter,
+        private readonly NavigationSettingsRevisionAdapter $settingsAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function getAdminOverview(int $languageId = Language::INDEPENDENT_ID): array
+    public function getAdminOverview(?int $languageId = null): array
     {
         $menus = [];
         foreach ($this->navigationSupport->listSystemMenuKeys() as $key) {
@@ -77,7 +85,7 @@ class AdminNavigationMenuService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    public function getMenuPreview(string $menuKey, int $languageId): array
+    public function getMenuPreview(string $menuKey, ?int $languageId): array
     {
         $mode = $menuKey === LookupService::NAVIGATION_MENU_KEY_MOBILE_DRAWER
             || $menuKey === LookupService::NAVIGATION_MENU_KEY_MOBILE_BOTTOM_TABS
@@ -108,6 +116,28 @@ class AdminNavigationMenuService extends BaseService
     public function updateMenuDefinition(string $menuKey, array $data): array
     {
         $menu = $this->navigationSupport->requireMenuByKey($menuKey);
+        $this->entityManager->beginTransaction();
+        try {
+            // One revision of the menu (journal kind `navigation_menu`): its settings as they were and are
+            $this->recorder->around($this->menuAdapter, (int) $menu->getId(), new RevisionWrite(), function () use ($menu, $menuKey, $data): void {
+                $this->applyMenuDefinition($menu, $menuKey, $data);
+                $this->entityManager->flush();
+            });
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+        $this->navigationMenuService->invalidateNavigationCaches();
+
+        return $this->navigationSupport->formatMenuDefinition($menu);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function applyMenuDefinition(NavigationMenu $menu, string $menuKey, array $data): void
+    {
         if (array_key_exists('preset', $data)) {
             $this->applyMenuPreset($menu, $menuKey, $data['preset']);
         }
@@ -134,10 +164,6 @@ class AdminNavigationMenuService extends BaseService
         if (array_key_exists('show_pager', $data)) {
             $menu->setShowPager((bool) $data['show_pager']);
         }
-        $this->entityManager->flush();
-        $this->navigationMenuService->invalidateNavigationCaches();
-
-        return $this->navigationSupport->formatMenuDefinition($menu);
     }
 
     /**
@@ -179,8 +205,22 @@ class AdminNavigationMenuService extends BaseService
             $this->throwNotFound('Navigation settings are not initialized');
         }
 
-        $this->applySettingsPayload($settings, $data);
-        $this->entityManager->flush();
+        $this->entityManager->beginTransaction();
+        try {
+            // One revision of the settings (journal kind `navigation_settings`): the row and the logo alt per language
+            $this->recorder->around($this->settingsAdapter, (int) $settings->getId(), new RevisionWrite(), function () use ($settings, $data): void {
+                $this->applySettingsPayload($settings, $data);
+                $this->entityManager->flush();
+                // The logo alt per language (owner `navigation_settings` of the text store): the list is the whole set
+                if (array_key_exists('translations', $data) && is_array($data['translations'])) {
+                    $this->settingsTexts->replace(array_values(array_filter($data['translations'], 'is_array')));
+                }
+            });
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
         $this->navigationMenuService->invalidateNavigationCaches();
 
         return $this->navigationSupport->formatSettings($settings);
@@ -238,10 +278,6 @@ class AdminNavigationMenuService extends BaseService
             $path = $data['logo_asset_path'];
             $settings->setLogoAssetPath(is_string($path) && $path !== '' ? $path : null);
         }
-        if (array_key_exists('logo_alt', $data)) {
-            $alt = $data['logo_alt'];
-            $settings->setLogoAlt(is_string($alt) && $alt !== '' ? $alt : null);
-        }
         if (array_key_exists('logo_size', $data) && is_string($data['logo_size'])
             && in_array($data['logo_size'], ['sm', 'md', 'lg', 'xl'], true)) {
             $settings->setLogoSize($data['logo_size']);
@@ -252,4 +288,63 @@ class AdminNavigationMenuService extends BaseService
         }
     }
 
+
+    /**
+     * Set the logo alt in one language and leave the other languages as they are (the Translations screen): one
+     * revision of the settings with the door `translation`, the navigation caches cleared and the notice sent. The
+     * caller has checked `admin.navigation.update`.
+     *
+     * @throws \App\Exception\ServiceException 404 the settings are not initialized
+     */
+    public function writeLogoAlt(int $languageId, ?string $alt): void
+    {
+        $settings = $this->navigationSettingsRepository->getSingleton();
+        if (!$settings instanceof NavigationSettings) {
+            $this->throwNotFound('Navigation settings are not initialized');
+        }
+
+        $this->entityManager->beginTransaction();
+        try {
+            $this->recorder->around(
+                $this->settingsAdapter,
+                (int) $settings->getId(),
+                new RevisionWrite(source: LookupService::DATA_REVISION_SOURCES_TRANSLATION),
+                fn () => $this->settingsTexts->write($languageId, $alt),
+            );
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+        $this->navigationMenuService->invalidateNavigationCaches();
+    }
+
+    /**
+     * The history of a menu's settings (journal kind `navigation_menu`), newest first.
+     *
+     * @return array<string, mixed>
+     * @throws \App\Exception\ServiceException 404 the menu does not exist
+     */
+    public function getMenuHistory(string $menuKey, int $page = 1, int $pageSize = 20): array
+    {
+        $menu = $this->navigationSupport->requireMenuByKey($menuKey);
+
+        return $this->revisionHistory->page(NavigationMenuRevisionAdapter::KIND, (int) $menu->getId(), $page, $pageSize);
+    }
+
+    /**
+     * The history of the navigation settings and the logo alt (journal kind `navigation_settings`), newest first.
+     *
+     * @return array<string, mixed>
+     * @throws \App\Exception\ServiceException 404 the settings are not initialized
+     */
+    public function getSettingsHistory(int $page = 1, int $pageSize = 20): array
+    {
+        $settings = $this->navigationSettingsRepository->getSingleton();
+        if (!$settings instanceof NavigationSettings) {
+            $this->throwNotFound('Navigation settings are not initialized');
+        }
+
+        return $this->revisionHistory->page(NavigationSettingsRevisionAdapter::KIND, (int) $settings->getId(), $page, $pageSize);
+    }
 }

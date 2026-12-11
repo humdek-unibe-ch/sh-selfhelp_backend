@@ -139,9 +139,7 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
         $pageId = $pageData['id'] ?? null;
         self::assertIsInt($pageId);
 
-        // Language 1 is the language-independent "all": a title stored under it is not what the page
-        // tree renders (the tree falls back to the default content language, then to the keyword), so
-        // both languages of this test are content languages.
+        // Every language is a real language: the title is a text of the page in each of them.
         $contentLanguageIds = $this->findContentLanguageIds(2);
         if (count($contentLanguageIds) < 2) {
             self::markTestSkipped('QA baseline has fewer than two content languages');
@@ -328,8 +326,8 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content)
-                SELECT :pageId, f.id, 1, :value
+                INSERT INTO page_properties (id_pages, id_fields, content)
+                SELECT :pageId, f.id, :value
                 FROM fields f
                 WHERE f.name = :fieldName
                 ON DUPLICATE KEY UPDATE content = VALUES(content)
@@ -349,11 +347,9 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $em->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content)
-                SELECT :pageId, f.id, :languageId, :title
-                FROM fields f
-                WHERE f.name = 'title'
-                ON DUPLICATE KEY UPDATE content = VALUES(content)
+                INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at)
+                VALUES ('page', :pageId, 'title', :languageId, :title, UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = VALUES(updated_at)
                 SQL,
             ['pageId' => $pageId, 'languageId' => $languageId, 'title' => $title],
         );
@@ -369,7 +365,7 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
     }
 
     /**
-     * The ids of the content languages (everything but the language-independent language 1), lowest first.
+     * The ids of the languages, lowest first.
      *
      * @return list<int>
      */
@@ -377,7 +373,7 @@ final class NavigationSearchIntegrationTest extends QaWebTestCase
     {
         /** @var EntityManagerInterface $em */
         $em = self::getContainer()->get(EntityManagerInterface::class);
-        $ids = $em->getConnection()->fetchFirstColumn('SELECT id FROM languages WHERE id <> 1 ORDER BY id LIMIT ' . $limit);
+        $ids = $em->getConnection()->fetchFirstColumn('SELECT id FROM languages ORDER BY id LIMIT ' . $limit);
 
         return array_map(static fn (mixed $id): int => (int) (is_numeric($id) ? $id : 0), $ids);
     }

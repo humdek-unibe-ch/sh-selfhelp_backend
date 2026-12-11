@@ -9,12 +9,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Navigation;
 
-use App\Entity\Language;
 use App\Navigation\NavigationMenuItemTranslationSupport;
-use App\Repository\NavigationMenuItemTranslationRepository;
+use App\Navigation\NavigationItemTexts;
+use App\Repository\LanguageRepository;
+use App\Repository\TextRepository;
+use App\Service\Text\TextStore;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -25,14 +26,14 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
 
     protected function setUp(): void
     {
+        // resolveLabel/resolveText read nothing: the store behind the texts is never reached
         $this->support = new NavigationMenuItemTranslationSupport(
-            $this->createStub(EntityManagerInterface::class),
-            $this->createStub(NavigationMenuItemTranslationRepository::class),
+            new NavigationItemTexts(new TextStore($this->createStub(TextRepository::class)), $this->createStub(LanguageRepository::class)),
         );
     }
 
-    private const REQUESTED = 3;
-    private const DEFAULT = 2;
+    private const REQUESTED = 2;
+    private const DEFAULT = 1;
 
     /** @return list<int> the chain a reader passes: requested language, then the effective default */
     private function chain(): array
@@ -40,13 +41,12 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
         return TranslationResolver::chainFor(self::REQUESTED, self::DEFAULT);
     }
 
-    public function testResolveLabelPrefersRequestedLanguageThenDefaultThenStored(): void
+    public function testResolveLabelPrefersRequestedLanguageThenDefault(): void
     {
         self::assertSame(
             'Legal',
             $this->support->resolveLabel(
                 [self::DEFAULT => 'Rechtliches', self::REQUESTED => 'Legal'],
-                'Fallback',
                 $this->chain(),
             ),
             'The requested language wins.',
@@ -56,20 +56,13 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
             'Rechtliches',
             $this->support->resolveLabel(
                 [self::DEFAULT => 'Rechtliches'],
-                'Fallback',
                 $this->chain(),
             ),
             'A label missing in the requested language reads the effective default.',
         );
 
-        self::assertSame(
-            'Fallback',
-            $this->support->resolveLabel([], 'Fallback', $this->chain()),
-            'The item\'s own label is the last step.',
-        );
+        self::assertNull($this->support->resolveLabel([], $this->chain()), 'No label along the chain: none (the stored label column is gone).');
 
-        self::assertNull($this->support->resolveLabel([], null, $this->chain()));
-        self::assertNull($this->support->resolveLabel([], '', $this->chain()));
     }
 
     public function testAnEmptyStoredTextFallsThrough(): void
@@ -78,7 +71,6 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
             'Rechtliches',
             $this->support->resolveLabel(
                 [self::REQUESTED => '', self::DEFAULT => 'Rechtliches'],
-                'Fallback',
                 $this->chain(),
             ),
         );
@@ -86,16 +78,11 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
             'Rechtliches',
             $this->support->resolveLabel(
                 [self::REQUESTED => '<p></p>', self::DEFAULT => 'Rechtliches'],
-                'Fallback',
                 $this->chain(),
             ),
             'An empty rich-text wrapper counts as missing.',
         );
-        self::assertSame(
-            'Fallback',
-            $this->support->resolveLabel([self::REQUESTED => '  ', self::DEFAULT => ''], 'Fallback', $this->chain()),
-            'Nothing usable along the chain: the item\'s own label.',
-        );
+        self::assertNull($this->support->resolveLabel([self::REQUESTED => '  ', self::DEFAULT => ''], $this->chain()), 'Nothing usable along the chain: no label.');
     }
 
     public function testResolveTextFollowsTheChain(): void
@@ -110,8 +97,8 @@ final class NavigationMenuItemTranslationSupportTest extends TestCase
         );
         self::assertNull($this->support->resolveText([self::REQUESTED => null, self::DEFAULT => null], $this->chain()));
         self::assertNull(
-            $this->support->resolveText([Language::INDEPENDENT_ID => 'Language independent'], $this->chain()),
-            'The language-independent row is not part of the chain of a menu text.',
+            $this->support->resolveText([3 => 'A third language'], $this->chain()),
+            'A language that is not part of the chain never stands in for a menu text.',
         );
     }
 

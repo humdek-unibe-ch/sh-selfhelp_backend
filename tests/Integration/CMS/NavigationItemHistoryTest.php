@@ -36,8 +36,8 @@ final class NavigationItemHistoryTest extends QaWebTestCase
     use PermissionMatrixProvider;
 
     private const API = '/cms-api/v1';
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     protected function tearDown(): void
     {
@@ -161,7 +161,7 @@ final class NavigationItemHistoryTest extends QaWebTestCase
         $journal = $this->service(RevisionJournal::class);
         $connection = $this->service(EntityManagerInterface::class)->getConnection();
         $newId = self::coerceInt($connection->fetchOne(
-            'SELECT MAX(i.id) FROM navigation_menu_items i INNER JOIN navigation_menu_item_translations t ON t.id_navigation_menu_items = i.id WHERE t.label = ?',
+            "SELECT MAX(i.id) FROM navigation_menu_items i INNER JOIN texts t ON t.owner_kind = 'navigation_item' AND t.owner_id = i.id AND t.text_key = 'label' WHERE t.content = ?",
             ['QA History Import'],
         ));
         self::assertGreaterThan($oldId, $newId, 'The replace policy brought a new item with the same label.');
@@ -240,7 +240,7 @@ final class NavigationItemHistoryTest extends QaWebTestCase
      */
     private function saveEnglishLabelFromTheScreen(string $token, int $itemId, string $value): void
     {
-        $unit = 'navigation_item:' . $itemId . ':label';
+        $unit = 'text:navigation_item:' . $itemId . ':label';
         $read = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . '/admin/translations/entries?' . http_build_query([
             'language_id' => self::ENGLISH,
             'status' => 'all',

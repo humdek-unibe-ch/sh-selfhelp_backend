@@ -45,7 +45,7 @@ final class NavigationItemRevisionAdapter extends SqlKindAdapter
     public function liveState(int $itemId): array
     {
         $row = $this->connection()->fetchAssociative(
-            'SELECT i.id_parent_item, i.id_pages, i.external_url, i.icon, i.mobile_icon, i.label, i.position, i.layer, i.show_pager,'
+            'SELECT i.id_parent_item, i.id_pages, i.external_url, i.icon, i.mobile_icon, i.position, i.layer, i.show_pager,'
             . ' i.is_active, mk.lookup_code AS menu_key, it.lookup_code AS item_type, cn.lookup_code AS children_nav'
             . ' FROM navigation_menu_items i'
             . ' INNER JOIN navigation_menus m ON m.id = i.id_navigation_menus'
@@ -72,20 +72,19 @@ final class NavigationItemRevisionAdapter extends SqlKindAdapter
         $this->put($state, 'children_nav', 'Children navigation', $this->text($row['children_nav']));
         $this->put($state, 'show_pager', 'Pager', $row['show_pager'] === null ? '' : ($this->integer($row['show_pager']) === 1 ? '1' : '0'));
         $this->put($state, 'is_active', 'Active', $this->integer($row['is_active']) === 1 ? '1' : '0');
-        $this->put($state, 'label', 'Stored label', $this->text($row['label']));
 
+        // The texts of the item (owner `navigation_item` of the text store); a text that is empty is no part: adding
+        // the English label is one change, not three.
+        $titles = ['label' => 'Label', 'description' => 'Description', 'aria_label' => 'Accessible label'];
         foreach ($this->connection()->fetchAllAssociative(
-            'SELECT id_languages, label, description, aria_label FROM navigation_menu_item_translations'
-            . ' WHERE id_navigation_menu_items = :id ORDER BY id_languages',
+            "SELECT id_languages, text_key, content FROM texts WHERE owner_kind = 'navigation_item' AND owner_id = :id"
+            . ' ORDER BY id_languages, text_key',
             ['id' => $itemId],
-        ) as $translation) {
-            $languageId = $this->integer($translation['id_languages']);
-            // A text that is empty is no part: adding the English label is one change, not three.
-            foreach (['label' => 'Label', 'description' => 'Description', 'aria_label' => 'Accessible label'] as $field => $title) {
-                $text = $this->text($translation[$field]);
-                if ($text !== '') {
-                    $this->put($state, $field, $title, $text, $languageId);
-                }
+        ) as $text) {
+            $field = $this->text($text['text_key']);
+            $content = $this->text($text['content']);
+            if (isset($titles[$field]) && $content !== '') {
+                $this->put($state, $field, $titles[$field], $content, $this->integer($text['id_languages']));
             }
         }
 

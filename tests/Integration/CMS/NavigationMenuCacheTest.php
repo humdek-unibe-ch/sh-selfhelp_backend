@@ -29,9 +29,9 @@ final class NavigationMenuCacheTest extends QaWebTestCase
 
     private const KEYWORD = 'qa_nav_cache_bust';
 
-    /** The real languages of the test CMS (id 1 is the language-independent row, never a language). */
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    /** The languages of the test CMS: de-CH is 1, en-GB is 2. */
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     protected function tearDown(): void
     {
@@ -90,11 +90,9 @@ final class NavigationMenuCacheTest extends QaWebTestCase
 
         // The page has a title in German only.
         $connection = $this->entityManager()->getConnection();
-        $titleField = $connection->fetchOne("SELECT id FROM fields WHERE name = 'title' AND display = 1");
-        self::assertNotFalse($titleField);
         $connection->executeStatement(
-            'INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content) VALUES (:page, :field, :language, :content)',
-            ['page' => $pageId, 'field' => $titleField, 'language' => self::GERMAN, 'content' => 'Qa Titel DE'],
+            "INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) VALUES ('page', :page, 'title', :language, :content, UTC_TIMESTAMP())",
+            ['page' => $pageId, 'language' => self::GERMAN, 'content' => 'Qa Titel DE'],
         );
 
         $this->writeCmsDefaultLanguage(null);

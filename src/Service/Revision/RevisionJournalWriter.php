@@ -227,7 +227,7 @@ final class RevisionJournalWriter extends BaseService
     {
         $id = $this->lookupService->getLookupIdByCode($type, $code);
         if ($id === null) {
-            throw new ServiceException("Lookup $type/$code is missing", Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('lookup_missing', "Lookup $type/$code is missing", Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return $this->asInt($id);

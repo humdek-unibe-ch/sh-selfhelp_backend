@@ -17,7 +17,19 @@
         "mobile_start_page_source": { "type": "string" },
         "route_sync_old_route_policy": { "type": "string" },
         "logo_asset_path": { "type": ["string", "null"], "maxLength": 500 },
-        "logo_alt": { "type": ["string", "null"], "maxLength": 255 },
+        "translations": {
+            "type": "array",
+            "description": "The logo alt text per language (owner `navigation_settings` of the text store). The list is the whole set: a language it does not carry loses its text.",
+            "items": {
+                "type": "object",
+                "required": ["language_id"],
+                "properties": {
+                    "language_id": { "type": "integer", "minimum": 1 },
+                    "logo_alt": { "type": ["string", "null"], "maxLength": 255 }
+                },
+                "additionalProperties": false
+            }
+        },
         "logo_link_page_id": { "type": ["integer", "null"] },
         "logo_size": { "type": "string", "enum": ["sm", "md", "lg", "xl"] },
         "logo_variant": { "type": "string", "enum": ["logo-and-name", "logo-only", "name-only"] }

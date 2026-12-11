@@ -131,13 +131,13 @@ final class NavigationPagerAndBrandingTest extends QaWebTestCase
             '/cms-api/v1/admin/navigation/settings',
             [
                 'logo_asset_path' => '/assets/qa-logo.svg',
-                'logo_alt' => 'QA Brand',
+                'translations' => [['language_id' => 1, 'logo_alt' => 'QA Brand']],
             ],
             $admin,
         );
         $settingsData = $this->assertEnvelopeSuccess($settingsResponse);
         self::assertSame('/assets/qa-logo.svg', $settingsData['logo_asset_path']);
-        self::assertSame('QA Brand', $settingsData['logo_alt']);
+        self::assertSame([['language_id' => 1, 'locale' => 'de-CH', 'logo_alt' => 'QA Brand']], $settingsData['translations']);
         self::assertArrayHasKey('logo_link_page_id', $settingsData);
 
         /** @var NavigationMenuService $navigationMenuService */
@@ -153,12 +153,12 @@ final class NavigationPagerAndBrandingTest extends QaWebTestCase
         $cleared = $this->jsonRequest(
             'PUT',
             '/cms-api/v1/admin/navigation/settings',
-            ['logo_asset_path' => null, 'logo_alt' => null],
+            ['logo_asset_path' => null, 'translations' => []],
             $admin,
         );
         $clearedData = $this->assertEnvelopeSuccess($cleared);
         self::assertNull($clearedData['logo_asset_path']);
-        self::assertNull($clearedData['logo_alt']);
+        self::assertSame([], $clearedData['translations']);
     }
 
     public function testBrandingSizeAndVariantRoundTripToPublicPayload(): void

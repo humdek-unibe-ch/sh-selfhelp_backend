@@ -30,8 +30,8 @@ final class NavigationMenuItemTextReplaceTest extends QaWebTestCase
     use InteractsWithCmsDefaultLanguage;
 
     private const API = '/cms-api/v1';
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     protected function tearDown(): void
     {
@@ -70,7 +70,6 @@ final class NavigationMenuItemTextReplaceTest extends QaWebTestCase
         self::assertSame('QA description EN', $after[self::ENGLISH]['description']);
         self::assertSame($before[self::GERMAN]['id'], $after[self::GERMAN]['id'], 'A row that is sent again is updated in place.');
         self::assertSame($before[self::ENGLISH]['id'], $after[self::ENGLISH]['id'], 'A row that is sent again is updated in place.');
-        self::assertSame('QA Replace 2', $this->storedLabel($itemId), 'The item\'s own label is its label in the default language.');
 
         // The builder sends the German text alone: the English row is the one that goes.
         $this->saveFromTheBuilder($admin, $itemId, [['language_id' => self::GERMAN, 'label' => 'QA Replace 3']]);
@@ -78,7 +77,6 @@ final class NavigationMenuItemTextReplaceTest extends QaWebTestCase
         self::assertSame([self::GERMAN], array_keys($last), 'A language the save leaves out is removed.');
         self::assertSame('QA Replace 3', $last[self::GERMAN]['label']);
         self::assertSame($before[self::GERMAN]['id'], $last[self::GERMAN]['id']);
-        self::assertSame('QA Replace 3', $this->storedLabel($itemId));
     }
 
     /**
@@ -100,24 +98,21 @@ final class NavigationMenuItemTextReplaceTest extends QaWebTestCase
     private function rows(int $itemId): array
     {
         $rows = [];
+        // The texts of the item (owner `navigation_item` of the text store); `id` is the row of its label
         foreach ($this->service(EntityManagerInterface::class)->getConnection()->fetchAllAssociative(
-            'SELECT id, id_languages, label, description FROM navigation_menu_item_translations WHERE id_navigation_menu_items = ? ORDER BY id_languages',
+            "SELECT id, id_languages, text_key, content FROM texts WHERE owner_kind = 'navigation_item' AND owner_id = ? ORDER BY id_languages",
             [$itemId],
         ) as $row) {
-            $rows[self::coerceInt($row['id_languages'])] = [
-                'id' => self::coerceInt($row['id']),
-                'label' => is_string($row['label']) ? $row['label'] : null,
-                'description' => is_string($row['description']) ? $row['description'] : null,
-            ];
+            $languageId = self::coerceInt($row['id_languages']);
+            $rows[$languageId] ??= ['id' => 0, 'label' => null, 'description' => null];
+            if ($row['text_key'] === 'label') {
+                $rows[$languageId]['id'] = self::coerceInt($row['id']);
+                $rows[$languageId]['label'] = is_string($row['content']) ? $row['content'] : null;
+            } elseif ($row['text_key'] === 'description') {
+                $rows[$languageId]['description'] = is_string($row['content']) ? $row['content'] : null;
+            }
         }
 
         return $rows;
-    }
-
-    private function storedLabel(int $itemId): ?string
-    {
-        $label = $this->service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT label FROM navigation_menu_items WHERE id = ?', [$itemId]);
-
-        return is_string($label) ? $label : null;
     }
 }
