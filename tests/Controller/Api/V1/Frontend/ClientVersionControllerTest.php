@@ -9,10 +9,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Frontend;
 
-use App\Entity\Language;
 use App\Service\Cache\Core\CacheService;
 use App\Service\JSON\JsonSchemaValidationService;
-use App\Service\System\MobileAppTextDefaults;
+use App\Service\System\MobileAppTextService;
+use App\Service\Text\TextStore;
+use App\Tests\Support\InteractsWithCmsDefaultLanguage;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
@@ -21,11 +22,15 @@ use Symfony\Component\HttpFoundation\Response;
 #[Group('security')]
 final class ClientVersionControllerTest extends QaWebTestCase
 {
+    use InteractsWithCmsDefaultLanguage;
+
     private const VERSION_ENDPOINT = '/cms-api/v1/client-version';
     private const ADMIN_PAGES = '/cms-api/v1/admin/pages';
     private const LANGUAGES = '/cms-api/v1/languages';
     private const MOBILE = ['HTTP_X_CLIENT_TYPE' => 'mobile'];
     private const ORIGIN = 'http://localhost:8081';
+    /** The system texts the fallback test overrides. */
+    private const OVERRIDDEN = ['mobile.update_required.title', 'mobile.update_required.text', 'mobile.update_available.text'];
 
     public function testRefusalComesBeforeAuthenticationAndPermissionsOnPublicAndGuardedRoutes(): void
     {
@@ -66,13 +71,13 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testRecommendedReleaseIsExposedToCorsClientsWithSupportedOlderVersions(): void
     {
-        $this->withEnvironment('SELFHELP_MOBILE_APP_RECOMMENDED_VERSION', '0.3.0', function (): void {
-            foreach (['0.2.0' => 'available', '0.3.0' => null] as $version => $hint) {
+        $this->withEnvironment('SELFHELP_MOBILE_APP_RECOMMENDED_VERSION', '0.4.0', function (): void {
+            foreach (['0.3.0' => 'available', '0.4.0' => null] as $version => $hint) {
                 $envelope = $this->jsonRequest('GET', self::VERSION_ENDPOINT, extraHeaders: self::MOBILE + [
                     'HTTP_X_CLIENT_VERSION' => $version,
                     'HTTP_ORIGIN' => self::ORIGIN,
                 ]);
-                self::assertSame('0.3.0', $this->assertEnvelopeSuccess($envelope)['recommended_version']);
+                self::assertSame('0.4.0', $this->assertEnvelopeSuccess($envelope)['recommended_version']);
                 $headers = $this->client->getResponse()->headers;
                 self::assertSame($hint, $headers->get('X-Client-Update'));
                 self::assertStringContainsString('x-client-update', strtolower((string) $headers->get('Access-Control-Expose-Headers')));
@@ -89,10 +94,10 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testConfiguredMinimumAppliesToIncomingRequests(): void
     {
-        $this->withEnvironment('SELFHELP_MOBILE_APP_MINIMUM_VERSION', '0.3.0', function (): void {
-            $data = $this->assertUpdateRequired(self::LANGUAGES, version: '0.2.5');
-            self::assertSame('0.3.0', $data['minimum_version']);
-            self::assertSame('0.3.0', $data['recommended_version']);
+        $this->withEnvironment('SELFHELP_MOBILE_APP_MINIMUM_VERSION', '0.4.0', function (): void {
+            $data = $this->assertUpdateRequired(self::LANGUAGES, version: '0.3.5');
+            self::assertSame('0.4.0', $data['minimum_version']);
+            self::assertSame('0.4.0', $data['recommended_version']);
         });
     }
 
@@ -113,92 +118,65 @@ final class ClientVersionControllerTest extends QaWebTestCase
         }
     }
 
-    public function testReadsLiveTranslationsAndFallsBackFromGermanToDefaultThenCode(): void
+    protected function tearDown(): void
     {
-        $db = $this->service(EntityManagerInterface::class)->getConnection();
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-mobile-config'"));
-        $german = self::coerceInt($db->fetchOne("SELECT id FROM languages WHERE locale = 'de-CH'"));
-        $english = self::coerceInt($db->fetchOne("SELECT id FROM languages WHERE locale = 'en-GB'"));
-        $preferencesPageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-cms-preferences'"));
-        $defaultField = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'default_language_id'"));
-        $titleField = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'mobile_update_required_title'"));
-        $requiredField = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'mobile_update_required_text'"));
-        $availableField = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'mobile_update_available_text'"));
-        $admin = $this->loginAsQaAdmin();
-        $path = self::VERSION_ENDPOINT . '?language_id=' . $german;
-
-        try {
-            $this->writePage($preferencesPageId, $admin, [
-                ['fieldId' => $defaultField, 'languageId' => Language::INDEPENDENT_ID, 'content' => (string) $english],
-            ]);
-            $this->writePage($pageId, $admin, [
-                ['fieldId' => $titleField, 'languageId' => $english, 'content' => 'qa Default title'],
-                ['fieldId' => $requiredField, 'languageId' => $english, 'content' => 'qa Default required'],
-                ['fieldId' => $availableField, 'languageId' => $english, 'content' => 'qa Default available'],
-                ['fieldId' => $titleField, 'languageId' => $german, 'content' => 'qa Aktualisierung nötig'],
-                ['fieldId' => $requiredField, 'languageId' => $german, 'content' => 'qa Bitte aktualisieren.'],
-                ['fieldId' => $availableField, 'languageId' => $german, 'content' => '<p>qa Neue App &amp; Funktionen verfügbar.</p>'],
-            ]);
-
-            $entries = $this->assertEnvelopeSuccess($this->jsonRequest(
-                'GET',
-                '/cms-api/v1/admin/translations/entries?kind=page&status=all&q=sh-mobile-config&language_id=' . $german,
-                token: $admin,
-            ));
-            $translationIds = array_map(static fn (mixed $entry): mixed => self::jsonGet($entry, 'unit_id'), self::asList($entries['entries']));
-            foreach (MobileAppTextDefaults::fieldNames() as $fieldName) {
-                self::assertContains('page:' . $pageId . ':field:' . $fieldName, $translationIds);
-            }
-            $preferencesEntries = $this->assertEnvelopeSuccess($this->jsonRequest(
-                'GET',
-                '/cms-api/v1/admin/translations/entries?kind=page&status=all&q=sh-cms-preferences&language_id=' . $german,
-                token: $admin,
-            ));
-            $preferencesIds = array_map(static fn (mixed $entry): mixed => self::jsonGet($entry, 'unit_id'), self::asList($preferencesEntries['entries']));
-            self::assertNotContains('page:' . $preferencesPageId . ':field:app_update_required_text', $preferencesIds);
-            self::assertNotContains('page:' . $preferencesPageId . ':field:app_update_available_text', $preferencesIds);
-
-            $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $path));
-            $texts = $this->assertTextsShape($data);
-            self::assertSame('qa Aktualisierung nötig', $texts['update_required_title']);
-            self::assertSame('qa Bitte aktualisieren.', $texts['update_required_text']);
-            self::assertSame('qa Neue App & Funktionen verfügbar.', $texts['update_available_text']);
-            $blocked = $this->assertUpdateRequired(self::LANGUAGES . '?language_id=' . $german);
-            self::assertSame($data, $blocked);
-
-            $this->writePage($pageId, $admin, [
-                ['fieldId' => $titleField, 'languageId' => $german, 'content' => ''],
-                ['fieldId' => $requiredField, 'languageId' => $german, 'content' => ''],
-                ['fieldId' => $availableField, 'languageId' => $german, 'content' => ''],
-            ]);
-            $texts = $this->assertTextsShape($this->assertEnvelopeSuccess($this->jsonRequest('GET', $path)));
-            self::assertSame('qa Default title', $texts['update_required_title']);
-            self::assertSame('qa Default required', $texts['update_required_text']);
-            self::assertSame('qa Default available', $texts['update_available_text']);
-
-            $this->writePage($pageId, $admin, [
-                ['fieldId' => $titleField, 'languageId' => $english, 'content' => ''],
-                ['fieldId' => $requiredField, 'languageId' => $english, 'content' => ''],
-                ['fieldId' => $availableField, 'languageId' => $english, 'content' => ''],
-            ]);
-            $texts = $this->assertTextsShape($this->assertEnvelopeSuccess($this->jsonRequest('GET', $path)));
-            self::assertSame(MobileAppTextDefaults::TEXTS['update_required_title'], $texts['update_required_title']);
-            self::assertSame(MobileAppTextDefaults::TEXTS['update_required_text'], $texts['update_required_text']);
-            self::assertSame(MobileAppTextDefaults::TEXTS['update_available_text'], $texts['update_available_text']);
-        } finally {
-            // The transaction rolls back the fixture writes. Clear the non-transactional cache as well.
-            $this->service(CacheService::class)->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId);
-            $this->service(CacheService::class)->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $preferencesPageId);
-        }
+        $this->service(CacheService::class)->withCategory(CacheService::CATEGORY_TEXTS)->invalidateCategory();
+        $this->forgetCmsDefaultLanguageCaches();
+        parent::tearDown();
     }
 
-    /** @param list<array{fieldId: int, languageId: int, content: string}> $fields */
-    private function writePage(int $pageId, string $token, array $fields): void
+    /**
+     * The texts are the system texts `mobile.*`: an override in the requested language, else the default language's
+     * override, else the shipped English text. Markup an override holds is dropped (the app draws plain text).
+     */
+    public function testReadsSystemTextsAndFallsBackFromGermanToDefaultThenShipped(): void
     {
-        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::ADMIN_PAGES . '/' . $pageId, [
-            'pageData' => new \stdClass(),
-            'fields' => $fields,
-        ], $token));
+        $db = $this->service(EntityManagerInterface::class)->getConnection();
+        $german = self::coerceInt($db->fetchOne("SELECT id FROM languages WHERE locale = 'de-CH'"));
+        $english = self::coerceInt($db->fetchOne("SELECT id FROM languages WHERE locale = 'en-GB'"));
+        $store = $this->service(TextStore::class);
+        $path = self::VERSION_ENDPOINT . '?language_id=' . $german;
+        $this->writeCmsDefaultLanguage($english);
+
+        $this->writeOverrides($store, $english, ['qa Default title', 'qa Default required', 'qa Default available']);
+        $this->writeOverrides($store, $german, ['qa Aktualisierung nötig', 'qa Bitte aktualisieren.', '<p>qa Neue App &amp; Funktionen verfügbar.</p>']);
+
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $path));
+        $texts = $this->assertTextsShape($data);
+        self::assertSame('qa Aktualisierung nötig', $texts['update_required_title']);
+        self::assertSame('qa Bitte aktualisieren.', $texts['update_required_text']);
+        self::assertSame('qa Neue App & Funktionen verfügbar.', $texts['update_available_text']);
+        $blocked = $this->assertUpdateRequired(self::LANGUAGES . '?language_id=' . $german);
+        self::assertSame($data, $blocked);
+
+        $this->deleteOverrides($store, $german);
+        $texts = $this->assertTextsShape($this->assertEnvelopeSuccess($this->jsonRequest('GET', $path)));
+        self::assertSame('qa Default title', $texts['update_required_title']);
+        self::assertSame('qa Default required', $texts['update_required_text']);
+        self::assertSame('qa Default available', $texts['update_available_text']);
+
+        $this->deleteOverrides($store, $english);
+        $texts = $this->assertTextsShape($this->assertEnvelopeSuccess($this->jsonRequest('GET', $path)));
+        self::assertSame('Update required', $texts['update_required_title']);
+        self::assertSame('Please update the app to continue.', $texts['update_required_text']);
+        self::assertSame('A new version of the app is available.', $texts['update_available_text']);
+    }
+
+    /** @param list<string> $contents the three texts of {@see self::OVERRIDDEN}, in that order */
+    private function writeOverrides(TextStore $store, int $languageId, array $contents): void
+    {
+        foreach (self::OVERRIDDEN as $index => $key) {
+            $store->write(TextStore::OWNER_SYSTEM, 0, $key, $languageId, $contents[$index]);
+        }
+        $this->service(CacheService::class)->withCategory(CacheService::CATEGORY_TEXTS)->invalidateCategory();
+    }
+
+    private function deleteOverrides(TextStore $store, int $languageId): void
+    {
+        foreach (self::OVERRIDDEN as $key) {
+            $store->delete(TextStore::OWNER_SYSTEM, 0, $key, $languageId);
+        }
+        $this->service(CacheService::class)->withCategory(CacheService::CATEGORY_TEXTS)->invalidateCategory();
     }
 
     /** @return array<string, mixed> */
@@ -226,12 +204,12 @@ final class ClientVersionControllerTest extends QaWebTestCase
         self::assertArrayHasKey('texts', $data);
         $texts = self::asArray($data['texts']);
         $shaped = [];
-        foreach (array_keys(MobileAppTextDefaults::TEXTS) as $key) {
+        foreach (array_keys(MobileAppTextService::WIRE_KEYS) as $key) {
             self::assertArrayHasKey($key, $texts);
             self::assertIsString($texts[$key]);
             $shaped[$key] = $texts[$key];
         }
-        self::assertSame(array_keys(MobileAppTextDefaults::TEXTS), array_keys($shaped));
+        self::assertSame(array_keys(MobileAppTextService::WIRE_KEYS), array_keys($shaped));
 
         return $shaped;
     }
