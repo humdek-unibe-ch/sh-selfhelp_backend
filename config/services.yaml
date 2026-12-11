@@ -252,6 +252,11 @@ services:
         arguments:
             $env: '%kernel.environment%'
 
+    # The system text catalogue: one YAML file per area (server, web, mobile, mail).
+    App\Service\Text\SystemTextCatalogue:
+        arguments:
+            $catalogueDir: '%kernel.project_dir%/config/texts'
+
     # Plugin layer realtime publisher â€” wraps the Mercure hub.
     App\Plugin\Realtime\PluginRealtimePublisher:
         arguments:
