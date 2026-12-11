@@ -152,7 +152,7 @@ final class DataRevisionTest extends QaKernelTestCase
         self::assertSame(2, $this->versionOf($recordId));
         self::assertSame('delete', $this->revisionRow($recordId, 2)['operation']);
         self::assertSame([], $this->revisions->revisionChanges($recordId, 2), 'A delete changes no value.');
-        self::assertSame('doomed', $this->revisions->stateAt($recordId, 2)['title|1']->value, 'The content is still readable from the history.');
+        self::assertSame('doomed', $this->revisions->stateAt($recordId, 2)['title|0']->value, 'The content is still readable from the history.');
 
         // A delete based on a stale version is refused too.
         $other = $this->save('qa_rev_delete', ['title' => 'other']);
@@ -185,11 +185,11 @@ final class DataRevisionTest extends QaKernelTestCase
         self::assertSame('update', $this->revisionRow($recordId, 2)['operation']);
 
         $first = $this->revisions->stateAt($recordId, 1);
-        self::assertSame('Old title', $first['title|1']->value);
-        self::assertSame('Old body', $first['body|1']->value);
+        self::assertSame('Old title', $first['title|0']->value);
+        self::assertSame('Old body', $first['body|0']->value);
         $second = $this->revisions->stateAt($recordId, 2);
-        self::assertSame('New title', $second['title|1']->value);
-        self::assertSame('Old body', $second['body|1']->value);
+        self::assertSame('New title', $second['title|0']->value);
+        self::assertSame('Old body', $second['body|0']->value);
     }
 
     public function testARevertReusesTheStoredValueInsteadOfStoringItAgain(): void
@@ -244,15 +244,15 @@ final class DataRevisionTest extends QaKernelTestCase
 
         foreach ($expected as $version => $status) {
             $state = $this->revisions->stateAt($recordId, $version);
-            self::assertSame($status, $state['status|1']->value, "status at version $version");
-            self::assertSame($large, $state['attachment|1']->value, "attachment at version $version");
+            self::assertSame($status, $state['status|0']->value, "status at version $version");
+            self::assertSame($large, $state['attachment|0']->value, "attachment at version $version");
         }
     }
 
     public function testTranslatedFieldsKeepTheirLanguage(): void
     {
-        // Two real languages: a text under id 1 is refused (the language-independent row holds no translatable text).
-        $languages = array_map(fn (mixed $id): int => $this->asInt($id), $this->db->fetchFirstColumn('SELECT id FROM languages WHERE id <> 1 ORDER BY id LIMIT 2'));
+        // Two real languages: every language is one a text is written in.
+        $languages = array_map(fn (mixed $id): int => $this->asInt($id), $this->db->fetchFirstColumn('SELECT id FROM languages ORDER BY id LIMIT 2'));
         self::assertCount(2, $languages);
         [$language, $other] = $languages;
         $this->actAs(QaBaselineFixture::QA_USER_EMAIL);
@@ -291,7 +291,7 @@ final class DataRevisionTest extends QaKernelTestCase
 
         $changes = $this->revisions->revisionChanges($recordId, 2);
         self::assertSame('target!!', $changes[0]['after'], 'The bytes are compared; a matching digest alone is not reuse.');
-        self::assertSame('target!!', $this->revisions->stateAt($recordId, 2)['title|1']->value);
+        self::assertSame('target!!', $this->revisions->stateAt($recordId, 2)['title|0']->value);
     }
 
     public function testValuesAreNeverSharedBetweenRecords(): void
@@ -496,7 +496,7 @@ final class DataRevisionTest extends QaKernelTestCase
     private function currentValue(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages IS NULL',
             ['id' => $recordId, 'k' => $fieldKey],
         );
 

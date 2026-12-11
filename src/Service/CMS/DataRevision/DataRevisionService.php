@@ -120,7 +120,8 @@ final class DataRevisionService extends BaseService
     public function assertExpectedVersion(int $recordId, int $currentVersion, ?int $expectedVersion, bool $required = false): void
     {
         if ($required && ($expectedVersion === null || $expectedVersion < 1)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'expected_version_required',
                 'The version of the entry you are changing is required (expected_version).',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'expected_version_required', 'record_id' => $recordId],
@@ -554,7 +555,8 @@ final class DataRevisionService extends BaseService
 
     private function conflict(int $recordId, int $expectedVersion, int $currentVersion): ServiceException
     {
-        return new ServiceException(
+        return ServiceException::withText(
+            'stale_version',
             'This entry was changed by someone else after you opened it. Reload it to see the current version.',
             Response::HTTP_CONFLICT,
             [

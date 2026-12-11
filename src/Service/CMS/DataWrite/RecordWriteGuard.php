@@ -57,7 +57,8 @@ class RecordWriteGuard extends BaseService
                 continue;
             }
             if ($this->dataColumnService->isReservedKey($key) || in_array($key, ['timestamp', 'version'], true)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'protected_field',
                     sprintf('The field "%s" is not a value a person can set.', $key),
                     Response::HTTP_BAD_REQUEST,
                     ['reason' => 'protected_field', 'fields' => [$key]],
@@ -72,7 +73,8 @@ class RecordWriteGuard extends BaseService
         // The entry an update changes is named either by its number or by field values (the documented
         // alternative selection), never by both and never by an empty or malformed selection: an empty
         // selection must not fall back to "the first record of the table".
-        $invalid = fn (string $message): ServiceException => new ServiceException(
+        $invalid = fn (string $message): ServiceException => ServiceException::withText(
+            'unsupported_target_selection',
             $message,
             Response::HTTP_BAD_REQUEST,
             ['reason' => 'unsupported_target_selection'],

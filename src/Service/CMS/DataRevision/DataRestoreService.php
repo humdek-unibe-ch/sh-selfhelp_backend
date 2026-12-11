@@ -128,14 +128,14 @@ final class DataRestoreService extends BaseService
         foreach ($plan->changes as $change) {
             if ($change['action'] === 'remove') {
                 $db->executeStatement(
-                    'DELETE FROM data_cells WHERE id_data_rows = :row AND id_data_cols = :col AND id_languages = :lang',
+                    'DELETE FROM data_cells WHERE id_data_rows = :row AND id_data_cols = :col AND language_key = :lang',
                     ['row' => $plan->recordId, 'col' => $change['column_id'], 'lang' => $change['language_id']],
                 );
                 continue;
             }
 
             $db->executeStatement(
-                'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) VALUES (:row, :col, :lang, :value)'
+                'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) VALUES (:row, :col, NULLIF(:lang, 0), :value)'
                 . ' ON DUPLICATE KEY UPDATE value = VALUES(value)',
                 [
                     'row' => $plan->recordId,
@@ -165,7 +165,7 @@ final class DataRestoreService extends BaseService
         if ($column === null) {
             return $blocker(RestorePlan::REASON_FIELD_MISSING);
         }
-        if (!isset($languages[$field->languageId ?? 0])) {
+        if ($field->languageId !== null && !isset($languages[$field->languageId])) {
             return $blocker(RestorePlan::REASON_LANGUAGE_MISSING);
         }
         if (!DataColValueType::reads($column['type'], $field->value)) {

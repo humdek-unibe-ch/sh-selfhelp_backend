@@ -224,7 +224,8 @@ final class AdminDataControllerTest extends QaWebTestCase
         self::assertSame(500, $response->getStatusCode());
         $envelope = json_decode((string) $response->getContent(), true);
         self::assertIsArray($envelope);
-        self::assertSame('Export failed', $envelope['error'] ?? $envelope['message'] ?? null);
+        self::assertSame('export_failed', $envelope['error'] ?? null);
+        self::assertSame('Export failed', $envelope['message'] ?? null);
         $logged = array_filter(
             $records->getRecords(),
             static fn ($record): bool => $record->message === 'Data table export failed'

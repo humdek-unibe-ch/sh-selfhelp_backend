@@ -141,8 +141,8 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         $edit = $this->db->fetchAssociative("SELECT id_users, id_impersonating_users FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 2", ['id' => $otherRecord]);
         self::assertIsArray($edit);
         self::assertNull($edit['id_users'], 'The erased person is no longer named on the history of somebody else\'s record.');
-        self::assertSame('other, edited by the owner', $this->revisions->stateAt($otherRecord, 2)['title|1']->value, 'What they wrote stays: it belongs to the other record.');
-        self::assertSame('other', $this->revisions->stateAt($otherRecord, 1)['title|1']->value);
+        self::assertSame('other, edited by the owner', $this->revisions->stateAt($otherRecord, 2)['title|0']->value, 'What they wrote stays: it belongs to the other record.');
+        self::assertSame('other', $this->revisions->stateAt($otherRecord, 1)['title|0']->value);
     }
 
     public function testAFileThatASurvivingValueStillNamesIsNotDeleted(): void
@@ -222,8 +222,8 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertSame(2, $this->versionOf($recordId));
         self::assertNull($this->revisionActor($recordId, 2));
         self::assertSame('by editor', $this->currentValue($recordId, 'title'));
-        self::assertSame('by editor', $this->revisions->stateAt($recordId, 2)['title|1']->value);
-        self::assertSame('by owner', $this->revisions->stateAt($recordId, 1)['title|1']->value);
+        self::assertSame('by editor', $this->revisions->stateAt($recordId, 2)['title|0']->value);
+        self::assertSame('by owner', $this->revisions->stateAt($recordId, 1)['title|0']->value);
     }
 
     public function testDeletingATableKeepsItsHistoryAndFilesAndErasingItRemovesThemAndNothingOfOtherTables(): void
@@ -452,7 +452,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
     private function currentValue(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages IS NULL',
             ['id' => $recordId, 'k' => $fieldKey],
         );
 

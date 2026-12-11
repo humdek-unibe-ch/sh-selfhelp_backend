@@ -16,11 +16,11 @@ use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Stores one record save: updates the cells of an existing record or creates a new
@@ -60,8 +60,8 @@ class RecordRowWriter extends BaseService
             $this->throwNotFound('Data table not found for record');
         }
 
-        // C10: a per-language value of a translatable column names a real language, never language id 1.
-        $this->assertTranslationsNameRealLanguages($data);
+        // C10: a per-language value of a translatable column names a language that exists.
+        $this->assertTranslationsNameKnownLanguages($data);
 
         // The record lock serialises the writers of this record. A save based on
         // an older version stops here, before anything is written, and so does a
@@ -114,27 +114,23 @@ class RecordRowWriter extends BaseService
                     }
                 }
             } else {
-                // Single language field (language-independent row)
-                $defaultLanguage = $this->entityManager->getRepository(Language::class)->find(Language::INDEPENDENT_ID);
-                if ($defaultLanguage) {
-                    // Find existing cell or create new one for the language-independent row
-                    $dataCell = $this->entityManager->getRepository(DataCell::class)
-                        ->findOneBy(['dataRow' => $dataRow, 'dataCol' => $column, 'language' => $defaultLanguage]);
+                // A plain value is the same for everybody: the cell without a language.
+                // Find existing cell or create new one.
+                $dataCell = $this->entityManager->getRepository(DataCell::class)
+                    ->findOneBy(['dataRow' => $dataRow, 'dataCol' => $column, 'language' => null]);
 
-                    if (!$dataCell) {
-                        $dataCell = new DataCell();
-                        $dataCell->setDataRow($dataRow);
-                        $dataCell->setDataCol($column);
-                        $dataCell->setLanguage($defaultLanguage);
-                        $this->entityManager->persist($dataCell);
-                    }
-
-                    //if field value is empty array, set it to []
-                    if (is_array($fieldValue) && empty($fieldValue)) {
-                        $fieldValue = '[]';
-                    }
-                    $dataCell->setValue($this->asString($fieldValue));
+                if (!$dataCell) {
+                    $dataCell = new DataCell();
+                    $dataCell->setDataRow($dataRow);
+                    $dataCell->setDataCol($column);
+                    $this->entityManager->persist($dataCell);
                 }
+
+                //if field value is empty array, set it to []
+                if (is_array($fieldValue) && empty($fieldValue)) {
+                    $fieldValue = '[]';
+                }
+                $dataCell->setValue($this->asString($fieldValue));
             }
         }
 
@@ -177,9 +173,9 @@ class RecordRowWriter extends BaseService
      */
     public function createNewRecord(DataTable $dataTable, array $data, string $transactionBy, ?array $fieldLabels, RecordWriteContext $context): int
     {
-        // C10: a per-language value of a translatable column names a real language, never language id 1. Refused
-        // before the row is created, so nothing is written.
-        $this->assertTranslationsNameRealLanguages($data);
+        // C10: a per-language value of a translatable column names a language that exists. Refused before the row
+        // is created, so nothing is written.
+        $this->assertTranslationsNameKnownLanguages($data);
 
         // Create data row
         $dataRow = new DataRow();
@@ -223,20 +219,16 @@ class RecordRowWriter extends BaseService
                     }
                 }
             } else {
-                // Single language field (language-independent row)
-                $defaultLanguage = $this->entityManager->getRepository(Language::class)->find(Language::INDEPENDENT_ID);
-                if ($defaultLanguage) {
-                    $dataCell = new DataCell();
-                    $dataCell->setDataRow($dataRow);
-                    $dataCell->setDataCol($column);
-                    $dataCell->setLanguage($defaultLanguage);
-                    //if field value is empty array, set it to []
-                    if (is_array($fieldValue) && empty($fieldValue)) {
-                        $fieldValue = '[]';
-                    }
-                    $dataCell->setValue($this->asString($fieldValue));
-                    $this->entityManager->persist($dataCell);
+                // A plain value is the same for everybody: the cell without a language
+                $dataCell = new DataCell();
+                $dataCell->setDataRow($dataRow);
+                $dataCell->setDataCol($column);
+                //if field value is empty array, set it to []
+                if (is_array($fieldValue) && empty($fieldValue)) {
+                    $fieldValue = '[]';
                 }
+                $dataCell->setValue($this->asString($fieldValue));
+                $this->entityManager->persist($dataCell);
             }
         }
 
@@ -265,16 +257,16 @@ class RecordRowWriter extends BaseService
 
     /**
      * The per-language form of a value (`[{language_id, value}, ...]`) is how a translatable column gets its cells: one
-     * per real language. An entry under language id 1 with text in it would store translatable text where no reader
-     * looks for it (contract C10), so the whole write is refused before it starts. A plain value (a single value, a list
-     * of choices) is a language-independent record value and keeps writing to id 1.
+     * per language. An entry naming a language that does not exist would be dropped, so the whole write is refused
+     * before it starts (contract C10). A plain value (a single value, a list of choices) is the same for everybody and
+     * is stored in the cell without a language.
      *
      * @param array<string, mixed> $data
-     * @throws ServiceException 400 `language_independent_not_translatable`
+     * @throws ServiceException 400 `language_unknown`
      */
-    private function assertTranslationsNameRealLanguages(array $data): void
+    private function assertTranslationsNameKnownLanguages(array $data): void
     {
-        foreach ($data as $fieldName => $fieldValue) {
+        foreach ($data as $fieldValue) {
             if (!is_array($fieldValue) || !isset($fieldValue[0]) || !is_array($fieldValue[0]) || !isset($fieldValue[0]['language_id'])) {
                 continue;
             }
@@ -282,12 +274,10 @@ class RecordRowWriter extends BaseService
                 if (!is_array($entry) || !isset($entry['language_id']) || !is_numeric($entry['language_id'])) {
                     continue;
                 }
-                $value = $entry['value'] ?? null;
-                TranslatableWriteGuard::assertAllowed(
-                    (int) $entry['language_id'],
-                    is_scalar($value) ? (string) $value : null,
-                    sprintf('record column %s', (string) $fieldName),
-                );
+                $languageId = (int) $entry['language_id'];
+                if ($this->entityManager->getRepository(Language::class)->find($languageId) === null) {
+                    throw new ServiceException('language_unknown', Response::HTTP_BAD_REQUEST, ['code' => 'language_unknown', 'language_id' => $languageId]);
+                }
             }
         }
     }

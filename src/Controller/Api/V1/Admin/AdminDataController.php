@@ -8,7 +8,6 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Entity\DataTable;
-use App\Entity\Language;
 use App\Controller\Api\V1\Frontend\FormFileController;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
@@ -28,6 +27,7 @@ use App\Service\Core\LookupService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Service\CMS\DataQuery\AnalysisScope;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Security\DeletedListAccess;
 use Psr\Log\LoggerInterface;
@@ -122,7 +122,7 @@ class AdminDataController extends AbstractController
         try {
             $tableName = (string) $request->query->get('table_name', '');
             if ($tableName === '') {
-                return $this->responseFormatter->formatError('Missing or invalid table_name', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('invalid_table_name', Response::HTTP_BAD_REQUEST, message: 'Missing or invalid table_name');
             }
 
             $dataTable = $this->requireTable($tableName);
@@ -132,7 +132,7 @@ class AdminDataController extends AbstractController
 
             $userId = $request->query->has('user_id') ? (int) $request->query->get('user_id') : null;
             $excludeDeleted = filter_var($request->query->get('exclude_deleted', 'true'), FILTER_VALIDATE_BOOLEAN);
-            $languageId = $request->query->has('language_id') ? (int) $request->query->get('language_id') : Language::INDEPENDENT_ID;
+            $languageId = $request->query->has('language_id') ? (int) $request->query->get('language_id') : DataQuery::NO_LANGUAGE;
 
             // The data browser is an analysis read: records of test users (`include_test=1`) and excluded records
             // (`include_excluded=1`) are left out unless asked for, and every row carries the marks (C11, C12).
@@ -144,7 +144,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to fetch data', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_fetch_data', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to fetch data');
         }
     }
 
@@ -157,7 +157,7 @@ class AdminDataController extends AbstractController
         try {
             $tableName = $request->query->get('table_name');
             if (!$tableName) {
-                return $this->responseFormatter->formatError('table_name parameter is required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('table_name_required', Response::HTTP_BAD_REQUEST, message: 'table_name parameter is required');
             }
 
             $dataTable = $this->requireTable($tableName);
@@ -178,7 +178,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to delete record', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_delete_record', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to delete record');
         }
     }
 
@@ -200,7 +200,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to restore data table', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_restore_data_table', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to restore data table');
         }
     }
 
@@ -229,7 +229,7 @@ class AdminDataController extends AbstractController
         } catch (RequestValidationException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to erase data table', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_erase_data_table', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to erase data table');
         }
     }
 
@@ -251,7 +251,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to restore column', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_restore_column', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to restore column');
         }
     }
 
@@ -295,7 +295,7 @@ class AdminDataController extends AbstractController
                 : [];
             $reason = isset($body['reason']) && is_string($body['reason']) ? trim($body['reason']) : null;
             if ($exclude && ($reason === null || $reason === '')) {
-                return $this->responseFormatter->formatError('A reason is required to exclude a record', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('reason_required', Response::HTTP_BAD_REQUEST, message: 'A reason is required to exclude a record');
             }
             if ($reason === '') {
                 $reason = null;
@@ -312,9 +312,13 @@ class AdminDataController extends AbstractController
         } catch (RequestValidationException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($exclude ? 'Failed to exclude record' : 'Failed to include record', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError(
+                $exclude ? 'record_exclusion_failed' : 'record_inclusion_failed',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: $exclude ? 'Failed to exclude record' : 'Failed to include record',
+            );
         }
     }
 
@@ -331,13 +335,13 @@ class AdminDataController extends AbstractController
 
             $deleted = $this->dataTableService->deleteDataTable($tableName);
             if (!$deleted) {
-                return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_not_found', Response::HTTP_NOT_FOUND, message: 'Data table not found');
             }
             return $this->responseFormatter->formatSuccess(['deleted' => true]);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to delete data table', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_delete_data_table', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to delete data table');
         }
     }
 
@@ -358,13 +362,13 @@ class AdminDataController extends AbstractController
 
             $result = $this->columnAdmin->deleteColumns($tableName, $columns);
             if ($result === false) {
-                return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_not_found', Response::HTTP_NOT_FOUND, message: 'Data table not found');
             }
             return $this->responseFormatter->formatSuccess(['deleted_column_count' => $result]);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to delete columns', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_delete_columns', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to delete columns');
         }
     }
 
@@ -386,13 +390,13 @@ class AdminDataController extends AbstractController
                 $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.data.delete_columns')
             );
             if ($columns === false) {
-                return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_not_found', Response::HTTP_NOT_FOUND, message: 'Data table not found');
             }
             return $this->responseFormatter->formatSuccess(['columns' => $columns], 'responses/admin/data_table_columns');
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to fetch columns', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_fetch_columns', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to fetch columns');
         }
     }
 
@@ -418,7 +422,7 @@ class AdminDataController extends AbstractController
 
             $updated = $this->columnAdmin->updateColumnDisplayName($tableName, $fieldKey, $displayName);
             if ($updated === false) {
-                return $this->responseFormatter->formatError('Data table or column not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_column_not_found', Response::HTTP_NOT_FOUND, message: 'Data table or column not found');
             }
 
             return $this->responseFormatter->formatSuccess(['updated' => true]);
@@ -427,7 +431,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to update column display name', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_update_column_display_name', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to update column display name');
         }
     }
 
@@ -453,7 +457,7 @@ class AdminDataController extends AbstractController
 
             $updated = $this->dataTableService->setDataTableDisplayNameCurated($tableName, $displayName);
             if ($updated === false) {
-                return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_not_found', Response::HTTP_NOT_FOUND, message: 'Data table not found');
             }
 
             return $this->responseFormatter->formatSuccess(['updated' => true]);
@@ -462,7 +466,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to update data table display name', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_update_data_table_display', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to update data table display name');
         }
     }
 
@@ -479,11 +483,11 @@ class AdminDataController extends AbstractController
 
             $format = strtolower((string) $request->query->get('format', 'csv'));
             if (!in_array($format, ['csv', 'json', 'xlsx'], true)) {
-                return $this->responseFormatter->formatError('format must be csv, json or xlsx', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('invalid_format', Response::HTTP_BAD_REQUEST, message: 'format must be csv, json or xlsx');
             }
 
             $userId = $request->query->has('user_id') ? (int) $request->query->get('user_id') : null;
-            $languageId = $request->query->has('language_id') ? (int) $request->query->get('language_id') : Language::INDEPENDENT_ID;
+            $languageId = $request->query->has('language_id') ? (int) $request->query->get('language_id') : DataQuery::NO_LANGUAGE;
             $excludeDeleted = filter_var($request->query->get('exclude_deleted', 'true'), FILTER_VALIDATE_BOOLEAN);
 
             // Records of test users (`include_test=1`) and excluded records (`include_excluded=1`) are left out
@@ -504,7 +508,7 @@ class AdminDataController extends AbstractController
         } catch (\Throwable $e) {
             // Log the cause: the generic answer alone hides it, also in CI (F432).
             $this->logger->error('Data table export failed', ['table' => $tableName, 'exception' => $e]);
-            return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('export_failed', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Export failed');
         }
     }
 
@@ -525,7 +529,7 @@ class AdminDataController extends AbstractController
             ));
             $zipPath = $this->formFileUploadService->zipTableFiles($tableName, $recordIds);
             if ($zipPath === null) {
-                return $this->responseFormatter->formatError('No files found for these records', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('no_files_found', Response::HTTP_NOT_FOUND, message: 'No files found for these records');
             }
             $label = $dataTable->getDisplayName() ?? $dataTable->getName() ?? $tableName;
 
@@ -533,7 +537,7 @@ class AdminDataController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Download failed', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('download_failed', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Download failed');
         }
     }
 
@@ -552,7 +556,7 @@ class AdminDataController extends AbstractController
             $tableNames = $this->toStringList($data['table_names'] ?? []);
             $format = strtolower($this->asStringField($data, 'format', 'csv'));
             $userId = isset($data['user_id']) && is_int($data['user_id']) ? $data['user_id'] : null;
-            $languageId = isset($data['language_id']) && is_int($data['language_id']) ? $data['language_id'] : Language::INDEPENDENT_ID;
+            $languageId = isset($data['language_id']) && is_int($data['language_id']) ? $data['language_id'] : DataQuery::NO_LANGUAGE;
             $excludeDeleted = $this->asBoolField($data, 'exclude_deleted', true);
             // Records of test users and excluded records are left out unless asked for (C11, C12).
             $analysis = new AnalysisScope(
@@ -577,7 +581,7 @@ class AdminDataController extends AbstractController
         } catch (\Throwable $e) {
             // Log the cause: the generic answer alone hides it, also in CI (F432).
             $this->logger->error('Data tables export failed', ['exception' => $e]);
-            return $this->responseFormatter->formatError('Export failed', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('export_failed', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Export failed');
         }
     }
 
@@ -594,13 +598,13 @@ class AdminDataController extends AbstractController
 
             $columnNames = $this->columnAdmin->getColumnsNames($tableName);
             if ($columnNames === false) {
-                return $this->responseFormatter->formatError('Data table not found', Response::HTTP_NOT_FOUND);
+                return $this->responseFormatter->formatError('data_table_not_found', Response::HTTP_NOT_FOUND, message: 'Data table not found');
             }
             return $this->responseFormatter->formatSuccess(['columnNames' => $columnNames]);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError('Failed to fetch column names', Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatError('failed_fetch_column_names', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to fetch column names');
         }
     }
 
@@ -653,7 +657,7 @@ class AdminDataController extends AbstractController
             $from = (int) $request->query->get('from', 0);
             $to = (int) $request->query->get('to', 0);
             if ($from < 1 || $to < 1) {
-                return $this->responseFormatter->formatError('from and to versions are required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('versions_required', Response::HTTP_BAD_REQUEST, message: 'from and to versions are required');
             }
             $data = $this->recordHistory->compare($tableName, $recordId, $userId, $from, $to);
 
@@ -680,7 +684,7 @@ class AdminDataController extends AbstractController
             $versionRaw = $body['version'] ?? null;
             $version = is_numeric($versionRaw) ? (int) $versionRaw : 0;
             if ($version < 1) {
-                return $this->responseFormatter->formatError('version is required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('version_required', Response::HTTP_BAD_REQUEST, message: 'version is required');
             }
             $dryRun = ($body['dry_run'] ?? false) === true;
             $expectedRaw = $body['expected_version'] ?? null;
@@ -717,7 +721,7 @@ class AdminDataController extends AbstractController
                 $userId,
                 $version,
                 $fieldKey,
-                max(Language::INDEPENDENT_ID, (int) $request->query->get('file_language', Language::INDEPENDENT_ID)),
+                max(DataQuery::NO_LANGUAGE, (int) $request->query->get('file_language', DataQuery::NO_LANGUAGE)),
                 max(0, (int) $request->query->get('index', 0)),
             );
             $response = new BinaryFileResponse($file['absolutePath']);
@@ -729,7 +733,7 @@ class AdminDataController extends AbstractController
 
             return $response;
         } catch (ServiceException $e) {
-            return new Response($e->getMessage(), $e->getCode() >= 400 ? $e->getCode() : Response::HTTP_NOT_FOUND);
+            return new Response($e->displayText(), $e->getCode() >= 400 ? $e->getCode() : Response::HTTP_NOT_FOUND);
         }
     }
 
@@ -738,7 +742,7 @@ class AdminDataController extends AbstractController
     {
         $userId = $this->userContextService->getCurrentUser()?->getId();
         if ($userId === null) {
-            throw new ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('user_not_authenticated', 'User not authenticated', Response::HTTP_UNAUTHORIZED);
         }
 
         return $userId;
@@ -749,7 +753,7 @@ class AdminDataController extends AbstractController
     {
         $dataTable = $this->dataService->getDataTableByName($tableName);
         if (!$dataTable) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         return $dataTable;
@@ -759,7 +763,7 @@ class AdminDataController extends AbstractController
     private function requireAccess(int $userId, int $tableId, int $permission): void
     {
         if (!$this->dataTableService->canAccessDataTable($userId, $tableId, $permission)) {
-            throw new ServiceException('Access denied', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -767,7 +771,7 @@ class AdminDataController extends AbstractController
     {
         $user = $this->userContextService->getCurrentUser();
         if ($user === null) {
-            throw new ServiceException('Authentication required', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
         }
 
         return (int) $user->getId();
