@@ -1,0 +1,245 @@
+{
+    "description": "Cases of the text key encoder (rule 3.2 of the text store). Both suites read this file: the backend (tests/Unit/Text/TextKeyTest.php, TextKey::segment, ::item, ::parseItem, ::assertValid) and @selfhelp/shared (src/texts/textKey.test.ts, encodeTextKeySegment, textItemKey, parseTextItemKey, textKeyFits). A segment that comes from a value keeps A-Za-z0-9_~- and escapes every other UTF-8 byte as %XX with upper-case hex (the dot and the percent sign included). A key is ASCII, case-sensitive, compared byte for byte and at most maxKeyBytes bytes long.",
+    "maxKeyBytes": 191,
+    "segments": [
+        {
+            "name": "a plain value stays as it is",
+            "input": "open",
+            "expected": "open"
+        },
+        {
+            "name": "digits and the unreserved punctuation stay",
+            "input": "a-b_c~d007",
+            "expected": "a-b_c~d007"
+        },
+        {
+            "name": "upper and lower case are kept and stay distinct (A)",
+            "input": "A",
+            "expected": "A"
+        },
+        {
+            "name": "upper and lower case are kept and stay distinct (a)",
+            "input": "a",
+            "expected": "a"
+        },
+        {
+            "name": "a dot is escaped, so a dot in a key always separates segments",
+            "input": "a.b",
+            "expected": "a%2Eb"
+        },
+        {
+            "name": "a literal percent escape is escaped again",
+            "input": "a%2Eb",
+            "expected": "a%252Eb"
+        },
+        {
+            "name": "a percent sign alone",
+            "input": "100%",
+            "expected": "100%25"
+        },
+        {
+            "name": "a space",
+            "input": "a b",
+            "expected": "a%20b"
+        },
+        {
+            "name": "slash and colon",
+            "input": "a/b:c",
+            "expected": "a%2Fb%3Ac"
+        },
+        {
+            "name": "an at sign (the portable section token)",
+            "input": "@section:qa_name",
+            "expected": "%40section%3Aqa_name"
+        },
+        {
+            "name": "a multibyte letter is one escape per UTF-8 byte",
+            "input": "ä",
+            "expected": "%C3%A4"
+        },
+        {
+            "name": "hex digits are upper case",
+            "input": "ÿ",
+            "expected": "%C3%BF"
+        },
+        {
+            "name": "a letter outside the Latin range",
+            "input": "Ж",
+            "expected": "%D0%96"
+        },
+        {
+            "name": "four bytes (an emoji)",
+            "input": "😀",
+            "expected": "%F0%9F%98%80"
+        },
+        {
+            "name": "an empty value",
+            "input": "",
+            "expected": ""
+        }
+    ],
+    "items": [
+        {
+            "name": "a plain option value",
+            "property": "options",
+            "itemId": "open",
+            "member": null,
+            "expected": "options.open"
+        },
+        {
+            "name": "a value with a dot",
+            "property": "options",
+            "itemId": "a.b",
+            "member": null,
+            "expected": "options.a%2Eb"
+        },
+        {
+            "name": "a literal escape in a value",
+            "property": "options",
+            "itemId": "a%2Eb",
+            "member": null,
+            "expected": "options.a%252Eb"
+        },
+        {
+            "name": "A and a are two keys (A)",
+            "property": "options",
+            "itemId": "A",
+            "member": null,
+            "expected": "options.A"
+        },
+        {
+            "name": "A and a are two keys (a)",
+            "property": "options",
+            "itemId": "a",
+            "member": null,
+            "expected": "options.a"
+        },
+        {
+            "name": "a multibyte value",
+            "property": "options",
+            "itemId": "Käse",
+            "member": null,
+            "expected": "options.K%C3%A4se"
+        },
+        {
+            "name": "a list column (the first text member has no part)",
+            "property": "list_columns",
+            "itemId": "section_240",
+            "member": null,
+            "expected": "list_columns.section_240"
+        },
+        {
+            "name": "a later text member is a segment",
+            "property": "cards",
+            "itemId": "x",
+            "member": "subtitle",
+            "expected": "cards.x.subtitle"
+        },
+        {
+            "name": "an id with a dot and a member",
+            "property": "cards",
+            "itemId": "x.y",
+            "member": "sub title",
+            "expected": "cards.x%2Ey.sub%20title"
+        }
+    ],
+    "parsedItems": [
+        {
+            "name": "an item key",
+            "key": "options.open",
+            "expected": {
+                "property": "options",
+                "itemId": "open",
+                "member": null
+            }
+        },
+        {
+            "name": "an escaped dot is part of the id",
+            "key": "options.a%2Eb",
+            "expected": {
+                "property": "options",
+                "itemId": "a.b",
+                "member": null
+            }
+        },
+        {
+            "name": "an escaped percent is a percent",
+            "key": "options.a%252Eb",
+            "expected": {
+                "property": "options",
+                "itemId": "a%2Eb",
+                "member": null
+            }
+        },
+        {
+            "name": "a multibyte id",
+            "key": "options.K%C3%A4se",
+            "expected": {
+                "property": "options",
+                "itemId": "Käse",
+                "member": null
+            }
+        },
+        {
+            "name": "a member",
+            "key": "cards.x.subtitle",
+            "expected": {
+                "property": "cards",
+                "itemId": "x",
+                "member": "subtitle"
+            }
+        },
+        {
+            "name": "a plain field name is no item key",
+            "key": "label",
+            "expected": null
+        },
+        {
+            "name": "four segments are no item key",
+            "key": "a.b.c.d",
+            "expected": null
+        },
+        {
+            "name": "an empty segment is no item key",
+            "key": "options..x",
+            "expected": null
+        }
+    ],
+    "limit": [
+        {
+            "name": "a key of exactly 191 bytes fits",
+            "property": "options",
+            "itemId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "member": null,
+            "fits": true
+        },
+        {
+            "name": "a key of 192 bytes does not",
+            "property": "options",
+            "itemId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "member": null,
+            "fits": false
+        },
+        {
+            "name": "the bytes are counted after the encoding (30 letters of 6 bytes)",
+            "property": "options",
+            "itemId": "ääääääääääääääääääääääääääääää",
+            "member": null,
+            "fits": true
+        },
+        {
+            "name": "the bytes are counted after the encoding (31 letters of 6 bytes)",
+            "property": "options",
+            "itemId": "äääääääääääääääääääääääääääääää",
+            "member": null,
+            "fits": false
+        },
+        {
+            "name": "a member counts too",
+            "property": "cards",
+            "itemId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "member": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "fits": false
+        }
+    ]
+}

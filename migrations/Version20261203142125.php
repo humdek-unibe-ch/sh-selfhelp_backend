@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
-use App\Service\System\MobileAppTextDefaults;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
@@ -17,11 +16,61 @@ use Doctrine\Migrations\AbstractMigration;
  * Mobile app texts page (`sh-mobile-config`) plus the public client-version route.
  *
  * Seeds page type `mobile_config`, page `sh-mobile-config`, nine translatable fields
- * with titles/help and English defaults in the effective default language, and the
- * public `client_version_get` route.
+ * with titles/help, and the public `client_version_get` route.
+ *
+ * It once also seeded the English texts of the nine fields. Those are system texts now
+ * (`config/texts/mobile.yaml`), so a fresh install no longer seeds them here, and a later
+ * migration deletes the page, its fields and its page type.
  */
 final class Version20261203142125 extends AbstractMigration
 {
+    private const PAGE_KEYWORD = 'sh-mobile-config';
+    private const PAGE_TYPE = 'mobile_config';
+
+    /**
+     * The fields with their editor title and help, as they were when this migration was written.
+     *
+     * @var array<string, array{title: string, help: string}>
+     */
+    private const FIELD_METADATA = [
+        'mobile_update_required_title' => [
+            'title' => 'Update required: Title',
+            'help' => 'Title of the blocking update screen when the installed app is below the minimum.',
+        ],
+        'mobile_update_required_text' => [
+            'title' => 'Update required: Message',
+            'help' => 'Body text of the blocking update screen.',
+        ],
+        'mobile_update_required_checking' => [
+            'title' => 'Update required: Checking',
+            'help' => 'Status line shown while the app checks for an update.',
+        ],
+        'mobile_update_required_store_button' => [
+            'title' => 'Update required: Store button',
+            'help' => 'Label of the button that opens the app store.',
+        ],
+        'mobile_update_required_try_again_button' => [
+            'title' => 'Update required: Try again button',
+            'help' => 'Label of the button that retries the version check.',
+        ],
+        'mobile_update_available_title' => [
+            'title' => 'Update available: Title',
+            'help' => 'Title of the non-blocking update hint when a newer release is recommended.',
+        ],
+        'mobile_update_available_text' => [
+            'title' => 'Update available: Message',
+            'help' => 'Body text of the non-blocking update hint.',
+        ],
+        'mobile_update_available_store_button' => [
+            'title' => 'Update available: Store button',
+            'help' => 'Label of the button that opens the app store from the hint.',
+        ],
+        'mobile_update_available_dismiss_button' => [
+            'title' => 'Update available: Dismiss button',
+            'help' => 'Label of the button that dismisses the hint for this session.',
+        ],
+    ];
+
     public function getDescription(): string
     {
         return 'Seed sh-mobile-config (mobile app texts) and the public client-version route.';
@@ -33,7 +82,6 @@ final class Version20261203142125 extends AbstractMigration
         $this->seedPage();
         $this->seedFields();
         $this->seedPageTypeFieldLinks();
-        $this->seedDefaultTexts();
         $this->seedRoute();
     }
 
@@ -41,9 +89,9 @@ final class Version20261203142125 extends AbstractMigration
     {
         $this->addSql("DELETE FROM api_routes WHERE route_name = 'client_version_get' AND version = 'v1'");
 
-        $pageKeyword = MobileAppTextDefaults::PAGE_KEYWORD;
-        $pageType = MobileAppTextDefaults::PAGE_TYPE;
-        $fieldList = "'" . implode("','", MobileAppTextDefaults::fieldNames()) . "'";
+        $pageKeyword = self::PAGE_KEYWORD;
+        $pageType = self::PAGE_TYPE;
+        $fieldList = "'" . implode("','", array_keys(self::FIELD_METADATA)) . "'";
 
         $this->addSql("
             DELETE FROM pages_fields_translation
@@ -64,14 +112,14 @@ final class Version20261203142125 extends AbstractMigration
 
     private function seedPageType(): void
     {
-        $name = MobileAppTextDefaults::PAGE_TYPE;
+        $name = self::PAGE_TYPE;
         $this->addSql("INSERT IGNORE INTO page_types (name) VALUES ('{$name}')");
     }
 
     private function seedPage(): void
     {
-        $keyword = MobileAppTextDefaults::PAGE_KEYWORD;
-        $pageType = MobileAppTextDefaults::PAGE_TYPE;
+        $keyword = self::PAGE_KEYWORD;
+        $pageType = self::PAGE_TYPE;
 
         $this->addSql("
             INSERT IGNORE INTO pages (
@@ -114,9 +162,9 @@ final class Version20261203142125 extends AbstractMigration
 
     private function seedPageTypeFieldLinks(): void
     {
-        $pageType = MobileAppTextDefaults::PAGE_TYPE;
+        $pageType = self::PAGE_TYPE;
 
-        foreach (MobileAppTextDefaults::FIELD_METADATA as $fieldName => $meta) {
+        foreach (self::FIELD_METADATA as $fieldName => $meta) {
             $title = $this->escape($meta['title']);
             $help = $this->escape($meta['help']);
 
@@ -128,28 +176,6 @@ final class Version20261203142125 extends AbstractMigration
                     '{$title}',
                     '{$help}'
                 )
-            ");
-        }
-    }
-
-    private function seedDefaultTexts(): void
-    {
-        $keyword = MobileAppTextDefaults::PAGE_KEYWORD;
-
-        foreach (MobileAppTextDefaults::FIELD_KEYS as $fieldName => $payloadKey) {
-            $content = $this->escape(MobileAppTextDefaults::TEXTS[$payloadKey]);
-            // Store under the CMS default language (never language id 1), same lookup as the deleted preferences seed.
-            $this->addSql("
-                INSERT IGNORE INTO pages_fields_translation (id_pages, id_fields, id_languages, content)
-                SELECT p.id, f.id, COALESCE(configured.id, (SELECT MIN(id) FROM languages WHERE id > 1)), '{$content}'
-                FROM pages p
-                JOIN fields f ON f.name = '{$fieldName}'
-                LEFT JOIN fields setting ON setting.name = 'default_language_id'
-                LEFT JOIN pages prefs ON prefs.keyword = 'sh-cms-preferences'
-                LEFT JOIN pages_fields_translation pref
-                  ON pref.id_pages = prefs.id AND pref.id_fields = setting.id AND pref.id_languages = 1
-                LEFT JOIN languages configured ON configured.id = CAST(NULLIF(pref.content, '') AS UNSIGNED) AND configured.id > 1
-                WHERE p.keyword = '{$keyword}'
             ");
         }
     }

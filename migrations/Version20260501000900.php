@@ -28,18 +28,16 @@ use Doctrine\Migrations\AbstractMigration;
  *         and password-recovery — translatable.
  *   - `rel_fields_page_types` rows linking every field to the new page type,
  *     with admin-facing title + help text describing the supported
- *     `{{placeholders}}` (sourced from {@see MailTemplateDefaults::FIELD_METADATA}).
+ *     `{{placeholders}}` (sourced from {@see self::FIELD_METADATA}).
  *   - `pages_fields_translation` rows:
  *       * Global sender defaults (props) sourced from
  *         {@see MailTemplateDefaults::FROM_EMAIL} / `FROM_NAME` / `REPLY_TO` /
  *         `IS_HTML`.
- *       * Subject + body defaults for every type in every shipped locale
- *         (`en-GB`, `de-CH`) sourced from {@see MailTemplateDefaults::SUBJECTS}
- *         and the matching `templates/emails/<type>.<locale>.html` files.
  *
- * The runtime service ({@see MailTemplateService}) reads these rows first and
- * falls back to the constants on the same class — meaning admins can freely
- * edit or even delete rows without breaking outbound mail.
+ * It once also seeded the subject and body texts. Those are system texts now
+ * (`config/texts/mail.yaml`, read by {@see \App\Service\Auth\MailTemplateService}
+ * through the system text resolver), so a fresh install no longer seeds them here,
+ * and a later migration deletes the subject and body fields.
  *
  * Depends on:
  *   - Version20260501000000 (schema: pages, fields, languages, …).
@@ -48,6 +46,78 @@ use Doctrine\Migrations\AbstractMigration;
  */
 final class Version20260501000900 extends AbstractMigration
 {
+    /**
+     * The locale of the language-independent language of that time (the row the sender properties were stored under).
+     * The migration keeps it here: the live code no longer has such a language.
+     */
+    private const PROPS_LOCALE = 'all';
+
+    /**
+     * The fields of the page with their editor title and help, as they were when this migration was written.
+     * The subject and body texts it once seeded are system texts now (`config/texts/mail.yaml`); the migration
+     * that deleted their fields removes these links again.
+     *
+     * @var array<string, array{title: string, help: string}>
+     */
+    private const FIELD_METADATA = [
+        'mail_from_email' => [
+            'title' => 'Mail: From Email',
+            'help' => 'Sender email address shown in the From header. Defaults to selfhelp@unibe.ch when left empty.',
+        ],
+        'mail_from_name' => [
+            'title' => 'Mail: From Name',
+            'help' => 'Display name shown next to the From email. Defaults to "SelfHelp Platform" when left empty.',
+        ],
+        'mail_reply_to' => [
+            'title' => 'Mail: Reply-To',
+            'help' => 'Reply-To email address. Defaults to the From email when left empty.',
+        ],
+        'mail_is_html' => [
+            'title' => 'Mail: HTML Enabled',
+            'help' => 'When checked, emails are sent as HTML. When unchecked, the body is sent as plain text and any HTML tags are visible to the recipient.',
+        ],
+        'mail_2fa_subject' => [
+            'title' => '2FA: Subject',
+            'help' => 'Subject line of the 2FA email. Available placeholders: {{system.user_name}}, {{system.user_code}}.',
+        ],
+        'mail_2fa_body' => [
+            'title' => '2FA: Body',
+            'help' => 'Body of the 2FA email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.user_code}} (6-digit verification code).',
+        ],
+        'mail_confirm_subject' => [
+            'title' => 'Confirmation: Subject',
+            'help' => 'Subject line of the account confirmation email. Available placeholders: {{system.user_name}}, {{system.special.activation_link}}.',
+        ],
+        'mail_confirm_body' => [
+            'title' => 'Confirmation: Body',
+            'help' => 'Body of the account confirmation email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.special.activation_link}} (one-time activation link, valid for 24 hours).',
+        ],
+        'mail_welcome_subject' => [
+            'title' => 'Welcome: Subject',
+            'help' => 'Subject line of the welcome email sent after account validation. Available placeholders: {{system.user_name}}, {{system.special.platform_link}}.',
+        ],
+        'mail_welcome_body' => [
+            'title' => 'Welcome: Body',
+            'help' => 'Body of the welcome email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.special.platform_link}} (link to the platform home).',
+        ],
+        'mail_recovery_subject' => [
+            'title' => 'Recovery: Subject',
+            'help' => 'Subject line of the password recovery email. Available placeholders: {{system.user_name}}, {{system.special.reset_link}}.',
+        ],
+        'mail_recovery_body' => [
+            'title' => 'Recovery: Body',
+            'help' => 'Body of the password recovery email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.special.reset_link}} (one-time reset link, valid for 1 hour).',
+        ],
+        'mail_password_changed_subject' => [
+            'title' => 'Password Changed: Subject',
+            'help' => 'Subject line of the password-changed confirmation email. Available placeholders: {{system.user_name}}, {{system.special.platform_link}}.',
+        ],
+        'mail_password_changed_body' => [
+            'title' => 'Password Changed: Body',
+            'help' => 'Body of the password-changed confirmation email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.special.platform_link}} (link to the platform home/login).',
+        ],
+    ];
+
     public function getDescription(): string
     {
         return 'Seed mail configuration page (sh-mail-config) with fields, hints and default English + German content.';
@@ -60,7 +130,6 @@ final class Version20260501000900 extends AbstractMigration
         $this->seedFields();
         $this->seedPageTypeFieldLinks();
         $this->seedGlobalSenderDefaults();
-        $this->seedTemplateDefaults();
     }
 
     public function down(Schema $schema): void
@@ -159,7 +228,7 @@ final class Version20260501000900 extends AbstractMigration
     {
         $pageType = MailTemplateDefaults::PAGE_TYPE;
 
-        foreach (MailTemplateDefaults::FIELD_METADATA as $fieldName => $meta) {
+        foreach (self::FIELD_METADATA as $fieldName => $meta) {
             $title = $this->escape($meta['title']);
             $help  = $this->escape($meta['help']);
 
@@ -178,7 +247,7 @@ final class Version20260501000900 extends AbstractMigration
     private function seedGlobalSenderDefaults(): void
     {
         $keyword = MailTemplateDefaults::PAGE_KEYWORD;
-        $propsLocale = MailTemplateDefaults::PROPS_LOCALE;
+        $propsLocale = self::PROPS_LOCALE;
 
         $globals = [
             'mail_from_email' => MailTemplateDefaults::FROM_EMAIL,
@@ -201,51 +270,6 @@ final class Version20260501000900 extends AbstractMigration
         }
     }
 
-    private function seedTemplateDefaults(): void
-    {
-        $keyword = MailTemplateDefaults::PAGE_KEYWORD;
-
-        foreach (MailTemplateDefaults::TYPES as $type) {
-            foreach (MailTemplateDefaults::LOCALES as $locale) {
-                $subject = MailTemplateDefaults::getSubject($type, $locale);
-                $body    = MailTemplateDefaults::getBody($type, $locale);
-
-                if ($subject !== '') {
-                    $this->insertTranslation(
-                        $keyword,
-                        "{$type}_subject",
-                        $locale,
-                        $subject
-                    );
-                }
-
-                if ($body !== '') {
-                    $this->insertTranslation(
-                        $keyword,
-                        "{$type}_body",
-                        $locale,
-                        $body
-                    );
-                }
-            }
-        }
-    }
-
-    private function insertTranslation(string $pageKeyword, string $fieldName, string $locale, string $content): void
-    {
-        $escapedContent = $this->escape($content);
-
-        $this->addSql("
-            INSERT IGNORE INTO pages_fields_translation (id_pages, id_fields, id_languages, content)
-            VALUES (
-                (SELECT id FROM pages WHERE keyword = '{$pageKeyword}' LIMIT 1),
-                (SELECT id FROM fields WHERE name = '{$fieldName}' LIMIT 1),
-                (SELECT id FROM languages WHERE locale = '{$locale}' LIMIT 1),
-                '{$escapedContent}'
-            )
-        ");
-    }
-
     /**
      * Minimal MySQL string-literal escape for inline INSERTs. We use this
      * because Doctrine migrations expect a single SQL string per addSql call.
@@ -264,6 +288,6 @@ final class Version20260501000900 extends AbstractMigration
      */
     private function allFieldNames(): array
     {
-        return array_keys(MailTemplateDefaults::FIELD_METADATA);
+        return array_keys(self::FIELD_METADATA);
     }
 }

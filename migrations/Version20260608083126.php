@@ -15,6 +15,23 @@ use Doctrine\Migrations\AbstractMigration;
 
 final class Version20260608083126 extends AbstractMigration
 {
+    /**
+     * The editor title and help of the two fields, as they were when this migration was written. The texts it once
+     * seeded are system texts now (`config/texts/mail.yaml`).
+     *
+     * @var array<string, array{title: string, help: string}>
+     */
+    private const FIELD_METADATA = [
+        'mail_password_changed_subject' => [
+            'title' => 'Password Changed: Subject',
+            'help' => 'Subject line of the password-changed confirmation email. Available placeholders: {{system.user_name}}, {{system.special.platform_link}}.',
+        ],
+        'mail_password_changed_body' => [
+            'title' => 'Password Changed: Body',
+            'help' => 'Body of the password-changed confirmation email. Available placeholders: {{system.user_name}} (full name or email fallback), {{system.special.platform_link}} (link to the platform home/login).',
+        ],
+    ];
+
     public function getDescription(): string
     {
         return 'Add password-changed confirmation mail fields to sh-mail-config and seed en-GB/de-CH defaults.';
@@ -35,7 +52,7 @@ final class Version20260608083126 extends AbstractMigration
             'mail_password_changed_subject',
             'mail_password_changed_body',
         ] as $fieldName) {
-            $meta = MailTemplateDefaults::FIELD_METADATA[$fieldName];
+            $meta = self::FIELD_METADATA[$fieldName];
             $title = $this->escape($meta['title']);
             $help = $this->escape($meta['help']);
 
@@ -50,18 +67,6 @@ final class Version20260608083126 extends AbstractMigration
             ");
         }
 
-        foreach (MailTemplateDefaults::LOCALES as $locale) {
-            $subject = MailTemplateDefaults::getSubject(MailTemplateDefaults::TYPE_PASSWORD_CHANGED, $locale);
-            $body = MailTemplateDefaults::getBody(MailTemplateDefaults::TYPE_PASSWORD_CHANGED, $locale);
-
-            if ($subject !== '') {
-                $this->insertTranslation($keyword, 'mail_password_changed_subject', $locale, $subject);
-            }
-
-            if ($body !== '') {
-                $this->insertTranslation($keyword, 'mail_password_changed_body', $locale, $body);
-            }
-        }
     }
 
     public function down(Schema $schema): void
@@ -83,21 +88,6 @@ final class Version20260608083126 extends AbstractMigration
         ");
 
         $this->addSql("DELETE FROM fields WHERE name IN ('mail_password_changed_subject', 'mail_password_changed_body')");
-    }
-
-    private function insertTranslation(string $pageKeyword, string $fieldName, string $locale, string $content): void
-    {
-        $escapedContent = $this->escape($content);
-
-        $this->addSql("
-            INSERT IGNORE INTO pages_fields_translation (id_pages, id_fields, id_languages, content)
-            VALUES (
-                (SELECT id FROM pages WHERE keyword = '{$pageKeyword}' LIMIT 1),
-                (SELECT id FROM fields WHERE name = '{$fieldName}' LIMIT 1),
-                (SELECT id FROM languages WHERE locale = '{$locale}' LIMIT 1),
-                '{$escapedContent}'
-            )
-        ");
     }
 
     private function escape(string $value): string

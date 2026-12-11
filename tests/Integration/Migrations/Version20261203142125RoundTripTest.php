@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Migrations;
 
-use App\Service\System\MobileAppTextDefaults;
 use App\Tests\Support\MigrationRoundTripTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -17,6 +16,18 @@ use PHPUnit\Framework\Attributes\Group;
 final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCase
 {
     private const VERSION = 'DoctrineMigrations\\Version20261203142125';
+
+    private const FIELD_NAMES = [
+        'mobile_update_required_title',
+        'mobile_update_required_text',
+        'mobile_update_required_checking',
+        'mobile_update_required_store_button',
+        'mobile_update_required_try_again_button',
+        'mobile_update_available_title',
+        'mobile_update_available_text',
+        'mobile_update_available_store_button',
+        'mobile_update_available_dismiss_button',
+    ];
 
     public function testMobileConfigPageAndClientVersionRouteRoundTrip(): void
     {
@@ -28,7 +39,7 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM pages WHERE keyword = 'sh-mobile-config'"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name = 'mobile_config'"));
         self::assertSame(0, $this->queryInt(
-            "SELECT COUNT(*) FROM fields WHERE name IN ('" . implode("','", MobileAppTextDefaults::fieldNames()) . "')",
+            "SELECT COUNT(*) FROM fields WHERE name IN ('" . implode("','", self::FIELD_NAMES) . "')",
         ));
 
         $this->migrate(self::VERSION);
@@ -54,7 +65,7 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
             "SELECT COUNT(*) FROM fields f
              JOIN rel_fields_page_types link ON link.id_fields = f.id
              JOIN page_types pt ON pt.id = link.id_page_types AND pt.name = 'mobile_config'
-             WHERE f.name IN ('" . implode("','", MobileAppTextDefaults::fieldNames()) . "')
+             WHERE f.name IN ('" . implode("','", self::FIELD_NAMES) . "')
                AND f.display = 1 AND link.title IS NOT NULL AND link.help IS NOT NULL",
         ));
         self::assertSame(2, $this->queryInt(
@@ -62,20 +73,10 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
              JOIN field_types ft ON ft.id = f.id_field_types AND ft.name = 'textarea'
              WHERE f.name IN ('mobile_update_required_text', 'mobile_update_available_text')",
         ));
-        self::assertSame(9, $this->queryInt(
-            "SELECT COUNT(*) FROM pages_fields_translation text
-             JOIN pages p ON p.id = text.id_pages AND p.keyword = 'sh-mobile-config'
-             JOIN fields f ON f.id = text.id_fields
-             JOIN fields language_field ON language_field.name = 'default_language_id'
-             LEFT JOIN pages prefs ON prefs.keyword = 'sh-cms-preferences'
-             LEFT JOIN pages_fields_translation pref
-               ON pref.id_pages = prefs.id AND pref.id_fields = language_field.id AND pref.id_languages = 1
-             WHERE text.id_languages = COALESCE(NULLIF(CAST(pref.content AS UNSIGNED), 1), (SELECT MIN(id) FROM languages WHERE id > 1))
-               AND f.name IN ('" . implode("','", MobileAppTextDefaults::fieldNames()) . "')",
-        ));
+        // The texts of the fields are system texts (`config/texts/mobile.yaml`); the migration seeds none.
         self::assertSame(0, $this->queryInt(
             "SELECT COUNT(*) FROM pages_fields_translation t JOIN fields f ON f.id = t.id_fields
-             WHERE t.id_languages = 1 AND f.name IN ('" . implode("','", MobileAppTextDefaults::fieldNames()) . "')",
+             WHERE f.name IN ('" . implode("','", self::FIELD_NAMES) . "')",
         ));
         self::assertSame(0, $this->queryInt(
             "SELECT COUNT(*) FROM fields WHERE name IN ('app_update_required_text', 'app_update_available_text')",
