@@ -8,8 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend (`sh-mail-config` page + transactional emails).
-Last verified: 2026-12-08 (the mail is rendered and sent by `EmailJobExecutor`, after the split of `JobSchedulerService`); 2026-12-07 (every body is a fragment; no full-document passthrough).
-Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `templates/emails/*.html`, the frontend email-style extension (`sh-selfhelp_frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/EmailJobExecutor.php`.
+Last verified: 2026-12-10 (subject and body are system texts in `config/texts/mail.yaml`; `templates/emails/` is gone); 2026-12-09 (the seed migration wrote the page translations that `Version20261209075307` moved into `texts`); 2026-12-08 (the mail is rendered and sent by `EmailJobExecutor`, after the split of `JobSchedulerService`); 2026-12-07 (every body is a fragment; no full-document passthrough).
+Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `config/texts/mail.yaml`, the frontend email-style extension (`sh-selfhelp_frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/EmailJobExecutor.php`.
 
 This page is the contract for the small, named set of **email style presets**
 that the mail-config editor offers, and for how a mail body is turned into a real
@@ -134,11 +134,11 @@ text is never the default blue-on-blue.
 
 ### Default templates
 
-`templates/emails/<type>.<locale>.html` are the seeded fragment defaults
-(`MailTemplateDefaults::getBody()` reads them; the seed migration copies them
-into `pages_fields_translation`). They are the canonical examples of the
-fragment + preset style — e.g. `mail_2fa.en-GB.html` uses `email-code` +
-`email-muted`, `mail_recovery.en-GB.html` uses an `email-button` CTA + `email-muted`
+The shipped bodies are the system texts `mail.<type>.body` in `config/texts/mail.yaml`
+(English and German; `MailTemplateService` picks them through `SystemTextResolver`,
+an admin's edit is a text of the owner `system`). They are the canonical examples of the
+fragment + preset style — e.g. `mail.2fa.body` uses `email-code` +
+`email-muted`, `mail.recovery.body` uses an `email-button` CTA + `email-muted`
 footer. The action link is carried by the button only; the bodies deliberately do
 **not** repeat the raw `{{system.special.*_link}}` token in a callout (it would
 show the unresolved token to admins in the editor and a bare URL to recipients).
