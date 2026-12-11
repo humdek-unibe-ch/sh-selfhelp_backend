@@ -159,7 +159,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
         $this->assertNotNull($body, 'Response body must be JSON.');
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('trustedKeyBase64', $message);
     }
 
@@ -180,7 +181,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('32 bytes', $message);
     }
 
@@ -196,7 +198,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('must be provided together', $message);
     }
 
@@ -212,7 +215,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('must be provided together', $message);
     }
 

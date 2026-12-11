@@ -58,10 +58,10 @@ final class PluginRollbacker
     {
         $operation = $this->operations->find($operationId);
         if (!$operation instanceof PluginOperation) {
-            throw new ServiceException('Plugin operation not found.', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('plugin_operation_not_found', 'Plugin operation not found.', Response::HTTP_NOT_FOUND);
         }
         if ($operation->getStatus() !== PluginOperation::STATUS_FAILED) {
-            throw new ServiceException(sprintf(
+            throw ServiceException::withText('operation_not_failed', sprintf(
                 'Operation %d is not in failed state (current: %s); only failed operations may be rolled back.',
                 $operationId,
                 $operation->getStatus()

@@ -88,7 +88,7 @@ final class PluginUpdater
         try {
             $existing = $this->plugins->findOneByPluginId($pluginId);
             if (!$existing instanceof Plugin) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('plugin_not_installed', sprintf(
                     'Cannot update plugin "%s": not installed. Use install instead.',
                     $pluginId
                 ), Response::HTTP_NOT_FOUND);
@@ -96,14 +96,14 @@ final class PluginUpdater
 
             $diff = SemverHelper::diffKind($existing->getVersion(), $newManifest->getVersion());
             if ($diff === 'same') {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('plugin_already_at_version', sprintf(
                     'Plugin "%s" is already at version %s.',
                     $pluginId,
                     $newManifest->getVersion()
                 ), Response::HTTP_CONFLICT);
             }
             if ($diff === 'downgrade') {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('plugin_downgrade', sprintf(
                     'Cannot update plugin "%s" to an older version (%s → %s). Use rollback instead.',
                     $pluginId,
                     $existing->getVersion(),
@@ -111,7 +111,7 @@ final class PluginUpdater
                 ), Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             if ($diff === 'major' && !$forceMajor) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('plugin_major_update', sprintf(
                     'Plugin "%s" major update requested (%s → %s). Pass --force-major to acknowledge breaking changes.',
                     $pluginId,
                     $existing->getVersion(),
@@ -121,7 +121,8 @@ final class PluginUpdater
 
             $compat = $this->compatibilityValidator->check($newManifest);
             if ($compat['severity'] === 'blocking') {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'plugin_incompatible',
                     'Plugin compatibility check failed: ' . implode('; ', $compat['reasons']),
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     ['compatibility' => $compat]
@@ -229,7 +230,7 @@ final class PluginUpdater
         $bundleClass = $newManifest->getBackendBundleClass();
         if ($bundleClass !== null && $bundleClass !== '' && !class_exists($bundleClass)) {
             $packageHint = $newManifest->getBackendPackage() ?? $newManifest->getPluginId();
-            $error = new ServiceException(sprintf(
+            $error = ServiceException::withText('plugin_bundle_not_autoloadable', sprintf(
                 'Backend bundle class "%s" is not autoloadable after composer require. The Messenger worker reported success but the bundle did not register; check composer.json + autoload-dump for package "%s" at version "%s".',
                 $bundleClass,
                 $packageHint,

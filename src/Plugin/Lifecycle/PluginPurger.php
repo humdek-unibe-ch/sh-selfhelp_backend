@@ -124,7 +124,8 @@ final class PluginPurger
     public function request(string $pluginId, string $confirmedPluginId, bool $backupBefore = false): PluginOperation
     {
         if ($pluginId !== $confirmedPluginId) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'purge_confirmation_mismatch',
                 'Purge confirmation does not match the plugin id. Aborting.',
                 Response::HTTP_BAD_REQUEST
             );
@@ -135,7 +136,7 @@ final class PluginPurger
         try {
             $plugin = $this->plugins->findOneByPluginId($pluginId);
             if (!$plugin instanceof Plugin) {
-                throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
             }
 
             // C21: an enabled plugin that requires this one blocks the purge.
@@ -339,13 +340,13 @@ final class PluginPurger
                 continue;
             }
             if (ProtectedTablesPolicy::isProtected($name)) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('protected_table', sprintf(
                     'Refusing to purge protected table "%s" declared by plugin. Manifest validation must reject this at install time.',
                     $name
                 ), Response::HTTP_CONFLICT);
             }
             if (preg_match('/^[a-z0-9_]+$/', $name) !== 1) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('unsafe_table_name', sprintf(
                     'Plugin-owned table name "%s" is not safe to use in DDL.',
                     $name
                 ), Response::HTTP_CONFLICT);

@@ -91,7 +91,7 @@ final class PluginInstaller
 
         try {
             if ($this->plugins->findOneByPluginId($manifest->getPluginId()) !== null) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('plugin_already_installed', sprintf(
                     'Plugin "%s" is already installed. Use the update command instead.',
                     $manifest->getPluginId()
                 ), Response::HTTP_CONFLICT);
@@ -99,7 +99,8 @@ final class PluginInstaller
 
             $compatibility = $this->compatibilityValidator->check($manifest);
             if ($compatibility['severity'] === 'blocking') {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'plugin_incompatible',
                     'Plugin compatibility check failed: ' . implode('; ', $compatibility['reasons']),
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     ['compatibility' => $compatibility]
@@ -112,7 +113,7 @@ final class PluginInstaller
             try {
                 $capabilities = $this->capabilityValidator->validate($manifest, $resolved);
             } catch (PluginCapabilityViolationException $e) {
-                throw new ServiceException($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY, null);
+                throw ServiceException::withText('plugin_capability_violation', $e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
             }
 
             $migrationScan = $this->migrationScanner->scan($manifest);
@@ -202,7 +203,7 @@ final class PluginInstaller
         $bundleClass = $manifest->getBackendBundleClass();
         if ($bundleClass !== null && $bundleClass !== '' && !class_exists($bundleClass)) {
             $packageHint = $manifest->getBackendPackage() ?? $manifest->getPluginId();
-            $error = new ServiceException(sprintf(
+            $error = ServiceException::withText('plugin_bundle_not_autoloadable', sprintf(
                 'Backend bundle class "%s" is not autoloadable after composer require. The Messenger worker reported success but the bundle did not register; check composer.json + autoload-dump.',
                 $bundleClass,
             ), Response::HTTP_PRECONDITION_FAILED, [

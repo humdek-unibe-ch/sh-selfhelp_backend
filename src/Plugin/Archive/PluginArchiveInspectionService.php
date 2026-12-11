@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Archive;
 
+use App\Exception\ServiceException;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Manifest\ResolvedSource;
@@ -115,7 +116,7 @@ final class PluginArchiveInspectionService
             $capabilitiesList = array_values($manifest->getCapabilities());
             $archiveSummary = $this->buildArchiveSummary($manifestArray, $stagingDir);
         } catch (\Throwable $e) {
-            $errors[] = sprintf('plugin.json invalid: %s', $e->getMessage());
+            $errors[] = sprintf('plugin.json invalid: %s', $e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return $this->buildResult(false, 'invalid', null, false, $errors, $warnings, null, null, [], null, $archiveSummary);
         }
 

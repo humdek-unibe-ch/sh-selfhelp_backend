@@ -104,7 +104,7 @@ final class PluginRepairer
     {
         $plugin = $this->plugins->findOneByPluginId($pluginId);
         if (!$plugin instanceof Plugin) {
-            throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
         }
         $manifest = new PluginManifest($plugin->getManifestJson());
         $this->lockFileWriter->upsertPlugin($plugin, $manifest);

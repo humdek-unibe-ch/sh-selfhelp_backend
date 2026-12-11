@@ -14,6 +14,7 @@ use App\Entity\Group;
 use App\Entity\User;
 use App\Entity\ValidationCode;
 use App\Entity\ValidationCodeGroup;
+use App\Exception\ServiceException;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Event\Domain\PagePublishedEvent;
 use App\Plugin\Event\Domain\UserCreatedEvent;
@@ -36,6 +37,7 @@ use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -141,8 +143,9 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         try {
             $this->service(RegistrationService::class)->register($this->registerPageId(), 'qa.p12.evt.refused@selfhelp.test', 'NOSUCHCODE0');
             self::fail('An unknown registration code is refused.');
-        } catch (\InvalidArgumentException) {
-            self::addToAssertionCount(1);
+        } catch (ServiceException $e) {
+            self::assertSame('invalid_code', $e->getMessage());
+            self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
         }
 
         self::assertSame([], $this->listener->handled);

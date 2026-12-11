@@ -1216,7 +1216,7 @@ final class PluginAdminService extends BaseService
     {
         $plugin = $this->plugins->findOneByPluginId($pluginId);
         if (!$plugin instanceof Plugin) {
-            throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
         }
         return $plugin;
     }
@@ -1225,7 +1225,7 @@ final class PluginAdminService extends BaseService
     {
         $op = $this->operations->find($operationId);
         if (!$op instanceof PluginOperation) {
-            throw new ServiceException(sprintf('Plugin operation #%d not found.', $operationId), Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('plugin_operation_not_found', sprintf('Plugin operation #%d not found.', $operationId), Response::HTTP_NOT_FOUND);
         }
         return $op;
     }

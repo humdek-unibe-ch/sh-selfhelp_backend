@@ -11,7 +11,6 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\Admin\Plugin;
 
 use App\Controller\Trait\RequestValidatorTrait;
-use App\Exception\ServiceException;
 use App\Plugin\Service\PluginAdminService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -170,8 +169,9 @@ final class AdminPluginController extends AbstractController
             $archive = $request->files->get('archive');
             if (!$archive instanceof \Symfony\Component\HttpFoundation\File\UploadedFile) {
                 return $this->responseFormatter->formatError(
-                    'inspect-archive requires a multipart `archive` file part.',
+                    'archive_required',
                     Response::HTTP_BAD_REQUEST,
+                    message: 'inspect-archive requires a multipart `archive` file part.',
                 );
             }
             $trustOverride = $this->extractTrustedKeyOverride($request);
@@ -180,7 +180,7 @@ final class AdminPluginController extends AbstractController
                 null,
             );
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
             return $this->respondWithError($e);
         }
@@ -430,14 +430,6 @@ final class AdminPluginController extends AbstractController
 
     private function respondWithError(\Throwable $e): JsonResponse
     {
-        $status = $e->getCode();
-        if (!is_int($status) || $status < 100 || $status > 599) {
-            $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-        }
-        // A ServiceException may carry data the caller needs, for example the unmet
-        // dependencies of 409 `plugin_dependency_missing` (C21).
-        $data = $e instanceof ServiceException ? $e->getData() : null;
-
-        return $this->responseFormatter->formatError($e->getMessage(), $status, $data);
+        return $this->responseFormatter->formatThrowable($e);
     }
 }

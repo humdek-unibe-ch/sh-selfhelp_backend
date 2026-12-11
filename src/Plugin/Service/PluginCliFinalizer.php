@@ -77,7 +77,8 @@ final class PluginCliFinalizer
     {
         $op = $this->operations->find($operationId);
         if (!$op instanceof PluginOperation) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'plugin_operation_not_found',
                 sprintf('Plugin operation #%d not found.', $operationId),
                 Response::HTTP_NOT_FOUND,
             );

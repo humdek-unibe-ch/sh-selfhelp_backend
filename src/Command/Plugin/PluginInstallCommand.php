@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Command\Plugin;
 
+use App\Exception\ServiceException;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Service\PluginAdminService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -51,7 +52,7 @@ final class PluginInstallCommand extends Command
         try {
             $manifest = $this->manifestLoader->loadFromFile($path);
         } catch (\Throwable $e) {
-            $io->error('Manifest load failed: ' . $e->getMessage());
+            $io->error('Manifest load failed: ' . ($e instanceof ServiceException ? $e->displayText() : $e->getMessage()));
             return Command::FAILURE;
         }
 
@@ -62,7 +63,7 @@ final class PluginInstallCommand extends Command
                 'registryEntry' => $this->loadAdjacentSignature($path),
             ]);
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
+            $io->error($e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return Command::FAILURE;
         }
 

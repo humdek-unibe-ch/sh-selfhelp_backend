@@ -63,7 +63,7 @@ final class PluginCancelOperationCommand extends Command
         try {
             $result = $this->adminService->cancelOperation($opId);
         } catch (ServiceException $e) {
-            $io->error($e->getMessage());
+            $io->error($e->displayText());
             return Command::FAILURE;
         }
 
