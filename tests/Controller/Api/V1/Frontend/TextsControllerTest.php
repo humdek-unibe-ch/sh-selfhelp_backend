@@ -54,7 +54,7 @@ final class TextsControllerTest extends QaWebTestCase
     {
         $admin = $this->loginAsQaAdmin();
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/admin/texts/system', ['entries' => [
-            ['key' => 'web.form_list.add', 'language_id' => self::GERMAN, 'content' => 'Eintrag hinzufügen'],
+            ['key' => 'web.form_list.add', 'language_id' => self::GERMAN, 'content' => 'Eintrag hinzufügen', 'seen_hash' => ''],
         ]], $admin));
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . 'web?language_id=' . self::GERMAN));
@@ -66,7 +66,7 @@ final class TextsControllerTest extends QaWebTestCase
     {
         $before = $this->texts('web', self::GERMAN)['web.form_list.add'];
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/admin/texts/system', ['entries' => [
-            ['key' => 'web.form_list.add', 'language_id' => self::GERMAN, 'content' => 'Neuer Eintrag'],
+            ['key' => 'web.form_list.add', 'language_id' => self::GERMAN, 'content' => 'Neuer Eintrag', 'seen_hash' => ''],
         ]], $this->loginAsQaAdmin()));
 
         $after = $this->texts('web', self::GERMAN)['web.form_list.add'];

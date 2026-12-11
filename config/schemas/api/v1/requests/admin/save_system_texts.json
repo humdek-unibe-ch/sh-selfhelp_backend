@@ -11,11 +11,12 @@
             "maxItems": 500,
             "items": {
                 "type": "object",
-                "required": ["key", "language_id", "content"],
+                "required": ["key", "language_id", "content", "seen_hash"],
                 "properties": {
                     "key": { "type": "string", "minLength": 1, "maxLength": 191 },
                     "language_id": { "type": "integer", "minimum": 1 },
-                    "content": { "type": ["string", "null"] }
+                    "content": { "type": ["string", "null"] },
+                    "seen_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$", "description": "sha256 of the stored value the person saw (override_hash / content_hash of the list); empty when there was none. A different stored value refuses the save with 409 text_changed." }
                 },
                 "additionalProperties": false
             }

@@ -19,8 +19,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The system texts: `GET /admin/texts/system` (right `admin.text.read`) lists every text with its value per language
- * and where it comes from, `PUT /admin/texts/system` (right `admin.text.update`) writes or resets overrides. The route
- * rights live in `api_routes`.
+ * and where it comes from, `PUT /admin/texts/system` (right `admin.text.update`) writes or resets overrides,
+ * `GET /admin/texts/system/history` (right `admin.text.read`) lists their versions. The route rights live in `api_routes`.
  */
 class AdminSystemTextController extends AbstractController
 {
@@ -36,6 +36,18 @@ class AdminSystemTextController extends AbstractController
     public function getSystemTexts(): JsonResponse
     {
         return $this->apiResponseFormatter->formatSuccess($this->systemTexts->listForAdmin(), 'responses/admin/texts/system_texts');
+    }
+
+    /**
+     * `GET /admin/texts/system/history` (right `admin.text.read`): the history of the overrides (journal kind
+     * `system_texts`), newest first, in the shape of the other history routes.
+     */
+    public function getSystemTextsHistory(Request $request): JsonResponse
+    {
+        return $this->apiResponseFormatter->formatSuccess($this->systemTexts->getHistory(
+            max(1, (int) $request->query->get('page', 1)),
+            max(1, (int) $request->query->get('page_size', 20)),
+        ));
     }
 
     public function saveSystemTexts(Request $request): JsonResponse

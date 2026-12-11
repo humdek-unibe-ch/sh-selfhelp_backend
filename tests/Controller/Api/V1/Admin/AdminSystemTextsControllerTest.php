@@ -77,7 +77,7 @@ final class AdminSystemTextsControllerTest extends QaWebTestCase
         $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject('Jetzt bestätigen'), $token));
         self::assertSame(['value' => 'Jetzt bestätigen', 'source' => 'override', 'override' => 'Jetzt bestätigen'], $this->germanValueOf($saved, 'mail.confirm.subject'));
 
-        $reset = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject(null), $token));
+        $reset = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject(null, hash('sha256', 'Jetzt bestätigen')), $token));
         self::assertSame(['value' => self::SHIPPED_GERMAN_SUBJECT, 'source' => 'shipped', 'override' => null], $this->germanValueOf($reset, 'mail.confirm.subject'));
         self::assertSame([], $this->service(TextStore::class)->all(TextStore::OWNER_SYSTEM, [0], [self::GERMAN], ['mail.confirm.subject']), 'No system row is left.');
     }
@@ -85,7 +85,7 @@ final class AdminSystemTextsControllerTest extends QaWebTestCase
     public function testASaveThatDropsARequiredPlaceholderIsRefusedWithPlaceholderMissing(): void
     {
         $envelope = $this->jsonRequest('PUT', self::API, ['entries' => [
-            ['key' => 'mail.confirm.body', 'language_id' => self::GERMAN, 'content' => '<p>Hallo {{system.user_name}}</p>'],
+            ['key' => 'mail.confirm.body', 'language_id' => self::GERMAN, 'content' => '<p>Hallo {{system.user_name}}</p>', 'seen_hash' => ''],
         ]], $this->loginAsQaAdmin());
 
         $this->assertEnvelopeError($envelope, 400);
@@ -101,10 +101,96 @@ final class AdminSystemTextsControllerTest extends QaWebTestCase
         $this->assertEnvelope403($this->jsonRequest('GET', self::API, null, $this->tokenOf('st_update_only', ['admin.access', 'admin.text.update'])));
     }
 
-    /** @return array{entries: list<array{key: string, language_id: int, content: string|null}>} */
-    private function subject(?string $content): array
+    public function testAStaleSeenHashIs409TextChangedAndWritesNothing(): void
     {
-        return ['entries' => [['key' => 'mail.confirm.subject', 'language_id' => self::GERMAN, 'content' => $content]]];
+        $admin = $this->loginAsQaAdmin();
+        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject('A'), $admin));
+        $versions = $this->historyTotal($admin);
+
+        $envelope = $this->jsonRequest('PUT', self::API, $this->subject('B'), $admin);
+
+        $this->assertEnvelopeError($envelope, 409);
+        self::assertSame('text_changed', $envelope['error']);
+        self::assertSame(['entries' => [['key' => 'mail.confirm.subject', 'language_id' => self::GERMAN]]], self::asArray($envelope['data']));
+        self::assertSame(
+            [0 => ['mail.confirm.subject' => [self::GERMAN => 'A']]],
+            $this->service(TextStore::class)->all(TextStore::OWNER_SYSTEM, [0], [self::GERMAN], ['mail.confirm.subject']),
+            'The stale save wrote nothing.',
+        );
+        self::assertSame($versions, $this->historyTotal($admin), 'The stale save is no version.');
+    }
+
+    public function testTheRightSeenHashSaves(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject('A'), $admin));
+
+        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject('B', hash('sha256', 'A')), $admin));
+
+        self::assertSame(['value' => 'B', 'source' => 'override', 'override' => 'B'], $this->germanValueOf($saved, 'mail.confirm.subject'));
+    }
+
+    public function testAMissingSeenHashIs400(): void
+    {
+        $envelope = $this->jsonRequest('PUT', self::API, ['entries' => [
+            ['key' => 'mail.confirm.subject', 'language_id' => self::GERMAN, 'content' => 'Ohne Hash'],
+        ]], $this->loginAsQaAdmin());
+
+        $this->assertEnvelopeError($envelope, 400);
+        self::assertSame([], $this->service(TextStore::class)->all(TextStore::OWNER_SYSTEM, [0], [self::GERMAN], ['mail.confirm.subject']), 'The refused save wrote nothing.');
+    }
+
+    public function testTheListCarriesTheOverrideHash(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, $this->subject('Bitte bestätigen'), $admin));
+        self::assertSame(hash('sha256', 'Bitte bestätigen'), $this->germanOverrideHashOf($saved, 'mail.confirm.subject'));
+
+        $listed = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API, null, $admin));
+
+        self::assertSame(hash('sha256', 'Bitte bestätigen'), $this->germanOverrideHashOf($listed, 'mail.confirm.subject'));
+        self::assertSame('', $this->germanOverrideHashOf($listed, 'mail.confirm.body'), 'A value without override has the empty hash.');
+    }
+
+    public function testTheHistoryRouteNeedsAdminTextRead(): void
+    {
+        $this->assertEnvelope403($this->jsonRequest('GET', self::API . '/history', null, $this->tokenOf('st_hist_update_only', ['admin.access', 'admin.text.update'])));
+
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . '/history', null, $this->loginAsQaAdmin()));
+
+        self::assertIsInt($data['total'] ?? null);
+        self::assertGreaterThanOrEqual(0, $data['total']);
+    }
+
+    /** @return array{entries: list<array{key: string, language_id: int, content: string|null, seen_hash: string}>} */
+    private function subject(?string $content, string $seenHash = ''): array
+    {
+        return ['entries' => [['key' => 'mail.confirm.subject', 'language_id' => self::GERMAN, 'content' => $content, 'seen_hash' => $seenHash]]];
+    }
+
+    private function historyTotal(string $token): int
+    {
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . '/history', null, $token));
+
+        return self::asInt($data['total'] ?? null);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function germanOverrideHashOf(array $data, string $key): mixed
+    {
+        foreach (self::asList($data['entries'] ?? null) as $entry) {
+            $entry = self::asArray($entry);
+            if (($entry['key'] ?? null) !== $key) {
+                continue;
+            }
+            foreach (self::asList($entry['values'] ?? null) as $value) {
+                $value = self::asArray($value);
+                if (($value['language_id'] ?? null) === self::GERMAN) {
+                    return $value['override_hash'] ?? null;
+                }
+            }
+        }
+        self::fail(sprintf('No German value of %s in the answer.', $key));
     }
 
     /**

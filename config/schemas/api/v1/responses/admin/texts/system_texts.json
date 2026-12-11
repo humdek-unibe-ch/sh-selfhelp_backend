@@ -29,13 +29,14 @@
                     "type": "array",
                     "items": {
                       "type": "object",
-                      "required": ["language_id", "locale", "value", "source", "override"],
+                      "required": ["language_id", "locale", "value", "source", "override", "override_hash"],
                       "properties": {
                         "language_id": { "type": "integer", "minimum": 1 },
                         "locale": { "type": "string" },
                         "value": { "type": "string" },
                         "source": { "type": "string", "enum": ["override", "shipped", "inherited_override", "inherited_shipped", "english"] },
-                        "override": { "type": ["string", "null"] }
+                        "override": { "type": ["string", "null"] },
+                        "override_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" }
                       },
                       "additionalProperties": false
                     }

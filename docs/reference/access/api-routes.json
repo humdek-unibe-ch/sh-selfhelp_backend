@@ -2778,6 +2778,17 @@
       ]
     },
     {
+      "name": "admin_texts_system_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/texts/system/history",
+      "is_public": false,
+      "permissions": [
+        "admin.text.read"
+      ]
+    },
+    {
       "name": "admin_translations_entries_get",
       "methods": [
         "GET"

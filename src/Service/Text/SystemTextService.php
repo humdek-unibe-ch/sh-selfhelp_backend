@@ -13,8 +13,13 @@ use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationResolver;
+use App\Service\CMS\Translation\TranslationUnitRow;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\SystemTextsRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Sync\ChangeNoticeService;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,10 +28,17 @@ use Symfony\Component\HttpFoundation\Response;
  * The system texts as the clients and the administrators see them: `publicTexts()` answers `GET /texts/{audience}`
  * (every text of one audience in the request language), `listForAdmin()` and `writeEntries()` the System texts screen
  * (`GET` / `PUT /admin/texts/system`) and the Translations screen (kind `system`). An override is a text of the owner
- * `system` (owner id 0); writing one clears the cache category `texts` and sends the `texts` notice.
+ * `system` (owner id 0); every write of one is a version of the journal kind `system_texts` (D264), clears the cache
+ * category `texts` and sends the `texts` notice.
  */
 final class SystemTextService
 {
+    /** The answer code of a save over a text someone else changed since the screen read it (D265). */
+    public const TEXT_CHANGED = 'text_changed';
+
+    /** The English text of {@see self::TEXT_CHANGED}, the same on the System texts and the global values screens. */
+    public const TEXT_CHANGED_MESSAGE = 'Someone else changed these texts since you opened them. Reload, then make your change again.';
+
     public function __construct(
         private readonly SystemTextCatalogue $catalogue,
         private readonly SystemTextResolver $resolver,
@@ -38,7 +50,34 @@ final class SystemTextService
         private readonly LanguageRepository $languages,
         private readonly TranslationResolver $translations,
         private readonly Connection $connection,
+        private readonly RevisionRecorder $recorder,
+        private readonly SystemTextsRevisionAdapter $journalAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
+    }
+
+    /**
+     * Throws `409 text_changed` when a stored text differs from the one the person saw (D265). Compared by
+     * {@see TranslationUnitRow::hashOf()}: sha256 of the stored text, `''` when there is none (an empty text counts as
+     * none, as in the list). Call it inside the revision's lock, so a second save cannot pass it at the same time.
+     *
+     * @param array<string, array<int, string>> $stored key => language id => stored content
+     * @param list<array{0: string, 1: int, 2: string}> $seen key, language id, seen hash
+     *
+     * @throws ServiceException 409 `text_changed` with `data.entries = [{key, language_id}]`
+     */
+    public static function assertUnchanged(array $stored, array $seen): void
+    {
+        $changed = [];
+        foreach ($seen as [$key, $languageId, $seenHash]) {
+            $content = $stored[$key][$languageId] ?? null;
+            if (TranslationUnitRow::hashOf(TextStore::isMissing($content) ? null : $content) !== $seenHash) {
+                $changed[] = ['key' => $key, 'language_id' => $languageId];
+            }
+        }
+        if ($changed !== []) {
+            throw ServiceException::withText(self::TEXT_CHANGED, self::TEXT_CHANGED_MESSAGE, Response::HTTP_CONFLICT, ['entries' => $changed]);
+        }
     }
 
     /**
@@ -67,7 +106,7 @@ final class SystemTextService
     /**
      * Every system text with its value in every real language and where the value comes from.
      *
-     * @return array{entries: list<array{key: string, group: string, plugin_id: string|null, format: string, placeholders: list<string>, required_placeholders: list<string>, values: list<array{language_id: int, locale: string, value: string, source: string, override: string|null}>}>}
+     * @return array{entries: list<array{key: string, group: string, plugin_id: string|null, format: string, placeholders: list<string>, required_placeholders: list<string>, values: list<array{language_id: int, locale: string, value: string, source: string, override: string|null, override_hash: string}>}>}
      */
     public function listForAdmin(): array
     {
@@ -90,6 +129,7 @@ final class SystemTextService
                     'value' => $explained[$key]['value'],
                     'source' => $explained[$key]['source'],
                     'override' => $explained[$key]['override'],
+                    'override_hash' => TranslationUnitRow::hashOf($explained[$key]['override']),
                 ];
             }
             $list[] = [
@@ -109,13 +149,16 @@ final class SystemTextService
     /**
      * Writes overrides: each entry sets the text of one key in one language (the default language included);
      * `content: null` removes the override, so the shipped text shows again. Everything that can refuse is checked
-     * before the first write; all entries are written in one transaction.
+     * before the first write; all entries are written in one transaction, as one version of the journal kind
+     * `system_texts`. An entry with `seen_hash` (the System texts screen) is refused with `409 text_changed` when the
+     * stored override is no longer the one the person saw; then nothing is written (D265).
      *
-     * @param list<array<string, mixed>> $entries `{key, language_id, content}`
+     * @param list<array<string, mixed>> $entries `{key, language_id, content, seen_hash?}`
+     * @param string $source the door of the version (`dataRevisionSources`): `admin` for the screen, `translation` for the Translations screen
      *
-     * @throws ServiceException 400 `system_text_unknown`, `language_unknown`, `placeholder_missing`
+     * @throws ServiceException 400 `system_text_unknown`, `language_unknown`, `placeholder_missing`; 409 `text_changed`
      */
-    public function writeEntries(array $entries): void
+    public function writeEntries(array $entries, string $source = LookupService::DATA_REVISION_SOURCES_ADMIN): void
     {
         $catalogue = $this->catalogue->entries();
         $languages = $this->realLanguages();
@@ -144,14 +187,27 @@ final class SystemTextService
                     }
                 }
             }
-            $writes[] = [$key, $languageId, $content];
+            $seenHash = $entry['seen_hash'] ?? null;
+            $writes[] = [$key, $languageId, $content, is_string($seenHash) ? $seenHash : null];
         }
 
-        $ownTransaction = !$this->connection->isTransactionActive();
-        if ($ownTransaction) {
-            $this->connection->beginTransaction();
-        }
-        try {
+        $this->journaled(function () use ($writes): void {
+            $seen = [];
+            foreach ($writes as [$key, $languageId, , $seenHash]) {
+                if ($seenHash !== null) {
+                    $seen[] = [$key, $languageId, $seenHash];
+                }
+            }
+            if ($seen !== []) {
+                $stored = $this->texts->all(
+                    TextStore::OWNER_SYSTEM,
+                    [SystemTextResolver::OWNER_ID],
+                    array_values(array_unique(array_column($seen, 1))),
+                    array_values(array_unique(array_column($seen, 0))),
+                )[SystemTextResolver::OWNER_ID] ?? [];
+                self::assertUnchanged($stored, $seen);
+            }
+
             foreach ($writes as [$key, $languageId, $content]) {
                 if ($content === null || TextStore::isMissing($content)) {
                     $this->texts->delete(TextStore::OWNER_SYSTEM, SystemTextResolver::OWNER_ID, $key, $languageId);
@@ -167,6 +223,53 @@ final class SystemTextService
                 false,
                 sprintf('System texts: %d override(s) written or reset (%s).', count($writes), implode(', ', array_unique(array_column($writes, 0)))),
             );
+        }, $source);
+
+        $this->changed();
+    }
+
+    /**
+     * The history of the overrides (journal kind `system_texts`), newest first.
+     *
+     * @return array<string, mixed>
+     */
+    public function getHistory(int $page = 1, int $pageSize = 20): array
+    {
+        return $this->revisionHistory->page(SystemTextsRevisionAdapter::KIND, SystemTextsRevisionAdapter::ITEM_ID, $page, $pageSize);
+    }
+
+    /**
+     * Removes the overrides of a plugin's system texts (keys `<plugin id>.*`) as one version of the journal kind
+     * `system_texts` with the door `system` (a plugin purge, D264). Opens its own transaction when none is active.
+     *
+     * @return int the number of override rows removed
+     */
+    public function removePluginOverrides(string $pluginId): int
+    {
+        $removed = 0;
+        $this->journaled(function () use ($pluginId, &$removed): void {
+            $removed = $this->texts->pruneKeys(TextStore::OWNER_SYSTEM, SystemTextResolver::OWNER_ID, $pluginId . '.', []);
+        }, LookupService::DATA_REVISION_SOURCES_SYSTEM);
+
+        $this->changed();
+
+        return $removed;
+    }
+
+    /**
+     * Runs the writes in one transaction as one version of the overrides (journal kind `system_texts`). The recorder
+     * locks the set before the writes run, so a check inside them sees what no other writer can change meanwhile.
+     *
+     * @param callable(): void $writes
+     */
+    private function journaled(callable $writes, string $source): void
+    {
+        $ownTransaction = !$this->connection->isTransactionActive();
+        if ($ownTransaction) {
+            $this->connection->beginTransaction();
+        }
+        try {
+            $this->recorder->around($this->journalAdapter, SystemTextsRevisionAdapter::ITEM_ID, new RevisionWrite(source: $source), $writes);
             if ($ownTransaction) {
                 $this->connection->commit();
             }
@@ -176,7 +279,11 @@ final class SystemTextService
             }
             throw $e;
         }
+    }
 
+    /** Clients read the system texts again: the cache category `texts` goes and the `texts` notice is sent. */
+    private function changed(): void
+    {
         $this->cache->withCategory(CacheService::CATEGORY_TEXTS)->invalidateCategory();
         $this->notices->systemTextsChanged();
     }

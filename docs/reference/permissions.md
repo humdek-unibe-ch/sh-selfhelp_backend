@@ -1069,6 +1069,7 @@ Routes:
 - `GET /admin/texts/global`
 - `GET /admin/texts/global/history`
 - `GET /admin/texts/system`
+- `GET /admin/texts/system/history`
 - `GET /admin/translations/entries`
 - `GET /admin/translations/export`
 - `POST /admin/translations/import/preview`

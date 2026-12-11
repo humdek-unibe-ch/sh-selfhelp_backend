@@ -15,6 +15,7 @@ use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationRefusal;
 use App\Service\CMS\Translation\TranslationUnitId;
 use App\Service\CMS\Translation\TranslationUnitRow;
+use App\Service\Core\LookupService;
 use App\Service\Text\SystemTextCatalogue;
 use App\Service\Text\SystemTextResolver;
 use App\Service\Text\SystemTextService;
@@ -105,7 +106,10 @@ final class SystemTranslationAdapter implements TranslationKindAdapter
         $results = [];
         foreach ($writes as $write) {
             try {
-                $this->systemTexts->writeEntries([['key' => $write->unit->name, 'language_id' => $languageId, 'content' => $write->value]]);
+                $this->systemTexts->writeEntries(
+                    [['key' => $write->unit->name, 'language_id' => $languageId, 'content' => $write->value]],
+                    LookupService::DATA_REVISION_SOURCES_TRANSLATION,
+                );
                 $results[$write->unit->unitId] = null;
             } catch (ServiceException $e) {
                 $results[$write->unit->unitId] = match ($e->getCode()) {
