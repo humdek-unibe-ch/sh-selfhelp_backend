@@ -22,6 +22,8 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\CMS\Admin\AssetVersionService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\Translation\TranslationResolver;
+use App\Service\Text\SystemTextResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Email;
@@ -46,6 +48,8 @@ class JobSchedulerService extends BaseService
         private readonly AssetStorageService $assetStorage,
         private readonly ScheduledJobWakeSignal $wakeSignal,
         private readonly AssetVersionService $assetVersions,
+        private readonly SystemTextResolver $systemTexts,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -209,14 +213,15 @@ class JobSchedulerService extends BaseService
      */
     public function scheduleUserValidationEmail(int $userId, string $token, array $emailConfig = []): ScheduledJob|false
     {
+        $languageId = $this->translations->effectiveDefaultLanguageId();
         $defaultConfig = array_merge(
             [
                 'from_email'       => MailTemplateDefaults::FROM_EMAIL,
                 'from_name'        => MailTemplateDefaults::FROM_NAME,
                 'reply_to'         => MailTemplateDefaults::REPLY_TO,
                 'recipient_emails' => null,
-                'subject'          => MailTemplateDefaults::getSubject(MailTemplateDefaults::TYPE_CONFIRM, 'en-GB'),
-                'body'             => MailTemplateDefaults::getBody(MailTemplateDefaults::TYPE_CONFIRM, 'en-GB'),
+                'subject'          => $this->systemTexts->resolve('mail.confirm.subject', $languageId),
+                'body'             => $this->systemTexts->resolve('mail.confirm.body', $languageId),
                 'is_html'          => MailTemplateDefaults::IS_HTML,
                 'attachments'      => [],
                 // Account validation must always be delivered (issue #29).
