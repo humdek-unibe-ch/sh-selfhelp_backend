@@ -50,7 +50,8 @@ final class AssetFolderTreeTest extends QaWebTestCase
         $second = $this->createFolder($admin, 'qa-tree-second', $parent);
         $conflict = $this->jsonRequest('PUT', '/cms-api/v1/admin/asset-folders/' . $second, ['name' => 'qa-tree-DOCS', 'parent_id' => $parent], $admin);
         $this->assertEnvelopeError($conflict, 409);
-        self::assertSame("A folder named 'qa-tree-DOCS' already exists here", $conflict['error']);
+        self::assertSame('conflict', $conflict['error']);
+        self::assertSame("A folder named 'qa-tree-DOCS' already exists here", $conflict['message']);
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', '/cms-api/v1/admin/asset-folders/' . $second, ['name' => 'QA-TREE-SECOND', 'parent_id' => $parent], $admin));
 
         // Moving it next to a sibling of the same name is a conflict too.
@@ -76,7 +77,8 @@ final class AssetFolderTreeTest extends QaWebTestCase
 
         $tooDeep = $this->jsonRequest('POST', '/cms-api/v1/admin/asset-folders', ['name' => 'qa-deep-21', 'parent_id' => $parent], $admin);
         $this->assertEnvelope400($tooDeep);
-        self::assertSame('Folders can be nested at most 20 levels deep', $tooDeep['error']);
+        self::assertSame('bad_request', $tooDeep['error']);
+        self::assertSame('Folders can be nested at most 20 levels deep', $tooDeep['message']);
 
         // A top-level folder with a child moved under the 19th level would put the child at level 21.
         $branch = $this->createFolder($admin, 'qa-deep-branch');
@@ -110,7 +112,8 @@ final class AssetFolderTreeTest extends QaWebTestCase
         self::assertSame([], $this->asList($asset['roles']));
         $refused = $this->jsonRequest('DELETE', '/cms-api/v1/admin/asset-folders/' . $child, null, $editor);
         $this->assertEnvelopeError($refused, 409);
-        self::assertSame('The folder is not empty', $refused['error']);
+        self::assertSame('conflict', $refused['error']);
+        self::assertSame('The folder is not empty', $refused['message']);
         self::assertSame($child, $this->assetRow($admin, $this->asInt($asset['id']))['folder_id'], 'The asset stayed in its folder');
         self::assertArrayHasKey($child, $this->folderRows($admin));
 

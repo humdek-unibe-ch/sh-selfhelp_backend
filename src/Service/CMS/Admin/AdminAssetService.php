@@ -95,6 +95,17 @@ class AdminAssetService extends BaseService
     }
 
     /**
+     * Create several assets and their folders as one step, all or none ({@see AdminAssetWriter::createAssets()}).
+     *
+     * @param iterable<array{file: UploadedFile, data: array<string, mixed>, folder_path: list<string>}> $items
+     * @return int the number of assets created
+     */
+    public function createAssets(iterable $items): int
+    {
+        return $this->writer->createAssets($items);
+    }
+
+    /**
      * Create/Upload multiple assets
      *
      * @param array<int, UploadedFile> $files
@@ -107,7 +118,7 @@ class AdminAssetService extends BaseService
     }
 
     /**
-     * Edit an asset. Only the keys present in `$data` change (`name`, `alt`,
+     * Edit an asset. Only the keys present in `$data` change (`name`, `translations` (the alt per language),
      * `group_ids`, `folder_id`, `role_ids`); a new `$file` gives the asset other bytes under the SAME
      * uuid, so every page using the asset shows the new file. The old bytes stay on disk for the version
      * that held them (F285); the change is one new version of the asset.
@@ -118,6 +129,12 @@ class AdminAssetService extends BaseService
     public function updateAsset(int $id, array $data, ?UploadedFile $file = null): array
     {
         return $this->writer->updateAsset($id, $data, $file);
+    }
+
+    /** Set the alt of an asset in one language (the Translations screen), {@see AdminAssetWriter::writeAltText()}. */
+    public function writeAltText(int $id, int $languageId, ?string $alt): void
+    {
+        $this->writer->writeAltText($id, $languageId, $alt);
     }
 
     /**

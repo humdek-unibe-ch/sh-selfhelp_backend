@@ -8,6 +8,7 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Asset;
+use App\Service\CMS\AssetTexts;
 use App\Entity\AssetFolder;
 use App\Entity\Group;
 use App\Exception\NameTakenException;
@@ -43,7 +44,7 @@ class AdminAssetWriter extends BaseService
         private readonly AssetRepository $assetRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly TransactionService $transactionService,
-        private readonly LookupService $lookupService,
+        private readonly AssetUploadInspector $uploads,
         private readonly CacheService $cache,
         private readonly AssetAccessService $accessService,
         private readonly AssetStorageService $storage,
@@ -54,6 +55,7 @@ class AdminAssetWriter extends BaseService
         private readonly UserContextService $userContext,
         private readonly AdminAssetReader $reader,
         private readonly AdminAssetFolderService $folders,
+        private readonly AssetTexts $assetTexts,
     ) {
     }
 
@@ -75,31 +77,82 @@ class AdminAssetWriter extends BaseService
      */
     public function createAsset(UploadedFile $file, array $data): array
     {
+        $asset = $this->insertAsset($file, $data);
+        $this->folders->invalidateAssetLists();
+
+        return $this->reader->toArray($asset) + ['duplicates' => $this->duplicatesOf($asset)];
+    }
+
+    /**
+     * Create several assets, and the folders they name, as one step: all of them or none (the bundle import).
+     *
+     * One outer transaction holds every asset; the single creation inside it is a savepoint of that transaction. A
+     * refusal or a failure anywhere rolls back every row (assets, grants, texts, versions, folders) and discards the
+     * staged copy of the entry that was being written. Stored bytes are never removed and never change (F97): the file
+     * of an entry written before the failure stays as an unreferenced file, harmless, and a second import of the same
+     * bytes finds it. The asset lists are cleared once, after the outer commit, never before it.
+     *
+     * @param iterable<array{file: UploadedFile, data: array<string, mixed>, folder_path: list<string>}> $items one
+     *        entry at a time, so a caller can extract the files as they are written
+     * @return int the number of assets created
+     */
+    public function createAssets(iterable $items): int
+    {
+        $created = 0;
+
+        $this->entityManager->beginTransaction();
+        try {
+            foreach ($items as $item) {
+                $data = $item['data'];
+                if ($item['folder_path'] !== []) {
+                    $data['folder_id'] = $this->folders->ensureFolderPath($item['folder_path'])?->getId();
+                }
+                $this->insertAsset($item['file'], $data);
+                ++$created;
+            }
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+
+        $this->folders->invalidateAssetLists();
+
+        return $created;
+    }
+
+    /**
+     * Write one new asset in a transaction of its own (a savepoint when a caller's transaction is open) and leave the
+     * asset lists alone: the caller clears them once its own commit has happened.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function insertAsset(UploadedFile $file, array $data): Asset
+    {
         $this->assertManagingRolesNotEmptied($data);
         // Refuses a type that is not allowed and a content that does not fit
         // it, before a row or a file exists.
-        $extension = $this->validateUpload($file);
+        $extension = $this->uploads->validate($file);
 
         $uuid = $this->asStringOrNull($data['uuid'] ?? null) ?? $this->storage->generateUuid();
         if (!$this->storage->isUuid($uuid)) {
             $this->throwBadRequest('Invalid asset uuid');
         }
         if ($this->assetRepository->findOneByUuid($uuid) !== null) {
-            throw new ServiceException('An asset with this uuid already exists', Response::HTTP_CONFLICT);
+            throw ServiceException::withText('asset_uuid_taken', 'An asset with this uuid already exists', Response::HTTP_CONFLICT);
         }
 
         $groups = $this->accessService->resolveGroups($this->toIntList($data['group_ids'] ?? []));
 
         $asset = new Asset();
         $asset->setUuid($uuid);
-        $asset->setAssetType($this->assetTypeFor($extension));
+        $asset->setAssetType($this->uploads->assetTypeFor($extension));
         $asset->setName($this->assetName($data['name'] ?? null, pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)));
-        $asset->setAlt($this->normalizeAlt($data['alt'] ?? null));
         $asset->setFolder($this->folders->folderOrNull($data['folder_id'] ?? null));
         foreach ($groups as $group) {
             $asset->addGroup($group);
         }
-        $this->recordFile($file, $asset, $extension);
+        $this->uploads->recordFile($file, $asset, $extension);
 
         $staged = null;
         $scope = null;
@@ -111,6 +164,8 @@ class AdminAssetWriter extends BaseService
             $this->entityManager->flush();
             // A new item: nothing to lock or read, its first version is its creation.
             $scope = $this->recorder->begin($this->revisionAdapter, (int) $asset->getId(), []);
+            // The alt per language (owner `asset` of the text store)
+            $this->assetTexts->replace((int) $asset->getId(), AssetTexts::fromTranslations($data['translations'] ?? null));
             $this->accessService->setManagingRoles($asset, array_key_exists('role_ids', $data) ? $this->toIntList($data['role_ids']) : null);
 
             $transaction = $this->transactionService->logTransaction(
@@ -142,9 +197,7 @@ class AdminAssetWriter extends BaseService
             throw $e;
         }
 
-        $this->folders->invalidateAssetLists();
-
-        return $this->reader->toArray($asset) + ['duplicates' => $this->duplicatesOf($asset)];
+        return $asset;
     }
 
     /**
@@ -224,12 +277,6 @@ class AdminAssetWriter extends BaseService
         if (array_key_exists('name', $data)) {
             $asset->setName($this->assetName($data['name'], (string) $asset->getName()));
         }
-        if (array_key_exists('alt', $data)) {
-            // Not cached anywhere: page payloads read the asset's alt when they
-            // are served (PageServeTimeAdditions::withAssetDefaultAlts), so an edit shows
-            // at once without flushing cached sections.
-            $asset->setAlt($this->normalizeAlt($data['alt']));
-        }
         if (array_key_exists('group_ids', $data)) {
             $this->replaceGroups($asset, $this->accessService->resolveGroups($this->toIntList($data['group_ids'])));
         }
@@ -244,14 +291,19 @@ class AdminAssetWriter extends BaseService
             // The state before is read from the rows: they hold nothing of the edits above until the flush.
             $scope = $this->recorder->begin($this->revisionAdapter, $id);
             if ($file !== null) {
-                $extension = $this->validateUpload($file);
-                $asset->setAssetType($this->assetTypeFor($extension));
-                $this->recordFile($file, $asset, $extension);
+                $extension = $this->uploads->validate($file);
+                $asset->setAssetType($this->uploads->assetTypeFor($extension));
+                $this->uploads->recordFile($file, $asset, $extension);
                 $staged = $this->storage->stage($file, $asset->getUuid());
             }
 
             $asset->touch();
             $this->entityManager->flush();
+            if (array_key_exists('translations', $data)) {
+                // The alt per language, the list is the whole set. Not cached anywhere: page payloads read the alt
+                // when they are served (PageServeTimeAdditions::withAssetDefaultAlts), so an edit shows at once.
+                $this->assetTexts->replace($id, AssetTexts::fromTranslations($data['translations']));
+            }
             if (array_key_exists('role_ids', $data)) {
                 $this->accessService->setManagingRoles($asset, $this->toIntList($data['role_ids']));
             }
@@ -287,6 +339,36 @@ class AdminAssetWriter extends BaseService
         $this->notices->assetChanged($id);
 
         return $this->reader->toArray($asset);
+    }
+
+    /**
+     * Set the alt of an asset in one language and leave the other languages as they are (the Translations screen):
+     * one revision of the asset with the door `translation`, its cache and lists cleared and its editors notified.
+     *
+     * @throws ServiceException 403 without the update right on the asset, 404 when it does not exist
+     */
+    public function writeAltText(int $id, int $languageId, ?string $alt): void
+    {
+        $asset = $this->reader->findManagedAsset($id, DataAccessSecurityService::PERMISSION_UPDATE);
+
+        $scope = null;
+        $this->entityManager->beginTransaction();
+        try {
+            $scope = $this->recorder->begin($this->revisionAdapter, $id);
+            $this->assetTexts->write($id, $languageId, $alt);
+            $this->recorder->finish($scope, new RevisionWrite(source: LookupService::DATA_REVISION_SOURCES_TRANSLATION));
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            if ($scope !== null) {
+                $this->recorder->abandon($scope);
+            }
+            $this->entityManager->rollback();
+            throw $e;
+        }
+
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_ASSET, (int) $asset->getId());
+        $this->folders->invalidateAssetLists();
+        $this->notices->assetChanged($id);
     }
 
     /**
@@ -615,65 +697,6 @@ class AdminAssetWriter extends BaseService
     }
 
     /**
-     * Refuse a file whose extension is not allowed or whose content does not
-     * fit its extension (an executable, HTML or PHP file renamed to `.png`).
-     * Nothing has been stored yet when this refuses.
-     *
-     * @return string The lower-cased file extension
-     */
-    private function validateUpload(UploadedFile $file): string
-    {
-        if (!$file->isValid()) {
-            throw new ServiceException('File upload failed: ' . $file->getErrorMessage(), Response::HTTP_BAD_REQUEST);
-        }
-
-        $extension = strtolower($file->getClientOriginalExtension());
-        if (!AssetFileTypes::isAllowed($extension)) {
-            throw new ServiceException(
-                'File type not allowed. Allowed types: ' . implode(', ', AssetFileTypes::ALLOWED_EXTENSIONS),
-                Response::HTTP_BAD_REQUEST
-            );
-        }
-        if (!AssetFileTypes::contentMatches($extension, $file->getMimeType(), $file->getPathname())) {
-            throw new ServiceException('The file content does not match its extension', Response::HTTP_BAD_REQUEST);
-        }
-
-        return $extension;
-    }
-
-    /**
-     * Record the upload's extension, MIME type, size and SHA-256 on the asset.
-     * Read before the file is staged (moved), while the temp file still
-     * exists. The MIME type is the canonical one of the extension, not what
-     * the sniff said (a CSV is `text/csv`, however it sniffed).
-     */
-    private function recordFile(UploadedFile $file, Asset $asset, string $extension): void
-    {
-        $asset->setExtension($extension);
-        $asset->setMimeType(AssetFileTypes::mimeTypeFor($extension, $file->getMimeType() ?? $file->getClientMimeType()));
-        $size = $file->getSize();
-        $asset->setSize($size === false ? null : $size);
-        $hash = hash_file('sha256', $file->getPathname());
-        if ($hash === false) {
-            throw new ServiceException('The uploaded file could not be read', Response::HTTP_BAD_REQUEST);
-        }
-        $asset->setContentHash($hash);
-    }
-
-    private function assetTypeFor(string $extension): \App\Entity\Lookup
-    {
-        $assetType = $this->lookupService->findByTypeAndCode(
-            LookupService::ASSET_TYPES,
-            $extension === 'css' ? LookupService::ASSET_TYPES_CSS : LookupService::ASSET_TYPES_ASSET
-        );
-        if (!$assetType) {
-            throw new ServiceException('Asset type lookup not found', Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
-
-        return $assetType;
-    }
-
-    /**
      * An empty name falls back to `$fallback` (the uploaded or current name).
      */
     private function assetName(mixed $requested, string $fallback): ?string
@@ -682,13 +705,6 @@ class AdminAssetWriter extends BaseService
         $name = $name !== '' ? $name : trim($fallback);
 
         return $name === '' ? null : mb_substr($name, 0, 255);
-    }
-
-    private function normalizeAlt(mixed $alt): ?string
-    {
-        $alt = trim($this->asStringOrNull($alt) ?? '');
-
-        return $alt === '' ? null : mb_substr($alt, 0, 500);
     }
 
     /**

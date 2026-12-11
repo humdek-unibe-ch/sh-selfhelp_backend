@@ -370,26 +370,6 @@ class AssetAccessService extends BaseService
     }
 
     /**
-     * Resolve group names to entities. Names that do not exist on this instance
-     * are simply absent from the result; the caller decides what that means
-     * (bundle import refuses the asset rather than publish it).
-     *
-     * @param list<string> $names
-     * @return list<Group>
-     */
-    public function groupsByName(array $names): array
-    {
-        if ($names === []) {
-            return [];
-        }
-
-        /** @var list<Group> $groups */
-        $groups = $this->entityManager->getRepository(Group::class)->findBy(['name' => array_values(array_unique($names))]);
-
-        return $groups;
-    }
-
-    /**
      * The caller's roles that hold the permission to create assets: who
      * manages an upload when the request names no roles.
      *

@@ -52,12 +52,19 @@
       ],
       "description": "File size in bytes"
     },
-    "alt": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Default alt text; a section's own alt field overrides it"
+    "translations": {
+      "type": "array",
+      "description": "The alt text per language (owner `asset` of the text store); a section's own alt field overrides it",
+      "items": {
+        "type": "object",
+        "required": ["language_id", "locale", "alt"],
+        "properties": {
+          "language_id": { "type": "integer", "minimum": 1 },
+          "locale": { "type": "string" },
+          "alt": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
     },
     "folder_id": {
       "type": [
@@ -175,7 +182,7 @@
     "extension",
     "file_name",
     "size",
-    "alt",
+    "translations",
     "folder_id",
     "roles",
     "groups",

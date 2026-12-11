@@ -9,6 +9,8 @@
 namespace App\Tests\Controller\Api\V1;
 
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\CMS\Admin\BundleEnvelope;
+use App\Service\CMS\Admin\BundleReferences;
 use App\Tests\Support\AssetFixtures;
 use App\Tests\Support\Factories\GroupFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,7 +32,7 @@ class AdminAssetControllerTest extends BaseControllerTest
 
     public function testListReturnsAssetsWithTheirUuidUrlAltAndGroups(): void
     {
-        $created = $this->upload('qa-list.png', ['alt' => 'qa list alt']);
+        $created = $this->upload('qa-list.png', ['translations' => '[{"language_id":1,"alt":"qa list alt"}]']);
 
         $this->client->request('GET', '/cms-api/v1/admin/assets', ['search' => 'qa list alt'], [], $this->adminHeaders());
 
@@ -42,7 +44,7 @@ class AdminAssetControllerTest extends BaseControllerTest
         $asset = $this->asArray($this->asList($payload['assets'])[0]);
         $this->assertSame($created['id'], $asset['id']);
         $this->assertSame('/cms-api/v1/assets/' . $this->asString($created['uuid']), $asset['url']);
-        $this->assertSame('qa list alt', $asset['alt']);
+        $this->assertSame([['language_id' => 1, 'locale' => 'de-CH', 'alt' => 'qa list alt']], $asset['translations']);
         $this->assertArrayNotHasKey('folder', $asset);
         // The admin role views and manages every asset; per-caller flags for the
         // other roles are covered in AssetManagementAccessTest.
@@ -115,7 +117,7 @@ class AdminAssetControllerTest extends BaseControllerTest
 
     public function testCreateAssetMissingFile(): void
     {
-        $this->client->request('POST', '/cms-api/v1/admin/assets', ['alt' => 'qa none'], [], $this->adminHeaders());
+        $this->client->request('POST', '/cms-api/v1/admin/assets', ['translations' => '[{"language_id":1,"alt":"qa none"}]'], [], $this->adminHeaders());
 
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
     }
@@ -140,7 +142,7 @@ class AdminAssetControllerTest extends BaseControllerTest
         $this->client->request(
             'POST',
             '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']),
-            ['name' => 'qa edited', 'alt' => 'qa edited alt', 'group_ids' => (string) $groupId],
+            ['name' => 'qa edited', 'translations' => '[{"language_id":1,"alt":"qa edited alt"}]', 'group_ids' => (string) $groupId],
             [],
             $this->adminHeaders()
         );
@@ -152,7 +154,7 @@ class AdminAssetControllerTest extends BaseControllerTest
         $this->client->request('GET', '/cms-api/v1/admin/assets', ['search' => 'qa edited'], [], $this->adminHeaders());
         $found = $this->asList($this->asArray($this->decodeArray()['data'])['assets']);
         $this->assertSame([$asset['id']], array_map(fn (mixed $row): mixed => $this->asArray($row)['id'], $found), 'Search finds the asset by its name');
-        $this->assertSame('qa edited alt', $edited['alt']);
+        $this->assertSame([['language_id' => 1, 'locale' => 'de-CH', 'alt' => 'qa edited alt']], $edited['translations']);
         $this->assertSame([self::QA_GROUP], $this->groupNames($edited));
         $this->assertSame($asset['uuid'], $edited['uuid']);
     }
@@ -230,7 +232,7 @@ class AdminAssetControllerTest extends BaseControllerTest
      */
     public function testExportImportRoundTripKeepsTheUuidAndNeverOverwrites(): void
     {
-        $asset = $this->upload('qa-bundle.png', ['alt' => 'qa bundle alt', 'group_ids' => (string) $this->groupId(self::QA_GROUP)]);
+        $asset = $this->upload('qa-bundle.png', ['translations' => '[{"language_id":1,"alt":"qa bundle alt"}]', 'group_ids' => (string) $this->groupId(self::QA_GROUP)]);
         $id = $this->asInt($asset['id']);
 
         $this->client->request(
@@ -246,12 +248,13 @@ class AdminAssetControllerTest extends BaseControllerTest
         // A file response: its bytes are in the browser's copy, not getContent().
         file_put_contents($zipPath, (string) $this->client->getInternalResponse()->getContent());
 
-        $this->assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importBundle($zipPath));
+        $kept = ['imported' => 0, 'warnings' => [['path' => 'assets[0]', 'code' => 'already_present', 'message' => sprintf('Asset %s exists on this install and was left as it is', $this->asString($asset['uuid']))]]];
+        $this->assertSame($kept, $this->importBundle($zipPath));
 
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->adminHeaders());
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
 
-        $this->assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importBundle($zipPath), 'A marked asset still holds its uuid');
+        $this->assertSame($kept, $this->importBundle($zipPath), 'A marked asset still holds its uuid');
         $this->assertSame([], $this->listedIds(['search' => 'qa bundle alt']), 'and stays out of the list');
 
         $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id . '/restore', [], [], $this->adminHeaders());
@@ -266,13 +269,11 @@ class AdminAssetControllerTest extends BaseControllerTest
     }
 
     /**
-     * An entry naming a group this instance does not have is refused and
-     * reported, not imported without the group: dropping the group would
-     * silently publish a restricted asset (no groups = public). The other
-     * entries of the same bundle still import. Same rule as the users CSV
-     * import.
+     * An entry naming a group this instance does not have refuses the whole bundle (`400 bundle_reference`) and
+     * names the entry: dropping the group would silently publish a restricted asset (no groups = public), and the
+     * import is all or nothing, so the valid entry of the same bundle is not created either.
      */
-    public function testImportRefusesAnAssetThatNamesAGroupMissingOnThisInstance(): void
+    public function testImportRefusesTheWholeBundleThatNamesAGroupMissingOnThisInstance(): void
     {
         /** @var AssetStorageService $storage */
         $storage = static::getContainer()->get(AssetStorageService::class);
@@ -284,19 +285,18 @@ class AdminAssetControllerTest extends BaseControllerTest
             ['uuid' => $publicUuid, 'name' => 'qa-import-public', 'groups' => []],
         ]);
 
-        $result = $this->importBundle($zipPath);
+        $refused = $this->importBundleRefused($zipPath);
 
-        $this->assertSame(1, $result['imported']);
-        $this->assertSame(0, $result['skipped']);
+        $this->assertSame('bundle_reference', $refused['error']);
+        $data = $this->asArray($refused['data']);
+        $this->assertSame('bundle_reference', $data['code']);
         $this->assertSame(
-            [['file' => $restrictedUuid, 'error' => 'Unknown group name(s): qa_group_missing_here']],
-            $result['errors']
+            [['path' => 'assets[0]', 'code' => 'bundle_reference', 'message' => '@group:qa_group_missing_here is not a group of this install']],
+            $data['errors']
         );
 
         $this->assertSame([], $this->listedIds(['search' => 'qa-import-restricted']), 'The refused asset does not exist, not even as a public one');
-        $imported = $this->listedIds(['search' => 'qa-import-public']);
-        $this->assertCount(1, $imported);
-        $this->createdAssetIds[] = $this->asInt($imported[0]);
+        $this->assertSame([], $this->listedIds(['search' => 'qa-import-public']), 'and neither does the valid one');
     }
 
     /**
@@ -305,7 +305,7 @@ class AdminAssetControllerTest extends BaseControllerTest
      */
     public function testDeleteAssetMarksItAndHidesItFromTheList(): void
     {
-        $asset = $this->upload('qa-delete.png', ['alt' => 'qa delete alt']);
+        $asset = $this->upload('qa-delete.png', ['translations' => '[{"language_id":1,"alt":"qa delete alt"}]']);
         $id = $this->asInt($asset['id']);
 
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->adminHeaders());
@@ -318,7 +318,7 @@ class AdminAssetControllerTest extends BaseControllerTest
         $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), 'An administrator still reads it');
         $this->assertNotNull($this->asArray($this->decodeArray()['data'])['deleted_at'] ?? null);
 
-        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['alt' => 'changed while deleted'], [], $this->adminHeaders());
+        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['translations' => '[{"language_id":1,"alt":"changed while deleted"}]'], [], $this->adminHeaders());
         $this->assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode(), 'A marked asset takes no change');
     }
 
@@ -510,7 +510,29 @@ class AdminAssetControllerTest extends BaseControllerTest
     }
 
     /**
-     * A v2.0 asset bundle with these entries (uuid, name, group names).
+     * An import the whole bundle of which is refused: the answer is a `400`, returned as the envelope.
+     *
+     * @return array<string, mixed>
+     */
+    private function importBundleRefused(string $zipPath): array
+    {
+        $copy = (string) tempnam(sys_get_temp_dir(), 'qa_bundle_copy');
+        copy($zipPath, $copy);
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/assets/import',
+            [],
+            ['file' => new UploadedFile($copy, 'qa-bundle.zip', 'application/zip', null, true)],
+            $this->adminHeaders()
+        );
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+
+        return $this->decodeArray();
+    }
+
+    /**
+     * A 3.0 asset bundle with these entries (uuid, name, group names; each name travels as an `@group:` reference).
      *
      * @param list<array{uuid: string, name: string, groups: list<string>}> $entries
      */
@@ -527,20 +549,15 @@ class AdminAssetControllerTest extends BaseControllerTest
             $manifestEntries[] = [
                 'uuid' => $entry['uuid'],
                 'name' => $entry['name'],
-                'alt' => null,
+                'texts' => [],
                 'mime_type' => 'image/png',
                 'extension' => 'png',
                 'asset_type' => 'Asset',
-                'groups' => $entry['groups'],
+                'groups' => array_map(static fn (string $name): string => BundleReferences::to(BundleReferences::GROUP, $name), $entry['groups']),
                 'bundle_path' => $bundlePath,
             ];
         }
-        $zip->addFromString('manifest.json', (string) json_encode([
-            'bundle_type' => 'selfhelp/asset-bundle',
-            'bundle_version' => '2.0',
-            'exported_at' => gmdate('Y-m-d\TH:i:s\Z'),
-            'assets' => $manifestEntries,
-        ]));
+        $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $manifestEntries])));
         $zip->close();
 
         return $zipPath;

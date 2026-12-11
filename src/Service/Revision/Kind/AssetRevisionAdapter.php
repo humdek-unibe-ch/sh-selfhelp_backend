@@ -72,6 +72,18 @@ final class AssetRevisionAdapter extends SqlKindAdapter
         );
         $this->put($state, 'groups', 'Groups that may view it', $this->json($groups));
 
+        // The alt per language (owner `asset` of the text store)
+        foreach ($this->connection()->fetchAllAssociative(
+            "SELECT id_languages, content FROM texts WHERE owner_kind = 'asset' AND owner_id = :id AND text_key = 'alt'"
+            . ' ORDER BY id_languages',
+            ['id' => $itemId],
+        ) as $text) {
+            $content = $this->text($text['content']);
+            if ($content !== '') {
+                $this->put($state, 'alt', 'Alt text', $content, $this->integer($text['id_languages']));
+            }
+        }
+
         return $state;
     }
 }

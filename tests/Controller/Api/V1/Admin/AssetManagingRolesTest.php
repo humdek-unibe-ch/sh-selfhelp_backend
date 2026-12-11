@@ -153,7 +153,7 @@ final class AssetManagingRolesTest extends QaWebTestCase
         self::assertSame([self::CREATOR_ROLE, self::WIDER_ROLE], $this->roleNames($this->assetData($admin, $sharedId)));
 
         // Keeping the list as it is changes no role and is accepted.
-        $this->postEdit($multi, $sharedId, ['alt' => 'qa kept', 'role_ids' => $creator . ',' . $wider]);
+        $this->postEdit($multi, $sharedId, ['translations' => '[{"language_id":1,"alt":"qa kept"}]', 'role_ids' => $creator . ',' . $wider]);
 
         // The caller may still delete the asset: the clean-up of its grants is not a role change.
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $sharedId, [], [], $this->bearer($multi));
@@ -174,7 +174,9 @@ final class AssetManagingRolesTest extends QaWebTestCase
         $id = $this->asInt($asset['id']);
 
         $this->assertEnvelope403($this->jsonRequest('POST', '/cms-api/v1/admin/asset-folders/' . $folder . '/access', ['role_ids' => [$creator, $wider]], $multi));
-        self::assertStringContainsString(self::C4_CHANGE_OR_DELETE, $this->asString($this->decode($this->client->getResponse())['error'] ?? ''));
+        $refused = $this->decode($this->client->getResponse());
+        self::assertSame('role_not_fully_held', $refused['error'] ?? null);
+        self::assertStringContainsString(self::C4_CHANGE_OR_DELETE, $this->asString($refused['message'] ?? ''));
         self::assertSame([self::CREATOR_ROLE], $this->roleNames($this->assetData($admin, $id)), 'The refusal changed nothing');
 
         $result = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/asset-folders/' . $folder . '/access', ['role_ids' => [$creator]], $multi));
@@ -253,7 +255,7 @@ final class AssetManagingRolesTest extends QaWebTestCase
         // The admin reads, edits and deletes the asset of another role and the admin-only one.
         foreach ([$id, $this->asInt($adminOnly['id'])] as $assetId) {
             self::assertSame($assetId, $this->assetData($admin, $assetId)['id']);
-            $this->postEdit($admin, $assetId, ['alt' => 'qa admin edited']);
+            $this->postEdit($admin, $assetId, ['translations' => '[{"language_id":1,"alt":"qa admin edited"}]']);
         }
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $this->bearer($admin));
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
@@ -371,14 +373,18 @@ final class AssetManagingRolesTest extends QaWebTestCase
     {
         $response = $this->client->getResponse();
         self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
-        self::assertStringContainsString('at least one managing role', $this->asString($this->decode($response)['error'] ?? ''));
+        $envelope = $this->decode($response);
+        self::assertSame('bad_request', $envelope['error'] ?? null);
+        self::assertStringContainsString('at least one managing role', $this->asString($envelope['message'] ?? ''));
     }
 
     private function assertRefusedByRoleHold(string $text): void
     {
         $response = $this->client->getResponse();
         self::assertSame(403, $response->getStatusCode(), (string) $response->getContent());
-        self::assertStringContainsString($text, $this->asString($this->decode($response)['error'] ?? ''));
+        $envelope = $this->decode($response);
+        self::assertSame('role_not_fully_held', $envelope['error'] ?? null);
+        self::assertStringContainsString($text, $this->asString($envelope['message'] ?? ''));
     }
 
     /**

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\CMS\Admin;
 
+use App\Service\CMS\AssetTexts;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
 use App\Entity\User;
@@ -21,8 +22,8 @@ use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AdminAssetWriter;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\CMS\Admin\AssetUploadInspector;
 use App\Service\Core\DeletedMarker;
-use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Revision\Kind\AssetRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
@@ -67,6 +68,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             $this->service(AssetAccessService::class),
             $this->storage,
             $this->service(RevisionHistoryService::class),
+            $this->service(AssetTexts::class),
         );
         $folders = new AdminAssetFolderService(
             $repository,
@@ -81,7 +83,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             $repository,
             $this->failing,
             $this->service(TransactionService::class),
-            $this->service(LookupService::class),
+            $this->service(AssetUploadInspector::class),
             $this->service(CacheService::class),
             $this->service(AssetAccessService::class),
             $this->storage,
@@ -92,6 +94,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
             $this->service(UserContextService::class),
             $reader,
             $folders,
+            $this->service(AssetTexts::class),
         );
         $this->assets = new AdminAssetService($reader, $folders, $writer);
     }
@@ -119,7 +122,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
 
     public function testAnEditWhoseCommitFailsKeepsTheOldBytesAndTheOldRow(): void
     {
-        $created = $this->assets->createAsset($this->upload('old bytes', 'qa-commit-edit.txt'), ['name' => 'qa commit edit', 'alt' => 'old alt']);
+        $created = $this->assets->createAsset($this->upload('old bytes', 'qa-commit-edit.txt'), ['name' => 'qa commit edit', 'translations' => [['language_id' => 1, 'alt' => 'old alt']]]);
         $id = $this->asInt($created['id']);
         $oldHash = hash('sha256', 'old bytes');
         $temporaryBefore = $this->temporaryFilesInStorage();
@@ -127,7 +130,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
 
         $this->failing->failNextCommit();
         try {
-            $this->assets->updateAsset($id, ['alt' => 'new alt'], $this->upload('new bytes that are longer', 'qa-commit-edit.txt'));
+            $this->assets->updateAsset($id, ['translations' => [['language_id' => 1, 'alt' => 'new alt']]], $this->upload('new bytes that are longer', 'qa-commit-edit.txt'));
             self::fail('The failed commit must reach the caller');
         } catch (\RuntimeException $e) {
             self::assertSame(FailingCommitEntityManager::MESSAGE, $e->getMessage());
@@ -138,7 +141,7 @@ final class AdminAssetCommitFailureTest extends QaKernelTestCase
         $this->em->clear();
         $row = $this->em->getRepository(Asset::class)->find($id);
         self::assertInstanceOf(Asset::class, $row);
-        self::assertSame('old alt', $row->getAlt(), 'The row is as it was');
+        self::assertSame([['language_id' => 1, 'locale' => 'de-CH', 'alt' => 'old alt']], $this->service(AssetTexts::class)->rows([$id])[$id] ?? [], 'The asset is as it was, its alt included');
         self::assertSame(strlen('old bytes'), $row->getSize());
         self::assertSame($oldHash, $row->getContentHash(), 'The row still points at the old bytes');
         $path = $this->storage->resolveForDelivery($row->getContentHash());

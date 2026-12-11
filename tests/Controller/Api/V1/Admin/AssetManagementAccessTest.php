@@ -78,7 +78,7 @@ final class AssetManagementAccessTest extends QaWebTestCase
         self::assertSame([], $this->data()['assets']);
         $this->client->request('GET', '/cms-api/v1/admin/assets/' . $id, [], [], $other);
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
-        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['alt' => 'qa hijack'], [], $other);
+        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['translations' => '[{"language_id":1,"alt":"qa hijack"}]'], [], $other);
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $other);
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
@@ -134,7 +134,7 @@ final class AssetManagementAccessTest extends QaWebTestCase
         $this->client->request('GET', '/cms-api/v1/admin/assets', ['search' => 'qa-rights'], [], $other);
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         self::assertSame(['can_view' => true, 'can_update' => false, 'can_delete' => false], $this->rightsOf($this->listedAsset($id)));
-        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['alt' => 'qa not allowed'], [], $other);
+        $this->client->request('POST', '/cms-api/v1/admin/assets/' . $id, ['translations' => '[{"language_id":1,"alt":"qa not allowed"}]'], [], $other);
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
         $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $other);
         self::assertSame(403, $this->client->getResponse()->getStatusCode());

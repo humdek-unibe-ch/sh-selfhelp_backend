@@ -11,10 +11,12 @@ namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\Service\CMS\Admin\AssetExportImportService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Tests\Support\AssetFixtures;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
+use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
@@ -65,7 +67,7 @@ final class AssetBundleTest extends QaWebTestCase
         self::assertNull($this->assetByUuid($uuid));
         self::assertSame([], $this->foldersNamed('qa-bundle-parent'));
 
-        self::assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importOk($zip));
+        self::assertSame(['imported' => 1, 'warnings' => []], $this->importOk($zip));
 
         $restored = $this->assetByUuid($uuid);
         self::assertNotNull($restored);
@@ -102,16 +104,21 @@ final class AssetBundleTest extends QaWebTestCase
         $this->request('DELETE', '/cms-api/v1/admin/assets/' . $this->asInt($asset['id']));
 
         // Deleting marks (rule 5.6c), so the uuid still exists: the import never overwrites it, restoring is the way back.
-        self::assertSame(['imported' => 0, 'skipped' => 1, 'errors' => []], $this->importOk($zip));
+        $result = $this->importOk($zip);
+        self::assertSame(0, $result['imported']);
+        $warnings = $this->asList($result['warnings']);
+        self::assertCount(1, $warnings);
+        self::assertSame('already_present', $this->asArray($warnings[0])['code']);
+        self::assertSame('assets[0]', $this->asArray($warnings[0])['path']);
         self::assertNull($this->assetByUuid($this->asString($asset['uuid'])), 'It stays out of the list');
     }
 
-    public function testABundleMadeBeforeFoldersTravelledStillImportsIntoTheTopLevel(): void
+    public function testAnEntryWithoutFolderPathImportsIntoTheTopLevel(): void
     {
         $uuid = $this->newUuid();
         $zip = $this->bundle([$this->entry($uuid)]); // no `folder_path` key at all
 
-        self::assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importOk($zip));
+        self::assertSame(['imported' => 1, 'warnings' => []], $this->importOk($zip));
 
         $asset = $this->assetByUuid($uuid);
         self::assertNotNull($asset);
@@ -146,20 +153,20 @@ final class AssetBundleTest extends QaWebTestCase
         self::assertSame('qa-bundle-named-' . $uuid . '.png', $restored['file_name']);
     }
 
-    /** A bundle made before the extension travelled gets it from the entry's mime type. */
-    public function testABundleWithoutExtensionTakesItFromTheMimeType(): void
+    /** An entry without an extension gets it from its mime type. */
+    public function testAnEntryWithoutExtensionTakesItFromTheMimeType(): void
     {
         $uuid = $this->newUuid();
         $entry = $this->entry($uuid);
         unset($entry['extension']);
 
-        self::assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importOk($this->bundle([$entry])));
+        self::assertSame(['imported' => 1, 'warnings' => []], $this->importOk($this->bundle([$entry])));
         $asset = $this->assetByUuid($uuid);
         self::assertNotNull($asset);
         self::assertSame('png', $asset['extension']);
     }
 
-    public function testInvalidFolderPathsAreReportedForTheirEntryAndNothingIsImportedForIt(): void
+    public function testInvalidFolderPathsRefuseTheBundleAndEveryEntryIsNamed(): void
     {
         $invalid = [
             'a string' => 'qa-folder',
@@ -178,12 +185,16 @@ final class AssetBundleTest extends QaWebTestCase
             $entries[] = $this->entry($uuid, ['folder_path' => $path]);
         }
 
-        $result = $this->importOk($this->bundle($entries));
+        $errors = $this->refusalErrors($this->importRaw($this->bundle($entries)), 'bundle_invalid');
 
-        self::assertSame(0, $result['imported']);
-        self::assertSame(array_values($uuids), array_map(static fn (mixed $error): mixed => is_array($error) ? ($error['file'] ?? null) : null, $this->asList($result['errors'])));
-        foreach ($this->asList($result['errors']) as $error) {
-            self::assertSame('Invalid folder path', $this->asArray($error)['error']);
+        self::assertSame(
+            array_map(static fn (int $position): string => 'assets[' . $position . ']', array_keys(array_values($uuids))),
+            array_column($errors, 'path'),
+            'Every entry is named, not only the first'
+        );
+        foreach ($errors as $error) {
+            self::assertSame('invalid_folder_path', $error['code']);
+            self::assertSame('Invalid folder path', $error['message']);
         }
         foreach ($uuids as $case => $uuid) {
             self::assertNull($this->assetByUuid($uuid), "Nothing was imported for: {$case}");
@@ -200,12 +211,12 @@ final class AssetBundleTest extends QaWebTestCase
             $entries[] = $this->entry($this->newUuid(), ['bundle_path' => $path]);
         }
 
-        $result = $this->importOk($this->bundle($entries, ['evil' => 'x']));
+        $errors = $this->refusalErrors($this->importRaw($this->bundle($entries, ['evil' => 'x'])), 'bundle_invalid');
 
-        self::assertSame(0, $result['imported']);
-        self::assertCount(count($paths), $this->asList($result['errors']));
-        foreach ($this->asList($result['errors']) as $error) {
-            self::assertSame('Invalid bundle path', $this->asArray($error)['error']);
+        self::assertCount(count($paths), $errors);
+        foreach ($errors as $error) {
+            self::assertSame('invalid_bundle_path', $error['code']);
+            self::assertSame('Invalid bundle path', $error['message']);
         }
     }
 
@@ -221,7 +232,7 @@ final class AssetBundleTest extends QaWebTestCase
             '../escape.txt' => 'zip slip',
         ]);
 
-        self::assertSame(['imported' => 1, 'skipped' => 0, 'errors' => []], $this->importOk($zip));
+        self::assertSame(['imported' => 1, 'warnings' => []], $this->importOk($zip));
 
         // The stored file is named after its bytes: only the one the manifest names reached the storage.
         $named = hash('sha256', AssetFixtures::png('qa-bytes'));
@@ -260,7 +271,7 @@ final class AssetBundleTest extends QaWebTestCase
 
     public function testAnOversizedManifestIsRefused(): void
     {
-        $manifest = (string) json_encode(['bundle_type' => 'selfhelp/asset-bundle', 'bundle_version' => '2.0', 'assets' => [], 'padding' => str_repeat('x', AssetExportImportService::MAX_MANIFEST_BYTES)]);
+        $manifest = (string) json_encode(['format' => 'selfhelp/asset-bundle', 'version' => '3.0', 'assets' => [], 'padding' => str_repeat('x', AssetExportImportService::MAX_MANIFEST_BYTES)]);
 
         $envelope = $this->importRaw($this->zipOf(['manifest.json' => $manifest]));
 
@@ -273,8 +284,9 @@ final class AssetBundleTest extends QaWebTestCase
         $cases = [
             'no manifest' => [$this->zipOf(['files/x' => 'x']), 'missing manifest.json'],
             'a manifest that is not JSON' => [$this->zipOf(['manifest.json' => 'not json']), 'not valid JSON'],
-            'another bundle type' => [$this->zipOf(['manifest.json' => (string) json_encode(['bundle_type' => 'selfhelp/other', 'bundle_version' => '2.0', 'assets' => []])]), 'Unsupported bundle type'],
-            'an old bundle version' => [$this->zipOf(['manifest.json' => (string) json_encode(['bundle_type' => 'selfhelp/asset-bundle', 'bundle_version' => '1.0', 'assets' => []])]), 'Unsupported bundle version'],
+            'another bundle format' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'selfhelp/other', 'version' => '3.0', 'assets' => []])]), 'bundle_format'],
+            'a version 2.0 manifest (the old keys)' => [$this->zipOf(['manifest.json' => (string) json_encode(['bundle_type' => 'selfhelp/asset-bundle', 'bundle_version' => '2.0', 'assets' => []])]), 'bundle_format'],
+            'an old bundle version' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'selfhelp/asset-bundle', 'version' => '2.0', 'assets' => []])]), 'bundle_version'],
         ];
 
         foreach ($cases as $case => [$zip, $expected]) {
@@ -287,6 +299,92 @@ final class AssetBundleTest extends QaWebTestCase
         $envelope = $this->importRaw($notAZip);
         $this->assertEnvelope400($envelope);
         self::assertStringContainsString('not a valid ZIP', $this->errorText($envelope));
+    }
+
+    #[TestDox('The manifest is a 3.0 asset bundle: the envelope, the groups as @group: references and the alt as texts, and an import brings both back')]
+    public function testTheManifestCarriesTheEnvelopeTheGroupsAsReferencesAndTheAltAsTexts(): void
+    {
+        $groupId = $this->group('qa-bundle-viewers');
+        $asset = $this->upload('qa-bundle-envelope.png', ['group_ids' => (string) $groupId, 'translations' => '[{"language_id":1,"alt":"Ein Bild"}]']);
+        $uuid = $this->asString($asset['uuid']);
+        $zip = $this->export([$this->asInt($asset['id'])]);
+
+        $manifest = $this->manifest($zip);
+        self::assertSame('selfhelp/asset-bundle', $manifest['format']);
+        self::assertSame('3.0', $manifest['version']);
+        self::assertIsString($manifest['exported_at']);
+        self::assertIsString($manifest['core_version']);
+        self::assertArrayNotHasKey('bundle_type', $manifest);
+        $entry = $this->manifestEntry($zip, $uuid);
+        self::assertSame(['@group:qa-bundle-viewers'], $entry['groups']);
+        self::assertSame(['alt' => ['de-CH' => 'Ein Bild']], $entry['texts']);
+        self::assertArrayNotHasKey('alt', $entry);
+
+        $this->forget($this->asInt($asset['id']));
+        self::assertSame(['imported' => 1, 'warnings' => []], $this->importOk($zip));
+
+        $restored = $this->assetByUuid($uuid);
+        self::assertNotNull($restored);
+        $detail = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/admin/assets/' . $this->asInt($restored['id']), null, $this->token()));
+        self::assertSame(['qa-bundle-viewers'], array_column($this->asList($detail['groups']), 'name'));
+        self::assertSame(['Ein Bild'], array_column($this->asList($detail['translations']), 'alt'));
+    }
+
+    #[TestDox('An asset naming a group this install does not have refuses the whole bundle with 400 bundle_reference and creates nothing')]
+    public function testAnUnknownGroupRefusesTheWholeBundle(): void
+    {
+        $valid = $this->newUuid();
+        $grouped = $this->newUuid();
+        $zip = $this->bundle([$this->entry($valid), $this->entry($grouped, ['groups' => ['@group:qa-bundle-absent', 'plain-name']])]);
+        $storageBefore = $this->storageFiles();
+
+        $errors = $this->refusalErrors($this->importRaw($zip), 'bundle_reference');
+
+        self::assertSame([
+            ['path' => 'assets[1]', 'code' => 'bundle_reference', 'message' => '@group:qa-bundle-absent is not a group of this install'],
+            ['path' => 'assets[1]', 'code' => 'bundle_reference', 'message' => 'plain-name is not a group reference (write @group:<name>)'],
+        ], $errors);
+        self::assertNull($this->assetByUuid($valid), 'The valid entry is not created either');
+        self::assertNull($this->assetByUuid($grouped));
+        self::assertSame($storageBefore, $this->storageFiles(), 'No file reached the storage');
+    }
+
+    #[TestDox('An asset that is on the install already is kept as it is and listed as already_present')]
+    public function testAnAssetThatIsPresentIsKeptAsItIsAndListed(): void
+    {
+        $asset = $this->upload('qa-bundle-present.png');
+        $uuid = $this->asString($asset['uuid']);
+        $zip = $this->bundle([$this->entry($uuid, ['name' => 'qa-bundle-renamed-by-the-bundle']), $this->entry($this->newUuid())]);
+
+        $result = $this->importOk($zip);
+
+        self::assertSame(1, $result['imported'], 'The other entry is created');
+        self::assertSame(
+            [['path' => 'assets[0]', 'code' => 'already_present', 'message' => sprintf('Asset %s exists on this install and was left as it is', $uuid)]],
+            $result['warnings'],
+        );
+        $kept = $this->assetByUuid($uuid);
+        self::assertNotNull($kept);
+        self::assertSame('qa-bundle-present', $kept['name'], 'The asset of this install is not overwritten');
+    }
+
+    #[TestDox('An alt in a locale this install does not have is skipped and listed as unknown_locale')]
+    public function testAnAltInAnUnknownLocaleIsSkippedAndListed(): void
+    {
+        $uuid = $this->newUuid();
+        $zip = $this->bundle([$this->entry($uuid, ['texts' => ['alt' => ['de-CH' => 'Ein Bild', 'xx-XX' => 'Nope']]])]);
+
+        $result = $this->importOk($zip);
+
+        self::assertSame(1, $result['imported']);
+        $warnings = $this->asList($result['warnings']);
+        self::assertCount(1, $warnings);
+        self::assertSame('assets[0].texts.alt.xx-XX', $this->asArray($warnings[0])['path']);
+        self::assertSame('unknown_locale', $this->asArray($warnings[0])['code']);
+        $imported = $this->assetByUuid($uuid);
+        self::assertNotNull($imported);
+        $detail = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/admin/assets/' . $this->asInt($imported['id']), null, $this->token()));
+        self::assertSame(['Ein Bild'], array_column($this->asList($detail['translations']), 'alt'));
     }
 
     public function testExportLeavesNoTemporaryArchiveBehind(): void
@@ -441,14 +539,34 @@ final class AssetBundleTest extends QaWebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function manifestEntry(string $zipPath, string $uuid): array
+    private function manifest(string $zipPath): array
     {
         $zip = new \ZipArchive();
         self::assertTrue($zip->open($zipPath, \ZipArchive::RDONLY));
         $manifest = json_decode((string) $zip->getFromName('manifest.json'), true);
         $zip->close();
 
-        foreach ($this->asList($this->asArray($manifest)['assets']) as $entry) {
+        return $this->asArray($manifest);
+    }
+
+    /**
+     * A group, returned as its id.
+     */
+    private function group(string $name): int
+    {
+        $group = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/groups', ['name' => $name, 'description' => 'QA asset bundle group'], $this->token()), 201);
+
+        return $this->asInt($group['id'] ?? null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function manifestEntry(string $zipPath, string $uuid): array
+    {
+        $manifest = $this->manifest($zipPath);
+
+        foreach ($this->asList($manifest['assets']) as $entry) {
             $entry = $this->asArray($entry);
             if ($entry['uuid'] === $uuid) {
                 return $entry;
@@ -488,6 +606,22 @@ final class AssetBundleTest extends QaWebTestCase
     }
 
     /**
+     * The refusal of a whole import: `400`, the code as the error and in `data.code`; returns `data.errors`.
+     *
+     * @param array<string, mixed> $envelope
+     * @return list<array<string, mixed>>
+     */
+    private function refusalErrors(array $envelope, string $code): array
+    {
+        self::assertSame(400, $envelope['status'] ?? null, (string) json_encode($envelope));
+        self::assertSame($code, $envelope['error'] ?? null);
+        $data = $this->asArray($envelope['data'] ?? null);
+        self::assertSame($code, $data['code'] ?? null);
+
+        return array_map(fn (mixed $error): array => $this->asArray($error), $this->asList($data['errors'] ?? null));
+    }
+
+    /**
      * A manifest entry for a file `files/<uuid>`; `$override` replaces keys.
      *
      * @param array<string, mixed> $override
@@ -498,7 +632,7 @@ final class AssetBundleTest extends QaWebTestCase
         return $override + [
             'uuid' => $uuid,
             'name' => 'qa-bundle-' . substr($uuid, 0, 8),
-            'alt' => null,
+            'texts' => [],
             'mime_type' => 'image/png',
             'extension' => 'png',
             'asset_type' => 'Asset',
@@ -512,16 +646,11 @@ final class AssetBundleTest extends QaWebTestCase
      */
     private function manifestJson(array $entries): string
     {
-        return (string) json_encode([
-            'bundle_type' => 'selfhelp/asset-bundle',
-            'bundle_version' => '2.0',
-            'exported_at' => gmdate('Y-m-d\TH:i:s\Z'),
-            'assets' => $entries,
-        ]);
+        return (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $entries]));
     }
 
     /**
-     * A v2.0 bundle: the manifest, the file of every entry that has a
+     * A 3.0 bundle: the manifest, the file of every entry that has a
      * `files/<uuid>` path, and any `$extra` archive entries (name => bytes).
      *
      * @param list<array<string, mixed>> $entries
@@ -546,15 +675,21 @@ final class AssetBundleTest extends QaWebTestCase
     private function zipOf(array $files): string
     {
         $path = $this->tempFile('');
-        $zip = new \ZipArchive();
-        self::assertTrue($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
-        foreach ($files as $name => $bytes) {
-            // An entry name the library refuses (some hostile names) is simply not in the archive.
-            $zip->addFromString((string) $name, $bytes);
+        // On Windows a scanner may hold the new file for a moment and the library cannot rename its temporary file over
+        // it ("Permission denied"): the archive is built again a few times before the test fails.
+        for ($attempt = 1; ; $attempt++) {
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+            foreach ($files as $name => $bytes) {
+                // An entry name the library refuses (some hostile names) is simply not in the archive.
+                $zip->addFromString((string) $name, $bytes);
+            }
+            if ($zip->close()) {
+                return $path;
+            }
+            self::assertLessThan(5, $attempt, 'ZipArchive::close() failed: ' . $zip->getStatusString() . ' (' . $path . ')');
+            usleep(100_000 * $attempt);
         }
-        self::assertTrue($zip->close());
-
-        return $path;
     }
 
     /**

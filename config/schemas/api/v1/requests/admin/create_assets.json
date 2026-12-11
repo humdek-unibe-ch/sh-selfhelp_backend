@@ -24,10 +24,10 @@
       "maxLength": 255,
       "description": "Label admins find the asset by (single upload); default the uploaded file name. The file name itself is the uuid."
     },
-    "alt": {
+    "translations": {
       "type": "string",
-      "maxLength": 500,
-      "description": "Default alt text; a section's own alt field overrides it"
+      "maxLength": 20000,
+      "description": "JSON list of the alt text per language, `[{\"language_id\": 1, \"alt\": \"...\"}]` (owner `asset` of the text store; a section's own alt field overrides it). The list is the whole set: a language it does not carry loses its alt."
     },
     "group_ids": {
       "type": "string",
@@ -49,7 +49,7 @@
   "examples": [
     {
       "file": "binary_file_data",
-      "alt": "The research team in front of the institute",
+      "translations": "[{\"language_id\": 2, \"alt\": \"The research team in front of the institute\"}]",
       "group_ids": "2,3"
     }
   ]

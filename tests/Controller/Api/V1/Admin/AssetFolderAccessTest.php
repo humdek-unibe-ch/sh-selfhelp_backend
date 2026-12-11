@@ -138,7 +138,8 @@ final class AssetFolderAccessTest extends QaWebTestCase
         // An empty role list would leave the assets to an admin alone: only an admin may send it.
         $emptied = $this->jsonRequest('POST', '/cms-api/v1/admin/asset-folders/' . $top . '/access', ['role_ids' => []], $editor);
         $this->assertEnvelope400($emptied);
-        self::assertStringContainsString('at least one managing role', $this->asString($emptied['error']));
+        self::assertSame('bad_request', $emptied['error']);
+        self::assertStringContainsString('at least one managing role', $this->asString($emptied['message']));
         self::assertCount(1, $this->asList($this->assetRow($admin, $this->asInt($mine['id']))['roles']), 'The editor role still manages it');
         // The admin role alone is the same as an empty list.
         $adminRole = $this->service(EntityManagerInterface::class)->getRepository(Role::class)->findOneBy(['name' => 'admin']);
