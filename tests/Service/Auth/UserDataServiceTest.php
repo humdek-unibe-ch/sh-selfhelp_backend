@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Auth;
 
+use App\Exception\ServiceException;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Language;
 use App\Entity\Lookup;
@@ -95,7 +96,7 @@ final class UserDataServiceTest extends QaKernelTestCase
 
     public function testSetUserLanguageRejectsInvalidId(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ServiceException::class);
         $this->service->setUserLanguage($this->qaUser(), 99000222);
     }
 

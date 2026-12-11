@@ -58,10 +58,7 @@ class UserValidationController extends AbstractController
 
             // Validate parameters
             if (!$userId || !$token) {
-                return $this->responseFormatter->formatError(
-                    'Invalid route parameters',
-                    Response::HTTP_BAD_REQUEST
-                );
+                return $this->responseFormatter->formatError('invalid_route_parameters', Response::HTTP_BAD_REQUEST, messageKey: 'server.validation.invalid_route_parameters');
             }
 
             // Find the user and check that the token is the one stored for them (404 / 400)
@@ -77,7 +74,7 @@ class UserValidationController extends AbstractController
             ], 'responses/auth/validate_token', Response::HTTP_OK, false);
 
         } catch (ServiceException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), $e->getCode());
+            return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logger->error('Token validation check error', [
                 'userId' => $userId,
@@ -86,10 +83,7 @@ class UserValidationController extends AbstractController
                 'trace' => $e->getTraceAsString()
             ]);
 
-            return $this->responseFormatter->formatError(
-                'An error occurred while validating the token.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('check_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.validation.check_failed');
         }
     }
 
@@ -115,10 +109,7 @@ class UserValidationController extends AbstractController
 
             // Validate parameters
             if (!$userId || !$token) {
-                return $this->responseFormatter->formatError(
-                    'Invalid route parameters',
-                    Response::HTTP_BAD_REQUEST
-                );
+                return $this->responseFormatter->formatError('invalid_route_parameters', Response::HTTP_BAD_REQUEST, messageKey: 'server.validation.invalid_route_parameters');
             }
 
             // Validate request against JSON schema
@@ -144,12 +135,10 @@ class UserValidationController extends AbstractController
             // Let the ApiExceptionListener handle this
             throw $e;
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            $this->logger->info('Complete validation refused', ['exception' => $e->getMessage()]);
+            return $this->responseFormatter->formatError('invalid_request', Response::HTTP_BAD_REQUEST, messageKey: 'server.validation.invalid_request');
         } catch (ServiceException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), $e->getCode());
+            return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logger->error('Complete validation error', [
                 'userId' => $userId,
@@ -158,10 +147,7 @@ class UserValidationController extends AbstractController
                 'trace' => $e->getTraceAsString()
             ]);
 
-            return $this->responseFormatter->formatError(
-                'An error occurred while completing validation.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('complete_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.validation.complete_failed');
         }
     }
 }

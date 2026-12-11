@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Auth;
 
+use App\Exception\ServiceException;
 use App\Entity\Group;
 use App\Entity\Lookup;
 use App\Entity\User;
@@ -103,8 +104,8 @@ final class RegistrationServiceTest extends QaKernelTestCase
         try {
             $this->service->register($this->registerPageId, $email, null);
             self::fail('Registration without a code must be rejected in code-required mode.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('registration code is required', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_required', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email), 'No user may be created without a valid code.');
@@ -117,8 +118,8 @@ final class RegistrationServiceTest extends QaKernelTestCase
         try {
             $this->service->register($this->registerPageId, $email, 'NOSUCHCODE0');
             self::fail('An unknown code must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('Invalid registration code', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.invalid_code', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email), 'A failed registration must not create a user.');
@@ -132,8 +133,8 @@ final class RegistrationServiceTest extends QaKernelTestCase
         try {
             $this->service->register($this->registerPageId, $email, $code);
             self::fail('An already-consumed code must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('already been used', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_used', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email));
@@ -150,8 +151,8 @@ final class RegistrationServiceTest extends QaKernelTestCase
         try {
             $this->service->register($this->registerPageId, $email, $code);
             self::fail('A code with no group must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('no group assigned', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_without_group', $e->getMessageKey());
         }
 
         $row = $this->codeRow($code);
@@ -171,8 +172,8 @@ final class RegistrationServiceTest extends QaKernelTestCase
         try {
             $this->service->register($this->registerPageId, $secondEmail, $code);
             self::fail('Re-using the same code must fail.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('already been used', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_used', $e->getMessageKey());
         }
 
         $firstUser = $this->findUser($firstEmail);
@@ -441,15 +442,15 @@ final class RegistrationServiceTest extends QaKernelTestCase
             ['keyword' => $keyword, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
-             SELECT s.id, f.id, 1, :open
+            "INSERT INTO `section_properties` (`id_sections`, `id_fields`, `content`)
+             SELECT s.id, f.id, :open
              FROM `sections` s JOIN `fields` f ON f.`name` = 'open_registration'
              WHERE s.`name` = :section",
             ['open' => $openFlag, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
-             SELECT s.id, f.id, 1, :gid
+            "INSERT INTO `section_properties` (`id_sections`, `id_fields`, `content`)
+             SELECT s.id, f.id, :gid
              FROM `sections` s JOIN `fields` f ON f.`name` = 'group'
              WHERE s.`name` = :section",
             ['gid' => $groupIds, 'section' => $sectionName]

@@ -20,6 +20,8 @@ use App\Service\Core\UserDataCleanerService;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use App\Exception\ServiceException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Service for handling user profile operations
@@ -50,7 +52,7 @@ class ProfileService extends BaseService
             // Fetch fresh managed entity to ensure proper change tracking
             $managedUser = $this->entityManager->find(User::class, $user->getId());
             if (!$managedUser) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             $oldName = $managedUser->getName();
@@ -92,7 +94,7 @@ class ProfileService extends BaseService
             // Fetch fresh managed entity to ensure proper change tracking
             $managedUser = $this->entityManager->find(User::class, $user->getId());
             if (!$managedUser) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             // Validate that the timezone lookup exists
@@ -106,12 +108,12 @@ class ProfileService extends BaseService
                 );
 
             if (!$timezone) {
-                throw new \InvalidArgumentException('Invalid timezone ID');
+                throw ServiceException::keyed('invalid_timezone', 'server.profile.invalid_timezone', Response::HTTP_BAD_REQUEST);
             }
 
             // Validate that it's actually a timezone lookup
             if ($timezone->getTypeCode() !== 'timezones') {
-                throw new \InvalidArgumentException('The provided ID is not a valid timezone');
+                throw ServiceException::keyed('not_a_timezone', 'server.profile.not_a_timezone', Response::HTTP_BAD_REQUEST);
             }
 
             $oldTimezoneId = $managedUser->getTimezone()?->getId();
@@ -169,7 +171,7 @@ class ProfileService extends BaseService
             // Fetch fresh managed entity to ensure proper change tracking
             $managedUser = $this->entityManager->find(User::class, $user->getId());
             if (!$managedUser) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             $oldReceivesNotifications = $managedUser->receivesNotifications();
@@ -209,20 +211,20 @@ class ProfileService extends BaseService
      * @param User $user The user entity
      * @param string $currentPassword The current password for verification
      * @param string $newPassword The new password
-     * @throws \InvalidArgumentException If passwords are invalid
+     * @throws \App\Exception\ServiceException 400 `wrong_password` when the current password is wrong
      */
     public function updatePassword(User $user, string $currentPassword, string $newPassword): void
     {
         // Verify current password
         if (!$this->passwordHasher->isPasswordValid($user, $currentPassword)) {
-            throw new \InvalidArgumentException('Current password is incorrect');
+            throw ServiceException::keyed('wrong_password', 'server.profile.wrong_password', Response::HTTP_BAD_REQUEST);
         }
 
         $this->executeInTransaction(function () use ($user, $newPassword) {
             // Fetch fresh managed entity to ensure proper change tracking
             $managedUser = $this->entityManager->find(User::class, $user->getId());
             if (!$managedUser) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             // Hash and set new password
@@ -254,25 +256,25 @@ class ProfileService extends BaseService
      *
      * @param User $user The user entity
      * @param string $emailConfirmation Email confirmation for safety
-     * @throws \InvalidArgumentException If email confirmation doesn't match
+     * @throws \App\Exception\ServiceException 400 `email_mismatch` / `system_account`
      */
     public function deleteAccount(User $user, string $emailConfirmation): void
     {
         // Verify email confirmation matches user's email
         if (strtolower(trim($emailConfirmation)) !== strtolower(trim($user->getEmail() ?? ''))) {
-            throw new \InvalidArgumentException('Email confirmation does not match your account email');
+            throw ServiceException::keyed('email_mismatch', 'server.profile.email_mismatch', Response::HTTP_BAD_REQUEST);
         }
 
         $outcome = $this->executeInTransaction(function () use ($user) {
             // Fetch fresh managed entity to ensure proper change tracking
             $managedUser = $this->entityManager->find(User::class, $user->getId());
             if (!$managedUser) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             // Prevent deletion of system users
             if ($managedUser->isSystem()) {
-                throw new \InvalidArgumentException('Cannot delete system accounts');
+                throw ServiceException::keyed('system_account', 'server.profile.system_account', Response::HTTP_BAD_REQUEST);
             }
 
             // Group lists show member counts, so they change with the user.

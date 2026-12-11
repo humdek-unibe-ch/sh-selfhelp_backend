@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Auth;
 
+use App\Exception\ServiceException;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\ApiRequestLog;
 use App\Entity\DataRow;
@@ -55,8 +56,8 @@ final class ProfileServiceTest extends QaKernelTestCase
         $user->setIsSystem(true);
         $this->em->flush();
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Cannot delete system accounts');
+        $this->expectException(ServiceException::class);
+        $this->expectExceptionMessage('system_account');
         $this->service->deleteAccount($user, (string) $user->getEmail());
     }
 
@@ -78,7 +79,7 @@ final class ProfileServiceTest extends QaKernelTestCase
     {
         $user = $this->user(QaBaselineFixture::QA_GUEST_EMAIL);
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ServiceException::class);
         $this->service->deleteAccount($user, 'qa-not-my-email@selfhelp.test');
     }
 

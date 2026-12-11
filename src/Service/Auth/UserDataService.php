@@ -20,6 +20,8 @@ use App\Service\Core\TransactionService;
 use App\Service\Sync\AclStampService;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
+use App\Exception\ServiceException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Service for retrieving comprehensive user data including roles, permissions, and language
@@ -107,16 +109,15 @@ class UserDataService
 
         if ($user->getLanguage()) {
             $language = $user->getLanguage();
-            if ((int) $language->getId() !== Language::INDEPENDENT_ID) {
-                return [
-                    'id' => $language->getId(),
-                    'locale' => $language->getLocale(),
-                    'name' => $language->getLanguage(),
-                ];
-            }
+
+            return [
+                'id' => $language->getId(),
+                'locale' => $language->getLocale(),
+                'name' => $language->getLanguage(),
+            ];
         }
 
-        // No real user language: the CMS default (or the lowest real language).
+        // No user language: the CMS default (or the lowest language).
         $fallback = $this->languageRepository->find($this->cmsPreferenceService->getEffectiveDefaultLanguageId());
         if ($fallback) {
             $userLanguageId = $fallback->getId();
@@ -235,7 +236,7 @@ class UserDataService
      * @param User $user
      * @param int $languageId
      * @return array<string, mixed> Response data containing language information
-     * @throws \InvalidArgumentException When language is not found
+     * @throws \App\Exception\ServiceException 400 `invalid_language` when the language is not found
      */
     public function setUserLanguage(User $user, int $languageId): array
     {
@@ -245,17 +246,13 @@ class UserDataService
             // Ensure we have a managed entity by fetching fresh from database
             $user = $this->entityManager->find(User::class, $user->getId());
             if (!$user) {
-                throw new \InvalidArgumentException('User not found');
-            }
-
-            if ($languageId === Language::INDEPENDENT_ID) {
-                throw new \InvalidArgumentException('Cannot set a user language to the language-independent row');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
             // Validate that the language exists
             $language = $this->entityManager->getRepository(Language::class)->find($languageId);
             if (!$language) {
-                throw new \InvalidArgumentException('Invalid language ID');
+                throw ServiceException::keyed('invalid_language', 'server.auth.invalid_language', Response::HTTP_BAD_REQUEST);
             }
 
             // Update user's language

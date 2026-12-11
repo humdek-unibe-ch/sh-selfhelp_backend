@@ -152,10 +152,7 @@ class AuthEventsController extends AbstractController
         if ($this->mercureJwtSecret === '') {
             // Misconfiguration. Fail loud so the dev notices instead of
             // silently returning broken tokens.
-            return $this->responseFormatter->formatError(
-                'Mercure JWT secret is not configured',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('mercure_not_configured', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.events.mercure_not_configured');
         }
 
         $factory = new LcobucciFactory(
@@ -192,10 +189,7 @@ class AuthEventsController extends AbstractController
         );
 
         if ($useCookieTransport && !$this->canIssueMercureCookie($hubUrl, $request)) {
-            return $this->responseFormatter->formatError(
-                'Browser Mercure cookie mode requires MERCURE_PUBLIC_URL to use the same host as the API request host. Put the hub behind the same public host as the app/API.',
-                Response::HTTP_CONFLICT
-            );
+            return $this->responseFormatter->formatError('mercure_host_mismatch', Response::HTTP_CONFLICT, messageKey: 'server.events.mercure_host_mismatch');
         }
 
         $response = $this->responseFormatter->formatSuccess(

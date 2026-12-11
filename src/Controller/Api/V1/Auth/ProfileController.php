@@ -22,6 +22,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use App\Exception\ServiceException;
 
 /**
  * API V1 Profile Controller
@@ -54,10 +55,7 @@ class ProfileController extends AbstractController
             // Get the authenticated user
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             // Validate request against JSON schema
@@ -80,20 +78,16 @@ class ProfileController extends AbstractController
         } catch (RequestValidationException $e) {
             // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->error('Update name error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while updating name.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('name_update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.name_update_failed');
         }
     }
 
@@ -109,10 +103,7 @@ class ProfileController extends AbstractController
             // Get the authenticated user
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             // Validate request against JSON schema
@@ -135,20 +126,16 @@ class ProfileController extends AbstractController
         } catch (RequestValidationException $e) {
             // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->error('Update timezone error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while updating timezone.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('timezone_update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.timezone_update_failed');
         }
     }
 
@@ -164,10 +151,7 @@ class ProfileController extends AbstractController
             // Get the authenticated user
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             // Validate request against JSON schema
@@ -195,20 +179,16 @@ class ProfileController extends AbstractController
         } catch (RequestValidationException $e) {
             // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->error('Update communication preferences error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while updating communication preferences.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('preferences_update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.preferences_update_failed');
         }
     }
 
@@ -224,10 +204,7 @@ class ProfileController extends AbstractController
             // Get the authenticated user
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             // Validate request against JSON schema
@@ -245,20 +222,16 @@ class ProfileController extends AbstractController
         } catch (RequestValidationException $e) {
             // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->error('Update password error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while updating password.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('password_update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.password_update_failed');
         }
     }
 
@@ -274,10 +247,7 @@ class ProfileController extends AbstractController
             // Get the authenticated user
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             // Validate request against JSON schema
@@ -294,20 +264,16 @@ class ProfileController extends AbstractController
         } catch (RequestValidationException $e) {
             // Let the ApiExceptionListener handle this
             throw $e;
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            throw $e;
         } catch (\Exception $e) {
             $this->logger->error('Delete account error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while deleting account.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('account_delete_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.profile.account_delete_failed');
         }
     }
 }

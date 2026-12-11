@@ -28,6 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimit;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use App\Exception\ServiceException;
 
 /**
  * API V1 Auth Controller
@@ -61,13 +62,14 @@ class AuthController extends AbstractController
      * of the visitor address is full, with the remaining wait in
      * `data.retry_after` + `Retry-After`.
      */
-    private function tooManyAttempts(RateLimit $limit, string $message = 'Too many failed attempts. Please try again later.'): JsonResponse
+    private function tooManyAttempts(RateLimit $limit, string $messageKey = 'server.auth.too_many_attempts'): JsonResponse
     {
         $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
         $response = $this->responseFormatter->formatError(
-            $message,
+            substr($messageKey, strrpos($messageKey, '.') + 1),
             Response::HTTP_TOO_MANY_REQUESTS,
-            ['retry_after' => $retryAfter]
+            ['retry_after' => $retryAfter],
+            messageKey: $messageKey,
         );
         $response->headers->set('Retry-After', (string) $retryAfter);
 
@@ -113,10 +115,7 @@ class AuthController extends AbstractController
 
             if (!$user) {
                 $attempt->failed();
-                return $this->responseFormatter->formatError(
-                    'Invalid credentials',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('invalid_credentials', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.invalid_credentials');
             }
             $attempt->succeeded();
 
@@ -125,10 +124,7 @@ class AuthController extends AbstractController
                 $code = $this->loginService->issueTwoFactorCode((int) $user->getId());
                 $emailSent = $this->userValidationService->send2faEmail((int) $user->getId(), $code);
                 if (!$emailSent) {
-                    return $this->responseFormatter->formatError(
-                        'Failed to send 2FA email.',
-                        Response::HTTP_INTERNAL_SERVER_ERROR
-                    );
+                    return $this->responseFormatter->formatError('two_factor_email_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.two_factor_email_failed');
                 }
                 return $this->responseFormatter->formatSuccess([
                     'requires_2fa' => true,
@@ -166,10 +162,7 @@ class AuthController extends AbstractController
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred during login.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('login_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.login_failed');
         }
     }
 
@@ -197,20 +190,14 @@ class AuthController extends AbstractController
 
             if (!$verified) {
                 $attempt->failed();
-                return $this->responseFormatter->formatError(
-                    'Invalid or expired verification code',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('invalid_verification_code', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.invalid_verification_code');
             }
             $attempt->succeeded();
 
             $user = $this->loginService->findUser($userId);
 
             if (!$user) {
-                return $this->responseFormatter->formatError(
-                    'User not found',
-                    Response::HTTP_NOT_FOUND
-                );
+                return $this->responseFormatter->formatError('user_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.auth.user_not_found');
             }
 
             $token = $this->jwtService->createToken($user);
@@ -242,10 +229,7 @@ class AuthController extends AbstractController
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred during two-factor verification.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('two_factor_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.two_factor_failed');
         }
     }
 
@@ -273,25 +257,17 @@ class AuthController extends AbstractController
             // Let the ApiExceptionListener handle this too
             throw $e;
         } catch (AuthenticationException $e) {
-            return $this->responseFormatter->formatError(
-                'Invalid or expired refresh token.',
-                Response::HTTP_UNAUTHORIZED
-            );
+            return $this->responseFormatter->formatError('invalid_refresh_token', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.invalid_refresh_token');
         } catch (\JsonException $e) {
-            return $this->responseFormatter->formatError(
-                'Invalid JSON payload: ' . $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            $this->logger->info('Refresh token request with invalid JSON', ['exception' => $e->getMessage()]);
+            return $this->responseFormatter->formatError('invalid_json', Response::HTTP_BAD_REQUEST, messageKey: 'server.auth.invalid_json');
         } catch (\Exception $e) {
             $this->logDebugException('refreshToken', $e);
             $this->logger->error('Token refresh error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An unexpected error occurred while refreshing the token.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('refresh_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.refresh_failed');
         }
     }
 
@@ -307,10 +283,7 @@ class AuthController extends AbstractController
             // 1. Blacklist the current access token
             $accessToken = $this->jwtService->getTokenFromRequest($request);
             if (!$accessToken) {
-                return $this->responseFormatter->formatError(
-                    'No access token provided. Logout cannot be completed.',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('access_token_missing', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.access_token_missing');
             }
 
             try {
@@ -355,20 +328,15 @@ class AuthController extends AbstractController
                 'message' => 'Successfully logged out'
             ], 'responses/auth/logout', Response::HTTP_OK, false); // loggedIn status is now handled by ApiResponseFormatter
         } catch (\JsonException $e) {
-            return $this->responseFormatter->formatError(
-                'Invalid JSON payload for refresh token: ' . $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            $this->logger->info('Logout request with invalid JSON', ['exception' => $e->getMessage()]);
+            return $this->responseFormatter->formatError('invalid_refresh_token_json', Response::HTTP_BAD_REQUEST, messageKey: 'server.auth.invalid_refresh_token_json');
         } catch (\Exception $e) {
             $this->logDebugException('logout', $e);
             $this->logger->error('Logout error', [
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An unexpected error occurred during logout.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('logout_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.logout_failed');
         }
     }
 
@@ -401,15 +369,12 @@ class AuthController extends AbstractController
             );
         } catch (RequestValidationException $e) {
             throw $e;
-        } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
         } catch (\Exception $e) {
             $this->logDebugException('register', $e);
             $this->logger->error('Registration error', ['exception' => $e->getMessage()]);
-            return $this->responseFormatter->formatError(
-                'Registration failed. Please try again later.',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-            );
+            return $this->responseFormatter->formatError('registration_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.registration.failed');
         }
     }
 
@@ -432,7 +397,7 @@ class AuthController extends AbstractController
             // nothing about which emails are registered.
             $blocked = $this->authThrottle->recoveryBlockedBy($request, $email);
             if ($blocked !== null) {
-                return $this->tooManyAttempts($blocked, 'Too many reset requests. Please try again later.');
+                return $this->tooManyAttempts($blocked, 'server.auth.too_many_reset_requests');
             }
 
             $this->passwordResetService->requestReset($email);
@@ -449,10 +414,7 @@ class AuthController extends AbstractController
             $this->logDebugException('forgotPassword', $e);
             $this->logger->error('Forgot-password error', ['exception' => $e->getMessage()]);
 
-            return $this->responseFormatter->formatError(
-                'Unable to process the password-reset request.',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-            );
+            return $this->responseFormatter->formatError('reset_request_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.password_reset.request_failed');
         }
     }
 
@@ -473,10 +435,7 @@ class AuthController extends AbstractController
             $reset = $this->passwordResetService->resetPassword($userId, $token, $password);
 
             if (!$reset) {
-                return $this->responseFormatter->formatError(
-                    'This password-reset link is invalid or has expired.',
-                    Response::HTTP_BAD_REQUEST,
-                );
+                return $this->responseFormatter->formatError('invalid_reset_link', Response::HTTP_BAD_REQUEST, messageKey: 'server.password_reset.invalid_link');
             }
 
             return $this->responseFormatter->formatSuccess(
@@ -491,10 +450,7 @@ class AuthController extends AbstractController
             $this->logDebugException('resetPassword', $e);
             $this->logger->error('Reset-password error', ['exception' => $e->getMessage()]);
 
-            return $this->responseFormatter->formatError(
-                'An error occurred while resetting the password.',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-            );
+            return $this->responseFormatter->formatError('reset_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.password_reset.failed');
         }
     }
 
@@ -510,10 +466,7 @@ class AuthController extends AbstractController
             // Get the authenticated user
             $userInterface = $this->getUser();
             if (!$userInterface instanceof User) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             $user = $userInterface;
@@ -527,11 +480,8 @@ class AuthController extends AbstractController
                 $result = $this->userDataService->setUserLanguage($user, $languageId);
 
                 return $this->responseFormatter->formatSuccess($result, null, Response::HTTP_OK, true);
-            } catch (\InvalidArgumentException $e) {
-                return $this->responseFormatter->formatError(
-                    $e->getMessage(),
-                    Response::HTTP_BAD_REQUEST
-                );
+            } catch (ServiceException $e) {
+                return $this->responseFormatter->formatException($e);
             }
 
         } catch (RequestValidationException $e) {
@@ -546,10 +496,7 @@ class AuthController extends AbstractController
                 'exception' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
-            return $this->responseFormatter->formatError(
-                'An error occurred while setting user language.',
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatError('set_language_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.auth.set_language_failed');
         }
     }
 }
