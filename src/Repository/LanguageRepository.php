@@ -23,25 +23,7 @@ class LanguageRepository extends ServiceEntityRepository
     }
 
     /**
-     * All real languages (excludes the language-independent row).
-     *
-     * @return Language[]
-     */
-    public function findRealLanguages(): array
-    {
-        /** @var list<Language> $result */
-        $result = $this->createQueryBuilder('l')
-            ->where('l.id > :independentId')
-            ->setParameter('independentId', Language::INDEPENDENT_ID)
-            ->orderBy('l.id', 'ASC')
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
-     * Find all languages
+     * Find all languages (every language is one a text is written in; ids start at 1).
      * 
      * @return Language[]
      */
@@ -57,14 +39,12 @@ class LanguageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Lowest id among real languages (never the language-independent row).
+     * Lowest language id, 0 when there is no language.
      */
-    public function findLowestRealLanguageId(): int
+    public function findLowestLanguageId(): int
     {
         $id = $this->createQueryBuilder('l')
             ->select('MIN(l.id)')
-            ->where('l.id > :independentId')
-            ->setParameter('independentId', Language::INDEPENDENT_ID)
             ->getQuery()
             ->getSingleScalarResult();
 

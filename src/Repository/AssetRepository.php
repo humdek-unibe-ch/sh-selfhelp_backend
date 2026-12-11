@@ -29,17 +29,20 @@ class AssetRepository extends ServiceEntityRepository
      *
      * @param list<int>|null $assetIds Assets the caller may manage: null = all (admin)
      * @param DeletedFilter $deleted which assets: the live ones (default), only the marked ones, or both (C3)
+     * @param list<int> $altMatches the assets whose alt contains the search (found in the text store by the caller)
      * @return array{assets: list<Asset>, total: int}
      */
-    public function findAssetsWithPagination(int $page, int $pageSize, ?string $search = null, ?int $groupId = null, ?array $assetIds = null, ?int $folderId = null, DeletedFilter $deleted = DeletedFilter::Exclude): array
+    public function findAssetsWithPagination(int $page, int $pageSize, ?string $search = null, ?int $groupId = null, ?array $assetIds = null, ?int $folderId = null, DeletedFilter $deleted = DeletedFilter::Exclude, array $altMatches = []): array
     {
         $qb = $this->createQueryBuilder('a')
             ->leftJoin('a.assetType', 'at');
         $deleted->applyTo($qb, 'a');
 
         if ($search) {
-            $qb->andWhere('a.name LIKE :search OR a.uuid LIKE :search OR a.alt LIKE :search OR a.mimeType LIKE :search OR at.lookupValue LIKE :search')
-               ->setParameter('search', '%' . $search . '%');
+            $qb->andWhere('a.name LIKE :search OR a.uuid LIKE :search OR a.mimeType LIKE :search OR a.id IN (:altMatches) OR at.lookupValue LIKE :search')
+               ->setParameter('search', '%' . $search . '%')
+               // The assets whose alt (a text of the store) contains the search, found by the caller; 0 matches nothing
+               ->setParameter('altMatches', $altMatches === [] ? [0] : $altMatches);
         }
 
         if ($groupId !== null) {

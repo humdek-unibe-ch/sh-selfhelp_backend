@@ -76,9 +76,9 @@ class StylesFieldRepository extends ServiceEntityRepository
             return [];
         }
 
-        /** @var list<array{style_name: string, field_name: string, title: string|null, type_name: string|null, display: bool|int|string}> $rows */
+        /** @var list<array{style_name: string, field_name: string, title: string|null, type_name: string|null, translatable: bool|int|string}> $rows */
         $rows = $this->createQueryBuilder('sf')
-            ->select('s.name AS style_name, f.name AS field_name, sf.title AS title, ft.name AS type_name, f.display AS display')
+            ->select('s.name AS style_name, f.name AS field_name, sf.title AS title, ft.name AS type_name, f.translatable AS translatable')
             ->innerJoin('sf.style', 's')
             ->innerJoin('sf.field', 'f')
             ->leftJoin('f.type', 'ft')
@@ -93,7 +93,7 @@ class StylesFieldRepository extends ServiceEntityRepository
             $info[$row['style_name']][$row['field_name']] = [
                 'title' => $title,
                 'type' => $row['type_name'],
-                'translatable' => (bool) $row['display'],
+                'translatable' => (bool) $row['translatable'],
             ];
         }
 

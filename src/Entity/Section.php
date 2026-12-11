@@ -10,6 +10,12 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
+/**
+ * A section of a page: a name and a style. Everything a person edits on it is a field of its style: a text in
+ * `texts` (owner kind `section`), a property in `section_properties`. That includes the five settings every
+ * section has (`condition`, `data_config`, `css`, `css_mobile`, `debug`): they are properties of fields that every
+ * style carries, not columns of this table.
+ */
 #[ORM\Entity]
 #[ORM\Table(name: 'sections')]
 #[ORM\Index(name: 'idx_sections_id_styles', columns: ['id_styles'])]
@@ -31,21 +37,6 @@ class Section
     #[ORM\Column(name: 'name', type: 'string', length: 100)]
     private string $name;
 
-    #[ORM\Column(name: 'debug', type: 'boolean', nullable: true, options: ['default' => 0])]
-    private ?bool $debug = false;
-
-    #[ORM\Column(name: '`condition`', type: 'text', nullable: true, options: ['default' => null])]
-    private ?string $condition = null;
-
-    #[ORM\Column(name: 'data_config', type: 'text', nullable: true, options: ['default' => null])]
-    private ?string $dataConfig = null;
-
-    #[ORM\Column(name: 'css', type: 'text', nullable: true, options: ['default' => null])]
-    private ?string $css = null;
-
-    #[ORM\Column(name: 'css_mobile', type: 'text', nullable: true, options: ['default' => null])]
-    private ?string $cssMobile = null;
-
     #[ORM\ManyToOne(targetEntity: Style::class)]
     #[ORM\JoinColumn(name: 'id_styles', referencedColumnName: 'id', onDelete: 'CASCADE')]
     private ?Style $style = null;
@@ -63,66 +54,6 @@ class Section
     public function setName(string $name): static
     {
         $this->name = $name;
-
-        return $this;
-    }
-
-    public function isDebug(): bool
-    {
-        return $this->debug ?? false;
-    }
-
-    public function setDebug(bool $debug): static
-    {
-        $this->debug = $debug;
-
-        return $this;
-    }
-
-    public function getCondition(): ?string
-    {
-        return $this->condition;
-    }
-
-    public function setCondition(?string $condition): static
-    {
-        $this->condition = $condition;
-
-        return $this;
-    }
-
-    public function getDataConfig(): ?string
-    {
-        return $this->dataConfig;
-    }
-
-    public function setDataConfig(?string $dataConfig): static
-    {
-        $this->dataConfig = $dataConfig;
-
-        return $this;
-    }
-
-    public function getCss(): ?string
-    {
-        return $this->css;
-    }
-
-    public function setCss(?string $css): static
-    {
-        $this->css = $css;
-
-        return $this;
-    }
-
-    public function getCssMobile(): ?string
-    {
-        return $this->cssMobile;
-    }
-
-    public function setCssMobile(?string $cssMobile): static
-    {
-        $this->cssMobile = $cssMobile;
 
         return $this;
     }

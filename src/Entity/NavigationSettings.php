@@ -85,10 +85,6 @@ class NavigationSettings
     #[ORM\Column(name: 'logo_asset_path', type: 'string', length: 500, nullable: true)]
     private ?string $logoAssetPath = null;
 
-    /** Accessible alt text / brand name shown when no logo image is set. */
-    #[ORM\Column(name: 'logo_alt', type: 'string', length: 255, nullable: true)]
-    private ?string $logoAlt = null;
-
     /** Page the logo links to; null = the home page. */
     #[ORM\ManyToOne(targetEntity: Page::class)]
     #[ORM\JoinColumn(name: 'id_logo_link_page', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
@@ -271,18 +267,6 @@ class NavigationSettings
     public function setLogoAssetPath(?string $logoAssetPath): static
     {
         $this->logoAssetPath = $logoAssetPath;
-
-        return $this;
-    }
-
-    public function getLogoAlt(): ?string
-    {
-        return $this->logoAlt;
-    }
-
-    public function setLogoAlt(?string $logoAlt): static
-    {
-        $this->logoAlt = $logoAlt;
 
         return $this;
     }
