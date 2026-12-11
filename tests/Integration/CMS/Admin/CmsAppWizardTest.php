@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS\Admin;
 
 use App\Entity\Page;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
@@ -163,6 +164,59 @@ final class CmsAppWizardTest extends QaWebTestCase
         }
     }
 
+    /**
+     * P1-A9: the scaffold writes every text it generates (titles, column headers, input labels, the words of the
+     * status options, the success message) once, in the CMS default language, and in no other language. The default
+     * is English here, so a text that landed in the lowest language id would not pass for the default.
+     */
+    public function testTheWizardWritesEachGeneratedTextOnceInTheDefaultLanguage(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $english = 2;
+        $this->saveCmsDefaultLanguageAsAdmin($english, $admin);
+
+        [$appId, , , $pageIds] = $this->createAppAndScaffold($admin, [
+            'base_name' => 'qa-wizard-once',
+            'create_form' => true,
+            'create_public' => true,
+            'create_admin' => true,
+            'with_status' => true,
+            'form_fields' => [['name' => 'title', 'style' => 'text-input', 'label' => 'Title']],
+        ], 'qa-wizard-once-app');
+
+        try {
+            $db = $this->service(EntityManagerInterface::class)->getConnection();
+            $pages = implode(',', array_map('intval', $pageIds));
+            $sections = implode(',', array_map(static fn (mixed $id): int => self::coerceInt($id), $db->fetchFirstColumn(
+                'WITH RECURSIVE tree(id) AS ('
+                . ' SELECT id_sections FROM rel_pages_sections WHERE id_pages IN (' . $pages . ')'
+                . ' UNION SELECT h.id_child_section FROM rel_sections_hierarchy h JOIN tree t ON h.id_parent_section = t.id'
+                . ') SELECT id FROM tree',
+            )));
+            self::assertNotSame('', $sections, 'The scaffold created sections.');
+
+            $rows = $db->fetchAllAssociative(
+                "SELECT owner_kind, owner_id, text_key, id_languages FROM texts WHERE (owner_kind = 'section' AND owner_id IN ({$sections})) OR (owner_kind = 'page' AND owner_id IN ({$pages}))",
+            );
+            self::assertGreaterThan(10, count($rows), 'The scaffold generated texts.');
+
+            $languagesByText = [];
+            foreach ($rows as $row) {
+                $languagesByText[sprintf('%s:%d:%s', self::coerceString($row['owner_kind']), self::coerceInt($row['owner_id']), self::coerceString($row['text_key']))][] = self::coerceInt($row['id_languages']);
+            }
+            foreach ($languagesByText as $text => $languages) {
+                self::assertSame([$english], $languages, $text . ' is written once, in the default language.');
+            }
+            $keys = array_column($rows, 'text_key');
+            foreach (['title', 'label', 'options.draft', 'options.published'] as $expected) {
+                self::assertContains($expected, $keys, 'The scaffold generated a text under "' . $expected . '".');
+            }
+            self::assertNotSame([], array_filter($keys, static fn (mixed $key): bool => is_string($key) && str_starts_with($key, 'list_columns.')), 'The headers of the columns are texts of the list.');
+        } finally {
+            $this->cleanupApp($admin, $appId, $pageIds);
+        }
+    }
+
     public function testWizardWithStatusAndImageFields(): void
     {
         $admin = $this->loginAsQaAdmin();
@@ -257,9 +311,10 @@ final class CmsAppWizardTest extends QaWebTestCase
             // CMS list projects status and can sort by its field key before any save.
             $listKey = (string) $this->sectionFieldValue($byRole['cms_list'], 'entry-form-list', 'list_key', $admin);
             $columns = $this->jsonField($byRole['cms_list'], 'entry-form-list', 'list_columns', $admin);
+            $labels = $this->columnLabels($byRole['cms_list'], 'entry-form-list', $admin);
             $statusField = null;
             foreach ($columns as $column) {
-                if (($column['format'] ?? null) === 'badge' || str_contains(strtolower(self::coerceString($column['label'] ?? null)), 'status')) {
+                if (($column['format'] ?? null) === 'badge' || str_contains(strtolower($labels[self::coerceString($column['field'] ?? null)] ?? ''), 'status')) {
                     $statusField = self::coerceString($column['field'] ?? null);
                     break;
                 }
@@ -686,10 +741,12 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $columns = $this->jsonField($byRole['cms_list'], 'entry-form-list', 'list_columns', $admin);
             self::assertCount(5, $columns, 'One column per input, in the order of the form.');
+            $labels = $this->columnLabels($byRole['cms_list'], 'entry-form-list', $admin);
             self::assertSame(
                 ['First name', 'Bio', 'Age', 'Agreed', 'Kind'],
-                array_map(static fn (array $column): string => is_string($column['label'] ?? null) ? $column['label'] : '', $columns)
+                array_map(static fn (array $column): string => $labels[self::coerceString($column['field'] ?? null)] ?? '', $columns)
             );
+            self::assertSame([], array_filter($columns, static fn (array $column): bool => array_key_exists('label', $column)), 'A label is a text of its column, not part of the stored list.');
             self::assertSame([true, true, null, null, null], array_map(static fn (array $c): mixed => $c['searchable'] ?? null, $columns), 'Only text is searchable.');
             self::assertSame([null, null, 'number', 'boolean', null], array_map(static fn (array $c): mixed => $c['format'] ?? null, $columns));
 
@@ -1252,8 +1309,8 @@ final class CmsAppWizardTest extends QaWebTestCase
                     'section_id' => $formId,
                     'form_data' => [
                         'title' => [
-                            ['language_id' => 2, 'value' => 'Hallo'],
-                            ['language_id' => 3, 'value' => 'Hello'],
+                            ['language_id' => 1, 'value' => 'Hallo'],
+                            ['language_id' => 2, 'value' => 'Hello'],
                         ],
                     ],
                 ],
@@ -1271,7 +1328,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             );
             self::assertCount(2, $cells, 'One cell per language in the same row.');
             self::assertSame(
-                [['id_languages' => 2, 'value' => 'Hallo'], ['id_languages' => 3, 'value' => 'Hello']],
+                [['id_languages' => 1, 'value' => 'Hallo'], ['id_languages' => 2, 'value' => 'Hello']],
                 array_map(
                     static fn (array $row): array => [
                         'id_languages' => self::coerceInt($row['id_languages'] ?? null),
@@ -1284,19 +1341,19 @@ final class CmsAppWizardTest extends QaWebTestCase
             $path = '/' . $base . '/' . $recordId;
             $de = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
-                '/cms-api/v1/pages/resolve?path=' . rawurlencode($path) . '&language_id=2',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode($path) . '&language_id=1',
             ));
             $en = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
-                '/cms-api/v1/pages/resolve?path=' . rawurlencode($path) . '&language_id=3',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode($path) . '&language_id=2',
             ));
             self::assertStringContainsString('Hallo', self::jsonEncodeMessage($de));
             self::assertStringNotContainsString('Hello', self::jsonEncodeMessage($de));
             self::assertStringContainsString('Hello', self::jsonEncodeMessage($en));
             self::assertStringNotContainsString('Hallo', self::jsonEncodeMessage($en));
 
-            // F190: German-only record falls back L → independent → CMS default (2).
-            $this->saveCmsDefaultLanguageAsAdmin(2, $admin);
+            // F190: German-only record falls back L → the cell without a language → CMS default (1).
+            $this->saveCmsDefaultLanguageAsAdmin(1, $admin);
             $onlyDe = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
                 '/cms-api/v1/forms/submit',
@@ -1305,7 +1362,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                     'section_id' => $formId,
                     'form_data' => [
                         'title' => [
-                            ['language_id' => 2, 'value' => 'NurDeutsch'],
+                            ['language_id' => 1, 'value' => 'NurDeutsch'],
                         ],
                     ],
                 ],
@@ -1314,31 +1371,13 @@ final class CmsAppWizardTest extends QaWebTestCase
             $onlyDeId = self::coerceInt($onlyDe['record_id'] ?? null);
             $enMissing = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
-                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $onlyDeId) . '&language_id=3',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $onlyDeId) . '&language_id=2',
             ));
             self::assertStringContainsString('NurDeutsch', self::jsonEncodeMessage($enMissing));
 
-            // C10: a text under id 1 is refused with a code, and no record is created.
-            $refused = $this->jsonRequest(
-                'POST',
-                '/cms-api/v1/forms/submit',
-                [
-                    'page_id' => $byRole['cms_list'],
-                    'section_id' => $formId,
-                    'form_data' => [
-                        'title' => [
-                            ['language_id' => 1, 'value' => 'AllLangTitle'],
-                            ['language_id' => 2, 'value' => 'NurDeutsch2'],
-                        ],
-                    ],
-                ],
-                $admin,
-            );
-            self::assertSame(400, $refused['status'] ?? 0, self::jsonEncodeMessage($refused));
-            self::assertStringContainsString('language_independent_not_translatable', self::jsonEncodeMessage($refused));
-
-            // Old data may still hold a text under id 1 (rule 8.4: it is read around, never rewritten): the test plants
-            // one next to a German text, the way an upgraded instance holds it.
+            // A cell without a language may sit next to the texts of a translatable column (the way an upgraded
+            // instance holds a text it had for everybody): it is read before the text of the default language and
+            // never rewritten. The test plants one next to a German text.
             $withIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
                 '/cms-api/v1/forms/submit',
@@ -1347,7 +1386,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                     'section_id' => $formId,
                     'form_data' => [
                         'title' => [
-                            ['language_id' => 2, 'value' => 'NurDeutsch2'],
+                            ['language_id' => 1, 'value' => 'NurDeutsch2'],
                         ],
                     ],
                 ],
@@ -1356,12 +1395,12 @@ final class CmsAppWizardTest extends QaWebTestCase
             $independentId = self::coerceInt($withIndependent['record_id'] ?? null);
             $em->getConnection()->executeStatement(
                 'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) '
-                . 'SELECT id_data_rows, id_data_cols, 1, ? FROM data_cells WHERE id_data_rows = ? AND id_languages = 2',
+                . 'SELECT id_data_rows, id_data_cols, NULL, ? FROM data_cells WHERE id_data_rows = ? AND id_languages = 1',
                 ['AllLangTitle', $independentId],
             );
             $enIndependent = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
-                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $independentId) . '&language_id=3',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $independentId) . '&language_id=2',
             ));
             self::assertStringContainsString('AllLangTitle', self::jsonEncodeMessage($enIndependent));
             self::assertStringNotContainsString('NurDeutsch2', self::jsonEncodeMessage($enIndependent));
@@ -1375,8 +1414,8 @@ final class CmsAppWizardTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
         $response = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
             'bundle' => [
-                'format' => 'selfhelp/page-bundle',
-                'version' => '1.0',
+                'format' => BundleEnvelope::FORMAT_PAGE,
+                'version' => BundleEnvelope::VERSION,
                 'title' => 'Legacy CMS app',
                 'tags' => ['cms-in-cms'],
                 'pages' => [[
@@ -1405,8 +1444,8 @@ final class CmsAppWizardTest extends QaWebTestCase
 
         $ok = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
             'bundle' => [
-                'format' => 'selfhelp/page-bundle',
-                'version' => '1.0',
+                'format' => BundleEnvelope::FORMAT_PAGE,
+                'version' => BundleEnvelope::VERSION,
                 'title' => 'Import hubs',
                 'tags' => ['cms-in-cms'],
                 'cms_app' => [
@@ -1441,8 +1480,8 @@ final class CmsAppWizardTest extends QaWebTestCase
 
             $bad = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
                 'bundle' => [
-                    'format' => 'selfhelp/page-bundle',
-                    'version' => '1.0',
+                    'format' => BundleEnvelope::FORMAT_PAGE,
+                    'version' => BundleEnvelope::VERSION,
                     'title' => 'Bad role',
                     'tags' => ['cms-in-cms'],
                     'cms_app' => [
@@ -1484,8 +1523,8 @@ final class CmsAppWizardTest extends QaWebTestCase
 
         $response = $this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
             'bundle' => [
-                'format' => 'selfhelp/page-bundle',
-                'version' => '1.0',
+                'format' => BundleEnvelope::FORMAT_PAGE,
+                'version' => BundleEnvelope::VERSION,
                 'title' => 'Prefixed team',
                 'tags' => ['cms-in-cms'],
                 'cms_app' => [
@@ -1587,6 +1626,41 @@ final class CmsAppWizardTest extends QaWebTestCase
         }
 
         return $items;
+    }
+
+    /**
+     * The labels of the columns of a list, by column key. A label is a text of its column (an item text of the
+     * `list_columns` property), never part of the stored property.
+     *
+     * @return array<string, string>
+     */
+    private function columnLabels(int $pageId, string $styleName, string $token): array
+    {
+        $sectionId = $this->firstSectionIdByStyle($pageId, $styleName, $token);
+        self::assertGreaterThan(0, $sectionId);
+        $detail = $this->assertEnvelopeSuccess(
+            $this->jsonRequest('GET', sprintf('/cms-api/v1/admin/pages/%d/sections/%d', $pageId, $sectionId), null, $token)
+        );
+
+        $labels = [];
+        foreach (self::asList($detail['fields'] ?? null) as $field) {
+            $field = self::asArray($field);
+            if (($field['name'] ?? null) !== 'list_columns') {
+                continue;
+            }
+            foreach (self::asList($field['item_texts'] ?? null) as $itemText) {
+                $itemText = self::asArray($itemText);
+                foreach (self::asList($itemText['translations'] ?? null) as $translation) {
+                    $content = self::asArray($translation)['content'] ?? null;
+                    if (is_string($content) && $content !== '') {
+                        $labels[self::coerceString($itemText['item_id'] ?? null)] = $content;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $labels;
     }
 
     /**
@@ -1781,6 +1855,12 @@ final class CmsAppWizardTest extends QaWebTestCase
             if (!is_array($field) || ($field['name'] ?? null) !== $fieldName) {
                 continue;
             }
+            if (($field['translatable'] ?? null) === false) {
+                // A property: one value for everybody.
+                $value = $field['value'] ?? null;
+
+                return is_string($value) && $value !== '' ? $value : null;
+            }
             foreach (is_array($field['translations'] ?? null) ? $field['translations'] : [] as $translation) {
                 if (is_array($translation) && is_string($translation['content'] ?? null) && $translation['content'] !== '') {
                     return $translation['content'];
@@ -1802,6 +1882,11 @@ final class CmsAppWizardTest extends QaWebTestCase
             }
             if (($field['name'] ?? null) !== $fieldName) {
                 continue;
+            }
+            if (($field['translatable'] ?? null) === false) {
+                $value = $field['value'] ?? null;
+
+                return is_string($value) ? $value : null;
             }
             $translations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
             foreach ($translations as $translation) {

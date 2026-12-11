@@ -105,11 +105,11 @@ class PromptTemplateService
         foreach ($this->renderLanguageContract() as $languageLine) {
             $lines[] = $languageLine;
         }
-        $lines[] = 'Field scope legend (scope implies the locale + platform — never re-derive it from the name):';
-        $lines[] = '- content — translatable copy; one entry per real locale (e.g. en-GB, de-CH), never "all".';
-        $lines[] = '- common — cross-platform property; locale "all" only; renders on web AND native.';
-        $lines[] = '- web — web-only property (Mantine/browser); locale "all"; the native renderer ignores it.';
-        $lines[] = '- mobile — native-only property (HeroUI Native); locale "all"; the web renderer ignores it.';
+        $lines[] = 'Field scope legend (scope implies where the value goes + platform — never re-derive it from the name):';
+        $lines[] = '- content — translatable copy; goes under `texts`, one entry per real locale (e.g. en-GB, de-CH).';
+        $lines[] = '- common — cross-platform property; goes under `properties`, one plain value; renders on web AND native.';
+        $lines[] = '- web — web-only property (Mantine/browser); goes under `properties`; the native renderer ignores it.';
+        $lines[] = '- mobile — native-only property (HeroUI Native); goes under `properties`; the web renderer ignores it.';
         $lines[] = 'Reserved names shared_width / shared_height / shared_icon are common (cross-platform) despite the prefix.';
         $lines[] = 'Each field reads: `- name (scope, type, default=…[, options: …][, hidden][, disabled])`.';
         $lines[] = 'Style headers read: `### name (group, renderTarget=both|web|mobile)[ — can_have_children]`.';
@@ -153,7 +153,7 @@ class PromptTemplateService
                     // locale, so we emit it verbatim instead of re-deriving.
                     $scope = $this->scalarToString($fieldMeta['scope'] ?? '');
                     if ($scope === '') {
-                        $scope = $this->scalarToInt($fieldMeta['display'] ?? 0) === 1 ? 'content' : 'common';
+                        $scope = ($fieldMeta['translatable'] ?? false) === true ? 'content' : 'common';
                     }
                     $default = $fieldMeta['default_value'] ?? null;
                     $defaultRepr = $default === null ? 'null' : '"' . addslashes($this->scalarToString($default)) . '"';
@@ -243,7 +243,7 @@ class PromptTemplateService
      */
     private function renderLanguageContract(): array
     {
-        $languages = $this->languageRepository->findRealLanguages();
+        $languages = $this->languageRepository->findAllLanguages();
 
         $defaultLanguageId = null;
         try {
@@ -265,8 +265,7 @@ class PromptTemplateService
             }
         }
 
-        // Degenerate install with only the language-independent `all` row: skip the
-        // block so the prompt stays valid.
+        // No language with a locale: skip the block so the prompt stays valid.
         if ($locales === []) {
             return [];
         }
@@ -276,13 +275,13 @@ class PromptTemplateService
         }
 
         $lines = [];
-        $lines[] = 'Content languages — author EVERY content-scope field in EACH of these locales. A content field';
+        $lines[] = 'Content languages — author EVERY text (content-scope field) in EACH of these locales. A text';
         $lines[] = 'missing the default language renders EMPTY for the default audience (render-time fallback only';
         $lines[] = 'fills NON-default locales from the default, never the default itself):';
         foreach ($locales as $locale) {
             $lines[] = '- ' . $locale . ($locale === $defaultLocale ? ' (default)' : '');
         }
-        $lines[] = 'Property fields (scope common/web/mobile) are language-independent: always use the locale "all".';
+        $lines[] = 'Property fields (scope common/web/mobile) have no language: one plain value under `properties`.';
         $lines[] = '';
 
         return $lines;
