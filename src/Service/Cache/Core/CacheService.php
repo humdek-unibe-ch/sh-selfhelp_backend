@@ -75,6 +75,9 @@ class CacheService
     /** @var string Cache category for installed plugins, registry, feature flags */
     public const CATEGORY_PLUGINS = 'plugins';
 
+    /** @var string Cache category for the system text catalogue and the resolved system texts */
+    public const CATEGORY_TEXTS = 'texts';
+
     /** @var string Cache category for API routes */
     public const CATEGORY_DEFAULT = 'default';
 
@@ -97,6 +100,7 @@ class CacheService
         self::CATEGORY_STYLES,
         self::CATEGORY_API_ROUTES,
         self::CATEGORY_PLUGINS,
+        self::CATEGORY_TEXTS,
         self::CATEGORY_DATA_TABLES,
         self::CATEGORY_CONDITIONS,
         self::CATEGORY_DEFAULT,
