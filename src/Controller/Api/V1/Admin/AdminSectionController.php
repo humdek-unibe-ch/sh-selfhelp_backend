@@ -9,6 +9,7 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Service\CMS\Admin\AdminSectionService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -120,10 +121,7 @@ class AdminSectionController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
 
@@ -197,18 +195,13 @@ class AdminSectionController extends AbstractController
     public function updateSection(Request $request, int $page_id, int $section_id): Response
     {
         try {
-            // Get raw request content to check if globalFields was explicitly sent
-            $requestContent = json_decode($request->getContent(), true);
-            $globalFieldsProvided = is_array($requestContent) && array_key_exists('globalFields', $requestContent);
-
             // Validate request against JSON schema
             $data = $this->validateRequest($request, 'requests/section/update_section', $this->jsonSchemaValidationService);
 
-            // Determine globalFields value based on whether it was explicitly provided
-            $globalFields = null;
-            if ($globalFieldsProvided) {
-                $globalFields = $this->asArrayField($data, 'globalFields');
-            }
+            $propertyFields = $this->asListOfArrays($data['propertyFields'] ?? null);
+
+            // The option values this save adds that records already hold, told before the options change
+            $reusedValues = $this->adminSectionService->reusedOptionValues($page_id, $section_id, $propertyFields);
 
             // Update the section
             $section = $this->adminSectionService->updateSection(
@@ -216,8 +209,8 @@ class AdminSectionController extends AbstractController
                 $section_id,
                 $this->asStringOrNullField($data, 'sectionName'),
                 $this->asListOfArrays($data['contentFields'] ?? null),
-                $this->asListOfArrays($data['propertyFields'] ?? null),
-                $globalFields
+                $propertyFields,
+                $this->asListOfArrays($data['itemTexts'] ?? null),
             );
             
             // Section cache is automatically invalidated by the service
@@ -230,17 +223,14 @@ class AdminSectionController extends AbstractController
                     'section' => $sectionWithFields['section'],
                     'fields' => $sectionWithFields['fields'],
                     'languages' => $sectionWithFields['languages'],
-                ],
+                ] + ($reusedValues !== [] ? ['reused_values' => $reusedValues] : []),
                 'responses/admin/sections/section',
                 Response::HTTP_OK
             );
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
     
@@ -248,7 +238,7 @@ class AdminSectionController extends AbstractController
      * Export all sections of a given page (including all nested sections) as JSON
      * 
      * @param int $page_id The ID of the page to export sections from
-     * @return Response JSON response with all page sections
+     * @return Response JSON response with the section bundle (`data.sectionsData`) of all page sections
      */
     public function exportPageSections(int $page_id): Response
     {
@@ -263,10 +253,7 @@ class AdminSectionController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
     
@@ -275,7 +262,7 @@ class AdminSectionController extends AbstractController
      * 
      * @param int $page_id The ID of the page containing the section
      * @param int $section_id The ID of the section to export
-     * @return Response JSON response with the section and its children
+     * @return Response JSON response with the section bundle (`data.sectionsData`) of the section and its children
      */
     public function exportSection(int $page_id, int $section_id): Response
     {
@@ -290,45 +277,42 @@ class AdminSectionController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
     
     /**
      * Import sections from JSON into a target page
      * 
-     * @param Request $request The request containing the sections JSON data
+     * @param Request $request The request: a `selfhelp/section-bundle` (and an optional `position`)
      * @param int $page_id The ID of the target page
-     * @return Response JSON response with the result of the import operation
+     * @return Response JSON response with the result of the import operation: `importedSections`, `warnings`
      */
     public function importSectionsToPage(Request $request, int $page_id): Response
     {
         try {
-            // Validate request against JSON schema
+            // The body is a section bundle (plus an optional position): refuse any other kind before reading it
+            BundleEnvelope::assertImportable(json_decode($request->getContent(), true), BundleEnvelope::FORMAT_SECTION);
             $data = $this->validateRequest($request, 'requests/section/import_sections', $this->jsonSchemaValidationService);
             
             // Import the sections
+            $warnings = [];
             $result = $this->adminSectionService->importSectionsToPage(
                 $page_id, 
                 $this->asListOfArrays($data['sections'] ?? null), 
-                $this->asIntOrNullField($data, 'position')
+                $this->asIntOrNullField($data, 'position'),
+                $warnings
             );
             
             return $this->apiResponseFormatter->formatSuccess(
-                ['importedSections' => $result],
+                ['importedSections' => $result, 'warnings' => $warnings],
                 null,
                 Response::HTTP_OK
             );
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
     
@@ -343,29 +327,29 @@ class AdminSectionController extends AbstractController
     public function importSectionsToSection(Request $request, int $page_id, int $parent_section_id): Response
     {
         try {
-            // Validate request against JSON schema
+            // The body is a section bundle (plus an optional position): refuse any other kind before reading it
+            BundleEnvelope::assertImportable(json_decode($request->getContent(), true), BundleEnvelope::FORMAT_SECTION);
             $data = $this->validateRequest($request, 'requests/section/import_sections', $this->jsonSchemaValidationService);
             
             // Import the sections
+            $warnings = [];
             $result = $this->adminSectionService->importSectionsToSection(
                 $page_id, 
                 $parent_section_id, 
                 $this->asListOfArrays($data['sections'] ?? null), 
-                $this->asIntOrNullField($data, 'position')
+                $this->asIntOrNullField($data, 'position'),
+                $warnings
             );
             
             return $this->apiResponseFormatter->formatSuccess(
-                ['importedSections' => $result],
+                ['importedSections' => $result, 'warnings' => $warnings],
                 null,
                 Response::HTTP_OK
             );
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
 
@@ -392,10 +376,7 @@ class AdminSectionController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
 }

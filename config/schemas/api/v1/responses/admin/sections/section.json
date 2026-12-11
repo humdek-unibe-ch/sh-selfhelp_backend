@@ -21,7 +21,7 @@
                             "scope": {
                                 "type": "string",
                                 "enum": ["content", "common", "web", "mobile"],
-                                "description": "Field scope (mobile rendering plan, section 6.4), derived centrally by the backend from translatability (display) and platform prefix: display=1 -> content; otherwise web_*/mobile_* -> web/mobile and unprefixed -> common. The CMS section inspector groups by this value and must not re-derive scope from the field name or display flag."
+                                "description": "Field scope (mobile rendering plan, section 6.4), derived centrally by the backend from translatability and platform prefix: a translatable field -> content; otherwise web_*/mobile_* -> web/mobile and unprefixed -> common. The CMS section inspector groups by this value and must not re-derive scope from the field name or the translatable flag."
                             },
                             "title": { "type": "string", "description": "Title of the field" },
                             "type": { "type": ["string", "null"], "description": "Type of the field" },
@@ -29,7 +29,34 @@
                             "help": { "type": ["string", "null"], "description": "Help text for the field" },
                             "disabled": { "type": "boolean", "description": "Whether the field is disabled" },
                             "hidden": { "type": "integer", "description": "Whether the field is hidden" },
-                            "display": { "type": "boolean", "description": "Whether the field is a content field (true) or property field (false)" },
+                            "translatable": { "type": "boolean", "description": "true: the field holds a text per language (translations); false: a property, one value for everybody (value), the five settings condition, data_config, css, css_mobile and debug included" },
+                            "config": { "type": ["object", "array", "null"], "description": "The field's own configuration (options of a select, the declaration of the texts inside a structured property)" },
+                            "value": { "type": ["string", "null"], "description": "The stored value of a property field (null: not set); absent for a translatable field" },
+                            "item_texts": {
+                                "type": "array",
+                                "description": "Only for a structured property (options, radio_options, list_columns, ...): the texts of its items, one entry per item and text member, with the text of every language that has one",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "item_id": { "type": "string", "description": "The lasting id of the item (an option's value)" },
+                                        "child_id": { "type": ["string", "null"], "description": "The lasting id of a child item inside the item (a choice of a list control, a field of a data source entry); null for the item itself" },
+                                        "part": { "type": ["string", "null"], "description": "The text member of the item; null for its first text" },
+                                        "translations": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "language_id": { "type": "integer" },
+                                                    "language_code": { "type": "string" },
+                                                    "content": { "type": ["string", "null"] }
+                                                },
+                                                "required": ["language_id", "content"]
+                                            }
+                                        }
+                                    },
+                                    "required": ["item_id", "part", "translations"]
+                                }
+                            },
                             "translations": {
                                 "type": "array",
                                 "description": "List of translations for this field",
@@ -37,14 +64,14 @@
                                     "type": "object",
                                     "properties": {
                                         "language_id": { "type": "integer", "description": "ID of the language" },
-                                        "language_code": { "type": ["string", "null"], "description": "Language code or 'property' for property fields" },
+                                        "language_code": { "type": ["string", "null"], "description": "Locale of the language" },
                                         "content": { "type": ["string", "null"], "description": "Translated content" }
                                     },
                                     "required": ["language_id", "content"]
                                 }
                             }
                         },
-                        "required": ["id", "name", "scope", "title", "type", "display", "translations"]
+                        "required": ["id", "name", "scope", "title", "type", "translatable", "translations"]
                     }
                 },
                 "languages": {
@@ -57,6 +84,18 @@
                             "locale": { "type": ["string", "null"], "description": "Language locale" }
                         },
                         "required": ["id"]
+                    }
+                },
+                "reused_values": {
+                    "type": "array",
+                    "description": "Only in the answer of a save: the option values the save added that records of the input already hold, per option catalogue (item identity: a value names one answer for as long as it exists, so old answers with this code read as the new option). The save is not refused; the editor shows a notice.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "field": { "type": "string", "description": "The option catalogue field (options, radio_options, combobox_options, segmented_control_data)" },
+                            "values": { "type": "array", "items": { "type": "string" }, "description": "The added values that records hold" }
+                        },
+                        "required": ["field", "values"]
                     }
                 },
                 "data_table": {

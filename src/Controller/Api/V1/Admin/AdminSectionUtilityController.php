@@ -89,10 +89,7 @@ class AdminSectionUtilityController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
 
@@ -115,10 +112,7 @@ class AdminSectionUtilityController extends AbstractController
         } catch (\App\Exception\ServiceException $e) {
             return $this->apiResponseFormatter->formatException($e);
         } catch (\Exception $e) {
-            return $this->apiResponseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->apiResponseFormatter->formatThrowable($e);
         }
     }
 }

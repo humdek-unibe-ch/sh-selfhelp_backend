@@ -12,6 +12,7 @@ namespace App\Service\CMS\Admin;
 use App\Entity\Field;
 use App\Plugin\Resource\ResourceBindingGuard;
 use App\Plugin\Resource\ResourceFieldMap;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -83,6 +84,12 @@ class SectionTableBindingGuard extends BaseService
                     $this->assertCanBindTableId($this->asInt($value));
                 }
             }
+            // `data_config` is a property like the others and names tables too
+            if ($field->getName() === SectionSettings::DATA_CONFIG) {
+                foreach ($propertyValues[$fieldId] ?? [] as $value) {
+                    $this->assertDataConfigBindable($this->asStringOrNull($value));
+                }
+            }
             foreach (array_merge($propertyValues[$fieldId] ?? [], $contentValues[$fieldId] ?? []) as $value) {
                 $this->assertPluginResourceBindable($styleName, $field->getName(), $value);
             }
@@ -107,16 +114,15 @@ class SectionTableBindingGuard extends BaseService
     }
 
     /**
-     * Check the table-binding fields and the plugin resource fields of one
-     * imported section.
+     * Check the table-binding properties and the plugin resource properties of one imported section.
      *
-     * @param array<array-key, mixed> $fields Imported fields: field name => locale => `{content, ...}`
+     * @param array<array-key, mixed> $properties Imported properties: field name => value (a text, a list or an object)
      * @param string $styleName The style of the imported section
      */
-    public function assertImportedFieldsBindable(array $fields, string $styleName): void
+    public function assertImportedPropertiesBindable(array $properties, string $styleName): void
     {
         $names = [];
-        foreach (array_keys($fields) as $name) {
+        foreach (array_keys($properties) as $name) {
             $names[] = (string) $name;
         }
         if ($names === []) {
@@ -124,29 +130,19 @@ class SectionTableBindingGuard extends BaseService
         }
 
         foreach ($this->entityManager->getRepository(Field::class)->findBy(['name' => $names]) as $field) {
-            $isTable = $field->getType()?->getName() === self::TABLE_FIELD_TYPE;
             $fieldName = $field->getName();
-            if ($fieldName === null || !array_key_exists($fieldName, $fields)) {
+            if ($fieldName === null || !array_key_exists($fieldName, $properties)) {
                 continue;
             }
-            $localeData = $fields[$fieldName];
-            if (!is_array($localeData)) {
-                continue;
+            $value = BundlePropertyValue::toStored($properties[$fieldName]);
+            if ($field->getType()?->getName() === self::TABLE_FIELD_TYPE) {
+                // A reference such as `@section:<name>` points at a table the import itself creates, or at a named
+                // table the import checks on its own; it reads as 0 and binds nothing here
+                $this->assertCanBindTableId($this->asInt($value));
             }
-            foreach ($localeData as $translation) {
-                if (!is_array($translation)) {
-                    continue;
-                }
-                if ($isTable) {
-                    // Owner tokens such as `@section:<name>` point at a table the
-                    // import itself creates; they read as 0 and bind nothing yet.
-                    $this->assertCanBindTableId($this->asInt($translation['content'] ?? null));
-                }
-                $this->assertPluginResourceBindable($styleName, $fieldName, $translation['content'] ?? null);
-            }
+            $this->assertPluginResourceBindable($styleName, $fieldName, $value);
         }
     }
-
     /**
      * Check a table bound by id (the `data_table` property). 0 or less clears
      * the binding and is allowed.

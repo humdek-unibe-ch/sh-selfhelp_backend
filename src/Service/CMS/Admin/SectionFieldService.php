@@ -9,25 +9,28 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
-use App\Entity\Language;
 use App\Entity\Field;
 use App\Entity\Group;
+use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\StylesField;
 use App\Exception\ServiceException;
 use App\Repository\SectionRepository;
 use App\Repository\StyleRepository;
-use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\Admin\Traits\FieldValidatorTrait;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataTableService;
+use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AdminAssetService;
+use App\Service\Text\FieldValueStore;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\StructureTexts;
+use App\Service\Text\TextStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -35,7 +38,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 class SectionFieldService extends BaseService
 {
-    use TranslationManagerTrait;
     use FieldValidatorTrait;
 
     /**
@@ -58,17 +60,22 @@ class SectionFieldService extends BaseService
         private readonly AssetAccessService $assetAccessService,
         private readonly SectionTableBindingGuard $tableBindingGuard,
         private readonly FormListConfigValidator $listConfigValidator,
+        private readonly TextStore $texts,
+        private readonly PropertyStore $properties,
+        private readonly FieldValueStore $fieldValues,
+        private readonly StructureTexts $structures,
     ) {
     }
 
     /**
      * Cache key of one section's fields. Every place that invalidates it uses
-     * this method. The `v2` marks the payload that holds no picker option
-     * lists: entries cached before that change held per-caller option lists.
+     * this method. The `v3` marks the payload of the text store: `translatable`
+     * on each field, a text field's `translations`, a property's `value`, the
+     * `item_texts` of a structured property; no picker option lists.
      */
     public static function fieldsCacheKey(int $sectionId): string
     {
-        return "section_fields_v2_{$sectionId}";
+        return "section_fields_v3_{$sectionId}";
     }
 
     /**
@@ -145,31 +152,16 @@ class SectionFieldService extends BaseService
             return strcasecmp($this->asString($a->getField()?->getName()), $this->asString($b->getField()?->getName()));
         });
 
-        // Fetch all field translations for this section
-        $qb = $this->entityManager->createQueryBuilder();
-        $qb->select('t, l, f, ft')
-            ->from(SectionsFieldsTranslation::class, 't')
-            ->leftJoin('t.language', 'l')
-            ->leftJoin('t.field', 'f')
-            ->leftJoin('f.type', 'ft')
-            ->where('t.section = :section')
-            ->setParameter('section', $section);
-        /** @var list<SectionsFieldsTranslation> $translations */
-        $translations = $qb->getQuery()->getResult();
-
-        // Group translations by field and language
-        /** @var array<int, array<int, array{content: mixed}>> $translationsByFieldLang */
-        $translationsByFieldLang = [];
-        foreach ($translations as $tr) {
-            $fieldId = (int) $tr->getField()?->getId();
-            $langId = (int) $tr->getLanguage()?->getId();
-            if (!isset($translationsByFieldLang[$fieldId])) {
-                $translationsByFieldLang[$fieldId] = [];
-            }
-            $translationsByFieldLang[$fieldId][$langId] = ['content' => $tr->getContent()];
+        // The texts and the properties of this section: one read of each store
+        $sectionId = (int) $section->getId();
+        $texts = $this->texts->all(TextStore::OWNER_SECTION, [$sectionId])[$sectionId] ?? [];
+        $properties = $this->properties->ofSections([$sectionId])[$sectionId] ?? [];
+        $localeOf = [];
+        foreach ($this->entityManager->getRepository(Language::class)->findAll() as $language) {
+            $localeOf[(int) $language->getId()] = (string) $language->getLocale();
         }
 
-        // Format fields with translations
+        // Format fields with their texts or their value
         $formattedFields = [];
         foreach ($stylesFields as $stylesField) {
             $field = $stylesField->getField();
@@ -177,6 +169,7 @@ class SectionFieldService extends BaseService
                 continue;
 
             $fieldId = (int) $field->getId();
+            $fieldName = $this->asString($field->getName());
             $fieldTypeName = $field->getType()?->getName();
 
             $fieldData = [
@@ -184,15 +177,15 @@ class SectionFieldService extends BaseService
                 'name' => $field->getName(),
                 // Single backend source of truth for field scope (mobile rendering
                 // plan, section 6.4). The CMS section inspector groups by this value
-                // and must not re-derive it from the field name or display flag.
-                'scope' => StyleRepository::deriveFieldScope($this->asString($field->getName()), $field->isDisplay() ? 1 : 0),
+                // and must not re-derive it from the field name or the translatable flag.
+                'scope' => StyleRepository::deriveFieldScope($fieldName, $field->isTranslatable()),
                 'title' => $stylesField->getTitle(),
                 'type' => $fieldTypeName,
                 'default_value' => $stylesField->getDefaultValue(),
                 'help' => $stylesField->getHelp(),
                 'disabled' => $stylesField->isDisabled(),
                 'hidden' => $stylesField->getHidden(),
-                'display' => $field->isDisplay(),
+                'translatable' => $field->isTranslatable(),
                 // null = a picker whose options are added per read (withPickerOptions);
                 // a field's own config from the database always wins.
                 'config' => $field->getConfig() ?? (in_array($fieldTypeName, self::PICKER_FIELD_TYPES, true)
@@ -201,32 +194,32 @@ class SectionFieldService extends BaseService
                 'translations' => [],
             ];
 
-            $translations = [];
-
-            // Handle translations based on display flag
-            if ($field->isDisplay()) {
-                // Content field (display=1) - can have translations for each language
-                if (isset($translationsByFieldLang[$fieldId])) {
-                    foreach ($translationsByFieldLang[$fieldId] as $langId => $translation) {
-                        $translations[] = [
-                            'language_id' => $langId,
-                            'content' => $translation['content'],
-                        ];
-                    }
+            if ($field->isTranslatable()) {
+                // A text: one entry per language that has one
+                foreach ($texts[$fieldName] ?? [] as $languageId => $content) {
+                    $fieldData['translations'][] = [
+                        'language_id' => $languageId,
+                        'language_code' => $localeOf[$languageId] ?? '',
+                        'content' => $content,
+                    ];
                 }
             } else {
-                // Property field (display=0) - language-independent row only
-                if (isset($translationsByFieldLang[$fieldId][Language::INDEPENDENT_ID])) {
-                    $propertyTranslation = $translationsByFieldLang[$fieldId][Language::INDEPENDENT_ID];
-                    $translations[] = [
-                        'language_id' => Language::INDEPENDENT_ID,
-                        'language_code' => 'all',  // This is a property, not actually language-specific
-                        'content' => $propertyTranslation['content'],
-                    ];
+                // A property: one value for everybody (null = not set)
+                $fieldData['value'] = $properties[$fieldName] ?? null;
+                $slots = $this->structures->slots($fieldName, $properties[$fieldName] ?? '', false);
+                if ($slots !== null) {
+                    // A structured property (a select's options): the texts of its items, by item and language
+                    $fieldData['item_texts'] = array_map(function (array $slot) use ($texts, $localeOf): array {
+                        $byLanguage = [];
+                        foreach ($texts[$slot['key']] ?? [] as $languageId => $content) {
+                            $byLanguage[] = ['language_id' => $languageId, 'language_code' => $localeOf[$languageId] ?? '', 'content' => $content];
+                        }
+
+                        return ['item_id' => $slot['id'], 'child_id' => $slot['child'], 'part' => $slot['part'], 'translations' => $byLanguage];
+                    }, $slots);
                 }
             }
 
-            $fieldData['translations'] = $translations;
             $formattedFields[] = $fieldData;
         }
 
@@ -501,14 +494,19 @@ class SectionFieldService extends BaseService
     }
 
     /**
-     * Update section field translations
-     * 
+     * Save the texts and the properties of a section.
+     *
+     * A text field (`translatable`) goes in `$contentFields` with its language, a property in `$propertyFields`; a
+     * field in the wrong list is refused (`400 field_is_property` / `field_is_text`). The texts of the items of a
+     * structured property (the labels of a select's options) go in `$itemTexts`, after the property is stored.
+     *
      * @param Section $section The section entity
-     * @param list<array<string, mixed>> $contentFields Content fields (display=1)
-     * @param list<array<string, mixed>> $propertyFields Property fields (display=0)
+     * @param list<array<string, mixed>> $contentFields Text fields: `fieldId`, `languageId`, `value`
+     * @param list<array<string, mixed>> $propertyFields Property fields: `fieldId`, `value`
+     * @param list<array<string, mixed>> $itemTexts Item texts: `fieldId` (the structured property), `itemId`, optional `childId` (a child item such as a control's choice) and `part`, `languageId`, `value`
      * @throws ServiceException If validation fails
      */
-    public function updateSectionFields(Section $section, array $contentFields, array $propertyFields): void
+    public function updateSectionFields(Section $section, array $contentFields, array $propertyFields, array $itemTexts = []): void
     {
         // F07: an editor may bind only tables their role can read, and (C8) only the
         // plugin resources they hold the view grant on; checked before anything is written.
@@ -525,7 +523,8 @@ class SectionFieldService extends BaseService
         // Validate that all fields belong to the section's style
         $allFieldIds = array_map(fn ($v): int => $this->asInt($v), array_merge(
             array_column($contentFields, 'fieldId'),
-            array_column($propertyFields, 'fieldId')
+            array_column($propertyFields, 'fieldId'),
+            array_column($itemTexts, 'fieldId')
         ));
 
         $style = $section->getStyle();
@@ -540,8 +539,8 @@ class SectionFieldService extends BaseService
         $isFormSection = $this->dataTableService->isFormSection($section);
         $nameUpdate = $this->extractDisplayNameUpdate($propertyFields);
 
-        // Update field translations using trait method
-        $this->updateSectionFieldTranslations((int) $section->getId(), $contentFields, $propertyFields, $this->entityManager);
+        // Write the texts, the properties and the texts of the items of structured properties
+        $this->writeSectionFields((int) $section->getId(), $contentFields, $propertyFields, $itemTexts);
 
         if ($nameUpdate !== null) {
             if ($isFormSection) {
@@ -578,6 +577,137 @@ class SectionFieldService extends BaseService
     }
 
     /**
+     * The values a save adds to an option catalogue that the records of the input already hold.
+     *
+     * An option value is the code in participant records and names one answer for as long as it exists (text store,
+     * item identity): a value added that old records hold reads, in those records, as the new option. The save is not
+     * refused; the editor is told, so an author who means a different answer can pick another value.
+     *
+     * @param list<array<string, mixed>> $propertyFields the property fields of a save: `fieldId`, `value`
+     *
+     * @return list<array{field: string, values: list<string>}> one entry per option catalogue that adds held values
+     */
+    public function reusedOptionValues(Section $section, array $propertyFields): array
+    {
+        $sectionId = (int) $section->getId();
+        $reused = [];
+        foreach ($propertyFields as $fieldData) {
+            $fieldId = $fieldData['fieldId'] ?? null;
+            $json = $fieldData['value'] ?? null;
+            if (!is_numeric($fieldId) || !is_string($json)) {
+                continue;
+            }
+            $field = $this->entityManager->getRepository(Field::class)->find((int) $fieldId);
+            if (!$field instanceof Field) {
+                continue;
+            }
+            $name = (string) $field->getName();
+            // Only an option catalogue: the item id is the answer code (a list column's id names an input instead)
+            if (($this->structures->declarations()[$name][0]['id'] ?? null) !== 'value') {
+                continue;
+            }
+            $stored = $this->properties->ofSections([$sectionId], [$name])[$sectionId][$name] ?? '';
+            $added = array_values(array_diff($this->optionValuesOf($name, $json), $this->optionValuesOf($name, $stored)));
+            if ($added === []) {
+                continue;
+            }
+            $held = $this->dataColumnService->valuesHeldByColumn(FormFieldKeyResolver::FIELD_KEY_PREFIX . $sectionId, $added);
+            if ($held !== []) {
+                $reused[] = ['field' => $name, 'values' => $held];
+            }
+        }
+
+        return $reused;
+    }
+
+    /**
+     * @return list<string> the values of the options of a stored catalogue, each once, in order
+     */
+    private function optionValuesOf(string $fieldName, string $json): array
+    {
+        return array_values(array_unique(array_column($this->structures->slots($fieldName, $json, false) ?? [], 'id')));
+    }
+
+    /**
+     * Write the texts, the properties and the item texts of one save to the stores.
+     *
+     * @param list<array<string, mixed>> $contentFields
+     * @param list<array<string, mixed>> $propertyFields
+     * @param list<array<string, mixed>> $itemTexts
+     * @throws ServiceException 400 `field_is_property`, `field_is_text`, `language_unknown`, `text_in_structure`, `text_item_unknown`
+     */
+    private function writeSectionFields(int $sectionId, array $contentFields, array $propertyFields, array $itemTexts): void
+    {
+        foreach ($contentFields as $fieldData) {
+            $field = $this->fieldOf($fieldData['fieldId'] ?? null);
+            if (!$field->isTranslatable()) {
+                throw new ServiceException('field_is_property', 400, ['code' => 'field_is_property', 'field' => $field->getName()]);
+            }
+            $this->fieldValues->writeSectionField(
+                $sectionId,
+                $field,
+                $this->languageIdOf($fieldData['languageId'] ?? null),
+                $this->asString($fieldData['value'] ?? null),
+            );
+        }
+
+        foreach ($propertyFields as $fieldData) {
+            $field = $this->fieldOf($fieldData['fieldId'] ?? null);
+            if ($field->isTranslatable()) {
+                throw new ServiceException('field_is_text', 400, ['code' => 'field_is_text', 'field' => $field->getName()]);
+            }
+            $value = $fieldData['value'] ?? null;
+            $this->fieldValues->writeSectionField(
+                $sectionId,
+                $field,
+                null,
+                is_bool($value) ? ($value ? '1' : '0') : $this->asString($value),
+            );
+        }
+
+        foreach ($itemTexts as $itemText) {
+            $field = $this->fieldOf($itemText['fieldId'] ?? null);
+            $part = $itemText['part'] ?? null;
+            $childId = $itemText['childId'] ?? null;
+            $this->fieldValues->writeSectionItemText(
+                $sectionId,
+                $this->asString($field->getName()),
+                $this->asString($itemText['itemId'] ?? null),
+                is_string($part) && $part !== '' ? $part : null,
+                $this->languageIdOf($itemText['languageId'] ?? null),
+                $this->asString($itemText['value'] ?? null),
+                is_scalar($childId) && (string) $childId !== '' ? (string) $childId : null,
+            );
+        }
+    }
+
+    /**
+     * @throws ServiceException 404 when the field does not exist
+     */
+    private function fieldOf(mixed $fieldId): Field
+    {
+        $field = $this->entityManager->getRepository(Field::class)->find($this->asInt($fieldId));
+        if (!$field instanceof Field) {
+            $this->throwNotFound('Field not found');
+        }
+
+        return $field;
+    }
+
+    /**
+     * @throws ServiceException 400 `language_unknown` when the language does not exist
+     */
+    private function languageIdOf(mixed $languageId): int
+    {
+        $id = $this->asInt($languageId);
+        if ($id <= 0 || $this->entityManager->getRepository(Language::class)->find($id) === null) {
+            throw new ServiceException('language_unknown', 400, ['code' => 'language_unknown', 'language_id' => $id]);
+        }
+
+        return $id;
+    }
+
+    /**
      * Drop the cached data of tables whose columns changed, so the Data browser,
      * the variable picker and the lists show the change.
      *
@@ -605,14 +735,14 @@ class SectionFieldService extends BaseService
      */
     private function extractDisplayNameUpdate(array $propertyFields): ?string
     {
-        // Check both content and property fields for displayName field
+        // Check the updates of both kinds of fields for the displayName field
         foreach ($propertyFields as $fieldUpdate) {
             // Find the field entity to check its name
             $fieldId = $fieldUpdate['fieldId'] ?? null;
             $field = $this->entityManager->getRepository(Field::class)->find($fieldId);
 
             if ($field && $field->getName() === 'name') {
-                // displayName is stored on the language-independent row
+                // the display name is the value of the `name` property
                 $content = $fieldUpdate['value'] ?? null;
                 if ($content) {
                     return $this->asString($content);

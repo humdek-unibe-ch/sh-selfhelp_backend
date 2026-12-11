@@ -10,13 +10,14 @@ namespace App\Service\CMS\Admin;
 
 use App\Entity\PagesSection;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Repository\SectionRepository;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\CMS\Common\StyleNames;
+use App\Service\Text\FieldValueStore;
 use App\Exception\ServiceException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +32,7 @@ class AdminSectionUtilityService extends BaseService
         private readonly SectionRepository $sectionRepository,
         private readonly TransactionService $transactionService,
         private readonly CacheService $cache,
+        private readonly FieldValueStore $fieldValues,
     ) {
     }
 
@@ -97,7 +99,7 @@ class AdminSectionUtilityService extends BaseService
                         ->from(Section::class, 's')
                         ->innerJoin('s.style', 'st')
                         ->where('st.name = :styleName')
-                        ->setParameter('styleName', 'ref-container')
+                        ->setParameter('styleName', StyleNames::STYLE_REF_CONTAINER)
                         ->orderBy('s.name', 'ASC')
                         ->getQuery()
                         ->getArrayResult();
@@ -120,12 +122,12 @@ class AdminSectionUtilityService extends BaseService
         try {
             $section = $this->sectionRepository->find($sectionId);
             if (!$section) {
-                throw new ServiceException('Section not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('section_not_found', 'Section not found', Response::HTTP_NOT_FOUND);
             }
             
             // Verify the section is actually unused
             if (!$this->isSectionUnused($sectionId)) {
-                throw new ServiceException('Section is not unused and cannot be deleted', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('section_in_use', 'Section is not unused and cannot be deleted', Response::HTTP_BAD_REQUEST);
             }
             
             // Store original section for transaction logging
@@ -158,7 +160,8 @@ class AdminSectionUtilityService extends BaseService
             
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_delete_unused_section',
                 'Failed to delete unused section: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -230,7 +233,8 @@ class AdminSectionUtilityService extends BaseService
             
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_delete_unused_sections',
                 'Failed to delete unused sections: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -299,12 +303,8 @@ class AdminSectionUtilityService extends BaseService
             $this->entityManager->remove($pageSection);
         }
         
-        // Remove field translations
-        $fieldTranslations = $this->entityManager->getRepository(SectionsFieldsTranslation::class)
-            ->findBy(['section' => $section]);
-        foreach ($fieldTranslations as $translation) {
-            $this->entityManager->remove($translation);
-        }
+        // Remove the texts and properties of the section
+        $this->fieldValues->deleteSection((int) $section->getId());
         $this->cache
             ->withCategory(CacheService::CATEGORY_SECTIONS)
             ->invalidateEntityScope(CacheService::ENTITY_SCOPE_SECTION, (int) $section->getId());

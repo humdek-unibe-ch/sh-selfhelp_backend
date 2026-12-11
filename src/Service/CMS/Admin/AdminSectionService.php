@@ -52,9 +52,9 @@ class AdminSectionService extends BaseService
         private readonly PageRepository $pageRepository,
         private readonly SectionRepository $sectionRepository,
         private readonly UserContextAwareService $userContextAwareService,
-        private readonly SectionTableBindingGuard $tableBindingGuard,
         private readonly FormListConfigValidator $listConfigValidator,
         private readonly ChangeNoticeService $notices,
+        private readonly PageDraftVersionService $draftVersions,
     ) {
     }
 
@@ -172,7 +172,7 @@ class AdminSectionService extends BaseService
         foreach ($formattedFields as $field) {
             $fieldTranslations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
             foreach ($fieldTranslations as $translation) {
-                if (is_array($translation) && isset($translation['language_id']) && $translation['language_id'] > 1) {
+                if (is_array($translation) && isset($translation['language_id']) && $translation['language_id'] > 0) {
                     $langId = $this->asInt($translation['language_id']);
                     $languages[$langId] = [
                         'id' => $langId,
@@ -256,19 +256,10 @@ class AdminSectionService extends BaseService
             ];
         }
 
-        // Add global fields structure
-        $globalFields = [
-            'condition' => $section->getCondition(),
-            'data_config' => $section->getDataConfig(),
-            'css' => $section->getCss(),
-            'css_mobile' => $section->getCssMobile(),
-            'debug' => $section->isDebug(),
-        ];
-
-        // Merge with utility service normalization and add admin-specific fields
+        // Merge with utility service normalization and add admin-specific fields. The five settings of a
+        // section (condition, data_config, css, css_mobile, debug) are ordinary properties in `fields`.
         return array_merge($normalizedSection, [
             'style' => $styleData,
-            'global_fields' => $globalFields
         ]);
     }
 
@@ -378,18 +369,44 @@ class AdminSectionService extends BaseService
     }
 
     /**
+     * The option values the save of a section would add that the records of the input already hold (the answer of the
+     * save names them as `reused_values`). The caller needs the update right on the page, as for the save.
+     *
+     * @param list<array<string, mixed>> $propertyFields the property fields of the save
+     *
+     * @return list<array{field: string, values: list<string>}>
+     *
+     * @throws ServiceException If section or page not found or access denied
+     */
+    public function reusedOptionValues(int $pageId, int $sectionId, array $propertyFields): array
+    {
+        $section = $this->sectionRepository->find($sectionId);
+        if (!$section) {
+            $this->throwNotFound('Section not found');
+        }
+        $page = $this->pageRepository->find($pageId);
+        if (!$page) {
+            $this->throwNotFound('Page not found');
+        }
+        $this->userContextAwareService->checkAdminAccess((string) $page->getKeyword(), 'update');
+        $this->sectionRelationshipService->checkSectionInPage($pageId, $sectionId);
+
+        return $this->sectionFieldService->reusedOptionValues($section, $propertyFields);
+    }
+
+    /**
      * Update an existing section and its field translations
      *
      * @param int $pageId The ID of the page the section belongs to
      * @param int $sectionId The ID of the section to update
      * @param string $sectionName The new name for the section
-     * @param list<array<string, mixed>> $contentFields The content fields to update (display=1 fields)
-     * @param list<array<string, mixed>> $propertyFields The property fields to update (display=0 fields)
-     * @param array<string, mixed>|null $globalFields The global fields to update (condition, data_config, css, css_mobile, debug)
+     * @param list<array<string, mixed>> $contentFields The text fields to update (translatable fields, with their language)
+     * @param list<array<string, mixed>> $propertyFields The property fields to update (fields that are not translatable, the five settings included)
+     * @param list<array<string, mixed>> $itemTexts The texts of items of structured properties (an option's label), after the property is stored
      * @return Section The updated section
      * @throws ServiceException If section not found or access denied
      */
-    public function updateSection(int $pageId, int $sectionId, ?string $sectionName, array $contentFields, array $propertyFields, ?array $globalFields = null): Section
+    public function updateSection(int $pageId, int $sectionId, ?string $sectionName, array $contentFields, array $propertyFields, array $itemTexts = []): Section
     {
         $this->entityManager->beginTransaction();
 
@@ -418,46 +435,20 @@ class AdminSectionService extends BaseService
                 $section->setName($sectionName);
             }
 
-            // Update global fields if provided (null means not provided, empty array means clear all, populated array means update specific fields)
-            if ($globalFields !== null) {
-                // If globalFields is an empty array (sent as {}), clear all global fields
-                if (empty($globalFields)) {
-                    $section->setCondition(null);
-                    $section->setDataConfig(null);
-                    $section->setCss(null);
-                    $section->setCssMobile(null);
-                    $section->setDebug(false);
-                } else {
-                    // Update only provided fields, leave others unchanged
-                    if (array_key_exists('condition', $globalFields)) {
-                        $section->setCondition($this->asStringOrNull($globalFields['condition']));
-                    }
-                    if (array_key_exists('data_config', $globalFields)) {
-                        $dataConfig = $this->asStringOrNull($globalFields['data_config']);
-                        // F07: an editor may bind only tables their role can read.
-                        $this->tableBindingGuard->assertDataConfigBindable($dataConfig);
-                        $section->setDataConfig($dataConfig);
-                    }
-                    if (array_key_exists('css', $globalFields)) {
-                        $section->setCss($this->asStringOrNull($globalFields['css']));
-                    }
-                    if (array_key_exists('css_mobile', $globalFields)) {
-                        $section->setCssMobile($this->asStringOrNull($globalFields['css_mobile']));
-                    }
-                    if (array_key_exists('debug', $globalFields)) {
-                        $section->setDebug($globalFields['debug'] === null ? false : (bool)$globalFields['debug']);
-                    }
-                }
-            }
-
             // Flush section changes first to ensure we have a valid section ID
             $this->entityManager->flush();
 
-            // Update field translations using dedicated service
-            $this->sectionFieldService->updateSectionFields($section, $contentFields, $propertyFields);
+            // Write the texts and the properties (the five settings among them) using the dedicated service; it
+            // checks that the editor may bind the tables a `data_config` names (F07)
+            $this->sectionFieldService->updateSectionFields($section, $contentFields, $propertyFields, $itemTexts);
 
             // Flush all changes again
             $this->entityManager->flush();
+
+            // A section that more than one page contains: every other page that shows it gets a new draft version in
+            // the same transaction (the page the editor is on was claimed by the guard of the route or the adapter).
+            $containingPageIds = $this->sectionRepository->getPageIdsContainingSection($sectionId);
+            $this->draftVersions->raise(array_values(array_diff($containingPageIds, [$pageId])));
 
             // Log the transaction
             $this->transactionService->logTransaction(
@@ -477,7 +468,7 @@ class AdminSectionService extends BaseService
             // so we walk up the full ancestor chain to find all owning pages.
             $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_SECTION, $sectionId);
 
-            $affectedPageIds = $this->sectionRepository->getPageIdsContainingSection($sectionId);
+            $affectedPageIds = $containingPageIds;
             // Always include the page the editor is on in case the query misses it.
             $affectedPageIds[] = $pageId;
             foreach (array_unique($affectedPageIds) as $affectedPageId) {
@@ -490,7 +481,8 @@ class AdminSectionService extends BaseService
             return $section;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_update_section',
                 'Failed to update section: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -499,40 +491,42 @@ class AdminSectionService extends BaseService
     }
 
     /**
-     * Export all sections of a given page (including all nested sections) as JSON
+     * Export all sections of a given page (including all nested sections) as a section bundle
      * 
      * @param int $page_id The ID of the page to export sections from
-     * @return array<int, array<string, mixed>> JSON-serializable array with all page sections
+     * @return array<string, mixed> the `selfhelp/section-bundle` with the nodes of all page sections in `sections`
      * @throws ServiceException If page not found or access denied
      */
     public function exportPageSections(int $page_id): array
     {
-        return $this->sectionExportImportService->exportPageSections($page_id);
+        return $this->sectionExportImportService->exportPageSectionsBundle($page_id);
     }
 
     /**
-     * Export a selected section (and all of its nested children) as JSON
+     * Export a selected section (and all of its nested children) as a section bundle
      * 
      * @param int $page_id The ID of the page containing the section
      * @param int $section_id The ID of the section to export
-     * @return array<int, array<string, mixed>> JSON-serializable array with the section and its children
+     * @return array<string, mixed> the `selfhelp/section-bundle` with the section and its children in `sections`
      * @throws ServiceException If section not found or access denied
      */
     public function exportSection(int $page_id, int $section_id): array
     {
-        return $this->sectionExportImportService->exportSection($page_id, $section_id);
+        return $this->sectionExportImportService->exportSectionBundle($page_id, $section_id);
     }
 
     /**
      * Import sections from JSON into a target page
      * 
      * @param int $page_id The ID of the target page
-     * @param array<int, array<string, mixed>> $sectionsData The sections data to import
+     * @param array<int, array<string, mixed>> $sectionsData The section nodes to import
      * @param int|null $position The position where the sections should be inserted
+     * @param list<array{path: string, code: string, message: string}> $warnings receives what the import skipped (a text in a locale this install does not have)
+     * @param-out list<array{path: string, code: string, message: string}> $warnings
      * @return list<array<string, mixed>> Result of the import operation
      * @throws ServiceException If page not found or access denied
      */
-    public function importSectionsToPage(int $page_id, array $sectionsData, ?int $position = null): array
+    public function importSectionsToPage(int $page_id, array $sectionsData, ?int $position = null, array &$warnings = []): array
     {
         // Get the page
         $page = $this->pageRepository->find($page_id);
@@ -548,7 +542,7 @@ class AdminSectionService extends BaseService
 
         try {
             // Delegate core import logic to SectionExportImportService
-            $importedSections = $this->sectionExportImportService->importSectionsToPage($page_id, $sectionsData, $position);
+            $importedSections = $this->sectionExportImportService->importSectionsToPage($page_id, $sectionsData, $position, $warnings);
 
             // Additional AdminSectionService-specific functionality
             // Normalize positions after import
@@ -562,7 +556,8 @@ class AdminSectionService extends BaseService
             // Rollback transaction
             $this->entityManager->rollback();
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_import_sections',
                 'Failed to import sections: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -575,12 +570,14 @@ class AdminSectionService extends BaseService
      * 
      * @param int $page_id The ID of the target page
      * @param int $parent_section_id The ID of the parent section to import into
-     * @param array<int, array<string, mixed>> $sectionsData The sections data to import
+     * @param array<int, array<string, mixed>> $sectionsData The section nodes to import
      * @param int|null $position The position where the sections should be inserted
+     * @param list<array{path: string, code: string, message: string}> $warnings receives what the import skipped
+     * @param-out list<array{path: string, code: string, message: string}> $warnings
      * @return list<array<string, mixed>> Result of the import operation
      * @throws ServiceException If section not found or access denied
      */
-    public function importSectionsToSection(int $page_id, int $parent_section_id, array $sectionsData, ?int $position = null): array
+    public function importSectionsToSection(int $page_id, int $parent_section_id, array $sectionsData, ?int $position = null, array &$warnings = []): array
     {
         // Get the page
         $page = $this->pageRepository->find($page_id);
@@ -603,7 +600,7 @@ class AdminSectionService extends BaseService
 
         try {
             // Delegate core import logic to SectionExportImportService
-            $importedSections = $this->sectionExportImportService->importSectionsToSection($page_id, $parent_section_id, $sectionsData, $position);
+            $importedSections = $this->sectionExportImportService->importSectionsToSection($page_id, $parent_section_id, $sectionsData, $position, $warnings);
 
             // Additional AdminSectionService-specific functionality
             // Normalize positions after import
@@ -617,7 +614,8 @@ class AdminSectionService extends BaseService
             // Rollback transaction
             $this->entityManager->rollback();
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_import_sections',
                 'Failed to import sections: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -672,7 +670,8 @@ class AdminSectionService extends BaseService
             // Rollback transaction
             $this->entityManager->rollback();
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_restore_sections_version',
                 'Failed to restore sections from version: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]

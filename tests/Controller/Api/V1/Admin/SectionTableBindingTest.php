@@ -17,6 +17,7 @@ use App\Entity\User;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
@@ -158,7 +159,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_f07_imported',
             'style_name' => 'entry-table',
-            'fields' => ['data_table' => ['all' => ['content' => (string) $world['tableX']]]],
+            'properties' => ['data_table' => (string) $world['tableX']],
         ]);
 
         $this->assertEnvelope403($envelope);
@@ -176,8 +177,8 @@ final class SectionTableBindingTest extends QaWebTestCase
             'children' => [[
                 'section_name' => 'qa_f07_imported_config_child',
                 'style_name' => 'container',
-                'global_fields' => [
-                    'data_config' => (string) json_encode([['table' => 'qa_f07_import_config_deny_x', 'retrieve' => 'all']]),
+                'properties' => [
+                    'data_config' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => 'qa_f07_import_config_deny_x', 'retrieve' => 'all']]),
                 ],
             ]],
         ]);
@@ -194,7 +195,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_f07_imported_ok',
             'style_name' => 'entry-table',
-            'fields' => ['data_table' => ['all' => ['content' => (string) $world['tableY']]]],
+            'properties' => ['data_table' => (string) $world['tableY']],
         ]);
 
         $this->assertEnvelopeSuccess($envelope);
@@ -261,7 +262,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_c8_imported',
             'style_name' => QaItemPluginFixture::STYLE,
-            'fields' => [QaItemPluginFixture::FIELD => ['all' => ['content' => (string) $world['hidden']]]],
+            'properties' => [QaItemPluginFixture::FIELD => (string) $world['hidden']],
         ]);
 
         $this->assertEnvelope403($envelope);
@@ -277,7 +278,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_c8_imported_ok',
             'style_name' => QaItemPluginFixture::STYLE,
-            'fields' => [QaItemPluginFixture::FIELD => ['all' => ['content' => (string) $world['visible']]]],
+            'properties' => [QaItemPluginFixture::FIELD => (string) $world['visible']],
         ]);
 
         $this->assertEnvelopeSuccess($envelope);
@@ -292,7 +293,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         $envelope = $this->importSection($this->loginAsQaAdmin(), $world['page'], [
             'section_name' => 'qa_c8_imported_admin',
             'style_name' => QaItemPluginFixture::STYLE,
-            'fields' => [QaItemPluginFixture::FIELD => ['all' => ['content' => (string) $world['hidden']]]],
+            'properties' => [QaItemPluginFixture::FIELD => (string) $world['hidden']],
         ]);
 
         $this->assertEnvelopeSuccess($envelope);
@@ -432,15 +433,18 @@ final class SectionTableBindingTest extends QaWebTestCase
      */
     private function saveDataConfig(string $token, Page $page, Section $section, string $tableName): array
     {
+        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => 'data_config']);
+        self::assertInstanceOf(Field::class, $field, 'The seeded "data_config" field must exist.');
+
         return $this->jsonRequest(
             'PUT',
             sprintf('/cms-api/v1/admin/pages/%d/sections/%d', $page->getId(), $section->getId()),
             [
                 'contentFields' => [],
-                'propertyFields' => [],
-                'globalFields' => [
-                    'data_config' => (string) json_encode([['table' => $tableName, 'retrieve' => 'all', 'current_user' => false]]),
-                ],
+                'propertyFields' => [[
+                    'fieldId' => (int) $field->getId(),
+                    'value' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => $tableName, 'retrieve' => 'all', 'current_user' => false]]),
+                ]],
             ],
             $token,
         );
@@ -455,7 +459,12 @@ final class SectionTableBindingTest extends QaWebTestCase
         return $this->jsonRequest(
             'POST',
             sprintf('/cms-api/v1/admin/pages/%d/sections/import', $page->getId()),
-            ['position' => 0, 'sections' => [$section]],
+            [
+                'format' => BundleEnvelope::FORMAT_SECTION,
+                'version' => BundleEnvelope::VERSION,
+                'position' => 0,
+                'sections' => [$section],
+            ],
             $token,
         );
     }
@@ -476,8 +485,8 @@ final class SectionTableBindingTest extends QaWebTestCase
     private function storedFieldValue(Section $section, string $fieldName): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT t.content FROM sections_fields_translation t INNER JOIN fields f ON f.id = t.id_fields '
-            . 'WHERE t.id_sections = :section AND f.name = :field',
+            'SELECT p.content FROM section_properties p INNER JOIN fields f ON f.id = p.id_fields '
+            . 'WHERE p.id_sections = :section AND f.name = :field',
             ['section' => $section->getId(), 'field' => $fieldName],
         );
 
@@ -486,11 +495,6 @@ final class SectionTableBindingTest extends QaWebTestCase
 
     private function storedDataConfig(Section $section): ?string
     {
-        $value = $this->em->getConnection()->fetchOne(
-            'SELECT data_config FROM sections WHERE id = :id',
-            ['id' => $section->getId()],
-        );
-
-        return $value === false || $value === null || $value === '' ? null : self::coerceString($value);
+        return $this->storedFieldValue($section, 'data_config');
     }
 }

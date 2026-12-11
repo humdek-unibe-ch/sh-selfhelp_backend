@@ -12,6 +12,12 @@ final class StyleNames
 {
    
     /**
+     * A section that other pages and sections may show: the only kind (with what lies inside it) the server lets stand in
+     * more than one place (`400 section_not_shareable` otherwise).
+     */
+    public const STYLE_REF_CONTAINER = 'ref-container';
+
+    /**
      * Built-in admin data grid over a form's entries (search / sort /
      * pagination / CSV / add-edit-delete row actions). Renamed from
      * `show-user-input` by Version20260710093048.

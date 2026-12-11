@@ -18,8 +18,10 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Golden workflow for the shared-section (refContainer) lifecycle across pages.
  *
- * A single container section is authored on page A, then *reused* on page B —
- * the refContainer feature lets one section render in multiple places. The test
+ * A single ref-container section is authored on page A, then *reused* on page B —
+ * the refContainer feature lets one section render in multiple places (only a ref
+ * container, and what lies inside one, may: any other section answers
+ * `400 section_not_shareable`, because the texts of a section are one set). The test
  * asserts the three guarantees the section-deletion refactor must keep:
  *
  *   1. Add-across-pages: the same section row is linked to a second page and
@@ -61,13 +63,21 @@ final class RefContainerSharedSectionWorkflowTest extends QaWebTestCase
     public function testSharedSectionReuseDetachAndDestroyAcrossPages(): void
     {
         $admin = $this->loginAsQaAdmin();
-        $containerStyleId = $this->styleId('container');
+        $refContainerStyleId = $this->styleId('ref-container');
 
         $pageA = $this->createPage('qa_refcontainer_page_a', '/qa-refcontainer-page-a', $admin);
         $pageB = $this->createPage('qa_refcontainer_page_b', '/qa-refcontainer-page-b', $admin);
 
+        // Only a ref container may be shown by two pages: a plain container is refused (the other sections of the
+        // page keep their one place)
+        $plain = $this->createPageSection($pageA, $this->styleId('container'), 5, 'qa_plain_container', $admin);
+        $refused = $this->jsonRequest('PUT', sprintf('/cms-api/v1/admin/pages/%d/sections', $pageB), ['sections' => [['sectionId' => $plain]]], $admin);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $refused['status'] ?? null, 'A section that is no ref container cannot be shown by a second page.');
+        self::assertSame('section_not_shareable', $refused['error'] ?? null);
+        self::assertNotContains($plain, $this->pageSectionIds($pageB, $admin), 'The refused link was not made.');
+
         // Shared section authored on page A.
-        $shared = $this->createPageSection($pageA, $containerStyleId, 10, 'qa_shared_refcontainer', $admin);
+        $shared = $this->createPageSection($pageA, $refContainerStyleId, 10, 'qa_shared_refcontainer', $admin);
 
         // 1. Reuse the SAME section on page B (refContainer add-across-pages).
         //    The DB-backed route table is authoritative: add-existing-section is

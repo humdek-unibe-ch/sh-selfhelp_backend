@@ -15,6 +15,7 @@ use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Service\CMS\Admin\Traits\RelationshipManagerTrait;
+use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListNestingGuard;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\CMS\PageSectionsReader;
@@ -112,6 +113,74 @@ class SectionRelationshipSupport extends BaseService
         foreach ($pageIds as $pid) {
             $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pid);
         }
+    }
+
+    /**
+     * A section may stand in more than one place only when it is a ref-container section or lies inside one; anything
+     * else linked into a second place answers `400 section_not_shareable` (the texts of a section are one set, and only a
+     * ref container is meant to be shown by several pages).
+     *
+     * The places the section already has are counted without the one the request moves it away from
+     * (`$oldParentPageId`, `$oldParentSectionId`) and without the one it is linked into (a new position there is no
+     * second place).
+     *
+     * @param int|null $targetPageId the page the section is linked onto, when it goes to the top of a page
+     * @param int|null $targetParentSectionId the section it is nested under, when it goes under a section
+     * @throws ServiceException 400 `section_not_shareable`
+     */
+    public function assertShareable(Section $section, ?int $targetPageId, ?int $targetParentSectionId, ?int $oldParentPageId, ?int $oldParentSectionId): void
+    {
+        $sectionId = (int) $section->getId();
+        $connection = $this->entityManager->getConnection();
+
+        $others = 0;
+        foreach ($connection->fetchFirstColumn('SELECT id_pages FROM rel_pages_sections WHERE id_sections = :section', ['section' => $sectionId]) as $row) {
+            $pageId = is_numeric($row) ? (int) $row : 0;
+            if ($pageId !== $targetPageId && $pageId !== $oldParentPageId) {
+                ++$others;
+            }
+        }
+        foreach ($connection->fetchFirstColumn('SELECT id_parent_section FROM rel_sections_hierarchy WHERE id_child_section = :section', ['section' => $sectionId]) as $row) {
+            $parentId = is_numeric($row) ? (int) $row : 0;
+            if ($parentId !== $targetParentSectionId && $parentId !== $oldParentSectionId) {
+                ++$others;
+            }
+        }
+        if ($others === 0 || $this->isRefContainerOrInsideOne($sectionId)) {
+            return;
+        }
+
+        throw new ServiceException('section_not_shareable', Response::HTTP_BAD_REQUEST, ['code' => 'section_not_shareable', 'section_id' => $sectionId]);
+    }
+
+    /**
+     * Whether the section is a ref-container section or has one among its ancestors.
+     */
+    private function isRefContainerOrInsideOne(int $sectionId): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        $style = $connection->fetchOne(
+            'SELECT st.name FROM sections s INNER JOIN styles st ON st.id = s.id_styles WHERE s.id = :section',
+            ['section' => $sectionId],
+        );
+        if ($style === StyleNames::STYLE_REF_CONTAINER) {
+            return true;
+        }
+
+        $inside = $connection->fetchOne(
+            'WITH RECURSIVE ancestors AS (
+                SELECT sh.id_parent_section AS id FROM rel_sections_hierarchy sh WHERE sh.id_child_section = :section
+                UNION
+                SELECT sh.id_parent_section FROM rel_sections_hierarchy sh INNER JOIN ancestors a ON sh.id_child_section = a.id
+            )
+            SELECT COUNT(*) FROM ancestors a
+            INNER JOIN sections s ON s.id = a.id
+            INNER JOIN styles st ON st.id = s.id_styles
+            WHERE st.name = :ref',
+            ['section' => $sectionId, 'ref' => StyleNames::STYLE_REF_CONTAINER],
+        );
+
+        return is_numeric($inside) && (int) $inside > 0;
     }
 
     /**

@@ -49,7 +49,7 @@ final class SectionAuthoringRenderingWorkflowTest extends QaWebTestCase
     private const URL = '/qa-section-authoring-workflow';
 
     /** de-CH language id (seeded baseline); content is authored + rendered in it. */
-    private const LANG_DE = 2;
+    private const LANG_DE = 1;
 
     private EntityManagerInterface $em;
     private PageSectionFactory $pages;

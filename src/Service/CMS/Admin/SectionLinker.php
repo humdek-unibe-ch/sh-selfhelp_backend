@@ -92,6 +92,8 @@ class SectionLinker extends BaseService
                     $this->throwNotFound("Section {$sectionId} not found");
                 }
 
+                $this->relationshipSupport->assertShareable($childSection, $pageId, null, null, $oldParentSectionId);
+
                 $this->removeOldParentRelationships(
                     null,
                     $oldParentSectionId,
@@ -156,7 +158,8 @@ class SectionLinker extends BaseService
 
             throw $e instanceof ServiceException
                 ? $e
-                : new ServiceException(
+                : ServiceException::withText(
+                    'failed_add_sections_page',
                     'Failed to add sections to page: ' . $e->getMessage(),
                     Response::HTTP_INTERNAL_SERVER_ERROR,
                     ['previous' => $e]
@@ -213,13 +216,15 @@ class SectionLinker extends BaseService
 
                 $childStyle = (string) ($childSection->getStyle()?->getName() ?? '');
                 $this->formListNestingGuard->assertChildAllowed($pageId, $parentSectionId, $childStyle);
+                $this->relationshipSupport->assertShareable($childSection, null, $parentSectionId, $oldParentPageId, $oldParentSectionId);
 
                 // Prevent a section from being added anywhere inside its own
                 // subtree. Walk all ancestors of the parent — if the child's ID
                 // already appears there, the insertion would create a cycle and
                 // cause infinite recursion in the page renderer.
                 if ($this->wouldCreateCycle($parentSectionId, $childSectionId)) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'circular_section_reference',
                         "Section {$childSectionId} cannot be added here: it is an ancestor of the target parent and would create a circular reference.",
                         Response::HTTP_UNPROCESSABLE_ENTITY
                     );
@@ -300,7 +305,8 @@ class SectionLinker extends BaseService
 
             throw $e instanceof ServiceException
                 ? $e
-                : new ServiceException(
+                : ServiceException::withText(
+                    'failed_add_sections_section',
                     'Failed to add sections to section: ' . $e->getMessage(),
                     Response::HTTP_INTERNAL_SERVER_ERROR,
                     ['previous' => $e]
