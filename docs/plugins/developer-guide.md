@@ -10,6 +10,8 @@ the SelfHelp Symfony backend (CMS host). This document is the canonical
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
 
+Last verified: 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
+
 > SelfHelp CMS lives in `sh-selfhelp_backend` (Symfony 7.4 + PHP 8.4). The
 > frontend lives in `sh-selfhelp_frontend` (Next.js + Mantine). The
 > mobile app lives in `sh-selfhelp_mobile` (Expo / React Native). The
@@ -109,10 +111,11 @@ Key rules:
   - **minor** (`1.0.x` → `1.1.0`): must ship at least one migration class
     (the installer enforces this even for "no-op" minor bumps).
   - **major** (`1.x` → `2.x`): breaking. Migration optional.
-- `pluginApiVersion` declares the SDK contract version (currently `0.5.0`).
+- `pluginApiVersion` declares the SDK contract version (currently `0.6.0`).
   Keys such as `resourceFields`, `settings`, `rateLimits` and `listens` need
   `0.2.0` or newer; the revision journal API and the plugin seed need `0.3.0`
-  (section 9); `security.requestHeaders` needs `0.4.0`. Major SDK bumps break
+  (section 9); `security.requestHeaders` needs `0.4.0`; `texts` and
+  `settings[].translatable` need `0.6.0` (below). Major SDK bumps break
   plugins; re-test against the new SDK.
 - Each manifest key has **one** name (plugin API `0.5.0`). The core range is
   `compatibility.selfhelp` (`compatibility.core` and `compatibility.pluginApi`
@@ -187,8 +190,11 @@ How the installer treats them, on install and on every update:
   know, are adopted, because they had no owner before.
 - **A style's `fields`** is the complete list of its field links: the
   plugin's own fields or core fields. `css`, `css_mobile`, `condition`,
-  `data_config` and `debug` are global section fields and are not listed.
-  Links missing from the list are removed.
+  `data_config` and `debug` are not listed: they are ordinary fields that
+  are not translatable, and the host links them to every style, plugin
+  styles included, at the end of every catalogue sync, so a style gets
+  the five whether its list names them or not. Other links missing from
+  the list are removed.
 - **Renames.** `renamedFrom` on a field or style renames the existing row
   in place. Sections reference styles and field values by id, so they keep
   their content.
@@ -201,6 +207,49 @@ How the installer treats them, on install and on every update:
 - **Sections left out.** When the manifest has no `styleGroups`,
   `fieldTypes` or `fields`, or a style has no `fields`, that part of the
   catalogue is left as it is.
+
+### Texts and translatable settings (plugin API 0.6.0)
+
+A text the plugin shows to a person (a button, a message, a mail line) is a
+**system text**: the plugin ships the English text in the manifest, and
+administrators translate it on the System texts screen and the Translations
+screen. A plugin keeps no translation table and no language switch of its own.
+
+```json
+{
+  "pluginApiVersion": "0.6.0",
+  "texts": [
+    { "key": "banner.close", "default": "Close", "format": "text", "audience": "web" },
+    { "key": "errors.survey_closed", "default": "This survey is closed.", "format": "text", "audience": "server" }
+  ],
+  "settings": [
+    { "key": "welcome", "label": "Welcome text", "type": "string", "translatable": true, "audience": "web", "default": "Welcome" }
+  ]
+}
+```
+
+- **Keys.** The host prefixes the plugin id: `banner.close` becomes
+  `sh2-shp-example.banner.close`, a translatable setting
+  `sh2-shp-example.settings.welcome`. A key is unique inside the manifest.
+- **Members** (`plugin-manifest.schema.json`): `key`, `default` (English),
+  `format` (`text`, `markdown`, `html`), `audience` (`web`, `mobile`, `mail`,
+  `server`), optional `group` (the group on the System texts screen, default
+  the plugin id), `placeholders` and `required_placeholders` (a translation
+  that drops a required placeholder is refused).
+- **A translatable setting** needs `type: "string"`, an `audience` and an
+  English `default`; it is refused with `secret` or `envOverride`. Its value is
+  the system text, not a stored setting value.
+- **Reading them.** A web or mobile text comes with the public texts of its
+  audience (`GET /cms-api/v1/texts/{audience}`, only keys of enabled plugins).
+  A `server` text is a message your backend raises:
+  `throw ServiceException::keyed('survey_closed', 'sh2-shp-example.errors.survey_closed', 409);`
+  answers `error` `survey_closed` and the text in the caller's language in
+  `message` ([26-texts.md](../reference/api/26-texts.md#server-messages)).
+- **Lifecycle.** Enable, disable, update and uninstall change the catalogue
+  and send the `texts` notice; a disabled plugin's texts are not served. Purge
+  removes the administrators' translations of the plugin's texts.
+- A manifest that uses `texts` or `translatable` with a `pluginApiVersion`
+  below `0.6.0` is refused, and the message names the key.
 
 ---
 
@@ -441,10 +490,10 @@ release without notice. The backend part of the plugin API:
 
 | Kind | What |
 | --- | --- |
-| Interfaces under `App\Plugin\` | `PluginRecordWriterInterface` (C20), `PluginDataTableInterface` (C31), `PluginRecordFilesInterface` (C32), `PluginCallerInterface` (C33), `PluginResourceServiceInterface` (C3, C19), `PluginSettingsInterface` (C14), `PluginUserScopeInterface`, `PluginJobQueueInterface`, `PluginScheduledJobHandlerInterface`, `PluginScheduledJobDeliveryAwareInterface`, `PluginRealtimePublisherInterface`, `PluginStyleResolverInterface`, `PluginDomainEventListenerInterface`, `PluginHealthCheckInterface`, `PluginBackupHookInterface`, `PluginRateLimiterInterface`, `JsonLogicOperationInterface` |
+| Interfaces under `App\Plugin\` | `PluginRecordWriterInterface` (C20), `PluginDataTableInterface` (C31), `PluginRecordFilesInterface` (C32), `PluginCallerInterface` (C33), `PluginResourceServiceInterface` (C3, C19), `PluginTextServiceInterface` (0.6.0), `PluginSettingsInterface` (C14), `PluginUserScopeInterface`, `PluginJobQueueInterface`, `PluginScheduledJobHandlerInterface`, `PluginScheduledJobDeliveryAwareInterface`, `PluginRealtimePublisherInterface`, `PluginStyleResolverInterface`, `PluginDomainEventListenerInterface`, `PluginHealthCheckInterface`, `PluginBackupHookInterface`, `PluginRateLimiterInterface`, `JsonLogicOperationInterface` |
 | Events under `App\Plugin\Event\` | registry, lifecycle, user cleanup, data access resources, realtime permission, domain events |
 | Named core services | `CacheService`; the read side of `DataQueryEngine` (`run`, `aggregate`); for a public endpoint `PublicSectionAccessService` + `PublicSectionScope`, `InterpolationService::interpolateArray` and `ApiResponseFormatter` (see "Public section endpoints" below) |
-| Values | what those signatures hand over (`DataQuery`, `DataQueryResult`, `ScheduledJob`, `User` for events), read only; `ServiceException`, which the doors throw with the HTTP status as code |
+| Values | what those signatures hand over (`DataQuery`, `DataQueryResult`, `ScheduledJob`, `User` for events), read only; `ServiceException`, which the doors throw with the HTTP status as code, with `ServiceException::keyed()` for a message from the plugin's `server` texts (0.6.0) |
 
 The calls with examples are in [host-hooks.md](./host-hooks.md). A plugin
 repository that runs PHPStan without the host keeps stubs of exactly these
@@ -552,7 +601,7 @@ admin sees the unmet requirement in the install request UI.
 | Thing                | Versioning rule                                                        |
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
-| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.5.0`. A bare version means at least this version within the same major, the patch included: on host `0.5.0`, `0.5.0`, `0.4.0` and `0.2.9` are accepted; `0.5.1`, `0.6.0`, `1.0.0` and `^0.4.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. `0.5.0` removed the second names of manifest keys (see section 2): a manifest that still uses `permission` on a route is refused whatever `pluginApiVersion` it declares. |
+| SDK (`pluginApiVersion`) | Independent SemVer, currently `0.6.0`. A bare version means at least this version within the same major, the patch included: on host `0.6.0`, `0.6.0`, `0.5.0` and `0.2.9` are accepted; `0.6.1`, `0.7.0`, `1.0.0` and `^0.5.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. `0.5.0` removed the second names of manifest keys (see section 2): a manifest that still uses `permission` on a route is refused whatever `pluginApiVersion` it declares. `0.6.0` adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()` (additive). |
 | Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 
@@ -923,6 +972,36 @@ $writer->saveFor(
   (attempt 1) for the first item the style's `resourceFields` name, so the web and the mobile runtime draw the way the
   server does. A resolver that sets its own `seed` keeps it (for example one that counts attempts); a guest and a section
   without an item get none.
+
+### Texts of your items (plugin API 0.6.0)
+
+A text a person writes into one of your items (a survey title, a question, an
+answer choice) in a language is kept by the host, never in a translation table
+of the plugin. `App\Plugin\Text\PluginTextServiceInterface` stores it in the
+text store under the owner `res:<type>`:
+
+```php
+use App\Plugin\Text\PluginTextServiceInterface;
+
+$texts->write('surveyjs_survey', $surveyId, 'title', $languageId, 'Wie geht es Ihnen?'); // null deletes
+$titles = $texts->read('surveyjs_survey', $surveyId);        // key => text, request language then default
+$texts->removeOwner('surveyjs_survey', $surveyId);           // when the item is deleted
+```
+
+- `$type` is a `resourceTypes` code an enabled plugin registers; any other
+  type throws `\InvalidArgumentException`. A key is ASCII, at most 191 bytes
+  (`text_key_too_long`).
+- `read()` resolves every key along the chain of the language: the language
+  itself, then the effective default language. A key with no text in either is
+  absent.
+- `write()` runs after your own transaction has committed; it clears the
+  item's cache scope and sends its change notice
+  (`PluginResourceServiceInterface::changed($type, $id, false)`).
+- The Translations screen lists these texts as the kind `resource`
+  (`text:res:<type>:<id>:<key>`) for an admin with `admin.text.read` and the
+  item's read right (`rightsFor`); a save also needs `admin.text.update` and
+  the item's update right, and goes through `write()`.
+- Purge removes every text of the plugin's resource types.
 
 Field renderers, page-lifecycle hooks, and other surfaces from
 earlier proposals are **not** consumed by the host. Do not register

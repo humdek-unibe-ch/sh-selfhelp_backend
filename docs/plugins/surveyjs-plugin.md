@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core 0.2.0, `compatibility.selfhelp` `>=0.2.0`), mobile renderer 0.4.0.
+Applies to: `sh2-shp-survey-js` on plugin API 0.6.0 (core 0.3.0, `compatibility.selfhelp` `>=0.3.0`), mobile renderer 0.4.0.
 Last verified: 2026-12-02.
 Source of truth: the plugin repository (`plugin.json` and its `docs/`); [host-hooks.md](host-hooks.md) for the host side.
 

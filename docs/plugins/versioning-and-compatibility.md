@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the core-update preflight is `SystemUpdatePreflight`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (plugin API 0.5.0: a manifest has one key per axis); 2026-11-30 (example uses an open core floor).
+Last verified: 2026-12-10 (core 0.3.0 in the example, fix 2); 2026-12-10 (plugin API 0.6.0: manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface`); 2026-12-08 (the core-update preflight is `SystemUpdatePreflight`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (plugin API 0.5.0: a manifest has one key per axis); 2026-11-30 (example uses an open core floor).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin declares two version fields in `plugin.json`:
@@ -11,7 +11,7 @@ Every plugin declares two version fields in `plugin.json`:
 ```jsonc
 {
   "version": "0.1.0",
-  "pluginApiVersion": "0.5.0",
+  "pluginApiVersion": "0.6.0",
   "compatibility": {
     "selfhelp": ">=0.1.0",       // open floor: see 26-plugin-compatibility-rules.md
     "mobile": "^0.1.0"          // optional: mobile renderer contract axis
@@ -90,7 +90,7 @@ The host applies standard SemVer with one tightened constraint:
   MAJOR.) That is why plugins declare an open floor (see the policy above).
 - For `pluginApiVersion` (and a release document's `compatibility.pluginApi`), a bare version
   such as `0.1.0` means **at least this version, within the same major**.
-  Example on a host at `0.3.0` (core 0.2.0): `0.1.0`, `0.2.0` and `0.2.9` are accepted, `0.3.1` and `0.4.0` are refused,
+  Example on a host at `0.6.0` (core 0.3.0): `0.1.0`, `0.5.0` and `0.5.9` are accepted, `0.6.1` and `0.7.0` are refused,
   `^0.1.0` is refused. Explicit ranges (`^`, `~`, `>=`, `||`) keep their
   standard SemVer `0.x` meaning (`^0.1.0` ≡ `>=0.1.0 <0.2.0`).
 
