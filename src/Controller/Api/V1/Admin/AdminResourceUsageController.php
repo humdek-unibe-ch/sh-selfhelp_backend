@@ -36,7 +36,7 @@ final class AdminResourceUsageController extends AbstractController
     {
         $caller = $this->userContext->getCurrentUser();
         if ($caller === null) {
-            return $this->responseFormatter->formatError('Authentication required', Response::HTTP_UNAUTHORIZED);
+            return $this->responseFormatter->formatError('authentication_required', Response::HTTP_UNAUTHORIZED, message: 'Authentication required');
         }
 
         return $this->responseFormatter->formatSuccess(

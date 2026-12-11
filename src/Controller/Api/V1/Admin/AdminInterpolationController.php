@@ -47,9 +47,10 @@ class AdminInterpolationController extends AbstractController
         $context = (string) $request->query->get('context', '');
         if (!in_array($context, InterpolationVariableService::CONTEXTS, true)) {
             return $this->apiResponseFormatter->formatError(
-                'Invalid or missing "context" query parameter. Expected one of: '
+                'invalid_context',
+                Response::HTTP_BAD_REQUEST,
+                message: 'Invalid or missing "context" query parameter. Expected one of: '
                     . implode(', ', InterpolationVariableService::CONTEXTS) . '.',
-                Response::HTTP_BAD_REQUEST
             );
         }
 

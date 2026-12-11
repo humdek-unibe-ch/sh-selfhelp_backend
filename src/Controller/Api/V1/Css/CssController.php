@@ -42,14 +42,7 @@ class CssController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 

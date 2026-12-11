@@ -9,18 +9,17 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Plugin\Resource\PluginResourceServiceInterface;
 use App\Plugin\Resource\RegisteredResourceTypes;
 use App\Repository\ActionRepository;
 use App\Repository\PageRepository;
-use App\Repository\PagesFieldsTranslationRepository;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ResourceReadIndex;
+use App\Service\Text\TextStore;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -45,7 +44,7 @@ final class ResourceUsageService
         private readonly CallerHoldingsService $holdings,
         private readonly PageRepository $pages,
         private readonly ActionRepository $actions,
-        private readonly PagesFieldsTranslationRepository $pageTitles,
+        private readonly TextStore $texts,
         private readonly TranslationResolver $translations,
     ) {
     }
@@ -60,12 +59,12 @@ final class ResourceUsageService
     public function usage(string $type, int $id, int $callerId): array
     {
         if ($id <= 0 || !$this->registeredTypes->isRegistered($type)) {
-            throw new ServiceException('Resource type not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('resource_type_not_found', 'Resource type not found', Response::HTTP_NOT_FOUND);
         }
 
         $rights = $this->resources->rightsFor($type, [$id], $callerId);
         if (!($rights[$id]['can_view'] ?? false)) {
-            throw new ServiceException('Access denied', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
         }
 
         $draftIds = $this->index->draftPagesOf($type, $id);
@@ -88,9 +87,9 @@ final class ResourceUsageService
             foreach ($this->pages->findBy(['id' => $pageIds]) as $page) {
                 $pagesById[(int) $page->getId()] = $page;
             }
-            $titlesByLanguage = $this->pageTitles->fetchTitleByLanguageForPages($pageIds);
+            $titlesByLanguage = $this->texts->all(TextStore::OWNER_PAGE, $pageIds, null, ['title']);
             // No language is requested: the chain is the effective default language.
-            $chain = $this->translations->chain(Language::INDEPENDENT_ID);
+            $chain = $this->translations->chain(0);
             foreach ($pageIds as $pageId) {
                 $page = $pagesById[$pageId] ?? null;
                 $canSee = $mayReadPages && $page !== null && $this->dataAccess->hasPermission(
@@ -106,7 +105,7 @@ final class ResourceUsageService
                 $visiblePages[] = [
                     'id' => $pageId,
                     'keyword' => (string) $page->getKeyword(),
-                    'title' => TranslationResolver::pickAlong($titlesByLanguage[$pageId] ?? [], $chain),
+                    'title' => TranslationResolver::pickAlong($titlesByLanguage[$pageId]['title'] ?? [], $chain),
                     'draft_uses' => isset($draftSet[$pageId]),
                     'published_uses' => isset($publishedSet[$pageId]),
                 ];

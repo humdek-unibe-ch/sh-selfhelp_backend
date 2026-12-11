@@ -7,7 +7,6 @@
 
 namespace App\Service\Core;
 
-use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\User;
 use App\Http\RequestContext;
@@ -63,10 +62,10 @@ class VariableResolverService
      *
      * @param int|null $userId User ID (optional, defaults to current user)
      * @param int $languageId Language ID for data retrieval
-     * @param bool $includeGlobalVars Whether to include global variables from sh-global-values page
+     * @param bool $includeGlobalVars Whether to include the global values (texts of the owner `global` of the text store)
      * @return array<string, mixed> Array of variable names to their actual values
      */
-    public function getAllVariables(?int $userId = null, int $languageId = Language::INDEPENDENT_ID, bool $includeGlobalVars = true): array
+    public function getAllVariables(?int $userId, int $languageId, bool $includeGlobalVars = true): array
     {
         // Get current user if not specified
         if ($userId === null) {
@@ -294,7 +293,7 @@ class VariableResolverService
     }
 
     /**
-     * Add global variables from sh_global_values page to the variables array
+     * Add the global values (texts of the owner `global` of the text store) to the variables array
      *
      * @param array<string, mixed> $variables Variables array to extend
      * @param int $languageId Language ID for caching separation

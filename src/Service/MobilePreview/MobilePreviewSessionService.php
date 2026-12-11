@@ -103,7 +103,7 @@ class MobilePreviewSessionService
     public function exchange(string $code): array
     {
         if ($code === '') {
-            throw new ServiceException('Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('invalid_expired_preview_code', 'Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
         }
 
         $cacheKey = $this->cacheKey($code);
@@ -117,7 +117,7 @@ class MobilePreviewSessionService
         $this->cache->delete($cacheKey);
 
         if (!is_string($stored) || $stored === '') {
-            throw new ServiceException('Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('invalid_expired_preview_code', 'Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
         }
 
         /** @var mixed $decoded */
@@ -126,7 +126,7 @@ class MobilePreviewSessionService
             ? (int) $decoded['id_users']
             : 0;
         if ($adminUserId <= 0) {
-            throw new ServiceException('Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('invalid_expired_preview_code', 'Invalid or expired preview code.', Response::HTTP_UNAUTHORIZED);
         }
         $scope = [];
         if (isset($decoded['scope']) && is_array($decoded['scope'])) {
@@ -139,7 +139,7 @@ class MobilePreviewSessionService
 
         $user = $this->entityManager->getRepository(User::class)->find($adminUserId);
         if (!$user instanceof User) {
-            throw new ServiceException('Preview user no longer exists.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('preview_user_no_longer_exists', 'Preview user no longer exists.', Response::HTTP_UNAUTHORIZED);
         }
 
         $tokenData = $this->jwtService->createMobilePreviewToken($user, $scope);

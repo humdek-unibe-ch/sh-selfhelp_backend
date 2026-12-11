@@ -12,7 +12,6 @@ namespace App\Tests\Controller\Api\V1\Admin;
 use App\Entity\Field;
 use App\Entity\Language;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
@@ -45,8 +44,8 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
     private const TYPE = QaItemPluginFixture::TYPE_CODE;
     private const ITEM = 5;
     private const URI = '/cms-api/v1/admin/resources/' . self::TYPE . '/' . self::ITEM . '/usage';
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     private PageSectionFactory $pages;
     private RoleFactory $roles;
@@ -279,19 +278,7 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
 
     private function pageTitle(Page $page, int $languageId, string $content): void
     {
-        $em = $this->service(\Doctrine\ORM\EntityManagerInterface::class);
-        $field = $em->getRepository(Field::class)->findOneBy(['name' => 'title']);
-        self::assertInstanceOf(Field::class, $field);
-        $language = $em->find(Language::class, $languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $row = new PagesFieldsTranslation();
-        $row->setPage($page);
-        $row->setField($field);
-        $row->setLanguage($language);
-        $row->setContent($content);
-        $em->persist($row);
-        $em->flush();
+        $this->pages->setPageField($page, 'title', $content, $languageId);
     }
 
     private function publish(Page $page): void

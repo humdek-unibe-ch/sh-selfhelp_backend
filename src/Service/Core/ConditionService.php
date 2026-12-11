@@ -7,7 +7,6 @@
 
 namespace App\Service\Core;
 
-use App\Entity\Language;
 use App\Plugin\Logic\JsonLogicOperationRegistrar;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\VariableResolverService;
@@ -382,7 +381,7 @@ class ConditionService
      * @param int $languageId Language of the current request; used for the `language` system variable.
      * @return array<string, mixed> Associative array of variable names to values
      */
-    private function getConditionVariables(?int $userId, int $languageId = Language::INDEPENDENT_ID): array
+    private function getConditionVariables(?int $userId, int $languageId): array
     {
         // VariableResolverService handles userId === null by returning anonymous-safe defaults.
         // Pass $languageId so conditions that compare against `language` evaluate
