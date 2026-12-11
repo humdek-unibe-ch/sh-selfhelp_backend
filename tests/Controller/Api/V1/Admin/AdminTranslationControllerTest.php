@@ -9,20 +9,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Admin;
 
+use App\Tests\Support\AssetFixtures;
+use App\Service\CMS\GlobalVariableService;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Service\CMS\Admin\PageEditLockService;
+use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationUnitId;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNotifier;
 use App\Service\Sync\SyncTag;
 use App\Tests\Support\AssertsResponseSchema;
 use App\Tests\Support\InteractsWithActionPlanning;
+use App\Tests\Support\InteractsWithPageRightPersonas;
 use App\Tests\Support\InteractsWithTranslations;
 use App\Tests\Support\MercureTestRecorder;
 use App\Tests\Support\QaWebTestCase;
 use App\Tests\Support\Security\PermissionMatrixProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -39,6 +45,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
 {
     use AssertsResponseSchema;
     use InteractsWithActionPlanning;
+    use InteractsWithPageRightPersonas;
     use InteractsWithTranslations;
     use PermissionMatrixProvider;
 
@@ -56,6 +63,9 @@ final class AdminTranslationControllerTest extends QaWebTestCase
     /** @var list<int> */
     private array $lockedPages = [];
 
+    /** @var list<string> */
+    private array $tempFiles = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -71,6 +81,9 @@ final class AdminTranslationControllerTest extends QaWebTestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->tempFiles as $path) {
+            @unlink($path);
+        }
         foreach ($this->lockedPages as $pageId) {
             $this->service(PageEditLockService::class)->forget($pageId);
         }
@@ -180,6 +193,69 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         return ['token' => $this->loginAs(self::asString($persona['user']->getEmail())), 'role' => $persona['role'], 'user' => $persona['user']];
     }
 
+    /**
+     * The entry of the shared unit as a person's screen reads it.
+     *
+     * @return array<string, mixed>
+     */
+    private function sharedEntry(string $token, string $unit): array
+    {
+        $byUnit = $this->byUnit($this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'status' => 'all', 'q' => self::MARK])));
+        self::assertArrayHasKey($unit, $byUnit);
+
+        return $byUnit[$unit];
+    }
+
+    /**
+     * A save of one text of a shared section through a page, the answer of the route and the result of that text.
+     *
+     * @param array<string, mixed> $entry
+     * @return array{unit_id: string, status: string, reason?: string}
+     */
+    private function saveThrough(string $token, array $entry, string $value, ?int $contextPageId): array
+    {
+        $claim = $this->claim($entry, $value);
+        if ($contextPageId !== null) {
+            $claim['context_page_id'] = $contextPageId;
+        }
+        $data = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::TARGET, 'entries' => [$claim]], $token));
+        $this->assertLastResponseMatchesSchema('responses/admin/translations/save_result');
+        $results = self::asList($data['results']);
+        self::assertCount(1, $results);
+        $result = self::asArray($results[0]);
+        $answer = ['unit_id' => self::asString($result['unit_id'] ?? null), 'status' => self::asString($result['status'] ?? null)];
+        if (isset($result['reason'])) {
+            $answer['reason'] = self::asString($result['reason']);
+        }
+
+        return $answer;
+    }
+
+    private function storedSectionText(int $sectionId, int $languageId): ?string
+    {
+        $value = $this->em->getConnection()->fetchOne(
+            "SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = ? AND text_key = 'text' AND id_languages = ?",
+            [$sectionId, $languageId],
+        );
+
+        return $value === false ? null : self::coerceString($value);
+    }
+
+    private function draftVersionOf(int $pageId): int
+    {
+        return self::coerceInt($this->em->getConnection()->fetchOne('SELECT draft_version FROM pages WHERE id = ?', [$pageId]));
+    }
+
+    private function upload(string $contents, string $name): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'qa_tf_http_');
+        self::assertIsString($path);
+        file_put_contents($path, $contents);
+        $this->tempFiles[] = $path;
+
+        return new UploadedFile($path, $name, null, null, true);
+    }
+
     // -- The shape of the answers (A1) -----------------------------------------------------------------------------
 
     public function testTheEntriesAnswerFollowsThePublishedSchemaAndCarriesEveryField(): void
@@ -196,7 +272,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         self::assertSame(25, $data['per_page'], 'The page size is 25 unless asked otherwise.');
         $entries = $this->byUnit($data);
         self::assertSame(
-            ['unit_id', 'kind', 'item_id', 'item_label', 'context', 'format', 'field_type', 'field_name', 'variables', 'source', 'source_hash', 'target', 'target_hash', 'missing', 'can_update', 'locked_by', 'expected_version'],
+            ['unit_id', 'kind', 'item_id', 'item_label', 'context', 'format', 'field_type', 'field_name', 'variables', 'source', 'source_hash', 'target', 'target_hash', 'missing', 'can_update', 'page_id', 'context_page_ids', 'locked_by', 'expected_version'],
             array_keys($entries[$world['page']['title']]),
             'The fields of an entry, in the order of the contract.',
         );
@@ -225,11 +301,13 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         $missing = $this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'q' => self::MARK]));
         $all = $this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'q' => self::MARK, 'status' => 'all']));
         $pages = $this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'q' => self::MARK, 'status' => 'all', 'kind' => 'page']));
+        $sections = $this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'q' => self::MARK, 'status' => 'all', 'kind' => 'section']));
         $paged = $this->assertEnvelopeSuccess($this->entries($token, ['language_id' => self::TARGET, 'q' => self::MARK, 'status' => 'all', 'per_page' => 2, 'page' => 3]));
 
         self::assertSame(5, $missing['total'], 'The translated title is no longer missing.');
         self::assertSame(6, $all['total']);
-        self::assertSame(2, $pages['total']);
+        self::assertSame(1, $pages['total'], 'The title is the one text of the page; the text of its section is a text of the section.');
+        self::assertSame(1, $sections['total']);
         self::assertSame(6, $paged['total']);
         self::assertCount(2, self::asArray($paged['entries']));
         self::assertSame(3, $paged['page']);
@@ -247,7 +325,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         $languages = self::asList($data['languages']);
         self::assertNotSame([], $languages);
         $ids = array_map(static fn (mixed $language): mixed => is_array($language) ? ($language['language_id'] ?? null) : null, $languages);
-        self::assertNotContains(1, $ids, 'The language-independent row is no language of the screen.');
+
         self::assertNotContains(self::SOURCE, $ids, 'The default language is the source, not a target.');
         self::assertContains(self::TARGET, $ids);
     }
@@ -279,8 +357,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
 
         foreach ([
             'no language' => [[], 'invalid_language'],
-            'language-independent' => [['language_id' => 1], 'invalid_language'],
-            'the default language' => [['language_id' => self::SOURCE], 'invalid_language'],
+            'language 0' => [['language_id' => 0], 'invalid_language'],
             'an unknown language' => [['language_id' => 99999], 'invalid_language'],
             'a word as language' => [['language_id' => 'abc'], 'invalid_language'],
         ] as $label => [$query, $reason]) {
@@ -310,7 +387,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
     public function testABadSaveRequestIsRefusedBeforeAnythingIsRead(): void
     {
         $token = $this->loginAsQaAdmin();
-        $entry = ['unit_id' => 'page:1:field:title', 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null];
+        $entry = ['unit_id' => TranslationUnitId::text(TranslationKind::PAGE, 1, 'title'), 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null];
 
         foreach ([
             'no entries' => ['language_id' => self::TARGET, 'entries' => []],
@@ -325,16 +402,15 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         ] as $label => $body) {
             $envelope = $this->jsonRequest('PUT', self::BASE . '/entries', $body, $token);
             $this->assertEnvelope400($envelope);
-            self::assertSame('Request validation failed', $envelope['error'] ?? null, $label);
+            self::assertSame('request_invalid', $envelope['error'] ?? null, $label);
+            self::assertSame('Request validation failed', $envelope['message'] ?? null, $label);
         }
 
-        $independent = $this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => 1, 'entries' => [$entry]], $token);
-        $this->assertEnvelope400($independent);
-        self::assertSame('language_independent_not_translatable', $independent['error'] ?? null, 'No text is saved under the language-independent row.');
 
-        $default = $this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::SOURCE, 'entries' => [$entry]], $token);
-        $this->assertEnvelope400($default);
-        self::assertSame('invalid_language', $default['error'] ?? null);
+        // The default language is a target only for the global values: a page text in it is no unit of this screen
+        $default = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::SOURCE, 'entries' => [$entry]], $token));
+        self::assertSame(0, $default['saved']);
+        self::assertSame('not_found', self::asArray(self::asList($default['results'])[0] ?? null)['reason'] ?? null);
     }
 
     // -- The save ----------------------------------------------------------------------------------------------------
@@ -351,7 +427,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         foreach ($units as $index => $unit) {
             $claims[] = $this->claim($entries[$unit], $values[$index]);
         }
-        $claims[] = ['unit_id' => 'page:99999999:field:title', 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null];
+        $claims[] = ['unit_id' => TranslationUnitId::text(TranslationKind::PAGE, 99999999, 'title'), 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null];
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::TARGET, 'entries' => $claims], $token));
         $this->assertLastResponseMatchesSchema('responses/admin/translations/save_result');
@@ -362,11 +438,11 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         self::assertSame([], $data['actions_with_queued_jobs']);
         $results = self::asList($data['results']);
         self::assertSame(
-            array_merge($units, ['page:99999999:field:title']),
+            array_merge($units, [TranslationUnitId::text(TranslationKind::PAGE, 99999999, 'title')]),
             array_map(static fn (mixed $result): mixed => is_array($result) ? ($result['unit_id'] ?? null) : null, $results),
             'The results come in the order of the request.',
         );
-        self::assertSame(['unit_id' => 'page:99999999:field:title', 'status' => 'refused', 'reason' => 'not_found'], $results[4]);
+        self::assertSame(['unit_id' => TranslationUnitId::text(TranslationKind::PAGE, 99999999, 'title'), 'status' => 'refused', 'reason' => 'not_found'], $results[4]);
         self::assertSame(['unit_id' => $units[0], 'status' => 'saved'], $results[0]);
 
         // What the save told the hub (read before the next request, which boots a new container and a new recorder).
@@ -410,12 +486,152 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         self::assertSame(['unit_id' => $world['page']['title'], 'status' => 'refused', 'reason' => 'page_locked'], self::asList($data['results'])[0]);
     }
 
+    // -- One unit per stored text, written through a page that shows it (P1-A8) ----------------------------------------
+
+    public function testTheEditorWhoMayUpdateOnlyPageBSeesTheSharedSectionTextAsOneUnitWithPageBAsItsContext(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_http_unit', 'Gemeinsam ' . self::MARK);
+        $editor = $this->sharedEditor('unit_r', $world);
+        $viewer = $this->sharedEditor('unit_viewer', $world, false);
+        $query = ['language_id' => self::TARGET, 'status' => 'all', 'q' => self::MARK];
+
+        $asEditor = $this->byUnit($this->assertEnvelopeSuccess($this->entries($editor['token'], $query)));
+        self::assertSame([$world['unit']], array_keys($asEditor), 'Two pages show the text and it is one unit.');
+        self::assertTrue($asEditor[$world['unit']]['can_update']);
+        self::assertSame($world['pageAId'], $asEditor[$world['unit']]['page_id'], 'It is listed under the first page the person may read.');
+        self::assertSame([$world['pageBId']], $asEditor[$world['unit']]['context_page_ids'], 'The person may write it through page B only.');
+
+        $asAdmin = $this->byUnit($this->assertEnvelopeSuccess($this->entries($this->loginAsQaAdmin(), $query)));
+        self::assertSame([$world['unit']], array_keys($asAdmin), 'The same unit for a person who may write through both pages.');
+        self::assertSame([$world['pageAId'], $world['pageBId']], $asAdmin[$world['unit']]['context_page_ids']);
+
+        $asViewer = $this->byUnit($this->assertEnvelopeSuccess($this->entries($viewer['token'], $query)));
+        self::assertSame([$world['unit']], array_keys($asViewer), 'A person who may only read sees the same listing.');
+        self::assertFalse($asViewer[$world['unit']]['can_update']);
+        self::assertSame([], $asViewer[$world['unit']]['context_page_ids']);
+        self::assertSame($asEditor[$world['unit']]['source_hash'], $asViewer[$world['unit']]['source_hash']);
+    }
+
+    #[TestDox('A save through page B works; through page A, which the person may only read, it is refused no_right (the 403 of the screen) and nothing changes')]
+    public function testASaveThroughPageBWorksAndThroughPageAIsRefusedNoRightAs403(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_http_ctx', 'Gemeinsam ' . self::MARK);
+        $editor = $this->sharedEditor('ctx_r', $world);
+        $entry = $this->sharedEntry($editor['token'], $world['unit']);
+        $versions = [$this->draftVersionOf($world['pageAId']), $this->draftVersionOf($world['pageBId'])];
+
+        self::assertSame(
+            ['unit_id' => $world['unit'], 'status' => 'refused', 'reason' => 'no_right'],
+            $this->saveThrough($editor['token'], $entry, 'Shared', $world['pageAId']),
+            'Page A is no context the person may write through.',
+        );
+        self::assertNull($this->storedSectionText($world['sectionId'], self::TARGET), 'The refused save wrote nothing.');
+        self::assertSame($versions, [$this->draftVersionOf($world['pageAId']), $this->draftVersionOf($world['pageBId'])], 'It raised no draft version.');
+
+        self::assertSame(
+            ['unit_id' => $world['unit'], 'status' => 'refused', 'reason' => 'no_right'],
+            $this->saveThrough($editor['token'], $entry, 'Shared', 987654321),
+            'A page that does not show the section is no context either.',
+        );
+
+        self::assertSame(['unit_id' => $world['unit'], 'status' => 'saved'], $this->saveThrough($editor['token'], $entry, 'Shared', $world['pageBId']));
+        self::assertSame('Shared', $this->storedSectionText($world['sectionId'], self::TARGET));
+        self::assertSame([$versions[0] + 1, $versions[1] + 1], [$this->draftVersionOf($world['pageAId']), $this->draftVersionOf($world['pageBId'])], 'The save through B raised the draft of both pages that show the text.');
+
+        // A save that names no context goes through the first page the person may update
+        $again = $this->sharedEntry($editor['token'], $world['unit']);
+        self::assertSame(['unit_id' => $world['unit'], 'status' => 'saved'], $this->saveThrough($editor['token'], $again, 'Shared again', null));
+        self::assertSame('Shared again', $this->storedSectionText($world['sectionId'], self::TARGET));
+    }
+
+    #[TestDox('A save through page B while another editor holds the edit lock of page B answers page_locked; the lock of a page the text is not written through does not count')]
+    public function testASaveThroughPageBWhileAnotherEditorHoldsItsLockAnswersPageLocked(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_http_lockb', 'Gemeinsam ' . self::MARK);
+        $editor = $this->sharedEditor('lockb_r', $world);
+        $holder = $this->personaWithPageRights('lockb_holder', ['admin.access', 'admin.page.read', 'admin.page.update'], [$world['pageBId'] => DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE]);
+        $this->lockedPages[] = $world['pageBId'];
+        $this->service(PageEditLockService::class)->acquire($world['pageBId'], $holder['user']);
+
+        $entry = $this->sharedEntry($editor['token'], $world['unit']);
+        $versionOfB = $this->draftVersionOf($world['pageBId']);
+
+        self::assertSame(
+            ['unit_id' => $world['unit'], 'status' => 'refused', 'reason' => 'page_locked'],
+            $this->saveThrough($editor['token'], $entry, 'Shared', $world['pageBId']),
+        );
+        self::assertNull($this->storedSectionText($world['sectionId'], self::TARGET));
+        self::assertSame($versionOfB, $this->draftVersionOf($world['pageBId']));
+
+        // Page A shows the same text and is free: a person who writes through A is not stopped by the lock of B
+        $admin = $this->loginAsQaAdmin();
+        $adminEntry = $this->sharedEntry($admin, $world['unit']);
+        self::assertSame(['unit_id' => $world['unit'], 'status' => 'saved'], $this->saveThrough($admin, $adminEntry, 'Shared by admin', $world['pageAId']));
+        self::assertSame('Shared by admin', $this->storedSectionText($world['sectionId'], self::TARGET));
+    }
+
+    #[TestDox('Of two competing writes of the same text, one through page A and one through page B, the second answers target_changed and the first text stays')]
+    public function testOfTwoCompetingWritesThroughPageAAndPageBTheSecondAnswersTargetChanged(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_http_race', 'Gemeinsam ' . self::MARK);
+        $editor = $this->sharedEditor('race_r', $world);
+        $admin = $this->loginAsQaAdmin();
+
+        // Both saw the text missing in English
+        $seenByAdmin = $this->sharedEntry($admin, $world['unit']);
+        $seenByEditor = $this->sharedEntry($editor['token'], $world['unit']);
+        self::assertSame($seenByAdmin['target_hash'], $seenByEditor['target_hash']);
+
+        self::assertSame(['unit_id' => $world['unit'], 'status' => 'saved'], $this->saveThrough($admin, $seenByAdmin, 'Von A', $world['pageAId']));
+        self::assertSame(
+            ['unit_id' => $world['unit'], 'status' => 'refused', 'reason' => 'target_changed'],
+            $this->saveThrough($editor['token'], $seenByEditor, 'Von B', $world['pageBId']),
+            'The second writer saw the text before the first one changed it.',
+        );
+        self::assertSame('Von A', $this->storedSectionText($world['sectionId'], self::TARGET), 'The first write stays.');
+
+        $current = $this->sharedEntry($editor['token'], $world['unit']);
+        self::assertSame('Von A', $current['target'], 'The screen of the second writer now shows the text of the first.');
+        self::assertSame(['unit_id' => $world['unit'], 'status' => 'saved'], $this->saveThrough($editor['token'], $current, 'Von B', $world['pageBId']), 'Seeing the new text, the second writer may replace it.');
+        self::assertSame('Von B', $this->storedSectionText($world['sectionId'], self::TARGET));
+    }
+
+    #[TestDox('A role that may only read sees the same listing and gets 403 on save and on import')]
+    public function testAReadOnlyRoleSeesTheSameListingAndGets403OnSaveAndImport(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_http_ro', 'Gemeinsam ' . self::MARK);
+        $viewer = $this->sharedEditor('ro_viewer', $world, false);
+        $admin = $this->loginAsQaAdmin();
+
+        $asViewer = $this->sharedEntry($viewer['token'], $world['unit']);
+        $asAdmin = $this->sharedEntry($admin, $world['unit']);
+        self::assertSame($asAdmin['unit_id'], $asViewer['unit_id']);
+        self::assertSame($asAdmin['source'], $asViewer['source'], 'The viewer reads the same text.');
+        self::assertFalse($asViewer['can_update']);
+
+        $this->assertEnvelope403($this->jsonRequest('PUT', self::BASE . '/entries', [
+            'language_id' => self::TARGET,
+            'entries' => [$this->claim($asViewer, 'Shared') + ['context_page_id' => $world['pageBId']]],
+        ], $viewer['token']));
+
+        $csv = "unit_id,kind,source,target,source_locale,target_locale\n" . $world['unit'] . ",section,a,b,de-CH,en-GB\n";
+        $this->client->request(
+            'POST',
+            self::BASE . '/import/apply',
+            ['accept' => '[]', 'context_page_id' => (string) $world['pageBId']],
+            ['file' => $this->upload($csv, 'shared.csv')],
+            ['HTTP_Authorization' => 'Bearer ' . $viewer['token']],
+        );
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'The import writes, so it is refused as the save is.');
+        self::assertNull($this->storedSectionText($world['sectionId'], self::TARGET), 'Neither wrote anything.');
+    }
+
     // -- The permission matrix (A1) ----------------------------------------------------------------------------------
 
     public function testTheMatrixOfEveryRouteIsAdminOnlyAndAnonymousIsRefused(): void
     {
         $this->worlds('matrix');
-        $body = ['language_id' => self::TARGET, 'entries' => [['unit_id' => 'page:99999999:field:title', 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null]]];
+        $body = ['language_id' => self::TARGET, 'entries' => [['unit_id' => TranslationUnitId::text(TranslationKind::PAGE, 99999999, 'title'), 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null]]];
 
         $this->assertAdminOnlyMatrix('GET', self::BASE . '/entries?language_id=' . self::TARGET);
         $this->assertAdminOnlyMatrix('GET', self::BASE . '/summary');
@@ -447,9 +663,14 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         $unpublished = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::BASE . '/unpublished', null, $reader['token']));
         self::assertSame([], $unpublished['pages']);
 
+        // Any owner's read right opens the screen (decided 2026-12-09); a caller with none of them is refused
         $withoutIt = $this->personaToken('tf_http_no_language', ['admin.access', 'admin.page.read', 'admin.action.read', 'admin.navigation.read', 'admin.data.read']);
         foreach (['/entries?language_id=' . self::TARGET, '/summary', '/unpublished'] as $path) {
-            $this->assertEnvelope403($this->jsonRequest('GET', self::BASE . $path, null, $withoutIt['token']));
+            $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::BASE . $path, null, $withoutIt['token']));
+        }
+        $nothing = $this->personaToken('tf_http_no_read', ['admin.access']);
+        foreach (['/entries?language_id=' . self::TARGET, '/summary', '/unpublished'] as $path) {
+            $this->assertEnvelope403($this->jsonRequest('GET', self::BASE . $path, null, $nothing['token']));
         }
     }
 
@@ -495,7 +716,7 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         self::assertSame('refused:no_right', $statuses[$world['record']['unit']]);
     }
 
-    public function testTheTextsOfOneKindAreListedOnlyToThosWhoMayReadThatKind(): void
+    public function testTheTextsOfOneKindAreListedOnlyToThoseWhoMayReadThatKind(): void
     {
         $world = $this->worlds('kinds');
         $cases = [
@@ -535,6 +756,84 @@ final class AdminTranslationControllerTest extends QaWebTestCase
         self::assertSame(0, $data['saved']);
         foreach (self::asList($data['results']) as $result) {
             self::assertSame('not_found', self::asArray($result)['reason'] ?? null);
+        }
+    }
+
+    // -- P2-A9: the rights of every owner open the screen, one service decides (text store part 2) --------------------
+
+    public function testARoleWithOnlyTheTextReadRightReadsAndExportsOnlyTheGlobalValuesAndMayNotSave(): void
+    {
+        $this->service(GlobalVariableService::class)->writeEntries([
+            ['key' => 'qa_tf_http_site', 'language_id' => self::SOURCE, 'content' => 'Seite ' . self::MARK],
+        ]);
+        $this->worlds('text_read');
+        $reader = $this->personaToken('tf_http_text_read', ['admin.access', 'admin.text.read']);
+
+        $listed = $this->assertEnvelopeSuccess($this->entries($reader['token'], ['language_id' => self::TARGET, 'status' => 'all', 'q' => self::MARK]));
+        self::assertNotSame([], $listed['entries']);
+        foreach (self::asList($listed['entries']) as $entry) {
+            self::assertSame('global', self::asArray($entry)['kind'] ?? null, 'Only the global values are this role\'s units.');
+        }
+        $this->client->request('GET', self::BASE . '/export?language_id=' . self::TARGET . '&format=csv&status=all', [], [], ['HTTP_Authorization' => 'Bearer ' . $reader['token']]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertStringContainsString('text:global:0:qa_tf_http_site', (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString('text:page:', (string) $this->client->getResponse()->getContent(), 'No page text in the export.');
+
+        $entry = $this->byUnit($listed)['text:global:0:qa_tf_http_site'] ?? null;
+        self::assertIsArray($entry);
+        $this->assertEnvelope403($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::TARGET, 'entries' => [$this->claim($entry, 'Site')]], $reader['token']));
+        $csv = "unit_id,kind,source,target,source_locale,target_locale\ntext:global:0:qa_tf_http_site,global,a,b,de-CH,en-GB\n";
+        $this->client->request('POST', self::BASE . '/import/apply', ['accept' => '[]'], ['file' => $this->upload($csv, 'global.csv')], ['HTTP_Authorization' => 'Bearer ' . $reader['token']]);
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'The import writes, so it is refused as the save is.');
+
+        $this->service(GlobalVariableService::class)->writeEntries([['key' => 'qa_tf_http_site', 'language_id' => self::SOURCE, 'content' => null]]);
+    }
+
+    public function testARoleWithTheTextUpdateRightSavesAGlobalValueInTheDefaultLanguageToo(): void
+    {
+        $globals = $this->service(GlobalVariableService::class);
+        $globals->writeEntries([['key' => 'qa_tf_http_motto', 'language_id' => self::SOURCE, 'content' => 'Motto ' . self::MARK]]);
+        $writer = $this->personaToken('tf_http_text_update', ['admin.access', 'admin.text.read', 'admin.text.update']);
+
+        $entry = $this->byUnit($this->assertEnvelopeSuccess($this->entries($writer['token'], ['language_id' => self::TARGET, 'status' => 'all', 'q' => self::MARK])))['text:global:0:qa_tf_http_motto'] ?? null;
+        self::assertIsArray($entry);
+        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::TARGET, 'entries' => [$this->claim($entry, 'Motto EN')]], $writer['token']));
+        self::assertSame(1, $saved['saved']);
+        self::assertSame('Motto EN', $globals->getGlobalVariableValues(self::TARGET)['qa_tf_http_motto'] ?? null);
+
+        // The default language is a target for the global values: the role edits the German text on this screen too
+        $default = $this->byUnit($this->assertEnvelopeSuccess($this->entries($writer['token'], ['language_id' => self::SOURCE, 'status' => 'all', 'q' => self::MARK])))['text:global:0:qa_tf_http_motto'] ?? null;
+        self::assertIsArray($default);
+        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::BASE . '/entries', ['language_id' => self::SOURCE, 'entries' => [$this->claim($default, 'Motto DE ' . self::MARK)]], $writer['token']));
+        self::assertSame(1, $saved['saved']);
+        self::assertSame('Motto DE ' . self::MARK, $globals->getGlobalVariableValues(self::SOURCE)['qa_tf_http_motto'] ?? null);
+
+        $globals->writeEntries([
+            ['key' => 'qa_tf_http_motto', 'language_id' => self::SOURCE, 'content' => null],
+            ['key' => 'qa_tf_http_motto', 'language_id' => self::TARGET, 'content' => null],
+        ]);
+    }
+
+    public function testARoleWithTheAssetReadRightListsTheAltOfTheAssetItMayViewAndNotTheOther(): void
+    {
+        $admin = ['HTTP_Authorization' => 'Bearer ' . $this->loginAsQaAdmin()];
+        $ids = [];
+        foreach (['seen', 'hidden'] as $name) {
+            $this->client->request('POST', '/cms-api/v1/admin/assets', [
+                'name' => 'qa-tf-http-' . $name,
+                'translations' => (string) json_encode([['language_id' => self::SOURCE, 'alt' => 'Bild ' . $name . ' ' . self::MARK]]),
+            ], ['file' => AssetFixtures::upload('qa-tf-http-' . $name . '.png', AssetFixtures::png('qa-tf-http-' . $name))], $admin);
+            $ids[$name] = self::coerceInt(self::asArray(self::asArray(json_decode((string) $this->client->getResponse()->getContent(), true))['data'] ?? null)['id'] ?? null);
+        }
+        $viewer = $this->personaToken('tf_http_asset_read', ['admin.access', 'admin.asset.read']);
+        $this->grants()->grantAssetAccess($viewer['role'], $ids['seen'], DataAccessSecurityService::PERMISSION_READ);
+        $this->service(DataAccessSecurityService::class)->invalidateUserPermissions((int) $viewer['user']->getId());
+
+        $units = array_keys($this->byUnit($this->assertEnvelopeSuccess($this->entries($viewer['token'], ['language_id' => self::TARGET, 'status' => 'all', 'q' => self::MARK]))));
+        self::assertSame(['text:asset:' . $ids['seen'] . ':alt'], $units, 'The alt of the asset it may view, not the other one.');
+
+        foreach ($ids as $id) {
+            $this->client->request('DELETE', '/cms-api/v1/admin/assets/' . $id, [], [], $admin);
         }
     }
 }

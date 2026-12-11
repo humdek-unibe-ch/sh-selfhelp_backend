@@ -20,7 +20,6 @@ use App\Service\CMS\Translation\TranslationUnitId;
 use App\Service\CMS\Translation\TranslationUnitRow;
 use App\Service\CMS\Translation\TranslationWrite;
 use App\Service\Core\LookupService;
-use App\Service\Sync\ChangeNoticeService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,7 +44,6 @@ final class NavigationTranslationAdapter implements TranslationKindAdapter
         private readonly EntityManagerInterface $entityManager,
         private readonly TranslationResolver $resolver,
         private readonly AdminNavigationService $navigationService,
-        private readonly ChangeNoticeService $notices,
     ) {
     }
 
@@ -54,50 +52,57 @@ final class NavigationTranslationAdapter implements TranslationKindAdapter
         return TranslationKind::NAVIGATION_ITEM;
     }
 
+    public function readPermissions(): array
+    {
+        return ['admin.navigation.read'];
+    }
+
+    public function updatePermissions(): array
+    {
+        return ['admin.navigation.update'];
+    }
+
     public function units(TranslationCaller $caller, ?array $itemIds = null): array
     {
-        $mayRead = $caller->holds('admin.navigation.read');
+        $mayRead = $caller->readsKind(TranslationKind::NAVIGATION_ITEM);
         if ($itemIds === null && !$mayRead) {
             return [];
         }
         if ($itemIds !== null && $itemIds === []) {
             return [];
         }
-        $mayUpdate = $caller->holds('admin.navigation.update');
+        $mayUpdate = $caller->updatesKind(TranslationKind::NAVIGATION_ITEM);
 
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT i.id AS item_id, i.label AS stored_label, itype.lookup_code AS item_type, mk.lookup_code AS menu_key,
-                    p.keyword AS page_keyword, t.id_languages AS language_id,
-                    t.label AS t_label, t.description AS t_description, t.aria_label AS t_aria_label
+            'SELECT i.id AS item_id, itype.lookup_code AS item_type, mk.lookup_code AS menu_key,
+                    p.keyword AS page_keyword, t.id_languages AS language_id, t.text_key, t.content
              FROM navigation_menu_items i
              INNER JOIN navigation_menus m ON m.id = i.id_navigation_menus
              INNER JOIN lookups mk ON mk.id = m.id_navigation_menu_key
              INNER JOIN lookups itype ON itype.id = i.id_item_type
              LEFT JOIN pages p ON p.id = i.id_pages
-             INNER JOIN navigation_menu_item_translations t ON t.id_navigation_menu_items = i.id AND t.id_languages > 1
+             INNER JOIN texts t ON t.owner_kind = \'navigation_item\' AND t.owner_id = i.id
              WHERE (i.id_pages IS NULL OR p.deleted_at IS NULL)' . ($itemIds === null ? '' : ' AND i.id IN (:ids)') . '
              ORDER BY i.id, t.id_languages',
             $itemIds === null ? [] : ['ids' => $itemIds],
             $itemIds === null ? [] : ['ids' => ArrayParameterType::INTEGER],
         );
 
-        /** @var array<int, array{stored: string|null, type: string, menu: string, page: string|null, texts: array<string, array<int, string>>}> $items */
+        /** @var array<int, array{type: string, menu: string, page: string|null, texts: array<string, array<int, string>>}> $items */
         $items = [];
         foreach ($rows as $row) {
             $itemId = Rows::int($row['item_id'] ?? 0);
             $items[$itemId] ??= [
-                'stored' => Rows::stringOrNull($row['stored_label'] ?? null),
                 'type' => Rows::string($row['item_type'] ?? ''),
                 'menu' => Rows::string($row['menu_key'] ?? ''),
                 'page' => Rows::stringOrNull($row['page_keyword'] ?? null),
                 'texts' => ['label' => [], 'description' => [], 'aria_label' => []],
             ];
             $languageId = Rows::int($row['language_id'] ?? 0);
-            foreach (['label' => 't_label', 'description' => 't_description', 'aria_label' => 't_aria_label'] as $text => $column) {
-                $value = Rows::stringOrNull($row[$column] ?? null);
-                if ($value !== null) {
-                    $items[$itemId]['texts'][$text][$languageId] = $value;
-                }
+            $key = Rows::string($row['text_key'] ?? '');
+            $value = Rows::stringOrNull($row['content'] ?? null);
+            if (isset($items[$itemId]['texts'][$key]) && $value !== null && $value !== '') {
+                $items[$itemId]['texts'][$key][$languageId] = $value;
             }
         }
 
@@ -107,7 +112,7 @@ final class NavigationTranslationAdapter implements TranslationKindAdapter
             $isPageItem = $item['type'] === LookupService::NAVIGATION_ITEM_TYPE_PAGE;
             $label = $isPageItem
                 ? ($item['page'] ?? '#' . $itemId)
-                : (TranslationResolver::pickAlong($item['texts']['label'], [$defaultLanguageId]) ?? $item['stored'] ?? '#' . $itemId);
+                : (TranslationResolver::pickAlong($item['texts']['label'], [$defaultLanguageId]) ?? '#' . $itemId);
             foreach (TranslationUnitId::MENU_TEXTS as $text) {
                 if ($text === 'label' && $isPageItem) {
                     continue;
@@ -168,11 +173,6 @@ final class NavigationTranslationAdapter implements TranslationKindAdapter
                 throw $e;
             }
         }
-        if ($reason === null) {
-            // The menu changed for everybody; the notice goes out once the write is committed.
-            $this->notices->navigationChanged();
-        }
-
         $results = [];
         foreach ($writes as $write) {
             $results[$write->unit->unitId] = $reason;

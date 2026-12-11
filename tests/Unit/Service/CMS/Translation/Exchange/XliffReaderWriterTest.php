@@ -176,7 +176,8 @@ final class XliffReaderWriterTest extends TestCase
         } catch (ServiceException $e) {
             $details = $e->getData();
             self::assertSame(XliffTranslationReader::ERROR_INVALID_FILE, is_array($details) ? ($details['code'] ?? null) : null);
-            self::assertStringContainsString('DTD', $e->getMessage());
+            self::assertSame(XliffTranslationReader::ERROR_INVALID_FILE, $e->getMessage());
+            self::assertStringContainsString('DTD', (string) $e->getText());
         }
     }
 }

@@ -13,8 +13,8 @@
           "type": "object",
           "required": ["language_id", "source_language_id", "total", "page", "per_page", "entries"],
           "properties": {
-            "language_id": { "type": "integer", "minimum": 2 },
-            "source_language_id": { "type": "integer", "minimum": 2 },
+            "language_id": { "type": "integer", "minimum": 1 },
+            "source_language_id": { "type": "integer", "minimum": 1 },
             "total": { "type": "integer", "minimum": 0 },
             "page": { "type": "integer", "minimum": 1 },
             "per_page": { "type": "integer", "minimum": 1, "maximum": 100 },
@@ -22,11 +22,11 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["unit_id", "kind", "item_id", "item_label", "context", "format", "field_type", "field_name", "variables", "source", "source_hash", "target", "target_hash", "missing", "can_update", "locked_by", "expected_version"],
+                "required": ["unit_id", "kind", "item_id", "item_label", "context", "format", "field_type", "field_name", "variables", "source", "source_hash", "target", "target_hash", "missing", "can_update", "page_id", "context_page_ids", "locked_by", "expected_version"],
                 "properties": {
                   "unit_id": { "type": "string", "minLength": 1 },
-                  "kind": { "type": "string", "enum": ["action", "navigation_item", "page", "record"] },
-                  "item_id": { "type": "integer", "minimum": 1 },
+                  "kind": { "type": "string", "enum": ["action", "asset", "global", "navigation_item", "navigation_settings", "page", "record", "resource", "section", "system"] },
+                  "item_id": { "type": "integer", "minimum": 0, "description": "The owner of the text; 0 for the global values and the navigation settings, which have one owner" },
                   "item_label": { "type": "string" },
                   "context": { "type": "string" },
                   "format": {
@@ -51,6 +51,16 @@
                   "target_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
                   "missing": { "type": "boolean" },
                   "can_update": { "type": "boolean" },
+                  "page_id": {
+                    "type": ["integer", "null"],
+                    "minimum": 1,
+                    "description": "The page the unit is listed under (a section text: the lowest page the caller may read that shows it)."
+                  },
+                  "context_page_ids": {
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 1 },
+                    "description": "The pages a save of the unit may name as context_page_id: pages that show the section text and that the caller may update, lowest first. Empty for a unit without a context."
+                  },
                   "locked_by": {
                     "type": ["object", "null"],
                     "required": ["user_id", "name"],

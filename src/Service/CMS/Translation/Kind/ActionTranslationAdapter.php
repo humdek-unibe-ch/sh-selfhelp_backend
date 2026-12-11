@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Translation\Kind;
 
 use App\Exception\ServiceException;
+use App\Service\Action\ActionBlinding;
 use App\Service\Action\ActionKeyService;
 use App\Service\Action\ActionQueuedJobService;
 use App\Service\Action\ActionTemplateContextBuilder;
@@ -29,7 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The texts of actions (contract C2): the subject and the body of the notifications of the jobs and reminders, kept
- * in `action_translations` under the text keys the action's config refers to. A text row no config key points at is
+ * in the text store (owner `action`) under the text keys the action's config refers to. A text row no config key points at is
  * not a unit (nothing sends it).
  *
  * Reads: the actions the caller may read and their translation rows, two queries. Writes (contract C9): all the
@@ -47,6 +48,7 @@ final class ActionTranslationAdapter implements TranslationKindAdapter
         private readonly AdminActionService $actionService,
         private readonly ActionQueuedJobService $queuedJobs,
         private readonly ActionTemplateContextBuilder $templates,
+        private readonly ActionBlinding $blinding,
     ) {
     }
 
@@ -55,11 +57,21 @@ final class ActionTranslationAdapter implements TranslationKindAdapter
         return TranslationKind::ACTION;
     }
 
+    public function readPermissions(): array
+    {
+        return ['admin.action.read'];
+    }
+
+    public function updatePermissions(): array
+    {
+        return ['admin.action.update'];
+    }
+
     public function units(TranslationCaller $caller, ?array $itemIds = null): array
     {
         $connection = $this->entityManager->getConnection();
         if ($itemIds === null) {
-            if (!$caller->holds('admin.action.read')) {
+            if (!$caller->readsKind(TranslationKind::ACTION)) {
                 return [];
             }
             $readable = $caller->idsWithBit(LookupService::RESOURCE_TYPES_ACTION, DataAccessSecurityService::PERMISSION_READ);
@@ -89,15 +101,19 @@ final class ActionTranslationAdapter implements TranslationKindAdapter
                 'table_id' => $tableId === null || $tableId === '' ? null : Rows::int($tableId),
             ];
         }
+        if ($this->blinding->applies()) {
+            // The texts of a randomized action are the texts of its arms (rule 5.6b): not for a caller who may not see arms.
+            $actions = array_diff_key($actions, $this->blinding->randomizedAmong(array_keys($actions)));
+        }
         if ($actions === []) {
             return [];
         }
 
         $rows = $connection->fetchAllAssociative(
-            'SELECT id_actions AS action_id, translation_key, id_languages AS language_id, content
-             FROM action_translations
-             WHERE id_languages > 1 AND id_actions IN (:ids)
-             ORDER BY id_actions, translation_key, id_languages',
+            "SELECT owner_id AS action_id, text_key AS translation_key, id_languages AS language_id, content
+             FROM texts
+             WHERE owner_kind = 'action' AND owner_id IN (:ids)
+             ORDER BY owner_id, text_key, id_languages",
             ['ids' => array_keys($actions)],
             ['ids' => ArrayParameterType::INTEGER],
         );
@@ -115,8 +131,8 @@ final class ActionTranslationAdapter implements TranslationKindAdapter
             $grouped[$id]['values'][Rows::int($row['language_id'] ?? 0)] = Rows::string($row['content'] ?? '');
         }
 
-        $mayRead = $caller->holds('admin.action.read');
-        $mayUpdate = $caller->holds('admin.action.update');
+        $mayRead = $caller->readsKind(TranslationKind::ACTION);
+        $mayUpdate = $caller->updatesKind(TranslationKind::ACTION);
         $units = [];
         foreach ($grouped as $group) {
             $actionId = $group['action'];

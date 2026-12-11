@@ -16,6 +16,7 @@ use App\Service\CMS\Translation\Exchange\TranslationImportService;
 use App\Service\CMS\Translation\Exchange\XliffTranslationReader;
 use App\Service\CMS\Translation\Exchange\XliffTranslationWriter;
 use App\Service\CMS\Translation\TranslationReader;
+use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationUnitId;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\InteractsWithTranslations;
@@ -74,14 +75,14 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
         ] as $format => $filename) {
             $page = $this->pageWorld('qa_tf_mk_' . $format, 'Title markup ' . $format, $html);
 
-            $export = $exporter->export(self::TARGET, $format, 'page', TranslationReader::STATUS_ALL);
+            $export = $exporter->export(self::TARGET, $format, TranslationKind::SECTION, TranslationReader::STATUS_ALL);
             $preview = $importer->preview($this->upload($export['content'], $filename));
             self::assertSame(0, $preview['counts']['changed'], $format . ' unedited changed');
             self::assertSame(0, $preview['counts']['new'], $format . ' unedited new');
             self::assertGreaterThan(0, $preview['counts']['unchanged'], $format . ' unedited unchanged');
 
             $meta = null;
-            foreach ($this->service(TranslationReader::class)->readableUnits('page') as $unit) {
+            foreach ($this->service(TranslationReader::class)->readableUnits(TranslationKind::SECTION) as $unit) {
                 if ($unit->unitId === $page['text']) {
                     $entry = $this->service(TranslationReader::class)->entryOf($unit, self::SOURCE, self::TARGET);
                     $meta = $entry;
@@ -132,7 +133,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
 
             $pageMoved = $this->pageWorld('qa_tf_mk_mov_' . $format, 'Title moved ' . $format, $html);
             $metaMoved = null;
-            foreach ($this->service(TranslationReader::class)->readableUnits('page') as $unit) {
+            foreach ($this->service(TranslationReader::class)->readableUnits(TranslationKind::SECTION) as $unit) {
                 if ($unit->unitId === $pageMoved['text']) {
                     $metaMoved = $this->service(TranslationReader::class)->entryOf($unit, self::SOURCE, self::TARGET);
                     break;
@@ -171,7 +172,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
         }
 
         $page = $this->pageWorld('qa_tf_mk_unk', 'Title unk', $html);
-        $export = $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, 'page', TranslationReader::STATUS_ALL);
+        $export = $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, TranslationKind::SECTION, TranslationReader::STATUS_ALL);
         $parsed = (new XliffTranslationReader())->read($export['content']);
         $hand = '<?xml version="1.0" encoding="UTF-8"?>'
             . '<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sh="urn:selfhelp:xliff:1">'
@@ -196,7 +197,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
             TranslationExportService::FORMAT_XLIFF => 'esc.xlf',
             TranslationExportService::FORMAT_CSV => 'esc.csv',
         ] as $format => $filename) {
-            $export = $exporter->export(self::TARGET, $format, 'page', TranslationReader::STATUS_ALL);
+            $export = $exporter->export(self::TARGET, $format, TranslationKind::SECTION, TranslationReader::STATUS_ALL);
             if ($format === TranslationExportService::FORMAT_CSV) {
                 self::assertStringContainsString('{1}A&B' . "\u{a0}" . 'C{/1}', $export['content']);
             }
@@ -208,7 +209,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
         // Menu label (format text): literal &amp; in plain text is not entity-decoded on export.
         $menu = $this->menuWorld('Q&A');
         $this->em->getConnection()->executeStatement(
-            'UPDATE navigation_menu_item_translations SET label = :v WHERE id_navigation_menu_items = :i AND id_languages = :l',
+            "UPDATE texts SET content = :v WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = :i AND id_languages = :l",
             ['v' => 'Q&amp;A literal', 'i' => $menu['itemId'], 'l' => self::SOURCE],
             ['v' => ParameterType::STRING, 'i' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER],
         );
@@ -241,9 +242,9 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
             $pages->setSectionField($code, 'html_tag_content', 'a &lt; b', self::SOURCE);
             $pages->setSectionField($markdown, 'message', '**Q&A**', self::SOURCE);
             $values = [
-                TranslationUnitId::sectionField($page['pageId'], (int) $code->getId(), 'html_tag_content') => ['text', 'code', 'a &lt; b', 'a < b'],
+                TranslationUnitId::text(TranslationKind::SECTION, (int) $code->getId(), 'html_tag_content') => ['text', 'code', 'a &lt; b', 'a < b'],
                 $menu['label'] => ['text', 'text', 'Q&A', 'Q&amp;A'],
-                TranslationUnitId::sectionField($page['pageId'], (int) $markdown->getId(), 'message') => ['markdown', 'markdown', '**Q&A**', '**Q&amp;A**'],
+                TranslationUnitId::text(TranslationKind::SECTION, (int) $markdown->getId(), 'message') => ['markdown', 'markdown', '**Q&A**', '**Q&amp;A**'],
                 $page['text'] => ['html', 'textarea', '<p>A&nbsp;B</p>', "<p>A\u{a0}B</p>"],
             ];
             $file = function (bool $edited) use ($format, $filename, $reader, $values): UploadedFile {
@@ -295,7 +296,7 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
     private function targetText(int $sectionId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT sft.content FROM sections_fields_translation sft INNER JOIN fields f ON f.id = sft.id_fields AND f.name = \'text\' WHERE sft.id_sections = :s AND sft.id_languages = :l',
+            'SELECT content FROM texts WHERE owner_kind = \'section\' AND owner_id = :s AND text_key = \'text\' AND id_languages = :l',
             ['s' => $sectionId, 'l' => self::TARGET],
             ['s' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER],
         );

@@ -15,17 +15,25 @@ use App\Service\CMS\Admin\PageDraftVersionService;
 use App\Service\CMS\Admin\PageEditLockService;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\CMS\DataService;
+use App\Service\CMS\Translation\TranslationKind;
+use App\Service\CMS\Translation\TranslationAccess;
+use App\Service\CMS\Translation\TranslationAdapters;
 use App\Service\CMS\Translation\TranslationReader;
+use App\Service\CMS\Translation\TranslationRefusal;
 use App\Service\CMS\Translation\TranslationSaveService;
 use App\Service\CMS\Translation\TranslationUnitId;
+use App\Service\CMS\Translation\TranslationUnitRow;
+use App\Service\CMS\Translation\TranslationWrite;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNotifier;
 use App\Service\Sync\SyncTag;
+use App\Service\Text\TextStore;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\InteractsWithTranslations;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestDox;
 
 /**
  * The save of the Translations screen (contracts C5 and C9) against the real domain services.
@@ -65,29 +73,31 @@ final class TranslationSaveTest extends QaKernelTestCase
     /**
      * The text of one unit as the person's screen showed it: its value and the two hashes and the version they carry.
      *
-     * @return array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null}
+     * @return array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null, context_page_id?: int|null}
      */
-    private function request(string $unitId, string $value, int $languageId = self::TARGET): array
+    private function request(string $unitId, string $value, int $languageId = self::TARGET, ?int $contextPageId = null): array
     {
         $reader = $this->service(TranslationReader::class);
         foreach ($reader->readableUnits() as $unit) {
             if ($unit->unitId === $unitId) {
                 $entry = $reader->entryOf($unit, self::SOURCE, $languageId);
 
-                return [
+                $request = [
                     'unit_id' => $unitId,
                     'value' => $value,
                     'source_hash' => $entry['source_hash'],
                     'seen_target_hash' => $entry['target_hash'],
                     'expected_version' => $entry['expected_version'],
                 ];
+
+                return $contextPageId === null ? $request : $request + ['context_page_id' => $contextPageId];
             }
         }
         self::fail('The unit ' . $unitId . ' is not one the caller reads.');
     }
 
     /**
-     * @param list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null}> $entries
+     * @param list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null, context_page_id?: int|null}> $entries
      * @return array{saved: int, unchanged: int, refused: int, results: list<array{unit_id: string, status: string, reason?: string}>, actions_with_queued_jobs: list<array{action_id: int, name: string, queued: int}>}
      */
     private function save(array $entries, ?string $queuedJobs = null, int $languageId = self::TARGET): array
@@ -112,7 +122,7 @@ final class TranslationSaveTest extends QaKernelTestCase
     private function pageField(int $pageId, string $field, int $languageId = self::TARGET): ?string
     {
         $value = $this->db()->fetchOne(
-            'SELECT pft.content FROM pages_fields_translation pft INNER JOIN fields f ON f.id = pft.id_fields WHERE pft.id_pages = ? AND f.name = ? AND pft.id_languages = ?',
+            "SELECT content FROM texts WHERE owner_kind = 'page' AND owner_id = ? AND text_key = ? AND id_languages = ?",
             [$pageId, $field, $languageId],
         );
 
@@ -122,7 +132,7 @@ final class TranslationSaveTest extends QaKernelTestCase
     private function sectionField(int $sectionId, string $field, int $languageId = self::TARGET): ?string
     {
         $value = $this->db()->fetchOne(
-            'SELECT sft.content FROM sections_fields_translation sft INNER JOIN fields f ON f.id = sft.id_fields WHERE sft.id_sections = ? AND f.name = ? AND sft.id_languages = ?',
+            "SELECT content FROM texts WHERE owner_kind = 'section' AND owner_id = ? AND text_key = ? AND id_languages = ?",
             [$sectionId, $field, $languageId],
         );
 
@@ -183,10 +193,12 @@ final class TranslationSaveTest extends QaKernelTestCase
 
     public function testEveryListedPageAndSectionUnitSavesAndOrphanPageFieldsAreNotListed(): void
     {
-        // Cause (round 1): pages_fields_translation can hold a field the page's type does not own (e.g. page 84
-        // two-factor-authentication has field `label`). Listing those units made updatePage answer 400
-        // "Fields … do not belong to page type", mapped to invalid_value. Fix: list only fields of the page type.
-        $orphanUnit = 'page:84:field:label';
+        // Cause (round 1): the store can hold a text under a key the page's type does not own (the page type of the
+        // world has no field `label`). Listing it made the save answer 400 "Fields … do not belong to page type",
+        // mapped to invalid_value. Fix: list only the fields of the page type.
+        $world = $this->pageWorld('qa_tf_sv_all_units', 'Titel alle', 'Hallo alle');
+        $this->service(TextStore::class)->write(TextStore::OWNER_PAGE, $world['pageId'], 'label', self::SOURCE, 'Orphan text');
+        $orphanUnit = TranslationUnitId::text(TranslationKind::PAGE, $world['pageId'], 'label');
         $listedOrphan = false;
         foreach ($this->service(TranslationReader::class)->readableUnits('page') as $unit) {
             if ($unit->unitId === $orphanUnit) {
@@ -196,13 +208,12 @@ final class TranslationSaveTest extends QaKernelTestCase
         }
         self::assertFalse(
             $listedOrphan,
-            'page:84:field:label is an orphan pages_fields_translation row (label is not on the page type); it must not be listed.',
+            $orphanUnit . ' is a stored text under a key that is not a field of the page type (label is not on it); it must not be listed.',
         );
 
-        $world = $this->pageWorld('qa_tf_sv_all_units', 'Titel alle', 'Hallo alle');
         $requests = [];
-        foreach ($this->service(TranslationReader::class)->readableUnits('page') as $unit) {
-            if (!str_starts_with($unit->unitId, 'page:' . $world['pageId'] . ':')) {
+        foreach ($this->service(TranslationReader::class)->readableUnits() as $unit) {
+            if (!str_starts_with($unit->unitId, 'text:page:' . $world['pageId'] . ':') && !str_starts_with($unit->unitId, 'text:section:' . $world['sectionId'] . ':')) {
                 continue;
             }
             if (!$unit->canUpdate) {
@@ -257,7 +268,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame('Title', $this->pageField($world['pageId'], 'title'));
         self::assertSame('Hello world', $this->sectionField($world['sectionId'], 'text'));
         self::assertSame('Titel', $this->pageField($world['pageId'], 'title', self::SOURCE), 'The source text is not touched.');
-        self::assertSame($draftBefore + 1, $this->draftVersion($world['pageId']), 'Both texts of the page are one new draft version.');
+        self::assertSame($draftBefore + 2, $this->draftVersion($world['pageId']), 'The page text and the section text are two owner writes: each raises the draft version once.');
         self::assertSame($published, $this->db()->fetchOne('SELECT published_json FROM pages WHERE id = ?', [$world['pageId']]), 'The published copy is as it was: the texts go live with the next publish.');
 
         self::assertContains(SyncTag::pageDraft($world['pageId']), $this->tagsTold(), 'The editors of the page hear that its draft changed.');
@@ -279,7 +290,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame(2, $answer['saved']);
         self::assertSame($versionBefore + 1, $this->revisionVersion('action', $world['actionId']), 'The texts of an action are one new version of the action.');
         $stored = $this->db()->fetchAllKeyValue(
-            'SELECT translation_key, content FROM action_translations WHERE id_actions = ? AND id_languages = ?',
+            "SELECT text_key, content FROM texts WHERE owner_kind = 'action' AND owner_id = ? AND id_languages = ?",
             [$world['actionId'], self::TARGET],
         );
         self::assertContains('Subject', $stored);
@@ -303,7 +314,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertSame(1, $answer['saved']);
         self::assertSame(
             'QA Legal',
-            $this->db()->fetchOne('SELECT label FROM navigation_menu_item_translations WHERE id_navigation_menu_items = ? AND id_languages = ?', [$world['itemId'], self::TARGET]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE owner_kind = 'navigation_item' AND text_key = 'label' AND owner_id = ? AND id_languages = ?", [$world['itemId'], self::TARGET]),
         );
         self::assertSame($before + 1, $this->revisionVersion('navigation_item', $world['itemId']), 'One revision of the item.');
         self::assertSame(LookupService::DATA_REVISION_SOURCES_TRANSLATION, $this->newestDoor('navigation_item', $world['itemId']), 'The history says it was the Translations screen.');
@@ -360,7 +371,7 @@ final class TranslationSaveTest extends QaKernelTestCase
         $world = $this->pageWorld('qa_tf_sv_notfound');
         $gone = $this->pageWorld('qa_tf_sv_gone');
         $this->db()->executeStatement('UPDATE pages SET deleted_at = UTC_TIMESTAMP() WHERE id = ?', [$gone['pageId']]);
-        $missing = TranslationUnitId::pageField(99999999, 'title');
+        $missing = TranslationUnitId::text(TranslationKind::PAGE, 99999999, 'title');
 
         $answer = $this->save([
             ['unit_id' => 'nonsense', 'value' => 'x', 'source_hash' => '', 'seen_target_hash' => '', 'expected_version' => null],
@@ -413,6 +424,40 @@ final class TranslationSaveTest extends QaKernelTestCase
 
         $stale = $this->save([['unit_id' => $world['title'], 'value' => 'Title', 'source_hash' => 'f', 'seen_target_hash' => 'f', 'expected_version' => null]]);
         self::assertSame('unchanged', $this->resultOf($stale, $world['title'])['status'], 'A stale screen does not matter when the text is already what the person wants.');
+    }
+
+    #[TestDox('A section text written from a view that went stale while the writer waited for the row lock is judged again under the lock and refused target_changed')]
+    public function testASectionTextWrittenFromAViewThatWentStaleBeforeTheLockIsJudgedAgainAndRefused(): void
+    {
+        $world = $this->sharedSectionWorld('qa_tf_save_race', 'Gemeinsam');
+        $caller = $this->service(TranslationAccess::class)->caller();
+        $adapter = $this->service(TranslationAdapters::class)->for(TranslationKind::SECTION);
+        self::assertNotNull($adapter);
+
+        // Two writers read the text while it is still missing in English
+        $views = $adapter->units($caller, [$world['sectionId']]);
+        self::assertCount(1, $views, 'One unit though two pages show the text.');
+        $view = $views[0];
+        $parsed = TranslationUnitId::parse($world['unit']);
+        self::assertNotNull($parsed);
+        $second = new TranslationWrite(
+            $parsed,
+            'Second',
+            TranslationUnitRow::hashOf($view->shownIn(self::SOURCE)),
+            TranslationUnitRow::hashOf($view->shownIn(self::TARGET)),
+            null,
+            $view,
+            $world['pageBId'],
+        );
+
+        // The first one writes through page A and commits
+        self::assertSame(['status' => 'saved', 'reason' => null], $this->resultOf($this->save([$this->request($world['unit'], 'First', self::TARGET, $world['pageAId'])]), $world['unit']));
+
+        // The second one passed its own judgement on the old view; it now holds the row lock and is judged on what is stored
+        $versions = [$this->draftVersion($world['pageAId']), $this->draftVersion($world['pageBId'])];
+        self::assertSame([$world['unit'] => TranslationRefusal::TARGET_CHANGED], $adapter->write($caller, self::TARGET, [$second], null));
+        self::assertSame('First', $this->sectionField($world['sectionId'], 'text'), 'The refused write changed nothing.');
+        self::assertSame($versions, [$this->draftVersion($world['pageAId']), $this->draftVersion($world['pageBId'])], 'And moved no draft version.');
     }
 
     public function testATextOfAPageThatAnotherPersonEditsIsRefusedWithPageLocked(): void
@@ -573,11 +618,11 @@ final class TranslationSaveTest extends QaKernelTestCase
         self::assertNull($this->pageField($world['pageId'], 'title'));
     }
 
-    public function testTheLanguageOfASaveMustBeARealNonDefaultLanguage(): void
+    public function testTheLanguageOfASaveMustBeARealLanguageAndAPageTextIsNoUnitInTheDefault(): void
     {
         $world = $this->pageWorld('qa_tf_sv_language');
 
-        foreach ([1 => 'language_independent_not_translatable', self::SOURCE => 'invalid_language', 99999 => 'invalid_language'] as $languageId => $code) {
+        foreach ([0 => 'invalid_language', 99999 => 'invalid_language'] as $languageId => $code) {
             try {
                 $this->save([$this->request($world['title'], 'Title')], null, $languageId);
                 self::fail('Language ' . $languageId . ' must be refused.');
@@ -586,11 +631,14 @@ final class TranslationSaveTest extends QaKernelTestCase
                 self::assertSame($code, $e->getData()['code'] ?? $e->getMessage(), 'Language ' . $languageId);
             }
         }
+        // The default language is a target only for the global values: a page text in it is refused per text
+        $default = $this->save([$this->request($world['title'], 'Title')], null, self::SOURCE);
+        self::assertSame('not_found', $default['results'][0]['reason'] ?? null);
         self::assertNull($this->pageField($world['pageId'], 'title'));
         self::assertSame(0, self::coerceInt($this->db()->fetchOne(
-            'SELECT COUNT(*) FROM pages_fields_translation WHERE id_pages = ? AND id_languages = 1 AND content = ?',
+            "SELECT COUNT(*) FROM texts WHERE owner_kind = 'page' AND owner_id = ? AND content = ?",
             [$world['pageId'], 'Title'],
-        )), 'Nothing was written under the language-independent row.');
+        )), 'Nothing was written under any language.');
     }
 
     public function testASaveNamesBetweenOneAndTwoHundredTexts(): void

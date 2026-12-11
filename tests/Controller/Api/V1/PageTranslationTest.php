@@ -42,10 +42,10 @@ class PageTranslationTest extends BaseControllerTest
      */
     public function testGetPagesWithLanguageId(): void
     {
-        // English is language id 3 (en-GB). Pages filtered by language use the
+        // English is language id 2 (en-GB). Pages filtered by language use the
         // dedicated /pages/language/{language_id} route (single page content is
         // resolved by keyword via /pages/by-keyword/{keyword}).
-        $this->client->request('GET', '/cms-api/v1/pages/language/3');
+        $this->client->request('GET', '/cms-api/v1/pages/language/2');
         
         $response = $this->client->getResponse();
         $this->assertSame(200, $response->getStatusCode());
@@ -66,8 +66,8 @@ class PageTranslationTest extends BaseControllerTest
      */
     public function testGetPagesWithGermanLanguageId(): void
     {
-        // German is language id 2 (de-CH).
-        $this->client->request('GET', '/cms-api/v1/pages/language/2');
+        // German is language id 1 (de-CH).
+        $this->client->request('GET', '/cms-api/v1/pages/language/1');
         
         $response = $this->client->getResponse();
         $this->assertSame(200, $response->getStatusCode());
@@ -92,7 +92,7 @@ class PageTranslationTest extends BaseControllerTest
         $accessToken = $this->getAdminAccessToken();
         
         // Admin pages filtered by language use /admin/pages/language/{language_id}.
-        $this->client->request('GET', '/cms-api/v1/admin/pages/language/2', [], [], [
+        $this->client->request('GET', '/cms-api/v1/admin/pages/language/1', [], [], [
             'HTTP_AUTHORIZATION' => 'Bearer ' . $accessToken,
             'CONTENT_TYPE' => 'application/json'
         ]);
@@ -128,7 +128,7 @@ class PageTranslationTest extends BaseControllerTest
             $pageKeyword = $this->asString($firstPage['keyword']);
             
             // Now get the specific page with language_id parameter (keyword lookup)
-            $this->client->request('GET', '/cms-api/v1/pages/by-keyword/' . $pageKeyword . '?language_id=2');
+            $this->client->request('GET', '/cms-api/v1/pages/by-keyword/' . $pageKeyword . '?language_id=1');
             
             $pageResponse = $this->client->getResponse();
             $this->assertSame(200, $pageResponse->getStatusCode());

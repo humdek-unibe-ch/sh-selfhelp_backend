@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation\Exchange;
 
+use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationUnitId;
 
 /**
@@ -83,7 +84,7 @@ final class XliffTranslationWriter
             return $line->kind . ':0';
         }
 
-        return $parsed->kind . ':' . $parsed->itemId;
+        return $parsed->kind === TranslationKind::RESOURCE ? $parsed->itemKey() : $parsed->kind . ':' . $parsed->itemId;
     }
 
     /**

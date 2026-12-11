@@ -9,24 +9,21 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation;
 
-use App\Entity\Language;
 use App\Service\CMS\CmsPreferenceService;
 use App\Util\TranslationContentHelper;
 
 /**
  * The one fallback every reader of per-language text applies (rule 2.8).
  *
- * The chain is: the requested real language, then (data cells only) the
- * language-independent row {@see Language::INDEPENDENT_ID}, then the effective
- * default language ({@see CmsPreferenceService::getEffectiveDefaultLanguageId()}:
- * the CMS setting, else the lowest real language id, never id 1). A value that
- * is **missing** (absent, null, `''` or effectively empty rich text, see
+ * The chain is: the requested real language, then the effective default
+ * language ({@see CmsPreferenceService::getEffectiveDefaultLanguageId()}: the
+ * CMS setting, else the lowest real language id). A value that is **missing**
+ * (absent, null, `''` or effectively empty rich text, see
  * {@see TranslationContentHelper::isEffectivelyEmpty()}) never wins: the next
  * link of the chain is read instead. Nothing else falls back: a text with no
- * value anywhere along the chain stays missing.
- *
- * Properties (`fields.display = 0`) are language-independent and read from id 1
- * directly; they never use the chain.
+ * value anywhere along the chain stays missing. There is no step for "a value
+ * of every language": such a value is a property (`section_properties`,
+ * `page_properties`) or a cell without a language, read without a chain.
  *
  * Readers do not repeat this chain and do not read the CMS default language
  * themselves: they ask {@see self::chain()} (or {@see self::pick()}) for it.
@@ -47,7 +44,7 @@ class TranslationResolver
 
     /**
      * The default language as a real language: the CMS setting, else the lowest
-     * real language id. Never {@see Language::INDEPENDENT_ID}.
+     * real language id.
      */
     public function effectiveDefaultLanguageId(): int
     {
@@ -56,15 +53,14 @@ class TranslationResolver
 
     /**
      * The language ids to read, in order: the requested language when it is a
-     * real one (an id of 1 or below counts as "no language"), then the
-     * language-independent row when `$withIndependent`, then the effective
-     * default. Duplicates are removed.
+     * real one (an id of 0 or below counts as "no language"), then the
+     * effective default. Duplicates are removed.
      *
      * @return list<int>
      */
-    public function chain(int $requestedLanguageId, bool $withIndependent = false): array
+    public function chain(int $requestedLanguageId): array
     {
-        return self::chainFor($requestedLanguageId, $this->effectiveDefaultLanguageId(), $withIndependent);
+        return self::chainFor($requestedLanguageId, $this->effectiveDefaultLanguageId());
     }
 
     /**
@@ -73,9 +69,9 @@ class TranslationResolver
      *
      * @param array<int, string|null> $valuesByLanguage language id => value
      */
-    public function pick(array $valuesByLanguage, int $requestedLanguageId, bool $withIndependent = false): ?string
+    public function pick(array $valuesByLanguage, int $requestedLanguageId): ?string
     {
-        return self::pickAlong($valuesByLanguage, $this->chain($requestedLanguageId, $withIndependent));
+        return self::pickAlong($valuesByLanguage, $this->chain($requestedLanguageId));
     }
 
     /**
@@ -93,17 +89,14 @@ class TranslationResolver
      *
      * @return list<int>
      */
-    public static function chainFor(int $requestedLanguageId, int $effectiveDefaultLanguageId, bool $withIndependent = false): array
+    public static function chainFor(int $requestedLanguageId, int $effectiveDefaultLanguageId): array
     {
         $chain = [];
-        if ($requestedLanguageId > Language::INDEPENDENT_ID) {
+        if ($requestedLanguageId > 0) {
             $chain[] = $requestedLanguageId;
         }
-        if ($withIndependent) {
-            $chain[] = Language::INDEPENDENT_ID;
-        }
-        // A default of 1 or below only happens on an install with no real language: nothing to read.
-        if ($effectiveDefaultLanguageId > Language::INDEPENDENT_ID && !in_array($effectiveDefaultLanguageId, $chain, true)) {
+        // A default of 0 or below only happens on an install with no language: nothing to read.
+        if ($effectiveDefaultLanguageId > 0 && !in_array($effectiveDefaultLanguageId, $chain, true)) {
             $chain[] = $effectiveDefaultLanguageId;
         }
 

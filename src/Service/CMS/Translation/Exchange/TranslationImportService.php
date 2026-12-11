@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation\Exchange;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Service\CMS\Translation\ParsedUnitId;
 use App\Service\CMS\Translation\TranslationAccess;
@@ -67,41 +66,44 @@ final class TranslationImportService
     }
 
     /**
+     * @param int|null $contextPageId the page the texts of sections are applied through (a page that shows the section
+     *        and that the caller may update); null: the page each unit is written through in the editor
      * @return PreviewAnswer
      * @throws ServiceException
      */
-    public function preview(UploadedFile $file): array
+    public function preview(UploadedFile $file, ?int $contextPageId = null): array
     {
         $parsed = $this->parseUpload($file);
-        $judged = $this->judge($parsed['lines'], $parsed['language_id'], $parsed['format']);
+        $judged = $this->judge($parsed['lines'], $parsed['language_id'], $parsed['format'], $contextPageId);
 
         return $this->previewAnswer($parsed['language_id'], $parsed['format'], $judged);
     }
 
     /**
      * @param list<string> $accept unit ids whose `source_changed` / `target_changed` line is applied anyway
+     * @param int|null $contextPageId see {@see self::preview()}: the same context goes into the write of every section text
      * @return ApplyAnswer
      * @throws ServiceException
      */
-    public function apply(UploadedFile $file, array $accept, ?string $queuedJobs): array
+    public function apply(UploadedFile $file, array $accept, ?string $queuedJobs, ?int $contextPageId = null): array
     {
         $parsed = $this->parseUpload($file);
-        $judged = $this->judge($parsed['lines'], $parsed['language_id'], $parsed['format']);
+        $judged = $this->judge($parsed['lines'], $parsed['language_id'], $parsed['format'], $contextPageId);
         $acceptSet = array_fill_keys($accept, true);
 
-        /** @var list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null}> $toSave */
+        /** @var list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null, context_page_id: int|null}> $toSave */
         $toSave = [];
         /** @var list<array{unit_id: string, status: string, reason?: string}> $skipped */
         $skipped = [];
         foreach ($judged as $line) {
             $status = $line['status'];
             if ($status === self::STATUS_NEW || $status === self::STATUS_CHANGED) {
-                $toSave[] = $this->saveEntry($line);
+                $toSave[] = $this->saveEntry($line, $contextPageId);
                 continue;
             }
             if (($status === self::STATUS_SOURCE_CHANGED || $status === self::STATUS_TARGET_CHANGED)
                 && isset($acceptSet[$line['unit_id']])) {
-                $toSave[] = $this->saveEntry($line);
+                $toSave[] = $this->saveEntry($line, $contextPageId);
                 continue;
             }
             if ($status === self::STATUS_UNCHANGED) {
@@ -178,11 +180,12 @@ final class TranslationImportService
     private function parseUpload(UploadedFile $file): array
     {
         if (!$file->isValid()) {
-            throw new ServiceException('The uploaded file is not valid.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('uploaded_file_not_valid', 'The uploaded file is not valid.', Response::HTTP_BAD_REQUEST);
         }
         $size = $file->getSize();
         if ($size === false || $size > self::MAX_BYTES) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'file_too_large',
                 'The translation file must be at most ' . self::MAX_BYTES . ' bytes.',
                 Response::HTTP_BAD_REQUEST,
                 ['code' => 'file_too_large', 'limit' => self::MAX_BYTES],
@@ -196,20 +199,20 @@ final class TranslationImportService
             default => null,
         };
         if ($format === null) {
-            throw new ServiceException('The file must be .xlf, .xliff or .csv.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('invalid_file_type', 'The file must be .xlf, .xliff or .csv.', Response::HTTP_BAD_REQUEST);
         }
 
         $content = @file_get_contents($file->getPathname());
         if (!is_string($content)) {
-            throw new ServiceException('The uploaded file could not be read.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('file_unreadable', 'The uploaded file could not be read.', Response::HTTP_BAD_REQUEST);
         }
         // Extension vs content: an XLIFF file must look like XML; a CSV must not start with an XML declaration.
         $trimmed = ltrim($content);
         if ($format === TranslationExportService::FORMAT_XLIFF && !str_starts_with($trimmed, '<')) {
-            throw new ServiceException('The file extension says XLIFF but the content is not XML.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('file_content_mismatch', 'The file extension says XLIFF but the content is not XML.', Response::HTTP_BAD_REQUEST);
         }
         if ($format === TranslationExportService::FORMAT_CSV && str_starts_with($trimmed, '<?xml')) {
-            throw new ServiceException('The file extension says CSV but the content is XML.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('file_content_mismatch', 'The file extension says CSV but the content is XML.', Response::HTTP_BAD_REQUEST);
         }
 
         $parsed = $format === TranslationExportService::FORMAT_XLIFF
@@ -223,14 +226,9 @@ final class TranslationImportService
             );
         }
 
+        // A language that does not exist and a locale of no language are `invalid_language`; the default language is a target
+        // of the kinds in TranslationReader::DEFAULT_LANGUAGE_KINDS only, the save refuses a unit of any other kind in it
         $languageId = $this->languageIdOfLocale($parsed['target_locale']);
-        if ($languageId === Language::INDEPENDENT_ID || $languageId === $this->resolver->effectiveDefaultLanguageId()) {
-            throw new ServiceException(
-                TranslationReader::ERROR_INVALID_LANGUAGE,
-                Response::HTTP_BAD_REQUEST,
-                ['code' => TranslationReader::ERROR_INVALID_LANGUAGE, 'language_id' => $languageId],
-            );
-        }
         $this->reader->assertTargetLanguage($languageId);
 
         return [
@@ -245,7 +243,7 @@ final class TranslationImportService
      * @param list<TranslationExchangeLine> $lines
      * @return list<array{unit_id: string, status: string, reason: string|null, item_label: string, context: string, current_target: string|null, new_target: string|null, source_hash: string, seen_target_hash: string, expected_version: int|null, value: string}>
      */
-    private function judge(array $lines, int $languageId, string $format): array
+    private function judge(array $lines, int $languageId, string $format, ?int $contextPageId): array
     {
         $caller = $this->access->caller();
         $sourceLanguageId = $this->resolver->effectiveDefaultLanguageId();
@@ -288,7 +286,17 @@ final class TranslationImportService
                 $judged[] = $this->refusedLine($line, TranslationRefusal::NO_RIGHT, $row, $languageId);
                 continue;
             }
-            if ($row->pageId !== null && !$this->reader->pageIsFree($row->pageId)) {
+            // A text with a context (a section text) is applied through a page that shows it and that the caller may update
+            $lockPageId = $row->pageId;
+            if ($row->contextPageIds !== []) {
+                $context = $contextPageId ?? TranslationReader::writePageOf($row);
+                if ($context === null || !in_array($context, $row->contextPageIds, true)) {
+                    $judged[] = $this->refusedLine($line, TranslationRefusal::NO_RIGHT, $row, $languageId);
+                    continue;
+                }
+                $lockPageId = $context;
+            }
+            if ($lockPageId !== null && !$this->reader->pageIsFree($lockPageId)) {
                 $judged[] = $this->refusedLine($line, TranslationRefusal::PAGE_LOCKED, $row, $languageId);
                 continue;
             }
@@ -479,9 +487,9 @@ final class TranslationImportService
 
     /**
      * @param array{unit_id: string, status: string, reason: string|null, item_label: string, context: string, current_target: string|null, new_target: string|null, source_hash: string, seen_target_hash: string, expected_version: int|null, value: string} $line
-     * @return array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null}
+     * @return array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null, context_page_id: int|null}
      */
-    private function saveEntry(array $line): array
+    private function saveEntry(array $line, ?int $contextPageId): array
     {
         return [
             'unit_id' => $line['unit_id'],
@@ -489,6 +497,7 @@ final class TranslationImportService
             'source_hash' => $line['source_hash'],
             'seen_target_hash' => $line['seen_target_hash'],
             'expected_version' => $line['expected_version'],
+            'context_page_id' => $contextPageId,
         ];
     }
 

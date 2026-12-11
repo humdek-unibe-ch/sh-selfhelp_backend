@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -18,10 +17,11 @@ use Symfony\Component\HttpFoundation\Response;
  * gets its own result and the other texts are saved even when one is refused. The texts of one item (a page, an
  * action, a menu item, a record) are written together, in the item's own transaction, through the item's domain
  * service, so its validation, journal, cache clearing and change notice are the item's own. Nothing is written around
- * the services; a unit under language id 1 is refused (contract C10).
+ * the services; a text in no language is refused (a target language is a language that exists, contract C10).
  *
- * The judgement of one text, in this order: the unit does not exist (`not_found`); the caller may not change it
- * (`no_right`); it already holds the value (`unchanged`: a repeated request is harmless); another person holds the edit
+ * The judgement of one text, in this order: the unit does not exist (`not_found`); the caller may not change it, or
+ * the page it names as the context of the write does not show it or is not one the caller may update (`no_right`);
+ * it already holds the value (`unchanged`: a repeated request is harmless); another person holds the edit
  * lock of its page (`page_locked`); the source or the target is not what the person saw (`source_changed`,
  * `target_changed`), the record has a newer version (`stale_version`); the field refuses the value (`invalid_value`);
  * the action has queued jobs and the request did not say what to do with them (`queued_jobs_choice_required`).
@@ -42,21 +42,18 @@ final class TranslationSaveService
     }
 
     /**
-     * @param list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null}> $entries
+     * @param list<array{unit_id: string, value: string, source_hash: string, seen_target_hash: string, expected_version: int|null, context_page_id?: int|null}> $entries
      * @return array{saved: int, unchanged: int, refused: int, results: list<array{unit_id: string, status: string, reason?: string}>, actions_with_queued_jobs: list<array{action_id: int, name: string, queued: int}>}
-     * @throws ServiceException 400 `language_independent_not_translatable`, 400 `invalid_language`, 400 for a malformed request
+     * @throws ServiceException 400 `invalid_language`, 400 for a malformed request
      */
     public function save(int $languageId, ?string $queuedJobs, array $entries): array
     {
-        if ($languageId === Language::INDEPENDENT_ID) {
-            throw TranslatableWriteGuard::refusal('translation save');
-        }
         $this->reader->assertTargetLanguage($languageId);
         if ($entries === [] || count($entries) > self::MAX_ENTRIES) {
-            throw new ServiceException('A save names between 1 and ' . self::MAX_ENTRIES . ' texts.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('invalid_entry_count', 'A save names between 1 and ' . self::MAX_ENTRIES . ' texts.', Response::HTTP_BAD_REQUEST);
         }
         if ($queuedJobs !== null && !in_array($queuedJobs, TranslationRefusal::QUEUED_CHOICES, true)) {
-            throw new ServiceException('queued_jobs must be one of: ' . implode(', ', TranslationRefusal::QUEUED_CHOICES), Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('invalid_queued_jobs', 'queued_jobs must be one of: ' . implode(', ', TranslationRefusal::QUEUED_CHOICES), Response::HTTP_BAD_REQUEST);
         }
 
         $caller = $this->access->caller();
@@ -104,18 +101,35 @@ final class TranslationSaveService
                 continue;
             }
             $seen[$entry['unit_id']] = true;
+            if (!TranslationReader::isTarget($unit->kind, $languageId, $sourceLanguageId)) {
+                // The default language of this kind is written in its own editor, not here
+                $outcome[$index] = ['status' => TranslationRefusal::REFUSED, 'reason' => TranslationRefusal::NOT_FOUND];
+                continue;
+            }
             if (!$row->canRead || !$row->canUpdate) {
                 $outcome[$index] = ['status' => TranslationRefusal::REFUSED, 'reason' => TranslationRefusal::NO_RIGHT];
                 continue;
             }
 
-            $write = new TranslationWrite($unit, $entry['value'], $entry['source_hash'], $entry['seen_target_hash'], $entry['expected_version'], $row);
+            // A text with a context (a section text) is written through a page that shows it and that the caller may update
+            $contextPageId = null;
+            $lockPageId = $row->pageId;
+            if ($row->contextPageIds !== []) {
+                $contextPageId = $entry['context_page_id'] ?? TranslationReader::writePageOf($row);
+                if ($contextPageId === null || !in_array($contextPageId, $row->contextPageIds, true)) {
+                    $outcome[$index] = ['status' => TranslationRefusal::REFUSED, 'reason' => TranslationRefusal::NO_RIGHT];
+                    continue;
+                }
+                $lockPageId = $contextPageId;
+            }
+
+            $write = new TranslationWrite($unit, $entry['value'], $entry['source_hash'], $entry['seen_target_hash'], $entry['expected_version'], $row, $contextPageId);
             $verdict = TranslationJudge::verdict($row, $write, $sourceLanguageId, $languageId);
             if ($verdict === TranslationJudge::UNCHANGED) {
                 $outcome[$index] = ['status' => TranslationRefusal::UNCHANGED, 'reason' => null];
                 continue;
             }
-            if ($row->pageId !== null && !$this->reader->pageIsFree($row->pageId)) {
+            if ($lockPageId !== null && !$this->reader->pageIsFree($lockPageId)) {
                 $outcome[$index] = ['status' => TranslationRefusal::REFUSED, 'reason' => TranslationRefusal::PAGE_LOCKED];
                 continue;
             }

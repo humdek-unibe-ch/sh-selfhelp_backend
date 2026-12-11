@@ -130,16 +130,19 @@ final class TranslationSummaryTest extends QaKernelTestCase
         self::assertSame(self::SOURCE, $after['default_language_id']);
         $listed = $this->listedLanguages($after);
         self::assertNotContains(self::SOURCE, $listed, 'The default language is the source of every text, not a target.');
-        self::assertNotContains(1, $listed, 'The language-independent row is no language of the screen.');
         self::assertContains(self::TARGET, $listed);
         self::assertContains($third, $listed);
 
-        // English: two page texts more, the title missing and the text not.
-        self::assertSame(2, $this->gain($before, $after, self::TARGET, 'page', 'total'));
+        // English: one page text (the title, missing) and one section text (held, not missing) more.
+        self::assertSame(1, $this->gain($before, $after, self::TARGET, 'page', 'total'));
         self::assertSame(1, $this->gain($before, $after, self::TARGET, 'page', 'missing'));
+        self::assertSame(1, $this->gain($before, $after, self::TARGET, 'section', 'total'));
+        self::assertSame(0, $this->gain($before, $after, self::TARGET, 'section', 'missing'));
         // The third language: the same two texts, both missing.
-        self::assertSame(2, $this->gain($before, $after, $third, 'page', 'total'));
-        self::assertSame(2, $this->gain($before, $after, $third, 'page', 'missing'));
+        self::assertSame(1, $this->gain($before, $after, $third, 'page', 'total'));
+        self::assertSame(1, $this->gain($before, $after, $third, 'page', 'missing'));
+        self::assertSame(1, $this->gain($before, $after, $third, 'section', 'total'));
+        self::assertSame(1, $this->gain($before, $after, $third, 'section', 'missing'));
 
         foreach (['action', 'navigation_item', 'record'] as $kind) {
             foreach ([self::TARGET, $third] as $languageId) {
@@ -154,13 +157,16 @@ final class TranslationSummaryTest extends QaKernelTestCase
         $before = $this->reader()->summary();
         $world = $this->pageWorld('qa_tf_sum_gone', 'Titel ' . self::MARK, 'Hallo ' . self::MARK);
         $with = $this->reader()->summary();
-        self::assertSame(2, $this->gain($before, $with, self::TARGET, 'page', 'total'), 'The live page is counted.');
+        self::assertSame(1, $this->gain($before, $with, self::TARGET, 'page', 'total'), 'The live page is counted.');
+        self::assertSame(1, $this->gain($before, $with, self::TARGET, 'section', 'total'), 'And the text of its section.');
 
         $this->db()->executeStatement('UPDATE pages SET deleted_at = UTC_TIMESTAMP() WHERE id = ?', [$world['pageId']]);
         $without = $this->reader()->summary();
 
-        self::assertSame(0, $this->gain($before, $without, self::TARGET, 'page', 'total'), 'A page that is marked deleted has no text to translate.');
-        self::assertSame(0, $this->gain($before, $without, self::TARGET, 'page', 'missing'));
+        foreach (['page', 'section'] as $kind) {
+            self::assertSame(0, $this->gain($before, $without, self::TARGET, $kind, 'total'), 'A page that is marked deleted has no text to translate (' . $kind . ').');
+            self::assertSame(0, $this->gain($before, $without, self::TARGET, $kind, 'missing'));
+        }
     }
 
     public function testTheSummaryCountsExactlyWhatTheEntriesList(): void
@@ -173,8 +179,8 @@ final class TranslationSummaryTest extends QaKernelTestCase
         $after = $this->reader()->summary();
 
         foreach ($this->listedLanguages($after) as $languageId) {
-            self::assertGreaterThan(1, $languageId, 'Only real languages are listed.');
-            foreach (['action', 'navigation_item', 'page', 'record'] as $kind) {
+            self::assertNotSame(self::SOURCE, $languageId, 'The default language is the source, not a target.');
+            foreach (['action', 'navigation_item', 'page', 'record', 'section'] as $kind) {
                 self::assertSame(
                     $this->figure($after, $languageId, $kind, 'missing'),
                     $this->reader()->entries($languageId, $kind, 'missing', null, 1, 1)['total'],
@@ -188,7 +194,7 @@ final class TranslationSummaryTest extends QaKernelTestCase
             }
         }
 
-        foreach (['action' => 2, 'navigation_item' => 1, 'page' => 2, 'record' => 1] as $kind => $added) {
+        foreach (['action' => 2, 'navigation_item' => 1, 'page' => 1, 'section' => 1, 'record' => 1] as $kind => $added) {
             self::assertSame($added, $this->gain($before, $after, self::TARGET, $kind, 'missing'), "The new $kind texts are missing in the target.");
             self::assertSame($added, $this->gain($before, $after, self::TARGET, $kind, 'total'), "…and counted in the total of $kind.");
         }

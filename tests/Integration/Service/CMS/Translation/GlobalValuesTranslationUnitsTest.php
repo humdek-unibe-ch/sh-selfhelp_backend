@@ -9,16 +9,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\CMS\Translation;
 
+use App\Service\CMS\Translation\TranslationKind;
+use App\Service\CMS\GlobalVariableService;
 use App\Service\CMS\Translation\TranslationReader;
 use App\Service\CMS\Translation\TranslationUnitId;
 use App\Service\CMS\Translation\TranslationUnitRow;
+use App\Service\Text\TextStore;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\InteractsWithTranslations;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * A stored key of the `global_values` field on `sh-global-values` is one
+ * A global value (a text of the owner `global`, `text:global:0:<name>`) is one
  * Translations unit (F35 / P1-A9). Value resolution is covered by
  * {@see \App\Tests\Service\CMS\GlobalVariableServiceTest}.
  */
@@ -43,32 +46,13 @@ final class GlobalValuesTranslationUnitsTest extends QaKernelTestCase
 
     public function testAStoredGlobalValueOfTheDefaultLanguageIsATranslationsUnit(): void
     {
-        $db = $this->em->getConnection();
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-global-values'"));
-        self::assertGreaterThan(0, $pageId, 'The seeded sh-global-values page is required. Run: composer test:reset-db');
-
-        $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'global_values'"));
-        self::assertGreaterThan(0, $fieldId, 'The seeded global_values field is required. Run: composer test:reset-db');
-
-        $db->executeStatement(
-            'DELETE FROM pages_fields_translation WHERE id_pages = :p AND id_fields = :f',
-            ['p' => $pageId, 'f' => $fieldId],
-        );
-        $db->executeStatement(
-            'INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content) VALUES (:p, :f, :l, :c)',
-            [
-                'p' => $pageId,
-                'f' => $fieldId,
-                'l' => self::SOURCE,
-                'c' => json_encode(['qa_greeting' => 'Hello'], JSON_THROW_ON_ERROR),
-            ],
-        );
-
+        // A global value is a text of the owner `global` (id 0), written through its service
+        $this->service(GlobalVariableService::class)->writeEntries([['key' => 'qa_greeting', 'language_id' => self::SOURCE, 'content' => 'Hello']]);
         $this->service(TranslationReader::class)->reset();
 
-        $expectedUnitId = TranslationUnitId::globalValue($pageId, 'qa_greeting');
+        $expectedUnitId = TranslationUnitId::text(TranslationKind::GLOBAL, 0, 'qa_greeting');
         $found = null;
-        foreach ($this->service(TranslationReader::class)->readableUnits('page') as $unit) {
+        foreach ($this->service(TranslationReader::class)->readableUnits(TranslationKind::GLOBAL) as $unit) {
             if ($unit->unitId === $expectedUnitId) {
                 $found = $unit;
                 break;
@@ -77,5 +61,9 @@ final class GlobalValuesTranslationUnitsTest extends QaKernelTestCase
 
         self::assertInstanceOf(TranslationUnitRow::class, $found, 'Translations must list unit for key qa_greeting');
         self::assertSame('Hello', $found->shownIn(self::SOURCE));
+        self::assertSame(['context' => 'global', 'id' => null], $found->variables, 'The `{{` autocomplete of a global value offers the global variables.');
+        self::assertTrue(TranslationReader::isTarget(TranslationKind::GLOBAL, self::SOURCE, self::SOURCE), 'The default language of a global value is edited on this screen.');
+
+        $this->service(GlobalVariableService::class)->writeEntries([['key' => 'qa_greeting', 'language_id' => self::SOURCE, 'content' => null]]);
     }
 }

@@ -22,7 +22,7 @@
                   "page_id": { "type": "integer", "minimum": 1 },
                   "keyword": { "type": "string", "minLength": 1 },
                   "title": { "type": "string" },
-                  "languages": { "type": "array", "items": { "type": "integer", "minimum": 2 } },
+                  "languages": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
                   "changed_units": { "type": "integer", "minimum": 1 },
                   "can_publish": { "type": "boolean" },
                   "locked_by": {

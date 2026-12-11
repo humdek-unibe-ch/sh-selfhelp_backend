@@ -22,7 +22,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * read come from the kind adapters; the source is the value in the effective default language, the target the value
  * in the requested language. Nothing a caller's answer holds is cached (rule 3.8): the rights are the caller's.
  *
- * @phpstan-type TranslationEntry array{unit_id: string, kind: string, item_id: int, item_label: string, context: string, format: string, field_type: string, field_name: string|null, variables: array{context: string, id: int|null}|null, source: string|null, source_hash: string, target: string|null, target_hash: string, missing: bool, can_update: bool, locked_by: array{user_id: int, name: string}|null, expected_version: int|null}
+ * @phpstan-type TranslationEntry array{unit_id: string, kind: string, item_id: int, item_label: string, context: string, format: string, field_type: string, field_name: string|null, variables: array{context: string, id: int|null}|null, source: string|null, source_hash: string, target: string|null, target_hash: string, missing: bool, can_update: bool, page_id: int|null, context_page_ids: list<int>, locked_by: array{user_id: int, name: string}|null, expected_version: int|null}
  * @phpstan-type EntriesAnswer array{language_id: int, source_language_id: int, total: int, page: int, per_page: int, entries: list<TranslationEntry>}
  * @phpstan-type SummaryAnswer array{default_language_id: int, languages: list<array{language_id: int, locale: string, language: string, kinds: list<array{kind: string, missing: int, total: int}>}>}
  */
@@ -52,13 +52,28 @@ final class TranslationReader implements ResetInterface
     }
 
     /**
-     * A language the Translations screen can fill: a real language that exists and is not the effective default.
+     * The kinds whose units are written in the effective default language too: their default text has no other
+     * editor (the global values; the system texts follow in part 3). Every other kind is edited in the default language
+     * only in its own editor.
+     */
+    public const DEFAULT_LANGUAGE_KINDS = [TranslationKind::GLOBAL, TranslationKind::SYSTEM];
+
+    /** Whether the units of a kind are written in a language (the default language only for {@see self::DEFAULT_LANGUAGE_KINDS}). */
+    public static function isTarget(string $kind, int $languageId, int $defaultLanguageId): bool
+    {
+        return $languageId !== $defaultLanguageId || in_array($kind, self::DEFAULT_LANGUAGE_KINDS, true);
+    }
+
+    /**
+     * A language the Translations screen can fill: a real language that exists. The effective default language is one too
+     * for the kinds in {@see self::DEFAULT_LANGUAGE_KINDS}; {@see self::isTarget()} leaves it out for every other kind.
      *
      * @throws ServiceException 400 `invalid_language`
      */
     public function assertTargetLanguage(int $languageId): void
     {
-        if ($languageId <= 1 || $languageId === $this->resolver->effectiveDefaultLanguageId() || !$this->languageExists($languageId)) {
+        // The default language is a target too, for the kinds whose default text has no other editor (DEFAULT_LANGUAGE_KINDS)
+        if ($languageId <= 0 || !$this->languageExists($languageId)) {
             throw new ServiceException(
                 self::ERROR_INVALID_LANGUAGE,
                 Response::HTTP_BAD_REQUEST,
@@ -72,12 +87,16 @@ final class TranslationReader implements ResetInterface
      *
      * @return list<TranslationUnitRow>
      */
-    public function readableUnits(?string $kind = null): array
+    public function readableUnits(?string $kind = null, ?int $targetLanguageId = null): array
     {
+        $defaultLanguageId = $targetLanguageId === null ? null : $this->resolver->effectiveDefaultLanguageId();
         $caller = $this->access->caller();
         $units = [];
         foreach ($this->adapters->all() as $adapterKind => $adapter) {
             if ($kind !== null && $kind !== $adapterKind) {
+                continue;
+            }
+            if ($targetLanguageId !== null && $defaultLanguageId !== null && !self::isTarget($adapterKind, $targetLanguageId, $defaultLanguageId)) {
                 continue;
             }
             foreach ($adapter->units($caller, null) as $unit) {
@@ -102,7 +121,7 @@ final class TranslationReader implements ResetInterface
         $sourceLanguageId = $this->resolver->effectiveDefaultLanguageId();
 
         $matching = [];
-        foreach ($this->readableUnits($kind) as $unit) {
+        foreach ($this->readableUnits($kind, $languageId) as $unit) {
             $target = $unit->shownIn($languageId);
             if ($status === self::STATUS_MISSING && $target !== null) {
                 continue;
@@ -142,7 +161,7 @@ final class TranslationReader implements ResetInterface
 
         $languages = [];
         foreach ($this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT id, locale, language FROM languages WHERE id > 1 AND id <> :default ORDER BY id',
+            'SELECT id, locale, language FROM languages WHERE id <> :default ORDER BY id',
             ['default' => $sourceLanguageId],
             ['default' => ParameterType::INTEGER],
         ) as $row) {
@@ -184,6 +203,7 @@ final class TranslationReader implements ResetInterface
     {
         $source = $unit->shownIn($sourceLanguageId);
         $target = $unit->shownIn($languageId);
+        $writePage = self::writePageOf($unit);
 
         return [
             'unit_id' => $unit->unitId,
@@ -201,7 +221,9 @@ final class TranslationReader implements ResetInterface
             'target_hash' => TranslationUnitRow::hashOf($target),
             'missing' => $target === null,
             'can_update' => $unit->canUpdate,
-            'locked_by' => $unit->pageId === null ? null : $this->lockedBy($unit->pageId),
+            'page_id' => $unit->pageId,
+            'context_page_ids' => $unit->contextPageIds,
+            'locked_by' => $writePage === null ? null : $this->lockedBy($writePage),
             'expected_version' => $unit->expectedVersion,
         ];
     }
@@ -223,6 +245,15 @@ final class TranslationReader implements ResetInterface
         }
 
         return $this->locks[$pageId];
+    }
+
+    /**
+     * The page whose edit lock a write of the unit meets by default: the first page the caller may write the unit
+     * through, else the page the unit is listed under.
+     */
+    public static function writePageOf(TranslationUnitRow $unit): ?int
+    {
+        return $unit->contextPageIds[0] ?? $unit->pageId;
     }
 
     /** Whether a page's units may be written now: false while another person holds its edit lock. */

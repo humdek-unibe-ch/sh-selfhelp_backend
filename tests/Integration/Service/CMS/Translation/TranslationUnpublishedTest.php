@@ -11,8 +11,10 @@ namespace App\Tests\Integration\Service\CMS\Translation;
 
 use App\Service\CMS\Admin\PageEditLockService;
 use App\Service\CMS\Admin\PageVersionService;
+use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationReader;
 use App\Service\CMS\Translation\TranslationSaveService;
+use App\Service\CMS\Translation\TranslationUnitId;
 use App\Service\CMS\Translation\TranslationUnpublishedService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -146,7 +148,7 @@ final class TranslationUnpublishedTest extends QaKernelTestCase
         $this->publish($world['pageId']);
         self::assertNull($this->listed($world['pageId']));
 
-        $this->translate('page:' . $world['pageId'] . ':section:' . $inner->getId() . ':text', 'Inner text');
+        $this->translate(TranslationUnitId::text(TranslationKind::SECTION, (int) $inner->getId(), 'text'), 'Inner text');
 
         $row = $this->listed($world['pageId']);
         self::assertNotNull($row, 'The text of a child section is part of the published copy of the page.');
@@ -198,7 +200,7 @@ final class TranslationUnpublishedTest extends QaKernelTestCase
 
     public function testThePagesReadLiveHaveNoDraftAndAreNotListed(): void
     {
-        foreach (['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-mobile-config', 'sh-global-css'] as $keyword) {
+        foreach (['sh-global-values', 'sh-mail-config', 'sh-cms-preferences', 'sh-global-css'] as $keyword) {
             $id = $this->db()->fetchOne('SELECT id FROM pages WHERE keyword = ?', [$keyword]);
             if ($id === false) {
                 continue;

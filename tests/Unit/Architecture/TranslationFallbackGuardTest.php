@@ -21,8 +21,8 @@ use SplFileInfo;
  * which language to use when the requested one has no text.
  *
  * - `CmsPreferenceService::getDefaultLanguageId()` is the raw CMS setting (null when unset). It is read only by the
- *   service that owns the setting, the admin service that writes it, the language list that marks the default, and the
- *   resolver. A reader that passed it as "the fallback" read nothing at all when the setting was unset.
+ *   service that owns the setting, the admin service that writes it, and the resolver. A reader that passed it as
+ *   "the fallback" read nothing at all when the setting was unset.
  * - `CmsPreferenceService::getEffectiveDefaultLanguageId()` is the default as a real language. A reader gets it from the
  *   resolver (`TranslationResolver::chain()`, `::effectiveDefaultLanguageId()`), not from the preferences service. The
  *   few remaining callers are listed below with the reason each one is allowed; an entry that is no longer needed fails,
@@ -40,7 +40,6 @@ final class TranslationFallbackGuardTest extends TestCase
     private const MAY_READ_THE_CMS_SETTING = [
         'Service/CMS/CmsPreferenceService.php',
         'Service/CMS/Admin/AdminCmsPreferenceService.php',
-        'Service/CMS/LanguageService.php',
         'Service/CMS/Translation/TranslationResolver.php',
     ];
 
@@ -56,6 +55,7 @@ final class TranslationFallbackGuardTest extends TestCase
         'Service/CMS/CmsPreferenceService.php' => 'Owns the setting; defines the method.',
         'Service/Core/ConditionService.php' => 'The language a condition is evaluated in when the caller gives none (actions, jobs, CLI): which value the `language` variable has, not a text read.',
         'Service/Auth/UserDataService.php' => 'The language record shown for a user who has none of their own: a language identity, not a text read.',
+        'Service/CMS/LanguageService.php' => 'Marks the default row of the language lists with `isDefault` (D261): a language identity, not a text read.',
     ];
 
     public function testSrcReadsTheDefaultLanguageOnlyWhereItIsAllowed(): void
@@ -155,7 +155,7 @@ final class TranslationFallbackGuardTest extends TestCase
         ];
         yield 'the language list marks the default' => [
             'Service/CMS/LanguageService.php',
-            '<?php final class LanguageService { public function mark(): ?int { return $this->cmsPreferenceService->getDefaultLanguageId(); } }',
+            '<?php final class LanguageService { public function mark(): int { return $this->cmsPreferenceService->getEffectiveDefaultLanguageId(); } }',
         ];
         yield 'the resolver asks for the effective default' => [
             'Service/CMS/Translation/TranslationResolver.php',

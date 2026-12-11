@@ -72,12 +72,12 @@ class AdminTranslationController extends AbstractController
 
             $kind = self::stringParameter($query['kind'] ?? null);
             if ($kind !== null && !TranslationKind::isKind($kind)) {
-                throw new ServiceException('kind must be one of: ' . implode(', ', TranslationKind::ALL), Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_kind', 'kind must be one of: ' . implode(', ', TranslationKind::ALL), Response::HTTP_BAD_REQUEST);
             }
 
             $status = self::stringParameter($query['status'] ?? null) ?? TranslationReader::STATUS_MISSING;
             if ($status !== TranslationReader::STATUS_MISSING && $status !== TranslationReader::STATUS_ALL) {
-                throw new ServiceException('status must be missing or all', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_status', 'status must be missing or all', Response::HTTP_BAD_REQUEST);
             }
 
             $text = self::stringParameter($query['q'] ?? null);
@@ -86,7 +86,8 @@ class AdminTranslationController extends AbstractController
                 $text = null;
             }
             if ($text !== null && (mb_strlen($text) < self::QUERY_MIN_LENGTH || mb_strlen($text) > self::QUERY_MAX_LENGTH)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'invalid_query',
                     'q must have between ' . self::QUERY_MIN_LENGTH . ' and ' . self::QUERY_MAX_LENGTH . ' characters',
                     Response::HTTP_BAD_REQUEST,
                 );
@@ -95,7 +96,7 @@ class AdminTranslationController extends AbstractController
             $page = array_key_exists('page', $query) ? self::integerParameter($query['page']) : 1;
             $perPage = array_key_exists('per_page', $query) ? self::integerParameter($query['per_page']) : self::DEFAULT_PER_PAGE;
             if ($page === null || $page < 1 || $perPage === null || $perPage < 1 || $perPage > self::MAX_PER_PAGE) {
-                throw new ServiceException('page must be 1 or more and per_page between 1 and ' . self::MAX_PER_PAGE, Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_paging', 'page must be 1 or more and per_page between 1 and ' . self::MAX_PER_PAGE, Response::HTTP_BAD_REQUEST);
             }
 
             return $this->responseFormatter->formatSuccess(
@@ -153,6 +154,7 @@ class AdminTranslationController extends AbstractController
                     'source_hash' => $this->asStringField($entry, 'source_hash'),
                     'seen_target_hash' => $this->asStringField($entry, 'seen_target_hash'),
                     'expected_version' => $this->asIntOrNullField($entry, 'expected_version'),
+                    'context_page_id' => $this->asIntOrNullField($entry, 'context_page_id'),
                 ];
             }
 
@@ -189,7 +191,7 @@ class AdminTranslationController extends AbstractController
             $format = self::stringParameter($query['format'] ?? null) ?? TranslationExportService::FORMAT_XLIFF;
             $kind = self::stringParameter($query['kind'] ?? null);
             if ($kind !== null && !TranslationKind::isKind($kind)) {
-                throw new ServiceException('kind must be one of: ' . implode(', ', TranslationKind::ALL), Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_kind', 'kind must be one of: ' . implode(', ', TranslationKind::ALL), Response::HTTP_BAD_REQUEST);
             }
             $status = self::stringParameter($query['status'] ?? null) ?? TranslationReader::STATUS_MISSING;
 
@@ -207,18 +209,19 @@ class AdminTranslationController extends AbstractController
     /**
      * POST /cms-api/v1/admin/translations/import/preview
      *
-     * Reads the uploaded file and says what an apply would do; nothing is written.
+     * Reads the uploaded file and says what an apply would do; nothing is written. The optional form field
+     * `context_page_id` names the page the texts of sections are applied through.
      */
     public function importPreview(Request $request): JsonResponse
     {
         try {
             $file = $request->files->get('file');
             if (!$file instanceof UploadedFile) {
-                throw new ServiceException('A file is required in the "file" field.', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('file_required', 'A file is required in the "file" field.', Response::HTTP_BAD_REQUEST);
             }
 
             return $this->responseFormatter->formatSuccess(
-                $this->importer->preview($file),
+                $this->importer->preview($file, self::integerParameter($request->request->get('context_page_id'))),
                 'responses/admin/translations/import_preview',
             );
         } catch (\Throwable $e) {
@@ -229,28 +232,29 @@ class AdminTranslationController extends AbstractController
     /**
      * POST /cms-api/v1/admin/translations/import/apply
      *
-     * Reads the uploaded file again, then writes every new and changed line and every accepted conflict.
+     * Reads the uploaded file again, then writes every new and changed line and every accepted conflict. The optional
+     * form field `context_page_id` names the page the texts of sections are applied through.
      */
     public function importApply(Request $request): JsonResponse
     {
         try {
             $file = $request->files->get('file');
             if (!$file instanceof UploadedFile) {
-                throw new ServiceException('A file is required in the "file" field.', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('file_required', 'A file is required in the "file" field.', Response::HTTP_BAD_REQUEST);
             }
 
             $acceptRaw = $request->request->get('accept', '[]');
             if (!is_string($acceptRaw)) {
-                throw new ServiceException('accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_accept', 'accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
             }
             $acceptDecoded = json_decode($acceptRaw, true);
             if (!is_array($acceptDecoded)) {
-                throw new ServiceException('accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('invalid_accept', 'accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
             }
             $accept = [];
             foreach ($acceptDecoded as $unitId) {
                 if (!is_string($unitId) || $unitId === '') {
-                    throw new ServiceException('accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
+                    throw ServiceException::withText('invalid_accept', 'accept must be a JSON list of unit ids.', Response::HTTP_BAD_REQUEST);
                 }
                 $accept[] = $unitId;
             }
@@ -259,7 +263,7 @@ class AdminTranslationController extends AbstractController
             $queuedJobs = is_string($queuedJobs) && $queuedJobs !== '' ? $queuedJobs : null;
 
             return $this->responseFormatter->formatSuccess(
-                $this->importer->apply($file, $accept, $queuedJobs),
+                $this->importer->apply($file, $accept, $queuedJobs, self::integerParameter($request->request->get('context_page_id'))),
                 'responses/admin/translations/save_result',
             );
         } catch (\Throwable $e) {

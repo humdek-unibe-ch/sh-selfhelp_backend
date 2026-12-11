@@ -24,6 +24,21 @@ interface TranslationKindAdapter
     public function kind(): string;
 
     /**
+     * The route permissions of which any one lets a caller list and export the units of this kind (rights as data,
+     * read by {@see \App\Service\CMS\Translation\TranslationAccess}; the adapter still checks the grant of each item).
+     *
+     * @return list<string>
+     */
+    public function readPermissions(): array;
+
+    /**
+     * The route permissions of which any one lets a caller save and import the units of this kind.
+     *
+     * @return list<string>
+     */
+    public function updatePermissions(): array;
+
+    /**
      * The units of the kind that hold a text in some real language (a unit that is missing everywhere is not one).
      * A fixed number of queries, whatever the number of items (no query per item).
      *
