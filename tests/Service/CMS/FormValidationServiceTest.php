@@ -17,6 +17,8 @@ use App\Service\CMS\FormValidationService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaKernelTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -96,6 +98,51 @@ final class FormValidationServiceTest extends QaKernelTestCase
         $this->expectException(ServiceException::class);
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
         $this->service->authorize(FormListGuard::OP_CREATE, self::UNKNOWN_ID, self::UNKNOWN_ID);
+    }
+
+    public function testConditionUsesRequestLanguage(): void
+    {
+        $row = ['section_name' => 'qa_fvs_language', 'condition' => '{"==":[{"var":"language"},2]}'];
+        $requests = $this->service(RequestStack::class);
+        $requests->push(Request::create('/cms-api/v1/forms/submit?language_id=2', 'POST'));
+        try {
+            self::assertTrue($this->service->conditionHolds($row), 'The guest submits in language 2: the condition on language 2 holds.');
+            self::assertFalse($this->service->conditionHolds($row, 1), 'An explicit language wins over the request.');
+        } finally {
+            $requests->pop();
+        }
+        $requests->push(Request::create('/cms-api/v1/forms/submit?language_id=1', 'POST'));
+        try {
+            self::assertFalse($this->service->conditionHolds($row), 'The same condition fails for a submit in language 1.');
+        } finally {
+            $requests->pop();
+        }
+    }
+
+    public function testASubmitInTheLanguageThatHidesTheFormIsRefused(): void
+    {
+        [$page, $section] = $this->pages->createFormPage('qa_fvs_lang_form', openAccess: true);
+        $this->pages->setSectionField($section, 'condition', '{"==":[{"var":"language"},2]}');
+        $requests = $this->service(RequestStack::class);
+
+        $requests->push(Request::create('/cms-api/v1/forms/submit?language_id=1', 'POST'));
+        try {
+            $this->service->authorize(FormListGuard::OP_CREATE, (int) $page->getId(), (int) $section->getId());
+            self::fail('The form is hidden in language 1: its submit must be refused.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_FORBIDDEN, $e->getCode());
+            self::assertSame('form_not_available', $e->getMessage());
+        } finally {
+            $requests->pop();
+        }
+
+        $requests->push(Request::create('/cms-api/v1/forms/submit?language_id=2', 'POST'));
+        try {
+            $scope = $this->service->authorize(FormListGuard::OP_CREATE, (int) $page->getId(), (int) $section->getId());
+            self::assertSame($section->getId(), $scope->section->getId(), 'Shown in language 2, so accepted in language 2.');
+        } finally {
+            $requests->pop();
+        }
     }
 
     public function testDeletionValidationRejectsUnknownPageBeforeAcl(): void

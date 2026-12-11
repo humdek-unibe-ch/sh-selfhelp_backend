@@ -43,7 +43,8 @@ class FormFileValidator
     {
         // Check if file was uploaded successfully
         if (!$file->isValid()) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'file_upload_failed',
                 'File upload failed: ' . $file->getErrorMessage(),
                 Response::HTTP_BAD_REQUEST
             );
@@ -51,7 +52,8 @@ class FormFileValidator
 
         // Check file size
         if ($file->getSize() > self::MAX_FILE_SIZE) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'file_too_large',
                 'File size exceeds limit of ' . (self::MAX_FILE_SIZE / 1024 / 1024) . 'MB',
                 Response::HTTP_BAD_REQUEST
             );
@@ -60,7 +62,8 @@ class FormFileValidator
         // Check file extension
         $extension = strtolower($file->getClientOriginalExtension());
         if (!in_array($extension, self::ALLOWED_EXTENSIONS)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'file_type_not_allowed',
                 'File type not allowed. Allowed types: ' . implode(', ', self::ALLOWED_EXTENSIONS),
                 Response::HTTP_BAD_REQUEST
             );
@@ -125,7 +128,8 @@ class FormFileValidator
         ];
 
         if (!isset($allowedMimeTypes[$extension]) || !in_array($mimeType, $allowedMimeTypes[$extension])) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'file_content_mismatch',
                 'File content does not match the file extension',
                 Response::HTTP_BAD_REQUEST
             );

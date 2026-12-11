@@ -17,7 +17,6 @@ use App\Entity\Field;
 use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
 use App\Util\ActionConfig;
@@ -257,7 +256,7 @@ final class FormControllerTest extends QaWebTestCase
             $this->coerceInt($envelope['status'] ?? 0),
             'Empty-object form_data must be rejected.',
         );
-        $error = $envelope['error'] ?? '';
+        $error = $envelope['message'] ?? '';
         self::assertStringNotContainsStringIgnoringCase(
             'Array value found',
             is_string($error) ? $error : '',
@@ -611,7 +610,7 @@ final class FormControllerTest extends QaWebTestCase
         )), 'Refused writes leave the revision journal alone.');
         self::assertSame($plansBefore, $this->planningJobsForRecord($recordId), 'Refused writes queue no new plans.');
         $liveValues = $db->fetchFirstColumn(
-            'SELECT c.value FROM data_cells c WHERE c.id_data_rows = :row AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c WHERE c.id_data_rows = :row AND c.id_languages IS NULL',
             ['row' => $recordId],
         );
         self::assertContains('fourth', $liveValues, 'The refused writes left the successful fourth correction in place.');
@@ -628,23 +627,9 @@ final class FormControllerTest extends QaWebTestCase
     {
         $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $formSection->getId()]);
         self::assertInstanceOf(DataTable::class, $table, 'The form submission must have created its data table.');
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => 'data_table']);
-        self::assertInstanceOf(Field::class, $field, 'Missing seeded field "data_table".');
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Language::class, $language);
-
-        // The request that created the table reset the entity manager, so the
-        // section handed in is detached: re-read it by id.
-        $managedSection = $this->em->getRepository(Section::class)->find($section->getId());
-        self::assertInstanceOf(Section::class, $managedSection);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($managedSection);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent((string) $table->getId());
-        $this->em->persist($translation);
-        $this->em->flush();
+        // The request that created the table reset the entity manager, so the section handed in is detached;
+        // the factory only needs its id.
+        $this->pages->setSectionField($section, 'data_table', (string) $table->getId());
     }
 
     private function subjectGroup(): Group

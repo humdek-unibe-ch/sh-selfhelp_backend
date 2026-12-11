@@ -10,15 +10,14 @@ declare(strict_types=1);
 namespace App\Tests\Service\CMS;
 
 use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\LookupService;
+use App\Service\Text\FieldValueStore;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
@@ -38,6 +37,7 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
     private DataService $dataService;
     private FormFieldKeyResolver $resolver;
     private CacheService $cache;
+    private FieldValueStore $fieldValues;
 
     protected function setUp(): void
     {
@@ -46,6 +46,7 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         $this->dataService = $this->service(DataService::class);
         $this->resolver = $this->service(FormFieldKeyResolver::class);
         $this->cache = $this->service(CacheService::class);
+        $this->fieldValues = $this->service(FieldValueStore::class);
 
         // DAMA reuses auto-increment ids across runs while Redis persists; drop
         // any stale data-table cache keyed by a reused id so reads are clean.
@@ -59,7 +60,7 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         $formSection = $this->createSection('qa_ffk_form', 'form-record');
         $inputSection = $this->createSection('qa_ffk_input', 'input');
         $this->linkHierarchy($formSection, $inputSection);
-        $nameTranslation = $this->setInputName($inputSection, 'name2');
+        $this->setInputName($inputSection, 'name2');
 
         $formTable = (string) $formSection->getId();
         $stableKey = FormFieldKeyResolver::FIELD_KEY_PREFIX . (int) $inputSection->getId();
@@ -84,8 +85,7 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         // Rename the input: only the `name` field content changes; the section
         // id (and therefore the stable key) does not. In production this is a
         // separate request, so the resolver memo is fresh — simulate that.
-        $nameTranslation->setContent('changed');
-        $this->em->flush();
+        $this->setInputName($inputSection, 'changed');
         $this->freshenResolver();
         $this->cache->withCategory(CacheService::CATEGORY_DATA_TABLES)->invalidateCategory();
 
@@ -171,17 +171,10 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         $this->em->flush();
     }
 
-    private function setInputName(Section $input, string $name): SectionsFieldsTranslation
+    private function setInputName(Section $input, string $name): void
     {
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($input);
-        $translation->setField($this->nameField());
-        $translation->setLanguage($this->language());
-        $translation->setContent($name);
-        $this->em->persist($translation);
-        $this->em->flush();
-
-        return $translation;
+        // `name` is a property of the section: one value, no language
+        $this->fieldValues->writeSectionField((int) $input->getId(), $this->nameField(), null, $name);
     }
 
     /**
@@ -225,13 +218,6 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         return $field;
     }
 
-    private function language(): Language
-    {
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Language::class, $language, 'Default language id 1 must exist.');
-
-        return $language;
-    }
 
     private function style(string $name): Style
     {

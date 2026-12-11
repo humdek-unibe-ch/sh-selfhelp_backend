@@ -148,7 +148,7 @@ class FormWriteFiles
     private function formOf(FormWriteScope $scope): \App\Service\CMS\Effective\EffectiveForm
     {
         if ($scope->form === null) {
-            throw new ServiceException('Invalid section type for submission', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('invalid_section_type_submission', 'Invalid section type for submission', Response::HTTP_BAD_REQUEST);
         }
 
         return $scope->form;

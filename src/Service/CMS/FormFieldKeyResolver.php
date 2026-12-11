@@ -7,7 +7,7 @@
 
 namespace App\Service\CMS;
 
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\ParameterType;
@@ -163,7 +163,7 @@ class FormFieldKeyResolver
         /** @var list<array{sectionId: mixed, content: mixed, styleName: mixed}> $rows */
         $rows = $this->entityManager->createQueryBuilder()
             ->select('IDENTITY(t.section) AS sectionId', 't.content AS content', 'st.name AS styleName')
-            ->from(SectionsFieldsTranslation::class, 't')
+            ->from(SectionProperty::class, 't')
             ->join('t.field', 'f')
             ->join('t.section', 's')
             ->leftJoin('s.style', 'st')
@@ -223,7 +223,7 @@ class FormFieldKeyResolver
         /** @var list<array{sectionId: mixed, fieldName: mixed, content: mixed}> $rows */
         $rows = $this->entityManager->createQueryBuilder()
             ->select('IDENTITY(t.section) AS sectionId', 'f.name AS fieldName', 't.content AS content')
-            ->from(SectionsFieldsTranslation::class, 't')
+            ->from(SectionProperty::class, 't')
             ->join('t.field', 'f')
             ->where('t.section IN (:ids)')
             ->andWhere('f.name IN (:names)')

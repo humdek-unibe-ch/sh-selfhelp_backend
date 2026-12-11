@@ -14,7 +14,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Service\ACL\ACLService;
@@ -79,12 +78,12 @@ final class FormMultipartFieldsTest extends QaWebTestCase
         $token = $this->loginAsQaUser();
 
         $recordId = $this->createWithPortrait($token, $page, $form, [
-            ['language_id' => 2, 'value' => 'Hallo Welt'],
-            ['language_id' => 3, 'value' => 'Hello world'],
+            ['language_id' => 1, 'value' => 'Hallo Welt'],
+            ['language_id' => 2, 'value' => 'Hello world'],
         ]);
 
         self::assertSame(
-            [['id_languages' => 2, 'value' => 'Hallo Welt'], ['id_languages' => 3, 'value' => 'Hello world']],
+            [['id_languages' => 1, 'value' => 'Hallo Welt'], ['id_languages' => 2, 'value' => 'Hello world']],
             $this->cellsOf($recordId, $bio),
             'One cell per language, not the JSON text of the list in one cell.',
         );
@@ -96,8 +95,8 @@ final class FormMultipartFieldsTest extends QaWebTestCase
         [$page, $form, $upload, $bio] = $this->world('qa_mp_edit');
         $token = $this->loginAsQaUser();
         $recordId = $this->createWithPortrait($token, $page, $form, [
-            ['language_id' => 2, 'value' => 'Hallo Welt'],
-            ['language_id' => 3, 'value' => 'Hello world'],
+            ['language_id' => 1, 'value' => 'Hallo Welt'],
+            ['language_id' => 2, 'value' => 'Hello world'],
         ]);
         $portraitBefore = $this->cellsOf($recordId, $upload);
         self::assertCount(1, $portraitBefore);
@@ -108,8 +107,8 @@ final class FormMultipartFieldsTest extends QaWebTestCase
             'section_id' => (int) $form->getId(),
             'form_data' => [
                 'qa_bio' => [
-                    ['language_id' => 2, 'value' => 'Hallo Schweiz'],
-                    ['language_id' => 3, 'value' => 'Hello Switzerland'],
+                    ['language_id' => 1, 'value' => 'Hallo Schweiz'],
+                    ['language_id' => 2, 'value' => 'Hello Switzerland'],
                 ],
                 'qa_attachment' => new \stdClass(),
             ],
@@ -120,7 +119,7 @@ final class FormMultipartFieldsTest extends QaWebTestCase
 
         self::assertSame($portraitBefore, $this->cellsOf($recordId, $upload), 'The stored portrait stays.');
         self::assertSame(
-            [['id_languages' => 2, 'value' => 'Hallo Schweiz'], ['id_languages' => 3, 'value' => 'Hello Switzerland']],
+            [['id_languages' => 1, 'value' => 'Hallo Schweiz'], ['id_languages' => 2, 'value' => 'Hello Switzerland']],
             $this->cellsOf($recordId, $bio),
         );
     }
@@ -175,8 +174,8 @@ final class FormMultipartFieldsTest extends QaWebTestCase
     }
 
     /**
-     * @return list<array{id_languages: int, value: string}>
-     */
+     * @return list<array{id_languages: int|null, value: string}> a cell without a language (a file) has 
+ull`n     */
     private function cellsOf(int $recordId, Section $input): array
     {
         $rows = $this->em->getConnection()->fetchAllAssociative(
@@ -187,7 +186,7 @@ final class FormMultipartFieldsTest extends QaWebTestCase
 
         $cells = [];
         foreach ($rows as $row) {
-            $cells[] = ['id_languages' => self::coerceInt($row['id_languages'] ?? null), 'value' => self::coerceString($row['value'] ?? null)];
+            $cells[] = ['id_languages' => isset($row['id_languages']) ? self::coerceInt($row['id_languages']) : null, 'value' => self::coerceString($row['value'] ?? null)];
         }
 
         return $cells;
@@ -208,17 +207,8 @@ final class FormMultipartFieldsTest extends QaWebTestCase
         $link->setPosition(10);
         $this->em->persist($link);
 
-        $nameField = $this->em->getRepository(Field::class)->findOneBy(['name' => 'name']);
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Field::class, $nameField);
-        self::assertInstanceOf(Language::class, $language);
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($child);
-        $translation->setField($nameField);
-        $translation->setLanguage($language);
-        $translation->setContent($inputName);
-        $this->em->persist($translation);
         $this->em->flush();
+        $this->pages->setSectionField($child, 'name', $inputName);
 
         return $child;
     }

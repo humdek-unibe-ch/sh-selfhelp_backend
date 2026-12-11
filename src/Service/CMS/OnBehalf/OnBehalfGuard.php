@@ -77,7 +77,7 @@ final class OnBehalfGuard
 
         $callerId = $this->userContext->getCurrentUser()?->getId();
         if ($callerId === null) {
-            throw new ServiceException('Authentication required', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
         }
 
         if (!$scope->allowOnBehalf) {

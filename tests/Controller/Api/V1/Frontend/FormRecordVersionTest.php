@@ -274,19 +274,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         $seed = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'seed'));
         self::assertIsInt($seed['record_id'] ?? null);
         $tableId = self::coerceInt($this->em->getConnection()->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => (string) $form->getId()]));
-        $field = $this->em->getRepository(\App\Entity\Field::class)->findOneBy(['name' => 'data_table']);
-        $language = $this->em->getRepository(\App\Entity\Language::class)->find(1);
-        self::assertInstanceOf(\App\Entity\Field::class, $field);
-        self::assertInstanceOf(\App\Entity\Language::class, $language);
-        $translation = new \App\Entity\SectionsFieldsTranslation();
-        $managed = $this->em->getRepository(Section::class)->find($delete->getId());
-        self::assertInstanceOf(Section::class, $managed);
-        $translation->setSection($managed);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent((string) $tableId);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($delete, 'data_table', (string) $tableId);
 
         return [$page, $form, $delete];
     }
@@ -341,7 +329,7 @@ final class FormRecordVersionTest extends QaWebTestCase
     private function cellValue(int $recordId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => 'qa_answer'],
         );
 

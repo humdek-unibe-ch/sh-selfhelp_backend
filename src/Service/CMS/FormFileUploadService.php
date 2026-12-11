@@ -137,7 +137,7 @@ class FormFileUploadService extends BaseService
         }
 
         $isPublic = str_starts_with($fieldKey, FormFieldKeyResolver::FIELD_KEY_PREFIX) && $connection->fetchOne(
-            'SELECT sft.content FROM sections_fields_translation sft JOIN fields f ON f.id = sft.id_fields'
+            'SELECT sft.content FROM section_properties sft JOIN fields f ON f.id = sft.id_fields'
             . " WHERE sft.id_sections = :section AND f.name = 'files_public' LIMIT 1",
             ['section' => (int) substr($fieldKey, strlen(FormFieldKeyResolver::FIELD_KEY_PREFIX))]
         ) === '1';
@@ -210,7 +210,8 @@ class FormFileUploadService extends BaseService
             $total += (int) filesize($file['absolutePath']);
         }
         if ($total > self::MAX_ZIP_SIZE) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'download_too_large',
                 'Too many files to download at once (limit ' . (self::MAX_ZIP_SIZE / 1024 / 1024) . 'MB). Narrow the selection.',
                 Response::HTTP_REQUEST_ENTITY_TOO_LARGE
             );
@@ -219,7 +220,7 @@ class FormFileUploadService extends BaseService
         $zipPath = (string) tempnam(sys_get_temp_dir(), 'form-files-');
         $zip = new \ZipArchive();
         if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            throw new ServiceException('Unable to create the zip archive', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('zip_create_failed', 'Unable to create the zip archive', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
         $used = [];
         foreach ($files as $file) {
@@ -407,7 +408,8 @@ class FormFileUploadService extends BaseService
                 // Check total size
                 $totalSize += $file->getSize();
                 if ($totalSize > self::MAX_TOTAL_SIZE) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'files_too_large',
                         'Total file size exceeds limit of ' . (self::MAX_TOTAL_SIZE / 1024 / 1024) . 'MB',
                         Response::HTTP_BAD_REQUEST
                     );
@@ -455,7 +457,8 @@ class FormFileUploadService extends BaseService
         // Create directory if it doesn't exist
         if (!is_dir($directory)) {
             if (!mkdir($directory, 0755, true)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'failed_create_upload_directory',
                     'Failed to create upload directory',
                     Response::HTTP_INTERNAL_SERVER_ERROR
                 );
@@ -466,7 +469,8 @@ class FormFileUploadService extends BaseService
         try {
             $file->move($directory, $safeName);
         } catch (\Exception $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_save_uploaded_file',
                 'Failed to save uploaded file: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR
             );
@@ -507,12 +511,12 @@ class FormFileUploadService extends BaseService
         $safeName = $this->generateSafeFilename($file->getClientOriginalName(), strtolower($file->getClientOriginalExtension()));
         $directory = $this->storageRoot() . '/' . $relative;
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            throw new ServiceException('Failed to create upload directory', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_create_upload_directory', 'Failed to create upload directory', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
         try {
             $file->move($directory, $safeName);
         } catch (\Exception $e) {
-            throw new ServiceException('Failed to save uploaded file: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('failed_save_uploaded_file', 'Failed to save uploaded file: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return self::UPLOAD_DIR . $relative . $safeName;

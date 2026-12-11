@@ -23,6 +23,8 @@ use App\Service\CMS\Frontend\PageService;
 use App\Service\Core\BaseService;
 use App\Service\Core\ConditionService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\RequestLanguage;
 use Symfony\Component\HttpFoundation\Response;
 
 
@@ -55,6 +57,7 @@ class FormValidationService extends BaseService
         private readonly EffectivePageResolver $effectivePages,
         private readonly EffectiveFormFactory $formFactory,
         private readonly PageService $pageService,
+        private readonly RequestLanguage $requestLanguage,
     ) {
     }
 
@@ -73,7 +76,7 @@ class FormValidationService extends BaseService
     {
         $page = $this->pageRepository->find($pageId);
         if (!$page) {
-            $this->throwNotFound('Page not found');
+            throw ServiceException::keyed('page_not_found', 'server.page.not_found', Response::HTTP_NOT_FOUND);
         }
 
         $authenticated = $this->userContextAwareService->getCurrentUser() !== null;
@@ -81,14 +84,14 @@ class FormValidationService extends BaseService
             // Groups see, roles edit: a participant works with offered forms on a page they can see.
             $this->pageService->assertPageReadable($page, null, 'select');
         } elseif (!$page->isOpenAccess()) {
-            $this->throwForbidden('Page is not open access');
+            throw ServiceException::keyed('not_open_access', 'server.page.not_open_access', Response::HTTP_FORBIDDEN);
         }
 
         $effective = $this->effectivePages->forPage($page, $preview);
 
         $section = $this->sectionRepository->find($sectionId);
         if (!$section) {
-            $this->throwNotFound('Section not found');
+            throw ServiceException::keyed('section_not_found', 'server.form.section_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $styleName = $section->getStyle()?->getName();
@@ -97,8 +100,9 @@ class FormValidationService extends BaseService
             ? [StyleNames::STYLE_ENTRY_TABLE, StyleNames::STYLE_ENTRY_RECORD_DELETE, StyleNames::STYLE_ENTRY_FORM_LIST]
             : StyleNames::FORM_STYLE_NAMES;
         if (!in_array($styleName, $allowedStyles, true)) {
-            throw new ServiceException(
-                $isDelete ? 'Invalid section type for delete operation' : 'Invalid section type for submission',
+            throw ServiceException::keyed(
+                'invalid_section_type',
+                $isDelete ? 'server.form.invalid_section_type_delete' : 'server.form.invalid_section_type',
                 Response::HTTP_BAD_REQUEST
             );
         }
@@ -165,47 +169,31 @@ class FormValidationService extends BaseService
     public function assertPayloadShape(array $formData, bool $hasFiles = false): void
     {
         if (empty($formData) && !$hasFiles) {
-            throw new ServiceException(
-                'Form data cannot be empty',
-                Response::HTTP_BAD_REQUEST
-            );
+            throw ServiceException::keyed('empty_form_data', 'server.form.empty_form_data', Response::HTTP_BAD_REQUEST);
         }
 
         // Check for potentially dangerous fields
         $forbiddenFields = ['id', 'timestamp', 'id_action_trigger_types'];
         foreach ($forbiddenFields as $forbiddenField) {
             if (array_key_exists($forbiddenField, $formData)) {
-                throw new ServiceException(
-                    "Field '{$forbiddenField}' is not allowed in form data",
-                    Response::HTTP_BAD_REQUEST,
-                    ['reason' => 'protected_field', 'fields' => [$forbiddenField]],
-                );
+                throw ServiceException::keyed('protected_field', 'server.form.field_not_allowed', Response::HTTP_BAD_REQUEST, ['reason' => 'protected_field', 'fields' => [$forbiddenField]], ['field' => (string) $forbiddenField]);
             }
         }
 
         // Validate data types and lengths
         foreach ($formData as $fieldName => $fieldValue) {
             if (!is_string($fieldName)) {
-                throw new ServiceException(
-                    'Field names must be strings',
-                    Response::HTTP_BAD_REQUEST
-                );
+                throw ServiceException::keyed('field_name_not_string', 'server.form.field_name_not_string', Response::HTTP_BAD_REQUEST);
             }
 
             if (strlen($fieldName) > 255) {
-                throw new ServiceException(
-                    "Field name '{$fieldName}' is too long (max 255 characters)",
-                    Response::HTTP_BAD_REQUEST
-                );
+                throw ServiceException::keyed('field_name_too_long', 'server.form.field_name_too_long', Response::HTTP_BAD_REQUEST, null, ['field' => (string) $fieldName]);
             }
 
             // Translation arrays: a list of {language_id, value}
             if (is_array($fieldValue) && !empty($fieldValue) && is_array($fieldValue[0] ?? null) && isset($fieldValue[0]['language_id'])) {
                 if (!$this->isValidTranslationArray($fieldValue)) {
-                    throw new ServiceException(
-                        "Field '{$fieldName}' contains invalid translation data format",
-                        Response::HTTP_BAD_REQUEST
-                    );
+                    throw ServiceException::keyed('invalid_translation_format', 'server.form.invalid_translation_format', Response::HTTP_BAD_REQUEST, null, ['field' => (string) $fieldName]);
                 }
                 continue;
             }
@@ -213,17 +201,11 @@ class FormValidationService extends BaseService
             // An empty value is "nothing chosen" (an empty list of a multi select, no file): the input rules decide
             // whether that is acceptable. Anything else must be a scalar or a list of scalars.
             if ($fieldValue !== null && !is_scalar($fieldValue) && !$this->isScalarList($fieldValue)) {
-                throw new ServiceException(
-                    "Field '{$fieldName}' must contain a scalar value",
-                    Response::HTTP_BAD_REQUEST
-                );
+                throw ServiceException::keyed('value_not_scalar', 'server.form.value_not_scalar', Response::HTTP_BAD_REQUEST, null, ['field' => (string) $fieldName]);
             }
 
             if (is_scalar($fieldValue) && strlen((string) $fieldValue) > 65535) { // TEXT field limit
-                throw new ServiceException(
-                    "Field '{$fieldName}' value is too long (max 65535 characters)",
-                    Response::HTTP_BAD_REQUEST
-                );
+                throw ServiceException::keyed('value_too_long', 'server.form.value_too_long', Response::HTTP_BAD_REQUEST, null, ['field' => (string) $fieldName]);
             }
         }
     }
@@ -262,7 +244,7 @@ class FormValidationService extends BaseService
         }
 
         if ($occurrencePaths === []) {
-            $this->throwForbidden('Section does not belong to this page');
+            throw ServiceException::keyed('section_not_on_page', 'server.form.section_not_on_page', Response::HTTP_FORBIDDEN);
         }
 
         $visible = [];
@@ -280,7 +262,7 @@ class FormValidationService extends BaseService
         }
 
         if ($visible === []) {
-            $this->throwForbidden('This form is not available');
+            throw ServiceException::keyed('form_not_available', 'server.form.form_not_available', Response::HTTP_FORBIDDEN);
         }
 
         return $visible;
@@ -328,12 +310,13 @@ class FormValidationService extends BaseService
     }
 
     /**
-     * Evaluate one tree row's condition for the current visitor. No condition
-     * means visible; a condition that cannot be evaluated fails closed.
+     * Evaluate one tree row's condition for the current visitor, in the language of the request (the given language,
+     * else the request's `language_id`, as the render does), so a form is accepted exactly where it is shown (F505).
+     * No condition means visible; a condition that cannot be evaluated fails closed.
      *
      * @param array<array-key, mixed> $row
      */
-    public function conditionHolds(array $row): bool
+    public function conditionHolds(array $row, ?int $languageId = null): bool
     {
         $condition = $row['condition'] ?? null;
         if ($condition === null || $condition === '' || (!is_string($condition) && !is_array($condition))) {
@@ -343,7 +326,8 @@ class FormValidationService extends BaseService
         $result = $this->conditionService->evaluateCondition(
             $condition,
             null,
-            $this->asString($row['section_name'] ?? 'section')
+            $this->asString($row['section_name'] ?? 'section'),
+            $this->requestLanguage->languageId($languageId)
         );
 
         return ($result['result'] ?? false) === true;
@@ -355,7 +339,7 @@ class FormValidationService extends BaseService
     private function ownEntriesOnlyOf(EffectivePage $effective, int $sectionId): bool
     {
         $stored = $effective->rawFields($sectionId)['own_entries_only'] ?? [];
-        $content = $stored === [] ? null : ($stored[1] ?? $stored[array_key_first($stored)]);
+        $content = $stored[PropertyStore::NO_LANGUAGE] ?? null;
 
         return ($content ?? '1') === '1';
     }
@@ -368,7 +352,7 @@ class FormValidationService extends BaseService
     private function allowOnBehalfOf(EffectivePage $effective, int $sectionId): bool
     {
         $stored = $effective->rawFields($sectionId)['allow_on_behalf'] ?? [];
-        $content = $stored === [] ? null : ($stored[1] ?? $stored[array_key_first($stored)]);
+        $content = $stored[PropertyStore::NO_LANGUAGE] ?? null;
 
         return ($content ?? '0') === '1';
     }

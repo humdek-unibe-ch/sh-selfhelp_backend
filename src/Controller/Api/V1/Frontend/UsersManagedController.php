@@ -43,7 +43,7 @@ class UsersManagedController extends AbstractController
         try {
             $callerId = $this->userContext->getCurrentUser()?->getId();
             if ($callerId === null) {
-                return $this->responseFormatter->formatError('Authentication required', Response::HTTP_UNAUTHORIZED);
+                return $this->responseFormatter->formatError('authentication_required', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.authentication_required');
             }
 
             $search = $request->query->get('search');

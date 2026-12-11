@@ -12,7 +12,6 @@ namespace App\Tests\Controller\Api\V1\Frontend;
 use App\Entity\Field;
 use App\Entity\Language;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Service\ACL\ACLService;
@@ -190,17 +189,8 @@ final class FormFileFieldSubmitTest extends QaWebTestCase
         $link->setPosition(10);
         $this->em->persist($link);
 
-        $nameField = $this->em->getRepository(Field::class)->findOneBy(['name' => 'name']);
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Field::class, $nameField);
-        self::assertInstanceOf(Language::class, $language);
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($child);
-        $translation->setField($nameField);
-        $translation->setLanguage($language);
-        $translation->setContent($inputName);
-        $this->em->persist($translation);
         $this->em->flush();
+        $this->pages->setSectionField($child, 'name', $inputName);
 
         return $child;
     }
