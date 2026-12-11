@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Core\BaseService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -71,7 +72,8 @@ final class RevisionJournalEraser extends BaseService
     {
         $db = $this->connection();
         $params['kind'] = $adapter->kind();
-        $scopes = '(SELECT DISTINCT sr.scope_key FROM revisions sr WHERE sr.kind = :kind AND sr.item_id IN (' . $itemIdsSql . '))';
+        $kindId = LookupCodeSql::revisionKindId(':kind');
+        $scopes = '(SELECT DISTINCT sr.scope_key FROM revisions sr WHERE sr.id_revision_kinds = ' . $kindId . ' AND sr.item_id IN (' . $itemIdsSql . '))';
 
         $fileKeys = $this->fileKeys($adapter, [
             'SELECT v.content FROM revision_values v JOIN ' . $scopes . ' s ON s.scope_key = v.scope_key WHERE v.content LIKE :marker',
@@ -79,7 +81,7 @@ final class RevisionJournalEraser extends BaseService
 
         $changes = (int) $db->executeStatement(
             'DELETE ch FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions'
-            . ' WHERE rv.kind = :kind AND rv.item_id IN (' . $itemIdsSql . ')',
+            . ' WHERE rv.id_revision_kinds = ' . $kindId . ' AND rv.item_id IN (' . $itemIdsSql . ')',
             $params,
             $types,
         );
@@ -90,7 +92,7 @@ final class RevisionJournalEraser extends BaseService
             $types,
         );
         $revisions = (int) $db->executeStatement(
-            'DELETE FROM revisions WHERE kind = :kind AND item_id IN (' . $itemIdsSql . ')',
+            'DELETE FROM revisions WHERE id_revision_kinds = ' . $kindId . ' AND item_id IN (' . $itemIdsSql . ')',
             $params,
             $types,
         );

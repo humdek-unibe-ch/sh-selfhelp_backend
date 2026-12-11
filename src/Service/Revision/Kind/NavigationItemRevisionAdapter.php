@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision\Kind;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Revision\RevisionPart;
 
 /**
@@ -77,7 +78,8 @@ final class NavigationItemRevisionAdapter extends SqlKindAdapter
         // the English label is one change, not three.
         $titles = ['label' => 'Label', 'description' => 'Description', 'aria_label' => 'Accessible label'];
         foreach ($this->connection()->fetchAllAssociative(
-            "SELECT id_languages, text_key, content FROM texts WHERE owner_kind = 'navigation_item' AND owner_id = :id"
+            'SELECT id_languages, text_key, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'navigation_item'")
+            . ' AND owner_id = :id'
             . ' ORDER BY id_languages, text_key',
             ['id' => $itemId],
         ) as $text) {

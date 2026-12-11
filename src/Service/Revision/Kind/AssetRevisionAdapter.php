@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision\Kind;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Revision\RevisionPart;
 
 /**
@@ -74,7 +75,8 @@ final class AssetRevisionAdapter extends SqlKindAdapter
 
         // The alt per language (owner `asset` of the text store)
         foreach ($this->connection()->fetchAllAssociative(
-            "SELECT id_languages, content FROM texts WHERE owner_kind = 'asset' AND owner_id = :id AND text_key = 'alt'"
+            'SELECT id_languages, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'asset'")
+            . " AND owner_id = :id AND text_key = 'alt'"
             . ' ORDER BY id_languages',
             ['id' => $itemId],
         ) as $text) {

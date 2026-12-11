@@ -12,6 +12,7 @@ namespace App\Plugin\Revision;
 use App\Exception\ServiceException;
 use App\Plugin\Registry\PluginRegistryService;
 use App\Plugin\Resource\RegisteredResourceTypes;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Revision\RevisionDraft;
 use App\Service\Revision\RevisionJournal;
@@ -339,7 +340,7 @@ final class PluginRevisionJournal implements PluginRevisionJournalInterface
     private function lockedCurrentVersion(string $kind, int $id): int
     {
         $version = $this->connection->fetchOne(
-            'SELECT MAX(version) FROM revisions WHERE kind = :kind AND item_id = :item FOR UPDATE',
+            'SELECT MAX(version) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item FOR UPDATE',
             ['kind' => $kind, 'item' => $id],
         );
 
@@ -350,7 +351,7 @@ final class PluginRevisionJournal implements PluginRevisionJournalInterface
     {
         $operation = $this->connection->fetchOne(
             'SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations'
-            . ' WHERE r.kind = :kind AND r.item_id = :item AND r.version = :version',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item AND r.version = :version',
             ['kind' => $kind, 'item' => $id, 'version' => $version],
         );
 

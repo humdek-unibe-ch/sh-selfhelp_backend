@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision\Kind;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Revision\RevisionPart;
 
 /**
@@ -35,7 +36,7 @@ final class GlobalValuesRevisionAdapter extends SqlKindAdapter
     public function lockSql(): string
     {
         // The rows of the set and the gap around them (index idx_texts_owner): a second writer waits, and so does an insert
-        return "SELECT id FROM texts WHERE owner_kind = 'global' AND owner_id = :id FOR UPDATE";
+        return 'SELECT id FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'global'") . ' AND owner_id = :id FOR UPDATE';
     }
 
     /**
@@ -45,7 +46,8 @@ final class GlobalValuesRevisionAdapter extends SqlKindAdapter
     {
         $state = [];
         foreach ($this->connection()->fetchAllAssociative(
-            "SELECT text_key, id_languages, content FROM texts WHERE owner_kind = 'global' AND owner_id = :id ORDER BY text_key, id_languages",
+            'SELECT text_key, id_languages, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'global'")
+            . ' AND owner_id = :id ORDER BY text_key, id_languages',
             ['id' => $itemId],
         ) as $text) {
             $name = $this->text($text['text_key']);

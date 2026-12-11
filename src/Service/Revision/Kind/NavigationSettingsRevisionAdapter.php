@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision\Kind;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Revision\RevisionPart;
 
 /**
@@ -86,7 +87,8 @@ final class NavigationSettingsRevisionAdapter extends SqlKindAdapter
 
         // The logo alt per language (owner `navigation_settings` of the text store)
         foreach ($this->connection()->fetchAllAssociative(
-            "SELECT id_languages, content FROM texts WHERE owner_kind = 'navigation_settings' AND owner_id = 0 AND text_key = 'logo_alt' ORDER BY id_languages",
+            'SELECT id_languages, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'navigation_settings'")
+            . " AND owner_id = 0 AND text_key = 'logo_alt' ORDER BY id_languages",
         ) as $text) {
             $content = $this->text($text['content']);
             if ($content !== '') {

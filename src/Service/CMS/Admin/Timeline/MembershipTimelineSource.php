@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin\Timeline;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionBlinding;
 use App\Service\CMS\OnBehalf\UserLabel;
 use App\Service\Core\LookupService;
@@ -98,7 +99,8 @@ final class MembershipTimelineSource
             . ' FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations'
             . ' LEFT JOIN users au ON au.id = r.id_users'
-            . " WHERE r.kind = 'membership' AND r.item_id = :user AND r.hidden_at IS NULL AND op.lookup_code <> :baseline"
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId("'membership'")
+            . ' AND r.item_id = :user AND r.hidden_at IS NULL AND op.lookup_code <> :baseline'
             . ' AND EXISTS (SELECT 1 FROM revision_changes ch WHERE ch.id_revisions = r.id AND ch.is_snapshot = 0 AND ch.path IN (:paths))'
             . '%s%s ORDER BY r.created_at DESC, r.id DESC LIMIT %d',
             UserLabel::sql('au'),

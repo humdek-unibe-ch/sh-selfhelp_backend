@@ -11,6 +11,7 @@ use App\Entity\Action;
 use App\Exception\ServiceException;
 use App\Plugin\ScheduledJob\PluginActionJobTypes;
 use App\Repository\ActionRepository;
+use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionAccessService;
 use App\Service\Action\ActionBlinding;
 use App\Service\Action\ActionPlanner;
@@ -357,7 +358,8 @@ class AdminActionReader extends BaseService
             return [];
         }
         $rows = $this->connection()->fetchAllAssociative(
-            'SELECT item_id, MAX(version) AS version FROM revisions WHERE kind = :kind AND item_id IN (:ids) GROUP BY item_id',
+            'SELECT item_id, MAX(version) AS version FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind')
+            . ' AND item_id IN (:ids) GROUP BY item_id',
             ['kind' => ActionRevisionAdapter::KIND, 'ids' => $actionIds],
             ['ids' => ArrayParameterType::INTEGER],
         );

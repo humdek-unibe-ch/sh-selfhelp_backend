@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\DataRevision;
 
+use App\Repository\LookupCodeSql;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -97,7 +98,8 @@ final class RecordContentRefReader
         $seeds = [];
         foreach (array_chunk($recordIds, self::CHUNK) as $chunk) {
             $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-                'SELECT item_id, random_seed FROM revisions WHERE kind = :kind AND item_id IN (:ids) AND random_seed IS NOT NULL ORDER BY item_id, version',
+                'SELECT item_id, random_seed FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind')
+                . ' AND item_id IN (:ids) AND random_seed IS NOT NULL ORDER BY item_id, version',
                 ['kind' => RecordRevisionAdapter::KIND, 'ids' => $chunk],
                 ['ids' => ArrayParameterType::INTEGER],
             );

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin\Timeline;
 
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\OnBehalf\UserLabel;
 use App\Service\Core\LookupService;
 use App\Service\Revision\ActorKind;
@@ -116,7 +117,8 @@ final class RecordTimelineSource
             . ' LEFT JOIN users ou ON ou.id = r.id_owner_users'
             . ' LEFT JOIN data_rows dr ON dr.id = r.item_id'
             . ' LEFT JOIN data_tables dt ON dt.id = dr.id_data_tables'
-            . " WHERE r.kind = 'record' AND r.hidden_at IS NULL AND op.lookup_code IN (:operations) AND %s%s"
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId("'record'")
+            . ' AND r.hidden_at IS NULL AND op.lookup_code IN (:operations) AND %s%s'
             . ' ORDER BY r.created_at DESC, r.id DESC LIMIT %d',
             UserLabel::sql('au'),
             UserLabel::sql('ou'),

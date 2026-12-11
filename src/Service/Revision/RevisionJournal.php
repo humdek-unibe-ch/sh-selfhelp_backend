@@ -24,7 +24,7 @@ use Doctrine\DBAL\ParameterType;
  * Writing. The caller owns the item and its version: it holds the item locked, advances the version, and then
  * calls {@see self::append()} (a change) or {@see self::appendSnapshot()} (a starting point) inside the
  * transaction of the change, so data, version and history commit or roll back together. A revision exists only
- * for a change that was persisted; the unique `(kind, item_id, version)` means two writers can never both
+ * for a change that was persisted; the unique `(id_revision_kinds, item_id, version)` means two writers can never both
  * create the same version.
  *
  * Storage. Changes point at values; an unchanged part costs nothing and a value that comes back (a revert) reuses

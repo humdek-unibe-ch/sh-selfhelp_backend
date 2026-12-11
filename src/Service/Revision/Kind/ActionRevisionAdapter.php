@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Revision\Kind;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Revision\RevisionPart;
 
 /**
@@ -74,7 +75,8 @@ final class ActionRevisionAdapter extends SqlKindAdapter
 
         foreach ($this->connection()->fetchAllAssociative(
             // The texts of the action (owner `action` of the text store)
-            "SELECT text_key, id_languages, content FROM texts WHERE owner_kind = 'action' AND owner_id = :id ORDER BY text_key, id_languages",
+            'SELECT text_key, id_languages, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'action'")
+            . ' AND owner_id = :id ORDER BY text_key, id_languages',
             ['id' => $itemId],
         ) as $translation) {
             $this->put(
