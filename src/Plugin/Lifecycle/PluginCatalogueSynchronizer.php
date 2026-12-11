@@ -13,6 +13,7 @@ use App\Entity\Plugin\Plugin;
 use App\Plugin\Lookup\LookupExtensionPolicy;
 use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\RoleRevisionAdapter;
 use App\Service\Revision\RevisionRecorder;
@@ -55,6 +56,10 @@ use Doctrine\DBAL\Connection;
  *     longer lists. Styles,
  *     fields, field types and style groups are never removed on update,
  *     because sections may still use them.
+ *   - The five settings of a section ({@see SectionSettings}) belong to
+ *     every style (rule 5.2a): a manifest need not list them, each style
+ *     gets them, and the end of every sync links them to any style that
+ *     still misses one. No sync removes them.
  */
 final class PluginCatalogueSynchronizer
 {
@@ -84,7 +89,7 @@ final class PluginCatalogueSynchronizer
             // F248: first give back the rows this plugin owned before its last uninstall.
             $reclaimed = $this->ownership->reclaim($context->pluginId, $context->pluginRowId);
 
-            return [
+            $counts = [
                 'reclaimed' => $reclaimed,
                 'style_groups' => $this->syncStyleGroups($context, $manifest->getStyleGroups()),
                 'field_types' => $this->syncFieldTypes($context, $manifest->getFieldTypes()),
@@ -97,6 +102,11 @@ final class PluginCatalogueSynchronizer
                     ? $this->syncLookups($context, $manifest->getLookupExtensions())
                     : 0,
             ];
+
+            // Rule 5.2a: every style carries the five settings of a section, also a style a plugin migration inserted itself.
+            $this->linkSettingsFieldsToEveryStyle();
+
+            return $counts;
         });
     }
 
@@ -165,7 +175,7 @@ final class PluginCatalogueSynchronizer
 
             $values = [
                 'id_field_types' => $typeId,
-                'display' => self::optionalBool($field, 'translatable') ? 1 : 0,
+                'translatable' => self::optionalBool($field, 'translatable') ? 1 : 0,
                 'config' => self::encodeConfig($field, $context, $name),
             ];
             $row = $this->fetchRow('SELECT id, id_plugins FROM fields WHERE name = :name', ['name' => $name]);
@@ -232,6 +242,7 @@ final class PluginCatalogueSynchronizer
                 $styleId = $row['id'];
             }
 
+            $this->linkSettingsFields($styleId);
             if (array_key_exists('fields', $style) && is_array($style['fields'])) {
                 $this->syncStyleFields($context, $name, $styleId, $style['fields']);
             }
@@ -298,15 +309,49 @@ final class PluginCatalogueSynchronizer
             $keptFieldIds[] = $field['id'];
         }
 
-        $sql = 'DELETE FROM rel_fields_styles WHERE id_styles = :style';
-        $params = ['style' => $styleId];
-        $types = [];
+        // The five settings of a section belong to every style, the manifest lists them or not
+        $sql = 'DELETE FROM rel_fields_styles WHERE id_styles = :style'
+            . ' AND id_fields NOT IN (SELECT id FROM fields WHERE name IN (:settings))';
+        $params = ['style' => $styleId, 'settings' => SectionSettings::NAMES];
+        $types = ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING];
         if ($keptFieldIds !== []) {
             $sql .= ' AND id_fields NOT IN (:kept)';
             $params['kept'] = $keptFieldIds;
             $types['kept'] = \Doctrine\DBAL\ArrayParameterType::INTEGER;
         }
         $this->connection->executeStatement($sql, $params, $types);
+    }
+
+    /**
+     * The five settings of a section ({@see SectionSettings}) are fields every style carries: link them to the style
+     * of a plugin as well, with the help text the links of the core styles have. A link that exists stays as it is.
+     */
+    private function linkSettingsFields(int $styleId): void
+    {
+        $this->connection->executeStatement(
+            'INSERT IGNORE INTO rel_fields_styles (id_styles, id_fields, default_value, help, disabled, hidden, title) '
+            . 'SELECT :style, f.id, NULL, MAX(rfs.help), 0, 0, NULL FROM fields f '
+            . 'LEFT JOIN rel_fields_styles rfs ON rfs.id_fields = f.id WHERE f.name IN (:settings) GROUP BY f.id',
+            ['style' => $styleId, 'settings' => SectionSettings::NAMES],
+            ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING],
+        );
+    }
+
+    /**
+     * Rule 5.2a, the end of every sync: a style of `styles` that still misses one of the five settings gets the link
+     * (a plugin migration that inserts its style itself does not know the settings). A link that exists stays as it is;
+     * the help text is the one the links of the core styles have.
+     */
+    private function linkSettingsFieldsToEveryStyle(): void
+    {
+        $this->connection->executeStatement(
+            'INSERT IGNORE INTO rel_fields_styles (id_styles, id_fields, default_value, help, disabled, hidden, title) '
+            . 'SELECT s.id, f.id, NULL, h.help, 0, 0, NULL FROM styles s CROSS JOIN fields f '
+            . 'LEFT JOIN (SELECT id_fields, MAX(help) AS help FROM rel_fields_styles GROUP BY id_fields) h ON h.id_fields = f.id '
+            . 'WHERE f.name IN (:settings)',
+            ['settings' => SectionSettings::NAMES],
+            ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING],
+        );
     }
 
     /** @param array<int, array<string,mixed>> $permissions */

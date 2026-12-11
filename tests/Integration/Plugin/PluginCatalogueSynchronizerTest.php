@@ -16,6 +16,7 @@ use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Lifecycle\PluginOperationRecorder;
 use App\Plugin\Lifecycle\PluginPurger;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\LookupService;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
@@ -71,9 +72,9 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         );
 
         self::assertSame(
-            ['qa_catalogue_field', 'title'],
+            $this->withSettings(['qa_catalogue_field', 'title']),
             $this->styleFieldNames('qa-catalogue-style'),
-            'the style is linked to its own field and to the core title field'
+            'the style is linked to its own field, to the core title field and to the five settings every style carries'
         );
         self::assertSame('Field title', $this->connection->fetchOne(
             'SELECT rfs.title FROM rel_fields_styles rfs JOIN styles s ON s.id = rfs.id_styles '
@@ -109,7 +110,11 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
 
         self::assertSame($styleId, $this->idOf('styles', 'qa-catalogue-style-renamed'), 'the style row is renamed, not replaced');
         self::assertSame($fieldId, $this->idOf('fields', 'qa_catalogue_field_renamed'), 'the field row is renamed, so section values stay attached');
-        self::assertSame(['qa_catalogue_field_renamed'], $this->styleFieldNames('qa-catalogue-style-renamed'), 'the core field link is removed');
+        self::assertSame(
+            $this->withSettings(['qa_catalogue_field_renamed']),
+            $this->styleFieldNames('qa-catalogue-style-renamed'),
+            'the core field link is removed, the five settings stay'
+        );
         self::assertNull($this->idOf('permissions', 'qa.catalogue.manage'), 'a permission no longer declared is removed');
         self::assertSame(1, $this->rowCount(
             'SELECT COUNT(*) FROM lookups WHERE id_plugins = :p',
@@ -125,7 +130,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         unset($data['styleGroups'], $data['fieldTypes'], $data['fields'], $data['styles'][0]['fields'], $data['permissions'], $data['lookups']);
         $this->synchronizer->sync($this->plugin, new PluginManifest($data));
 
-        self::assertSame(['qa_catalogue_field', 'title'], $this->styleFieldNames('qa-catalogue-style'));
+        self::assertSame($this->withSettings(['qa_catalogue_field', 'title']), $this->styleFieldNames('qa-catalogue-style'));
         self::assertNotNull($this->idOf('fields', 'qa_catalogue_field'));
         self::assertNotNull($this->idOf('permissions', 'qa.catalogue.manage'), 'no `permissions` key: the plugin permissions stay');
         self::assertSame(2, $this->rowCount(
@@ -444,6 +449,21 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
             }
         }
         return $names;
+    }
+
+    /**
+     * The fields a style is linked to: the ones the manifest lists and the five settings every style carries (rule 5.2a).
+     *
+     * @param list<string> $names
+     *
+     * @return list<string>
+     */
+    private function withSettings(array $names): array
+    {
+        $all = array_merge($names, SectionSettings::NAMES);
+        sort($all);
+
+        return $all;
     }
 
     private function permissionHasRole(string $permission, string $role): bool

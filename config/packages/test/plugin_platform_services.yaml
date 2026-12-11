@@ -21,6 +21,11 @@ services:
         alias: App\Plugin\Settings\PluginSettingsInterface
         public: true
 
+    # The texts of a plugin's items (owner `res:<type>`).
+    test.plugin_texts:
+        alias: App\Plugin\Text\PluginTextServiceInterface
+        public: true
+
     # The history of a plugin's items (C8) and the seed of a plugin's random draw (C14): two more
     # interfaces only a plugin calls (the host reads the journal through its own classes).
     test.plugin_revision_journal:
