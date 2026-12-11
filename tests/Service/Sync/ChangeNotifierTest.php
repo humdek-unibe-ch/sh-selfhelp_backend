@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Sync;
 
+use App\Service\CMS\AssetTexts;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
 use App\Entity\User;
@@ -21,8 +22,8 @@ use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AdminAssetWriter;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\CMS\Admin\AssetUploadInspector;
 use App\Service\Core\DeletedMarker;
-use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Revision\Kind\AssetRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
@@ -194,6 +195,7 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $this->service(AssetAccessService::class),
             $storage,
             $this->service(RevisionHistoryService::class),
+            $this->service(AssetTexts::class),
         );
         $folders = new AdminAssetFolderService(
             $repository,
@@ -208,7 +210,7 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $repository,
             $entityManager,
             $this->service(TransactionService::class),
-            $this->service(LookupService::class),
+            $this->service(AssetUploadInspector::class),
             $this->service(CacheService::class),
             $this->service(AssetAccessService::class),
             $storage,
@@ -219,6 +221,7 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $this->service(UserContextService::class),
             $reader,
             $folders,
+            $this->service(AssetTexts::class),
         );
 
         return new AdminAssetService($reader, $folders, $writer);

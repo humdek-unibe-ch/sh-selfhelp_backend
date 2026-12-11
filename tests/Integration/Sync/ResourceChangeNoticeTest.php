@@ -186,8 +186,8 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
         foreach ([$closed, $open, $blind] as $page) {
             $versions->createAndPublishVersion((int) $page->getId());
             $this->em->getConnection()->executeStatement(
-                'UPDATE sections_fields_translation t JOIN fields f ON f.id = t.id_fields SET t.content = \'\''
-                . ' WHERE f.name = ? AND t.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)',
+                'UPDATE section_properties sp JOIN fields f ON f.id = sp.id_fields SET sp.content = \'\''
+                . ' WHERE f.name = ? AND sp.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)',
                 [QaItemPluginFixture::FIELD, (int) $page->getId()],
             );
         }

@@ -165,14 +165,20 @@ final class ResourceReadIndex
         }
 
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT t.id_sections AS section_id, st.name AS style_name, f.name AS field_name, t.content AS content'
-            . ' FROM sections_fields_translation t'
-            . ' JOIN fields f ON f.id = t.id_fields'
-            . ' JOIN sections s ON s.id = t.id_sections'
+            'SELECT p.id_sections AS section_id, st.name AS style_name, f.name AS field_name, p.content AS content'
+            . ' FROM section_properties p'
+            . ' JOIN fields f ON f.id = p.id_fields'
+            . ' JOIN sections s ON s.id = p.id_sections'
             . ' JOIN styles st ON st.id = s.id_styles'
-            . ' WHERE st.name IN (?) AND f.name IN (?)',
-            [array_keys($map), array_values($fieldNames)],
-            [ArrayParameterType::STRING, ArrayParameterType::STRING],
+            . ' WHERE st.name IN (?) AND f.name IN (?)'
+            . ' UNION ALL'
+            . ' SELECT t.owner_id, st.name, t.text_key, t.content'
+            . ' FROM texts t'
+            . ' JOIN sections s ON s.id = t.owner_id'
+            . ' JOIN styles st ON st.id = s.id_styles'
+            . " WHERE t.owner_kind = 'section' AND st.name IN (?) AND t.text_key IN (?)",
+            [array_keys($map), array_values($fieldNames), array_keys($map), array_values($fieldNames)],
+            [ArrayParameterType::STRING, ArrayParameterType::STRING, ArrayParameterType::STRING, ArrayParameterType::STRING],
         );
 
         /** @var array<int, array<string, array<int, int>>> $bySection section id => type => ids */

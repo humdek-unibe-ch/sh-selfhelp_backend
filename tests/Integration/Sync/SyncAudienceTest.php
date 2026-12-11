@@ -257,7 +257,7 @@ final class SyncAudienceTest extends QaKernelTestCase
         $versions->createAndPublishVersion((int) $page->getId());
         // The author now removes the table from the draft: the published page still reads it.
         $this->em->getConnection()->executeStatement(
-            "UPDATE sections_fields_translation t JOIN fields f ON f.id = t.id_fields SET t.content = '' WHERE f.name = 'data_table' AND t.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)",
+            "UPDATE section_properties sp JOIN fields f ON f.id = sp.id_fields SET sp.content = '' WHERE f.name = 'data_table' AND sp.id_sections IN (SELECT id_sections FROM rel_pages_sections WHERE id_pages = ?)",
             [(int) $page->getId()],
         );
         $this->service(PageTableReadIndex::class)->invalidate();
