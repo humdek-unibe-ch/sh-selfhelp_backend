@@ -7,10 +7,10 @@
 
 namespace App\Service\CMS\Admin;
 
+use App\Navigation\NavigationSettingsTexts;
 use App\Entity\Language;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
-use App\Entity\NavigationMenuItemTranslation;
 use App\Entity\NavigationSettings;
 use App\Entity\Page;
 use App\Exception\ServiceException;
@@ -20,12 +20,9 @@ use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Repository\LanguageRepository;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
-use App\Repository\PageRepository;
 use App\Service\CMS\NavigationMenuService;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
@@ -42,12 +39,12 @@ use Symfony\Component\HttpFoundation\Response;
 class NavigationBundleImporter extends BaseService
 {
     public function __construct(
+        private readonly NavigationSettingsTexts $settingsTexts,
         private readonly EntityManagerInterface $entityManager,
         private readonly ManagerRegistry $managerRegistry,
         private readonly NavigationMenuItemRepository $navigationMenuItemRepository,
-        private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
         private readonly NavigationSettingsRepository $navigationSettingsRepository,
-        private readonly PageRepository $pageRepository,
+        private readonly BundleReferences $references,
         private readonly LookupService $lookupService,
         private readonly NavigationMenuService $navigationMenuService,
         private readonly NavigationMenuItemTranslationSupport $translationSupport,
@@ -72,11 +69,20 @@ class NavigationBundleImporter extends BaseService
      */
     public function importBundle(array $bundle, array $options = []): array
     {
+        // The validation refuses another format or version first (`400 bundle_format`, `400 bundle_version`)
         $validation = $this->validator->validateImport($bundle, $options);
-        // C10: text under the language-independent locale answers 400 with the items, before the generic 422.
-        TranslatableWriteGuard::assertNoRefusedIssues($validation['issues']);
+        // A page a menu item names that neither the bundle nor this install has refuses the whole import
+        $references = array_values(array_filter($validation['issues'], static fn (array $issue): bool => $issue['code'] === BundleEnvelope::CODE_REFERENCE));
+        if ($references !== []) {
+            throw BundleEnvelope::referenceRefusal(array_map(static fn (array $issue): array => [
+                'path' => 'menus.' . (string) $issue['menu_key'],
+                'code' => BundleEnvelope::CODE_REFERENCE,
+                'message' => $issue['message'],
+            ], $references));
+        }
         if (!$validation['valid']) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'navigation_import_validation_failed',
                 'Navigation import validation failed.',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 ['issues' => $validation['issues']],
@@ -103,8 +109,8 @@ class NavigationBundleImporter extends BaseService
             $embeddedPages = $this->bundleSupport->bundlePages($bundle);
             if ($embeddedPages !== []) {
                 $pageBundle = [
-                    'format' => PageExportImportService::BUNDLE_FORMAT,
-                    'version' => PageExportImportService::BUNDLE_VERSION,
+                    'format' => BundleEnvelope::FORMAT_PAGE,
+                    'version' => BundleEnvelope::VERSION,
                     'pages' => $embeddedPages,
                 ];
                 $pageResult = $this->pageExportImportService->importBundle(
@@ -157,7 +163,8 @@ class NavigationBundleImporter extends BaseService
                 $this->managerRegistry->resetManager();
             }
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'navigation_import_failed',
                 'Navigation import failed: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()],
@@ -295,7 +302,7 @@ class NavigationBundleImporter extends BaseService
         array &$refToEntity,
     ): ?NavigationMenuItem {
         $itemType = $this->asString($row['item_type'] ?? LookupService::NAVIGATION_ITEM_TYPE_PAGE);
-        $pageKeyword = $this->bundleSupport->prefixKeyword($keywordPrefix, $this->asString($row['page_keyword'] ?? ''));
+        $pageKeyword = $this->bundleSupport->prefixKeyword($keywordPrefix, BundleReferences::nameOf(BundleReferences::PAGE, $row['page'] ?? null) ?? '');
         $parentRef = $row['parent_ref'] ?? null;
         $parent = null;
         if (is_string($parentRef) && $parentRef !== '' && isset($refToEntity[$parentRef])) {
@@ -308,11 +315,8 @@ class NavigationBundleImporter extends BaseService
             if ($pageKeyword === '') {
                 return null;
             }
-            $page = $this->pageRepository->findOneBy(['keyword' => $pageKeyword]);
+            $page = $this->references->pageOf($pageKeyword);
             if (!$page instanceof Page) {
-                if ($missingMode === NavigationExportImportService::MISSING_PAGES_SKIP) {
-                    return null;
-                }
                 if ($missingMode === NavigationExportImportService::MISSING_PAGES_STUBS) {
                     $page = $this->createStubPage($pageKeyword);
                 } else {
@@ -377,8 +381,6 @@ class NavigationBundleImporter extends BaseService
         $item->setIcon(is_string($icon) && $icon !== '' ? $icon : null);
         $mobileIcon = $row['mobile_icon'] ?? null;
         $item->setMobileIcon(is_string($mobileIcon) && $mobileIcon !== '' ? $mobileIcon : null);
-        $label = $row['label'] ?? null;
-        $item->setLabel(is_string($label) && $label !== '' ? $label : null);
         $externalUrl = $row['external_url'] ?? null;
         $item->setExternalUrl(is_string($externalUrl) && $externalUrl !== '' ? $externalUrl : null);
 
@@ -410,27 +412,23 @@ class NavigationBundleImporter extends BaseService
      */
     private function syncImportedTranslations(NavigationMenuItem $item, array $row): void
     {
-        $translations = is_array($row['translations'] ?? null) ? $row['translations'] : [];
-        if ($translations === []) {
+        // `texts`: key => locale => text; a locale this install does not have is left out
+        $texts = is_array($row['texts'] ?? null) ? $row['texts'] : [];
+        if ($texts === []) {
             return;
         }
 
         $payloadTranslations = [];
-        foreach ($translations as $translation) {
-            if (!is_array($translation)) {
-                continue;
+        foreach (['label', 'description', 'aria_label'] as $key) {
+            $byLocale = is_array($texts[$key] ?? null) ? $texts[$key] : [];
+            foreach ($byLocale as $locale => $content) {
+                $languageId = $this->bundleSupport->resolveLanguageId((string) $locale);
+                if ($languageId === null || !is_string($content)) {
+                    continue;
+                }
+                $payloadTranslations[$languageId] ??= ['language_id' => $languageId, 'label' => null, 'description' => null, 'aria_label' => null];
+                $payloadTranslations[$languageId][$key] = $content;
             }
-            $locale = $this->asString($translation['locale'] ?? '');
-            $languageId = $this->bundleSupport->resolveLanguageId($locale);
-            if ($languageId === null) {
-                continue;
-            }
-            $payloadTranslations[$languageId] = [
-                'language_id' => $languageId,
-                'label' => $translation['label'] ?? null,
-                'description' => $translation['description'] ?? null,
-                'aria_label' => $translation['aria_label'] ?? null,
-            ];
         }
 
         $this->translationSupport->syncMenuItemTranslations($item, [
@@ -453,16 +451,6 @@ class NavigationBundleImporter extends BaseService
     {
         $items = [];
         foreach ($this->navigationMenuItemRepository->findActiveByMenu($menu) as $item) {
-            // Remove translations through the ORM too: the DB FK cascade would
-            // delete the rows anyway, but translation entities hydrated earlier
-            // (e.g. by an export in the same request) would stay managed and
-            // point at the removed item, breaking the final import flush.
-            $itemId = $item->getId();
-            if ($itemId !== null) {
-                foreach ($this->navigationMenuItemTranslationRepository->findByMenuItemId($itemId) as $translation) {
-                    $this->entityManager->remove($translation);
-                }
-            }
             $items[] = $item;
         }
         // Journal (kind navigation_item), door `import`: every removed item ends with a `delete` revision.
@@ -533,25 +521,38 @@ class NavigationBundleImporter extends BaseService
         }
 
         $pageFields = [
-            'web_guest_start_page_keyword' => 'setWebGuestStartPage',
-            'web_user_start_page_keyword' => 'setWebUserStartPage',
-            'mobile_guest_start_page_keyword' => 'setMobileGuestStartPage',
-            'mobile_user_start_page_keyword' => 'setMobileUserStartPage',
+            'web_guest_start_page' => 'setWebGuestStartPage',
+            'web_user_start_page' => 'setWebUserStartPage',
+            'mobile_guest_start_page' => 'setMobileGuestStartPage',
+            'mobile_user_start_page' => 'setMobileUserStartPage',
         ];
         foreach ($pageFields as $field => $setter) {
             if (!array_key_exists($field, $settingsPayload)) {
                 continue;
             }
-            $keyword = $settingsPayload[$field];
-            if ($keyword === null) {
+            if ($settingsPayload[$field] === null) {
                 $settings->{$setter}(null);
                 continue;
             }
-            if (!is_string($keyword) || $keyword === '') {
+            $keyword = BundleReferences::nameOf(BundleReferences::PAGE, $settingsPayload[$field]);
+            if ($keyword === null) {
                 continue;
             }
             $prefixed = $this->bundleSupport->prefixKeyword($keywordPrefix, $keyword);
-            $settings->{$setter}($this->pageRepository->findOneBy(['keyword' => $prefixed]));
+            $settings->{$setter}($this->references->pageOf($prefixed));
+        }
+
+        // The logo alt per locale (owner `navigation_settings`); a locale this install does not have is left out
+        $texts = is_array($settingsPayload['texts'] ?? null) ? $settingsPayload['texts'] : [];
+        if (is_array($texts[NavigationSettingsTexts::LOGO_ALT] ?? null)) {
+            $translations = [];
+            foreach ($texts[NavigationSettingsTexts::LOGO_ALT] as $locale => $content) {
+                $languageId = $this->bundleSupport->resolveLanguageId((string) $locale);
+                if ($languageId !== null && is_string($content)) {
+                    $translations[] = ['language_id' => $languageId, 'logo_alt' => $content];
+                }
+            }
+            $this->settingsTexts->replace($translations);
         }
     }
 

@@ -1,14 +1,14 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Import Navigation Request Schema",
-    "description": "Schema for validating/importing a portable navigation bundle (selfhelp/navigation-bundle v2.0)",
+    "description": "Schema for validating/importing a portable navigation bundle (selfhelp/navigation-bundle 3.0: another format answers 400 bundle_format, another version 400 bundle_version)",
     "type": "object",
     "properties": {
         "bundle": {
             "type": "object",
             "properties": {
-                "format": { "type": "string", "const": "selfhelp/navigation-bundle" },
-                "version": { "type": "string", "const": "2.0" },
+                "format": { "type": "string" },
+                "version": { "type": "string" },
                 "min_core_version": { "type": "string" },
                 "exported_at": { "type": "string" },
                 "core_version": { "type": "string" },
@@ -47,7 +47,8 @@
                 },
                 "missing_pages_mode": {
                     "type": "string",
-                    "enum": ["strict", "skip_missing", "create_stubs"],
+                    "enum": ["strict", "create_stubs"],
+                    "description": "strict (default): a page a menu item names that neither the bundle nor the install has refuses the import (400 bundle_reference); create_stubs: such a page is created empty",
                     "default": "strict"
                 },
                 "menu_policies": {
