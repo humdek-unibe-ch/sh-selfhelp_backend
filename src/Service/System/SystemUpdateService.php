@@ -105,7 +105,8 @@ class SystemUpdateService
             'actual_user_id' => $this->userContext->getActualUserId(),
         ]);
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'cross_instance_update',
             'Cross-instance update requests are not permitted. Update management is scoped to the current instance.',
             Response::HTTP_FORBIDDEN
         );
@@ -253,7 +254,8 @@ class SystemUpdateService
 
         $preflight = $this->getPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -262,7 +264,8 @@ class SystemUpdateService
         $database = $preflight['database'];
         $destructive = is_array($database) && ($database['destructive'] ?? false) === true;
         if ($destructive && !$acceptedRisk) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'migration_risk_not_accepted',
                 'This update includes destructive database migrations; you must accept the migration risk to proceed.',
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -327,7 +330,8 @@ class SystemUpdateService
 
         $preflight = $this->getFrontendPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Frontend update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -398,7 +402,8 @@ class SystemUpdateService
 
         $preflight = $this->getMobilePreviewPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Mobile-preview update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );

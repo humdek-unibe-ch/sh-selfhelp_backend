@@ -104,7 +104,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -171,7 +171,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target frontend version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target frontend version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -228,7 +228,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target mobile-preview version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target mobile-preview version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -288,7 +288,8 @@ class SystemController extends AbstractController
         $message = is_string($data['message'] ?? null) ? trim($data['message']) : '';
 
         if (!$enabled && $this->maintenanceModeService->isForcedByEnv()) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'maintenance_mode_enforced',
                 'Maintenance mode is enforced by server configuration (SELFHELP_MAINTENANCE_MODE) and cannot be disabled from the CMS. Clear it in the instance environment.',
                 Response::HTTP_CONFLICT
             );

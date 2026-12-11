@@ -56,8 +56,9 @@ class SystemManagerController extends AbstractController
         $operation = $this->systemUpdateService->claimPendingOperation();
         if ($operation === null) {
             return $this->responseFormatter->formatError(
-                'No pending update operation for this instance.',
-                Response::HTTP_NOT_FOUND
+                'no_pending_update',
+                Response::HTTP_NOT_FOUND,
+                message: 'No pending update operation for this instance.',
             );
         }
 
@@ -114,7 +115,7 @@ class SystemManagerController extends AbstractController
     {
         $configured = $this->managerToken;
         if ($configured === '') {
-            throw new ServiceException('Manager loop is not enabled for this instance.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('manager_loop_disabled', 'Manager loop is not enabled for this instance.', Response::HTTP_UNAUTHORIZED);
         }
 
         $header = (string) $request->headers->get('Authorization', '');
@@ -124,7 +125,7 @@ class SystemManagerController extends AbstractController
         }
 
         if ($presented === '' || !hash_equals($configured, $presented)) {
-            throw new ServiceException('Invalid manager token.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('invalid_manager_token', 'Invalid manager token.', Response::HTTP_UNAUTHORIZED);
         }
     }
 }

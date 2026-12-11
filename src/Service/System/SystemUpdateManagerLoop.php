@@ -242,7 +242,8 @@ class SystemUpdateManagerLoop
         $this->recordManagerSeen();
 
         if (!SystemUpdateOperation::isManagerWritableStatus($status)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_operation_status',
                 sprintf('Status "%s" is not a valid manager-writable operation status.', $status),
                 Response::HTTP_BAD_REQUEST
             );
@@ -255,11 +256,12 @@ class SystemUpdateManagerLoop
                 'operation_id' => $operationId,
                 'trusted_instance_id' => $instanceId,
             ]);
-            throw new ServiceException('Update operation not found for this instance.', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('update_operation_not_found_instance', 'Update operation not found for this instance.', Response::HTTP_NOT_FOUND);
         }
 
         if (SystemUpdateOperation::isTerminalStatus($operation->getStatus())) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_operation_finished',
                 'Update operation is already in a terminal state and cannot be updated further.',
                 Response::HTTP_CONFLICT
             );

@@ -51,15 +51,15 @@ final class AdminTestClockService extends BaseService
     {
         $callerId = $this->userContext->getCurrentUser()?->getId();
         if ($callerId === null) {
-            throw new ServiceException('Authentication required', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
         }
 
         $isTest = $this->entityManager->getConnection()->fetchOne('SELECT is_test FROM users WHERE id = :id', ['id' => $userId]);
         if ($isTest === false) {
-            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('user_not_found', 'User not found', Response::HTTP_NOT_FOUND);
         }
         if (!$this->userGuard->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-            throw new ServiceException('Access denied', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
         }
         if (!is_numeric($isTest) || (int) $isTest !== 1) {
             throw new ServiceException('not_a_test_user', Response::HTTP_BAD_REQUEST, ['code' => 'not_a_test_user']);

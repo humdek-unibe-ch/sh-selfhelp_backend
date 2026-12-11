@@ -58,9 +58,10 @@ final class HealthController extends AbstractController
             // unreachable is NOT ready to serve traffic. 503 is the
             // conventional "try again shortly" signal for orchestrators.
             return $this->responseFormatter->formatError(
-                'Database connection is not available.',
+                'database_unavailable',
                 Response::HTTP_SERVICE_UNAVAILABLE,
                 ['status' => 'degraded', 'database' => 'down'],
+                message: 'Database connection is not available.',
             );
         }
 

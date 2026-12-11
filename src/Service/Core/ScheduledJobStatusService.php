@@ -47,7 +47,7 @@ class ScheduledJobStatusService
     public function resolveDelivery(int $jobId, string $outcome, string $note, ?int $byUserId, string $transactionBy): ScheduledJob
     {
         if (!in_array($outcome, ['sent', 'resend'], true)) {
-            throw new ServiceException('The outcome must be "sent" or "resend".', Response::HTTP_BAD_REQUEST, ['reason' => 'invalid_outcome']);
+            throw ServiceException::withText('invalid_outcome', 'The outcome must be "sent" or "resend".', Response::HTTP_BAD_REQUEST, ['reason' => 'invalid_outcome']);
         }
 
         try {
@@ -57,14 +57,14 @@ class ScheduledJobStatusService
             $this->em->getConnection()->fetchOne('SELECT id FROM scheduled_jobs WHERE id = :id FOR UPDATE', ['id' => $jobId]);
             $job = $this->em->getRepository(ScheduledJob::class)->find($jobId);
             if (!$job instanceof ScheduledJob) {
-                throw new ServiceException('Scheduled job not found.', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('scheduled_job_not_found', 'Scheduled job not found.', Response::HTTP_NOT_FOUND);
             }
             $this->em->refresh($job);
             if ($job->getStatus()->getLookupCode() !== LookupService::SCHEDULED_JOBS_STATUS_DELIVERY_UNKNOWN) {
-                throw new ServiceException('The job is not waiting for a decision about its delivery.', Response::HTTP_CONFLICT, ['reason' => 'not_delivery_unknown']);
+                throw ServiceException::withText('not_delivery_unknown', 'The job is not waiting for a decision about its delivery.', Response::HTTP_CONFLICT, ['reason' => 'not_delivery_unknown']);
             }
             if ($outcome === 'resend' && $job->getRedactedAt() !== null) {
-                throw new ServiceException('The content of the job was removed; it cannot be sent again.', Response::HTTP_CONFLICT, ['reason' => 'job_redacted']);
+                throw ServiceException::withText('job_redacted', 'The content of the job was removed; it cannot be sent again.', Response::HTTP_CONFLICT, ['reason' => 'job_redacted']);
             }
 
             $now = $this->clock->realNow();

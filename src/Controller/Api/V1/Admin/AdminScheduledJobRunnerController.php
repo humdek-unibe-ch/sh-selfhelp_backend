@@ -19,7 +19,6 @@ use App\Service\JSON\JsonSchemaValidationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Admin API for the Docker scheduled-job runner: status, settings, enable,
@@ -48,10 +47,7 @@ class AdminScheduledJobRunnerController extends AbstractController
 
             return $this->responseFormatter->formatSuccess($payload, 'responses/admin/scheduled_jobs/runner_status');
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -73,9 +69,9 @@ class AdminScheduledJobRunnerController extends AbstractController
             // Let the ApiExceptionListener format the 400 schema-validation error.
             throw $e;
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -119,7 +115,7 @@ class AdminScheduledJobRunnerController extends AbstractController
                 'responses/admin/scheduled_jobs/runner_run_now'
             );
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -133,7 +129,7 @@ class AdminScheduledJobRunnerController extends AbstractController
                 'responses/admin/scheduled_jobs/runner_status'
             );
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 }
