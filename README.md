@@ -323,29 +323,30 @@ For the algorithm and on-the-wire payload details, see `docs/developer/13-acl-sy
 
 ## Mail Template System
 
-The mail template system is driven by a CMS page with keyword `sh-mail-config`. It centralises all email sender settings and per-email-type templates, with a four-layer resolution order.
+The sender settings of every mail are properties of the CMS page `sh-mail-config`; the subject and body of each mail
+type are **system texts** (`config/texts/mail.yaml`, [docs/reference/api/26-texts.md](docs/reference/api/26-texts.md)).
+`MailTemplateService::buildEmailConfig()` puts them together.
 
 ### Overview
 
 ```
-MailTemplateDefaults (hardcoded) → CMS global config → CMS per-type template → caller overrides
+MailTemplateDefaults sender constants -> sh-mail-config properties -> system texts (subject, body) -> caller overrides
 ```
-
-Each subsequent layer overrides the previous one. The hardcoded defaults in `MailTemplateDefaults` (constants + the `templates/emails/<type>.<locale>.html` files) guarantee that mail still works if an admin deletes every row in the CMS.
 
 ```php
 public function buildEmailConfig(
     string $type,
-    array $vars = [],       // {{placeholder}} values for subject + body interpolation
-    array $overrides = []   // last-wins overrides (e.g. recipient_emails)
+    array $vars = [],               // {{placeholder}} values for subject + body interpolation
+    array $overrides = [],          // last-wins overrides (e.g. recipient_emails)
+    ?string $preferredLocale = null // the recipient's locale
 ): array
 ```
 
-The method returns a complete email config array (`from_email`, `from_name`, `reply_to`, `is_html`, `subject`, `body`, plus any keys passed in `$overrides`) ready for `JobSchedulerService::scheduleDirectEmailJob()`.
+The method returns a complete email config array (`from_email`, `from_name`, `reply_to`, `is_html`, `subject`, `body`, `delivery_policy`, plus any keys passed in `$overrides`) ready for `JobSchedulerService::scheduleDirectEmailJob()`.
 
 ### Global configuration fields
 
-These fields live on the `sh-mail-config` page and apply to every email type. They are stored as page **properties** in the `'all'` language row (`id_languages = 1` in the seeded database), not as translated content.
+These fields live on the `sh-mail-config` page and apply to every email type. They are page **properties** (`page_properties`, no language).
 
 | CMS field name   | Key in email config | Description                              |
 |------------------|---------------------|------------------------------------------|
@@ -369,20 +370,21 @@ $isHtml ? $email->html($body) : $email->text($body);
 
 > **Debugging note:** If HTML renders as raw markup or plain text renders as escaped HTML, the bug is in the mailer's `is_html` handling inside `EmailJobExecutor::execute()` — not in how the CMS stores the value.
 
-### Email types and template fields
+### Email types and their texts
 
-Each type has a `_subject` and `_body` field. Both are optional; when absent the runtime falls back to the matching constant / template file in `MailTemplateDefaults` (English when no localized default exists).
+Mail type `mail_<name>` reads the system texts `mail.<name>.subject` and `mail.<name>.body`. Each ships in English and German; an admin edits them on the System texts screen or the Translations screen (kind `system`), and a body must keep its required placeholders (`placeholder_missing`).
 
-| Type             | Subject field              | Body field              | Triggered by                  |
-|------------------|---------------------------|-------------------------|-------------------------------|
-| `mail_2fa`       | `mail_2fa_subject`        | `mail_2fa_body`         | 2FA code delivery on login    |
-| `mail_confirm`   | `mail_confirm_subject`    | `mail_confirm_body`     | Account email confirmation    |
-| `mail_welcome`   | `mail_welcome_subject`    | `mail_welcome_body`     | Post-validation welcome       |
-| `mail_recovery`  | `mail_recovery_subject`   | `mail_recovery_body`    | Password recovery (reserved — fields are seeded but no runtime sender exists yet) |
+| Type                    | Texts                                                     | Triggered by                  |
+|-------------------------|-----------------------------------------------------------|-------------------------------|
+| `mail_2fa`              | `mail.2fa.subject`, `mail.2fa.body`                       | 2FA code delivery on login    |
+| `mail_confirm`          | `mail.confirm.subject`, `mail.confirm.body`               | Account email confirmation    |
+| `mail_welcome`          | `mail.welcome.subject`, `mail.welcome.body`               | Post-validation welcome       |
+| `mail_recovery`         | `mail.recovery.subject`, `mail.recovery.body`             | Password recovery             |
+| `mail_password_changed` | `mail.password_changed.subject`, `mail.password_changed.body` | Password changed          |
 
-Template fields are translated content. The subject and the body are each read along the translation chain of `TranslationResolver`: the recipient's language when the mail names one, then the effective default language (the CMS default language, else the real language with the lowest id); an empty text counts as missing. Only a part no language provides comes from `MailTemplateDefaults`, in the recipient's locale, else the locale of the first language of the chain that ships defaults, else `en-GB`. Subject fields are always stripped of HTML tags before use; body fields are returned as-is and rendered as HTML or plain text according to `mail_is_html`. See [docs/developer/cms-translation.md](docs/developer/cms-translation.md).
+The language of the mail is the language of `$preferredLocale` when it is one of this CMS, else the requested language (`language_id`), else the effective default language. Each text follows the system text chain in that language: an override, the shipped text, the same two in the default language, then English (`SystemTextResolver`). The subject is stripped of HTML tags; the body is rendered as HTML or plain text according to `mail_is_html`.
 
-`{{placeholder}}` interpolation in both subject and body is performed by `InterpolationService` using the `$vars` argument.
+`{{placeholder}}` interpolation in both subject and body is performed by `InterpolationService`: the flat `$vars` are mapped to `{{system.*}}` / `{{system.special.*}}`, and `{{globals.*}}` reads the global values in the mail's language.
 
 ### Configuration resolution
 
@@ -401,16 +403,14 @@ $config = $mailTemplateService->buildEmailConfig(
 );
 ```
 
-The merge is effectively `array_merge($resolvedConfig, $overrides)` where `$resolvedConfig` is built as:
-
 | Key          | Source priority (low → high)                                          |
 |--------------|------------------------------------------------------------------------|
 | `from_email` | `MailTemplateDefaults::FROM_EMAIL` → `mail_from_email` CMS prop        |
 | `from_name`  | `MailTemplateDefaults::FROM_NAME` → `mail_from_name` CMS prop          |
 | `reply_to`   | `MailTemplateDefaults::REPLY_TO` → `mail_reply_to` CMS prop            |
 | `is_html`    | `MailTemplateDefaults::IS_HTML` → `mail_is_html` CMS prop              |
-| `subject`    | `MailTemplateDefaults::getSubject($type, $locale)` → `<type>_subject` CMS translation (HTML-stripped) |
-| `body`       | `MailTemplateDefaults::getBody($type, $locale)` → `<type>_body` CMS translation |
+| `subject`    | system text `mail.<name>.subject` (HTML-stripped)                      |
+| `body`       | system text `mail.<name>.body`                                         |
 
 Anything passed in `$overrides` (e.g. `recipient_emails`, an ad-hoc `subject`/`body`, or an attachment list) wins last and is returned in the final array verbatim.
 
