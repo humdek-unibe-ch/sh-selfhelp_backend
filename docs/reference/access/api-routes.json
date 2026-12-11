@@ -24,6 +24,28 @@
       ]
     },
     {
+      "name": "admin_actions_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/actions/export",
+      "is_public": false,
+      "permissions": [
+        "admin.action.read"
+      ]
+    },
+    {
+      "name": "admin_actions_import",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/actions/import",
+      "is_public": false,
+      "permissions": [
+        "admin.action.create"
+      ]
+    },
+    {
       "name": "admin_actions_plugin_job_types_get",
       "methods": [
         "GET"
@@ -1234,6 +1256,17 @@
       ]
     },
     {
+      "name": "admin_navigation_menu_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/navigation/menus/{menu_key}/history",
+      "is_public": false,
+      "permissions": [
+        "admin.navigation.read"
+      ]
+    },
+    {
       "name": "admin_navigation_menu_item_create",
       "methods": [
         "POST"
@@ -1275,6 +1308,17 @@
       "is_public": false,
       "permissions": [
         "admin.navigation.update"
+      ]
+    },
+    {
+      "name": "admin_navigation_settings_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/navigation/settings/history",
+      "is_public": false,
+      "permissions": [
+        "admin.navigation.read"
       ]
     },
     {
@@ -2679,6 +2723,61 @@
       ]
     },
     {
+      "name": "admin_texts_global_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/texts/global",
+      "is_public": false,
+      "permissions": [
+        "admin.text.read"
+      ]
+    },
+    {
+      "name": "admin_texts_global_save",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/texts/global",
+      "is_public": false,
+      "permissions": [
+        "admin.text.update"
+      ]
+    },
+    {
+      "name": "admin_texts_global_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/texts/global/history",
+      "is_public": false,
+      "permissions": [
+        "admin.text.read"
+      ]
+    },
+    {
+      "name": "admin_texts_system_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/texts/system",
+      "is_public": false,
+      "permissions": [
+        "admin.text.read"
+      ]
+    },
+    {
+      "name": "admin_texts_system_save",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/texts/system",
+      "is_public": false,
+      "permissions": [
+        "admin.text.update"
+      ]
+    },
+    {
       "name": "admin_translations_entries_get",
       "methods": [
         "GET"
@@ -2686,7 +2785,13 @@
       "path": "/admin/translations/entries",
       "is_public": false,
       "permissions": [
-        "admin.language.read"
+        "admin.action.read",
+        "admin.asset.read",
+        "admin.data.read",
+        "admin.language.read",
+        "admin.navigation.read",
+        "admin.page.read",
+        "admin.text.read"
       ]
     },
     {
@@ -2698,9 +2803,11 @@
       "is_public": false,
       "permissions": [
         "admin.action.update",
+        "admin.asset.update",
         "admin.data.read",
         "admin.navigation.update",
-        "admin.page.update"
+        "admin.page.update",
+        "admin.text.update"
       ]
     },
     {
@@ -2711,7 +2818,13 @@
       "path": "/admin/translations/export",
       "is_public": false,
       "permissions": [
-        "admin.language.read"
+        "admin.action.read",
+        "admin.asset.read",
+        "admin.data.read",
+        "admin.language.read",
+        "admin.navigation.read",
+        "admin.page.read",
+        "admin.text.read"
       ]
     },
     {
@@ -2723,9 +2836,11 @@
       "is_public": false,
       "permissions": [
         "admin.action.update",
+        "admin.asset.update",
         "admin.data.read",
         "admin.navigation.update",
-        "admin.page.update"
+        "admin.page.update",
+        "admin.text.update"
       ]
     },
     {
@@ -2736,7 +2851,13 @@
       "path": "/admin/translations/import/preview",
       "is_public": false,
       "permissions": [
-        "admin.language.read"
+        "admin.action.read",
+        "admin.asset.read",
+        "admin.data.read",
+        "admin.language.read",
+        "admin.navigation.read",
+        "admin.page.read",
+        "admin.text.read"
       ]
     },
     {
@@ -2747,7 +2868,13 @@
       "path": "/admin/translations/summary",
       "is_public": false,
       "permissions": [
-        "admin.language.read"
+        "admin.action.read",
+        "admin.asset.read",
+        "admin.data.read",
+        "admin.language.read",
+        "admin.navigation.read",
+        "admin.page.read",
+        "admin.text.read"
       ]
     },
     {
@@ -2758,7 +2885,13 @@
       "path": "/admin/translations/unpublished",
       "is_public": false,
       "permissions": [
-        "admin.language.read"
+        "admin.action.read",
+        "admin.asset.read",
+        "admin.data.read",
+        "admin.language.read",
+        "admin.navigation.read",
+        "admin.page.read",
+        "admin.text.read"
       ]
     },
     {
@@ -3460,6 +3593,15 @@
       "permissions": []
     },
     {
+      "name": "texts_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/texts/{audience}",
+      "is_public": true,
+      "permissions": []
+    },
+    {
       "name": "users_managed",
       "methods": [
         "GET"
@@ -3761,6 +3903,14 @@
     {
       "name": "admin.system.update",
       "description": "Can request system updates for the current instance"
+    },
+    {
+      "name": "admin.text.read",
+      "description": "Read global values and system texts, list and export their translations"
+    },
+    {
+      "name": "admin.text.update",
+      "description": "Edit global values and system texts, save and import their translations"
     },
     {
       "name": "admin.user.block",

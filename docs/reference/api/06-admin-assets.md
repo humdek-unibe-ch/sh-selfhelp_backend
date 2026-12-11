@@ -3,14 +3,15 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-11-30 (route list checked against `api-routes.json`).
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt is a text per language, `translations: [{ language_id, locale, alt }]` in the answers and `translations` as a JSON list in the upload and the edit, no `alt` field; the bundle is `selfhelp/asset-bundle` `3.0`, its import is all or nothing and answers `{ imported, warnings }`); 2026-11-30 (route list checked against `api-routes.json`).
 Source of truth: `AdminAssetController`, `AssetController`, `AdminAssetService`, `AssetAccessService`, `AssetFileTypes`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/` (`*asset*`), and migrations `Version20261103112133` and `Version20261112103337`.
 
 ## Core concepts
 
-- **Identity.** Every asset has a stable `uuid`, and the uuid **is** its file
-  name: the file is stored on disk under it with no extension, so two uploads
-  never collide and there is no overwrite. `name` is an editable label without
+- **Identity.** Every asset has a stable `uuid`, which is its identity in every
+  URL and reference; the bytes are stored once under their SHA-256, with no
+  extension, so two uploads never collide and there is no overwrite
+  ([09-asset-management.md](../../developer/09-asset-management.md)). `name` is an editable label without
   extension (the uploaded file name by default). The checked `extension` is
   stored next to it and gives the MIME type and the download name
   `<name>-<uuid>.<extension>` (`file_name`).
@@ -32,9 +33,11 @@ Source of truth: `AdminAssetController`, `AssetController`, `AdminAssetService`,
 - **Folders organise.** Nestable folders (20 levels at most) have no access
   meaning; "set access" on a folder applies once to the assets in it and stores
   nothing on the folder.
-- **Default alt.** An image section whose own `alt` is empty gets the asset's
-  alt in the page payload, read when the page is served; a section's own alt
-  always wins.
+- **Default alt.** The alt of an asset is a text per language (owner `asset` of
+  the text store), returned and written as `translations`. An image section whose
+  own `alt` is empty gets the asset's alt in the page payload, in the language of
+  the request and then the effective default language, read when the page is
+  served; a section's own alt always wins.
 - **File and row change together.** A replace, an upload or a delete never
   leaves a row without its file or a file that disagrees with its row, even when
   the database commit fails.
@@ -54,7 +57,7 @@ Returned by every admin endpoint (`responses/admin/assets/asset.json`):
 | `extension` | string\|null | The checked extension, lower case, no dot. `null` for assets uploaded before it was stored |
 | `file_name` | string | The download name `<name>-<uuid>.<extension>` (name sanitised, at most 100 characters; `<uuid>.<extension>` without a name) |
 | `size` | int\|null | Bytes |
-| `alt` | string\|null | Default alt text |
+| `translations` | `{language_id, locale, alt}[]` | The default alt text per language, ordered by language id; only the languages that have one are listed |
 | `folder_id` | int\|null | Folder; null = top level |
 | `roles` | `{id, name}[]` | Roles that may manage it. The admin role is never listed: it manages every asset |
 | `groups` | `{id, name}[]` | Groups that may view it; empty = public |
@@ -73,7 +76,7 @@ every request.
 `GET /cms-api/v1/admin/assets` - permission `admin.asset.read`
 
 Query parameters: `page` (default 1), `pageSize` (default 100, max 1000),
-`search` (matches name, uuid, alt, MIME type and asset type), `group_id`,
+`search` (matches name, uuid, the alt in any language, MIME type and asset type), `group_id`,
 `folder_id` (the assets directly in that folder; `0` = only assets in no
 folder; omitted = every folder), `deleted` (`only` lists the assets marked
 deleted, `include` lists them with the live ones; needs `admin.asset.delete`,
@@ -99,7 +102,7 @@ or deleted again: restore it first.
 | --- | --- |
 | `file` or `files[]` | One file, or up to 50 |
 | `name` | Label (single upload; max 255). Default: the uploaded file name without extension |
-| `alt` | Default alt text (max 500) |
+| `translations` | The default alt text per language as a JSON list, `[{"language_id": 2, "alt": "The research team"}]` (each alt is trimmed and cut to 500 characters; multipart cannot hold a list, so the field is the JSON text) |
 | `group_ids` | Comma-separated ids of the groups that may view it. **Omitted or empty = public** |
 | `role_ids` | Comma-separated ids of the roles that may manage it. **Omitted = the uploader's roles that hold `admin.asset.create`**; sent empty = only the admin role, which only an admin may ask for (`400` for anyone else) |
 | `folder_id` | Folder id; empty = top level |
@@ -136,7 +139,7 @@ refused; both assets exist. An asset the caller may not manage is never listed.
 | --- | --- |
 | `file` | Optional. Replaces the bytes under the **same** uuid (the same type checks as an upload; the extension, MIME type and hash are updated) |
 | `name` | New label (empty keeps the current one) |
-| `alt` | New default alt (empty clears it) |
+| `translations` | **Replaces** the default alt of every language (a JSON list like the upload's; a language the list leaves out, or sends empty, loses its alt; an empty list clears them all) |
 | `group_ids` | **Replaces** the viewing groups (empty = public) |
 | `role_ids` | **Replaces** the managing roles. Empty leaves the asset to the admin role alone: only an admin may send it, otherwise `400` and nothing changes |
 | `folder_id` | Moves it (empty = top level) |
@@ -263,22 +266,24 @@ Nothing is stored on the folder: assets added later are not affected.
 
 Body `{ "asset_ids": [12, 13] }`; empty or omitted exports every asset the
 caller may manage. Returns `application/zip`, bundle `selfhelp/asset-bundle`
-version `2.0`:
+version `3.0`:
 
 ```
-manifest.json    { bundle_type, bundle_version, exported_at, assets: [
-                   { uuid, name, alt, mime_type, extension, asset_type,
-                     groups: [names], folder_path: [names], bundle_path } ] }
+manifest.json    { format, version, exported_at, core_version, assets: [
+                   { uuid, name, texts: { alt: { <locale>: text } },
+                     mime_type, extension, asset_type,
+                     groups: ["@group:<name>"], folder_path: [names], bundle_path } ] }
 files/<name>-<uuid>.<ext>   the bytes, named like a download
 ```
 
-A bundle without `extension` (made before it existed) is imported with the
-extension of its `mime_type`.
+The manifest is the envelope every bundle has (`format` `selfhelp/asset-bundle`,
+`version` `3.0`).
 
-Groups and folders travel by **name** because ids differ between instances;
-`folder_path` lists the asset's folders from the top level down (`[]` = the top
-level). The managing roles do not travel. The archive is sent from disk and
-deleted afterwards.
+Groups travel as `@group:<name>` references and folders by **name** because ids
+differ between instances; the alt travels in `texts` by the locale of each
+language; `folder_path` lists the asset's folders from the top level down (`[]` =
+the top level). The managing roles do not travel. The archive is sent from disk
+and deleted afterwards.
 
 An export is limited to what an import accepts (2000 assets, 4 GB of files in
 total): a larger selection is refused with `400` before an archive is started,
@@ -290,21 +295,26 @@ disk are left out of the manifest.
 `POST /cms-api/v1/admin/assets/import` - permission `admin.asset.create`,
 multipart field `file` (the zip).
 
-Import never overwrites: an entry whose uuid already exists is **skipped**.
-Otherwise the asset is created with the same uuid, managed by the importer's
-roles that hold `admin.asset.create`, and put into its `folder_path`: missing
-folders are created by name, existing ones are reused, and a bundle without
-`folder_path` (or with `[]`) imports into the top level. A `folder_path` that is
-not a list of at most 20 non-empty names refuses that entry (`Invalid folder
-path`). An asset that names a group which does not exist on this instance is
-**not imported**: it is reported in `errors` (`Unknown group name(s): ...`),
-because dropping the group would silently make a restricted asset public. Create
-the group, or edit the manifest, and import again; the other assets of the same
-bundle are imported normally. This is the same rule as the users CSV import.
+Import never overwrites: an entry whose uuid already exists is **kept as it is**
+and listed in `warnings` as `already_present` (an action or a page that names the
+asset resolves to it). Otherwise the asset is created with the same uuid, managed
+by the importer's roles that hold `admin.asset.create`, and put into its
+`folder_path`: missing folders are created by name, existing ones are reused, and
+a bundle without `folder_path` (or with `[]`) imports into the top level.
+
+The import is **all or nothing**. The whole manifest is checked first and every
+problem is collected, then one transaction creates the assets: a refusal or a
+failure part way leaves no asset, grant, alt text, version or folder behind, the
+asset lists are cleared once after the commit, and stored bytes that were there
+before are never touched. An asset that names a group which does not exist on this
+instance refuses the whole import (`@group:` that nothing resolves), because
+dropping the group would silently make a restricted asset public. Create the
+group, or edit the manifest, and import again. This is the same rule as the users
+CSV import.
 
 An uploaded bundle is untrusted. Files are read one entry at a time (a file the
 manifest does not name is never written; a `bundle_path` must be exactly
-`files/<name>`, otherwise the entry is reported as `Invalid bundle path`), the
+`files/<name>`, otherwise the entry is refused as `invalid_bundle_path`), the
 bytes are counted as they are read rather than taken from the archive's
 declared sizes, and the import stops at these limits:
 
@@ -312,13 +322,21 @@ declared sizes, and the import stops at these limits:
 | --- | --- | --- |
 | assets (manifest entries; the archive may hold at most this + 1 entries) | 2000 | `400`, no asset is imported |
 | `manifest.json` | 8 MB | `400` |
-| one file | 512 MB | that entry is reported in `errors`, the others still import |
-| files in total | 4 GB | the import stops there and keeps what came before; the entry is reported in `errors` |
+| one file | 512 MB | `400 bundle_invalid`, code `file_too_large`, nothing is imported |
+| files in total | 4 GB | `400 bundle_invalid`, code `bundle_too_large`, nothing is imported |
 
-A bundle that is not a zip, has no manifest, has another `bundle_type` or
-`bundle_version`, or whose manifest is not valid JSON is refused with `400`.
+Refusals:
 
-Response `data`: `{ imported, skipped, errors: [{ file, error }] }`.
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400 | | the file is not a zip, has no manifest, or its manifest is not valid JSON |
+| 400 | `bundle_format` | the manifest is no asset bundle (another `format`) |
+| 400 | `bundle_version` | the version is not `3.0` (`data.expected`, `data.received`; a `2.0` bundle is refused, there is no path for an older one) |
+| 400 | `bundle_reference` | every problem is a `@group:` that this instance does not have; `data.errors` lists them |
+| 400 | `bundle_invalid` | any other problem of an entry; `data.errors` is a list of `{ path, code, message }` with the place in the manifest (`assets[3]`) and the code `invalid_bundle_path`, `file_missing`, `invalid_uuid`, `duplicate_uuid`, `invalid_folder_path`, `file_too_large`, `bundle_too_large` or `invalid_asset`; `data.warnings` lists the warnings found so far |
+
+Response `data`: `{ imported, warnings: [{ path, code, message }] }`. A warning does not refuse the import: `already_present`
+(the uuid exists, the asset was kept) or `unknown_locale` (an alt in a locale this install does not have was left out).
 
 ## Asset delivery
 

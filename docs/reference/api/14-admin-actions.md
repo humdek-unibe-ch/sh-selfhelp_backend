@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of an action are rows of the text store, owner `action`; a notification subject or body holds a text key and a literal text answers `400 action_text_literal`, an index key `400 action_text_index_key`; the two bundle routes `GET /admin/actions/export` and `POST /admin/actions/import`; there is no language-independent row, so `language_independent_not_translatable` is gone); 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -57,7 +57,10 @@ planned unless the request says so.
 | `GET /admin/actions/{actionId}/history` | `admin.action.read` | the versions, newest first |
 | `GET /admin/actions/{actionId}/compare?from=&to=` | `admin.action.read` | what changed between two versions |
 | `GET /admin/actions/{actionId}/trigger-logs` | `admin.action.read` | what each trigger planned, or why it did not |
+| `GET /admin/actions/{actionId}/translations?language_id=` | `admin.action.read` | the texts of the action, every language or one: `[{ translation_key, content, language: { id, locale, language } }]` (a randomized action needs the right to see arms, `403 arms_hidden`) |
 | `GET /admin/actions/plugin-job-types` | `admin.action.read` | the job types of enabled plugins |
+| `GET /admin/actions/export?ids=1,2` | `admin.action.read` | one action bundle with the listed actions ([below](#export-and-import)) |
+| `POST /admin/actions/import` | `admin.action.create` | create new actions from an action bundle ([below](#export-and-import)) |
 | `GET /admin/attention`, `POST /admin/attention/{itemId}/resolve` | `admin.scheduled_job.read`, `.manage` | the needs-attention list ([below](#needs-attention)) |
 | `POST /admin/scheduled-jobs/{jobId}/resolve-delivery` | `admin.scheduled_job.manage` | decide a job whose delivery is unknown ([below](#delivery-unknown)) |
 | `POST /admin/users/{userId}/test-clock` | `admin.user.update` | move the clock of a test participant ([below](#test-participants)) |
@@ -71,19 +74,30 @@ for it.
 **Endpoint:** `POST /cms-api/v1/admin/actions`
 
 Body: `name`, `id_action_trigger_types`, and as the trigger needs `id_data_tables` and `trigger_config`, `config`,
-optional `translations`. The server assigns a stable `key` to every block, job and reminder that has none and stores
-their texts under it. Refusals:
+optional `translations`: `[{ "translation_key", "id_languages", "content" }]`, the texts of the action. A text of an
+action is a row of the text store (owner `action`, one text per key and real language); the action has no table of its own
+for them. The server assigns a stable `key` to every block, job and reminder that has none and stores their texts under
+it.
+
+A notification `subject` and `body` of a job (and of a reminder) hold a **text key**, never the text: for a job
+`block_<block key>.job_<job key>.notification.subject` (`.body`), for a reminder
+`block_<block key>.job_<job key>.reminders.<reminder key>.notification.subject` (`.body`). The text of each language is sent
+in `translations` under that key. A text sent under a key the client made up for a new block, job or reminder is stored
+under the key the server gave the element, so an editor can create an element and its texts in one save. Refusals:
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
 | 403 | | no right `admin.action.create`, no read right on the action's table, no update right on a group a task job (`add_group`, `remove_group`) names, or no view right on an attachment |
 | 400 | `unknown_job_type`, `invalid_plugin_job_config` | see [Plugin Job Types](#plugin-job-types) |
+| 400 | `action_text_literal` | a notification `subject` or `body` holds a text instead of a text key (`data.field` names it) |
+| 400 | `action_text_index_key` | a text key names a block, job or reminder by its position (`block_0.job_1.notification.subject`) instead of by its key (`data.key` names it); older editors sent these, there is no compatibility path |
 | 400 | | the trigger needs a table or a `trigger_config` it does not have, an attachment is not an uploaded asset |
-| 400 | `language_independent_not_translatable` | a text of `translations` names language id `1` (the language-independent row): an action text belongs to a real language ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)); `data.what` names the text. An empty text under id `1` is not refused |
 
 Nothing is stored when a save is refused. The texts of an action can also be filled in language by language through the
 Translations screen ([25-admin-translations.md](./25-admin-translations.md)), which writes one new version of the action
-by the same path and asks the same `queued_jobs` question.
+by the same path and asks the same `queued_jobs` question. A reader treats an empty text as missing and falls back along
+the translation chain (the language, then the default language). The texts of an action travel with it in an
+[action bundle](#export-and-import).
 
 ## Update Action
 
@@ -144,6 +158,92 @@ trigger, the user, the record version (`record_ref`), the action version (`actio
 `condition_false`, `condition_error`, `no_recipient`, `arm_removed`, `error`, and for a job that could not be dated
 `missing_record_date` or `invalid_record_date`. A condition that decided something lists the values it was judged on, so
 a skip says exactly why: `"inputs": { "score": 7 }`.
+
+## Export and Import
+
+An action travels as an **action bundle**: `selfhelp/action-bundle`, version `3.0`, the same envelope as every other
+bundle (`format`, `version`, `exported_at`, `core_version`; a bundle of another format answers `400 bundle_format`, one of
+another version `400 bundle_version` with `data.expected` and `data.received`, and there is no path for an older one).
+
+**Export:** `GET /cms-api/v1/admin/actions/export?ids=1,2` (right `admin.action.read`). `ids` is a list of whole
+numbers separated by commas, at most 100; anything else is `400`. Each action is read as `GET /admin/actions/{actionId}`
+reads it, so the caller needs the view grant on **every** action of the selection: an action that does not exist is `404`,
+one the caller may not view (or a randomized one whose arms the caller may not see, `arms_hidden`) is `403`, and either
+refuses the whole export.
+
+```json
+{
+  "format": "selfhelp/action-bundle",
+  "version": "3.0",
+  "exported_at": "<ISO 8601 time>",
+  "core_version": "<core version>",
+  "actions": [
+    {
+      "name": "Welcome mail",
+      "trigger": "finished",
+      "table": "@table:diary",
+      "config": {
+        "blocks": [
+          {
+            "key": "7f3a9c1d0b2e4a65",
+            "block_name": "Welcome",
+            "jobs": [
+              {
+                "key": "c5e1d2a9b8f04713",
+                "job_name": "Send welcome mail",
+                "job_type": "notification",
+                "schedule_time": { "job_schedule_types": "immediately" },
+                "notification": {
+                  "notification_types": "email",
+                  "recipient": "{{recipient.email}}",
+                  "subject": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject",
+                  "body": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.body",
+                  "attachments": ["@asset:3f2c8a52-5b0e-4d7e-9a43-2f4f0d1c6b7a"]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "texts": {
+        "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject": { "de-CH": "Willkommen", "en-GB": "Welcome" },
+        "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.body": { "de-CH": "<p>Hallo {{recipient.name}}</p>", "en-GB": "<p>Hello {{recipient.name}}</p>" }
+      }
+    }
+  ]
+}
+```
+
+An action is `{ name, trigger, table?, trigger_config?, config?, texts? }`: `trigger` is the code of the trigger type
+(`finished`, `group_joined`, ...), `config` and `trigger_config` are the stored objects with the stable keys of their
+blocks, jobs and reminders, and `texts` is `text key => locale => text` (the texts of every language of the install, by
+the locale of the language). Where the config names a thing of this install by its id, the bundle names it by a
+**reference** that another install can resolve: `@table:<name>` for the trigger table and the data tables of stop rules
+and reminder forms, `@group:<name>` for the groups of a trigger, a stop rule, the target groups and the `add_group` /
+`remove_group` jobs, `@asset:<uuid>` for the attachments of a notification. The paused state, the random seed, the
+assignments, the planned jobs, the trigger logs and the versions belong to the install and are not exported. A table that
+belongs to a form (its name is the id of the form section) has no name another install knows, so an action that names one
+cannot be exported: the answer is `400` and names the action and the table.
+
+**Import:** `POST /cms-api/v1/admin/actions/import` with `{ "bundle": { ... } }` (right `admin.action.create`; `401`
+without a session). It creates **new** actions with new ids, through the path of a normal creation
+(`AdminActionService::createAction`): the caller needs read on the trigger table, update on every group a task job names
+and view on every attachment, and the creator's roles get the grants of any new action. The answer is `201`
+`{ imported, actions: [{ id, name }], warnings }`. A name need not be unique, so importing a bundle twice makes two actions.
+
+The import is **all or nothing**: one transaction holds every action, its texts, the creator's grants, its first version and
+its log entry, and a refusal of the second action takes the first one back. Before anything is written the import checks the
+whole bundle and lists every problem it finds:
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400 | `bundle_format`, `bundle_version` | the file is no action bundle of version `3.0` |
+| 400 | `bundle_reference` | a `@table:`, `@group:` or `@asset:` that nothing on this install resolves; `data.errors` is a list of `{ path, code, message }` with the place in the bundle (`actions[0].table`) |
+| 400 | `bundle_invalid` | any other problem (no name, a trigger code this install lacks, `texts` that is not `key => locale => text`, an entry that is no object, no actions or more than 100); the same `data.errors` list |
+| 403 | | the caller may not create an action, read the trigger table, update a named task group or view an attachment |
+
+A text in a locale this install does not have is left out and listed in `warnings` (`{ path, code: "unknown_locale",
+message }`); everything else imports.
 
 ## Action Config Concepts
 
@@ -508,9 +608,11 @@ triggers and stop dates. Jobs that become due run on the next scheduler tick, so
   "clear_existing_jobs_for_record_and_action": true,
   "blocks": [
     {
+      "key": "7f3a9c1d0b2e4a65",
       "block_name": "Welcome",
       "jobs": [
         {
+          "key": "c5e1d2a9b8f04713",
           "job_name": "Send welcome mail",
           "job_type": "notification",
           "schedule_time": {
@@ -522,8 +624,8 @@ triggers and stop dates. Jobs that become due run on the next scheduler tick, so
             "from_name": "SelfHelp",
             "reply_to": "support@example.com",
             "recipient": "{{recipient.email}}",
-            "subject": "Welcome",
-            "body": "<p>Hello {{recipient.name}}</p>",
+            "subject": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject",
+            "body": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.body",
             "attachments": []
           }
         }
@@ -532,6 +634,21 @@ triggers and stop dates. Jobs that become due run on the next scheduler tick, so
   ]
 }
 ```
+
+The subject and the body are text keys; the texts are sent next to the config, one per key and language:
+
+```json
+{
+  "translations": [
+    { "translation_key": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject", "id_languages": 2, "content": "Willkommen" },
+    { "translation_key": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject", "id_languages": 3, "content": "Welcome" },
+    { "translation_key": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.body", "id_languages": 2, "content": "<p>Hallo {{recipient.name}}</p>" },
+    { "translation_key": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.body", "id_languages": 3, "content": "<p>Hello {{recipient.name}}</p>" }
+  ]
+}
+```
+
+A literal `"subject": "Welcome"` is refused with `400 action_text_literal`.
 
 ### Email attachments
 

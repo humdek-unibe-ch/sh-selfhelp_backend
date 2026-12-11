@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the samples of a page and a section are real answers; a field has `translatable`; a text is saved per real language, a property has no language and no `language_id: 1`; the five settings of a section are properties; no `global_fields`; `itemTexts` and `item_texts` carry the words of an option or a list column; `reused_values`; the section bundle is `selfhelp/section-bundle` 3.0; part 2: `itemTexts` carry `childId` for the text of a child item, a choice of a list control or a field of a data source entry, a word inside the JSON of a structured property answers `400 text_in_structure`, and a list style answers `400 invalid_list_config` first); 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -102,7 +102,8 @@ Retrieve detailed information about a specific page including its fields and tra
 **Path Parameters:**
 - `page_id`: The ID of the page to retrieve
 
-**Response:**
+**Response:** (a real answer, trimmed: the `help` texts and the fields `description`, `modal_width`, `modal_height` and
+`search_visibility` are left out)
 ```json
 {
   "status": 200,
@@ -111,40 +112,71 @@ Retrieve detailed information about a specific page including its fields and tra
   "logged_in": true,
   "meta": {
     "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
+    "timestamp": "2026-12-09T13:57:23+00:00"
   },
   "data": {
-    "id": 1,
-    "keyword": "welcome",
-    "url": "/welcome",
-    "headless": false,
-    "openAccess": true,
-    "navigationMembership": [
-      { "menu_key": "web_header", "menu_item_id": 12, "explicit": true }
-    ],
-    "parent": null,
-    "pageAccessTypeCode": "public",
-    "pageFields": {
-      "1": {
-        "field_name": "title",
-        "translations": {
-          "en": {
-            "value": "Welcome to Our Site",
-            "language_id": 1
-          },
-          "de": {
-            "value": "Willkommen auf unserer Seite",
-            "language_id": 2
-          }
-        }
-      }
+    "page": {
+      "id": 660,
+      "keyword": "qa_cc_a",
+      "url": "/qa-cc-a",
+      "parentPage": null,
+      "pageType": { "id": 3, "name": "content" },
+      "idType": 3,
+      "pageAccessType": {
+        "id": 63,
+        "typeCode": "pageAccessTypes",
+        "lookupCode": "web",
+        "lookupValue": "Web",
+        "lookupDescription": "The page will be loaded only for the website"
+      },
+      "pageSurface": null,
+      "surface": "public",
+      "headless": false,
+      "openAccess": true,
+      "system": false,
+      "navigationMembership": []
     },
-    "created_at": "2024-01-15T10:30:00Z",
-    "updated_at": "2024-01-20T14:45:00Z"
+    "fields": [
+      {
+        "id": 22,
+        "name": "title",
+        "title": "Page title",
+        "type": "markdown-inline",
+        "default_value": "",
+        "help": "...",
+        "config": null,
+        "translatable": true,
+        "translations": [
+          { "language_id": 1, "language_code": "de-CH", "content": "Titel A" },
+          { "language_id": 2, "language_code": "en-GB", "content": "Title A" }
+        ]
+      },
+      {
+        "id": 747,
+        "name": "open_in_modal",
+        "title": "Open in modal (web)",
+        "type": "checkbox",
+        "default_value": null,
+        "help": "...",
+        "config": null,
+        "translatable": false,
+        "translations": [],
+        "value": "1"
+      }
+    ],
+    "routes": [],
+    "rights": { "can_update": true, "can_delete": true, "can_publish": true },
+    "draft_version": 1
   }
 }
 ```
 
+`data.fields` lists every field of the page's type. A field with `translatable: true` is a **text** (the title, the
+description): it carries `translations`, one `{ language_id, language_code, content }` per real language in which a text
+exists (an empty list when there is none), and no `value`. A field with `translatable: false` is a **property**
+(`open_in_modal`, `modal_width`, `modal_height`, `search_visibility`): it has one `value` (`null` while nothing is stored)
+and `translations: []`; there is no language-independent row and no language id for a property. Languages are numbered
+from 1 (`de-CH` = 1, `en-GB` = 2 in this sample).
 **Permissions:** `admin.page.read`
 
 **Caller rights (since 0.1.48):** `data.rights` says what the signed-in person
@@ -252,19 +284,27 @@ Update an existing page's properties and field translations.
 ```json
 {
   "pageData": {
-    "keyword": "about-us-updated",
     "url": "/about-us",
     "openAccess": false
   },
   "fields": [
-    { "fieldId": 7, "languageId": 3, "content": "About Our Company" },
-    { "fieldId": 7, "languageId": 2, "content": "Über unser Unternehmen" }
+    { "fieldId": 22, "languageId": 1, "content": "Über unser Unternehmen" },
+    { "fieldId": 22, "languageId": 2, "content": "About Our Company" },
+    { "fieldId": 747, "content": "1" }
   ]
 }
 ```
 
-`fields` is a list of `{ fieldId, languageId, content }` (`config/schemas/api/v1/common/update_field.json`); the ids are those of the `fields` and `languages` tables (`7` above stands for the id of the `title` field). A field with `display = 1` (a text such as the title or the description) is written **per real language**: a text under language id `1` (the language-independent row) is refused with `400 language_independent_not_translatable` and nothing is written ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)). A property field (`display = 0`) is written under language id `1`.
-
+`pageData` is the schema `pageData` of `update_page.json` (`url`, `protocol`, `headless`, `openAccess`, `pageAccessTypeCode`,
+`surface`, `parent`, `routes`, `cms_app_id`, `cms_app_role`, ...; no other member). `fields` is a list of
+`{ fieldId, languageId?, content }` (`config/schemas/api/v1/common/update_field.json`); `fieldId` is the id of the `fields`
+table (`22` is the `title` field, `747` is `open_in_modal`) and `languageId` the id of a real language (`1` and `2`
+above). A **text** (`translatable: true`, such as the title or the description) is written per real language and needs
+`languageId`; without it, or with an id that is no language, the answer is `400` with `error: "language_unknown"`,
+`data: { "code": "language_unknown", "language_id": 0 }` and nothing is written. A **property** (`translatable: false`) has
+one value for everybody: leave `languageId` out (it is ignored when given). An empty `content` removes the stored text or
+value. Every field of a page waits for publish like the rest of the draft; only the settings pages stay live
+([cms-translation.md](../../developer/cms-translation.md#where-translations-live)).
 **Response:** Updated page data (same format as GET single page)
 
 **Permissions:** `admin.page.update`
@@ -442,7 +482,7 @@ Retrieve detailed information about a specific section including its content fie
 - `page_id`: ID of the parent page
 - `section_id`: ID of the section
 
-**Response:**
+**Response:** (a real answer, trimmed: a few of the fields, the `help` texts and most of `config` are left out)
 ```json
 {
   "status": 200,
@@ -451,39 +491,105 @@ Retrieve detailed information about a specific section including its content fie
   "logged_in": true,
   "meta": {
     "version": "v1",
-    "timestamp": "2025-01-23T10:30:00Z"
+    "timestamp": "2026-12-09T13:57:24+00:00"
   },
   "data": {
     "section": {
-      "id": 5,
-      "styleId": 2,
-      "sectionName": "Hero Section",
-      "created_at": "2024-01-15T10:30:00Z"
+      "id": 1721,
+      "name": "qa_cc_select",
+      "id_styles": 146,
+      "style_name": "select",
+      "style": {
+        "id": 146,
+        "name": "select",
+        "description": "HTML select component for dropdown selections. Supports single and multiple selections.",
+        "canHaveChildren": false
+      }
     },
     "fields": [
       {
-        "id": 100,
-        "field_name": "title",
-        "field_type": "text",
-        "translations": {
-          "en": {
-            "value": "Welcome Message",
-            "language_id": 1
+        "id": 8,
+        "name": "label",
+        "scope": "content",
+        "title": "Label",
+        "type": "markdown-inline",
+        "default_value": null,
+        "help": "...",
+        "disabled": false,
+        "hidden": 0,
+        "translatable": true,
+        "config": [],
+        "translations": [
+          { "language_id": 1, "language_code": "de-CH", "content": "Auswahl" }
+        ]
+      },
+      {
+        "id": 802,
+        "name": "css",
+        "scope": "common",
+        "title": "CSS Classes",
+        "type": "select-css",
+        "default_value": null,
+        "help": "...",
+        "disabled": false,
+        "hidden": 0,
+        "translatable": false,
+        "config": { "multiSelect": true, "creatable": true, "separator": " ", "options": [], "apiUrl": "/cms-api/v1/frontend/css-classes" },
+        "translations": [],
+        "value": "px-4"
+      },
+      {
+        "id": 295,
+        "name": "options",
+        "scope": "common",
+        "title": "Options",
+        "type": "json",
+        "default_value": "[{\"value\":\"option1\",\"label\":\"Option 1\"}, {\"value\":\"option2\",\"label\":\"Option 2\"}]",
+        "help": "...",
+        "disabled": false,
+        "hidden": 0,
+        "translatable": false,
+        "config": {
+          "rows": 5,
+          "text_keys": [ { "id": "value", "items": "[*]", "texts": [ "label" ] } ],
+          "placeholder": "Enter JSON array of select options"
+        },
+        "translations": [],
+        "value": "[{\"value\":\"a\"},{\"value\":\"b\"}]",
+        "item_texts": [
+          {
+            "item_id": "a",
+            "part": null,
+            "translations": [ { "language_id": 1, "language_code": "de-CH", "content": "Alpha" } ]
+          },
+          {
+            "item_id": "b",
+            "part": null,
+            "translations": [ { "language_id": 1, "language_code": "de-CH", "content": "Beta" } ]
           }
-        }
+        ]
       }
     ],
-    "languages": [
-      {
-        "id": 1,
-        "locale": "en",
-        "language": "English"
-      }
-    ]
+    "languages": [ { "id": 1, "locale": "de-CH" } ]
   }
 }
 ```
 
+`data.fields` lists every field of the section's style, in two kinds, told by `translatable`:
+
+- **Texts** (`translatable: true`, scope `content`): `translations` holds one `{ language_id, language_code, content }`
+  per real language in which the text exists; there is no `value`.
+- **Properties** (`translatable: false`, scope `common` and the others): one `value` for everybody (`null` while nothing
+  is stored; an empty or switched-off value is not stored) and `translations: []`. The five **settings** of every
+  section, `condition`, `data_config`, `css`, `css_mobile` and `debug`, are ordinary properties of this list (scope
+  `common`); there is no `global_fields` member. On the page payload for visitors they are flat on the section.
+- **Structured properties** (`options`, `radio_options`, `combobox_options`, `segmented_control_data`, `list_columns`)
+  declare in `config.text_keys` which members of their items are texts (`id` is the member that names an item, `items`
+  says where the items are, `texts` lists the text members). The JSON in `value` holds only identities, never a word;
+  the words come back as `item_texts`: one `{ item_id, part, translations }` per item (and per text member of the item,
+  `part` is `null` for the first), `item_id` being the lasting id (an option's `value`, a column's `field`). They are
+  saved with `itemTexts` ([Update Section](#update-section)).
+- `languages` lists the real languages in which the section holds at least one text (`{ id, locale }`).
 **Permissions:** `admin.page.read`
 
 **Data access:** the caller's role needs the READ grant on the page, and the
@@ -758,21 +864,55 @@ Update a section's content fields and properties.
 **Request Body:**
 ```json
 {
-  "sectionId": 5,
-  "sectionName": "Updated Hero Section",
+  "sectionName": "qa_cc_select",
   "contentFields": [
-    { "fieldId": 31, "languageId": 3, "value": "New Welcome Message" }
+    { "fieldId": 8, "languageId": 1, "value": "Auswahl" }
   ],
   "propertyFields": [
-    { "fieldId": 44, "value": "#ffffff" }
+    { "fieldId": 295, "value": "[{\"value\":\"a\"},{\"value\":\"b\"}]" },
+    { "fieldId": 802, "value": "px-4" },
+    { "fieldId": 800, "value": "{\"==\":[{\"var\":\"language\"},1]}" },
+    { "fieldId": 804, "value": "0" }
+  ],
+  "itemTexts": [
+    { "fieldId": 295, "itemId": "a", "languageId": 1, "value": "Alpha" },
+    { "fieldId": 295, "itemId": "b", "languageId": 1, "value": "Beta" }
   ]
 }
 ```
 
-The ids are those of the `fields` and `languages` tables. `contentFields` are the fields with `display = 1` and are written **per real language**: a value under language id `1` (the language-independent row) is refused with `400 language_independent_not_translatable` and nothing is written ([cms-translation.md](../../developer/cms-translation.md#translatable-text-and-the-language-independent-row)). `propertyFields` (`display = 0`) have no language and are stored under language id `1`. The request schema is `config/schemas/api/v1/requests/section/update_section.json`.
+The ids are those of the `fields` and `languages` tables (`8` is `label`, `295` is `options`, `802` is `css`, `800` is
+`condition`, `804` is `debug`; language `1` is `de-CH`). The request schema is
+`config/schemas/api/v1/requests/section/update_section.json`; `contentFields` and `propertyFields` are required, the rest
+is optional.
 
-**Response:** Updated section data
+- `contentFields` are the **texts** (`translatable: true`): one entry per field and real language, `value`; `languageId` is
+  required. An empty `value` removes the text. A text is stored under its own field name, per language.
+- `propertyFields` are the **properties** (`translatable: false`): one `value` for everybody, no language. The five
+  settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are saved here like any other property; an empty or
+  switched-off value (`""`, `"0"`) removes the stored value, so the page payload shows `null` for it (`debug` shows `0`).
+- `itemTexts` are the **words of the items** of a structured property (see [Get Single Section](#get-single-section)), written
+  after the property is stored: `fieldId` of the structured field, `itemId` (the option's `value` or the column's
+  `field`), `childId` (only for the text of a child item: the choice of a list control, the field of a data source
+  entry), `part` (only for an item with more than one text, left out for the first), `languageId` and `value`. The
+  stored key is `<field>.<itemId>[.<part>]`, or for a child `<field>.<itemId>.<segment>.<childId>[.<part>]`, with every
+  special character of an id escaped (`options.a`, `list_columns.section_9`, `list_controls.status.option.open`;
+  [key encoding](../../developer/cms-translation.md#where-translations-live)). An item the stored
+  property does not hold answers `400 text_item_unknown`; a word placed inside the JSON of the structure (`"label"` in
+  `options`) answers `400 text_in_structure` (a list, `entry-form-list` or `data-view`, answers this and a missing id as
+  `400 invalid_list_config`, one problem per field: its own validator judges first); a key longer than 191 bytes answers
+  `400 text_key_too_long`. An item that leaves the property loses its texts in the same save.
+- A text without `languageId` is refused by the request schema before anything is written.
+- A save through any page that shows the section changes the draft of **every** page that shows it (a reusable block is a
+  `ref-container`); the visitors keep the published versions until a page is published.
 
+**Response:** the updated section, in the shape of [Get Single Section](#get-single-section). When the save adds an option
+value that the records of the input already hold, the answer also carries `reused_values` (the save is **not**
+refused; the editor can tell the author that old answers with this code will read as the new option):
+
+```json
+"reused_values": [ { "field": "options", "values": [ "old" ] } ]
+```
 **Permissions:** `admin.page.update`
 
 ### Delete Section
@@ -808,7 +948,42 @@ Export all sections from a page for backup or migration.
 **Path Parameters:**
 - `page_id`: ID of the page to export
 
-**Response:** JSON export data containing all page sections
+**Response:** `data.sectionsData` is a **section bundle**: `{ "format": "selfhelp/section-bundle", "version": "3.0", "exported_at", "core_version", "sections": [ ... ] }`.
+A section node is `{ section_name, style_name, properties?, texts?, children? }`: `properties` is field name => value (the
+five settings included, a JSON value decoded) and `texts` is text key => locale => text (`options.a` => `de-CH` =>
+`Alpha`). The shape, the portable references and the refusals are in
+[section-export-import.md](../../developer/section-export-import.md). A real bundle of a reusable block with a select:
+
+```json
+{
+  "format": "selfhelp/section-bundle",
+  "version": "3.0",
+  "exported_at": "2026-12-09T13:57:27+00:00",
+  "core_version": "0.2.0",
+  "sections": [
+    {
+      "section_name": "qa_cc_ref",
+      "style_name": "ref-container",
+      "children": [
+        {
+          "section_name": "qa_cc_select",
+          "style_name": "select",
+          "properties": {
+            "css": "px-4",
+            "css_mobile": "px-2",
+            "options": [ { "value": "a" }, { "value": "b" } ]
+          },
+          "texts": {
+            "label": { "de-CH": "Auswahl" },
+            "options.a": { "de-CH": "Alpha neu", "en-GB": "Alpha (English)" },
+            "options.b": { "de-CH": "Beta" }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
 
 **Permissions:** `admin.page.export`
 
@@ -820,7 +995,7 @@ Export a specific section for backup or reuse.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Response:** JSON export data for the specific section
+**Response:** `data.sectionsData` is the section bundle of that section and its children (same shape as above).
 
 **Permissions:** `admin.page.export`
 
@@ -832,23 +1007,34 @@ Import previously exported sections to a page.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Request Body:**
+**Request Body:** a section bundle, exactly as the export gives it (`selfhelp/section-bundle`, version `3.0`), and an
+optional `position`:
 ```json
 {
+  "format": "selfhelp/section-bundle",
+  "version": "3.0",
   "sections": [
     {
-      "styleId": 2,
-      "sectionName": "Imported Section",
-      "position": 1,
-      "contentFields": [...]
+      "section_name": "imported_select",
+      "style_name": "select",
+      "properties": { "options": [ { "value": "a" }, { "value": "b" } ] },
+      "texts": { "options.a": { "de-CH": "Alpha" }, "options.b": { "de-CH": "Beta" } }
     }
   ],
   "position": 3
 }
 ```
 
-**Response:** Import results with new section IDs
+**Response:** `201`; `data.importedSections` is the flat list of the imported sections (`id`, `section_name`, `style_name`,
+`position`) and `data.warnings` lists what was skipped, for example a text of a locale this install does not have. The
+bundle is judged before anything is written; a bundle that is refused creates nothing:
 
+| Answer | When |
+| --- | --- |
+| `400 bundle_format` | the bundle is of another kind (a page bundle) or a bare `{ "sections": [...] }` without `format` |
+| `400 bundle_version` | the version is not `3.0` (`data` has `expected` and `received`) |
+| `400 bundle_reference` | a `@section:` or `@table:` reference that no one can resolve |
+| `422` with `data.errors[]` `{ path, code, message }` | a node member that the format does not know (`unknown_key`), an unknown style, a field that the style does not have |
 **Permissions:** `admin.page.export`
 
 ### Import Sections to Section
@@ -859,9 +1045,9 @@ Import sections as children of an existing section.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Request Body:** Same as import to page
+**Request Body:** Same as import to page (a 3.0 section bundle).
 
-**Response:** Import results
+**Response:** Same as import to page.
 
 **Permissions:** `admin.page.export`
 

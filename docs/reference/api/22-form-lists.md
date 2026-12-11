@@ -3,7 +3,7 @@
 Audience: Developers and integrators (web, mobile, scripts).
 Status: active.
 Applies to: SelfHelp2 Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
-Last verified: 2026-11-26.
+Last verified: 2026-12-10.
 Source of truth: `FormListController`, `PageController`, `FormController`, `App\Service\CMS\FormList\*`, and the JSON schemas `config/schemas/api/v1/common/_form_list_state.json`, `_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`.
 
 A list shows the records of a form with search, sort, filters and paging. The
@@ -20,7 +20,7 @@ page is the wire contract. The styles are in
 add one property to every section of a list style, at any depth:
 
 - `list_state`: the state object below;
-- `list_error`: `{status, message, reason, parameter}` when this list cannot be drawn. The page is still served; the other sections are unaffected.
+- `list_error`: `{status, message, reason, parameter}` when this list cannot be drawn. The page is still served; the other sections are unaffected. `message` is the text to show, as in an error answer: a visitor refusal is its system text in the page's language (`server.form_list.sign_in_list` for a guest on a list of own entries), an author refusal its English text (`This list is not configured correctly.`); `reason` is the code clients branch on (`FormListPageStateService::errorOf()`).
 
 The list parameters of the page URL (`news.q=sleep&news.page=2`) are forwarded
 unchanged as query parameters to these two endpoints. A page that contains a list

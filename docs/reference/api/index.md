@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
+Last verified: 2026-12-10 (system texts and the error contract added); 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
 Source of truth: Controllers in `src/Controller/Api/V1`, JSON schemas in `config/schemas/api/v1`, and the `api_routes` rows seeded by the migrations.
 
 This is the endpoint-by-endpoint usage reference for the public and admin API. For the architectural patterns behind these endpoints, see [../../developer/05-api-patterns.md](../../developer/05-api-patterns.md).
@@ -36,8 +36,8 @@ Every response is built by `ApiResponseFormatter` and uses this envelope:
 }
 ```
 
-Error responses set `error` to a message and add a `validation` array when field
-validation fails. Response-schema validation is opt-in through the
+Error responses set `error` to a code, `message` to its text in the request language and `meta.message_key` to the
+key of that text ([26-texts.md](26-texts.md#server-messages)), and add a `validation` array when field validation fails. Response-schema validation is opt-in through the
 `VALIDATE_RESPONSE_SCHEMA` environment variable (off in production); see
 [../../developer/05-api-patterns.md](../../developer/05-api-patterns.md).
 
@@ -67,6 +67,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [06-admin-assets.md](06-admin-assets.md) - File upload and asset management.
 - [18-admin-data-tables.md](18-admin-data-tables.md) - Read, delete, and export form-submission data tables.
 - [25-admin-translations.md](25-admin-translations.md) - The Translations screen: what is missing in a language, one save for many texts, unpublished translated pages, export and import (XLIFF / CSV), menu item history.
+- [26-texts.md](26-texts.md) - System texts: the catalogue, the public `GET /texts/{audience}`, overrides through `GET`/`PUT /admin/texts/system`, which text is shown, `meta.message_key`.
 
 ### Admin - users and access
 
