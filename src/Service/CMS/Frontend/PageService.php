@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Frontend;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Plugin\Render\PluginRenderContext;
 use App\Plugin\Render\PluginStyleResolverRegistry;
@@ -26,6 +25,7 @@ use App\Service\Sync\ClockBoundaries;
 use App\Service\Sync\PageResourceScanner;
 use App\Service\Sync\PageTableScanner;
 use App\Service\Sync\SyncTag;
+use App\Service\Text\RequestLanguage;
 
 /**
  * Entry point for loading a page: the pages a user may see, a page by keyword or by public path, the
@@ -58,6 +58,7 @@ class PageService extends BaseService
         private readonly PagePayloadBuilder $payloads,
         private readonly PageServeTimeAdditions $additions,
         private readonly PageTextReader $pageTexts,
+        private readonly RequestLanguage $requestLanguage,
     ) {
     }
 
@@ -165,7 +166,7 @@ class PageService extends BaseService
                 // in menus, not unpublished edits.
                 $publishedFields = $admin ? [] : $this->pageRepository->fetchPublishedPageFields($pageIds);
                 foreach ($publishedFields as $publishedPageId => $fields) {
-                    $settings = $this->pageTexts->publishedPageSettings($fields, $chain);
+                    $settings = $this->pageTexts->publishedPageSettings(['fields' => $fields], $chain);
                     $pageTitleTranslations[$publishedPageId] = array_filter(
                         ['title' => $settings['title'], 'description' => $settings['description']],
                         static fn (?string $value): bool => $value !== null
@@ -177,8 +178,8 @@ class PageService extends BaseService
                 foreach ($filteredPages as &$page) {
 
                     // Attach translated SEO fields (title + description) from the
-                    // pages_fields_translation store. Both fields are display=1
-                    // (user-visible, translatable) and are needed by the frontend
+                    // text store (`texts`, owner kind `page`). Both fields are translatable
+                    // (user-visible) and are needed by the frontend
                     // for <title> / <meta name="description"> generation without a
                     // second round-trip per page.
                     $pageId = $this->asInt($page['id_pages']);
@@ -524,24 +525,11 @@ class PageService extends BaseService
     }
 
     /**
-     * Real language for translations: explicit, else the user's, else the CMS
-     * default, else the lowest real language id. Never the language-independent row.
+     * The language of a request: the explicit one, else the requested one, else the user's, else the CMS default
+     * (one chain for pages and server messages, {@see RequestLanguage}).
      */
     public function determineLanguageId(?int $language_id = null): int
     {
-        if ($language_id !== null && $language_id !== Language::INDEPENDENT_ID) {
-            return $language_id;
-        }
-
-        $user = $this->userContextAwareService->getCurrentUser();
-        $userLanguage = $user?->getLanguage();
-        if ($userLanguage !== null) {
-            $id = (int) $userLanguage->getId();
-            if ($id !== Language::INDEPENDENT_ID) {
-                return $id;
-            }
-        }
-
-        return $this->translationResolver->effectiveDefaultLanguageId();
+        return $this->requestLanguage->languageId($language_id);
     }
 }

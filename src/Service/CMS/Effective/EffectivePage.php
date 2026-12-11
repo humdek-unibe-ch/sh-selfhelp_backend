@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Effective;
 
-use App\Entity\Language;
 use App\Service\CMS\Translation\TranslationResolver;
+use App\Service\Text\PropertyStore;
 
 /**
  * The configuration of one page exactly as one visitor is served it: the
@@ -37,23 +37,24 @@ final class EffectivePage
     /** Keys of a stored section node that are structure, not a stored field. */
     private const NODE_STRUCTURE = [
         'id', 'section_name', 'id_styles', 'style_name', 'can_have_children', 'condition', 'css', 'css_mobile',
-        'debug', 'data_config', 'position', 'level', 'path', 'children', 'translations',
+        'debug', 'data_config', 'position', 'level', 'path', 'children', 'translations', 'properties',
     ];
 
     /** @var array<int, list<array<array-key, mixed>>> section id => its rows (one per place in the tree) */
     private array $rowsBySection = [];
 
-    /** @var array<int, array<string, array<int, string>>> section id => field => language id => content */
-    private array $fieldCache = [];
+    /** @var array<int, array<string, array<int, string>>>|null section id => field => language key (0: a property) => content; the draft reads it once, on the first read of a field */
+    private ?array $fieldCache = null;
 
     /**
      * @param list<array<array-key, mixed>> $rows the section tree flattened like `get_page_sections_hierarchical`
      * @param array<int, array<string, array<int, string>>> $storedFields published: every section's stored fields
-     * @param (\Closure(int): array<string, array<int, string>>)|null $liveFields draft: reads the stored fields of a section
+     * @param (\Closure(list<int>): array<int, array<string, array<int, string>>>)|null $liveFields draft: reads the stored fields of the
+     *                                               given sections at once (a property under language key 0)
      * @param list<array<string, mixed>> $nodes published: the stored nested section tree (all languages)
      * @param TranslationResolver|null $translations applies the translation chain to a real-language read of
      *                                               {@see self::fieldContent()}; a page built without it reads
-     *                                               language-independent fields only
+     *                                               properties only
      */
     private function __construct(
         public readonly int $pageId,
@@ -77,7 +78,8 @@ final class EffectivePage
      * The page as its draft is: the live tree and the live fields.
      *
      * @param list<array<array-key, mixed>> $rows
-     * @param \Closure(int): array<string, array<int, string>> $liveFields
+     * @param \Closure(list<int>): array<int, array<string, array<int, string>>> $liveFields reads the stored fields of the given
+     *                                               sections (every section of the page, once)
      */
     public static function draft(int $pageId, array $rows, \Closure $liveFields, ?TranslationResolver $translations = null): self
     {
@@ -151,28 +153,31 @@ final class EffectivePage
             return $this->storedFields[$sectionId] ?? [];
         }
 
-        return $this->fieldCache[$sectionId] ??= ($this->liveFields)($sectionId);
+        // The fields of every section of the page are read once, on the first read: a page of many sections costs the
+        // queries of a page of few (rule 11.2)
+        $this->fieldCache ??= ($this->liveFields)(array_keys($this->rowsBySection));
+
+        return $this->fieldCache[$sectionId] ?? [];
     }
 
     /**
      * The stored content of a field of a section in one language ('' when it holds none).
      *
-     * The language-independent row (the default, and any id of 1 or below) is where property fields are
-     * stored: its value is returned, never another language's. A real language follows the translation
-     * chain (that language, then the effective default language; an empty or effectively empty value
+     * Without a language (0, the default) a property is read: its value, never a text. A language follows the
+     * translation chain (that language, then the effective default language; an empty or effectively empty value
      * counts as missing), never "whichever language is stored first".
      *
-     * @throws \LogicException when a real language is asked of a page built without a {@see TranslationResolver}
+     * @throws \LogicException when a language is asked of a page built without a {@see TranslationResolver}
      */
-    public function fieldContent(int $sectionId, string $field, int $languageId = Language::INDEPENDENT_ID): string
+    public function fieldContent(int $sectionId, string $field, int $languageId = PropertyStore::NO_LANGUAGE): string
     {
         $stored = $this->rawFields($sectionId)[$field] ?? [];
 
-        if ($languageId <= Language::INDEPENDENT_ID) {
-            return $stored[Language::INDEPENDENT_ID] ?? '';
+        if ($languageId <= PropertyStore::NO_LANGUAGE) {
+            return $stored[PropertyStore::NO_LANGUAGE] ?? '';
         }
         if ($this->translations === null) {
-            throw new \LogicException('This page was built without a TranslationResolver: only the language-independent row can be read.');
+            throw new \LogicException('This page was built without a TranslationResolver: only a property can be read.');
         }
 
         return $this->translations->pick($stored, $languageId) ?? '';
@@ -265,12 +270,21 @@ final class EffectivePage
     }
 
     /**
+     * What a stored node holds: its texts per language (`translations`) and its stored properties (`properties`, no
+     * style default), under {@see PropertyStore::NO_LANGUAGE}.
+     *
      * @param array<string, mixed> $node
      * @return array<string, array<int, string>>
      */
     private static function storedFieldsOf(array $node): array
     {
         $fields = [];
+        $properties = $node['properties'] ?? null;
+        if (is_array($properties)) {
+            foreach ($properties as $name => $content) {
+                $fields[(string) $name][PropertyStore::NO_LANGUAGE] = is_scalar($content) ? (string) $content : '';
+            }
+        }
         $translations = $node['translations'] ?? null;
         if (!is_array($translations)) {
             return $fields;

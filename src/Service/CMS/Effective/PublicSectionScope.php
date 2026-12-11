@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Effective;
 
-use App\Entity\Language;
 use App\Entity\Page;
+use App\Service\Text\PropertyStore;
 
 /**
  * A section a public request may use, from
@@ -20,7 +20,7 @@ use App\Entity\Page;
 final class PublicSectionScope
 {
     /**
-     * @param array<string, array<int, string>> $fields field name => language id => stored content
+     * @param array<string, array<int, string>> $fields field name => language key => stored content
      */
     public function __construct(
         public readonly Page $page,
@@ -32,9 +32,9 @@ final class PublicSectionScope
 
     /**
      * The stored content of one field ('' when the section has none). Property
-     * fields are stored once, under the language-independent row.
+     * fields are stored once, without a language.
      */
-    public function field(string $name, int $languageId = Language::INDEPENDENT_ID): string
+    public function field(string $name, int $languageId = PropertyStore::NO_LANGUAGE): string
     {
         return $this->effective->fieldContent($this->sectionId, $name, $languageId);
     }

@@ -45,12 +45,15 @@ final class PublicSectionAccessServiceTest extends QaKernelTestCase
         $page = $this->pages->createPage('qa_psa_open', openAccess: true);
         $section = $this->pages->createSection('qa_psa_text', 'text');
         $this->pages->linkSectionToPage($page, $section);
-        $this->pages->setSectionField($section, 'text', 'Stored text');
+        $this->pages->setSectionField($section, 'text', 'Stored text', 1);
+        $this->pages->setSectionField($section, 'size', 'xl');
 
         $scope = $this->service->forSection((int) $page->getId(), (int) $section->getId(), 'text');
 
         self::assertSame((int) $section->getId(), $scope->sectionId);
-        self::assertSame('Stored text', $scope->field('text'));
+        self::assertSame('Stored text', $scope->field('text', 1), 'A text is read in a language.');
+        self::assertSame('xl', $scope->field('size'), 'A property has one value, read without a language.');
+        self::assertSame('', $scope->field('text'), 'A text is no property: without a language it is missing.');
         self::assertFalse($scope->effective->isPublished(), 'a never-published page is served its draft');
     }
 
@@ -87,7 +90,7 @@ final class PublicSectionAccessServiceTest extends QaKernelTestCase
         $section = $this->pages->createSection('qa_psa_hidden_text', 'text');
         $this->pages->linkSectionToPage($page, $container);
         $this->pages->linkSectionToParent($container, $section);
-        $container->setCondition('{"==":[1,2]}');
+        $this->pages->setSectionField($container, 'condition', '{"==":[1,2]}');
         $this->em->flush();
 
         $this->assertRefused(Response::HTTP_FORBIDDEN, (int) $page->getId(), (int) $section->getId(), 'text');

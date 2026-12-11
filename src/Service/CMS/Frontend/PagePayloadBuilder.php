@@ -96,9 +96,9 @@ class PagePayloadBuilder extends BaseService
         // version, so editing them waits for Publish. A version that holds
         // none has no settings: nothing is read from the live page.
         if (isset($hydrated['page']) && is_array($hydrated['page'])) {
-            $storedFields = is_array($storedPageData['page'] ?? null) ? ($storedPageData['page']['fields'] ?? null) : null;
-            $settings = $this->pageTexts->publishedPageSettings(is_array($storedFields) ? $storedFields : [], $chain);
-            unset($hydrated['page']['fields']);
+            $storedPage = is_array($storedPageData['page'] ?? null) ? $storedPageData['page'] : [];
+            $settings = $this->pageTexts->publishedPageSettings($storedPage, $chain);
+            unset($hydrated['page']['fields'], $hydrated['page']['properties']);
             $hydrated['page'] = array_merge($hydrated['page'], $settings);
             $flatSections = $this->pageSections->hierarchicalByPageId($page_id);
             $keyword = $page->getKeyword();
@@ -163,7 +163,7 @@ class PagePayloadBuilder extends BaseService
 
         // Resolved at serve time (not frozen into the version JSON) so an
         // asset's alt edit reaches published pages without a republish.
-        $hydratedSections = $this->additions->withAssetDefaultAlts($hydratedSections);
+        $hydratedSections = $this->additions->withAssetDefaultAlts($hydratedSections, $chain);
 
         // Update the page data with hydrated sections
         $storedPageData['page']['sections'] = $hydratedSections;
@@ -223,7 +223,7 @@ class PagePayloadBuilder extends BaseService
             // / <meta name="description">.
             $seo = $this->pageTexts->resolvePageSeoFields((int) $page->getId(), $chain);
 
-            $modalSize = $this->pageTexts->resolveModalSize((int) $page->getId());
+            $behaviour = $this->pageTexts->resolvePageBehaviour((int) $page->getId());
             $pageData = [
                 'page' => [
                     'id' => $page->getId(),
@@ -232,9 +232,9 @@ class PagePayloadBuilder extends BaseService
                     'parent_page_id' => $page->getParentPage()?->getId(),
                     'is_headless' => $page->isHeadless(),
                     'page_surface' => $page->getPageSurfaceCode(),
-                    'open_in_modal' => $this->pageTexts->resolveOpenInModal((int) $page->getId()),
-                    'modal_width' => $modalSize['modal_width'],
-                    'modal_height' => $modalSize['modal_height'],
+                    'open_in_modal' => $behaviour['open_in_modal'],
+                    'modal_width' => $behaviour['modal_width'],
+                    'modal_height' => $behaviour['modal_height'],
                     'title' => $seo['title'],
                     'description' => $seo['description'],
                     'sections' => $this->sectionTree->getPageSections((int) $page->getId(), $languageId, $routeParams, $routeRequirements)
@@ -256,7 +256,7 @@ class PagePayloadBuilder extends BaseService
         // read when the page is served and never stored in the cached payload
         // (the published path does the same in hydratePublishedPage). An alt
         // edit then shows at once without flushing any cached page.
-        return $this->additions->withAssetDefaultAltsOnPage($this->asAssocArray($pageData));
+        return $this->additions->withAssetDefaultAltsOnPage($this->asAssocArray($pageData), $chain);
     }
 
     /**

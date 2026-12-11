@@ -47,7 +47,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 final class PageSyncBlockTest extends QaWebTestCase
 {
     private const KEYWORD_PREFIX = 'qa_syncblock_';
-    private const LANGUAGE_ID = 2;
+    private const LANGUAGE_ID = 1;
 
     private PageSectionFactory $pages;
     private DataGridFactory $grid;
@@ -232,7 +232,7 @@ final class PageSyncBlockTest extends QaWebTestCase
         $this->pages->linkSectionToPage($page, $section, $position);
         $this->pages->setSectionField($section, 'text', $text, self::LANGUAGE_ID);
         if ($condition !== null) {
-            $section->setCondition($condition);
+            $this->pages->setSectionField($section, 'condition', $condition);
             $this->service(\Doctrine\ORM\EntityManagerInterface::class)->flush();
             $this->pages->invalidatePageScopedCaches();
         }

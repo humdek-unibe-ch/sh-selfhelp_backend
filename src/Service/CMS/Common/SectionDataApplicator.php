@@ -7,7 +7,7 @@
 
 namespace App\Service\CMS\Common;
 
-use App\Entity\Language;
+use App\Service\Text\StructureTexts;
 use App\Entity\Section;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\StyleNames;
@@ -42,7 +42,7 @@ class SectionDataApplicator
      * @param array<string, mixed> $interpolationContext
      * @return array<array-key, mixed> Retrieved data or empty array if failed
      */
-    public function retrieveData(array $dataConfig, array $params = [], int $languageId = Language::INDEPENDENT_ID, array $interpolationContext = []): array
+    public function retrieveData(array $dataConfig, array $params = [], int $languageId = 0, array $interpolationContext = []): array
     {
         $parsedConfig = $this->parseParams($dataConfig, $params);
         if (!$parsedConfig) {
@@ -468,7 +468,7 @@ class SectionDataApplicator
      * @param int $languageId Language ID for data retrieval
      * @return array<string, mixed> Array of variable names to their actual values
      */
-    private function getGlobalAndSystemVariableValues(int $languageId = Language::INDEPENDENT_ID): array
+    private function getGlobalAndSystemVariableValues(int $languageId = 0): array
     {
         // Use the unified variable resolver service
         /** @var array<string, mixed> $variables */
@@ -486,7 +486,7 @@ class SectionDataApplicator
      *   ({{route.*}} scope) — used by the form-record edit mode to resolve
      *   `load_record_from` into a concrete record id.
      */
-    public function applySectionData(array &$section, int $languageId = Language::INDEPENDENT_ID, array $routeParams = []): void
+    public function applySectionData(array &$section, int $languageId = 0, array $routeParams = []): void
     {
         $section['section_data'] = [];
 
@@ -733,20 +733,12 @@ class SectionDataApplicator
      */
     private function applyFieldsMapLabelOverrides(array &$section, int $languageId): void
     {
-        $raw = is_array($section['fields_map_labels'] ?? null)
-            ? trim($this->asString($section['fields_map_labels']['content'] ?? ''))
-            : '';
-        if ($raw === '') {
-            return;
-        }
-
-        try {
-            $parsed = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return;
-        }
-
-        if (!is_array($parsed)) {
+        // The header label of a column of `fields_map` is a text of that item (`fields_map.<field key>`), filled by
+        // StructureTexts beside the property; it overrides the column's own name
+        $labels = is_array($section[StructureTexts::LABELS_MEMBER] ?? null) ? $section[StructureTexts::LABELS_MEMBER] : [];
+        $overrides = is_array($labels['fields_map'] ?? null) ? $labels['fields_map'] : [];
+        unset($section[StructureTexts::LABELS_MEMBER]);
+        if ($overrides === []) {
             return;
         }
 
@@ -754,7 +746,7 @@ class SectionDataApplicator
             $section['field_labels'] = [];
         }
 
-        foreach ($parsed as $fieldKey => $label) {
+        foreach ($overrides as $fieldKey => $label) {
             if (!is_string($fieldKey) || $fieldKey === '' || !is_string($label) || trim($label) === '') {
                 continue;
             }

@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller\Api\V1\Frontend;
 
+use App\Service\CMS\AssetTexts;
 use App\Entity\Asset;
 use App\Entity\Field;
 use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\AssetStorageService;
@@ -31,7 +31,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class PageImageAltFallbackTest extends QaWebTestCase
 {
     private const KEYWORD = 'qa_image_alt_fallback';
-    private const LANGUAGE_ID = 2;
+    private const LANGUAGE_ID = 1;
     private const ASSET_ALT = 'qa default alt from the asset';
 
     private EntityManagerInterface $em;
@@ -101,7 +101,10 @@ final class PageImageAltFallbackTest extends QaWebTestCase
             self::assertSame(self::ASSET_ALT, $this->altsBySectionName()[$keyword . '_section'] ?? null, "Request {$request}");
         }
 
-        $this->em->getConnection()->executeStatement('UPDATE assets SET alt = :alt WHERE uuid = :uuid', ['alt' => 'qa alt changed later', 'uuid' => $uuid]);
+        $this->em->getConnection()->executeStatement(
+            "UPDATE texts t INNER JOIN assets a ON a.id = t.owner_id SET t.content = :alt WHERE t.owner_kind = 'asset' AND t.text_key = 'alt' AND a.uuid = :uuid",
+            ['alt' => 'qa alt changed later', 'uuid' => $uuid],
+        );
         $this->em->clear();
 
         $this->client->request('GET', '/cms-api/v1/pages/by-keyword/' . $keyword . '?language_id=' . self::LANGUAGE_ID);
@@ -124,27 +127,19 @@ final class PageImageAltFallbackTest extends QaWebTestCase
         $asset->setUuid($uuid);
         $asset->setAssetType($type);
         $asset->setName('qa-alt.png');
-        $asset->setAlt(self::ASSET_ALT);
         $this->em->persist($asset);
         $this->em->flush();
+        // The asset's alt is a text of the store (owner `asset`), written through the asset's text service
+        $assetTexts = self::getContainer()->get(AssetTexts::class);
+        self::assertInstanceOf(AssetTexts::class, $assetTexts);
+        $assetTexts->write((int) $asset->getId(), self::LANGUAGE_ID, self::ASSET_ALT);
 
         return $storage->publicUrl($uuid);
     }
 
     private function setField(Section $section, string $fieldName, string $value): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        $language = $this->em->getRepository(Language::class)->find(self::LANGUAGE_ID);
-        self::assertInstanceOf(Field::class, $field, sprintf('The %s field must be seeded.', $fieldName));
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($value);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $value, self::LANGUAGE_ID);
     }
 
     /**
