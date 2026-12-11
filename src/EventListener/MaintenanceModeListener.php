@@ -73,7 +73,8 @@ final class MaintenanceModeListener implements EventSubscriberInterface
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'maintenance',
             'The instance is undergoing maintenance. Please try again shortly.',
             Response::HTTP_SERVICE_UNAVAILABLE,
         );

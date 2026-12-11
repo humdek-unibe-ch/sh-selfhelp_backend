@@ -10,11 +10,12 @@
         },
         "message": {
             "type": "string",
-            "description": "A human-readable message corresponding to the status code."
+            "description": "The text to show to a person, in the request language (`meta.message_key` names its key when it came from the catalogue)."
         },
         "error": {
             "type": "string",
-            "description": "Error message describing what went wrong."
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "description": "The code of the refusal (lowercase snake case). Clients branch on it; it is never shown to a person."
         },
         "logged_in": {
             "type": "boolean",
@@ -37,6 +38,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "Only on 429 `rate_limited` (a plugin rate limit): whole seconds until the caller may try again. The Retry-After header carries the same value."
+                },
+                "message_key": {
+                    "type": ["string", "null"],
+                    "description": "The system text key `message` was resolved from (`server.<area>.<name>`), null when the message is a fixed text or the HTTP reason phrase. Clients branch on `error`, never on this key or on `message`."
                 }
             },
             "required": [

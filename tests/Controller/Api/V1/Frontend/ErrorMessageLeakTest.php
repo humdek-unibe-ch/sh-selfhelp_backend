@@ -42,32 +42,32 @@ final class ErrorMessageLeakTest extends QaWebTestCase
 
     /**
      * @return iterable<string, array{class-string, non-empty-string, string, array<string, mixed>|null, bool, string}>
-     *         family => [service class, method, HTTP method + uri, body, signed in, generic message]
+     *         family => [service class, method, HTTP method + uri, body, signed in, generic `error`]
      */
     public static function families(): iterable
     {
         yield 'form submit' => [
             FormValidationService::class, 'authorize', 'POST /cms-api/v1/forms/submit',
             ['page_id' => 1, 'section_id' => 1, 'form_data' => ['qa_field' => 'qa value']],
-            true, ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR,
+            true, ApiResponseFormatter::ERROR_INTERNAL,
         ];
         yield 'page read' => [
             PageService::class, 'getPageByKeyword', 'GET /cms-api/v1/pages/by-keyword/qa-leak-probe',
-            null, true, ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR,
+            null, true, ApiResponseFormatter::ERROR_INTERNAL,
         ];
         yield 'navigation' => [
             NavigationMenuService::class, 'getPublicNavigationPayload', 'GET /cms-api/v1/navigation',
-            null, true, ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR,
+            null, true, ApiResponseFormatter::ERROR_INTERNAL,
         ];
         yield 'auth login' => [
             LoginService::class, 'validateUser', 'POST /cms-api/v1/auth/login',
             ['email' => 'qa.leak-probe@selfhelp.test', 'password' => 'QaLeakProbe!2026'],
-            false, 'An error occurred during login.',
+            false, 'login_failed',
         ];
         yield 'profile update' => [
             ProfileService::class, 'updateName', 'PUT /cms-api/v1/auth/user/name',
             ['name' => 'qa_leak_name'],
-            true, 'An error occurred while updating name.',
+            true, 'name_update_failed',
         ];
     }
 
@@ -118,7 +118,8 @@ final class ErrorMessageLeakTest extends QaWebTestCase
         $envelope = $this->jsonRequest($httpMethod, $uri, $body, $token);
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
-        self::assertSame(self::VALIDATION_TEXT, $envelope['error'] ?? null);
+        self::assertSame(ApiResponseFormatter::ERROR_INVALID_ARGUMENT, $envelope['error'] ?? null);
+        self::assertSame(self::VALIDATION_TEXT, $envelope['message'] ?? null);
         self::assertNotSame($genericMessage, $envelope['error']);
     }
 

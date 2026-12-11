@@ -99,12 +99,13 @@ final class ApiResponseFormatterTest extends TestCase
 
     public function testFormatErrorProducesAnErrorEnvelope(): void
     {
-        $response = $this->formatter()->formatError('Boom', Response::HTTP_BAD_REQUEST, ['hint' => 'x']);
+        $response = $this->formatter()->formatError('boom', Response::HTTP_BAD_REQUEST, ['hint' => 'x'], message: 'Boom');
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
 
         $envelope = $this->decode($response);
         self::assertSame(Response::HTTP_BAD_REQUEST, $envelope['status']);
-        self::assertSame('Boom', $envelope['error']);
+        self::assertSame('boom', $envelope['error']);
+        self::assertSame('Boom', $envelope['message']);
         self::assertSame(['hint' => 'x'], $envelope['data']);
         self::assertArrayNotHasKey('validation', $envelope, 'No validation key unless validation errors are passed.');
     }
@@ -112,7 +113,7 @@ final class ApiResponseFormatterTest extends TestCase
     public function testFormatErrorIncludesValidationErrorsWhenProvided(): void
     {
         $envelope = $this->decode(
-            $this->formatter()->formatError('Invalid', Response::HTTP_BAD_REQUEST, null, ["Field 'x': required"])
+            $this->formatter()->formatError('invalid', Response::HTTP_BAD_REQUEST, null, ["Field 'x': required"])
         );
 
         self::assertArrayHasKey('validation', $envelope);
@@ -122,13 +123,14 @@ final class ApiResponseFormatterTest extends TestCase
     public function testFormatExceptionMapsCodeMessageAndData(): void
     {
         $response = $this->formatter()->formatException(
-            new ServiceException('Not allowed', Response::HTTP_FORBIDDEN, ['reason' => 'denied'])
+            ServiceException::withText('not_allowed', 'Not allowed', Response::HTTP_FORBIDDEN, ['reason' => 'denied'])
         );
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
 
         $envelope = $this->decode($response);
         self::assertSame(Response::HTTP_FORBIDDEN, $envelope['status']);
-        self::assertSame('Not allowed', $envelope['error']);
+        self::assertSame('not_allowed', $envelope['error']);
+        self::assertSame('Not allowed', $envelope['message']);
         self::assertSame(['reason' => 'denied'], $envelope['data']);
     }
 
@@ -138,10 +140,12 @@ final class ApiResponseFormatterTest extends TestCase
         // carried status + message must survive untouched (matches the old
         // controller pattern formatError($e->getMessage(), $e->getCode())).
         $response = $this->formatter()->formatThrowable(
-            new ServiceException('Not found', Response::HTTP_NOT_FOUND)
+            ServiceException::withText('not_found', 'Not found', Response::HTTP_NOT_FOUND)
         );
         self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        self::assertSame('Not found', $this->decode($response)['error']);
+        $envelope = $this->decode($response);
+        self::assertSame('not_found', $envelope['error']);
+        self::assertSame('Not found', $envelope['message']);
     }
 
     public function testFormatThrowableClampsOutOfRangeCodeToServerError(): void
@@ -159,7 +163,8 @@ final class ApiResponseFormatterTest extends TestCase
             $this->formatter(debug: false)->formatThrowable(new \RuntimeException('secret connection dsn'))
         );
         self::assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $envelope['status']);
-        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $envelope['error']);
+        self::assertSame(ApiResponseFormatter::ERROR_INTERNAL, $envelope['error']);
+        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $envelope['message']);
     }
 
     public function testFormatThrowableMasksServerErrorMessageWhenDebug(): void
@@ -167,7 +172,8 @@ final class ApiResponseFormatterTest extends TestCase
         $envelope = $this->decode(
             $this->formatter(debug: true)->formatThrowable(new \RuntimeException('detailed failure'))
         );
-        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $envelope['error']);
+        self::assertSame(ApiResponseFormatter::ERROR_INTERNAL, $envelope['error']);
+        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $envelope['message']);
         self::assertStringNotContainsString('detailed failure', (string) json_encode($envelope));
     }
 
@@ -176,9 +182,10 @@ final class ApiResponseFormatterTest extends TestCase
         // 4xx describe the request, not internals — keep them even in prod.
         $envelope = $this->decode(
             $this->formatter(debug: false)->formatThrowable(
-                new ServiceException('Bad input', Response::HTTP_BAD_REQUEST)
+                ServiceException::withText('bad_input', 'Bad input', Response::HTTP_BAD_REQUEST)
             )
         );
-        self::assertSame('Bad input', $envelope['error']);
+        self::assertSame('bad_input', $envelope['error']);
+        self::assertSame('Bad input', $envelope['message']);
     }
 }

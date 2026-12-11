@@ -15,39 +15,42 @@ use Symfony\Component\HttpFoundation\Response;
  * Base service with error handling capabilities
  * 
  * Add the trait individually to services that need caching to avoid circular dependencies
+ *
+ * Each helper answers `$message` as the English text of an admin message and `$error` as the code (one error
+ * contract, {@see ServiceException}); the default code names the helper's reason.
  */
 abstract class BaseService
 {
     /**
      * Throw a not found exception
      */
-    protected function throwNotFound(string $message = 'Resource not found'): never
+    protected function throwNotFound(string $message = 'Resource not found', string $error = 'not_found'): never
     {
-        throw new ServiceException($message, Response::HTTP_NOT_FOUND);
+        throw ServiceException::withText($error, $message, Response::HTTP_NOT_FOUND);
     }
     
     /**
      * Throw an unauthorized (401) exception
      */
-    protected function throwUnauthorized(string $message = 'Authentication required'): never
+    protected function throwUnauthorized(string $message = 'Authentication required', string $error = 'unauthorized'): never
     {
-        throw new ServiceException($message, Response::HTTP_UNAUTHORIZED);
+        throw ServiceException::withText($error, $message, Response::HTTP_UNAUTHORIZED);
     }
 
     /**
      * Throw a forbidden exception
      */
-    protected function throwForbidden(string $message = 'Access denied'): never
+    protected function throwForbidden(string $message = 'Access denied', string $error = 'forbidden'): never
     {
-        throw new ServiceException($message, Response::HTTP_FORBIDDEN);
+        throw ServiceException::withText($error, $message, Response::HTTP_FORBIDDEN);
     }
     
     /**
      * Throw a bad request exception
      */
-    protected function throwBadRequest(string $message = 'Bad request'): never
+    protected function throwBadRequest(string $message = 'Bad request', string $error = 'bad_request'): never
     {
-        throw new ServiceException($message, Response::HTTP_BAD_REQUEST);
+        throw ServiceException::withText($error, $message, Response::HTTP_BAD_REQUEST);
     }
     
     /**
@@ -55,17 +58,17 @@ abstract class BaseService
      *
      * @param array<string, mixed> $errors
      */
-    protected function throwValidationError(string $message = 'Validation failed', array $errors = []): never
+    protected function throwValidationError(string $message = 'Validation failed', array $errors = [], string $error = 'validation_failed'): never
     {
-        throw new ServiceException($message, Response::HTTP_UNPROCESSABLE_ENTITY, $errors);
+        throw ServiceException::withText($error, $message, Response::HTTP_UNPROCESSABLE_ENTITY, $errors);
     }
     
     /**
      * Throw a conflict exception
      */
-    protected function throwConflict(string $message = 'Resource already exists'): never
+    protected function throwConflict(string $message = 'Resource already exists', string $error = 'conflict'): never
     {
-        throw new ServiceException($message, Response::HTTP_CONFLICT);
+        throw ServiceException::withText($error, $message, Response::HTTP_CONFLICT);
     }
 
     /**
