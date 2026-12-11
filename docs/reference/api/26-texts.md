@@ -3,8 +3,8 @@
 - **Audience:** developers and integrators.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-10 (task `2026-12-04-text-store` part 3: the catalogue, `GET /texts/{audience}`, `GET`/`PUT /admin/texts/system`, the precedence, `meta.message_key`).
-- **Source of truth:** `config/texts/{server,web,mobile,mail}.yaml`, `src/Service/Text/` (`SystemTextCatalogue`, `SystemTextEntry`, `SystemTextResolver`, `SystemTextService`, `RequestLanguage`, `MessageText`), `src/Controller/Api/V1/Frontend/TextsController.php`, `src/Controller/Api/V1/Admin/AdminSystemTextController.php`, `src/Service/Core/ApiResponseFormatter.php`, `src/Exception/ServiceException.php`, `config/schemas/api/v1/responses/frontend/texts.json`, `config/schemas/api/v1/requests/admin/save_system_texts.json`, `config/schemas/api/v1/responses/admin/texts/system_texts.json`, `migrations/Version20261210101758.php` (the three route rows), and the tests `tests/Controller/Api/V1/Frontend/TextsControllerTest.php`, `tests/Controller/Api/V1/Admin/AdminSystemTextsControllerTest.php`, `tests/Integration/Text/SystemTextPrecedenceTest.php`, `tests/Integration/Text/SystemTextCatalogueTest.php`, `tests/Integration/Text/SystemTextNoticeTest.php`.
+- **Last verified:** 2026-12-11 (task `2026-12-11-text-store-history` part 2: `override_hash`, `seen_hash` and `409 text_changed`, the history route `GET /admin/texts/system/history` (journal kind `system_texts`), a plugin purge records the removal of its overrides); 2026-12-10 (task `2026-12-04-text-store` part 3: the catalogue, `GET /texts/{audience}`, `GET`/`PUT /admin/texts/system`, the precedence, `meta.message_key`).
+- **Source of truth:** `config/texts/{server,web,mobile,mail}.yaml`, `src/Service/Text/` (`SystemTextCatalogue`, `SystemTextEntry`, `SystemTextResolver`, `SystemTextService`, `RequestLanguage`, `MessageText`), `src/Controller/Api/V1/Frontend/TextsController.php`, `src/Controller/Api/V1/Admin/AdminSystemTextController.php`, `src/Service/Revision/Kind/SystemTextsRevisionAdapter.php`, `src/Service/Core/ApiResponseFormatter.php`, `src/Exception/ServiceException.php`, `config/schemas/api/v1/responses/frontend/texts.json`, `config/schemas/api/v1/requests/admin/save_system_texts.json`, `config/schemas/api/v1/responses/admin/texts/system_texts.json`, `migrations/Version20261210101758.php` (the three route rows), `migrations/Version20261211183434.php` (the history route), and the tests `tests/Controller/Api/V1/Frontend/TextsControllerTest.php`, `tests/Controller/Api/V1/Admin/AdminSystemTextsControllerTest.php`, `tests/Integration/Text/SystemTextHistoryTest.php`, `tests/Integration/Text/SystemTextPrecedenceTest.php`, `tests/Integration/Text/SystemTextCatalogueTest.php`, `tests/Integration/Text/SystemTextNoticeTest.php`.
 
 The built-in texts of SelfHelp (the server's messages, the labels the web and the mobile app draw themselves, the mails) are **system texts**: one catalogue shipped with the backend, with an English text for every key and other languages where they are shipped. An administrator can override any of them in any language, the default language included; the clients read them from one public route. Texts an author writes on pages are not system texts (see [cms-translation.md](../../developer/cms-translation.md)).
 
@@ -14,7 +14,8 @@ The built-in texts of SelfHelp (the server's messages, the labels the web and th
 | --- | --- | --- | --- |
 | `GET /texts/{audience}` | public (no login) | `{audience}` is `web` or `mobile`; `language_id` (optional) | `{ language_id, texts }` (`responses/frontend/texts`) |
 | `GET /admin/texts/system` | `admin.text.read` | | Every system text with its value per language (`responses/admin/texts/system_texts`) |
-| `PUT /admin/texts/system` | `admin.text.update` | `{ "entries": [{ "key", "language_id", "content" }] }` (`requests/admin/save_system_texts`) | The same list, after the write |
+| `PUT /admin/texts/system` | `admin.text.update` | `{ "entries": [{ "key", "language_id", "content", "seen_hash" }] }` (`requests/admin/save_system_texts`) | The same list, after the write |
+| `GET /admin/texts/system/history` | `admin.text.read` | `page`, `page_size` | The history of the overrides (journal kind `system_texts`) |
 
 The Translations screen lists the same texts as the kind `system` ([25-admin-translations.md](25-admin-translations.md)).
 
@@ -72,14 +73,26 @@ Every text of the audience (the core and the enabled plugins), in the request la
 
 ## System texts screen
 
-- `GET /admin/texts/system` (`admin.text.read`) answers `{ entries: [{ key, group, plugin_id, format, placeholders, required_placeholders, values: [{ language_id, locale, value, source, override }] }] }`, sorted by key, one value per real language: `value` is what that language shows, `source` where it comes from (the table above), `override` the language's own override or `null`.
-- `PUT /admin/texts/system` (`admin.text.update`) takes `{ entries: [{ key, language_id, content }] }` (1 to 500 entries; a key of at most 191 bytes). Each entry sets the override of one key in one language, the default language included; `content: null` (or a text with nothing in it) removes the override, so the shipped text shows again. Everything is checked before the first write, then all entries are written in one transaction with one `transactions` row; the cache category `texts` is cleared and the `texts` notice is sent. The answer is the list after the write.
+- `GET /admin/texts/system` (`admin.text.read`) answers `{ entries: [{ key, group, plugin_id, format, placeholders, required_placeholders, values: [{ language_id, locale, value, source, override, override_hash }] }] }`, sorted by key, one value per real language: `value` is what that language shows, `source` where it comes from (the table above), `override` the language's own override or `null`, `override_hash` the sha256 (lowercase hex) of `override`, `""` when there is none.
+- `PUT /admin/texts/system` (`admin.text.update`) takes `{ entries: [{ key, language_id, content, seen_hash }] }` (1 to 500 entries; a key of at most 191 bytes). Each entry sets the override of one key in one language, the default language included; `content: null` (or a text with nothing in it) removes the override, so the shipped text shows again. `seen_hash` is required: the `override_hash` the person saw (`""` when there was no override). Everything is checked before the first write; then, with the history item locked, every entry's `seen_hash` is compared with the stored override, and when one differs nothing is written and the answer is `409 text_changed`. Otherwise all entries are written in one transaction, as one version of the journal kind `system_texts` (door `admin`), with one `transactions` row; the cache category `texts` is cleared and the `texts` notice is sent. The answer is the list after the write.
+- `GET /admin/texts/system/history?page=1&page_size=20` (`admin.text.read`) answers the history of the overrides, newest first, in the shape of the other history routes (`responses/admin/revision_history`), as the global values history ([25-admin-translations.md](25-admin-translations.md#global-values)). All overrides are one item (id 0); a change row has the path `system.<key>` and its language in `id_languages`. A save on this screen is door `admin`, a save on the Translations screen door `translation`, and a plugin purge records the removal of the plugin's overrides (`<plugin id>.*`) with door `system`. There is no restore route.
+
+```json
+{
+  "error": "text_changed",
+  "status": 409,
+  "message": "Someone else changed these texts since you opened them. Reload, then make your change again.",
+  "data": { "entries": [ { "key": "mail.confirm.subject", "language_id": 2 } ] }
+}
+```
 
 | Error | When | `data` |
 | --- | --- | --- |
 | `400 system_text_unknown` | The key is not in the catalogue. | `{ key }` |
 | `400 language_unknown` | The language does not exist. | `{ language_id }` |
 | `400 placeholder_missing` | The content drops a required placeholder (`{{system.special.activation_link}}` in `mail.confirm.body`); checked byte for byte. | `{ key, language_id, placeholder }` |
+| `400` | `seen_hash` is missing or not `""` or 64 lowercase hex digits (the request schema). | |
+| `409 text_changed` | The stored override of an entry is not the one whose `override_hash` was sent: someone else changed it. Nothing is written. The same answer comes from `PUT /admin/texts/global`. | `{ entries: [{ key, language_id }] }` |
 | `401`, `403` | No valid token; the caller lacks the route permission. | |
 
 ## Server messages

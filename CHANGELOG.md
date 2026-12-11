@@ -10,6 +10,17 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 
 ## Unreleased
 
+- Changed: text owner kinds and journal kinds are lookups (D263): `texts.id_text_owner_kinds` (group `textOwnerKinds`)
+  and `revisions.id_revision_kinds` (group `revisionKinds`) replace the string columns `owner_kind` and `kind`, with
+  keys that refuse to delete a kind in use; each plugin resource type gets its `res:<type>` row in both groups. A plugin
+  purge also removes the texts and history of its actions and resource types and its system text overrides (F644).
+  Migration `Version20261211173815`.
+
+- Added: System texts have a history (journal kind `system_texts`, `GET /admin/texts/system/history`); the System
+  texts and global values saves refuse a stale write with `409 text_changed` (D264, D265). `GET /admin/texts/system`
+  carries `override_hash` and `GET /admin/texts/global` `content_hash`; both `PUT` routes require `seen_hash` per entry.
+  A plugin purge records the removal of its system text overrides. Migration `Version20261211183434`.
+
 - Changed: `GET /languages` and `GET /admin/languages` mark the CMS default language with `isDefault` (D261).
 
 - Fixed: `GET /admin/cms-preferences` answers `default_language_id` as an integer, as its response schema says (it
