@@ -11,13 +11,17 @@ namespace App\Tests\Integration\Plugin;
 
 use App\Entity\Plugin\Plugin;
 use App\Entity\Plugin\PluginOperation;
+use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueOwnership;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Lifecycle\PluginOperationRecorder;
 use App\Plugin\Lifecycle\PluginPurger;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\LookupService;
+use App\Tests\Support\Plugin\QaItemPluginFixture;
+use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 
@@ -42,6 +46,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
     private PluginCatalogueSynchronizer $synchronizer;
     private Connection $connection;
     private Plugin $plugin;
+    private bool $platformInstalled = false;
 
     protected function setUp(): void
     {
@@ -51,6 +56,14 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         $this->plugin = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.1.0');
         $this->em->persist($this->plugin);
         $this->em->flush();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->platformInstalled) {
+            QaPlatformPluginFixture::forgetCaches($this->service(CacheService::class), $this->service(PluginCacheInvalidator::class));
+        }
+        parent::tearDown();
     }
 
     public function testInstallWritesEveryDeclaredCatalogueRowTaggedWithThePlugin(): void
@@ -243,6 +256,23 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         self::assertTrue($this->roleHoldsTheCatalogueRows($roleId, $lookupId), 'role permission and grant survive install');
     }
 
+    /**
+     * D263: a plugin resource type gets its text owner kind and its journal kind (`res:<type>`), tagged with the
+     * plugin; an uninstall keeps them without owner, a reinstall adopts the same rows.
+     */
+    public function testAResourceTypeGetsItsTextAndJournalKinds(): void
+    {
+        $this->platformInstalled = true;
+        $plugin = QaPlatformPluginFixture::install($this->em, $this->synchronizer, $this->service(PluginCacheInvalidator::class));
+        $installed = $this->derivedKindIds($plugin->getId());
+
+        $this->uninstall($plugin);
+        self::assertSame($installed, $this->derivedKindIds(null), 'both rows stay without owner after uninstall');
+
+        $reinstalled = QaPlatformPluginFixture::install($this->em, $this->synchronizer, $this->service(PluginCacheInvalidator::class));
+        self::assertSame($installed, $this->derivedKindIds($reinstalled->getId()), 'a reinstall adopts the same two rows');
+    }
+
     public function testARowAnotherPluginTookInTheMeantimeStaysRefused(): void
     {
         $manifest = $this->resourceManifest();
@@ -293,15 +323,37 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
      * What the uninstaller does to the catalogue: remember the plugin's rows in the uninstall
      * operation, then remove the plugin row (the database sets `id_plugins` of its rows to NULL).
      */
-    private function uninstall(): void
+    private function uninstall(?Plugin $plugin = null): void
     {
+        $plugin ??= $this->plugin;
         $recorder = $this->service(PluginOperationRecorder::class);
-        $operation = $recorder->start(self::PLUGIN_ID, PluginOperation::TYPE_UNINSTALL, Plugin::INSTALL_MODE_MANAGED, null, $this->plugin->getVersion());
-        $this->service(PluginCatalogueOwnership::class)->remember($operation, $this->plugin);
+        $operation = $recorder->start($plugin->getPluginId(), PluginOperation::TYPE_UNINSTALL, Plugin::INSTALL_MODE_MANAGED, null, $plugin->getVersion());
+        $this->service(PluginCatalogueOwnership::class)->remember($operation, $plugin);
         $recorder->succeed($operation, 'Uninstalled');
 
-        $this->em->remove($this->plugin);
+        $this->em->remove($plugin);
         $this->em->flush();
+    }
+
+    /** @return array{owner: int, revision: int} the ids of the two derived kind rows of `res:qa_item` */
+    private function derivedKindIds(?int $expectedOwner): array
+    {
+        return [
+            'owner' => $this->derivedKindId(LookupService::TEXT_OWNER_KINDS, $expectedOwner),
+            'revision' => $this->derivedKindId(LookupService::REVISION_KINDS, $expectedOwner),
+        ];
+    }
+
+    private function derivedKindId(string $group, ?int $expectedOwner): int
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
+            ['type' => $group, 'code' => 'res:' . QaItemPluginFixture::TYPE_CODE]
+        );
+        self::assertCount(1, $rows, $group . ' has one row res:qa_item');
+        self::assertSame($expectedOwner, is_numeric($rows[0]['id_plugins']) ? (int) $rows[0]['id_plugins'] : null, $group . ' row owner');
+
+        return self::coerceInt($rows[0]['id']);
     }
 
     private function resourceTypeLookupId(): ?int

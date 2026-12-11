@@ -464,6 +464,7 @@ final class PluginCatalogueSynchronizer
     private function syncLookups(PluginCatalogueContext $context, array $blocks): int
     {
         $keptIds = [];
+        $resourceTypes = [];
         foreach ($blocks as $block) {
             $typeCode = self::requiredString($block, 'typeCode', $context, 'lookups.extends');
             $ownership = self::requiredString($block, 'ownership', $context, 'lookups.extends');
@@ -509,6 +510,9 @@ final class PluginCatalogueSynchronizer
                     'lookup_value' => self::optionalString($entry, 'value'),
                     'lookup_description' => self::optionalString($entry, 'description'),
                 ];
+                if ($typeCode === LookupService::RESOURCE_TYPES) {
+                    $resourceTypes[] = ['code' => $code, 'value' => $values['lookup_value']];
+                }
                 $row = $this->fetchRow(
                     'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
                     ['type' => $typeCode, 'code' => $code]
@@ -533,12 +537,17 @@ final class PluginCatalogueSynchronizer
                 $keptIds[] = $row['id'];
             }
         }
+        $declared = count($keptIds);
+        $keptIds = [...$keptIds, ...$this->syncDerivedKinds($context, $resourceTypes)];
 
         // An entry a job or an action still points at stays (inert) until a purge: those foreign keys are RESTRICT, because
-        // an update must never erase the history of what ran on it (F284, F341).
+        // an update must never erase the history of what ran on it (F284, F341). The same for a text owner kind or a
+        // journal kind that a text or a version still uses (D263).
         $sql = 'DELETE FROM lookups WHERE id_plugins = :plugin'
             . ' AND NOT EXISTS (SELECT 1 FROM scheduled_jobs sj WHERE sj.id_job_types = lookups.id OR sj.id_job_status = lookups.id)'
-            . ' AND NOT EXISTS (SELECT 1 FROM actions ac WHERE ac.id_action_trigger_types = lookups.id)';
+            . ' AND NOT EXISTS (SELECT 1 FROM actions ac WHERE ac.id_action_trigger_types = lookups.id)'
+            . ' AND NOT EXISTS (SELECT 1 FROM texts t WHERE t.id_text_owner_kinds = lookups.id)'
+            . ' AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.id_revision_kinds = lookups.id)';
         $params = ['plugin' => $context->pluginRowId];
         $types = [];
         if ($keptIds !== []) {
@@ -548,7 +557,54 @@ final class PluginCatalogueSynchronizer
         }
         $this->connection->executeStatement($sql, $params, $types);
 
-        return count($keptIds);
+        return $declared;
+    }
+
+    /**
+     * The text owner kind and the journal kind (`res:<type>`) of each resource type the plugin declares (D263). A
+     * manifest never declares them (policy closed); a row an uninstall left without owner is adopted, so its id stays.
+     *
+     * @param list<array{code: string, value: ?string}> $resourceTypes
+     * @return list<int> the ids of the rows, kept by the sync
+     */
+    private function syncDerivedKinds(PluginCatalogueContext $context, array $resourceTypes): array
+    {
+        $ids = [];
+        foreach ($resourceTypes as $type) {
+            $code = 'res:' . $type['code'];
+            foreach ([
+                LookupService::TEXT_OWNER_KINDS => 'Texts of the items of plugin resource type ' . $type['code'],
+                LookupService::REVISION_KINDS => 'History of the items of plugin resource type ' . $type['code'],
+            ] as $group => $description) {
+                $row = $this->fetchRow(
+                    'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
+                    ['type' => $group, 'code' => $code]
+                );
+                if ($row === null) {
+                    $this->connection->insert('lookups', [
+                        'type_code' => $group,
+                        'lookup_code' => $code,
+                        'lookup_value' => $type['value'],
+                        'lookup_description' => $description,
+                        'id_plugins' => $context->pluginRowId,
+                    ]);
+                    $ids[] = (int) $this->connection->lastInsertId();
+                    continue;
+                }
+                if ($row['id_plugins'] !== null && $row['id_plugins'] !== $context->pluginRowId) {
+                    throw new \InvalidArgumentException(sprintf(
+                        'Plugin "%s" lookup entry "%s/%s" already exists and belongs to another plugin.',
+                        $context->pluginId,
+                        $group,
+                        $code
+                    ));
+                }
+                $this->connection->update('lookups', ['id_plugins' => $context->pluginRowId], ['id' => $row['id']]);
+                $ids[] = $row['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**
