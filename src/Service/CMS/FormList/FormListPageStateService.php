@@ -11,6 +11,9 @@ namespace App\Service\CMS\FormList;
 
 use App\Exception\ServiceException;
 use App\Service\CMS\Common\StyleNames;
+use App\Service\Text\MessageText;
+use App\Service\Text\RequestLanguage;
+use App\Service\Text\SystemTextResolver;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -51,6 +54,8 @@ class FormListPageStateService
         private readonly FormListUrlStateParser $parser,
         private readonly FormListStateService $stateService,
         private readonly LoggerInterface $logger,
+        private readonly SystemTextResolver $systemTexts,
+        private readonly RequestLanguage $requestLanguage,
     ) {
     }
 
@@ -145,7 +150,7 @@ class FormListPageStateService
             $url = $this->parser->parse($queryString, $ctx->config);
             $section['list_state'] = $this->stateService->state($ctx, $url);
         } catch (ServiceException $e) {
-            $section['list_error'] = $this->errorOf($e);
+            $section['list_error'] = $this->errorOf($e, $languageId);
         } catch (\Throwable $e) {
             $this->logger->error('A list could not be rendered into its page.', ['section' => $sectionId, 'page' => $pageId, 'exception' => $e]);
             $section['list_error'] = ['status' => Response::HTTP_INTERNAL_SERVER_ERROR, 'message' => 'This list could not be loaded.', 'reason' => null, 'parameter' => null];
@@ -186,9 +191,12 @@ class FormListPageStateService
     }
 
     /**
+     * `message` is the text a visitor reads, as in an error answer: a keyed refusal in the page's language, else
+     * the refusal's text, else its code.
+     *
      * @return array{status: int, message: string, reason: string|null, parameter: string|null}
      */
-    private function errorOf(ServiceException $e): array
+    private function errorOf(ServiceException $e, ?int $languageId): array
     {
         $data = $e->getData() ?? [];
         $status = $e->getCode() >= 400 && $e->getCode() <= 599 ? $e->getCode() : Response::HTTP_INTERNAL_SERVER_ERROR;
@@ -197,13 +205,32 @@ class FormListPageStateService
         if ($status === Response::HTTP_UNAUTHORIZED && $reason === null) {
             $reason = 'login_required';
         }
+        $key = $e->getMessageKey();
+        $message = $key !== null
+            ? $this->textOf(new MessageText($key, $e->getMessageParams()), $this->requestLanguage->languageId($languageId))
+            : $e->displayText();
 
         return [
             'status' => $status,
-            'message' => $e->getMessage(),
+            'message' => $message,
             'reason' => is_string($reason) ? $reason : null,
             'parameter' => is_string($parameter) ? $parameter : null,
         ];
+    }
+
+    private function textOf(MessageText $text, int $languageId): string
+    {
+        $params = [];
+        foreach ($text->params as $name => $value) {
+            $params[(string) $name] = match (true) {
+                $value instanceof MessageText => $this->textOf($value, $languageId),
+                is_int($value), is_float($value), is_string($value) => $value,
+                is_scalar($value) => (string) $value,
+                default => '',
+            };
+        }
+
+        return $this->systemTexts->resolve($text->key, $languageId, $params);
     }
 
     /**

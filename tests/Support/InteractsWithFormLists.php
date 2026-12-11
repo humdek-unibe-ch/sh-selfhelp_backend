@@ -197,7 +197,7 @@ trait InteractsWithFormLists
 
     /**
      * The template of one record of a data view: a card holding a title, a line of text and a button
-     * that carry tokens. The texts exist in the languages 2 (de-CH) and 3 (en-GB).
+     * that carry tokens. The texts exist in the languages 1 (de-CH) and 2 (en-GB).
      *
      * @param bool $withHiddenColumn whether the line also uses `{{note}}`, a column the data view does not list
      */
@@ -205,26 +205,25 @@ trait InteractsWithFormLists
     {
         $card = $this->pages->createSection($prefix . '_card', 'container');
         $this->pages->linkSectionToParent($view, $card, 10);
-        $card->setCss('qa-card p-4');
-        $this->em->flush();
+        $this->pages->setSectionField($card, 'css', 'qa-card p-4');
 
         $title = $this->pages->createSection($prefix . '_title', 'title');
         $this->pages->linkSectionToParent($card, $title, 10);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($title, 'content', '{{title}}', $languageId);
         }
 
         $text = $this->pages->createSection($prefix . '_text', 'text');
         $this->pages->linkSectionToParent($card, $text, 20);
         $line = '{{city}} | #{{record_id}} | row {{_index}}' . ($withHiddenColumn ? ' | {{note}}' : '');
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($text, 'text', $line, $languageId);
         }
 
         $button = $this->pages->createSection($prefix . '_button', 'button');
         $this->pages->linkSectionToParent($card, $button, 30);
-        $this->pages->setSectionField($button, 'label', 'Open', 3);
-        $this->pages->setSectionField($button, 'label', 'Öffnen', 2);
+        $this->pages->setSectionField($button, 'label', 'Open', 2);
+        $this->pages->setSectionField($button, 'label', 'Öffnen', 1);
         $this->pages->setSectionField($button, 'url', '/events/{{record_id}}');
 
         return $card;
@@ -232,17 +231,18 @@ trait InteractsWithFormLists
 
     /**
      * A text section inside a record template that is drawn only for the records its condition holds for (always,
-     * when the condition is empty). The text exists in the languages 2 (de-CH) and 3 (en-GB).
+     * when the condition is empty). The text exists in the languages 1 (de-CH) and 2 (en-GB).
      */
     private function conditionalText(Section $parent, string $name, string $text, string $condition, int $position): Section
     {
         $section = $this->pages->createSection($name, 'text');
         $this->pages->linkSectionToParent($parent, $section, $position);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($section, 'text', $text, $languageId);
         }
-        $section->setCondition($condition === '' ? null : $condition);
-        $this->em->flush();
+        if ($condition !== '') {
+            $this->pages->setSectionField($section, 'condition', $condition);
+        }
 
         return $section;
     }

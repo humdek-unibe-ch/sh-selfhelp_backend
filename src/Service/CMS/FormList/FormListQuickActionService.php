@@ -60,34 +60,34 @@ class FormListQuickActionService extends BaseService
         // Quick actions are independent of "Allow edit" (the form modal): a
         // foreign-table list turns edit off and still runs approve / mark-done.
         if (!$config->isEditable()) {
-            throw new ServiceException('This list does not allow to update entries.', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
+            throw ServiceException::keyed('operation_disabled', 'server.form_list.operation_disabled', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update'], ['operation' => 'update']);
         }
         if ($ctx->userId === null) {
-            throw new ServiceException('Sign in to work with entries.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::keyed('sign_in_required', 'server.form_list.sign_in_actions', Response::HTTP_UNAUTHORIZED);
         }
         if ($expectedVersion < 1) {
-            throw new ServiceException('The version of the entry you are changing is required (expected_version).', Response::HTTP_BAD_REQUEST, ['reason' => 'expected_version_required']);
+            throw ServiceException::keyed('expected_version_required', 'server.form_list.expected_version_required', Response::HTTP_BAD_REQUEST, ['reason' => 'expected_version_required']);
         }
         $action = $config->quickAction($actionId);
         if ($action === null) {
-            throw new ServiceException('Unknown quick action.', Response::HTTP_NOT_FOUND, ['reason' => 'unknown_action']);
+            throw ServiceException::keyed('unknown_action', 'server.form_list.unknown_action', Response::HTTP_NOT_FOUND, ['reason' => 'unknown_action']);
         }
         $table = $ctx->tableId === null ? null : $this->dataService->getDataTableById($ctx->tableId);
         if ($ctx->tableId === null || $table === null) {
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
         // Inside the dataset: the same answer for another table, another owner, outside the filter, deleted and missing.
         $row = $this->boundary->find($ctx, $recordId);
         if ($row === null) {
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $isOwn = $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
         $mayUpdateForeign = !$config->ownEntriesOnly && !$isOwn
             && $this->security->hasPermission($ctx->userId, 'data_table', $ctx->tableId, DataAccessSecurityService::PERMISSION_UPDATE);
         if (!$this->security->canUpdateOwnedRecord($config->ownEntriesOnly, $isOwn, $mayUpdateForeign)) {
-            throw new ServiceException('You do not have permission to update this entry.', Response::HTTP_FORBIDDEN);
+            throw ServiceException::keyed('update_forbidden', 'server.form.update_forbidden', Response::HTTP_FORBIDDEN);
         }
 
         // The condition is checked on the stored record, not on what the client saw.
@@ -120,7 +120,7 @@ class FormListQuickActionService extends BaseService
                 ->forPage($this->contentRefs->forPage($ctx->pageId, $ctx->source)),
         );
         if ($savedId === false) {
-            throw new ServiceException('The action could not be saved.', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::keyed('action_save_failed', 'server.form_list.action_save_failed', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return [
@@ -132,8 +132,9 @@ class FormListQuickActionService extends BaseService
 
     private function notAvailable(int $recordId): ServiceException
     {
-        return new ServiceException(
-            'This action is not available for the entry any more.',
+        return ServiceException::keyed(
+            'action_not_available',
+            'server.form_list.action_not_available',
             Response::HTTP_CONFLICT,
             ['reason' => 'action_not_available', 'record_id' => $recordId],
         );

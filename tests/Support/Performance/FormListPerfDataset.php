@@ -182,7 +182,7 @@ final class FormListPerfDataset
             $to = min($lastId, $from + self::CHUNK_ROWS - 1);
             $this->db->executeStatement(sprintf(
                 'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, `value`) '
-                . 'SELECT r.id, c.id, 1, %s FROM data_rows r JOIN data_cols c ON c.id_data_tables = r.id_data_tables '
+                . 'SELECT r.id, c.id, NULL, %s FROM data_rows r JOIN data_cols c ON c.id_data_tables = r.id_data_tables '
                 . 'WHERE r.id_data_tables = %d AND r.id BETWEEN %d AND %d',
                 $valueExpression,
                 $tableId,

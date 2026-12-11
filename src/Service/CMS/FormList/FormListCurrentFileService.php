@@ -60,12 +60,12 @@ class FormListCurrentFileService extends BaseService
     public function fileFromRow(FormListContext $ctx, array $row, string $fieldKey, int $index): DeliveredFile
     {
         if (!$this->sectionShowsFileField($ctx, $fieldKey)) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
         // Page viewers need files_public; the record owner and table READ may
         // still open the file through this route (same people as /forms/files).
         if (!$this->isFilesPublic($fieldKey) && !$this->isOwnerOrTableReader($ctx, $row)) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $raw = $row[$fieldKey] ?? null;
@@ -75,18 +75,18 @@ class FormListCurrentFileService extends BaseService
             $raw = $recordId > 0 ? $this->uploads->cellValue($recordId, $fieldKey) : null;
         }
         if (!is_string($raw) || $raw === '') {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $keys = FormFileUploadService::keysIn($raw);
         $key = $keys[$index] ?? null;
         if ($key === null) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $absolutePath = $this->uploads->resolveKey($key);
         if ($absolutePath === null) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $mime = mime_content_type($absolutePath) ?: null;
@@ -197,7 +197,7 @@ class FormListCurrentFileService extends BaseService
         if (str_starts_with($fieldKey, 'section_')) {
             $sectionId = (int) substr($fieldKey, strlen('section_'));
             $name = $this->entityManager->getConnection()->fetchOne(
-                'SELECT sft.content FROM sections_fields_translation sft
+                'SELECT sft.content FROM section_properties sft
                  JOIN fields f ON f.id = sft.id_fields
                  WHERE sft.id_sections = :s AND f.name = :n LIMIT 1',
                 ['s' => $sectionId, 'n' => 'name'],
@@ -230,7 +230,7 @@ class FormListCurrentFileService extends BaseService
         }
 
         $value = $this->entityManager->getConnection()->fetchOne(
-            'SELECT sft.content FROM sections_fields_translation sft
+            'SELECT sft.content FROM section_properties sft
              JOIN fields f ON f.id = sft.id_fields
              WHERE sft.id_sections = :section AND f.name = :name LIMIT 1',
             ['section' => $sectionId, 'name' => 'files_public'],

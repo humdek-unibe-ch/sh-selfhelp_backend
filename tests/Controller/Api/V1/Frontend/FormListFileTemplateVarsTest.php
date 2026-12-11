@@ -112,7 +112,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $tpl = $this->pages->createSection('qa_ftv_dv_tpl', 'text');
         $this->pages->linkSectionToParent($view, $tpl, 1);
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($tpl, 'text', '{{' . $docName . '__links}}', $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
@@ -172,14 +172,14 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $card = $this->pages->createSection('qa_ftv_el_card', 'text');
         $this->pages->linkSectionToParent($list, $card, 1);
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($card, 'text', '{{item.' . $docName . '__links}}', $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
 
         $this->client->request(
             'GET',
-            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=2',
+            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=1',
             [],
             [],
             ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
@@ -219,7 +219,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $dl = $this->pages->createSection('qa_ftv_er_dl', 'text');
         $this->pages->linkSectionToParent($holder, $dl, 1);
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($dl, 'text', '{{item.' . $docName . '__links}}', $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
@@ -327,7 +327,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $card = $this->pages->createSection('qa_ftv_xss_card', 'text');
         $this->pages->linkSectionToParent($list, $card, 1);
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField(
                 $card,
                 'text',
@@ -339,7 +339,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
 
         $this->client->request(
             'GET',
-            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=2',
+            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=1',
             [],
             [],
             ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
@@ -377,7 +377,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $body = $this->pages->createSection('qa_ftv_xss_er_body', 'text');
         $this->pages->linkSectionToParent($holder, $body, 1);
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField(
                 $body,
                 'text',
@@ -437,9 +437,9 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         }
         $sectionId = (int) substr($fieldKey, strlen('section_'));
         $name = $this->em->getConnection()->fetchOne(
-            'SELECT content FROM sections_fields_translation sft
-             JOIN fields f ON f.id = sft.id_fields
-             WHERE sft.id_sections = :s AND f.name = :n LIMIT 1',
+            'SELECT content FROM section_properties sp
+             JOIN fields f ON f.id = sp.id_fields
+             WHERE sp.id_sections = :s AND f.name = :n LIMIT 1',
             ['s' => $sectionId, 'n' => 'name'],
         );
 

@@ -34,7 +34,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
     use InteractsWithFormLists;
 
     /** The id of the content language en-GB. */
-    private const EN = 3;
+    private const EN = 2;
 
     protected function setUp(): void
     {

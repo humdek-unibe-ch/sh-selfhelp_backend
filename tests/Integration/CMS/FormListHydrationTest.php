@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Service\Text\TextStore;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
@@ -51,7 +52,7 @@ final class FormListHydrationTest extends QaWebTestCase
         [$page, $view] = $this->customDataView('qa_lh_template');
         $this->recordTemplate($view, 'qa_lh_template');
 
-        $section = $this->listSection($this->assertEnvelopeSuccess($this->pagePayload($page, 'language_id=3')), $view);
+        $section = $this->listSection($this->assertEnvelopeSuccess($this->pagePayload($page, 'language_id=2')), $view);
 
         self::assertSame([], $section['children'], 'The sections inside a data view are the template of one record: the page does not carry them.');
         $rows = $this->listOf($this->at($section, 'list_state'), 'rows');
@@ -90,12 +91,19 @@ final class FormListHydrationTest extends QaWebTestCase
     {
         [$page, $list] = $this->formList('qa_lh_guest', [], openAccess: true);
 
-        $section = $this->listSection($this->assertEnvelopeSuccess($this->pagePayload($page)), $list);
+        $section = $this->listSection($this->assertEnvelopeSuccess($this->pagePayload($page, 'language_id=2')), $list);
 
         self::assertArrayNotHasKey('list_state', $section);
         $error = $this->at($section, 'list_error');
         self::assertSame(401, $error['status']);
         self::assertSame('login_required', $error['reason']);
+        self::assertSame('Sign in to see your entries.', $error['message'], 'The text of the refusal, not its code.');
+
+        $texts = static::getContainer()->get(TextStore::class);
+        self::assertInstanceOf(TextStore::class, $texts);
+        $texts->write(TextStore::OWNER_SYSTEM, 0, 'server.form_list.sign_in_list', 1, 'Melde dich an, um deine Einträge zu sehen.');
+        $german = $this->listSection($this->assertEnvelopeSuccess($this->pagePayload($page, 'language_id=1')), $list);
+        self::assertSame('Melde dich an, um deine Einträge zu sehen.', $this->at($german, 'list_error')['message'], 'In the language of the page.');
     }
 
     public function testASignedInVisitorSeesOnlyTheirOwnRowsAndTheResponseIsPrivate(): void
@@ -148,7 +156,7 @@ final class FormListHydrationTest extends QaWebTestCase
     public function testAListThatTheConditionsHideIsNotRenderedAndLeaksNothing(): void
     {
         [$page, $view] = $this->dataView('qa_lh_hidden');
-        $this->db->executeStatement('UPDATE sections SET `condition` = :c WHERE id = :id', ['c' => '{"==":[1,2]}', 'id' => $view->getId()]);
+        $this->pages->setSectionField($view, 'condition', '{"==":[1,2]}');
         $this->pages->invalidatePageScopedCaches();
 
         $envelope = $this->pagePayload($page);

@@ -116,22 +116,24 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         // The author changes the line of the card to show a column the list does not show, and adds a card.
         $text = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lpc_template_text']);
         self::assertInstanceOf(Section::class, $text);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($text, 'text', 'DRAFT {{city}} {{note}}', $languageId);
         }
         $extra = $this->pages->createSection('qa_lpc_template_extra', 'text');
         $this->pages->linkSectionToParent($view, $extra, 20);
-        $this->pages->setSectionField($extra, 'text', 'A section of the draft', 3);
+        foreach ([1, 2] as $languageId) {
+            $this->pages->setSectionField($extra, 'text', 'A section of the draft', $languageId);
+        }
         $this->pages->invalidatePageScopedCaches();
 
-        $public = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=3'));
+        $public = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
         $encoded = json_encode($public, JSON_THROW_ON_ERROR);
         self::assertStringNotContainsString('DRAFT', $encoded);
         self::assertStringNotContainsString('A section of the draft', $encoded);
         self::assertStringNotContainsString(self::SECRET_NOTE, $encoded);
         self::assertCount(1, $this->listOf($this->listOf($public, 'rows')[0], 'sections'), 'One card per record, as published.');
 
-        $draft = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=3&preview=true', $this->loginAsQaAdmin()));
+        $draft = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&preview=true', $this->loginAsQaAdmin()));
         $encoded = json_encode($draft, JSON_THROW_ON_ERROR);
         self::assertStringContainsString('DRAFT', $encoded);
         self::assertStringContainsString('A section of the draft', $encoded);
@@ -151,13 +153,13 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lpc_logic_card']);
         self::assertInstanceOf(Section::class, $line);
         self::assertInstanceOf(Section::class, $card);
-        $line->setCondition('{"==":["{{route.record_id}}","4"]}');
+        $this->pages->setSectionField($line, 'condition', '{"==":["{{route.record_id}}","4"]}');
         $this->em->flush();
         $this->conditionalText($card, 'qa_lpc_logic_draft', 'Draft line', '{"==":["{{route.record_id}}","4"]}', 50);
         $this->pages->invalidatePageScopedCaches();
 
         $texts = function (string $route, bool $preview) use ($page, $view): array {
-            $query = 'language_id=3&route%5Brecord_id%5D=' . $route . ($preview ? '&preview=true' : '');
+            $query = 'language_id=2&route%5Brecord_id%5D=' . $route . ($preview ? '&preview=true' : '');
             $data = $this->assertEnvelopeSuccess($this->state($page, $view, $query, $preview ? $this->loginAsQaAdmin() : null));
             $card = $this->listOf($this->listOf($data, 'rows')[0], 'sections')[0] ?? [];
             $lines = [];
@@ -563,7 +565,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

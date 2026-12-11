@@ -362,7 +362,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
 
         $secret = $this->em->getRepository(Section::class)->findOneBy(['name' => $prefix . '_in_secret']);
         self::assertInstanceOf(Section::class, $secret);
-        $secret->setCondition(self::HIDDEN);
+        $this->pages->setSectionField($secret, 'condition', self::HIDDEN);
         $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
         self::assertInstanceOf(User::class, $user);
         $user->setReceivesEmails(true);
@@ -534,7 +534,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

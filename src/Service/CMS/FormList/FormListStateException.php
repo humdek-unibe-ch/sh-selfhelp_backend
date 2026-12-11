@@ -19,11 +19,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FormListStateException extends ServiceException
 {
+    /**
+     * @param string $message the English text of the refusal
+     * @param string $reason the answer's `error` code, also kept in `data.reason`
+     */
     public function __construct(string $message, string $reason, ?string $parameter = null, int $code = Response::HTTP_BAD_REQUEST)
     {
-        parent::__construct($message, $code, array_filter(
+        parent::__construct($reason, $code, array_filter(
             ['reason' => $reason, 'parameter' => $parameter],
             static fn (?string $value): bool => $value !== null,
-        ));
+        ), null, [], $message);
     }
 }

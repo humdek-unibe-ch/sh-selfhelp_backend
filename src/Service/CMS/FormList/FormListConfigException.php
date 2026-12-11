@@ -30,9 +30,12 @@ final class FormListConfigException extends ServiceException
     ) {
         $authorFacing = $code === Response::HTTP_BAD_REQUEST;
         parent::__construct(
-            $authorFacing ? 'The list configuration is not valid.' : 'This list is not configured correctly.',
+            'invalid_list_config',
             $code,
             $authorFacing ? ['reason' => 'invalid_list_config', 'errors' => $errors] : ['reason' => 'invalid_list_config'],
+            null,
+            [],
+            $authorFacing ? 'The list configuration is not valid.' : 'This list is not configured correctly.',
         );
     }
 

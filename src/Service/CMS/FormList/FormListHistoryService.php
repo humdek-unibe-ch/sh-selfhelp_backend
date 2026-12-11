@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\FormList;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataQuery\DataQueryExpressions;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
@@ -98,18 +98,19 @@ class FormListHistoryService extends BaseService
     {
         $access = $this->access($ctx, $recordId, $version);
         if (!$access['can_update']) {
-            throw new ServiceException('You may not restore this entry.', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
+            throw ServiceException::keyed('operation_disabled', 'server.form_list.restore_forbidden', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
         }
         if ($fieldKeys !== null) {
             foreach ($fieldKeys as $fieldKey) {
                 if (!in_array($fieldKey, $access['fields'], true)) {
-                    throw new ServiceException(sprintf('The field "%s" cannot be restored here.', $fieldKey), Response::HTTP_BAD_REQUEST, ['reason' => 'field_not_allowed']);
+                    throw ServiceException::keyed('field_not_allowed', 'server.form_list.field_not_restorable', Response::HTTP_BAD_REQUEST, ['reason' => 'field_not_allowed'], ['field' => $fieldKey]);
                 }
             }
         }
         if (!$dryRun && ($expectedVersion === null || $expectedVersion < 1)) {
-            throw new ServiceException(
-                'The version of the entry you are changing is required (expected_version).',
+            throw ServiceException::keyed(
+                'expected_version_required',
+                'server.form_list.expected_version_required',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'expected_version_required', 'record_id' => $recordId],
             );
@@ -220,7 +221,7 @@ class FormListHistoryService extends BaseService
                     $ctx,
                     $recordId,
                     $this->asString($entry['field_key'] ?? ''),
-                    $this->asInt($entry['language_id'] ?? Language::INDEPENDENT_ID),
+                    $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE),
                     $entry['files'],
                     $version,
                 );
@@ -246,7 +247,7 @@ class FormListHistoryService extends BaseService
             $entry = $change;
             if (($entry['kind'] ?? '') === 'file') {
                 $fieldKey = $this->asString($entry['field_key'] ?? '');
-                $languageId = $this->asInt($entry['language_id'] ?? Language::INDEPENDENT_ID);
+                $languageId = $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE);
                 if (is_array($entry['before_files'] ?? null)) {
                     $entry['before_files'] = $this->attachUrls($ctx, $recordId, $fieldKey, $languageId, $entry['before_files'], $from);
                 }
@@ -309,7 +310,7 @@ class FormListHistoryService extends BaseService
         $access = $this->access($ctx, $recordId, $version);
         $file = $this->history->historicalFile($recordId, $version, $fieldKey, $languageId, $index, $access['fields']);
         if ($file === null) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
         }
 
         return $file;
@@ -327,19 +328,19 @@ class FormListHistoryService extends BaseService
     {
         $config = $ctx->config;
         if (!$config->isEditable() || !$config->showHistory) {
-            throw new ServiceException('This list does not show the history of entries.', Response::HTTP_FORBIDDEN, ['reason' => 'history_disabled']);
+            throw ServiceException::keyed('history_disabled', 'server.form_list.history_disabled', Response::HTTP_FORBIDDEN, ['reason' => 'history_disabled']);
         }
         if ($ctx->userId === null) {
-            throw new ServiceException('Sign in to see the history of entries.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::keyed('sign_in_required', 'server.form_list.sign_in_history', Response::HTTP_UNAUTHORIZED);
         }
         $table = $ctx->tableId === null ? null : $this->dataService->getDataTableById($ctx->tableId);
         if ($ctx->tableId === null || $table === null) {
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $row = $this->boundary->find($ctx, $recordId);
         if ($row === null) {
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $isOwn = $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
@@ -353,7 +354,7 @@ class FormListHistoryService extends BaseService
                 $version === null ? null : VersionRef::record($recordId, $version),
             );
         if (!($config->ownEntriesOnly || $isOwn || $mayUpdateForeign)) {
-            throw new ServiceException('You do not have permission to see the history of this entry.', Response::HTTP_FORBIDDEN);
+            throw ServiceException::keyed('history_forbidden', 'server.form_list.history_forbidden', Response::HTTP_FORBIDDEN);
         }
 
         $keys = [];

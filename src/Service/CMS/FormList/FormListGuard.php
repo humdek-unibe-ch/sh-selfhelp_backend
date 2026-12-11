@@ -57,15 +57,17 @@ class FormListGuard extends BaseService
             default => false,
         };
         if (!$allowed) {
-            throw new ServiceException(
-                sprintf('This list does not allow to %s entries.', $operation),
+            throw ServiceException::keyed(
+                'operation_disabled',
+                'server.form_list.operation_disabled',
                 Response::HTTP_FORBIDDEN,
                 ['reason' => 'operation_disabled', 'operation' => $operation],
+                ['operation' => $operation],
             );
         }
 
         if ($config->ownEntriesOnly && !$authenticated) {
-            throw new ServiceException('Sign in to work with your entries.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::keyed('sign_in_required', 'server.form_list.sign_in_own_entries', Response::HTTP_UNAUTHORIZED);
         }
 
         // A foreign data_table list never accepts create/update through the form
@@ -73,8 +75,9 @@ class FormListGuard extends BaseService
         if ($formSectionId !== null && $config->dataTableId !== null) {
             $table = $this->dataTableRepository->find($config->dataTableId);
             if ($table === null || $table->getName() !== (string) $formSectionId) {
-                throw new ServiceException(
-                    'The form does not write into the table of this list.',
+                throw ServiceException::keyed(
+                    'table_mismatch',
+                    'server.form_list.table_mismatch',
                     Response::HTTP_BAD_REQUEST,
                     ['reason' => 'table_mismatch'],
                 );

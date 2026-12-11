@@ -479,73 +479,73 @@ final class FormListQueryTest extends QaKernelTestCase
 
     // -- language ----------------------------------------------------------------
 
-    public function testTheRequestedLanguageWinsAndTheIndependentCellIsTheFallback(): void
+    public function testTheRequestedLanguageWinsAndTheNoLanguageCellIsTheFallback(): void
     {
         $this->writeCmsDefaultLanguage(null);
         [$tableId, $ids] = $this->languageTable();
-        $english = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $english = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         // The stored procedure returned the larger of the two texts ("zzz"); the requested language wins.
         self::assertSame('aaa', $this->cell($english, $ids['both'], 'label'));
         self::assertSame('only-default', $this->cell($english, $ids['default'], 'label'));
         self::assertSame('only-english', $this->cell($english, $ids['english'], 'label'));
 
-        $german = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        $german = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertSame('zzz', $this->cell($german, $ids['both'], 'label'));
         self::assertSame('only-default', $this->cell($german, $ids['default'], 'label'));
-        self::assertNull($this->cell($german, $ids['english'], 'label'), 'No cell in German or in the language-independent row.');
+        self::assertNull($this->cell($german, $ids['english'], 'label'), 'No cell in German and no cell with no language.');
     }
 
-    public function testLanguageFallbackOrderIsRequestedThenIndependentThenCmsDefault(): void
+    public function testLanguageFallbackOrderIsRequestedThenNoLanguageThenCmsDefault(): void
     {
-        $this->writeCmsDefaultLanguage(2);
+        $this->writeCmsDefaultLanguage(1);
         $tableId = $this->grid->table('qa_fl_lang_fb_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'NurDeutsch']]);
-        $independentAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'AllLang', 2 => 'Deutsch']]);
-        $englishAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'DE', 3 => 'EN']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'NurDeutsch']]);
+        $noLanguageAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [0 => 'AllLang', 1 => 'Deutsch']]);
+        $englishAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'DE', 2 => 'EN']]);
 
-        $english = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
-        self::assertSame('NurDeutsch', $this->cell($english, $onlyGerman, 'label'), 'L missing → skip independent → CMS default (2)');
-        self::assertSame('AllLang', $this->cell($english, $independentAndGerman, 'label'), 'L missing → independent wins over CMS default');
+        $english = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        self::assertSame('NurDeutsch', $this->cell($english, $onlyGerman, 'label'), 'L missing → skip the no-language cell → CMS default (1)');
+        self::assertSame('AllLang', $this->cell($english, $noLanguageAndGerman, 'label'), 'L missing → the no-language cell wins over the CMS default');
         self::assertSame('EN', $this->cell($english, $englishAndGerman, 'label'), 'Requested language wins');
 
-        // No CMS setting: the effective default is the lowest real language (2, German), so the D step is not skipped.
+        // No CMS setting: the effective default is the lowest real language (1, German), so the D step is not skipped.
         $this->writeCmsDefaultLanguage(null);
-        $withoutDefault = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $withoutDefault = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($withoutDefault, $onlyGerman, 'label'), 'CMS default unset: D is the lowest real language');
 
-        $this->writeCmsDefaultLanguage(2);
+        $this->writeCmsDefaultLanguage(1);
         $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'NurDeutsch')]);
-        $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+        $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
         self::assertSame([$onlyGerman], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $matched->rows));
 
-        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 3, limit: null));
+        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 2, limit: null));
         self::assertSame(
-            [$independentAndGerman, $englishAndGerman, $onlyGerman],
+            [$noLanguageAndGerman, $englishAndGerman, $onlyGerman],
             array_map(fn (array $row): int => self::coerceInt($row['record_id']), $sorted->rows),
-            'Sort uses the same L → independent → D value the visitor sees'
+            'Sort uses the same L → no-language → D value the visitor sees'
         );
     }
 
     public function testCachedResultIsNotReusedAfterCmsDefaultLanguageChanges(): void
     {
         $tableId = $this->grid->table('qa_fl_lang_cache_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'NurDeutsch']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'NurDeutsch']]);
 
-        $this->writeCmsDefaultLanguage(2);
-        $first = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $this->writeCmsDefaultLanguage(1);
+        $first = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($first, $onlyGerman, 'label'));
 
         // Change the CMS default without clearing the data_tables category: the
         // engine must still recompute because the effective default is part of the cache key.
         // (Unsetting it would not change the effective default here: the lowest real language is German.)
-        $this->writeCmsDefaultLanguage(3, keepResults: true);
+        $this->writeCmsDefaultLanguage(2, keepResults: true);
 
-        $second = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $second = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertNull($this->cell($second, $onlyGerman, 'label'), 'A new CMS default must not reuse the previous cached page');
 
         // And back: the first default is a new entry again, never a stale one.
-        $this->writeCmsDefaultLanguage(2, keepResults: true);
-        $third = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $this->writeCmsDefaultLanguage(1, keepResults: true);
+        $third = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($third, $onlyGerman, 'label'));
     }
 
@@ -562,13 +562,13 @@ final class FormListQueryTest extends QaKernelTestCase
         $few = $this->grid->table('qa_fl_cost_few_' . $suffix, ['label' => 'text']);
         $many = $this->grid->table('qa_fl_cost_many_' . $suffix, ['label' => 'text']);
         $warmUp = $this->grid->table('qa_fl_cost_warm_' . $suffix, ['label' => 'text']);
-        $this->grid->row($few, $this->ownerOne, ['label' => [2 => 'Eins DE']]);
-        $this->grid->row($warmUp, $this->ownerOne, ['label' => [2 => 'Warm DE']]);
+        $this->grid->row($few, $this->ownerOne, ['label' => [1 => 'Eins DE']]);
+        $this->grid->row($warmUp, $this->ownerOne, ['label' => [1 => 'Warm DE']]);
         $manyIds = [];
         for ($i = 1; $i <= 41; ++$i) {
-            $manyIds[$i] = $this->grid->row($many, $this->ownerOne, ['label' => $i % 2 === 0 ? [2 => 'DE ' . $i, 3 => 'EN ' . $i] : [2 => 'DE ' . $i]]);
+            $manyIds[$i] = $this->grid->row($many, $this->ownerOne, ['label' => $i % 2 === 0 ? [1 => 'DE ' . $i, 2 => 'EN ' . $i] : [1 => 'DE ' . $i]]);
         }
-        $read = fn (int $tableId): DataQueryResult => $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+        $read = fn (int $tableId): DataQueryResult => $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null, sorts: [new DataSort('label')]));
 
         // What every read needs once (the tables' columns, the effective default) is read for a table of its own first.
         $this->queriesOf(fn (): DataQueryResult => $read($warmUp));
@@ -588,7 +588,7 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame('DE 1', $this->cell($result, $manyIds[1], 'label'), 'No English text: the default (German) text.');
 
         // A write to the first table: its next read is one miss, then hits; the other table keeps its hit.
-        $this->grid->row($few, $this->ownerOne, ['label' => [3 => 'Zwei EN']]);
+        $this->grid->row($few, $this->ownerOne, ['label' => [2 => 'Zwei EN']]);
         $this->service(CacheService::class)
             ->withCategory(CacheService::CATEGORY_DATA_TABLES)
             ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $few);
@@ -601,18 +601,18 @@ final class FormListQueryTest extends QaKernelTestCase
     /**
      * P1-A6: with no CMS default language the effective default is the lowest real language, and the values a visitor
      * sees, the filter that selects them and the sort that orders them all follow the same chain (requested language,
-     * language-independent cell, effective default). A cell that is empty counts as missing.
+     * no-language cell, effective default). A cell that is empty counts as missing.
      */
     public function testWithNoCmsSettingValuesFilterAndSortAgreeOnTheLowestRealLanguage(): void
     {
         $this->writeCmsDefaultLanguage(null);
         $tableId = $this->grid->table('qa_fl_lang_lowest_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Zeta DE']]);
-        $emptyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '', 2 => 'Alpha DE']]);
-        $english = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Mid EN', 2 => 'Mid DE']]);
-        $onlyEmpty = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'Zeta DE']]);
+        $emptyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => '', 1 => 'Alpha DE']]);
+        $english = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Mid EN', 1 => 'Mid DE']]);
+        $onlyEmpty = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => '']]);
 
-        $result = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+        $result = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null, sorts: [new DataSort('label')]));
         self::assertSame('Zeta DE', $this->cell($result, $onlyGerman, 'label'), 'Missing in English: the lowest real language (German).');
         self::assertSame('Alpha DE', $this->cell($result, $emptyEnglish, 'label'), 'An empty English cell counts as missing.');
         self::assertSame('Mid EN', $this->cell($result, $english, 'label'), 'The requested language wins when it holds text.');
@@ -627,28 +627,28 @@ final class FormListQueryTest extends QaKernelTestCase
         // The filter selects what the visitor sees.
         foreach (['Zeta DE' => $onlyGerman, 'Alpha DE' => $emptyEnglish, 'Mid EN' => $english] as $text => $recordId) {
             $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, $text)]);
-            $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+            $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
             self::assertSame([$recordId], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $matched->rows), $text);
         }
         $hiddenBehindTheRequestedLanguage = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'Mid DE')]);
-        self::assertSame([], $this->engine->run(new DataQuery($tableId, filter: $hiddenBehindTheRequestedLanguage, languageId: 3, limit: null))->rows, 'A text the visitor never sees is not matched.');
+        self::assertSame([], $this->engine->run(new DataQuery($tableId, filter: $hiddenBehindTheRequestedLanguage, languageId: 2, limit: null))->rows, 'A text the visitor never sees is not matched.');
     }
 
     public function testACmsDefaultOtherThanTheLowestRealLanguageIsTheEffectiveDefault(): void
     {
         $tableId = $this->grid->table('qa_fl_lang_other_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Only EN']]);
-        $both = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Beide DE', 3 => 'Both EN']]);
+        $onlyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Only EN']]);
+        $both = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'Beide DE', 2 => 'Both EN']]);
 
-        // Default 3 (English): a German reader falls back to English, never to the lowest real language (German itself).
-        $this->writeCmsDefaultLanguage(3);
-        $german = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        // Default 2 (English): a German reader falls back to English, never to the lowest real language (German itself).
+        $this->writeCmsDefaultLanguage(2);
+        $german = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertSame('Only EN', $this->cell($german, $onlyEnglish, 'label'));
         self::assertSame('Beide DE', $this->cell($german, $both, 'label'));
 
         // Back to no setting: German is the default, so the English-only record has no German text any more.
         $this->writeCmsDefaultLanguage(null);
-        $germanAgain = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        $germanAgain = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertNull($this->cell($germanAgain, $onlyEnglish, 'label'));
     }
 
@@ -657,13 +657,14 @@ final class FormListQueryTest extends QaKernelTestCase
         [$tableId, $ids] = $this->languageTable();
         $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'aaa')]);
 
-        $english = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+        $english = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
         self::assertSame([$ids['both']], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $english->rows));
 
-        $default = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 1, limit: null));
+        // No language asked for: the no-language cell and the effective default answer, never the English text.
+        $default = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 0, limit: null));
         self::assertSame([], $default->rows);
 
-        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 3, limit: null));
+        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 2, limit: null));
         self::assertSame([$ids['both'], $ids['default'], $ids['english']], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $sorted->rows));
     }
 
@@ -673,14 +674,15 @@ final class FormListQueryTest extends QaKernelTestCase
         $result = $this->engine->run(new DataQuery($tableId, allLanguages: true, limit: null, sorts: [new DataSort('record_id')]));
 
         $pairs = array_map(
-            fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages']) . ':' . self::coerceString($row['language_locale']) . ':' . self::coerceString($row['label']),
+            fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages'] ?? 0) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label']),
             $result->rows
         );
+        // A cell with no language has no language id and no locale
         self::assertSame([
-            $ids['both'] . ':1:all:zzz',
-            $ids['both'] . ':3:en-GB:aaa',
-            $ids['default'] . ':1:all:only-default',
-            $ids['english'] . ':3:en-GB:only-english',
+            $ids['both'] . ':0::zzz',
+            $ids['both'] . ':2:en-GB:aaa',
+            $ids['default'] . ':0::only-default',
+            $ids['english'] . ':2:en-GB:only-english',
         ], $pairs);
     }
 
@@ -989,7 +991,7 @@ final class FormListQueryTest extends QaKernelTestCase
     public function testAllLanguagesMatchesTheAllLanguagesProcedure(): void
     {
         [$tableId] = $this->languageTable();
-        $this->grid->row($tableId, $this->ownerTwo, ['label' => [1 => 'plain']]);
+        $this->grid->row($tableId, $this->ownerTwo, ['label' => 'plain']);
         $this->grid->row($tableId, $this->ownerOne, ['label' => 'gone-one'], null, 'deleted');
 
         foreach ([null, $this->ownerOne, $this->ownerTwo] as $owner) {
@@ -1006,7 +1008,7 @@ final class FormListQueryTest extends QaKernelTestCase
                 limit: null,
             ));
 
-            $key = fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages']) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label'] ?? '');
+            $key = fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages'] ?? 0) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label'] ?? '');
             self::assertSame(array_map($key, $legacy), array_map($key, $engine->rows), sprintf('One row per record and language, in record order, for owner %s', $owner === null ? 'any' : (string) $owner));
         }
     }
@@ -1237,9 +1239,9 @@ final class FormListQueryTest extends QaKernelTestCase
         $tableId = $this->grid->table('qa_fl_lang_' . bin2hex(random_bytes(4)), ['label' => 'text']);
 
         return [$tableId, [
-            'both' => $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'zzz', 3 => 'aaa']]),
+            'both' => $this->grid->row($tableId, $this->ownerOne, ['label' => [0 => 'zzz', 2 => 'aaa']]),
             'default' => $this->grid->row($tableId, $this->ownerOne, ['label' => 'only-default']),
-            'english' => $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'only-english']]),
+            'english' => $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'only-english']]),
         ]];
     }
 
@@ -1265,7 +1267,8 @@ final class FormListQueryTest extends QaKernelTestCase
         try {
             $action();
         } catch (DataQueryException $exception) {
-            self::assertStringContainsString($messagePart, $exception->getMessage());
+            self::assertSame(DataQueryException::ERROR, $exception->getMessage());
+            self::assertStringContainsString($messagePart, $exception->displayText());
             self::assertSame(400, $exception->getCode());
 
             return;

@@ -239,7 +239,7 @@ final class FormListAsFormTest extends QaWebTestCase
         ));
         $status = self::coerceString($this->db->fetchOne(
             'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols'
-            . ' WHERE c.id_data_rows = :r AND col.field_key = :k AND c.id_languages = 1',
+            . ' WHERE c.id_data_rows = :r AND col.field_key = :k AND c.id_languages IS NULL',
             ['r' => $recordId, 'k' => $statusKey],
         ));
         self::assertSame('approved', $status);

@@ -66,7 +66,7 @@ class FormListStateService extends BaseService
         $config = $ctx->config;
         if ($config->ownEntriesOnly && $ctx->userId === null) {
             // Nobody's records are anonymous: a guest has none, and the client can say "sign in".
-            throw new ServiceException('Sign in to see your entries.', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::keyed('sign_in_required', 'server.form_list.sign_in_list', Response::HTTP_UNAUTHORIZED);
         }
 
         $tableId = $ctx->tableId;
@@ -639,7 +639,7 @@ class FormListStateService extends BaseService
     {
         if ($url->recordId === null || $ctx->tableId === null) {
             if ($url->recordId !== null) {
-                throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
             }
 
             return null;
@@ -664,13 +664,13 @@ class FormListStateService extends BaseService
         if ($row === null) {
             // Another table, another owner, outside the boundary, deleted and
             // missing all look the same.
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $isOwn = $ctx->userId !== null && $this->asIntOrNull($row['id_users'] ?? null) === $ctx->userId;
         $can = $this->capabilitiesOf($ctx, $isOwn, $grants);
         if ($url->mode === FormListUrlState::MODE_EDIT && !$can['update']) {
-            throw new ServiceException('You may not edit this entry.', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
+            throw ServiceException::keyed('operation_disabled', 'server.form_list.edit_forbidden', Response::HTTP_FORBIDDEN, ['reason' => 'operation_disabled', 'operation' => 'update']);
         }
 
         $values = [];

@@ -12,6 +12,7 @@ namespace App\Tests\Controller\Api\V1\Admin;
 use App\Entity\Field;
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
@@ -44,7 +45,7 @@ final class FormListAuthoringTest extends QaWebTestCase
             'list_controls' => '[{"id":"state","type":"select","field":"status","options_from":"data"},{"id":"seats","type":"number_range","field":"seats"}]',
             'list_sort' => '[{"field":"title","direction":"asc"}]',
             'list_fixed_filter' => '{"mode":"and","children":[{"column":"status","operator":"neq","value":"archived"}]}',
-            'quick_actions' => '[{"id":"done","label":"Done","set":{"status":"done","seats":"0"},"when":{"mode":"and","children":[{"column":"status","operator":"eq","value":"open"}]}}]',
+            'quick_actions' => '[{"id":"done","set":{"status":"done","seats":"0"},"when":{"mode":"and","children":[{"column":"status","operator":"eq","value":"open"}]}}]',
             'page_size' => '10',
         ]);
 
@@ -67,9 +68,9 @@ final class FormListAuthoringTest extends QaWebTestCase
         yield 'table: a number range on a text column' => [['list_controls' => '[{"id":"c","type":"number_range","field":"title"}]'], 'list_controls', 'set the type of the column first'];
         yield 'table: a fixed filter on an unknown column' => [['list_fixed_filter' => '{"mode":"and","children":[{"column":"nope","operator":"eq","value":"x"}]}'], 'list_fixed_filter', 'nope'];
         yield 'table: a number compared with text' => [['list_fixed_filter' => '{"mode":"and","children":[{"column":"seats","operator":"gt","value":"many"}]}'], 'list_fixed_filter', 'seats'];
-        yield 'table: a quick action assigning an unknown column' => [['quick_actions' => '[{"id":"x","label":"X","set":{"nope":"1"}}]'], 'quick_actions', 'not a field of the form'];
-        yield 'table: a quick action assigning text to a number' => [['quick_actions' => '[{"id":"x","label":"X","set":{"seats":"many"}}]'], 'quick_actions', 'holds number values'];
-        yield 'table: a quick action condition on an unknown column' => [['quick_actions' => '[{"id":"x","label":"X","set":{"status":"a"},"when":{"mode":"and","children":[{"column":"nope","operator":"eq","value":"1"}]}}]'], 'quick_actions', 'The condition of "x"'];
+        yield 'table: a quick action assigning an unknown column' => [['quick_actions' => '[{"id":"x","set":{"nope":"1"}}]'], 'quick_actions', 'not a field of the form'];
+        yield 'table: a quick action assigning text to a number' => [['quick_actions' => '[{"id":"x","set":{"seats":"many"}}]'], 'quick_actions', 'holds number values'];
+        yield 'table: a quick action condition on an unknown column' => [['quick_actions' => '[{"id":"x","set":{"status":"a"},"when":{"mode":"and","children":[{"column":"nope","operator":"eq","value":"1"}]}}]'], 'quick_actions', 'The condition of "x"'];
     }
 
     /**
@@ -144,12 +145,12 @@ final class FormListAuthoringTest extends QaWebTestCase
         $envelope = $this->import($token, $page, [
             'section_name' => 'qa_la_imported_broken',
             'style_name' => 'entry-form-list',
-            'fields' => ['list_columns' => ['all' => ['content' => '[{"field":"user_name"}]']]],
+            'properties' => ['list_columns' => [['field' => 'user_name']]],
         ]);
 
         self::assertSame(422, $envelope['status'] ?? null, 'An import answers every validation problem the way imports always do: 422 with per-node errors.');
         self::assertStringContainsString('invalid_list_config', json_encode($envelope, JSON_THROW_ON_ERROR));
-        self::assertStringContainsString('$.sections[0].fields.list_columns', json_encode($envelope, JSON_THROW_ON_ERROR));
+        self::assertStringContainsString('$.sections[0].properties.list_columns', json_encode($envelope, JSON_THROW_ON_ERROR));
         self::assertSame($before, $this->sectionsOnPage($page), 'A refused import creates no section.');
     }
 
@@ -162,9 +163,9 @@ final class FormListAuthoringTest extends QaWebTestCase
         $envelope = $this->import($token, $page, [
             'section_name' => 'qa_la_imported_ok',
             'style_name' => 'entry-form-list',
-            'fields' => [
-                'list_columns' => ['all' => ['content' => '[{"field":"title"}]']],
-                'quick_actions' => ['all' => ['content' => '[{"id":"x","label":"X","set":{"status":"done"}}]']],
+            'properties' => [
+                'list_columns' => [['field' => 'title']],
+                'quick_actions' => '[{"id":"x","set":{"status":"done"}}]',
             ],
         ]);
 
@@ -274,7 +275,7 @@ final class FormListAuthoringTest extends QaWebTestCase
 
         $envelope = $this->save($token, $pageB, $listB, [
             'quick_actions' => json_encode([
-                ['id' => 'approve', 'label' => 'Approve', 'set' => [$keys['status'] => 'approved']],
+                ['id' => 'approve', 'set' => [$keys['status'] => 'approved']],
             ], JSON_THROW_ON_ERROR),
         ]);
         $this->assertEnvelopeSuccess($envelope);
@@ -332,7 +333,12 @@ final class FormListAuthoringTest extends QaWebTestCase
         return $this->jsonRequest(
             'POST',
             sprintf('/cms-api/v1/admin/pages/%d/sections/import', $page->getId()),
-            ['position' => 0, 'sections' => [$section]],
+            [
+                'format' => BundleEnvelope::FORMAT_SECTION,
+                'version' => BundleEnvelope::VERSION,
+                'position' => 0,
+                'sections' => [$section],
+            ],
             $token,
         );
     }
@@ -340,8 +346,8 @@ final class FormListAuthoringTest extends QaWebTestCase
     private function stored(Section $section, string $field): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT t.content FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections = :section AND f.name = :name AND t.id_languages = 1',
+            'SELECT p.content FROM section_properties p JOIN fields f ON f.id = p.id_fields'
+            . ' WHERE p.id_sections = :section AND f.name = :name',
             ['section' => $section->getId(), 'name' => $field],
         );
 

@@ -113,7 +113,7 @@ class FormListBoundary
     {
         return function (LockedRecord $locked) use ($ctx): void {
             if ($ctx->tableId === null || $locked->tableId !== $ctx->tableId || !$this->contains($ctx, $locked->recordId)) {
-                throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::keyed('record_not_found', 'server.form.record_not_found', Response::HTTP_NOT_FOUND);
             }
         };
     }

@@ -233,19 +233,18 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lcf_tpl_chain_card']);
         self::assertInstanceOf(Section::class, $card);
 
-        // The visitor reads en-GB (3). Its text and the language-independent row are empty, so they count as missing;
-        // the effective default (de-CH, 2) still names the file: the file is served, not another language's text read.
-        $this->pages->setSectionField($card, 'text', '<p><br></p>', 3);
-        $this->pages->setSectionField($card, 'text', '', 1);
+        // The visitor reads en-GB (2). Its text is empty rich text, so it counts as missing; the effective default
+        // (de-CH, 1) still names the file: the file is served, not another language's text read.
+        $this->pages->setSectionField($card, 'text', '<p><br></p>', 2);
         $this->pages->invalidatePageScopedCaches();
-        [$served, $servedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '3']);
+        [$served, $servedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '2']);
         self::assertSame(Response::HTTP_OK, $served->getStatusCode(), $servedBody);
         self::assertSame(self::BODY, $servedBody);
 
         // With no text left along the chain, nothing names the file, whatever the section stores elsewhere.
-        $this->pages->setSectionField($card, 'text', '', 2);
+        $this->pages->setSectionField($card, 'text', '', 1);
         $this->pages->invalidatePageScopedCaches();
-        [$denied, $deniedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '3']);
+        [$denied, $deniedBody] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc'], ['language_id' => '2']);
         self::assertSame(Response::HTTP_NOT_FOUND, $denied->getStatusCode());
         self::assertStringNotContainsString(trim(self::BODY), $deniedBody);
     }
@@ -477,7 +476,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $img = $this->pages->createSection($prefix . '_img', 'image');
         $this->pages->linkSectionToParent($holder, $img, 1);
         $urlToken = '{{item.' . $this->inputName($keys['doc']) . '__url}}';
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($img, 'img_src', $urlToken, $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
@@ -537,7 +536,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $text = $referenceDoc
             ? '{{item.title}} {{item.' . $this->inputName($keys['doc']) . '__url}}'
             : '{{item.title}}';
-        foreach ([1, 2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($card, 'text', $text, $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
@@ -593,9 +592,9 @@ final class FormListCurrentFileTest extends QaWebTestCase
         }
         $sectionId = (int) substr($fieldKey, strlen('section_'));
         $name = $this->em->getConnection()->fetchOne(
-            'SELECT content FROM sections_fields_translation sft
-             JOIN fields f ON f.id = sft.id_fields
-             WHERE sft.id_sections = :s AND f.name = :n LIMIT 1',
+            'SELECT content FROM section_properties sp
+             JOIN fields f ON f.id = sp.id_fields
+             WHERE sp.id_sections = :s AND f.name = :n LIMIT 1',
             ['s' => $sectionId, 'n' => 'name'],
         );
 
