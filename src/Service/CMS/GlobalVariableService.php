@@ -16,8 +16,10 @@ use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationResolver;
+use App\Service\CMS\Translation\TranslationUnitRow;
 use App\Service\Core\BaseService;
 use App\Service\Sync\ChangeNoticeService;
+use App\Service\Text\SystemTextService;
 use App\Service\Text\TextStore;
 use App\Util\TranslationContentHelper;
 use Doctrine\DBAL\Connection;
@@ -131,7 +133,7 @@ class GlobalVariableService extends BaseService implements ResetInterface
     /**
      * Every global variable with its text per language, for the admin screen (`GET /admin/texts/global`).
      *
-     * @return array{entries: list<array{key: string, texts: list<array{language_id: int, locale: string, content: string}>}>}
+     * @return array{entries: list<array{key: string, texts: list<array{language_id: int, locale: string, content: string, content_hash: string}>}>}
      */
     public function listForAdmin(): array
     {
@@ -149,7 +151,12 @@ class GlobalVariableService extends BaseService implements ResetInterface
             ksort($byLanguage);
             $texts = [];
             foreach ($byLanguage as $languageId => $content) {
-                $texts[] = ['language_id' => $languageId, 'locale' => $locales[$languageId] ?? '', 'content' => $content];
+                $texts[] = [
+                    'language_id' => $languageId,
+                    'locale' => $locales[$languageId] ?? '',
+                    'content' => $content,
+                    'content_hash' => TranslationUnitRow::hashOf($content),
+                ];
             }
             $entries[] = ['key' => (string) $name, 'texts' => $texts];
         }
@@ -160,10 +167,12 @@ class GlobalVariableService extends BaseService implements ResetInterface
     /**
      * Writes global values (`PUT /admin/texts/global`): each entry sets the text of a variable in one language, the
      * default language included; `content: null` deletes that language's text, and a variable without any text is
-     * gone. All entries are written in one transaction, then the page caches are cleared and the notice sent.
+     * gone. All entries are written in one transaction, then the page caches are cleared and the notice sent. An entry
+     * with `seen_hash` is refused with `409 text_changed` when the stored text is no longer the one the person saw
+     * (`''`: there was none); then nothing is written (D265).
      *
-     * @param list<array<string, mixed>> $entries `{key, language_id, content}`
-     * @throws ServiceException 400 `global_name_invalid`, `language_unknown`
+     * @param list<array<string, mixed>> $entries `{key, language_id, content, seen_hash?}`
+     * @throws ServiceException 400 `global_name_invalid`, `language_unknown`; 409 `text_changed`
      */
     public function writeEntries(array $entries): void
     {
@@ -195,10 +204,27 @@ class GlobalVariableService extends BaseService implements ResetInterface
                 );
             }
             $content = $entry['content'] ?? null;
-            $writes[] = [$name, $languageId, is_string($content) ? $content : null];
+            $seenHash = $entry['seen_hash'] ?? null;
+            $writes[] = [$name, $languageId, is_string($content) ? $content : null, is_string($seenHash) ? $seenHash : null];
         }
 
         $this->journaled(function () use ($writes): void {
+            $seen = [];
+            foreach ($writes as [$name, $languageId, , $seenHash]) {
+                if ($seenHash !== null) {
+                    $seen[] = [$name, $languageId, $seenHash];
+                }
+            }
+            if ($seen !== []) {
+                $stored = $this->texts->all(
+                    TextStore::OWNER_GLOBAL,
+                    [self::OWNER_ID],
+                    array_values(array_unique(array_column($seen, 1))),
+                    array_values(array_unique(array_column($seen, 0))),
+                )[self::OWNER_ID] ?? [];
+                SystemTextService::assertUnchanged($stored, $seen);
+            }
+
             foreach ($writes as [$name, $languageId, $content]) {
                 $this->writeOne($name, $languageId, $content);
             }

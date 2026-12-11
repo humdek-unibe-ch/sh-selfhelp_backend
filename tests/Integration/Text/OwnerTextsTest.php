@@ -221,13 +221,13 @@ final class OwnerTextsTest extends QaWebTestCase
         $this->globals()->getGlobalVariableValues(self::ENGLISH);
 
         $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API . '/admin/texts/global', ['entries' => [
-            ['key' => 'qa_owner_site', 'language_id' => self::GERMAN, 'content' => 'QA Seite'],
-            ['key' => 'qa_owner_site', 'language_id' => self::ENGLISH, 'content' => 'QA Site'],
+            ['key' => 'qa_owner_site', 'language_id' => self::GERMAN, 'content' => 'QA Seite', 'seen_hash' => ''],
+            ['key' => 'qa_owner_site', 'language_id' => self::ENGLISH, 'content' => 'QA Site', 'seen_hash' => ''],
         ]], $admin));
         $this->assertLastResponseMatchesSchema('responses/admin/texts/global_texts');
         self::assertContains(['key' => 'qa_owner_site', 'texts' => [
-            ['language_id' => self::GERMAN, 'locale' => 'de-CH', 'content' => 'QA Seite'],
-            ['language_id' => self::ENGLISH, 'locale' => 'en-GB', 'content' => 'QA Site'],
+            ['language_id' => self::GERMAN, 'locale' => 'de-CH', 'content' => 'QA Seite', 'content_hash' => hash('sha256', 'QA Seite')],
+            ['language_id' => self::ENGLISH, 'locale' => 'en-GB', 'content' => 'QA Site', 'content_hash' => hash('sha256', 'QA Site')],
         ]], self::asList($saved['entries'] ?? null));
         self::assertSame('QA Site', $this->globals()->getGlobalVariableValues(self::ENGLISH)['qa_owner_site'] ?? null, 'The cached values were cleared.');
         self::assertContains('global_values', $this->publicTags());
@@ -237,16 +237,16 @@ final class OwnerTextsTest extends QaWebTestCase
 
         // Deleting the English text: the visitor falls back to German; a name that is no variable name is refused
         $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API . '/admin/texts/global', ['entries' => [
-            ['key' => 'qa_owner_site', 'language_id' => self::ENGLISH, 'content' => null],
+            ['key' => 'qa_owner_site', 'language_id' => self::ENGLISH, 'content' => null, 'seen_hash' => hash('sha256', 'QA Site')],
         ]], $admin));
         self::assertSame('QA Seite', $this->globals()->getGlobalVariableValues(self::ENGLISH)['qa_owner_site'] ?? null);
         $refused = $this->jsonRequest('PUT', self::API . '/admin/texts/global', ['entries' => [
-            ['key' => 'qa-owner', 'language_id' => self::GERMAN, 'content' => 'x'],
+            ['key' => 'qa-owner', 'language_id' => self::GERMAN, 'content' => 'x', 'seen_hash' => ''],
         ]], $admin);
         self::assertSame(Response::HTTP_BAD_REQUEST, $refused['status'] ?? null);
         self::assertSame(0, self::coerceInt($this->connection()->fetchOne("SELECT COUNT(*) FROM fields WHERE name = 'global_values'")), 'The field is gone.');
 
-        $this->jsonRequest('PUT', self::API . '/admin/texts/global', ['entries' => [['key' => 'qa_owner_site', 'language_id' => self::GERMAN, 'content' => null]]], $admin);
+        $this->jsonRequest('PUT', self::API . '/admin/texts/global', ['entries' => [['key' => 'qa_owner_site', 'language_id' => self::GERMAN, 'content' => null, 'seen_hash' => hash('sha256', 'QA Seite')]]], $admin);
     }
 
     /** @return array<string, mixed> */

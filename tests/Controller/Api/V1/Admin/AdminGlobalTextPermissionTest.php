@@ -59,7 +59,7 @@ final class AdminGlobalTextPermissionTest extends QaWebTestCase
     public function testTheSaveRouteIsForbiddenToEveryPersonaButTheAdminAndRefusesAnonymous(): void
     {
         // The negative half only: the success path writes, and OwnerTextsTest and the next tests cover it
-        $this->assertForbiddenForNonAdmins('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'x']]]);
+        $this->assertForbiddenForNonAdmins('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'x', 'seen_hash' => '']]]);
     }
 
     public function testARoleWithOnlyTheTextReadRightReadsTheValuesAndTheHistoryAndMayNotSave(): void
@@ -68,7 +68,7 @@ final class AdminGlobalTextPermissionTest extends QaWebTestCase
 
         $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API, null, $token));
         $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . '/history', null, $token));
-        $this->assertEnvelope403($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'x']]], $token));
+        $this->assertEnvelope403($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'x', 'seen_hash' => '']]], $token));
         self::assertArrayNotHasKey(self::KEY, $this->service(GlobalVariableService::class)->getGlobalVariableValues(self::GERMAN), 'The refused save wrote nothing.');
     }
 
@@ -76,11 +76,11 @@ final class AdminGlobalTextPermissionTest extends QaWebTestCase
     {
         $token = $this->tokenOf('gt_update', ['admin.access', 'admin.text.read', 'admin.text.update']);
 
-        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'QA Wert']]], $token));
+        $saved = $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => 'QA Wert', 'seen_hash' => '']]], $token));
         self::assertContains(self::KEY, array_map(static fn (mixed $entry): mixed => is_array($entry) ? ($entry['key'] ?? null) : null, self::asList($saved['entries'] ?? null)));
         self::assertSame('QA Wert', $this->service(GlobalVariableService::class)->getGlobalVariableValues(self::GERMAN)[self::KEY] ?? null);
 
-        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => null]]], $token));
+        $this->assertEnvelopeSuccess($this->jsonRequest('PUT', self::API, ['entries' => [['key' => self::KEY, 'language_id' => self::GERMAN, 'content' => null, 'seen_hash' => hash('sha256', 'QA Wert')]]], $token));
     }
 
     public function testTheTextUpdateRightAloneDoesNotOpenTheReadRoutes(): void
