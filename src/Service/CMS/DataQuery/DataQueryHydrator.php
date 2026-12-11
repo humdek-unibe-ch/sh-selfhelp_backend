@@ -54,12 +54,12 @@ class DataQueryHydrator extends BaseService
             return $this->hydrateAllLanguages($ids, $meta, $columnIds, $projected);
         }
 
-        /** @var array<int, array<string, array<int, mixed>>> $stored record id => column key => language id => stored text */
+        /** @var array<int, array<string, array<int, mixed>>> $stored record id => column key => language key (0: no language) => stored text */
         $stored = [];
         if ($columnIds !== []) {
             $cells = $this->connection()->fetchAllAssociative(
-                'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.id_languages AS lid, c.`value` AS cell_value'
-                . ' FROM data_cells c WHERE c.id_data_rows IN (:ids) AND c.id_data_cols IN (:cols) AND c.id_languages IN (:langs)',
+                'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.language_key AS lid, c.`value` AS cell_value'
+                . ' FROM data_cells c WHERE c.id_data_rows IN (:ids) AND c.id_data_cols IN (:cols) AND c.language_key IN (:langs)',
                 ['ids' => $ids, 'cols' => array_keys($columnIds), 'langs' => $chain],
                 ['ids' => ArrayParameterType::INTEGER, 'cols' => ArrayParameterType::INTEGER, 'langs' => ArrayParameterType::INTEGER],
             );
@@ -95,24 +95,25 @@ class DataQueryHydrator extends BaseService
     private function hydrateAllLanguages(array $ids, array $meta, array $columnIds, array $projected): array
     {
         $cells = $this->connection()->fetchAllAssociative(
-            'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.id_languages AS lid, c.`value` AS cell_value,'
+            'SELECT c.id_data_rows AS rid, c.id_data_cols AS cid, c.language_key AS lid, c.`value` AS cell_value,'
             . ' lang.locale AS language_locale, lang.`language` AS language_name'
             . ' FROM data_cells c LEFT JOIN languages lang ON lang.id = c.id_languages'
             . ' WHERE c.id_data_rows IN (:ids)'
             . ($columnIds === [] ? '' : ' AND c.id_data_cols IN (:cols)')
-            . ' ORDER BY c.id_data_rows, c.id_languages',
+            . ' ORDER BY c.id_data_rows, c.language_key',
             $columnIds === [] ? ['ids' => $ids] : ['ids' => $ids, 'cols' => array_keys($columnIds)],
             $columnIds === [] ? ['ids' => ArrayParameterType::INTEGER] : ['ids' => ArrayParameterType::INTEGER, 'cols' => ArrayParameterType::INTEGER],
         );
 
-        /** @var array<int, array<int, array{id_languages: int, language_locale: mixed, language_name: mixed, values: array<string, mixed>}>> $byRecordAndLanguage */
+        /** @var array<int, array<int, array{id_languages: int|null, language_locale: mixed, language_name: mixed, values: array<string, mixed>}>> $byRecordAndLanguage */
         $byRecordAndLanguage = [];
         foreach ($cells as $cell) {
             $rid = $this->asInt($cell['rid']);
             $lid = $this->asInt($cell['lid']);
             if (!isset($byRecordAndLanguage[$rid][$lid])) {
                 $byRecordAndLanguage[$rid][$lid] = [
-                    'id_languages' => $lid,
+                    // The cells without a language form one row of their own: no language id, no locale
+                    'id_languages' => $lid > 0 ? $lid : null,
                     'language_locale' => $cell['language_locale'],
                     'language_name' => $cell['language_name'],
                     'values' => [],

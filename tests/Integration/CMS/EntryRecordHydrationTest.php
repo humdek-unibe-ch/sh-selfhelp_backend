@@ -16,7 +16,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\PageRoute;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -93,8 +92,8 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_record_card', 'text');
         $this->linkChild($recordSection, $cardSection);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
         $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 3);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -159,7 +158,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_mal_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -238,7 +237,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_helper_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -295,7 +294,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_legacy_cfg_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -352,7 +351,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_wrong_param_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -423,7 +422,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_er_no_filter_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -480,9 +479,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
      */
     private function setSectionDataConfig(Section $section, array $config): void
     {
-        $section->setDataConfig(json_encode($config, JSON_THROW_ON_ERROR));
-        $this->em->persist($section);
-        $this->em->flush();
+        $this->pages->setSectionField($section, 'data_config', json_encode($config, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -544,18 +541,7 @@ final class EntryRecordHydrationTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content, int $languageId): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find($languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content, $languageId);
     }
 
     private function subjectGroup(): Group

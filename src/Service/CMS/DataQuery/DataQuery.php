@@ -9,8 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\DataQuery;
 
-use App\Entity\Language;
-
 /**
  * A structured read of one generic data table, executed by
  * {@see DataQueryEngine}. Every reader of the generic store (lists, tables,
@@ -33,6 +31,9 @@ final readonly class DataQuery
     /** Only the records of users in the groups that the roles of `$userId` may access. */
     public const OWNER_GROUPS = 'groups';
 
+    /** No language requested: a read starts at the cells without a language, then the default language. */
+    public const NO_LANGUAGE = 0;
+
     /**
      * @param int $tableId the generic table to read
      * @param string $ownerScope one of the OWNER_* constants
@@ -44,7 +45,7 @@ final readonly class DataQuery
      * @param int $offset records to skip
      * @param list<string>|null $columns projected column keys; null reads every column of the table
      * @param bool $excludeDeleted leave out soft-deleted records
-     * @param int $languageId requested language; missing cells fall back in the engine (visitor language, then language-independent)
+     * @param int $languageId requested language ({@see self::NO_LANGUAGE} for none); missing cells fall back in the engine (requested language, the cell without a language, the default language)
      * @param bool $allLanguages one result row per record and language instead of one per record
      * @param string $timezone time zone code that `entry_date` is shown in
      * @param bool $withTotal also count the matching records
@@ -66,7 +67,7 @@ final readonly class DataQuery
         public int $offset = 0,
         public ?array $columns = null,
         public bool $excludeDeleted = true,
-        public int $languageId = Language::INDEPENDENT_ID,
+        public int $languageId = self::NO_LANGUAGE,
         public bool $allLanguages = false,
         public string $timezone = 'UTC',
         public bool $withTotal = false,

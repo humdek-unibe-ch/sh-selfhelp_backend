@@ -11,7 +11,7 @@ use App\Entity\DataCol;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
@@ -115,7 +115,8 @@ class DataTableService extends BaseService
             
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_create_datatable_form_section',
                 'Failed to create dataTable for form section: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'sectionId' => $section->getId()]
@@ -147,7 +148,7 @@ class DataTableService extends BaseService
         }
 
         if (!$dataTable) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         // Respect a manual lock: once an admin renames the table in the Data
@@ -186,7 +187,8 @@ class DataTableService extends BaseService
             
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_update_datatable_displayname',
                 'Failed to update dataTable displayName: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'sectionId' => $section->getId()]
@@ -262,7 +264,7 @@ class DataTableService extends BaseService
     {
         $qb = $this->entityManager->createQueryBuilder();
         $qb->select('sft')
-           ->from(SectionsFieldsTranslation::class, 'sft')
+           ->from(SectionProperty::class, 'sft')
            ->join('sft.field', 'f')
            ->where('sft.section = :section')
            ->andWhere('f.name = :fieldName')
@@ -270,7 +272,7 @@ class DataTableService extends BaseService
            ->setParameter('fieldName', 'name')
            ->setMaxResults(1);
 
-        /** @var SectionsFieldsTranslation|null $translation */
+        /** @var SectionProperty|null $translation */
         $translation = $qb->getQuery()->getOneOrNullResult();
 
         $content = $translation?->getContent();
@@ -327,7 +329,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_delete_datatable',
                 'Failed to delete dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
@@ -350,7 +353,7 @@ class DataTableService extends BaseService
     {
         $dataTable = $this->dataTableRepository->find($tableId);
         if (!$dataTable instanceof DataTable || !$dataTable->isDeleted()) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         $name = (string) $dataTable->getName();
@@ -375,7 +378,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_restore_datatable',
                 'Failed to restore dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableId' => $tableId]
@@ -406,7 +410,7 @@ class DataTableService extends BaseService
     {
         $dataTable = $this->dataTableRepository->find($tableId);
         if (!$dataTable instanceof DataTable) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         $shownName = $dataTable->getDisplayName();
@@ -466,7 +470,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_erase_datatable',
                 'Failed to erase dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableId' => $tableId]
@@ -668,7 +673,8 @@ class DataTableService extends BaseService
             return true;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_update_data_table_display',
                 'Failed to update data table display name: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]

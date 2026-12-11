@@ -331,9 +331,9 @@ final class DataColumnValueTypeTest extends QaWebTestCase
     {
         $names = [];
         foreach ($this->db->fetchAllAssociative(
-            'SELECT h.id_child_section AS id, t.content AS name FROM rel_sections_hierarchy h'
-            . ' JOIN sections_fields_translation t ON t.id_sections = h.id_child_section'
-            . ' JOIN fields f ON f.id = t.id_fields AND f.name = :field WHERE h.id_parent_section = :form',
+            'SELECT h.id_child_section AS id, p.content AS name FROM rel_sections_hierarchy h'
+            . ' JOIN section_properties p ON p.id_sections = h.id_child_section'
+            . ' JOIN fields f ON f.id = p.id_fields AND f.name = :field WHERE h.id_parent_section = :form',
             ['field' => 'name', 'form' => $form->getId()],
         ) as $row) {
             $names['section_' . self::coerceInt($row['id'])] = self::coerceString($row['name']);

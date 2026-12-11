@@ -7,13 +7,13 @@
 
 namespace App\Service\CMS\DataRead;
 
-use App\Entity\Language;
 use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\DataQuery\AnalysisScope;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\LegacyDataTableReader;
 use Psr\Log\LoggerInterface;
@@ -54,7 +54,7 @@ class DataReadService
         ?int $userId = null,
         bool $dbFirst = false,
         bool $excludeDeleted = true,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         string $selectedColumns = '',
         ?AnalysisScope $analysis = null,
     ): array {
@@ -110,11 +110,12 @@ class DataReadService
             return $rows;
         } catch (DataQueryException $e) {
             // A stored filter that has no structured form reads nothing, like an unsafe or unresolved one.
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
 
             return [];
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data',
                 'Failed to fetch data: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]
@@ -139,7 +140,7 @@ class DataReadService
         int $currentUserId,
         string $filter = '',
         bool $excludeDeleted = true,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         ?AnalysisScope $analysis = null,
     ): array {
         try {
@@ -171,11 +172,12 @@ class DataReadService
             return $rows;
         } catch (DataQueryException $e) {
             // A stored filter that has no structured form reads nothing, like an unsafe or unresolved one.
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
 
             return [];
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data_user_group',
                 'Failed to fetch data with user group filter: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]
@@ -196,7 +198,7 @@ class DataReadService
         int $dataTableId,
         ?int $userId = null,
         bool $excludeDeleted = true,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         int $batchSize = 500,
         ?AnalysisScope $analysis = null,
     ): \Generator {
@@ -213,9 +215,10 @@ class DataReadService
                 $analysis,
             );
         } catch (DataQueryException $e) {
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data',
                 'Failed to fetch data: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]
@@ -247,9 +250,10 @@ class DataReadService
                 $batchSize,
             );
         } catch (DataQueryException $e) {
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data_languages',
                 'Failed to fetch data with all languages: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]
@@ -266,7 +270,7 @@ class DataReadService
         int $dataTableId,
         int $currentUserId,
         bool $excludeDeleted = true,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         int $batchSize = 500,
         ?AnalysisScope $analysis = null,
     ): \Generator {
@@ -282,9 +286,10 @@ class DataReadService
                 $analysis,
             );
         } catch (DataQueryException $e) {
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data_user_group',
                 'Failed to fetch data with user group filter: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]
@@ -359,11 +364,12 @@ class DataReadService
             return $rows;
         } catch (DataQueryException $e) {
             // A stored filter that has no structured form reads nothing, like an unsafe or unresolved one.
-            $this->logger->warning('Data read skipped: ' . $e->getMessage(), ['dataTableId' => $dataTableId]);
+            $this->logger->warning('Data read skipped: ' . $e->displayText(), ['dataTableId' => $dataTableId]);
 
             return [];
         } catch (\Throwable $e) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_fetch_data_languages',
                 'Failed to fetch data with all languages: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'dataTableId' => $dataTableId]

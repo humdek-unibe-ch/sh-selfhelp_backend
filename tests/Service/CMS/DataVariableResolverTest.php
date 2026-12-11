@@ -10,12 +10,15 @@ declare(strict_types=1);
 namespace App\Tests\Service\CMS;
 
 use App\Entity\DataTable;
+use App\Repository\PagePropertyRepository;
+use App\Repository\SectionPropertyRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataVariableResolver;
 use App\Service\CMS\GlobalVariableService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -81,6 +84,7 @@ final class DataVariableResolverTest extends TestCase
         $globals = $this->createStub(GlobalVariableService::class);
         $userContext = $this->createStub(UserContextAwareService::class);
         $routeService = $this->createStub(SectionAccessibleRouteService::class);
+        $properties = new PropertyStore($this->createStub(SectionPropertyRepository::class), $this->createStub(PagePropertyRepository::class));
 
         $dataTable = $this->createStub(DataTable::class);
         $dataTable->method('getId')->willReturn($tableId);
@@ -92,7 +96,7 @@ final class DataVariableResolverTest extends TestCase
         $cache->method('withEntityScope')->willReturnSelf();
         $cache->method('getList')->willReturn($columns);
 
-        return new DataVariableResolver($em, $dataService, $cache, $globals, $userContext, $routeService);
+        return new DataVariableResolver($em, $dataService, $cache, $globals, $userContext, $routeService, $properties);
     }
 
     public function testTableTokensUseImmutableFieldKeyNotInputName(): void
@@ -127,9 +131,9 @@ final class DataVariableResolverTest extends TestCase
         $resolver = $this->resolverWithColumns('230', 5, $columns);
 
         // data_config custom fields store the immutable field_key in field_name.
-        $section = ['global_fields' => ['data_config' => json_encode([
+        $section = ['data_config' => json_encode([
             ['scope' => 'd', 'table' => '230', 'fields' => [['field_name' => 'section_230']]],
-        ])]];
+        ])];
 
         $method = new \ReflectionMethod(DataVariableResolver::class, 'parseDataConfig');
         $method->setAccessible(true);

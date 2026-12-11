@@ -9,26 +9,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\CMS;
 
-use App\Exception\ServiceException;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\Effective\FormInputValidator;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Tests\Support\AssertsServiceRefusal;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class DataColumnServiceTest extends TestCase
 {
+    use AssertsServiceRefusal;
+
     public function testGeneratedOptionLabelKeysFailValidationInsteadOfBeingSilentlyDropped(): void
     {
         $service = $this->service();
 
-        $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('Reserved runtime option label key "_category_label"');
-
-        $service->assertValidFieldData([
-            'category' => 'release',
-            '_category_label' => 'Release',
-        ]);
+        self::assertRefused(
+            static fn () => $service->assertValidFieldData([
+                'category' => 'release',
+                '_category_label' => 'Release',
+            ]),
+            'reserved_field_key',
+            'Reserved runtime option label key "_category_label"',
+        );
     }
 
     public function testGeneratedMultiOptionLabelKeyIsReserved(): void

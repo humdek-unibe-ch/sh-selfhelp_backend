@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\DataQuery;
 
-use App\Entity\Language;
+use App\Entity\DataCell;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Util\DeletedFilter;
@@ -88,25 +88,33 @@ class DataQueryPlanner
         }
     }
 
-    private function effectiveLanguage(DataQuery $query): int
-    {
-        return $query->languageId > 0 ? $query->languageId : Language::INDEPENDENT_ID;
-    }
-
     /**
-     * The languages a cell is read from, in order: the requested language, the
-     * language-independent row, the effective default language. A read without
-     * a language starts at the language-independent row.
+     * The language keys a cell is read from, in order: the requested language,
+     * 0 (the cell without a language), the effective default language. A read
+     * without a language starts at the cell without a language.
      *
      * @return list<int>
      */
     public function languageChain(DataQuery $query, ?int $defaultLanguageId = null): array
     {
-        return TranslationResolver::chainFor(
-            $this->effectiveLanguage($query),
+        $languages = TranslationResolver::chainFor(
+            $query->languageId,
             $defaultLanguageId ?? $this->translationResolver->effectiveDefaultLanguageId(),
-            withIndependent: true,
         );
+        $chain = [];
+        foreach ($languages as $languageId) {
+            if ($languageId === $query->languageId) {
+                $chain[] = $languageId;
+            }
+        }
+        $chain[] = DataCell::NO_LANGUAGE_KEY;
+        foreach ($languages as $languageId) {
+            if ($languageId !== $query->languageId) {
+                $chain[] = $languageId;
+            }
+        }
+
+        return $chain;
     }
 
     private function addOwnerScope(QueryPlan $plan, DataQuery $query): void

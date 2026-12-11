@@ -11,7 +11,7 @@ use App\Entity\DataCol;
 use App\Entity\DataTable;
 use App\Entity\Lookup;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Exception\ServiceException;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -143,7 +143,8 @@ class DataColumnService extends BaseService
         foreach (array_keys($data) as $key) {
             $fieldKey = (string) $key;
             if ($this->isGeneratedOptionLabelKey($fieldKey)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'reserved_field_key',
                     sprintf('Reserved runtime option label key "%s" cannot be submitted as a field.', $fieldKey),
                     Response::HTTP_BAD_REQUEST
                 );
@@ -329,7 +330,7 @@ class DataColumnService extends BaseService
         /** @var list<array{fieldName: mixed, content: mixed}> $rows */
         $rows = $this->entityManager->createQueryBuilder()
             ->select('f.name AS fieldName', 't.content AS content')
-            ->from(SectionsFieldsTranslation::class, 't')
+            ->from(SectionProperty::class, 't')
             ->join('t.field', 'f')
             ->where('t.section = :section')
             ->andWhere('f.name IN (:names)')
@@ -423,6 +424,36 @@ class DataColumnService extends BaseService
     }
 
     /**
+     * Which of the given values the records of one column hold: as the whole answer, or as one of the comma-separated
+     * answers of a multi-select. A deleted record or column does not count. The comparison is case-sensitive, as an
+     * option value is (`A` and `a` are two answers).
+     *
+     * @param list<string> $values
+     *
+     * @return list<string> the values that are held, in the order given
+     */
+    public function valuesHeldByColumn(string $fieldKey, array $values): array
+    {
+        $held = [];
+        foreach ($values as $value) {
+            $found = $this->entityManager->getConnection()->fetchOne(
+                'SELECT 1 FROM data_cells c'
+                . ' INNER JOIN data_cols col ON col.id = c.id_data_cols AND col.deleted_at IS NULL'
+                . ' INNER JOIN data_rows r ON r.id = c.id_data_rows AND r.deleted_at IS NULL'
+                . ' WHERE col.field_key = :key'
+                . ' AND (CAST(c.value AS BINARY) = CAST(:whole AS BINARY) OR FIND_IN_SET(CAST(:member AS BINARY), CAST(c.value AS BINARY)) > 0)'
+                . ' LIMIT 1',
+                ['key' => $fieldKey, 'whole' => $value, 'member' => $value],
+            );
+            if ($found !== false) {
+                $held[] = $value;
+            }
+        }
+
+        return $held;
+    }
+
+    /**
      * Propagate a renamed core form input to its data column label: refresh the
      * auto-curated display_name of the column addressed by the immutable
      * field_key (`section_<input id>`). A no-op when the column does not exist
@@ -472,14 +503,16 @@ class DataColumnService extends BaseService
     private function assertValidFieldKey(string $key): void
     {
         if (preg_match(self::KEY_PATTERN, $key) !== 1) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_column_key',
                 sprintf('Invalid data column key "%s". Keys must match %s.', $key, self::KEY_PATTERN),
                 Response::HTTP_BAD_REQUEST
             );
         }
 
         if ($this->isReservedKey($key)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'reserved_column_key',
                 sprintf('Reserved data column key "%s" cannot be used as a field.', $key),
                 Response::HTTP_BAD_REQUEST
             );

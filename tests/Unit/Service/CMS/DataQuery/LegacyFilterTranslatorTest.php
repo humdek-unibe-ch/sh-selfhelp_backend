@@ -14,6 +14,7 @@ use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataQuery\LegacyFilterTranslator;
+use App\Tests\Support\AssertsServiceRefusal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -26,6 +27,8 @@ use PHPUnit\Framework\TestCase;
 #[Group('form-list')]
 final class LegacyFilterTranslatorTest extends TestCase
 {
+    use AssertsServiceRefusal;
+
     private LegacyFilterTranslator $translator;
 
     protected function setUp(): void
@@ -190,8 +193,9 @@ final class LegacyFilterTranslatorTest extends TestCase
         try {
             $this->translator->translate($fragment);
         } catch (DataQueryException $exception) {
-            self::assertStringContainsString($messagePart, $exception->getMessage());
-            self::assertStringContainsString('Rewrite it', $exception->getMessage());
+            self::assertSame(DataQueryException::ERROR, $exception->getMessage());
+            self::assertStringContainsString($messagePart, $exception->displayText());
+            self::assertStringContainsString('Rewrite it', $exception->displayText());
             self::assertSame(400, $exception->getCode());
 
             return;
@@ -202,16 +206,14 @@ final class LegacyFilterTranslatorTest extends TestCase
     public function testBoundsOfTheStructuredFilterApplyToFragmentsToo(): void
     {
         $many = 'AND ' . implode(' AND ', array_fill(0, 31, 'a = 1'));
-        $this->expectException(DataQueryException::class);
-        $this->expectExceptionMessage('At most 30 conditions');
-        $this->translator->translate($many);
+        $refusal = self::assertRefused(fn () => $this->translator->translate($many), DataQueryException::ERROR, 'At most 30 conditions');
+        self::assertInstanceOf(DataQueryException::class, $refusal);
     }
 
     public function testNestingIsBounded(): void
     {
-        $this->expectException(DataQueryException::class);
-        $this->expectExceptionMessage('nested at most 3');
-        $this->translator->translate('AND (((((a = 1)))))');
+        $refusal = self::assertRefused(fn () => $this->translator->translate('AND (((((a = 1)))))'), DataQueryException::ERROR, 'nested at most 3');
+        self::assertInstanceOf(DataQueryException::class, $refusal);
     }
 
     public function testTheTranslatorCanBeReusedAfterAFailure(): void

@@ -12,11 +12,11 @@ use App\Entity\DataTable;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
 use App\Repository\DataTableRepository;
-use App\Repository\SectionRepository;
 use App\Service\Action\ActionPlanQueue;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -29,6 +29,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
 use App\Service\Versioning\VersionRef;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -59,7 +60,7 @@ class DataService extends BaseService
         private readonly UserContextService $userContextService,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly CacheService $cache,
-        private readonly SectionRepository $sectionRepository,
+        private readonly PropertyStore $properties,
         private readonly ActionPlanQueue $actionPlanQueue,
         private readonly DataColumnService $dataColumnService,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
@@ -175,7 +176,7 @@ class DataService extends BaseService
                         // Check ownership if required
                         if ($ownEntriesOnly) {
                             if ($scopeOwnerId === null || $dataRow->getIdUsers() !== $scopeOwnerId) {
-                                throw new ServiceException('Access denied to this record', Response::HTTP_FORBIDDEN);
+                                throw ServiceException::withText('access_denied', 'Access denied to this record', Response::HTTP_FORBIDDEN);
                             }
                         }
 
@@ -217,7 +218,7 @@ class DataService extends BaseService
 
                     if ($filter === '' && $context->interactive) {
                         // Never "the first record of the table": a selection the predicate builder refuses selects nothing.
-                        throw new ServiceException('The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+                        throw ServiceException::withText('unsupported_target_selection', 'The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
                     }
 
                     $existingRecord = $this->dataRead->getData((int) $dataTable->getId(), $filter, $ownEntriesOnly, $scopeOwnerId, true);
@@ -271,7 +272,8 @@ class DataService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_save_form_data',
                 'Failed to save form data: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
@@ -384,7 +386,8 @@ class DataService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_delete_record',
                 'Failed to delete record: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'recordId' => $recordId]
@@ -617,11 +620,8 @@ class DataService extends BaseService
 
                 // Find all sections that reference this data table
                 // We need to search through all sections to find data_config that references this table
-                $allSections = $this->sectionRepository->findAll();
-
-                foreach ($allSections as $section) {
-                    $dataConfig = $section->getDataConfig();
-                    if (!$dataConfig) {
+                foreach ($this->properties->ofFieldInAllSections(SectionSettings::DATA_CONFIG) as $dataConfig) {
+                    if ($dataConfig === '') {
                         continue;
                     }
 
