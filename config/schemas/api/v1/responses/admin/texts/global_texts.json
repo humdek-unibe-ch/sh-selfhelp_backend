@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin Global Values Response",
+  "description": "Every global value (`{{globals.<name>}}`, owner `global` of the text store) with its text per language, sorted by name and language id.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "texts"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "texts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["language_id", "locale", "content"],
+                      "properties": {
+                        "language_id": { "type": "integer", "minimum": 1 },
+                        "locale": { "type": "string" },
+                        "content": { "type": "string" }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

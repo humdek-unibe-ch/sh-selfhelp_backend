@@ -7,46 +7,61 @@
 
 namespace App\Service\CMS;
 
-use App\Entity\Page;
+use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\GlobalValuesRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
+use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
-use App\Repository\PageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
+use App\Service\Sync\ChangeNoticeService;
+use App\Service\Text\TextStore;
 use App\Util\TranslationContentHelper;
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\ParameterType;
-use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Centralized service for managing global variables from sh-global-values page
+ * The global values (`{{globals.<name>}}`): owner `global` of the text store, owner id 0, one text per variable name
+ * and real language. They are live: a change reaches every page at once.
  *
- * This service consolidates all global variable operations to eliminate duplication
- * between DataVariableResolver and VariableResolverService.
+ * This is the one service that reads and writes them: the variable resolvers, the mail templates, the admin routes
+ * `GET`/`PUT /admin/texts/global` and the Translations screen go through it. A write clears the page caches (pages
+ * interpolate the values) and sends the change notice `global_values` (rule 3.4).
  */
 class GlobalVariableService extends BaseService implements ResetInterface
 {
-    private const SH_GLOBAL_VALUES_KEYWORD = 'sh-global-values';
-    private const PF_GLOBAL_VALUES = 'global_values';
+    /** The owner id of the global values: they are one set. */
+    public const OWNER_ID = 0;
+
+    /** What a variable name may be: it is written as `{{globals.<name>}}`. */
+    public const NAME_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]{0,99}$/D';
+
+    /** The answer code of a name that is no variable name. */
+    public const INVALID_NAME = 'global_name_invalid';
 
     // Request-scoped memoization. Symfony shared services live for a single HTTP request,
     // so these properties act as a zero-overhead in-request cache. Without them the
-    // page lookup below ran 200+ times on pages that interpolate many sections, each
+    // values were read 200+ times on pages that interpolate many sections, each
     // hitting MySQL round-trip latency. See SectionTreeProcessor::processSectionsRecursively.
     // A long-lived worker (and a test that changes the default language) forgets them
     // through {@see self::reset()}.
-    private ?Page $memoizedGlobalPage = null;
-    private bool $globalPageLoaded = false;
-    /** @var array<int, array<array-key, mixed>> keyed by languageId */
+    /** @var array<int, array<string, string>> keyed by languageId */
     private array $memoizedGlobalValuesByLanguage = [];
 
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly PageRepository $pageRepository,
+        private readonly TextStore $texts,
         private readonly LanguageRepository $languageRepository,
         private readonly CacheService $cache,
         private readonly TranslationResolver $translationResolver,
+        private readonly ChangeNoticeService $notices,
+        private readonly Connection $connection,
+        private readonly RevisionRecorder $recorder,
+        private readonly GlobalValuesRevisionAdapter $journalAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -58,18 +73,12 @@ class GlobalVariableService extends BaseService implements ResetInterface
      * missing everywhere along the chain is still listed, with its (empty) stored value.
      *
      * @param int $languageId Language ID to get values for
-     * @return array<array-key, mixed> Array of variable names to their values (e.g., ['my_var' => 'english'])
+     * @return array<string, string> Array of variable names to their values (e.g., ['my_var' => 'english'])
      */
     public function getGlobalVariableValues(int $languageId): array
     {
         if (array_key_exists($languageId, $this->memoizedGlobalValuesByLanguage)) {
             return $this->memoizedGlobalValuesByLanguage[$languageId];
-        }
-
-        $globalPage = $this->getGlobalPage();
-
-        if (!$globalPage) {
-            return $this->memoizedGlobalValuesByLanguage[$languageId] = [];
         }
 
         // The chain ends in the effective default language, so it is part of the key: a change of
@@ -78,36 +87,18 @@ class GlobalVariableService extends BaseService implements ResetInterface
         $chain = TranslationResolver::chainFor($languageId, $defaultLanguageId);
         $cacheKey = "global_variable_values_{$languageId}_d{$defaultLanguageId}";
 
+        /** @var array<string, string> $values */
         $values = $this->cache
             ->withCategory(CacheService::CATEGORY_PAGES)
-            ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, (int) $globalPage->getId())
-            ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
-            ->getItem($cacheKey, function () use ($globalPage, $chain) {
-                /** @var array<array-key, mixed> $values */
+            ->getItem($cacheKey, function () use ($chain): array {
                 $values = [];
-                /** @var array<array-key, true> $resolved variables that already hold a value that is not missing */
-                $resolved = [];
-                // One query for every language of the chain, read in chain order below.
-                $storedByLanguage = $this->getPageFieldValuesByLanguages($globalPage, self::PF_GLOBAL_VALUES, $chain);
-                foreach ($chain as $chainLanguageId) {
-                    $globalValuesJson = $storedByLanguage[$chainLanguageId] ?? null;
-                    $globalValues = $globalValuesJson ? json_decode($globalValuesJson, true) : null;
-                    if (!is_array($globalValues)) {
-                        continue;
-                    }
-                    foreach ($globalValues as $name => $value) {
-                        if (isset($resolved[$name])) {
-                            continue;
-                        }
-                        if (!TranslationContentHelper::isEffectivelyEmpty($value)) {
-                            $values[$name] = $value;
-                            $resolved[$name] = true;
-                        } elseif (!array_key_exists($name, $values)) {
-                            // Keep the variable listed (empty) when no language of the chain fills it.
-                            $values[$name] = $value;
-                        }
-                    }
+                foreach ($this->texts->all(TextStore::OWNER_GLOBAL, [self::OWNER_ID], $chain)[self::OWNER_ID] ?? [] as $name => $byLanguage) {
+                    // Only the languages of the chain are read: a variable no language of the chain holds is not listed
+                    $picked = TranslationResolver::pickAlong($byLanguage, $chain);
+                    // Keep the variable listed (empty) when no language of the chain fills it.
+                    $values[(string) $name] = $picked ?? '';
                 }
+                ksort($values);
 
                 return $values;
             });
@@ -115,165 +106,178 @@ class GlobalVariableService extends BaseService implements ResetInterface
         return $this->memoizedGlobalValuesByLanguage[$languageId] = $values;
     }
 
-    /**
-     * Forget what this request has already read: a long-lived worker, or a test
-     * that changes the global values or the default language between two reads.
-     */
     public function reset(): void
     {
-        $this->memoizedGlobalPage = null;
-        $this->globalPageLoaded = false;
         $this->memoizedGlobalValuesByLanguage = [];
     }
 
     /**
-     * Get global variable NAMES across all languages as a `token => label` map.
+     * The tokens of every global variable (`globals.<name>` => itself), for the variable pickers.
      *
-     * Returns unique variable tokens that exist in any language, prefixed with
-     * 'globals.'. The token doubles as its own label (global values carry no
-     * separate display name). Used for the CMS variable picker.
-     *
-     * @return array<string, string> token => label (e.g., ['globals.my_var' => 'globals.my_var'])
+     * @return array<string, string>
      */
     public function getGlobalVariableNames(): array
     {
-        $cacheKey = "global_variable_names_all_languages";
-        $globalPage = $this->getGlobalPage();
-
-        // Build cache service with dependencies on global page and all languages
-        $cacheService = $this->cache->withCategory(CacheService::CATEGORY_PAGES);
-
-        if ($globalPage) {
-            $cacheService = $cacheService->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, (int) $globalPage->getId());
+        $variables = [];
+        foreach ($this->names() as $name) {
+            $token = 'globals.' . $name;
+            // Token doubles as its own label; map keys dedupe.
+            $variables[$token] = $token;
         }
 
-        // Add all languages as dependencies
-        $allLanguages = $this->languageRepository->findAllLanguages();
-        foreach ($allLanguages as $language) {
-            $cacheService = $cacheService->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, (int) $language->getId());
-        }
-
-        return $cacheService->getList($cacheKey, function () use ($globalPage, $allLanguages) {
-            $variables = [];
-
-            if (!$globalPage) {
-                return $variables;
-            }
-
-            // Get global variables for each language
-            foreach ($allLanguages as $language) {
-                $globalValuesJson = $this->getPageFieldValueByLanguage($globalPage, self::PF_GLOBAL_VALUES, (int) $language->getId());
-                if ($globalValuesJson) {
-                    $globalValues = json_decode($globalValuesJson, true);
-                    if (is_array($globalValues)) {
-                        foreach (array_keys($globalValues) as $key) {
-                            $token = 'globals.' . $key;
-                            // Token doubles as its own label; map keys dedupe.
-                            $variables[$token] = $token;
-                        }
-                    }
-                }
-            }
-
-            return $variables;
-        });
+        return $variables;
     }
 
     /**
-     * Get the global values page
+     * Every global variable with its text per language, for the admin screen (`GET /admin/texts/global`).
      *
-     * Result is memoized for the lifetime of the request — the same Page entity is
-     * requested many times per page render (once per interpolated section), and
-     * each findOneBy was issuing a fresh SQL round-trip.
-     *
-     * @return Page|null The global values page or null if not found
+     * @return array{entries: list<array{key: string, texts: list<array{language_id: int, locale: string, content: string}>}>}
      */
-    private function getGlobalPage(): ?Page
+    public function listForAdmin(): array
     {
-        if ($this->globalPageLoaded) {
-            return $this->memoizedGlobalPage;
-        }
-
-        try {
-            $this->memoizedGlobalPage = $this->pageRepository->findOneBy(['keyword' => self::SH_GLOBAL_VALUES_KEYWORD]);
-        } catch (\Exception $e) {
-            $this->memoizedGlobalPage = null;
-        }
-
-        $this->globalPageLoaded = true;
-        return $this->memoizedGlobalPage;
-    }
-
-    /**
-     * The content of one page field in several languages, read with one query.
-     *
-     * @param list<int> $languageIds
-     * @return array<int, string> language id => stored content; a language with no stored content is absent
-     */
-    private function getPageFieldValuesByLanguages(Page $page, string $fieldName, array $languageIds): array
-    {
-        if ($languageIds === []) {
-            return [];
-        }
-
-        try {
-            $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-                'SELECT pft.id_languages, pft.content
-                 FROM pages_fields_translation pft
-                 INNER JOIN fields f ON pft.id_fields = f.id
-                 WHERE pft.id_pages = :pageId
-                   AND f.name = :fieldName
-                   AND pft.id_languages IN (:languageIds)',
-                ['pageId' => $page->getId(), 'fieldName' => $fieldName, 'languageIds' => $languageIds],
-                ['pageId' => ParameterType::INTEGER, 'fieldName' => ParameterType::STRING, 'languageIds' => ArrayParameterType::INTEGER],
-            );
-        } catch (\Exception $e) {
-            return [];
-        }
-
-        $contents = [];
-        foreach ($rows as $row) {
-            $content = $this->asStringOrNull($row['content'] ?? null);
-            if ($content !== null) {
-                $contents[$this->asInt($row['id_languages'] ?? 0)] = $content;
+        $locales = [];
+        foreach ($this->languageRepository->findAll() as $language) {
+            if ($language->getId() !== null) {
+                $locales[$language->getId()] = (string) $language->getLocale();
             }
         }
 
-        return $contents;
+        $stored = $this->texts->all(TextStore::OWNER_GLOBAL, [self::OWNER_ID])[self::OWNER_ID] ?? [];
+        ksort($stored);
+        $entries = [];
+        foreach ($stored as $name => $byLanguage) {
+            ksort($byLanguage);
+            $texts = [];
+            foreach ($byLanguage as $languageId => $content) {
+                $texts[] = ['language_id' => $languageId, 'locale' => $locales[$languageId] ?? '', 'content' => $content];
+            }
+            $entries[] = ['key' => (string) $name, 'texts' => $texts];
+        }
+
+        return ['entries' => $entries];
     }
 
     /**
-     * Get page field value by field name and language
+     * Writes global values (`PUT /admin/texts/global`): each entry sets the text of a variable in one language, the
+     * default language included; `content: null` deletes that language's text, and a variable without any text is
+     * gone. All entries are written in one transaction, then the page caches are cleared and the notice sent.
      *
-     * @param Page $page The page entity
-     * @param string $fieldName The field name to look for
-     * @param int $languageId The language ID to get the translation for
-     * @return string|null The field value or null if not found
+     * @param list<array<string, mixed>> $entries `{key, language_id, content}`
+     * @throws ServiceException 400 `global_name_invalid`, `language_unknown`
      */
-    private function getPageFieldValueByLanguage(Page $page, string $fieldName, int $languageId): ?string
+    public function writeEntries(array $entries): void
     {
-        try {
-            $conn = $this->entityManager->getConnection();
-            $sql = "
-                SELECT pft.content
-                FROM pages_fields_translation pft
-                INNER JOIN fields f ON pft.id_fields = f.id
-                WHERE pft.id_pages = :pageId
-                AND f.name = :fieldName
-                AND pft.id_languages = :languageId
-                LIMIT 1
-            ";
-            $stmt = $conn->prepare($sql);
-            $stmt->bindValue('pageId', $page->getId(), \Doctrine\DBAL\ParameterType::INTEGER);
-            $stmt->bindValue('fieldName', $fieldName, \Doctrine\DBAL\ParameterType::STRING);
-            $stmt->bindValue('languageId', $languageId, \Doctrine\DBAL\ParameterType::INTEGER);
-            $result = $stmt->executeQuery();
-
-            $row = $result->fetchAssociative();
-            return $row !== false ? $this->asStringOrNull($row['content']) : null;
-        } catch (\Exception $e) {
-            return null;
+        $languageIds = [];
+        foreach ($this->languageRepository->findAll() as $language) {
+            if ($language->getId() !== null) {
+                $languageIds[$language->getId()] = true;
+            }
         }
+
+        // Everything that can refuse is checked before the first write
+        $writes = [];
+        foreach ($entries as $entry) {
+            $name = $entry['key'] ?? null;
+            if (!is_string($name) || preg_match(self::NAME_PATTERN, $name) !== 1) {
+                throw ServiceException::withText(
+                    self::INVALID_NAME,
+                    'A global value needs a name of letters, digits and underscores.',
+                    Response::HTTP_BAD_REQUEST,
+                    ['code' => self::INVALID_NAME, 'key' => is_string($name) ? $name : null],
+                );
+            }
+            $languageId = $entry['language_id'] ?? null;
+            if (!is_int($languageId) || !isset($languageIds[$languageId])) {
+                throw new ServiceException(
+                    'language_unknown',
+                    Response::HTTP_BAD_REQUEST,
+                    ['code' => 'language_unknown', 'language_id' => is_int($languageId) ? $languageId : 0],
+                );
+            }
+            $content = $entry['content'] ?? null;
+            $writes[] = [$name, $languageId, is_string($content) ? $content : null];
+        }
+
+        $this->journaled(function () use ($writes): void {
+            foreach ($writes as [$name, $languageId, $content]) {
+                $this->writeOne($name, $languageId, $content);
+            }
+        }, LookupService::DATA_REVISION_SOURCES_ADMIN);
+        $this->changed();
+    }
+
+    /**
+     * The history of the global values (journal kind `global_values`), newest first.
+     *
+     * @return array<string, mixed>
+     */
+    public function getHistory(int $page = 1, int $pageSize = 20): array
+    {
+        return $this->revisionHistory->page(GlobalValuesRevisionAdapter::KIND, GlobalValuesRevisionAdapter::ITEM_ID, $page, $pageSize);
+    }
+
+    /**
+     * Sets the text of one variable in one language (the Translations screen); null or an empty text removes it.
+     * Clears the caches and sends the notice.
+     */
+    public function writeText(string $name, int $languageId, ?string $content): void
+    {
+        $this->journaled(fn () => $this->writeOne($name, $languageId, $content), LookupService::DATA_REVISION_SOURCES_TRANSLATION);
+        $this->changed();
+    }
+
+    /**
+     * Runs the writes in one transaction as one revision of the global values (journal kind `global_values`).
+     *
+     * @param callable(): void $writes
+     */
+    private function journaled(callable $writes, string $source): void
+    {
+        $ownTransaction = !$this->connection->isTransactionActive();
+        if ($ownTransaction) {
+            $this->connection->beginTransaction();
+        }
+        try {
+            $this->recorder->around($this->journalAdapter, GlobalValuesRevisionAdapter::ITEM_ID, new RevisionWrite(source: $source), $writes);
+            if ($ownTransaction) {
+                $this->connection->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * The names of every global variable, sorted.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        $names = array_map('strval', array_keys($this->texts->all(TextStore::OWNER_GLOBAL, [self::OWNER_ID])[self::OWNER_ID] ?? []));
+        sort($names);
+
+        return $names;
+    }
+
+    private function writeOne(string $name, int $languageId, ?string $content): void
+    {
+        if ($content === null || TranslationContentHelper::isEffectivelyEmpty($content)) {
+            $this->texts->delete(TextStore::OWNER_GLOBAL, self::OWNER_ID, $name, $languageId);
+
+            return;
+        }
+        $this->texts->write(TextStore::OWNER_GLOBAL, self::OWNER_ID, $name, $languageId, $content);
+    }
+
+    /** Every page may interpolate a global value: their caches go, and everybody reads again. */
+    private function changed(): void
+    {
+        $this->reset();
+        $this->cache->withCategory(CacheService::CATEGORY_PAGES)->invalidateCategory();
+        $this->notices->globalValuesChanged();
     }
 }
-

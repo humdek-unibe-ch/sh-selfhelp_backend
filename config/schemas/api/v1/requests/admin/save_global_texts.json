@@ -1,0 +1,25 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Save global values",
+    "description": "Sets global values (`{{globals.<name>}}`, owner `global` of the text store): each entry is the text of one variable in one language, the default language included. `content: null` deletes that language's text; a variable without any text is gone. All entries are written together.",
+    "type": "object",
+    "required": ["entries"],
+    "properties": {
+        "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+                "type": "object",
+                "required": ["key", "language_id", "content"],
+                "properties": {
+                    "key": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$" },
+                    "language_id": { "type": "integer", "minimum": 1 },
+                    "content": { "type": ["string", "null"] }
+                },
+                "additionalProperties": false
+            }
+        }
+    },
+    "additionalProperties": false
+}

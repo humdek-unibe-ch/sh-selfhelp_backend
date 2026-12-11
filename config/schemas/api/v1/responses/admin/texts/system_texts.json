@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Admin System Texts Response",
+  "description": "Every system text (core catalogue and enabled plugins), sorted by key, with its value in every real language and where the value comes from: `override` (the language's own override), `shipped` (the shipped default of the language), `inherited_override` / `inherited_shipped` (the default language's), `english` (the shipped English text). `override` is the language's own stored override, or null.",
+  "allOf": [
+    {
+      "$ref": "../../common/_response_envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["key", "group", "plugin_id", "format", "placeholders", "required_placeholders", "values"],
+                "properties": {
+                  "key": { "type": "string" },
+                  "group": { "type": "string" },
+                  "plugin_id": { "type": ["string", "null"] },
+                  "format": { "type": "string", "enum": ["text", "markdown", "html"] },
+                  "placeholders": { "type": "array", "items": { "type": "string" } },
+                  "required_placeholders": { "type": "array", "items": { "type": "string" } },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["language_id", "locale", "value", "source", "override"],
+                      "properties": {
+                        "language_id": { "type": "integer", "minimum": 1 },
+                        "locale": { "type": "string" },
+                        "value": { "type": "string" },
+                        "source": { "type": "string", "enum": ["override", "shipped", "inherited_override", "inherited_shipped", "english"] },
+                        "override": { "type": ["string", "null"] }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}
