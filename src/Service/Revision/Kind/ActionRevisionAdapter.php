@@ -73,13 +73,14 @@ final class ActionRevisionAdapter extends SqlKindAdapter
         $this->put($state, self::PART_PAUSED, 'Paused', $row['paused_at'] === null ? '0' : '1');
 
         foreach ($this->connection()->fetchAllAssociative(
-            'SELECT translation_key, id_languages, content FROM action_translations WHERE id_actions = :id ORDER BY translation_key, id_languages',
+            // The texts of the action (owner `action` of the text store)
+            "SELECT text_key, id_languages, content FROM texts WHERE owner_kind = 'action' AND owner_id = :id ORDER BY text_key, id_languages",
             ['id' => $itemId],
         ) as $translation) {
             $this->put(
                 $state,
-                substr(self::PART_TRANSLATION_PREFIX . $this->text($translation['translation_key']), 0, 255),
-                'Text ' . $this->text($translation['translation_key']),
+                substr(self::PART_TRANSLATION_PREFIX . $this->text($translation['text_key']), 0, 255),
+                'Text ' . $this->text($translation['text_key']),
                 $this->text($translation['content']),
                 $this->integer($translation['id_languages']),
             );

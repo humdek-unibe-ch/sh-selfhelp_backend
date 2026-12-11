@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Action Import Response Envelope",
+  "description": "Standard API response envelope for an action bundle import. The import is all or nothing: a problem refuses the whole bundle (400 bundle_format, bundle_version, bundle_reference or bundle_invalid, listing every problem in data.errors; 403 when the caller may not create one of the actions), so a success lists the created actions and what was left out",
+  "allOf": [
+    { "$ref": "../../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "imported": {
+          "type": "integer",
+          "description": "Number of actions created from the bundle",
+          "minimum": 0
+        },
+        "actions": {
+          "type": "array",
+          "description": "The new actions, in the order of the bundle",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": "string" }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "description": "What did not refuse the import: a text in a locale this install does not have is skipped (unknown_locale)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "description": "Where in the bundle, e.g. actions[0].texts.<key>.fr-FR" },
+              "code": { "type": "string", "description": "unknown_locale" },
+              "message": { "type": "string", "description": "Plain text for a person" }
+            },
+            "required": ["path", "code", "message"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["imported", "actions", "warnings"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["data"]
+}

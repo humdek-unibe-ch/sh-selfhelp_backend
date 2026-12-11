@@ -272,7 +272,7 @@ class AdminActionReader extends BaseService
         $callerId = $this->access->callerId() ?? 0;
         $action = $this->entityManager->find(Action::class, $actionId);
         if (!$action instanceof Action || $action->isDeleted() || !$this->access->can($actionId, DataAccessSecurityService::PERMISSION_READ)) {
-            throw new ServiceException('Action not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('action_not_found', 'Action not found', Response::HTTP_NOT_FOUND);
         }
 
         $ownerId = null;
@@ -290,7 +290,7 @@ class AdminActionReader extends BaseService
                 $this->dataHistory->assertCanRead((string) $table->getName(), $reference['id'], $callerId);
             } catch (ServiceException $e) {
                 if ($e->getCode() === Response::HTTP_FORBIDDEN || $e->getCode() === Response::HTTP_NOT_FOUND) {
-                    throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('record_not_found', 'Record not found', Response::HTTP_NOT_FOUND);
                 }
                 throw $e;
             }
@@ -299,7 +299,7 @@ class AdminActionReader extends BaseService
 
         if ($userId !== null) {
             if (!$this->userGuard->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-                throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('user_not_found', 'User not found', Response::HTTP_NOT_FOUND);
             }
             if ($recordRef !== null && $ownerId !== $userId) {
                 throw new ServiceException('dry_run_inputs_mismatch', Response::HTTP_BAD_REQUEST);
@@ -323,7 +323,7 @@ class AdminActionReader extends BaseService
     {
         $action = $this->entityManager->find(Action::class, $actionId);
         if (!$action instanceof Action || $action->isDeleted()) {
-            throw new ServiceException('Action not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('action_not_found', 'Action not found', Response::HTTP_NOT_FOUND);
         }
 
         return $action;
@@ -338,7 +338,7 @@ class AdminActionReader extends BaseService
     {
         $action = $this->entityManager->find(Action::class, $actionId);
         if (!$action instanceof Action) {
-            throw new ServiceException('Action not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('action_not_found', 'Action not found', Response::HTTP_NOT_FOUND);
         }
         $this->access->assertCan($actionId, DataAccessSecurityService::PERMISSION_READ);
 

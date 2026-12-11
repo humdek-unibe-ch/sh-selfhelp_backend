@@ -12,6 +12,7 @@ namespace App\Tests\Controller\Api\V1\Admin;
 use App\Entity\Action;
 use App\Entity\DataTable;
 use App\Entity\Lookup;
+use App\Exception\ServiceException;
 use App\Service\Core\LookupService;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
@@ -105,7 +106,8 @@ final class ActionConditionShapeTest extends QaWebTestCase
         $envelope = $this->jsonRequest('POST', self::ACTIONS_URI, $this->payload($name, $this->config(...$arguments)), $token);
 
         $this->assertEnvelope400($envelope);
-        $error = $this->asString($envelope['error'] ?? $envelope['message'] ?? '');
+        self::assertMatchesRegularExpression(ServiceException::CODE_PATTERN, $this->asString($envelope['error'] ?? null));
+        $error = $this->asString($envelope['message'] ?? '');
         self::assertStringContainsString('"' . $path . '"', $error);
         self::assertStringContainsString($message, $error);
         self::assertNull($this->findAction($name), 'A refused save stores nothing.');

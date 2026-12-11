@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Action Bundle Response Envelope",
+  "description": "Standard API response envelope for an action export: one selfhelp/action-bundle 3.0. An action names the things of an install by reference (@table:<name>, @group:<name>, @asset:<uuid>), keeps the stable keys of its blocks, jobs and reminders in its config, and carries its texts by key and locale",
+  "allOf": [
+    { "$ref": "../../common/_response_envelope.json" }
+  ],
+  "properties": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "format": { "type": "string", "enum": ["selfhelp/action-bundle"] },
+        "version": { "type": "string", "enum": ["3.0"] },
+        "exported_at": { "type": "string", "description": "ISO 8601 time of the export" },
+        "core_version": { "type": "string", "description": "The core version that exported the bundle" },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "trigger": { "type": "string", "description": "The code of the trigger type (started, updated, finished, deleted, group_joined, group_left, user_registered, user_inactive, time)" },
+              "table": { "type": "string", "description": "@table:<name> of the data table a record trigger listens to" },
+              "trigger_config": {
+                "type": ["object", "array"],
+                "description": "The settings of a trigger that listens to no table; the groups it names are @group:<name>"
+              },
+              "config": {
+                "type": ["object", "array"],
+                "description": "The config of the action: blocks, jobs and reminders with their stable keys and the text keys of their notifications; groups are @group:<name>, tables @table:<name>, attachments @asset:<uuid>"
+              },
+              "texts": {
+                "type": "object",
+                "description": "text key => locale => text",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string" }
+                }
+              }
+            },
+            "required": ["name", "trigger"]
+          }
+        }
+      },
+      "required": ["format", "version", "exported_at", "core_version", "actions"]
+    }
+  },
+  "required": ["data"]
+}

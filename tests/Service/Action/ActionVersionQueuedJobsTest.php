@@ -56,7 +56,7 @@ final class ActionVersionQueuedJobsTest extends QaKernelTestCase
     private function storedSubject(int $actionId): string
     {
         return self::coerceString($this->db()->fetchOne(
-            'SELECT content FROM action_translations WHERE id_actions = :id AND translation_key = :key',
+            "SELECT content FROM texts WHERE owner_kind = 'action' AND owner_id = :id AND text_key = :key",
             ['id' => $actionId, 'key' => ActionKeyService::textKey(self::BLOCK, self::JOB, null, 'subject')],
         ));
     }

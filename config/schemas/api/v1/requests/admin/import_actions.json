@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Import Actions Request Schema",
+  "description": "An action bundle (selfhelp/action-bundle 3.0, as GET /admin/actions/export answers it). Another format answers 400 bundle_format, another version 400 bundle_version; the actions are checked by the import, which lists every problem it finds",
+  "type": "object",
+  "properties": {
+    "bundle": {
+      "type": "object",
+      "properties": {
+        "format": { "type": "string" },
+        "version": { "type": "string" },
+        "exported_at": { "type": "string" },
+        "core_version": { "type": "string" },
+        "actions": { "type": "array", "items": {} }
+      },
+      "required": ["format", "version"]
+    }
+  },
+  "required": ["bundle"],
+  "additionalProperties": false
+}

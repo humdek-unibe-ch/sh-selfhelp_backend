@@ -266,7 +266,7 @@ final class ActionRandomizationTest extends QaKernelTestCase
         self::assertSame(self::SEED, $detail['random_seed']);
 
         $this->asAdmin()->updateAction($actionId, ['config' => $this->config(
-            array_map(fn (string $key, int $index): array => $this->block($key, [$this->emailJob('qarandjob' . $index . 'xxxxxx')]), self::BLOCKS, array_keys(self::BLOCKS)),
+            array_map(fn (string $key, int $index): array => $this->block($key, [$this->keyedEmailJob($key, 'qarandjob' . $index . 'xxxxxx')]), self::BLOCKS, array_keys(self::BLOCKS)),
             [ActionConfig::RANDOMIZE => true, ActionConfig::RANDOMIZER => [ActionConfig::RANDOMIZER_RANDOM_ELEMENTS => 2], 'randomization_mode' => 'per_trigger'],
         ), 'queued_jobs' => 'keep', 'randomization_change' => 'confirm']);
         $changed = self::asString($this->asAdminReader()->getActionById($actionId)['randomization_summary'] ?? null);

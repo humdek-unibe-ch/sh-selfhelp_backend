@@ -157,7 +157,8 @@ class AdminActionService extends BaseService
                 $this->recorder->abandon($scope);
             }
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_update_action',
                 'Failed to update action: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -242,7 +243,8 @@ class AdminActionService extends BaseService
                 $this->recorder->abandon($scope);
             }
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_create_action',
                 'Failed to create action: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -257,6 +259,38 @@ class AdminActionService extends BaseService
         }
 
         return $result;
+    }
+
+    /**
+     * Create several actions as one unit (an import): each through {@see createAction()}, so every check, the texts, the
+     * creator's grants and the journal are the ones of a normal creation, and all or none are made. A refusal of one
+     * action undoes the ones before it, their texts, grants and journal entries included.
+     *
+     * The caches are cleared by each creation and cleared once more after the outer commit: a request in between may
+     * have read the state from before the import.
+     *
+     * @param list<array<string, mixed>> $items the data of each action, as {@see createAction()} takes it
+     * @return list<array<string, mixed>> the created actions as the detail shows them, in the order given
+     */
+    public function createActions(array $items): array
+    {
+        $created = [];
+        $this->entityManager->beginTransaction();
+        try {
+            foreach ($items as $item) {
+                $created[] = $this->createAction($item);
+            }
+            $this->entityManager->commit();
+        } catch (\Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+
+        foreach ($created as $action) {
+            $this->invalidate($this->asInt($action['id'] ?? 0));
+        }
+
+        return $created;
     }
 
     /**
@@ -308,7 +342,8 @@ class AdminActionService extends BaseService
                 $this->recorder->abandon($scope);
             }
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_delete_action',
                 'Failed to delete action: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -330,7 +365,7 @@ class AdminActionService extends BaseService
     {
         $action = $this->entityManager->find(Action::class, $actionId);
         if (!$action instanceof Action || !$action->isDeleted()) {
-            throw new ServiceException('Action not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('action_not_found', 'Action not found', Response::HTTP_NOT_FOUND);
         }
         $this->access->assertCan($actionId, DataAccessSecurityService::PERMISSION_DELETE);
 

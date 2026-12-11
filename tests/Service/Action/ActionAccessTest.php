@@ -61,12 +61,19 @@ final class ActionAccessTest extends QaKernelTestCase
      */
     private function payload(string $name, int $tableId, array $config = []): array
     {
-        return [
+        $payload = [
             'name' => $name,
             'id_action_trigger_types' => $this->triggerTypeId(LookupService::ACTION_TRIGGER_TYPES_FINISHED),
             'id_data_tables' => $tableId,
-            'config' => $config === [] ? $this->config([$this->block('qaaccessblock001', [$this->emailJob('qaaccessjob00001')])]) : $config,
+            'config' => $config,
         ];
+        if ($config === []) {
+            // The job's subject and body are keys of its block and job, the texts travel beside the config (P2-A3: no literal text)
+            $payload['config'] = $this->config([$this->block('qaaccessblock001', [$this->keyedEmailJob('qaaccessblock001', 'qaaccessjob00001')])]);
+            $payload['translations'] = $this->texts('qaaccessblock001', 'qaaccessjob00001', 'qa subject', 'qa body');
+        }
+
+        return $payload;
     }
 
     private function assertRefused(callable $attempt, string $message): void

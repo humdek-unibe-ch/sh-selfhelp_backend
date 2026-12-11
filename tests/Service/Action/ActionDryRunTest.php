@@ -166,8 +166,8 @@ final class ActionDryRunTest extends QaKernelTestCase
         $this->actAs((int) $persona['user']->getId());
         $service = $this->service(AdminActionReader::class);
 
-        $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Action not found');
-        $this->assertRefused(fn () => $service->dryRunAction($actionId, (int) $user->getId(), null), Response::HTTP_NOT_FOUND, 'Action not found');
+        $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'action_not_found');
+        $this->assertRefused(fn () => $service->dryRunAction($actionId, (int) $user->getId(), null), Response::HTTP_NOT_FOUND, 'action_not_found');
     }
 
     public function testARecordNeedsTheHistoryRightOfItsTable(): void
@@ -184,7 +184,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $service = $this->service(AdminActionReader::class);
         $before = $this->footprint($actionId);
 
-        $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Record not found');
+        $this->assertRefused(fn () => $service->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'record_not_found');
         self::assertSame($before, $this->footprint($actionId), 'Nothing was planned for a caller who is refused.');
 
         // The history of a record is read with the right to update its table: a second role of the same person gives it.
@@ -214,7 +214,7 @@ final class ActionDryRunTest extends QaKernelTestCase
         $this->actAs((int) $persona['user']->getId());
         $service = $this->service(AdminActionReader::class);
 
-        $this->assertRefused(fn () => $service->dryRunAction($actionId, $outOfReachId, null), Response::HTTP_NOT_FOUND, 'User not found');
+        $this->assertRefused(fn () => $service->dryRunAction($actionId, $outOfReachId, null), Response::HTTP_NOT_FOUND, 'user_not_found');
         $result = $service->dryRunAction($actionId, $inReachId, null);
         self::assertSame($inReachId, $this->onlyPreview($result['outcome'])['recipient_user_id']);
     }
@@ -251,7 +251,7 @@ final class ActionDryRunTest extends QaKernelTestCase
 
         $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, 'not a reference'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
         $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, 'page:' . $recordId . '@v1'), Response::HTTP_BAD_REQUEST, 'invalid_record_ref');
-        $this->assertRefused(fn () => $reader->dryRunAction($actionId + 100000, null, null), Response::HTTP_NOT_FOUND, 'Action not found');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId + 100000, null, null), Response::HTTP_NOT_FOUND, 'action_not_found');
     }
 
     public function testAnActionMarkedDeletedCannotBeDryRun(): void
@@ -262,6 +262,6 @@ final class ActionDryRunTest extends QaKernelTestCase
         $this->asAdmin()->deleteAction($actionId);
         $reader = $this->asAdminReader();
 
-        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'Action not found');
+        $this->assertRefused(fn () => $reader->dryRunAction($actionId, null, VersionRef::record($recordId, 1)), Response::HTTP_NOT_FOUND, 'action_not_found');
     }
 }

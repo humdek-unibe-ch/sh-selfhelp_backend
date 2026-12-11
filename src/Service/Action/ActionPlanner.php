@@ -14,7 +14,6 @@ use App\Entity\ActionTriggerLog;
 use App\Entity\AttentionItem;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
-use App\Entity\Language;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -326,7 +325,7 @@ final class ActionPlanner
 
         $values = [];
         foreach ($this->records->stateAt($request->recordId, $reference['version']) as $part) {
-            if ($part->languageId === null || $part->languageId === Language::INDEPENDENT_ID) {
+            if ($part->languageId === null) {
                 $values[$part->path] = $part->value;
                 continue;
             }

@@ -19,7 +19,9 @@ use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Repository\DataTableRepository;
 use App\Repository\LanguageRepository;
 use App\Repository\LookupRepository;
+use App\Repository\PagePropertyRepository;
 use App\Repository\PageRepository;
+use App\Repository\SectionPropertyRepository;
 use App\Repository\UserRepository;
 use App\Service\Action\ActionConditionEvaluatorService;
 use App\Util\ActionConfig;
@@ -40,6 +42,7 @@ use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserClock;
 use App\Service\Core\VariableResolverService;
+use App\Service\Text\PropertyStore;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -436,12 +439,11 @@ final class ActionSchedulerServiceTest extends TestCase
 
     /**
      * A recipient without a language on an instance without a CMS default language gets the action email in the lowest
-     * real language: global values (`system.*`) and the translated subject are both read in that language, never in the
-     * language-independent row (id 1).
+     * language: global values (`system.*`) and the translated subject are both read in that language, not in another one.
      */
-    public function testRecipientWithoutLanguageAndNoCmsDefaultGetsLowestRealLanguage(): void
+    public function testRecipientWithoutLanguageAndNoCmsDefaultGetsLowestLanguage(): void
     {
-        $lowestRealLanguageId = 3;
+        $lowestLanguageId = 1;
 
         $config = $this->config([
             ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
@@ -454,19 +456,18 @@ final class ActionSchedulerServiceTest extends TestCase
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
 
-        // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest real
+        // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest
         // language of the repository.
         $languageRepository = $this->createStub(LanguageRepository::class);
-        $languageRepository->method('findLowestRealLanguageId')->willReturn($lowestRealLanguageId);
+        $languageRepository->method('findLowestLanguageId')->willReturn($lowestLanguageId);
 
-        // A cache that keeps nothing: it computes every entry, so the lowest real language comes from the repository.
+        // A cache that keeps nothing: it computes every entry, so the lowest language comes from the repository.
         $cache = $this->createStub(CacheService::class);
         $cache->method('withCategory')->willReturnSelf();
         $cache->method('getList')->willReturnCallback(static fn (string $key, callable $compute): mixed => $compute());
 
         $cmsPreferences = $this->getMockBuilder(CmsPreferenceService::class)
             ->setConstructorArgs([
-                $this->createStub(EntityManagerInterface::class),
                 $this->createStub(PageRepository::class),
                 $cache,
                 new LookupService(
@@ -476,6 +477,7 @@ final class ActionSchedulerServiceTest extends TestCase
                     new LookupPolicyRegistry(),
                 ),
                 $languageRepository,
+                new PropertyStore($this->createStub(SectionPropertyRepository::class), $this->createStub(PagePropertyRepository::class)),
             ])
             ->onlyMethods(['getDefaultLanguageId', 'getDefaultTimezoneCode'])
             ->getMock();
@@ -485,10 +487,10 @@ final class ActionSchedulerServiceTest extends TestCase
         $variableLanguageIds = [];
         $variableResolver = $this->createStub(VariableResolverService::class);
         $variableResolver->method('getAllVariables')->willReturnCallback(
-            static function (?int $userId, int $languageId) use (&$variableLanguageIds, $lowestRealLanguageId): array {
+            static function (?int $userId, int $languageId) use (&$variableLanguageIds, $lowestLanguageId): array {
                 $variableLanguageIds[] = $languageId;
 
-                return ['project_name' => $languageId === $lowestRealLanguageId ? 'QA Clinic' : 'QA wrong language ' . $languageId];
+                return ['project_name' => $languageId === $lowestLanguageId ? 'QA Clinic' : 'QA wrong language ' . $languageId];
             }
         );
 
@@ -504,17 +506,17 @@ final class ActionSchedulerServiceTest extends TestCase
 
         $snapshot = $this->snapshot($config, [
             'block_bk1.job_jk1.notification.subject' => [
-                Language::INDEPENDENT_ID => 'Language independent subject',
-                $lowestRealLanguageId => 'Your reminder',
+                2 => 'Wrong language subject',
+                $lowestLanguageId => 'Your reminder',
             ],
         ]);
 
         $this->scheduler($jobScheduler, $userRepository, cmsPreferences: $cmsPreferences, variables: $variableResolver)
             ->schedule($snapshot, $config, $this->context(), [42], null);
 
-        self::assertSame('Welcome to QA Clinic.', $captured['body'] ?? null, 'system.* must resolve in the lowest real language.');
-        self::assertSame('Your reminder', $captured['subject'] ?? null, 'The subject translation must be read in the lowest real language.');
-        self::assertSame([$lowestRealLanguageId], array_values(array_unique($variableLanguageIds)));
+        self::assertSame('Welcome to QA Clinic.', $captured['body'] ?? null, 'system.* must resolve in the lowest language.');
+        self::assertSame('Your reminder', $captured['subject'] ?? null, 'The subject translation must be read in the lowest language.');
+        self::assertSame([$lowestLanguageId], array_values(array_unique($variableLanguageIds)));
     }
 
     /**

@@ -7,7 +7,6 @@
 
 namespace App\Service\Action;
 
-use App\Entity\Language;
 use App\Entity\User;
 use App\Service\Auth\MailTemplateDefaults;
 use App\Service\Auth\MailTemplateService;
@@ -94,7 +93,7 @@ class ActionJobContentBuilder extends BaseService
     private function resolveSystemScope(User $recipient): array
     {
         $languageId = $recipient->getLanguage()?->getId();
-        if (!is_int($languageId) || $languageId <= Language::INDEPENDENT_ID) {
+        if (!is_int($languageId)) {
             $languageId = $this->translationResolver->effectiveDefaultLanguageId();
         }
 

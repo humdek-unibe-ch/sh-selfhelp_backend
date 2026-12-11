@@ -9,6 +9,7 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
+use App\Service\CMS\Admin\ActionBundleService;
 use App\Service\CMS\Admin\AdminActionReader;
 use App\Service\CMS\Admin\AdminActionService;
 use App\Service\Core\ApiResponseFormatter;
@@ -29,6 +30,7 @@ class AdminActionController extends AbstractController
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
         private readonly DeletedListAccess $deletedLists,
+        private readonly ActionBundleService $actionBundles,
     ) {
     }
 
@@ -51,6 +53,47 @@ class AdminActionController extends AbstractController
             return $this->responseFormatter->formatSuccess(
                 $result,
                 'responses/admin/actions/action_envelope',
+                Response::HTTP_CREATED
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Export actions as one action bundle (`selfhelp/action-bundle` 3.0): the actions named in `?ids=1,2`, each with its
+     * config, its texts and references to the groups, tables and assets it names. The caller must be allowed to read each.
+     * @route /admin/actions/export
+     * @method GET
+     */
+    public function exportActions(Request $request): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->actionBundles->export($this->actionBundles->idsOf($request->query->get('ids'))),
+                'responses/admin/actions/action_bundle_envelope'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * Import an action bundle: every action becomes a new action, created as `POST /admin/actions` creates one. All or
+     * none: a problem answers 400 (`bundle_format`, `bundle_version`, `bundle_reference`, `bundle_invalid`) with every
+     * problem listed, and nothing is created.
+     * @route /admin/actions/import
+     * @method POST
+     */
+    public function importActions(Request $request): JsonResponse
+    {
+        // Validated outside the try/catch for the reason given at createAction()
+        $data = $this->validateRequest($request, 'requests/admin/import_actions', $this->jsonSchemaValidationService);
+
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->actionBundles->import($this->toAssocArray($data['bundle'] ?? [])),
+                'responses/admin/actions/action_import_envelope',
                 Response::HTTP_CREATED
             );
         } catch (\Throwable $e) {
@@ -287,7 +330,7 @@ class AdminActionController extends AbstractController
             $from = (int) $request->query->get('from', 0);
             $to = (int) $request->query->get('to', 0);
             if ($from < 1 || $to < 1) {
-                return $this->responseFormatter->formatError('from and to versions are required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('versions_required', Response::HTTP_BAD_REQUEST, message: 'from and to versions are required');
             }
 
             return $this->responseFormatter->formatSuccess(

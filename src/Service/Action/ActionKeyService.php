@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace App\Service\Action;
 
+use App\Exception\ServiceException;
 use App\Util\ActionConfig;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Stable keys of the blocks, jobs and reminders of an action (contract C17).
@@ -18,13 +20,14 @@ use App\Util\ActionConfig;
  * assigns one when it is missing, invalid or already used by another element of the same config (a copied block
  * arrives with the key of the original and gets a new one) and never changes one that is fine. Keys, never list
  * positions, identify an element: the picked blocks of a participant, the randomization counts, the position of a job,
- * the matching of "apply the new text to the queued jobs" and the keys of the texts in `action_translations`
+ * the matching of "apply the new text to the queued jobs" and the keys of the texts of the action (owner `action` of the text store)
  * (`block_<block key>.job_<job key>.notification.subject`, and for a reminder
  * `block_<block key>.job_<job key>.reminders.<reminder key>.notification.subject`).
  *
- * The texts of older editors sit under index based keys (`block_0.job_1.notification.subject`) or under a key the
- * client made up before the server gave the element its real key. {@see normalize()} rewrites such a value to the
- * key based name and tells the caller which translation rows have to follow (`renames`).
+ * A text sits under a key the client made up before the server gave the element its real key; {@see normalize()} rewrites
+ * such a value to the key based name and tells the caller which texts have to follow (`renames`). A notification field
+ * holds only a key: a literal text answers `400 action_text_literal`, and an index based key of older editors
+ * (`block_0.job_1.notification.subject`) answers `400 action_text_index_key` (no compatibility path, rule 8.1).
  */
 final class ActionKeyService
 {
@@ -36,15 +39,24 @@ final class ActionKeyService
     /** The fields of a notification that hold a text key. */
     private const TEXT_FIELDS = ['subject', 'body'];
 
+    /** The answer code of a notification field that holds a text instead of a key. */
+    public const TEXT_LITERAL = 'action_text_literal';
+
+    /** The answer code of a text key that names a block, job or reminder by its position. */
+    public const TEXT_INDEX_KEY = 'action_text_index_key';
+
     /**
      * Give every block, job and reminder of the config its key, and rewrite the text keys to follow the keys.
      *
      * @param array<string, mixed> $config the decoded `config` of an action
      * @return array{config: array<string, mixed>, renames: array<string, list<string>>} the config with keys, and
      *         for every old text key the key based names that took its place
+     * @throws ServiceException 400 `action_text_literal`, `action_text_index_key`
      */
     public function normalize(array $config): array
     {
+        self::assertTextKeys($config);
+
         $blocks = $config[ActionConfig::BLOCKS] ?? null;
         if (!is_array($blocks)) {
             return ['config' => $config, 'renames' => []];
@@ -102,6 +114,47 @@ final class ActionKeyService
         $config[ActionConfig::BLOCKS] = $newBlocks;
 
         return ['config' => $config, 'renames' => $renames];
+    }
+
+    /**
+     * Every notification text of the config is a key of the key based shape, never a text and never an index key.
+     *
+     * @param array<string, mixed> $config
+     * @throws ServiceException 400 `action_text_literal`, `action_text_index_key`
+     */
+    public static function assertTextKeys(array $config): void
+    {
+        foreach (self::elements($config) as $element) {
+            $notification = $element['notification'] ?? null;
+            if (!is_array($notification)) {
+                continue;
+            }
+            foreach (self::TEXT_FIELDS as $field) {
+                $value = $notification[$field] ?? null;
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                if (!is_string($value) || preg_match(self::TEXT_KEY_PATTERN, $value, $match) !== 1) {
+                    throw ServiceException::withText(
+                        self::TEXT_LITERAL,
+                        sprintf('The notification %s must name a text key, not hold a text.', $field),
+                        Response::HTTP_BAD_REQUEST,
+                        ['code' => self::TEXT_LITERAL, 'field' => $field],
+                    );
+                }
+                foreach ([$match[1], $match[2], $match[3]] as $segment) {
+                    // A position is a short number; an element key has 12 to 32 characters (KEY_PATTERN), digits only by chance
+                    if ($segment !== '' && ctype_digit($segment) && strlen($segment) < 12) {
+                        throw ServiceException::withText(
+                            self::TEXT_INDEX_KEY,
+                            sprintf('The text key "%s" names an element by its position; use the element keys.', $value),
+                            Response::HTTP_BAD_REQUEST,
+                            ['code' => self::TEXT_INDEX_KEY, 'key' => $value],
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /**

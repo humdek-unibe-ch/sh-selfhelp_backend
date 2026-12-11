@@ -160,7 +160,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
         foreach (['a', 'b'] as $key) {
             self::assertSame(
                 'Subject ' . strtoupper($key) . ' v2',
-                $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => ActionKeyService::textKey('qakeysblock' . $key . '0001', 'qakeysjob' . $key . '00001', null, 'subject')]),
+                $this->db()->fetchOne("SELECT content FROM texts WHERE owner_kind = 'action' AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => ActionKeyService::textKey('qakeysblock' . $key . '0001', 'qakeysjob' . $key . '00001', null, 'subject')]),
                 'The translation of a block follows the key of its block.',
             );
         }
@@ -200,12 +200,12 @@ final class ActionStableKeysTest extends QaKernelTestCase
         self::assertSame($subjectKey, $notification[ActionConfig::SUBJECT], 'The text of the copy points at its own keys.');
         self::assertSame(
             'Original subject',
-            $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => $subjectKey]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE owner_kind = 'action' AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => $subjectKey]),
             'The translations follow the keys: the copy has the text of the original.',
         );
         self::assertSame(
             'Original subject',
-            $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => ActionKeyService::textKey(self::BLOCK_A, self::JOB_A, null, 'subject')]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE owner_kind = 'action' AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => ActionKeyService::textKey(self::BLOCK_A, self::JOB_A, null, 'subject')]),
             'The original keeps its own.',
         );
     }

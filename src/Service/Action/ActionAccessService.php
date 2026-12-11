@@ -102,7 +102,7 @@ final class ActionAccessService
     public function assertCan(int $actionId, int $permission): void
     {
         if (!$this->can($actionId, $permission)) {
-            throw new ServiceException('You do not have access to this action', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'You do not have access to this action', Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -150,7 +150,7 @@ final class ActionAccessService
     {
         $userId = $this->callerId();
         if ($userId === null || !$this->dataAccess->hasPermission($userId, LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId, DataAccessSecurityService::PERMISSION_READ)) {
-            throw new ServiceException('You do not have read access to the data table of this action', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'You do not have read access to the data table of this action', Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -175,7 +175,8 @@ final class ActionAccessService
             }
         }
         if ($missing !== []) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'access_denied',
                 'Access denied: you need update on the group ' . implode(', ', array_unique($missing)) . ' to add a task job for it.',
                 Response::HTTP_FORBIDDEN,
             );
