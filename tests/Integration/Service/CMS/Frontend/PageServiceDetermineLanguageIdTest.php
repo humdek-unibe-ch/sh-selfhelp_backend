@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\CMS\Frontend;
 
-use App\Entity\Language;
 use App\Repository\LanguageRepository;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Frontend\PageService;
@@ -17,9 +16,8 @@ use App\Tests\Support\InteractsWithCmsDefaultLanguage;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
- * "Default language" always means the CMS setting; with none set (or the
- * language-independent row stored by mistake) it is the real language with the
- * lowest id. Never id 1, never a literal 2 (P1-A5, fix-1 F1-P1-A2).
+ * "Default language" always means the CMS setting; with none set (or a stored 0) it
+ * is the language with the lowest id. Never a literal id (P1-A5).
  */
 final class PageServiceDetermineLanguageIdTest extends QaKernelTestCase
 {
@@ -31,53 +29,52 @@ final class PageServiceDetermineLanguageIdTest extends QaKernelTestCase
         parent::tearDown();
     }
 
-    public function testFallsBackToLowestRealLanguageWhenNothingElseIsSet(): void
+    public function testFallsBackToLowestLanguageWhenNothingElseIsSet(): void
     {
         $source = (string) file_get_contents(
             dirname(__DIR__, 5) . '/src/Service/CMS/Frontend/PageService.php'
         );
-        self::assertStringNotContainsString(
-            'return 2;',
-            $this->determineLanguageIdBody($source),
-            'determineLanguageId must not hard-code language id 2'
-        );
+        foreach (['return 1;', 'return 2;'] as $literal) {
+            self::assertStringNotContainsString(
+                $literal,
+                $this->determineLanguageIdBody($source),
+                'determineLanguageId must not hard-code a language id'
+            );
+        }
 
         $this->writeCmsDefaultLanguage(null);
 
-        $expected = $this->lowestRealLanguageId();
+        $expected = $this->lowestLanguageId();
         $pageService = $this->service(PageService::class);
         self::assertInstanceOf(PageService::class, $pageService);
 
         self::assertSame($expected, $pageService->determineLanguageId(null));
-        self::assertSame(3, $pageService->determineLanguageId(3));
-        self::assertSame($expected, $pageService->determineLanguageId(Language::INDEPENDENT_ID));
+        self::assertSame(2, $pageService->determineLanguageId(2));
+        self::assertSame($expected, $pageService->determineLanguageId(0));
     }
 
-    public function testEffectiveDefaultLanguageIsTheCmsSettingElseTheLowestRealLanguage(): void
+    public function testEffectiveDefaultLanguageIsTheCmsSettingElseTheLowestLanguage(): void
     {
         $preferences = $this->service(CmsPreferenceService::class);
         self::assertInstanceOf(CmsPreferenceService::class, $preferences);
-        $lowest = $this->lowestRealLanguageId();
+        $lowest = $this->lowestLanguageId();
 
         $this->writeCmsDefaultLanguage(null);
-        self::assertSame($lowest, $preferences->getEffectiveDefaultLanguageId(), 'Unset: lowest real language');
+        self::assertSame($lowest, $preferences->getEffectiveDefaultLanguageId(), 'Unset: the lowest language');
 
-        // A stored id 1 (written before the write path refused it) is not a language.
-        $this->writeCmsDefaultLanguage(Language::INDEPENDENT_ID);
-        self::assertSame($lowest, $preferences->getEffectiveDefaultLanguageId(), 'Id 1 stored: lowest real language');
+        $this->writeCmsDefaultLanguage(0);
+        self::assertSame($lowest, $preferences->getEffectiveDefaultLanguageId(), 'A stored 0 is no language: the lowest language');
 
-        $this->writeCmsDefaultLanguage(3);
-        self::assertSame(3, $preferences->getEffectiveDefaultLanguageId(), 'Set: the CMS setting');
+        $this->writeCmsDefaultLanguage(2);
+        self::assertSame(2, $preferences->getEffectiveDefaultLanguageId(), 'Set: the CMS setting');
     }
 
-    private function lowestRealLanguageId(): int
+    private function lowestLanguageId(): int
     {
         $languages = $this->service(LanguageRepository::class);
         self::assertInstanceOf(LanguageRepository::class, $languages);
-        $lowest = $languages->findLowestRealLanguageId();
-        self::assertGreaterThan(Language::INDEPENDENT_ID, $lowest);
 
-        return $lowest;
+        return $languages->findLowestLanguageId();
     }
 
     private function determineLanguageIdBody(string $source): string

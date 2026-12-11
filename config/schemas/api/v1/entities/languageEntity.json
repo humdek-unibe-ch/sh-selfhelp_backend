@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
-    "required": ["id", "locale", "language", "csvSeparator"],
+    "required": ["id", "locale", "language", "csvSeparator", "isDefault"],
     "properties": {
         "id": {
             "type": "integer",
@@ -19,6 +19,10 @@
             "type": "string",
             "description": "The CSV separator character used for this language",
             "maxLength": 1
+        },
+        "isDefault": {
+            "type": "boolean",
+            "description": "True on the one language that is the CMS default (the CMS setting, else the language with the lowest id). Clients read the default from here, never from the order."
         }
     },
     "additionalProperties": false

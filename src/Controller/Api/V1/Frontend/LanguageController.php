@@ -24,14 +24,14 @@ class LanguageController extends AbstractController
     }
 
     /**
-     * Real languages only (excludes the language-independent row).
+     * Every language of the install (there is no language-independent row).
      * Always returns the CMS default language first when configured, followed by other languages.
      * 
      * @return JsonResponse
      */
     public function getAllLanguages(): JsonResponse
     {
-        $languages = $this->languageService->getRealLanguages();
+        $languages = $this->languageService->getAllLanguages();
         return $this->apiResponseFormatter->formatSuccess($languages, 'responses/languages/get_languages');
     }
 }

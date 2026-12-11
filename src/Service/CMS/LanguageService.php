@@ -33,33 +33,13 @@ class LanguageService extends BaseService
     }
 
     /**
-     * All languages including the language-independent row.
+     * Every language of the CMS, the effective default language first and marked `isDefault`.
      *
      * @return list<array<string, mixed>>
      */
     public function getAllLanguages(): array
     {
-        $cacheKey = 'all_languages';
-
-        return $this->cache
-            ->withCategory(CacheService::CATEGORY_LANGUAGES)
-            ->getList($cacheKey, function () {
-                $languages = $this->languageRepository->findAllLanguages();
-                return array_values(array_map(function (Language $language) {
-                    return EntityUtil::convertEntityToArray($language);
-                }, $languages));
-            });
-    }
-
-    /**
-     * Real languages only (excludes the language-independent row).
-     * Always returns the CMS default language first when configured, followed by other languages.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function getRealLanguages(): array
-    {
-        $cacheKey = 'real_languages';
+        $cacheKey = 'languages';
 
         return $this->cache
             ->withCategory(CacheService::CATEGORY_LANGUAGES)
@@ -69,47 +49,23 @@ class LanguageService extends BaseService
                     // Clear any cached entities to avoid proxy objects
                     $this->entityManager->clear();
 
-                    $languages = $this->languageRepository->findRealLanguages();
+                    $languages = $this->languageRepository->findAllLanguages();
+                    $defaultLanguageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
 
-                    // Get default language from CMS preferences
-                    $defaultLanguage = null;
-                    $defaultLanguageId = null;
-
-                    try {
-                        $defaultLanguageIdFromPrefs = $this->cmsPreferenceService->getDefaultLanguageId();
-                        if ($defaultLanguageIdFromPrefs) {
-                            $defaultLanguage = $this->languageRepository->find($defaultLanguageIdFromPrefs);
-                            $defaultLanguageId = $defaultLanguageIdFromPrefs;
-                        }
-                    } catch (\Exception $e) {
-                        // If there's an error getting the default language, continue without it
-                    }
-
-                    // Convert entities to arrays
-                    $languageArrays = array_values(array_map(function (Language $language) {
-                        return EntityUtil::convertEntityToArray($language);
-                    }, $languages));
-
-                    // If we have a default language, ensure it's first in the array
-                    if ($defaultLanguageId !== null) {
-                        $defaultLanguageArray = null;
-                        $otherLanguages = [];
-
-                        foreach ($languageArrays as $langArray) {
-                            if ($langArray['id'] === $defaultLanguageId) {
-                                $defaultLanguageArray = $langArray;
-                            } else {
-                                $otherLanguages[] = $langArray;
-                            }
-                        }
-
-                        // If default language was found in the results, put it first
-                        if ($defaultLanguageArray !== null) {
-                            return array_merge([$defaultLanguageArray], $otherLanguages);
+                    $defaultLanguageArray = null;
+                    $otherLanguages = [];
+                    foreach ($languages as $language) {
+                        $langArray = $this->toLanguageRow($language, $defaultLanguageId);
+                        if ($langArray['isDefault'] === true) {
+                            $defaultLanguageArray = $langArray;
+                        } else {
+                            $otherLanguages[] = $langArray;
                         }
                     }
 
-                    return $languageArrays;
+                    return $defaultLanguageArray !== null
+                        ? array_merge([$defaultLanguageArray], $otherLanguages)
+                        : $otherLanguages;
                 }
             );
     }
@@ -136,7 +92,7 @@ class LanguageService extends BaseService
                         $this->throwNotFound('Language not found');
                     }
 
-                    return EntityUtil::convertEntityToArray($language);
+                    return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
                 }
             );
     }
@@ -182,7 +138,7 @@ class LanguageService extends BaseService
                 ->withCategory(CacheService::CATEGORY_LANGUAGES)
                 ->invalidateAllListsInCategory();
 
-            return EntityUtil::convertEntityToArray($language);
+            return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -205,10 +161,6 @@ class LanguageService extends BaseService
             $language = $this->languageRepository->find($id);
             if (!$language) {
                 $this->throwNotFound('Language not found');
-            }
-
-            if ($id === Language::INDEPENDENT_ID) {
-                $this->throwBadRequest('Cannot update the language-independent row');
             }
 
             // Store original values for logging
@@ -248,7 +200,7 @@ class LanguageService extends BaseService
                 ->withCategory(CacheService::CATEGORY_LANGUAGES)
                 ->invalidateAllListsInCategory();
 
-            return EntityUtil::convertEntityToArray($language);
+            return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -259,11 +211,10 @@ class LanguageService extends BaseService
      * Delete a language
      * 
      * @param int $id
-     * @return Language
+     * @return array<string, mixed> the deleted language as it was before the delete
      * @throws ServiceException 404 when the language does not exist
-     * @throws ServiceException 400 for the language-independent row or invalid data
      */
-    public function deleteLanguage(int $id): Language
+    public function deleteLanguage(int $id): array
     {
         $this->entityManager->beginTransaction();
 
@@ -273,9 +224,7 @@ class LanguageService extends BaseService
                 $this->throwNotFound('Language not found');
             }
 
-            if ($id === Language::INDEPENDENT_ID) {
-                $this->throwBadRequest('Cannot delete the language-independent row');
-            }
+            $deletedRow = $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
 
             // Store language data for logging before deletion
             $deletedLanguage = clone $language;
@@ -304,7 +253,7 @@ class LanguageService extends BaseService
                 ->withCategory(CacheService::CATEGORY_LANGUAGES)
                 ->invalidateAllListsInCategory();
 
-            return $deletedLanguage;
+            return $deletedRow;
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -312,10 +261,23 @@ class LanguageService extends BaseService
     }
 
     /**
+     * One language as the API sends it: the entity fields plus `isDefault`.
+     *
+     * @return array<string, mixed>
+     */
+    private function toLanguageRow(Language $language, int $defaultLanguageId): array
+    {
+        $row = EntityUtil::convertEntityToArray($language);
+        $row['isDefault'] = $language->getId() === $defaultLanguageId;
+
+        return $row;
+    }
+
+    /**
      * Validate language data
      * 
      * @param array<string, mixed> $data
-     * @throws ServiceException 400 for the language-independent row or invalid data
+     * @throws ServiceException 400 for invalid data
      */
     private function validateLanguageData(array $data): void
     {

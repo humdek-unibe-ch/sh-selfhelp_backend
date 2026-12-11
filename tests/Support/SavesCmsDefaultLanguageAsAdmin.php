@@ -9,8 +9,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Entity\Language;
-
 /**
  * Saves the CMS default language through the normal admin page-field save path
  * (for {@see QaWebTestCase} tests). Call `forgetCmsDefaultLanguageCaches()` from
@@ -35,7 +33,6 @@ trait SavesCmsDefaultLanguageAsAdmin
                 'pageData' => new \stdClass(),
                 'fields' => [[
                     'fieldId' => $fieldId,
-                    'languageId' => Language::INDEPENDENT_ID,
                     'content' => $languageId === null ? '' : (string) $languageId,
                 ]],
             ],

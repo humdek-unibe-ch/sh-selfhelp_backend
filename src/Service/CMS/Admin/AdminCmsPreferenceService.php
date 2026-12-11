@@ -39,7 +39,7 @@ class AdminCmsPreferenceService extends BaseService
                     $preferences = $this->cmsPreferenceService->getCmsPreferences();
 
                     if (!$preferences || !$preferences['id']) {
-                        throw new ServiceException('CMS preferences not found', Response::HTTP_NOT_FOUND);
+                        throw ServiceException::withText('cms_preferences_not_found', 'CMS preferences not found', Response::HTTP_NOT_FOUND);
                     }
 
                     $defaultLanguage = null;
