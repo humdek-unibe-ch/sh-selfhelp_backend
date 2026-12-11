@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
+Last verified: 2026-12-11 (the `down()` sample deletes texts by the `textOwnerKinds` lookup `id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -244,7 +244,7 @@ A single migration touches up to four tables:
 `pages.id` cascades into `rel_pages_sections`, `page_properties`, and
 `page_acl_groups` — but **not** into `sections`, and **not into `texts`**:
 `texts` has no foreign key to its owner (the owner is a page or a section, as
-`owner_kind` says), so a migration that creates pages or sections must delete
+its `textOwnerKinds` lookup `id_text_owner_kinds` says), so a migration that creates pages or sections must delete
 their texts itself, before it deletes the owner. `sections.id` cascades into
 `section_properties`. A migration written after the text store does it through
 a name-prefix pattern:
@@ -252,9 +252,9 @@ a name-prefix pattern:
 ```php
 public function down(Schema $schema): void
 {
-    $this->addSql("DELETE FROM `texts` WHERE `owner_kind` = 'section' AND `owner_id` IN (SELECT `id` FROM `sections` WHERE `name` LIKE 'privacy-%')");
+    $this->addSql("DELETE FROM `texts` WHERE `id_text_owner_kinds` = (SELECT `id` FROM `lookups` WHERE `type_code` = 'textOwnerKinds' AND `lookup_code` = 'section') AND `owner_id` IN (SELECT `id` FROM `sections` WHERE `name` LIKE 'privacy-%')");
     $this->addSql("DELETE FROM `sections` WHERE `name` LIKE 'privacy-%'");
-    $this->addSql("DELETE FROM `texts` WHERE `owner_kind` = 'page' AND `owner_id` IN (SELECT `id` FROM `pages` WHERE `keyword` = 'privacy')");
+    $this->addSql("DELETE FROM `texts` WHERE `id_text_owner_kinds` = (SELECT `id` FROM `lookups` WHERE `type_code` = 'textOwnerKinds' AND `lookup_code` = 'page') AND `owner_id` IN (SELECT `id` FROM `pages` WHERE `keyword` = 'privacy')");
     $this->addSql("DELETE FROM `pages` WHERE `keyword` = 'privacy'");
 }
 ```
