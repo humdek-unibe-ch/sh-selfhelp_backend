@@ -7,19 +7,20 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
-use App\Entity\Page;
+use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\StyleRepository;
 use App\Routing\RouteConflictValidator;
 use App\Service\CMS\Common\StyleNames;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
+use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
+use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Validates a bundle without writing anything: keywords and parents, routes and their conflicts, styles,
- * locales, route params, owner tokens, owned data tables and the extra rules of a CMS-in-CMS template. Returns
- * a structured report with one entry per issue; the importer refuses to run while an `error` remains.
+ * Validates a bundle without writing anything: keywords and parents, routes and their conflicts, styles, the page
+ * and section nodes, locales, route params, references (`@section:`, `@table:`), owned data tables and the extra
+ * rules of a CMS-in-CMS template. Returns a structured report with one entry per issue; the importer refuses to run
+ * while an `error` remains. A text in a locale this install does not have is a warning: the import skips it.
  */
 class PageBundleValidator extends BaseService
 {
@@ -32,11 +33,17 @@ class PageBundleValidator extends BaseService
         private readonly StyleRepository $styleRepository,
         private readonly RouteConflictValidator $conflictValidator,
         private readonly PageBundleReader $reader,
-        private readonly PageBundleOwnerTokens $ownerTokens,
+        private readonly BundleReferences $references,
         private readonly PageBundleCmsApp $cmsApp,
         private readonly PageBundleRoutePrefix $routePrefix,
+        private readonly SectionImportValidator $sectionValidator,
+        private readonly DataService $dataService,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
+
+    /** @var array<string, bool>|null field name => whether it is a translatable text */
+    private ?array $translatableByField = null;
 
     /**
      * Validate a bundle without writing anything. Returns a structured report
@@ -49,6 +56,9 @@ class PageBundleValidator extends BaseService
      */
     public function validateImport(array $bundle, array $options = []): array
     {
+        // A body that is no page bundle of this version is refused before anything in it is read
+        BundleEnvelope::assertImportable($bundle, BundleEnvelope::FORMAT_PAGE);
+        $this->translatableByField = null;
         $issues = [];
 
         $pages = $this->reader->bundlePages($bundle);
@@ -111,9 +121,10 @@ class PageBundleValidator extends BaseService
 
             $this->validatePageRoutes($page, $keyword, $routePrefix, $skipConflictingRoutes, $issues);
             $this->validatePageSectionsStyles($page, $keyword, $issues);
+            $this->validatePageSectionNodes($page, $keyword, $issues);
             $this->validateRouteParamUsage($page, $keyword, $issues, $isCmsInCmsBundle);
-            $this->validatePageLocales($page, $keyword, $installedLocales, $issues);
-            $this->validateOwnerTokens($page, $keyword, $bundleSectionNames, $issues, $isCmsInCmsBundle);
+            $this->validatePageFields($page, $keyword, $installedLocales, $issues);
+            $this->validateReferences($page, $keyword, $bundleSectionNames, $issues, $isCmsInCmsBundle);
         }
 
         $this->validateBundleDataTables($bundle, $bundleSectionNames, $issues);
@@ -261,75 +272,139 @@ class PageBundleValidator extends BaseService
     }
 
     /**
-     * Fail import when a translatable (display=1) field carries content in a
-     * locale that is not installed on this CMS, naming the missing locale so the
-     * operator can either add the language or re-export. Property (display=0)
-     * fields are stored on the language-independent row and are not checked.
+     * Check the page's own `texts` and `properties`: a field must be of the kind of its place (a text under `texts`, a
+     * property under `properties`). A field this install does not know and a text in a locale this install does not
+     * have are warnings: the import skips them, so the operator can either add the language or re-export without it.
      *
      * @param array<string, mixed> $page
      * @param array<string, int> $installedLocales
      * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      * @param-out list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      */
-    private function validatePageLocales(array $page, string $keyword, array $installedLocales, array &$issues): void
+    private function validatePageFields(array $page, string $keyword, array $installedLocales, array &$issues): void
     {
+        $translatable = $this->translatableFields();
+
+        $properties = is_array($page['properties'] ?? null) ? $page['properties'] : [];
+        foreach (array_keys($properties) as $name) {
+            $name = (string) $name;
+            if (!isset($translatable[$name])) {
+                $issues[] = $this->issue(self::ISSUE_WARNING, 'unknown_page_field', sprintf('Page "%s" has a property "%s" which this install does not know; it is skipped.', $keyword, $name), $keyword);
+            } elseif ($translatable[$name]) {
+                $issues[] = $this->issue(self::ISSUE_ERROR, 'text_in_properties', sprintf('Page "%s" field "%s" is a text: it belongs under "texts", one text per locale.', $keyword, $name), $keyword);
+            }
+        }
+
         $missing = [];
-        $fields = is_array($page['fields'] ?? null) ? $page['fields'] : [];
-        foreach ($fields as $field) {
-            if (!is_array($field) || !(bool) ($field['display'] ?? false)) {
+        $texts = is_array($page['texts'] ?? null) ? $page['texts'] : [];
+        foreach ($texts as $name => $byLocale) {
+            $name = (string) $name;
+            if (!isset($translatable[$name])) {
+                $issues[] = $this->issue(self::ISSUE_WARNING, 'unknown_page_field', sprintf('Page "%s" has a text "%s" which this install does not know; it is skipped.', $keyword, $name), $keyword);
                 continue;
             }
-            $translations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
-            foreach ($translations as $translation) {
-                if (!is_array($translation)) {
-                    continue;
-                }
-                $locale = $this->asString($translation['language_code'] ?? '');
-                if ($locale !== '' && !isset($installedLocales[$locale])) {
+            if (!$translatable[$name]) {
+                $issues[] = $this->issue(self::ISSUE_ERROR, 'property_in_texts', sprintf('Page "%s" field "%s" is a property: it belongs under "properties", one value for everybody.', $keyword, $name), $keyword);
+                continue;
+            }
+            if (!is_array($byLocale)) {
+                $issues[] = $this->issue(self::ISSUE_ERROR, 'invalid_text_entry', sprintf('Page "%s" text "%s" must be an object: locale => text.', $keyword, $name), $keyword);
+                continue;
+            }
+            foreach ($byLocale as $locale => $content) {
+                $locale = (string) $locale;
+                if (!is_string($content)) {
+                    $issues[] = $this->issue(self::ISSUE_ERROR, 'invalid_text', sprintf('Page "%s" text "%s" in locale "%s" must be a string.', $keyword, $name, $locale), $keyword);
+                } elseif (!isset($installedLocales[$locale])) {
                     $missing[$locale] = true;
-                }
-                // C10: a translatable field's text belongs to a real language, never to the language-independent row.
-                if ($locale === Language::INDEPENDENT_LOCALE && TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $this->asString($translation['content'] ?? ''))) {
-                    $issues[] = $this->issue(
-                        self::ISSUE_ERROR,
-                        TranslatableWriteGuard::CODE,
-                        sprintf('Page "%s" field "%s" holds translatable text under the language-independent locale "%s". Move it to a real language.', $keyword, $this->asString($field['name'] ?? ''), $locale),
-                        $keyword
-                    );
                 }
             }
         }
 
         foreach (array_keys($missing) as $locale) {
             $issues[] = $this->issue(
-                self::ISSUE_ERROR,
-                'missing_locale',
-                sprintf('Page "%s" has translatable content in locale "%s" which is not installed. Add the language or re-export without it.', $keyword, $locale),
+                self::ISSUE_WARNING,
+                'unknown_locale',
+                sprintf('Page "%s" has texts in locale "%s" which is not installed; they are skipped. Add the language or re-export without it.', $keyword, $locale),
                 $keyword
             );
         }
     }
 
     /**
-     * Fail import when a section `data_config` carries an `@section:<owner>`
-     * owner token whose owner section is not present in the bundle (the link
-     * could not be relinked to a real table on import).
+     * The section nodes of a page, checked as a section import checks them: styles and fields, properties and texts, the
+     * list configuration. References are checked across all pages by {@see self::validateReferences()}.
+     *
+     * @param array<string, mixed> $page
+     * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
+     * @param-out list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
+     */
+    private function validatePageSectionNodes(array $page, string $keyword, array &$issues): void
+    {
+        $sections = $this->reader->asSectionList($page['sections'] ?? null);
+        if ($sections === []) {
+            return;
+        }
+
+        $errors = [];
+        try {
+            $warnings = $this->sectionValidator->assertImportPayloadIsValid($sections, false);
+        } catch (ServiceException $e) {
+            $data = $e->getData();
+            if (!is_array($data['errors'] ?? null) || $data['errors'] === []) {
+                throw $e;
+            }
+            $errors = $data['errors'];
+            $warnings = is_array($data['warnings'] ?? null) ? $data['warnings'] : [];
+        }
+
+        foreach ([self::ISSUE_ERROR => $errors, self::ISSUE_WARNING => $warnings] as $level => $problems) {
+            foreach ($problems as $problem) {
+                if (!is_array($problem)) {
+                    continue;
+                }
+                $code = $this->asString($problem['code'] ?? '');
+                // The unknown style of a node is reported once, by validatePageSectionsStyles()
+                if ($code === 'unknown_style') {
+                    continue;
+                }
+                $issues[] = $this->issue($level, $code, sprintf('Page "%s" %s: %s', $keyword, $this->asString($problem['path'] ?? ''), $this->asString($problem['message'] ?? '')), $keyword);
+            }
+        }
+    }
+
+    /**
+     * Fail import when a reference of the page cannot be resolved: an `@section:<owner>` whose owner section is not in
+     * the bundle (the link could not be relinked to a real table on import) or an `@table:<name>` of a table this
+     * install does not have. The import refuses these as `400 bundle_reference`.
      *
      * @param array<string, mixed> $page
      * @param array<string, true> $bundleSectionNames
      * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      * @param-out list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
      */
-    private function validateOwnerTokens(array $page, string $keyword, array $bundleSectionNames, array &$issues, bool $isCmsInCmsBundle = false): void
+    private function validateReferences(array $page, string $keyword, array $bundleSectionNames, array &$issues, bool $isCmsInCmsBundle = false): void
     {
+        $sections = $this->reader->asSectionList($page['sections'] ?? null);
         $owners = [];
-        $this->ownerTokens->collectOwnerTokens($this->reader->asSectionList($page['sections'] ?? null), $owners);
+        $tables = [];
+        $this->references->collectTokens($sections, $owners, $tables);
         foreach (array_keys($owners) as $owner) {
             if (!isset($bundleSectionNames[$owner])) {
                 $issues[] = $this->issue(
                     self::ISSUE_ERROR,
-                    'missing_owner_section',
-                    sprintf('Page "%s" links to data owner section "%s" which is not part of this bundle.', $keyword, $owner),
+                    BundleEnvelope::CODE_REFERENCE,
+                    sprintf('Page "%s" links to data owner section "%s" (%s) which is not part of this bundle.', $keyword, $owner, BundleReferences::section((string) $owner)),
+                    $keyword
+                );
+            }
+        }
+        foreach (array_keys($tables) as $table) {
+            if ($this->dataService->getDataTableByName((string) $table) === null) {
+                $issues[] = $this->issue(
+                    self::ISSUE_ERROR,
+                    BundleEnvelope::CODE_REFERENCE,
+                    sprintf('Page "%s" binds data table "%s" (%s) which does not exist on this install.', $keyword, $table, BundleReferences::table((string) $table)),
                     $keyword
                 );
             }
@@ -338,15 +413,15 @@ class PageBundleValidator extends BaseService
         // Numeric entry-binding refs survive import verbatim but point at
         // install-specific table ids — almost certainly the wrong table on the
         // target install. Exports rewrite in-bundle bindings to `@section:`
-        // tokens; a remaining numeric value means the table's owner form is
-        // not part of this bundle.
+        // references and named tables to `@table:`; a remaining numeric value
+        // means the table's owner form is not part of this bundle.
         $numericRefs = [];
-        $this->ownerTokens->collectEntryTableNumericRefs($this->reader->asSectionList($page['sections'] ?? null), $numericRefs);
+        $this->references->collectNumericTableRefs($sections, $numericRefs);
         foreach ($numericRefs as $sectionName => $tableId) {
             $level = $isCmsInCmsBundle ? self::ISSUE_ERROR : self::ISSUE_WARNING;
             $message = $isCmsInCmsBundle
                 ? sprintf(
-                    'Page "%s": section "%s" binds to install-local data table id %d. CMS app templates must use @section:<owner> tokens instead.',
+                    'Page "%s": section "%s" binds to install-local data table id %d. CMS app templates must use @section:<owner> references instead.',
                     $keyword,
                     $sectionName,
                     $tableId,
@@ -360,7 +435,6 @@ class PageBundleValidator extends BaseService
             $issues[] = $this->issue($level, 'unportable_data_table', $message, $keyword);
         }
     }
-
     /**
      * Fail import when a bundle `data_tables[]` entry names an owner section that
      * is not present in the bundle.
@@ -381,12 +455,28 @@ class PageBundleValidator extends BaseService
             if ($owner !== '' && !isset($bundleSectionNames[$owner])) {
                 $issues[] = $this->issue(
                     self::ISSUE_ERROR,
-                    'missing_owner_section',
+                    BundleEnvelope::CODE_REFERENCE,
                     sprintf('Bundle data table references owner section "%s" which is not part of this bundle.', $owner),
                     null
                 );
             }
         }
+    }
+
+    /**
+     * @return array<string, bool> field name => whether it is a translatable text, for every registered field
+     */
+    private function translatableFields(): array
+    {
+        if ($this->translatableByField === null) {
+            $this->translatableByField = [];
+            $rows = $this->entityManager->getConnection()->executeQuery('SELECT name, translatable FROM fields')->fetchAllAssociative();
+            foreach ($rows as $row) {
+                $this->translatableByField[$this->asString($row['name'])] = $this->asInt($row['translatable']) === 1;
+            }
+        }
+
+        return $this->translatableByField;
     }
 
     private function placeholdersAreValid(string $pattern): bool

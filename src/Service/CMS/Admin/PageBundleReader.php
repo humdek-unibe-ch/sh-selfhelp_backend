@@ -13,8 +13,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Reads what a bundle array carries, without judging it: its pages and section lists, the section and style
- * names, the route params its sections use, the value of a property field in the shapes a bundle stores it, and
- * the installed locales a bundle's locale codes are matched against.
+ * names, the route params its sections use, the value of a property as a bundle stores it, and the installed locales
+ * a bundle's locale codes are matched against.
  */
 class PageBundleReader extends BaseService
 {
@@ -169,73 +169,21 @@ class PageBundleReader extends BaseService
     }
 
     /**
-     * Read a non-translatable property from a bundle section as the import will
-     * store it: a field the bundle does not carry takes the style default.
+     * Read a property from a bundle section as the import will store it: a property the bundle does not carry takes
+     * the style default.
      *
-     * The export leaves out every field whose value equals the style default, so
-     * "not in the bundle" means "the default", not "empty". A field that is in
-     * the bundle keeps its own value, empty included.
+     * The export leaves out every property whose value equals the style default, so "not in the bundle" means "the
+     * default", not "empty". A property that is in the bundle keeps its own value, empty included.
      *
      * @param array<string, mixed> $section
      */
     public function readBundlePropertyFieldOrDefault(array $section, string $styleName, string $fieldName): string
     {
-        $fields = is_array($section['fields'] ?? null) ? $section['fields'] : [];
-        if (array_key_exists($fieldName, $fields)) {
-            return $this->readBundlePropertyField($section, $fieldName);
+        $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
+        if (array_key_exists($fieldName, $properties)) {
+            return BundlePropertyValue::toStored($properties[$fieldName]) ?? '';
         }
 
         return $this->styleSchemaService->getDefaultValuesByStyleName()[$styleName][$fieldName] ?? '';
-    }
-
-    /**
-     * Read a non-translatable property from a bundle section.
-     *
-     * Gallery / AI templates use the compact map shape
-     * `{ "all": { "content": "..." } }`. Round-tripped exports may use a list of
-     * `{ "language_id": 1, "content": "..." }` (or `language_code: "all"`).
-     *
-     * @param array<string, mixed> $section
-     */
-    private function readBundlePropertyField(array $section, string $fieldName): string
-    {
-        $fields = is_array($section['fields'] ?? null) ? $section['fields'] : [];
-        $entries = is_array($fields[$fieldName] ?? null) ? $fields[$fieldName] : [];
-
-        // Compact gallery format: { "all": { "content": "..." } }
-        if (isset($entries['all']) && is_array($entries['all'])) {
-            $content = $this->asString($entries['all']['content'] ?? '');
-            if (trim($content) !== '') {
-                return $content;
-            }
-        }
-
-        foreach ($entries as $key => $entry) {
-            if (!is_array($entry)) {
-                continue;
-            }
-            if ($this->asInt($entry['language_id'] ?? null) === Language::INDEPENDENT_ID) {
-                return $this->asString($entry['content'] ?? '');
-            }
-            $languageCode = $this->asString($entry['language_code'] ?? '');
-            if ($key === 'all' || $languageCode === 'all') {
-                $content = $this->asString($entry['content'] ?? '');
-                if (trim($content) !== '') {
-                    return $content;
-                }
-            }
-        }
-
-        foreach ($entries as $entry) {
-            if (!is_array($entry)) {
-                continue;
-            }
-            $content = $this->asString($entry['content'] ?? '');
-            if (trim($content) !== '') {
-                return $content;
-            }
-        }
-
-        return '';
     }
 }

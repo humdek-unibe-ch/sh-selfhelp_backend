@@ -89,7 +89,8 @@ class PageBundleCmsApp extends BaseService
         if ($existing instanceof CmsApp) {
             $pageCount = (int) $this->entityManager->getRepository(Page::class)->count(['cmsApp' => $existing]);
             if ($pageCount > 0) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'cms_app_slug_taken',
                     sprintf(
                         'A CMS app with slug "%s" already has %d assigned page(s). '
                         . 'Delete that app shell under Admin → CMS Apps (pages and records are kept), '
@@ -143,7 +144,8 @@ class PageBundleCmsApp extends BaseService
         unset($bundle);
 
         if ($cmsAppPayload === null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_missing',
                 'CMS-in-CMS bundles require a top-level "cms_app" object with name and slug. '
                 . 'Legacy page-only CMS app bundles are no longer supported.',
                 Response::HTTP_BAD_REQUEST
@@ -153,14 +155,16 @@ class PageBundleCmsApp extends BaseService
         $name = trim($this->asString($cmsAppPayload['name'] ?? ''));
         $slug = trim($this->asString($cmsAppPayload['slug'] ?? ''));
         if ($name === '' || $slug === '') {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_name_slug_required',
                 'cms_app.name and cms_app.slug are required on CMS-in-CMS bundles.',
                 Response::HTTP_BAD_REQUEST
             );
         }
 
         if ($this->sanitizeCmsAppSlug($slug) === '') {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_cms_app_slug',
                 'cms_app.slug must contain at least one letter or number '
                 . '(lowercase letters, numbers and hyphens after import normalisation).',
                 Response::HTTP_BAD_REQUEST
@@ -168,7 +172,8 @@ class PageBundleCmsApp extends BaseService
         }
 
         if ($pages === []) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_pages_missing',
                 'CMS-in-CMS bundles must include at least one page with a cms_app_role.',
                 Response::HTTP_BAD_REQUEST
             );
@@ -177,14 +182,16 @@ class PageBundleCmsApp extends BaseService
         foreach ($pages as $page) {
             $keyword = $this->asString($page['keyword'] ?? '(unknown)');
             if (!array_key_exists('cms_app_role', $page) || $page['cms_app_role'] === null || $page['cms_app_role'] === '') {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'cms_app_role_required',
                     sprintf('Page "%s" is missing required cms_app_role for a CMS-in-CMS bundle.', $keyword),
                     Response::HTTP_BAD_REQUEST
                 );
             }
             $role = $this->asString($page['cms_app_role']);
             if (!CmsAppRole::isValid($role)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'invalid_cms_app_role',
                     sprintf(
                         'Page "%s" has invalid cms_app_role "%s". Allowed: %s.',
                         $keyword,

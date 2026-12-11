@@ -9,12 +9,12 @@
             "description": "The exported page bundle (as produced by /admin/pages/export)",
             "properties": {
                 "format": {
-                    "type": ["string", "null"],
-                    "description": "Bundle format identifier written by the exporter, e.g. 'selfhelp/page-bundle'."
+                    "type": "string",
+                    "description": "Bundle format written by the exporter: 'selfhelp/page-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
                 },
                 "version": {
-                    "type": ["string", "integer", "null"],
-                    "description": "Bundle format version written by the exporter, e.g. '1.0'."
+                    "type": "string",
+                    "description": "Bundle version written by the exporter: '3.0'. Any other version is refused with 400 bundle_version before this schema is read."
                 },
                 "core_version": { "type": ["string", "null"] },
                 "exported_at": { "type": ["string", "null"] },
@@ -54,7 +54,7 @@
                     "additionalProperties": false
                 }
             },
-            "required": ["pages"]
+            "required": ["format", "version", "pages"]
         },
         "options": {
             "type": "object",

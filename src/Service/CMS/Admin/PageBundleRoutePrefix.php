@@ -119,29 +119,33 @@ class PageBundleRoutePrefix extends BaseService
     private function rewriteSectionUrlFields(array &$sections, array $baseList, string $routePrefix): void
     {
         foreach ($sections as &$section) {
-            $fields = $section['fields'] ?? null;
-            if (is_array($fields)) {
-                $changed = false;
-                foreach (self::URL_FIELD_NAMES as $fieldName) {
-                    if (!is_array($fields[$fieldName] ?? null)) {
-                        continue;
+            $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
+            $texts = is_array($section['texts'] ?? null) ? $section['texts'] : [];
+            foreach (self::URL_FIELD_NAMES as $fieldName) {
+                // A URL is a property (one value) or a text (one per locale), by the kind of its field
+                $property = $properties[$fieldName] ?? null;
+                if (is_string($property)) {
+                    $rewritten = $this->prefixInBundleUrl($property, $baseList, $routePrefix);
+                    if ($rewritten !== null) {
+                        $properties[$fieldName] = $rewritten;
                     }
-                    foreach ($fields[$fieldName] as $locale => $entry) {
-                        if (!is_array($entry)) {
-                            continue;
-                        }
-                        $content = $this->asString($entry['content'] ?? '');
-                        $rewritten = $this->prefixInBundleUrl($content, $baseList, $routePrefix);
+                }
+                $byLocale = $texts[$fieldName] ?? null;
+                if (is_array($byLocale)) {
+                    foreach ($byLocale as $locale => $text) {
+                        $rewritten = is_string($text) ? $this->prefixInBundleUrl($text, $baseList, $routePrefix) : null;
                         if ($rewritten !== null) {
-                            $entry['content'] = $rewritten;
-                            $fields[$fieldName][$locale] = $entry;
-                            $changed = true;
+                            $byLocale[$locale] = $rewritten;
                         }
                     }
+                    $texts[$fieldName] = $byLocale;
                 }
-                if ($changed) {
-                    $section['fields'] = $fields;
-                }
+            }
+            if ($properties !== []) {
+                $section['properties'] = $properties;
+            }
+            if ($texts !== []) {
+                $section['texts'] = $texts;
             }
             if (is_array($section['children'] ?? null)) {
                 $children = $this->reader->asSectionList($section['children']);

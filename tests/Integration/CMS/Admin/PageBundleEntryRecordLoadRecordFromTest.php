@@ -127,13 +127,13 @@ final class PageBundleEntryRecordLoadRecordFromTest extends QaWebTestCase
         foreach (is_array($sections) ? $sections : [] as $key => $section) {
             if (is_array($section)) {
                 if (($section['style_name'] ?? null) === 'entry-record') {
-                    $fields = is_array($section['fields'] ?? null) ? $section['fields'] : [];
+                    $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
                     if ($content === null) {
-                        unset($fields['load_record_from']);
+                        unset($properties['load_record_from']);
                     } else {
-                        $fields['load_record_from'] = ['all' => ['content' => $content]];
+                        $properties['load_record_from'] = $content;
                     }
-                    $section['fields'] = $fields;
+                    $section['properties'] = $properties;
                     ++$touched;
                 }
                 if (isset($section['children'])) {

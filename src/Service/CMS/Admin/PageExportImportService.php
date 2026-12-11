@@ -26,8 +26,9 @@ use App\Service\Core\UserContextAwareService;
  * (`record_id`, `user_id`, `token`) are part of the contract and are NEVER remapped, only database ids are.
  *
  * The work lives in the classes next to it, one job each: {@see PageBundleExporter} (export),
- * {@see PageBundleValidator} (validation), {@see PageBundleImporter} (import), {@see PageBundleOwnerTokens} (the
- * `@section:<owner>` tokens in both directions), {@see PageBundleDataTables} (owned data tables and rows),
+ * {@see PageBundleValidator} (validation), {@see PageBundleImporter} (import), {@see BundleReferences} (the
+ * `@section:<owner>` and `@table:<name>` references in both directions), {@see BundleEnvelope} (the envelope every bundle
+ * has: format and version), {@see PageBundleDataTables} (owned data tables and rows),
  * {@see PageBundleColumnRelinker} (columns of imported data views), {@see PageBundleCmsApp} (the CMS app of a
  * CMS-in-CMS bundle), {@see PageBundleRoutePrefix} (keyword and route prefix) and {@see PageBundleReader} (what a
  * bundle array carries). This class keeps the entry points the admin API and the navigation bundle call, and the
@@ -35,10 +36,6 @@ use App\Service\Core\UserContextAwareService;
  */
 class PageExportImportService extends BaseService
 {
-    public const BUNDLE_FORMAT = 'selfhelp/page-bundle';
-
-    public const BUNDLE_VERSION = '2.0';
-
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly PageRouteService $pageRouteService,
@@ -250,7 +247,7 @@ class PageExportImportService extends BaseService
      *
      * @param array<string, mixed> $bundle
      * @param array<string, mixed> $options
-     * @return array{created:list<array{keyword:string, page_id:int}>}
+     * @return array{created:list<array{keyword:string, page_id:int}>, warnings:list<array{path:string, code:string, message:string}>}
      */
     public function importBundle(array $bundle, array $options = []): array
     {

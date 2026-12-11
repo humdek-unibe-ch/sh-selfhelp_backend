@@ -14,25 +14,28 @@ use App\Service\CMS\PageSectionsReader;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\System\SystemInstanceService;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextStore;
 
 /**
- * Exports pages as a portable bundle: each page's metadata, surface, routes, content fields and nested
- * sections, with the numeric table references made portable ({@see PageBundleOwnerTokens}) and, as opt-in, the
- * data tables the bundle's forms own ({@see PageBundleDataTables}).
+ * Exports pages as a portable bundle (`selfhelp/page-bundle`, see {@see BundleEnvelope}): each page's metadata,
+ * surface, routes, `texts` and `properties` and nested sections, with the numeric table references made portable
+ * ({@see BundleReferences}) and, as opt-in, the data tables the bundle's forms own ({@see PageBundleDataTables}).
  */
 class PageBundleExporter extends BaseService
 {
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly PageSectionsReader $pageSections,
-        private readonly PageFieldService $pageFieldService,
         private readonly PageRouteService $pageRouteService,
         private readonly SectionExportImportService $sectionExportImportService,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly SystemInstanceService $instance,
         private readonly PageBundleReader $reader,
-        private readonly PageBundleOwnerTokens $ownerTokens,
+        private readonly BundleReferences $references,
         private readonly PageBundleDataTables $dataTables,
+        private readonly TextStore $texts,
+        private readonly PropertyStore $properties,
     ) {
     }
 
@@ -40,9 +43,9 @@ class PageBundleExporter extends BaseService
      * Build a portable bundle for the given page ids.
      *
      * The page structure is always made portable: `entry-list` / `entry-record` /
-     * `entry-table` sections rewrite their `fields.data_table` when it points at
+     * `entry-table` sections rewrite their `data_table` property when it points at
      * an in-bundle form section from the install-specific numeric id to the
-     * `@section:<owner name>` token so the import can relink it (issue #30).
+     * `@section:<owner name>` reference (a named table: `@table:<name>`) so the import can relink it (issue #30).
      * An entry style binds its rows through `data_table` only; a numeric
      * `data_config.table` that points at an in-bundle form is still rewritten
      * to `@section:<owner>` like on every other style (helper scopes).
@@ -69,7 +72,7 @@ class PageBundleExporter extends BaseService
         $listFormIds = [];
         foreach ($pageIds as $pageId) {
             $hierarchical = $this->pageSections->hierarchicalByPageId($pageId);
-            $this->ownerTokens->collectSectionIndex($hierarchical, $idToName, $nameCounts);
+            $this->references->collectSectionIndex($hierarchical, $idToName, $nameCounts);
             foreach (FormListLayout::listSectionIds($hierarchical) as $listId) {
                 $style = '';
                 foreach ($hierarchical as $row) {
@@ -106,7 +109,7 @@ class PageBundleExporter extends BaseService
         $ownerTableIds = [];
         foreach ($pages as &$page) {
             $sections = $this->reader->asSectionList($page['sections'] ?? null);
-            $this->ownerTokens->rewriteExportTableRefs($sections, $idToName, $nameCounts, $ownerTableIds);
+            $this->references->rewriteForExport($sections, $idToName, $nameCounts, $ownerTableIds);
             $page['sections'] = $sections;
         }
         unset($page);
@@ -128,25 +131,19 @@ class PageBundleExporter extends BaseService
             $ownerTableIds[$formId] = true;
         }
 
-        $bundle = [
-            'format' => PageExportImportService::BUNDLE_FORMAT,
-            'version' => PageExportImportService::BUNDLE_VERSION,
-            'exported_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            'core_version' => $this->instance->getCmsVersion(),
-            'pages' => $pages,
-        ];
+        $payload = ['pages' => $pages];
         if ($cmsAppMeta !== null) {
-            $bundle['cms_app'] = $cmsAppMeta;
+            $payload['cms_app'] = $cmsAppMeta;
         }
         if ($includeTables && $ownerTableIds !== []) {
-            $bundle['data_tables'] = $this->dataTables->exportOwnedDataTables(array_keys($ownerTableIds), $idToName, $includeRows);
+            $payload['data_tables'] = $this->dataTables->exportOwnedDataTables(array_keys($ownerTableIds), $idToName, $includeRows);
         }
 
-        return $bundle;
+        return BundleEnvelope::wrap(BundleEnvelope::FORMAT_PAGE, $this->instance->getCmsVersion(), $payload);
     }
 
     /**
-     * Serialize one page (metadata + surface + routes + content fields + nested
+     * Serialize one page (metadata + surface + routes + texts + properties + nested
      * sections) into the bundle's per-page shape.
      *
      * @return array<string, mixed>
@@ -160,15 +157,7 @@ class PageBundleExporter extends BaseService
             $this->throwNotFound('Page not found');
         }
 
-        $pageWithFields = $this->pageFieldService->getPageWithFields($pageId);
-        /** @var array<string, mixed> $pageMeta */
-        $pageMeta = is_array($pageWithFields['page'] ?? null) ? $pageWithFields['page'] : [];
-        /** @var list<array<string, mixed>> $fields */
-        $fields = is_array($pageWithFields['fields'] ?? null) ? array_values($pageWithFields['fields']) : [];
-
-        $accessType = is_array($pageMeta['pageAccessType'] ?? null)
-            ? $this->asString($pageMeta['pageAccessType']['lookupCode'] ?? 'mobile_and_web')
-            : 'mobile_and_web';
+        $accessType = $page->getPageAccessType()?->getLookupCode() ?? 'mobile_and_web';
 
         return [
             'keyword' => $page->getKeyword(),
@@ -179,12 +168,52 @@ class PageBundleExporter extends BaseService
             'open_access' => $page->isOpenAccess(),
             'url' => $page->getUrl(),
             'parent_keyword' => $page->getParentPage()?->getKeyword(),
-            'fields' => $this->exportFields($fields),
+        ] + $this->exportPageValues($pageId) + [
             'routes' => $this->exportRoutes($pageId),
             'sections' => $this->sectionExportImportService->exportPageSections($pageId),
         ];
     }
 
+    /**
+     * The page's own values: `texts` (text key => locale => text) and `properties` (field name => value), each left out
+     * when the page has none.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function exportPageValues(int $pageId): array
+    {
+        $locales = [];
+        foreach ($this->reader->buildLocaleMap() as $locale => $languageId) {
+            $locales[$languageId] = $locale;
+        }
+
+        $texts = [];
+        foreach ($this->texts->all(TextStore::OWNER_PAGE, [$pageId])[$pageId] ?? [] as $key => $byLanguage) {
+            foreach ($byLanguage as $languageId => $content) {
+                if (isset($locales[$languageId])) {
+                    $texts[$key][$locales[$languageId]] = $content;
+                }
+            }
+        }
+        ksort($texts);
+        foreach ($texts as &$byLocale) {
+            ksort($byLocale);
+        }
+        unset($byLocale);
+
+        $properties = $this->properties->ofPages([$pageId])[$pageId] ?? [];
+        ksort($properties);
+
+        $values = [];
+        if ($texts !== []) {
+            $values['texts'] = $texts;
+        }
+        if ($properties !== []) {
+            $values['properties'] = array_map(BundlePropertyValue::toWire(...), $properties);
+        }
+
+        return $values;
+    }
     /**
      * Strip ids from the route set so import always creates fresh rows; the
      * pattern + requirements + flags are the portable contract.
@@ -205,38 +234,5 @@ class PageBundleExporter extends BaseService
         }
 
         return $routes;
-    }
-
-    /**
-     * Reduce the admin field payload to the portable {name, display,
-     * translations:[{language_code, content}]} shape.
-     *
-     * @param list<array<string, mixed>> $fields
-     * @return list<array<string, mixed>>
-     */
-    private function exportFields(array $fields): array
-    {
-        $result = [];
-        foreach ($fields as $field) {
-            $translations = [];
-            $rawTranslations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
-            foreach ($rawTranslations as $translation) {
-                if (!is_array($translation)) {
-                    continue;
-                }
-                $translations[] = [
-                    'language_code' => $this->asString($translation['language_code'] ?? ''),
-                    'content' => $translation['content'] ?? null,
-                ];
-            }
-
-            $result[] = [
-                'name' => $this->asString($field['name'] ?? ''),
-                'display' => (bool) ($field['display'] ?? false),
-                'translations' => $translations,
-            ];
-        }
-
-        return $result;
     }
 }

@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
 use App\Entity\Section;
 use App\Exception\ServiceException;
 use App\Repository\SectionRepository;
@@ -27,9 +26,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class PageBundleDataTables extends BaseService
 {
-    /** The locale of language-independent data cells ({@see Language::INDEPENDENT_LOCALE}). */
-    private const DEFAULT_CELL_LOCALE = 'all';
-
     public function __construct(
         private readonly SectionRepository $sectionRepository,
         private readonly DataService $dataService,
@@ -84,9 +80,9 @@ class PageBundleDataTables extends BaseService
      * column names (dropping the metadata/projection columns) so the rows are
      * portable and can be re-inserted through the normal form-save path.
      *
-     * A cell with no translation is a plain value. A cell that is written per
+     * A cell with no language is a plain value. A cell that is written per
      * language is a locale map (`{"de-CH":"…","en-GB":"…"}`), which the import
-     * saves back cell by cell; reading the default language alone would lose it.
+     * saves back cell by cell; reading one language alone would lose it.
      *
      * @param list<string> $columns
      * @return list<array<string, mixed>>
@@ -129,7 +125,7 @@ class PageBundleDataTables extends BaseService
 
     /**
      * One record of a data table as a bundle row: the rows of its languages
-     * merged, a cell written for a language other than the default as a locale map.
+     * merged, a cell written per language as a locale map.
      *
      * @param list<array<string, mixed>> $languageRows the record, one row per language that has a cell
      * @param array<string, true> $allowed the human column names of the table
@@ -139,6 +135,7 @@ class PageBundleDataTables extends BaseService
     {
         $order = [];
         $perLocale = [];
+        $plain = [];
         foreach ($languageRows as $row) {
             $locale = $this->asString($row['language_locale'] ?? '');
             foreach ($row as $key => $value) {
@@ -147,7 +144,12 @@ class PageBundleDataTables extends BaseService
                     continue;
                 }
                 $order[$name] = true;
-                if ($locale !== '' && is_scalar($value)) {
+                if (!is_scalar($value)) {
+                    continue;
+                }
+                if ($locale === '') {
+                    $plain[$name] = $value;
+                } else {
                     $perLocale[$name][$locale] = $value;
                 }
             }
@@ -155,14 +157,8 @@ class PageBundleDataTables extends BaseService
 
         $clean = [];
         foreach (array_keys($order) as $name) {
-            $cells = $perLocale[$name] ?? [];
-            if ($cells === []) {
-                $clean[$name] = null;
-                continue;
-            }
-            // Only the default language ("all") wrote it: the plain value.
-            $translated = array_diff_key($cells, [self::DEFAULT_CELL_LOCALE => true]);
-            $clean[$name] = $translated === [] ? $cells[self::DEFAULT_CELL_LOCALE] : $cells;
+            // A cell has a language or has none; a column keeps one kind
+            $clean[$name] = ($perLocale[$name] ?? []) !== [] ? $perLocale[$name] : ($plain[$name] ?? null);
         }
 
         return $clean;
@@ -191,7 +187,8 @@ class PageBundleDataTables extends BaseService
             }
             $newOwnerId = $sourceNameToNewId[$ownerName] ?? null;
             if ($newOwnerId === null) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'bundle_table_owner_missing',
                     sprintf('Import failed: bundle data table references owner section "%s" which is not part of this bundle.', $ownerName),
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     ['owner_section_name' => $ownerName]
@@ -226,7 +223,8 @@ class PageBundleDataTables extends BaseService
                     new RecordWriteContext(LookupService::DATA_REVISION_SOURCES_IMPORT)
                 );
                 if ($saved === false) {
-                    throw new ServiceException(
+                    throw ServiceException::withText(
+                        'bundle_table_sample_failed',
                         sprintf('Import failed: could not insert a sample row into data table for owner section "%s".', $ownerName),
                         Response::HTTP_INTERNAL_SERVER_ERROR,
                         ['owner_section_name' => $ownerName]

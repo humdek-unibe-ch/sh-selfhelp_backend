@@ -14,6 +14,7 @@ use App\Entity\Section;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormList\FormListPortability;
 use App\Service\Core\LookupService;
+use App\Service\Text\TextStore;
 use App\Tests\Support\ExampleBundleTestPaths;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
@@ -62,10 +63,11 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             self::assertStringNotContainsString('section_', $content, $field . ' carries a key of the source install.');
         }
         self::assertSame(
-            '[{"field":"title","label":"Title","sortable":true,"searchable":true},{"field":"seats","format":"number"},{"field":"status"},{"field":"entry_date","format":"date"}]',
+            '[{"field":"title","sortable":true,"searchable":true},{"field":"seats","format":"number"},{"field":"status"},{"field":"entry_date","format":"date"}]',
             $this->bundleField($list, 'list_columns'),
-            'Row fields stay as they are; input keys become input names.',
+            'Row fields stay as they are; input keys become input names; the header of a column is a text.',
         );
+        self::assertSame('Title', self::asArray(self::asArray($list['texts'] ?? [])['list_columns.title'] ?? [])['de-CH'] ?? null, 'The header of a column travels under the input name.');
         self::assertSame('[{"field":"seats","direction":"desc"}]', $this->bundleField($list, 'list_sort'));
         self::assertStringContainsString('"column":"status"', $this->bundleField($list, 'list_fixed_filter'));
         self::assertStringContainsString('"set":{"status":"done"}', $this->bundleField($list, 'quick_actions'));
@@ -112,6 +114,56 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         );
     }
 
+    public function testTheColumnsOfAnEntryTableTravelAsInputNamesAndComeBackAsTheKeysOfTheNewInputs(): void
+    {
+        $source = $this->sourceApp('qa_lp_et');
+        $tableId = self::coerceInt($this->db->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => (string) $source['form']->getId()]));
+        $keys = $source['keys'];
+
+        $table = $this->pages->createSection('qa_lp_et_table', 'entry-table');
+        $this->pages->linkSectionToPage($source['page'], $table, 20);
+        $this->pages->setSectionField($table, 'data_table', (string) $tableId);
+        $this->pages->setSectionField($table, 'fields_map', json_encode([$keys['title'], $keys['seats'], 'entry_date'], JSON_THROW_ON_ERROR));
+        $german = self::coerceInt($this->db->fetchOne('SELECT id FROM languages WHERE locale = :l', ['l' => 'de-CH']));
+        $this->service(TextStore::class)->write(TextStore::OWNER_SECTION, (int) $table->getId(), 'fields_map.' . $keys['title'], $german, 'Titel');
+        $this->service(TextStore::class)->write(TextStore::OWNER_SECTION, (int) $table->getId(), 'fields_map.entry_date', $german, 'Eingetragen am');
+        $this->pages->invalidatePageScopedCaches();
+        $admin = $this->loginAsQaAdmin();
+
+        $bundle = $this->export([(int) $source['page']->getId()], $admin);
+
+        // The bundle names inputs, never keys of this install: in the list of columns and in the keys of the header texts.
+        $exported = $this->bundleSection($bundle, 'entry-table');
+        self::assertSame('["title","seats","entry_date"]', $this->bundleField($exported, 'fields_map'));
+        $exportedTexts = self::asArray($exported['texts'] ?? []);
+        $exportedTextKeys = array_keys($exportedTexts);
+        sort($exportedTextKeys);
+        self::assertSame(['fields_map.entry_date', 'fields_map.title'], $exportedTextKeys, 'The texts of the headers travel under the input names.');
+        self::assertSame('Titel', self::asArray($exportedTexts['fields_map.title'] ?? [])['de-CH'] ?? null);
+        self::assertSame('Eingetragen am', self::asArray($exportedTexts['fields_map.entry_date'] ?? [])['de-CH'] ?? null, 'A row field is no input: it keeps its own name.');
+
+        // Import on "another install": the new inputs have new ids, and the entry table follows them.
+        $imported = $this->import($bundle, $admin, ['importData' => true]);
+        $newPageId = $imported[self::PREFIX . 'qa_lp_et'];
+        $newTableId = $this->firstSectionIdByStyle($newPageId, 'entry-table', $admin);
+        $newKeys = $this->inputKeys($this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin));
+        self::assertNotSame($keys, $newKeys, 'The new inputs have new ids, so new keys.');
+
+        self::assertSame(
+            json_encode([$newKeys['title'], $newKeys['seats'], 'entry_date']),
+            $this->storedField($newTableId, 'fields_map'),
+            'The columns are the keys of the new inputs.',
+        );
+        $storedTexts = $this->db->fetchAllKeyValue(
+            'SELECT text_key, content FROM texts WHERE owner_kind = :k AND owner_id = :id AND text_key LIKE :p',
+            ['k' => 'section', 'id' => $newTableId, 'p' => 'fields_map.%'],
+        );
+        ksort($storedTexts);
+        $expected = ['fields_map.entry_date' => 'Eingetragen am', 'fields_map.' . $newKeys['title'] => 'Titel'];
+        ksort($expected);
+        self::assertSame($expected, $storedTexts, 'The header texts follow the new inputs; none is left under an input name.');
+    }
+
     public function testADataViewBoundToTheTableOfAFormTravelsAsATokenAndRelinks(): void
     {
         $source = $this->sourceApp('qa_lp_view');
@@ -147,7 +199,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $oldFormId = (int) $source['form']->getId();
         foreach (['qa_lp_dc_box' => 'data-container', 'qa_lp_dc_loop' => 'loop'] as $name => $style) {
             $section = $this->pages->createSection($name, $style);
-            $section->setDataConfig(json_encode([['scope' => 'latest', 'table' => (string) $oldFormId, 'retrieve' => 'last']], JSON_THROW_ON_ERROR));
+            $this->pages->setSectionField($section, 'data_config', json_encode([['scope' => 'latest', 'table' => (string) $oldFormId, 'retrieve' => 'last']], JSON_THROW_ON_ERROR));
             $this->em->flush();
             $this->pages->linkSectionToPage($source['page'], $section, $style === 'loop' ? 30 : 20);
         }
@@ -159,7 +211,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         foreach (['data-container', 'loop'] as $style) {
             self::assertSame(
                 [['scope' => 'latest', 'table' => '@section:qa_lp_dc_list', 'retrieve' => 'last']],
-                json_decode($this->bundleGlobalField($this->bundleSection($bundle, $style), 'data_config'), true),
+                json_decode($this->bundleField($this->bundleSection($bundle, $style), 'data_config'), true),
                 $style . ' exports the owner token in data_config.table.',
             );
         }
@@ -175,7 +227,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             $newSectionId = $this->firstSectionIdByStyle($newPageId, $style, $admin);
             self::assertSame(
                 [['scope' => 'latest', 'table' => (string) $newFormId, 'retrieve' => 'last']],
-                json_decode(self::coerceString($this->db->fetchOne('SELECT data_config FROM sections WHERE id = :id', ['id' => $newSectionId])), true),
+                json_decode($this->storedField($newSectionId, 'data_config'), true),
                 $style . ' reads the table of the imported form.',
             );
         }
@@ -197,7 +249,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $source = $this->sourceApp('qa_lp_el');
         $oldFormId = (int) $source['form']->getId();
         $holder = $this->pages->createSection('qa_lp_el_holder', 'entry-list');
-        $holder->setDataConfig(json_encode([
+        $this->pages->setSectionField($holder, 'data_config', json_encode([
             ['scope' => 'filters', 'table' => (string) $oldFormId, 'retrieve' => 'all'],
         ], JSON_THROW_ON_ERROR));
         $this->em->flush();
@@ -207,7 +259,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $bundle = $this->export([(int) $source['page']->getId()], $admin);
         self::assertSame(
             [['scope' => 'filters', 'table' => '@section:qa_lp_el_list', 'retrieve' => 'all']],
-            json_decode($this->bundleGlobalField($this->bundleSection($bundle, 'entry-list'), 'data_config'), true),
+            json_decode($this->bundleField($this->bundleSection($bundle, 'entry-list'), 'data_config'), true),
             'entry-list exports the owner token in data_config.table.',
         );
 
@@ -218,7 +270,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $newHolderId = $this->firstSectionIdByStyle($newPageId, 'entry-list', $admin);
         self::assertSame(
             [['scope' => 'filters', 'table' => (string) $newFormId, 'retrieve' => 'all']],
-            json_decode(self::coerceString($this->db->fetchOne('SELECT data_config FROM sections WHERE id = :id', ['id' => $newHolderId])), true),
+            json_decode($this->storedField($newHolderId, 'data_config'), true),
             'entry-list data_config.table relinks to the imported form.',
         );
     }
@@ -285,9 +337,9 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $this->pages->setSectionField($view, 'data_table', (string) $tableId);
         $this->pages->invalidatePageScopedCaches();
 
-        $fields = ['list_columns' => ['all' => ['content' => '[{"field":"title"}]']]];
+        $properties = ['list_columns' => '[{"field":"title"}]'];
 
-        self::assertSame($fields, $this->service(FormListPortability::class)->toPortableFields((int) $view->getId(), $fields));
+        self::assertSame($properties, $this->service(FormListPortability::class)->toPortableProperties((int) $view->getId(), $properties));
     }
 
     // -- the shipped templates --------------------------------------------------
@@ -600,8 +652,8 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
     private function storedField(int $sectionId, string $field): string
     {
         $content = $this->db->fetchOne(
-            'SELECT t.content FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections = :s AND f.name = :f AND t.id_languages = 1',
+            'SELECT sp.content FROM section_properties sp JOIN fields f ON f.id = sp.id_fields'
+            . ' WHERE sp.id_sections = :s AND f.name = :f',
             ['s' => $sectionId, 'f' => $field],
         );
         self::assertIsString($content, sprintf('Section %d stores "%s".', $sectionId, $field));
@@ -623,9 +675,9 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
     private function inputKeys(int $formId): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT h.id_child_section AS id, t.content AS name FROM rel_sections_hierarchy h'
-            . ' JOIN sections_fields_translation t ON t.id_sections = h.id_child_section'
-            . ' JOIN fields f ON f.id = t.id_fields AND f.name = :field'
+            'SELECT h.id_child_section AS id, sp.content AS name FROM rel_sections_hierarchy h'
+            . ' JOIN section_properties sp ON sp.id_sections = h.id_child_section'
+            . ' JOIN fields f ON f.id = sp.id_fields AND f.name = :field'
             . ' WHERE h.id_parent_section = :form',
             ['field' => 'name', 'form' => $formId],
         );
@@ -751,11 +803,8 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             }
             if (in_array($section['style_name'] ?? null, ['entry-form-list', 'data-view'], true)) {
                 foreach (['list_columns', 'list_sort', 'list_controls', 'list_fixed_filter', 'quick_actions'] as $field) {
-                    $entries = is_array($section['fields'] ?? null) && is_array($section['fields'][$field] ?? null) ? $section['fields'][$field] : [];
-                    foreach ($entries as $entry) {
-                        if (is_array($entry) && is_string($entry['content'] ?? null)) {
-                            $found[self::coerceString($section['section_name'] ?? '') . ':' . $field] = $entry['content'];
-                        }
+                    if (is_array($section['properties'] ?? null) && array_key_exists($field, $section['properties'])) {
+                        $found[self::coerceString($section['section_name'] ?? '') . ':' . $field] = $this->propertyText($section['properties'][$field]);
                     }
                 }
             }
@@ -776,7 +825,8 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
             . ' SELECT ps.id_sections FROM rel_pages_sections ps WHERE ps.id_pages IN (' . $ids . ')'
             . ' UNION ALL'
             . ' SELECT h.id_child_section FROM rel_sections_hierarchy h JOIN tree ON tree.id = h.id_parent_section'
-            . ') SELECT t.content FROM sections_fields_translation t JOIN tree ON tree.id = t.id_sections',
+            . ') SELECT sp.content FROM section_properties sp JOIN tree ON tree.id = sp.id_sections'
+            . ' UNION ALL SELECT t.content FROM texts t JOIN tree ON t.owner_kind = \'section\' AND t.owner_id = tree.id',
         );
 
         return implode("\n", array_map(static fn (mixed $content): string => is_string($content) ? $content : '', $contents));
@@ -931,26 +981,18 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
      */
     private function bundleField(array $section, string $field): string
     {
-        $entries = is_array($section['fields'] ?? null) && is_array($section['fields'][$field] ?? null) ? $section['fields'][$field] : [];
-        foreach ($entries as $entry) {
-            if (is_array($entry) && is_string($entry['content'] ?? null)) {
-                return $entry['content'];
-            }
-        }
-        self::fail(sprintf('The bundle section carries no "%s".', $field));
+        $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
+        self::assertArrayHasKey($field, $properties, sprintf('The bundle section carries no property "%s".', $field));
+
+        return $this->propertyText($properties[$field]);
     }
 
     /**
-     * A global field of a bundle section (`global_fields.<name>`): `data_config`, `condition`, `css`.
-     *
-     * @param array<string, mixed> $section
+     * The text a property is stored as: a bundle carries a list or an object as it is, any other value as text.
      */
-    private function bundleGlobalField(array $section, string $field): string
+    private function propertyText(mixed $value): string
     {
-        $content = is_array($section['global_fields'] ?? null) ? ($section['global_fields'][$field] ?? null) : null;
-        self::assertIsString($content, sprintf('The bundle section carries no global field "%s".', $field));
-
-        return $content;
+        return is_string($value) ? $value : (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**
@@ -1011,9 +1053,9 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         foreach ($sections as $index => $section) {
             $section = self::asArray($section);
             if (($section['style_name'] ?? null) === $style) {
-                $fields = is_array($section['fields'] ?? null) ? $section['fields'] : [];
-                $fields[$field] = ['all' => ['content' => $content]];
-                $section['fields'] = $fields;
+                $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
+                $properties[$field] = $content;
+                $section['properties'] = $properties;
                 $sections[$index] = $section;
 
                 return $sections;

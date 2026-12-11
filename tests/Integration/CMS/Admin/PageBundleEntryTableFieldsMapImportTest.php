@@ -145,9 +145,9 @@ final class PageBundleEntryTableFieldsMapImportTest extends QaWebTestCase
                 [
                     'section_name' => 'qa-fields-map-table',
                     'style_name' => 'entry-table',
-                    'fields' => [
-                        'data_table' => ['all' => ['content' => '@section:' . self::coerceString($form['section_name'] ?? null)]],
-                        'fields_map' => ['all' => ['content' => '["name","email"]']],
+                    'properties' => [
+                        'data_table' => '@section:' . self::coerceString($form['section_name'] ?? null),
+                        'fields_map' => '["name","email"]',
                     ],
                     'children' => [],
                 ],
@@ -285,6 +285,9 @@ final class PageBundleEntryTableFieldsMapImportTest extends QaWebTestCase
         foreach (is_array($data['fields'] ?? null) ? $data['fields'] : [] as $field) {
             if (!is_array($field) || ($field['name'] ?? null) !== $fieldName) {
                 continue;
+            }
+            if (is_string($field['value'] ?? null) && $field['value'] !== '') {
+                return $field['value'];
             }
             foreach (is_array($field['translations'] ?? null) ? $field['translations'] : [] as $translation) {
                 if (is_array($translation) && is_string($translation['content'] ?? null) && $translation['content'] !== '') {
