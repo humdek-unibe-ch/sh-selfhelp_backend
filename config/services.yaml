@@ -86,7 +86,7 @@ parameters:
     # admin manifest endpoint. Override with `SELFHELP_CMS_VERSION` to
     # match the deployed application version.
     selfhelp.cms_version: '%env(default:selfhelp_cms_version_default:SELFHELP_CMS_VERSION)%'
-    selfhelp_cms_version_default: '0.2.0'
+    selfhelp_cms_version_default: '0.3.0'
 
     # Version of the running Symfony framework, for the "about the platform"
     # block (`PlatformAboutService`). The framework's own constant, so the
@@ -95,14 +95,14 @@ parameters:
 
     # Mobile API compatibility floors. Per-instance overrides may only raise them.
     selfhelp.mobile_app.minimum_version: '%env(default:selfhelp_mobile_app_minimum_version_default:SELFHELP_MOBILE_APP_MINIMUM_VERSION)%'
-    selfhelp_mobile_app_minimum_version_default: '0.2.0'
+    selfhelp_mobile_app_minimum_version_default: '0.3.0'
     selfhelp.mobile_app.recommended_version: '%env(default:selfhelp_mobile_app_recommended_version_default:SELFHELP_MOBILE_APP_RECOMMENDED_VERSION)%'
-    selfhelp_mobile_app_recommended_version_default: '0.2.0'
+    selfhelp_mobile_app_recommended_version_default: '0.3.0'
 
     # Plugin SDK contract version exposed to plugin compatibility
     # checks. Mirrors `PLUGIN_API_VERSION` in @selfhelp/shared/plugin-sdk.
     selfhelp.plugin_api_version: '%env(default:selfhelp_plugin_api_version_default:SELFHELP_PLUGIN_API_VERSION)%'
-    selfhelp_plugin_api_version_default: '0.5.0'
+    selfhelp_plugin_api_version_default: '0.6.0'
     # Default official plugin registry URL. Plugin sources remain
     # DB-backed via `plugin_sources`; this env var only overrides the
     # seeded system source `humdek-public` so an operator can point the

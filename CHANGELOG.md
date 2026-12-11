@@ -1,12 +1,123 @@
-# v0.2.0
+# v0.3.0
 
-The December revision rework: one revision journal for every versioned thing, the deleted marker, versioned actions with
-trigger logs and the needs-attention list, forms written on behalf of a managed participant, the participant timeline and
-the plugin revision journal. The plugin API is `0.3.0` (additive; it also carries the plugin data doors C31 to C35). Before 1.0 the schema is reset: nothing of the old
-tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
+The text store wave: texts of every owner in one store, system texts with admin overrides, one error contract (code in `error`, text in `message`), bundles `3.0`. Plugin API `0.6.0`; frontend `0.3.0` and mobile `0.3.0` are the clients of this core. Version 0.2.0 was never tagged; its changes ship in this version.
+
+From the untagged 0.2.0 wave, the December revision rework: one revision journal for every versioned thing, the deleted
+marker, versioned actions with trigger logs and the needs-attention list, forms written on behalf of a managed participant,
+the participant timeline and the plugin revision journal. That wave raised the plugin API to `0.3.0` (additive; it also
+carries the plugin data doors C31 to C35) and `supports.frontend` to `>=0.2.0 <0.3.0`; this version raises them to `0.6.0`
+and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables is copied.
 
 ## Unreleased
 
+- Changed: `GET /languages` and `GET /admin/languages` mark the CMS default language with `isDefault` (D261).
+
+- Fixed: `GET /admin/cms-preferences` answers `default_language_id` as an integer, as its response schema says (it
+  answered the stored string, so the section inspector never matched the CMS default language and took the first one).
+
+- Fixed (security): the Translations screen no longer lists, exports or saves the texts of a randomized action for a
+  caller without `admin.action.arms.read`. Its mail subjects and bodies are the texts of its arms (rule 5.6b), and a
+  blinded reader of the action could read them there (`ActionTranslationAdapter` now leaves out the actions
+  `ActionBlinding` hides).
+
+- Fixed (test data): the QA page `qa-feedback` survives its own export and import. `QaFrontendGoldenFixture` no
+  longer stores a `name` property on its `form-log` section, a field that style does not have, which made the import
+  validation refuse the page's `3.0` bundle; `QaFrontendGoldenFixtureSmokeTest` asserts every seeded property is a
+  field of its style.
+
+- Changed (task `2026-12-04-text-store`, part 8: one error contract on every call, F515): every error answer names a
+  code in `error` and carries the text in `message`. `ServiceException` and `ApiResponseFormatter::formatError()` refuse
+  an `error` that does not match `ServiceException::CODE_PATTERN` (`^[a-z][a-z0-9_]{0,63}$`), and
+  `tests/Unit/Architecture/ErrorCodeShapeTest.php` fails on a literal sentence under `src/`. The admin refusals that
+  answered a sentence in `error` (426 calls) now answer a code with the same English text in `message`
+  (`ServiceException::withText`, `formatError(..., message: ...)`); the `BaseService` helpers answer `not_found`,
+  `forbidden`, `bad_request`, `unauthorized`, `validation_failed` or `conflict` unless the caller names a code;
+  `DataQueryException` answers `data_query_invalid`, `FormListStateException` its `reason`, `FormListConfigException`
+  `invalid_list_config`. The listener and `formatThrowable()` answer `request_invalid` (400, `Request validation
+  failed`), `invalid_argument` (400), the code of an HTTP status (`not_found`, `method_not_allowed`, …, else
+  `http_<status>`) and `internal_error` (500, the generic text outside debug). Catch-all controller blocks answer
+  `formatThrowable($e)`: a caught `ServiceException` keeps its own status and code instead of a forced 500.
+  `getMessage()` of a `ServiceException` is the code; `displayText()` is the text for logs and CLI output. A client
+  reads `message` and branches on `error`. Docs: `docs/developer/05-api-patterns.md`. A `plugin.json` that fails
+  validation answers `422 plugin_manifest_invalid` with the problems in `data.errors` (`PluginManifestLoader`; it was a
+  500 after the catch-all change). A list's `list_error.message` in the page payload is the text to show (a visitor
+  refusal in the page's language), no longer the code.
+
+- Changed (task `2026-12-04-text-store`, part 1: the text store, first slice; contract:
+  `concepts/work/2026-12-04-text-store/contract.md`): every text a person reads is one row of `texts` (owner kind, owner
+  id, text key, language) and every other field value one row of `section_properties` or `page_properties`;
+  `Version20261209075307` copies the rows of `pages_fields_translation` and `sections_fields_translation` and drops both
+  tables. `fields.display` is `fields.translatable`. Languages are numbered from 1 (de-CH 1, en-GB 2): the `all` row and
+  `Language::INDEPENDENT_ID` are gone, so a property has no language and a data cell may have none (`data_cells.id` and a
+  nullable `id_languages`; the chain is the requested language, the cell without a language, the effective default;
+  `DataQueryEngine::ENGINE_VERSION` 5). `TextStore`, `PropertyStore`, `FieldValueStore`, `StructureTexts` and `TextKey`
+  are the only writers and the one place of the key rules (a key is at most 191 bytes: `400 text_key_too_long`; a text
+  in a language that does not exist: `400 language_unknown`). The five settings of a section (`condition`,
+  `data_config`, `css`, `css_mobile`, `debug`) are fields linked to every style and properties of the section, and
+  `global_fields` is gone from the admin answer, the page payload, the snapshot and the bundles. The label of an option or
+  a list column is a text of the item (`options.<value>`, `list_columns.<field>`; `item_texts` in an answer, `itemTexts` in
+  a save); the field `option_labels` is gone. Page and section bundles are `selfhelp/page-bundle` and
+  `selfhelp/section-bundle` version `3.0` (`400 bundle_format`, `bundle_version`, `bundle_reference`; `BundleReferences`
+  replaces `PageBundleOwnerTokens`). The Translations routes list the kind `section` (one unit per section text, however
+  many pages show it, with `context_page_ids` and an optional `context_page_id` on a write) and the page texts as
+  `text:page:<id>:<key>`. Every page field is versioned (`VERSIONED_PAGE_FIELDS` is removed; the search visibility is
+  read from the published copy). Removed: `TranslatableWriteGuard`, `language_independent_not_translatable`, the two
+  translation repositories and entities (`deptrac.baseline.yaml` is empty again). Samples: `docs/reference/api/04-admin-pages-sections.md`,
+  `docs/reference/api/25-admin-translations.md`, `docs/developer/cms-translation.md`.
+- Changed (task `2026-12-04-text-store`, part 2: the other owners, Translations and bundles; contract:
+  `concepts/work/2026-12-04-text-store/contract.md`): the words inside the other structured properties are texts of their
+  items too (`fields_map.<field_key>`, `list_controls.<id>` and `list_controls.<id>.option.<value>`, `quick_actions.<id>` and
+  `quick_actions.<id>.confirm`, `slider_marks_values.<value>`, `range_slider_marks_values.<value>`,
+  `data_config.<scope>.fields.<field_holder>.not_found_text`); a text member inside such a property is refused
+  (`400 text_in_structure`), so is an item without an id (`400 structure_item_id_missing`); the field `fields_map_labels`
+  is gone and the slider marks are properties. The label, description and aria label of a menu item (owner `navigation_item`),
+  the logo alt (`navigation_settings`, owner id 0), the alt of an asset (`asset`), the texts of an action (`action`) and the
+  global values (`global`, owner id 0) are rows of `texts`: `Version20261209182708` copies them and drops
+  `navigation_menu_item_translations`, `action_translations`, `navigation_menu_items.label`, `navigation_settings.logo_alt`,
+  `assets.alt` and the `global_values` field of the global-values page. An action save with a literal text or an index key
+  answers `400`. An asset answer carries `translations: [{ language_id, locale, alt }]` and an upload or edit sends the
+  multipart field `translations` (a JSON list). The global values are read and written through `GET` and `PUT
+  /admin/texts/global` and `GET /admin/texts/global/history` (new rights `admin.text.read`, `admin.text.update`). The
+  Translations screen lists eight kinds (`action`, `asset`, `global`, `navigation_item`, `navigation_settings`, `page`,
+  `record`, `section`; unit id `text:<kind>:<owner id>:<key>`, a record cell `record:<table id>:<row id>:<column>`), each with
+  its owner's rights (`TranslationAccess`: a page reader
+  without `admin.language.read` opens the list); XLIFF and CSV carry the new unit ids, the texts of the child items of a
+  structured property included (`list_controls.<id>.option.<value>`, `data_config.<scope>.fields.<field_holder>.not_found_text`).
+  Bundles: menus, assets and actions are
+  `selfhelp/navigation-bundle`, `selfhelp/asset-bundle` and (new) `selfhelp/action-bundle`, version `3.0`, with the envelope
+  and the refusals of part 1 and an all-or-nothing import (a menu item that names an unknown page answers `400
+  bundle_reference` and creates nothing, before it was skipped; an asset whose uuid exists is kept and listed as
+  `already_present`); the references are `@page:`, `@asset:`, `@group:`, `@table:` and `@section:`, made by
+  `BundleReferences` for every kind. New routes: `GET /admin/actions/export`, `POST /admin/actions/import`. The revision
+  journal has the kinds `navigation_menu`, `navigation_settings` and `global_values`; a page render reads its texts in
+  batches (a number of `texts` queries that does not grow with the sections or the options). The section exporter writes a text
+  as stored, also when it equals the default of the style. Samples: `docs/reference/api/06-admin-assets.md`,
+  `docs/reference/api/14-admin-actions.md`, `docs/reference/api/25-admin-translations.md`,
+  `docs/developer/29-navigation-menu-builder.md`, `docs/developer/09-asset-management.md`,
+  `docs/reference/styles/_conventions.md`.
+- Changed (task `2026-12-04-text-store`, part 3: system texts, server messages and plugin texts; contract:
+  `concepts/work/2026-12-04-text-store/contract.md`): the built-in texts of the server, the web app, the mobile app and
+  the mails are one catalogue, `config/texts/{server,web,mobile,mail}.yaml` (English default, shipped German where it
+  exists), generated as `docs/reference/system-texts.json` by `app:texts:export [--check]`. An administrator overrides a
+  text in any language, the default included (owner `system` of `texts`): `GET` and `PUT /admin/texts/system`
+  (`admin.text.read`, `admin.text.update`; `400 system_text_unknown`, `language_unknown`, `placeholder_missing` when a
+  mail text drops its link placeholder). A text is the override in the requested language, else the shipped text of that
+  language, else the override and then the shipped text of the effective default language, else English. The clients read
+  their texts from the public `GET /texts/{audience}` (`web` or `mobile`, the request language; cached, cleared and
+  announced with the new sync tag `texts` on `sync/public` after an override or a plugin enable, disable, update or
+  uninstall). An error answer carries the code in `error`, the text in the request language in `message` and the key in
+  `meta.message_key` (`ServiceException::keyed`, `MessageText`; resolved only in `ApiResponseFormatter`). The mails read
+  their subject and body from the system texts `mail.<type>.subject|body` in the recipient's language: the mail-config
+  fields `subject`/`body` and `templates/emails/` are gone (`Version20261210100452`). The mobile update texts are the
+  system texts `mobile.*` (the 426 keeps its nine wire names): the page `sh-mobile-config` and its page type
+  `mobile_config` stay without fields, and the configuration editor shows the `mobile.update_*` system texts in place
+  (`Version20261210101012` deletes the nine fields, their links and the page's texts). A form's condition is rechecked on submit in the request language (F505). Plugins: plugin
+  API `0.6.0` adds manifest `texts[]` and `settings[].translatable` (a string setting with an `audience` and an English
+  `default`, never a secret or an `envOverride`), and `PluginTextServiceInterface` for the texts of plugin items (owner
+  `res:<type>`; removed when the plugin is purged). The Translations screen lists two more kinds: `system`
+  (`text:system:0:<key>`, the default language is a target) and `resource` (`text:res:<type>:<id>:<key>`, with the text
+  rights and the item rights of `rightsFor`). The minimum and recommended mobile release is `0.3.0`. Samples:
+  `docs/reference/api/26-texts.md`, `docs/reference/api/25-admin-translations.md`, `docs/developer/05-api-patterns.md`.
 - Changed (refactor, task `2026-12-08-architecture-cleanup`, part 10): the platform
   classes over 800 lines are split by job (F577); routes, payloads, permissions,
   status codes, messages, exported files and stored rows are unchanged.
@@ -214,7 +325,7 @@ tables is copied. `supports.frontend` is `>=0.2.0 <0.3.0`.
     an entry style's `data_config` (`data_config_table_binding`) is removed (user, 2026-12-07). Tests:
     `FormListTemplatePortabilityTest::testTheDataConfigTableOfADataContainerAndALoopTravelsAsATokenAndRelinksToTheRows`,
     `PageBundleShapeTest` (renamed from `PageBundleOldShapesTest`).
-  - Removed: `config/schemas/jobs/email_job.json` and `task_job.json` (they described the removed `jsonLogic`
+  - Removed: the job schemas `email_job.json` and `task_job.json` (they described the removed `jsonLogic`
     wrapper; nothing loaded them). The cross-client fixture `tests/fixtures/form-list/row-conditions.json` no longer
     carries `"meta": null` (the server no longer sends the field).
 
@@ -2371,7 +2482,7 @@ and carry per-platform menu icons and render types. See
   `PagesFieldsTranslationRepository::fetchPropertyFieldsForPages`, batched to
   avoid N+1); the ACL page-definition response schema documents the new optional
   fields. ACL filtering is unchanged.
-- **Example bundle.** Ships `docs/examples/cms-in-cms/team-members.bundle.json`
+- **Example bundle.** Ships `team-members.bundle.json` (it moved from the docs folder to the examples of the frontend repository)
   (the canonical Team Members CMS-in-CMS app: form + public/admin list+detail,
   data table with sample rows), surfaced read-only via the new
   `GET /admin/pages/examples` route (migration `Version20260630132428`,
@@ -2498,7 +2609,7 @@ and the recipe
   raw SQL edit or restored backup can't leave a self-inconsistent route table. The
   resolver also defensively fails on same-shape dynamic ambiguity at resolve time
   (not only at write time).
-- **Example bundle.** `docs/examples/cms-in-cms/team-members.bundle.json` — a
+- **Example bundle.** `team-members.bundle.json` — a
   **self-contained** importable Team-Members app (form-owned table via
   `@section:team-members-form`, sample rows, admin delete, fully translatable;
   five pages: create form + public list/detail + admin list/detail). Not

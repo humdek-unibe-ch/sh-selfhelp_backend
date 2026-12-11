@@ -13,8 +13,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Release-manifest floor for the current wave (core 0.2.0: the December revision rework; plugin API 0.5.0;
- * the frontend that adopts the new screens and routes and the one-shape contracts of the leftover cleanup is 0.2.2).
+ * Release-manifest floor for the current wave (core 0.3.0: the text store wave; plugin API 0.6.0;
+ * the frontend that reads the error code in `error`, the system texts and the `3.0` bundles is 0.3.0).
  * Registry pairing uses supports.frontend (not shared SemVer alone).
  * Mobile pairing is intentionally one-directional via mobile supports.core.
  *
@@ -26,32 +26,31 @@ final class ReleaseManifestWaveTest extends TestCase
 {
     use \App\Tests\Support\NarrowsJson;
 
-    private const CORE_VERSION = '0.2.0';
-    private const PLUGIN_API_VERSION = '0.5.0';
+    private const CORE_VERSION = '0.3.0';
+    private const PLUGIN_API_VERSION = '0.6.0';
 
-    public function testSupportsFrontendRequires022ForCore020(): void
+    public function testSupportsFrontendRequires030ForCore030(): void
     {
         $manifest = $this->loadManifest();
         self::assertSame('core', $manifest['kind'] ?? null);
         $supports = self::asArray($manifest['supports'] ?? null);
-        self::assertSame('>=0.2.2 <0.3.0', $supports['frontend'] ?? null);
+        self::assertSame('>=0.3.0 <0.4.0', $supports['frontend'] ?? null);
         self::assertSame('>=1.7.0', $supports['manager'] ?? null);
         self::assertSame(self::PLUGIN_API_VERSION, $manifest['pluginApiVersion'] ?? null);
     }
 
-    public function testCore020WithFrontend022IsSupportedByDeclaredRange(): void
+    public function testCore030WithFrontend030IsSupportedByDeclaredRange(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertTrue($this->satisfiesPre1Range('0.2.2', $range));
-        self::assertTrue($this->satisfiesPre1Range('0.2.7', $range), 'a patch of the same minor pairs');
+        self::assertTrue($this->satisfiesPre1Range('0.3.0', $range));
+        self::assertTrue($this->satisfiesPre1Range('0.3.7', $range), 'a patch of the same minor pairs');
     }
 
-    public function testCore020RejectsFrontendBelow022AndFromTheNextMinor(): void
+    public function testCore030RejectsFrontendBelow030AndFromTheNextMinor(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertFalse($this->satisfiesPre1Range('0.1.79', $range), 'the frontend of the last 0.1 wave does not know the new routes');
-        self::assertFalse($this->satisfiesPre1Range('0.2.1', $range), 'a 0.2.1 frontend still sends the retired request shapes');
-        self::assertFalse($this->satisfiesPre1Range('0.3.0', $range), 'every pre-1.0 minor is breaking');
+        self::assertFalse($this->satisfiesPre1Range('0.2.2', $range), 'a 0.2.x frontend reads `error` as text');
+        self::assertFalse($this->satisfiesPre1Range('0.4.0', $range), 'every pre-1.0 minor is breaking');
     }
 
     public function testTheHostDeclarationsAgreeWithTheManifestAndTheChangelog(): void
