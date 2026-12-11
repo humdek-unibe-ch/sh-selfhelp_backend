@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Translation\Kind;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\AdminNavigationService;
 use App\Service\CMS\Translation\Rows;
 use App\Service\CMS\Translation\TranslationCaller;
@@ -81,7 +82,7 @@ final class NavigationTranslationAdapter implements TranslationKindAdapter
              INNER JOIN lookups mk ON mk.id = m.id_navigation_menu_key
              INNER JOIN lookups itype ON itype.id = i.id_item_type
              LEFT JOIN pages p ON p.id = i.id_pages
-             INNER JOIN texts t ON t.owner_kind = \'navigation_item\' AND t.owner_id = i.id
+             INNER JOIN texts t ON t.id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'navigation_item'") . ' AND t.owner_id = i.id
              WHERE (i.id_pages IS NULL OR p.deleted_at IS NULL)' . ($itemIds === null ? '' : ' AND i.id IN (:ids)') . '
              ORDER BY i.id, t.id_languages',
             $itemIds === null ? [] : ['ids' => $itemIds],

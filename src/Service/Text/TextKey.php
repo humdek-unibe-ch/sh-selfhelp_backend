@@ -13,7 +13,8 @@ use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The shape of a text key and of an owner kind (`texts.text_key`, `texts.owner_kind`).
+ * The shape of a text key and of an owner kind (`texts.text_key`, and the `lookup_code` of the lookup group
+ * `textOwnerKinds` that `texts.id_text_owner_kinds` points at, D263).
  *
  * A key is ASCII and compared byte for byte: a field name (`label`) or a key of a structured property
  * (`options.A`, see {@see StructureTexts}), whose segments are percent-encoded so a person's value (`Ja/Nein`, `ä`)
@@ -24,7 +25,7 @@ final class TextKey
     /** The width of `texts.text_key` in bytes. */
     public const MAX_BYTES = 191;
 
-    /** The width of `texts.owner_kind` in bytes. */
+    /** The longest owner kind code in bytes (`res:` and a 64-byte resource type fit; `lookups.lookup_code` holds 100). */
     public const MAX_OWNER_KIND_BYTES = 80;
 
     /** The answer code of a key that does not fit the column. */

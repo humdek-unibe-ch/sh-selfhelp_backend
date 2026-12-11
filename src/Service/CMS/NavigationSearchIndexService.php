@@ -10,6 +10,7 @@ namespace App\Service\CMS;
 use App\Entity\Page;
 use App\Entity\PageSearchIndex;
 use App\Repository\LanguageRepository;
+use App\Repository\LookupCodeSql;
 use App\Repository\PageRepository;
 use App\Repository\PageSearchIndexRepository;
 use App\Service\Core\BaseService;
@@ -207,10 +208,13 @@ class NavigationSearchIndexService extends BaseService
     {
         $connection = $this->entityManager->getConnection();
 
-        $titleSql = <<<'SQL'
+        $pageKind = LookupCodeSql::textOwnerKindId("'page'");
+        $sectionKind = LookupCodeSql::textOwnerKindId("'section'");
+
+        $titleSql = <<<SQL
             SELECT t.content
             FROM texts t
-            WHERE t.owner_kind = 'page'
+            WHERE t.id_text_owner_kinds = {$pageKind}
               AND t.owner_id = :pageId
               AND t.id_languages = :langId
               AND t.text_key IN ('title', 'name')
@@ -219,10 +223,10 @@ class NavigationSearchIndexService extends BaseService
             SQL;
         $title = $connection->fetchOne($titleSql, ['pageId' => $pageId, 'langId' => $languageId]);
 
-        $descriptionSql = <<<'SQL'
+        $descriptionSql = <<<SQL
             SELECT t.content
             FROM texts t
-            WHERE t.owner_kind = 'page'
+            WHERE t.id_text_owner_kinds = {$pageKind}
               AND t.owner_id = :pageId
               AND t.id_languages = :langId
               AND t.text_key IN ('description', 'meta_description')
@@ -239,7 +243,7 @@ class NavigationSearchIndexService extends BaseService
             SELECT t.content
             FROM texts t
             INNER JOIN rel_pages_sections ps ON ps.id_sections = t.owner_id
-            WHERE t.owner_kind = 'section'
+            WHERE t.id_text_owner_kinds = {$sectionKind}
               AND ps.id_pages = :pageId
               AND t.id_languages = :langId
               AND t.text_key NOT IN ({$excluded})

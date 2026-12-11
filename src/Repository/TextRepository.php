@@ -47,7 +47,7 @@ class TextRepository extends ServiceEntityRepository
             return [];
         }
 
-        $sql = 'SELECT owner_id, text_key, id_languages, content FROM texts WHERE owner_kind = :kind AND owner_id IN (:owners)';
+        $sql = 'SELECT owner_id, text_key, id_languages, content FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id IN (:owners)';
         $params = ['kind' => $ownerKind, 'owners' => $ownerIds];
         $types = ['owners' => ArrayParameterType::INTEGER];
         if ($languageIds !== null) {
@@ -88,7 +88,7 @@ class TextRepository extends ServiceEntityRepository
     {
         $keys = [];
         foreach ($this->connection()->fetchAllAssociative(
-            'SELECT text_key, id_languages FROM texts WHERE owner_kind = :kind AND owner_id = :owner ORDER BY text_key, id_languages',
+            'SELECT text_key, id_languages FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :owner ORDER BY text_key, id_languages',
             ['kind' => $ownerKind, 'owner' => $ownerId],
         ) as $row) {
             $keys[self::stringOf($row['text_key'] ?? '')][] = self::intOf($row['id_languages'] ?? 0);
@@ -106,7 +106,7 @@ class TextRepository extends ServiceEntityRepository
     {
         return array_map(
             static fn (mixed $id): int => self::intOf($id),
-            $this->connection()->fetchFirstColumn('SELECT DISTINCT owner_id FROM texts WHERE owner_kind = :kind ORDER BY owner_id', ['kind' => $ownerKind]),
+            $this->connection()->fetchFirstColumn('SELECT DISTINCT owner_id FROM texts WHERE ' . self::ownerKindIs() . ' ORDER BY owner_id', ['kind' => $ownerKind]),
         );
     }
 
@@ -118,7 +118,7 @@ class TextRepository extends ServiceEntityRepository
     public function ownersContaining(string $ownerKind, string $key, string $search): array
     {
         return array_map(self::intOf(...), $this->connection()->fetchFirstColumn(
-            "SELECT DISTINCT owner_id FROM texts WHERE owner_kind = :kind AND text_key = :key AND content LIKE :search ESCAPE '!' ORDER BY owner_id",
+            'SELECT DISTINCT owner_id FROM texts WHERE ' . self::ownerKindIs() . " AND text_key = :key AND content LIKE :search ESCAPE '!' ORDER BY owner_id",
             ['kind' => $ownerKind, 'key' => $key, 'search' => '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'],
         ));
     }
@@ -127,8 +127,8 @@ class TextRepository extends ServiceEntityRepository
     public function upsert(string $ownerKind, int $ownerId, string $key, int $languageId, string $content): void
     {
         $this->connection()->executeStatement(
-            'INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) '
-            . 'VALUES (:kind, :owner, :key, :language, :content, :now) AS incoming '
+            'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) '
+            . 'VALUES (' . LookupCodeSql::textOwnerKindId(':kind') . ', :owner, :key, :language, :content, :now) AS incoming '
             . 'ON DUPLICATE KEY UPDATE content = incoming.content, updated_at = incoming.updated_at',
             [
                 'kind' => $ownerKind,
@@ -147,13 +147,13 @@ class TextRepository extends ServiceEntityRepository
     {
         if ($languageId === null) {
             return (int) $this->connection()->executeStatement(
-                'DELETE FROM texts WHERE owner_kind = :kind AND owner_id = :owner AND text_key = :key',
+                'DELETE FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :owner AND text_key = :key',
                 ['kind' => $ownerKind, 'owner' => $ownerId, 'key' => $key],
             );
         }
 
         return (int) $this->connection()->executeStatement(
-            'DELETE FROM texts WHERE owner_kind = :kind AND owner_id = :owner AND text_key = :key AND id_languages = :language',
+            'DELETE FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :owner AND text_key = :key AND id_languages = :language',
             ['kind' => $ownerKind, 'owner' => $ownerId, 'key' => $key, 'language' => $languageId],
         );
     }
@@ -166,7 +166,7 @@ class TextRepository extends ServiceEntityRepository
      */
     public function deleteKeysWithPrefixExcept(string $ownerKind, int $ownerId, string $prefix, array $keep): int
     {
-        $sql = 'DELETE FROM texts WHERE owner_kind = :kind AND owner_id = :owner AND text_key LIKE :prefix';
+        $sql = 'DELETE FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :owner AND text_key LIKE :prefix';
         $params = ['kind' => $ownerKind, 'owner' => $ownerId, 'prefix' => self::likeEscape($prefix) . '%'];
         $types = [];
         if ($keep !== []) {
@@ -182,7 +182,7 @@ class TextRepository extends ServiceEntityRepository
     public function deleteOwner(string $ownerKind, int $ownerId): int
     {
         return (int) $this->connection()->executeStatement(
-            'DELETE FROM texts WHERE owner_kind = :kind AND owner_id = :owner',
+            'DELETE FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :owner',
             ['kind' => $ownerKind, 'owner' => $ownerId],
         );
     }
@@ -190,7 +190,7 @@ class TextRepository extends ServiceEntityRepository
     /** Removes every text of every owner of a kind. */
     public function deleteOwnerKind(string $ownerKind): int
     {
-        return (int) $this->connection()->executeStatement('DELETE FROM texts WHERE owner_kind = :kind', ['kind' => $ownerKind]);
+        return (int) $this->connection()->executeStatement('DELETE FROM texts WHERE ' . self::ownerKindIs(), ['kind' => $ownerKind]);
     }
 
     /**
@@ -200,10 +200,16 @@ class TextRepository extends ServiceEntityRepository
     public function copyOwner(string $ownerKind, int $fromId, int $toId): int
     {
         return (int) $this->connection()->executeStatement(
-            'INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) '
-            . 'SELECT owner_kind, :to, text_key, id_languages, content, :now FROM texts WHERE owner_kind = :kind AND owner_id = :from',
+            'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at) '
+            . 'SELECT id_text_owner_kinds, :to, text_key, id_languages, content, :now FROM texts WHERE ' . self::ownerKindIs() . ' AND owner_id = :from',
             ['kind' => $ownerKind, 'from' => $fromId, 'to' => $toId, 'now' => gmdate('Y-m-d H:i:s')],
         );
+    }
+
+    /** The filter on the owner kind; the statement binds the kind code as `:kind`. */
+    private static function ownerKindIs(): string
+    {
+        return 'id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':kind');
     }
 
     private function connection(): \Doctrine\DBAL\Connection

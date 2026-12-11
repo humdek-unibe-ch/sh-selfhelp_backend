@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Translation\Kind;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionBlinding;
 use App\Service\Action\ActionKeyService;
 use App\Service\Action\ActionQueuedJobService;
@@ -110,10 +111,10 @@ final class ActionTranslationAdapter implements TranslationKindAdapter
         }
 
         $rows = $connection->fetchAllAssociative(
-            "SELECT owner_id AS action_id, text_key AS translation_key, id_languages AS language_id, content
+            'SELECT owner_id AS action_id, text_key AS translation_key, id_languages AS language_id, content
              FROM texts
-             WHERE owner_kind = 'action' AND owner_id IN (:ids)
-             ORDER BY owner_id, text_key, id_languages",
+             WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'action'") . ' AND owner_id IN (:ids)
+             ORDER BY owner_id, text_key, id_languages',
             ['ids' => array_keys($actions)],
             ['ids' => ArrayParameterType::INTEGER],
         );

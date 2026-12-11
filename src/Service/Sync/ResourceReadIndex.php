@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\Sync;
 
 use App\Plugin\Resource\ResourceFieldMap;
+use App\Repository\LookupCodeSql;
 use App\Repository\SectionRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Effective\EffectivePage;
@@ -176,7 +177,7 @@ final class ResourceReadIndex
             . ' FROM texts t'
             . ' JOIN sections s ON s.id = t.owner_id'
             . ' JOIN styles st ON st.id = s.id_styles'
-            . " WHERE t.owner_kind = 'section' AND st.name IN (?) AND t.text_key IN (?)",
+            . ' WHERE t.id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'section'") . ' AND st.name IN (?) AND t.text_key IN (?)',
             [array_keys($map), array_values($fieldNames), array_keys($map), array_values($fieldNames)],
             [ArrayParameterType::STRING, ArrayParameterType::STRING, ArrayParameterType::STRING, ArrayParameterType::STRING],
         );
