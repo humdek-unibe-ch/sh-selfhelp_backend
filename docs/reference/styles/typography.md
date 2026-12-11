@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 typography styles (`@selfhelp/shared` `typography` category).
-Last verified: 2026-06-29.
+Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `size`, `radius` and the `label` of `fieldset` instead of the names the seed does not link); 2026-06-29.
 Source of truth: `src/types/styles/typography.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Typography styles render text — headings, paragraphs, quotes, code, and rich
@@ -41,7 +41,7 @@ semantic heading level on both platforms; `color` tints the heading;
 
 **Developers.** Renders `<Text>`. The `text` field is `textarea`, so it carries full block HTML (headings, lists, paragraphs, alignment, links). Web renders the real block structure via `renderRichBlock` (`sanitizeHtmlForBlock` — DOMPurify-cleaned, block tags **kept**) inside a `<Text component="div">` when the content has markup, so nested blocks stay valid HTML; a plain string passes straight through inline. Mobile still parses the inline subset with `parseInlineRich` + `<InlineText>` (block tags degrade to inline there). `web_text_span` renders inline (`<span>`) only for plain content; `web_text_inherit` inherits parent typography; gradient needs `web_text_gradient`.
 
-**Distinctive fields.** `text` (the copy, `textarea` — full rich text: headings/lists/links/alignment + inline marks), `web_text_font_weight`, `web_text_font_style`, `web_text_text_decoration`, `web_text_text_transform`, `text_align`, `web_text_variant` (default/gradient), `web_text_gradient`, `web_text_truncate`, `web_text_line_clamp`, `web_text_inherit`, `web_text_span`, `web_size`, `color`.
+**Distinctive fields.** `text` (the copy, `textarea` — full rich text: headings/lists/links/alignment + inline marks), `web_text_font_weight`, `web_text_font_style`, `web_text_text_decoration`, `web_text_text_transform`, `text_align`, `web_text_variant` (default/gradient), `web_text_gradient`, `web_text_truncate`, `web_text_line_clamp`, `web_text_inherit`, `web_text_span`, `size`, `color`.
 
 **Children.** No.
 
@@ -113,7 +113,7 @@ platform.
 
 **Developers.** Renders `<Kbd>{label}</Kbd>`.
 
-**Distinctive fields.** `label` (key text), `web_size`.
+**Distinctive fields.** `label` (key text), `size`.
 
 **Children.** No.
 
@@ -141,7 +141,7 @@ platform.
 
 **Developers.** Renders `<Fieldset legend disabled>`; `disabled` cascades to nested inputs.
 
-**Distinctive fields.** `legend` (group title), `label`, `web_fieldset_variant`, `web_radius`, `disabled`.
+**Distinctive fields.** `label` (the legend: the group title), `web_fieldset_variant`, `radius`, `disabled`.
 
 **Children.** Yes.
 

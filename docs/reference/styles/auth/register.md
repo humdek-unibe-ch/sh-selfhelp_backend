@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 (backend `RegistrationService`, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-06-04.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-04.
 Source of truth: `App\Service\Auth\RegistrationService`, `migrations/Version20260604111011.php` (+ the baseline auth seed), `IRegisterStyle` in `@selfhelp/shared`, and `RegisterStyle.tsx`.
 
 ## Summary
@@ -21,12 +21,12 @@ success alert plus two navigation buttons.
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Defaults marked
+`translatable`: `1` = translatable content, `0` = internal config. Defaults marked
 **(seeded)** are pinned by this repo's migrations; the rest show the frontend
 fallback used when the field is empty (the live `admin/styles/schema` endpoint
 is authoritative for DB defaults).
 
-| Field | Type | `display` | Default | Purpose |
+| Field | Type | `translatable` | Default | Purpose |
 |-------|------|-----------|---------|---------|
 | `title` | text | 1 | `Registration` | Form heading. |
 | `label_user` | text | 1 | `Email` | Email input label/placeholder. |

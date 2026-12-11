@@ -3,13 +3,13 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 interactive styles (`@selfhelp/shared` `interactive` category).
-Last verified: 2026-06-22.
+Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed; the cosmetic props are named as the seed links them (`size`, `radius`)); 2026-06-22.
 Source of truth: `src/types/styles/interactive.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Interactive styles are buttons, links, badges, and status chrome. Read
 [`_conventions.md`](./_conventions.md) first; common fields and standard Mantine
-cosmetic props (`web_size`, `color`, `web_radius`,
-`web_variant`, icons) are not repeated below.
+cosmetic props (`size`, `color`, `radius`,
+`variant` / `web_variant`, icons) are not repeated below.
 
 ---
 
@@ -161,7 +161,7 @@ web-only. Can also contain child sections.
 
 **Developers.** Renders `<Indicator>` around its child. `web_indicator_processing` animates it; `web_indicator_disabled` hides it.
 
-**Distinctive fields.** `label` (count), `web_indicator_position`, `web_indicator_size`, `web_indicator_offset`, `web_indicator_inline`, `web_indicator_processing`, `web_indicator_disabled`, `web_border`, `web_radius`, `color`.
+**Distinctive fields.** `label` (count), `web_indicator_position`, `web_indicator_size`, `web_indicator_offset`, `web_indicator_inline`, `web_indicator_processing`, `web_indicator_disabled`, `web_border`, `radius`, `color`.
 
 **Children.** Yes.
 

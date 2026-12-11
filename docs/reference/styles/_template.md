@@ -22,9 +22,9 @@ One or two sentences: what the style renders and when an author would use it.
 
 ## Fields
 
-List **every** field the style owns. Mark `display`: `1` = translatable content, `0` = internal config. Pin defaults only where this page is the source for them; otherwise point to the live schema.
+List **every** field the style owns. Mark `translatable`: `1` = translatable content, `0` = internal config. Pin defaults only where this page is the source for them; otherwise point to the live schema.
 
-| Field | Type | `display` | Default | Purpose |
+| Field | Type | `translatable` | Default | Purpose |
 |-------|------|-----------|---------|---------|
 | `field_name` | text | 1 | `…` | … |
 

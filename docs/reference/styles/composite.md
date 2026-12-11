@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 composite styles (`@selfhelp/shared` `composite` category).
-Last verified: 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
+Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `tabs`, `timeline`, `timeline-item`, `list`, `entry-record`, `loop`); 2026-12-09 (the data configuration is the `data_config` property of the section, not `global_fields.data_config`); 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
 Source of truth: `src/types/styles/composite.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Composite styles combine child sections into a richer widget (accordions, tabs,
@@ -63,7 +63,7 @@ the matching item children inside it.
 
 **Developers.** Renders `<Tabs>`; children are `tab` (each contributing a `Tabs.Tab` + `Tabs.Panel`). `web_tabs_grow` / `web_tabs_justify` apply to the `Tabs.List` (stretch / alignment); `web_tabs_keep_mounted` keeps inactive panels mounted; `web_tabs_placement` sets the list side when the orientation is vertical (all web-only).
 
-**Distinctive fields.** `web_tabs_variant`, `web_tabs_orientation`, `web_tabs_radius`, `color`, `web_tabs_grow`, `web_tabs_justify`, `web_tabs_keep_mounted`, `web_tabs_placement`, `web_width`, `web_height`.
+**Distinctive fields.** `web_tabs_variant`, `orientation`, `radius`, `color`, `web_tabs_grow`, `web_tabs_justify`, `web_tabs_keep_mounted`, `web_tabs_placement`, `web_width`, `web_height`.
 
 **Children.** Yes (`tab`).
 
@@ -91,7 +91,7 @@ the matching item children inside it.
 
 **Developers.** Renders `<Timeline active>`. `web_timeline_active` marks completed items.
 
-**Distinctive fields.** `web_timeline_bullet_size`, `web_timeline_line_width`, `web_timeline_active`, `web_timeline_align`, `web_timeline_line_variant`, `color`.
+**Distinctive fields.** `web_timeline_bullet_size`, `web_timeline_line_width`, `web_timeline_active`, `web_timeline_align`, `color`. The line variant is a field of each `timeline-item`.
 
 **Children.** Yes.
 
@@ -103,9 +103,9 @@ the matching item children inside it.
 
 **Administrators.** Place inside a `timeline`. Each `timeline-item` is one dot on the line; put the event content in child sections. Use the parent `timeline`'s `web_timeline_active` to mark how many leading items are completed.
 
-**Developers.** Child-only style (placement is enforced by the timeline parent). The web renderer (`TimelineItemStyle`) renders the item's children inside the parent `<Timeline>`; the mobile renderer (`components/styles/composite/TimelineItem.tsx`) renders the event row in the React Native timeline. It carries no presentation fields of its own — bullet/line styling lives on the parent `timeline`.
+**Developers.** Child-only style (placement is enforced by the timeline parent). The web renderer (`TimelineItemStyle`) renders the item's children inside the parent `<Timeline>`; the mobile renderer (`components/styles/composite/TimelineItem.tsx`) renders the event row in the React Native timeline. The parent web `TimelineStyle` renders its items inline and reads the title, bullet icon, line variant and colour from each item; the standalone `TimelineItemStyle` is only the fallback for an item dispatched directly (it draws the title and the children).
 
-**Distinctive fields.** None beyond the common fields; styling is inherited from the parent `timeline`.
+**Distinctive fields.** `title` (optional event title, translatable), `web_timeline_item_bullet` (bullet icon), `web_timeline_item_line_variant` (solid / dashed / dotted), `color`.
 
 **Children.** Yes (the event content).
 
@@ -119,7 +119,7 @@ the matching item children inside it.
 
 **Developers.** Renders `<List type listStyleType>`; children are `list-item`.
 
-**Distinctive fields.** `web_list_type` (ordered/unordered), `web_list_list_style_type` (marker), `web_spacing`, `web_size`, `web_list_with_padding`, `web_list_center`, `web_list_icon`.
+**Distinctive fields.** `web_list_type` (ordered/unordered), `web_list_list_style_type` (marker), `web_list_spacing` (space between the items), `size`, `web_list_with_padding`, `web_list_center`, `web_list_icon`.
 
 **Children.** Yes (`list-item`).
 
@@ -145,7 +145,7 @@ the matching item children inside it.
 
 **Administrators.** Show a collection of records (e.g. team members, journal entries). Bind it to a data table via the **Data table** property field in the section inspector (Properties panel); lay out how each row looks using child sections, which interpolate the row's fields with `{{field_name}}`. Optional **Filter** accepts a SQL WHERE fragment (route tokens like `{{route.category}}` are validated server-side). **Own entries only** limits rows to the current user (default on). **Scope** prefixes row keys (`scope.name`). **Load as table** wraps each clone in a `<table>` row on web. To make a list/detail pattern, give each row a link to its detail page using `/<base>/{{record_id}}`. The **Create list + detail pages** wizard (Admin → Pages) scaffolds this for you — see [../../cookbook/cms-in-cms-list-detail.md](../../cookbook/cms-in-cms-list-detail.md).
 
-**Data binding (important).** Which rows appear is controlled **only** by the style property fields below — not by **Data configuration** (`global_fields.data_config`).
+**Data binding (important).** Which rows appear is controlled **only** by the style property fields below — not by **Data configuration** (the `data_config` property of the section).
 
 | Task | Where to configure it |
 |------|------------------------|
@@ -187,7 +187,7 @@ There is **no author SQL filter** on this style. The server reads the named rout
 
 **Developers.** `EntryRowResolver::resolveEntryRows()` for `entry-record` builds `AND record_id = <int>` from `load_record_from` + the matched route params, then checks `fixed_filter` via `DataQueryEngine` (F166). The current-file route uses the same filter through `FormListContextResolver::entryRecordContext`. See [27-db-driven-public-routing.md](../../developer/27-db-driven-public-routing.md) and [22-form-lists.md](../api/22-form-lists.md).
 
-**Distinctive fields.** `data_table` (`select-data_table`), `own_entries_only` (checkbox), `load_record_from` (text; route param name, default `record_id`), `fixed_filter` (json; default empty group), `scope` (text). Removed: `url_param`, author `filter`.
+**Distinctive fields.** `data_table` (`select-data_table`), `own_entries_only` (checkbox), `load_record_from` (text; route param name, default `record_id`), `fixed_filter` (json; default empty group), `scope` (text). The route parameter is named only through `load_record_from`; there is no author SQL `filter`.
 
 **Children.** Yes.
 
@@ -215,7 +215,7 @@ There is **no author SQL filter** on this style. The server reads the named rout
 
 **Developers.** Server-hydrated repeater, same mechanism as `entry-list`: the backend clones the child template once per row and flattens the row's keys into the interpolation data, so `{{key}}` resolves per item (see `SectionTreeProcessor::processSectionsRecursively`). Rows come from the first `data_config` entry when one is bound; otherwise from the style's `loop` field — a static JSON array of row objects that is itself interpolated before decoding, so it may reference parent scopes. No rows means no children. Like the other holders it must **not** overwrite the read-only `route` interpolation scope, so child sections can still reference `{{route.*}}` URL params inside a loop.
 
-**Distinctive fields.** `loop` (static JSON array of row objects, e.g. `[{"title":"First"},{"title":"Second"}]`); binding via `data_config` takes precedence.
+**Distinctive fields.** `loop` (static JSON array of row objects, e.g. `[{"title":"First"},{"title":"Second"}]`); binding via `data_config` takes precedence; `scope` (text; when set, a prefix for the names of the row keys, `scope.title`).
 
 **Children.** Yes (the per-item template).
 

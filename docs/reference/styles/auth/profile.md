@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (self-service account management, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-06-05.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
 Source of truth: `IProfileStyle` in `@selfhelp/shared`, `ProfileStyle.tsx`, `App\Service\Auth\ProfileService`, and `App\Controller\Api\V1\Auth\ProfileController`.
 
 ## Summary
@@ -42,7 +42,7 @@ The account-info panel renders read-only user data returned by the backend.
 
 ## Fields by panel
 
-`display`: content/label fields are translatable (`1`); appearance toggles are
+`translatable`: content/label fields are translatable (`1`); appearance toggles are
 config (`0`). Exact defaults live in the DB / `admin/styles/schema` endpoint.
 
 ### Account information (read-only)

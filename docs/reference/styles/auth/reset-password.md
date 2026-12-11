@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (auth password-reset flow, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-10-27.
+Last verified: 2026-12-10 (the mail copy is the system texts `mail.recovery.*`); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
 Source of truth: `IResetPasswordStyle` in `@selfhelp/shared`, `ResetPasswordStyle.tsx`, `AuthController::forgotPassword`/`resetPassword`, `PasswordResetService`, `MailTemplateService`, and the seeded `page_routes` (migration `Version20260710093044`).
 
 ## Summary
@@ -16,7 +16,7 @@ the URL:
   link in the recovery email.
 
 The recovery email's **content is not configured on this style**. It is rendered
-from the central mail config (`sh-mail-config` page → `mail_recovery` subject/body)
+from the system texts `mail.recovery.subject` / `mail.recovery.body` (`config/texts/mail.yaml`)
 by `MailTemplateService`, exactly like the validation, welcome, and 2FA emails.
 The recovery email is a **system mail** (`required_system`), so it is delivered
 even when the recipient disabled platform emails in their profile.
@@ -71,18 +71,18 @@ The `user_id` / `token` route parameter names are `snake_case` and identical
 across backend, frontend, and mobile (see
 [27-db-driven-public-routing.md](../../../developer/27-db-driven-public-routing.md)).
 
-The email copy comes from `MailTemplateService` (`mail_recovery_subject` /
-`mail_recovery_body` on the `sh-mail-config` page), **not** from this style's
+The email copy comes from `MailTemplateService` (the system texts
+`mail.recovery.subject` / `mail.recovery.body`), **not** from this style's
 legacy `subject_user` field. The mail is `required_system`, so it bypasses the
 user's email preference. See
 [Authentication APIs](../../api/01-authentication.md#forgot-password-request-a-reset-link).
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Exact defaults
+`translatable`: `1` = translatable content, `0` = internal config. Exact defaults
 live in the DB / `admin/styles/schema` endpoint.
 
-| Field | Type | `display` | Purpose |
+| Field | Type | `translatable` | Purpose |
 |-------|------|-----------|---------|
 | `placeholder` | text | 1 | Placeholder for the email input (request mode). |
 | `label_pw_reset` | text | 1 | Submit button label (request mode). |

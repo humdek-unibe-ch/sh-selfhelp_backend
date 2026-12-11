@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (backend field contract, `@selfhelp/shared` types, frontend/mobile renderers).
-Last verified: 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
+Last verified: 2026-12-09 (part 2 of the text store: the cosmetic props table names the fields the seed links (`size`, `radius`), the new section "Structured properties and their texts" lists the text keys of every structured property, no style links `fields_map_labels`); 2026-12-09 (the field flag is `translatable` (was `display`); the five settings are fields of every style and properties of the section); 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
@@ -15,7 +15,7 @@ once; then each style page only lists its own distinctive fields.
 A style is a reusable CMS building block. At runtime:
 
 - the backend stores it as a row in `styles` (with `id_group`, `description`, and `can_have_children`);
-- it owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `display` flag, a `default_value`, and `help` text;
+- it owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `translatable` flag, a `default_value`, and `help` text;
 - `PageService` serves the page, and `SectionTreeProcessor` renders a **section** that instantiates the style (`PageTextReader` resolves each field's content for the active locale): it evaluates the visibility condition, and recurses into child sections;
 - `@selfhelp/shared` exposes the typed contract (`src/types/styles/<category>.ts`) and the registry entry (`src/registry/styles.registry.ts`);
 - the frontend renders it from `src/app/components/frontend/styles/`, and the mobile app renders the `frontendOnly` styles.
@@ -28,22 +28,24 @@ box, and so on. After you pick a style you fill in its **fields** (text,
 toggles, dropdowns) in the section editor. Some styles are **containers**: you
 drag other sections inside them.
 
-## Field display flag
+## Field translatable flag
 
 Each field is either:
 
-- **`display = 0` (internal / configuration)** — not translated. One value shared across all languages (e.g. a size, a colour, a toggle).
-- **`display = 1` (content)** — translatable. You can enter a different value per language; the visitor sees the value for their active locale.
+- **`translatable = 0` (internal / configuration)** — not translated. One value, stored without a language (`section_properties`, `page_properties` for a page), e.g. a size, a colour, a toggle.
+- **`translatable = 1` (content)** — translatable. You can enter a different value per language (rows of `texts`); the visitor sees the value for their active locale.
+
+(The column was named `display` until 2026-12-09; the name was wrong, because the flag has nothing to do with display.)
 
 ## Field naming, scope, and platform
 
-Field scope has **two independent dimensions** — translatability (`display`) and
+Field scope has **two independent dimensions** — translatability (`translatable`) and
 the name prefix — which the backend collapses into a single four-value `scope` on
 every field of the `admin/styles/schema` and `admin` section responses (computed
 once in `StyleRepository::deriveFieldScope()`). Translatability wins first
-(`display = 1` is always `content`); property fields (`display = 0`) then split by
+(`translatable = 1` is always `content`); property fields (`translatable = 0`) then split by
 prefix. The CMS groups fields by this `scope` and must not re-derive it from the
-name or the `display` flag.
+name or the `translatable` flag.
 
 **No prefix = both platforms.** A property field with no platform prefix applies
 to both web and mobile. There is no separate `shared_` prefix: the cross-platform
@@ -53,7 +55,7 @@ behaviour/data fields (`value`, `name`, `url`). Only `web_` and `mobile_` mark a
 field as platform-specific. (Migration `Version20260622165615` dropped the
 redundant `shared_` prefix from 47 fields — see the reserved-name note below.)
 
-| Field | `display` | Scope | Examples | Meaning |
+| Field | `translatable` | Scope | Examples | Meaning |
 |-------|-----------|-------|----------|---------|
 | translatable copy | `1` | `content` | `label`, `title`, `text`, `placeholder` | Authored content, grouped per language |
 | unprefixed property | `0` | `common` | `value`, `name`, `url`, `size`, `radius`, `spacing`, `color`, `variant` | Cross-platform behaviour, data, **and** presentation (both platforms) |
@@ -99,7 +101,7 @@ There is no `pages.id_platform` — page-level targeting lives only on
 `pageAccessTypes`. A client silently omits styles whose render target excludes
 it; that is not an error.
 
-## Common fields on (almost) every style
+## Common fields on every style
 
 | Field | Type | Purpose |
 |-------|------|---------|
@@ -108,6 +110,8 @@ it; that is not an error.
 | `condition` | condition | A JSON-Logic expression evaluated per request. When it resolves to false the section is hidden (mirrors the backend `ConditionService`). |
 | `debug` | checkbox | When on, the section emits debug data (condition result, resolved variables) for editors. |
 | `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `data-container`, and similar). On **`entry-list` / `entry-record` it must not choose the row table** — use the style's **Data table** property field instead. A `data_config.table` on an entry holder is a helper scope only (ignored for rows at render time); a page bundle still exports it as the `@section:<owner>` token like every other style. See [composite.md#entry-list](./composite.md#entry-list). |
+
+These five fields (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are ordinary fields linked to every style (`SectionSettings`). They are not translatable: a section keeps each one as a property (`section_properties`; an empty value, or `debug` off, is not stored), and the section node of a page, a bundle and a snapshot carries them flat (`css`, `condition`, …) like any other property. There is no `global_fields`.
 
 ## Spacing
 
@@ -125,16 +129,57 @@ in the live `admin/styles/schema` endpoint:
 
 | Field | Purpose |
 |-------|---------|
-| `web_size` | Component size — usually `xs`–`xl` (some accept a CSS length). |
+| `size` | Component size — usually `xs`–`xl` (some accept a CSS length). Cross-platform (both renderers). |
 | `color` | Semantic theme colour key (e.g. `blue`, `red`); mapped to Mantine `color` on web and HeroUI Native colour on mobile (slice 2 / RF-13). Cross-platform (both renderers). |
-| `web_radius` | Corner radius — `xs`–`xl` or a number. |
-| `web_variant` | Visual variant (e.g. `filled`, `outline`, `light`, `subtle`, `default`). |
+| `radius` | Corner radius — `xs`–`xl` or a number. Cross-platform (both renderers). |
+| `variant` / `web_variant` | Visual variant (e.g. `filled`, `outline`, `light`, `subtle`, `default`). `variant` is the cross-platform field (`button`, `badge`, the system pages); `web_variant` is the web-only one (`input`, `textarea`, `action-icon`, `alert`, `avatar`, `theme-icon`; on `badge` it overrides `variant` on web). |
 | `web_left_icon` / `web_right_icon` | Icon name picked from the icon selector, rendered before/after the content. |
 
 ## Icons
 
 Icon fields (`web_left_icon`, `web_right_icon`, and similar) take an icon
 name from the bundled Tabler icon set, chosen through the admin icon picker.
+
+## Structured properties and their texts
+
+A structured property (a list of options, columns, controls, marks, … stored as
+JSON) is language neutral: it is stored once for everybody and is not
+translatable. The words a person reads in it are texts in a language and live in
+the text store under keys that name the **item**, not its position. The field
+declares where they are in `fields.config.text_keys`; `StructureTexts` is the one
+class that reads the declaration ([cms-translation.md](../../developer/cms-translation.md)).
+
+- A text member inside the stored property is refused on save (`400
+  text_in_structure`, `data.field` and `data.member`): the editor writes the text
+  of the key instead. A list (`entry-form-list`, `data-view`) judges its own configuration
+  first, so an admin save of its properties answers the same mistakes (a text member, an item
+  without an id) as `400 invalid_list_config` with one problem per field; the store's refusal
+  is the one of every other style and of every other way to write the property.
+- Every item has an id that keeps its meaning for as long as the item exists. A save with an item
+  without an id is refused (`400 structure_item_id_missing`), and so is a second
+  item with the same id (`400 structure_item_id_duplicate`); a value that is not a list of
+  the declared shape answers `400 invalid_structure`, and an id that makes a key longer than the store
+  allows answers `400 text_key_too_long`. An item whose id changes is a new item (its old texts
+  are removed on save; the server never guesses a rename).
+- A page is served with the resolved text of the active language filled into the
+  item (`label`, `confirm`, `not_found_text`). A plain-value item has no place for its text: the
+  header label of a `fields_map` column is served in the `field_labels` map of the entry-table section
+  (`field_key => header`), which the renderer already reads.
+
+| Property | Style | Item id | Text key (member) |
+|----------|-------|---------|-------------------|
+| `options`, `radio_options`, `combobox_options`, `segmented_control_data` | `select`, `radio`, `combobox`, `segmented-control` | `value` (the code) | `<property>.<value>` (`label`) |
+| `list_columns` | `data-view`, `entry-form-list` | `field` (the input shown) | `list_columns.<field>` (`label`, the column header) |
+| `list_controls` | `data-view`, `entry-form-list` | `id`; a choice: `value` | `list_controls.<id>` (`label`); `list_controls.<id>.option.<value>` (`label` of a choice) |
+| `quick_actions` | `entry-form-list` | `id` | `quick_actions.<id>` (`label`); `quick_actions.<id>.confirm` (`confirm`, the confirmation text) |
+| `fields_map` | `entry-table` | the `field_key` itself (a list of plain values) | `fields_map.<field_key>` (`label`, the column header; without it the header is the column's display name) |
+| `slider_marks_values`, `range_slider_marks_values` | `slider`, `range-slider` | `value` (the position of the mark) | `<property>.<value>` (`label`) |
+| `data_config` | every style (a setting of the section) | `scope`; a field: `field_holder` | `data_config.<scope>.fields.<field_holder>.not_found_text` (`not_found_text`, the message shown when the field has no value) |
+
+The server never makes an id: it refuses an item without one. An id is encoded as one key
+segment (`TextKey::segment()`). Every key of the table is one unit on the Translations screen
+(`text:section:<section_id>:<key>`), a child item's included; `StructureTexts::parseKey()` reads such a key back with the declarations
+([25-admin-translations.md](../api/25-admin-translations.md#units)).
 
 ## Editing content fields in the section editor
 
@@ -208,4 +253,4 @@ Each style entry on a category page has:
 - [style-field-audit.md](./style-field-audit.md) — DB-vs-code field audit and drift report.
 - [style-schema-endpoint.md](../../developer/style-schema-endpoint.md) — the live schema contract (every style + field + default).
 - [section.md](../../developer/section.md) — how sections instantiate styles and resolve field content.
-- [cms-translation.md](../../developer/cms-translation.md) — how translatable (`display = 1`) content is stored and resolved per locale.
+- [cms-translation.md](../../developer/cms-translation.md) — how translatable (`translatable = 1`) content is stored and resolved per locale.

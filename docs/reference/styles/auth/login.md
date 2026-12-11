@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 (auth API, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-10-27.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
 Source of truth: `ILoginStyle` in `@selfhelp/shared`, `LoginStyle.tsx`, the auth login endpoint, `migrations/Version20260604111011.php` (for `label_register`), and `migrations/Version20260619131830.php` (for `subtitle`).
 
 ## Summary
@@ -21,10 +21,10 @@ registration.
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Non-seeded
+`translatable`: `1` = translatable content, `0` = internal config. Non-seeded
 defaults are the frontend fallback used when the field is empty.
 
-| Field | Type | `display` | Default | Purpose |
+| Field | Type | `translatable` | Default | Purpose |
 |-------|------|-----------|---------|---------|
 | `login_title` | text | 1 | `Welcome back!` | Form heading. |
 | `subtitle` | text | 1 | `` (empty) | Optional subtitle under the title; hidden when empty. |

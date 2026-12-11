@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 (auth two-factor flow, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-10-27.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
 Source of truth: `ITwoFactorAuthStyle` in `@selfhelp/shared`, `TwoFactorAuthStyle.tsx`, and `AuthController::twoFactorVerify`.
 
 ## Summary
@@ -40,10 +40,10 @@ text instead of `alert_fail`, with `{minutes}` filled from `data.retry_after`
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Exact defaults
+`translatable`: `1` = translatable content, `0` = internal config. Exact defaults
 live in the DB / `admin/styles/schema` endpoint.
 
-| Field | Type | `display` | Purpose |
+| Field | Type | `translatable` | Purpose |
 |-------|------|-----------|---------|
 | `title` | text | 1 | Form heading. |
 | `text_md` | markdown | 1 | Instructions shown above the input. |

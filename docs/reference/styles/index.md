@@ -3,13 +3,13 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 (backend field contract, shared types, frontend/mobile renderers).
-Last verified: 2026-11-13.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-11-13.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
 
 A **style** is a reusable CMS building block. Each style:
 
 - is a row in the `styles` table (with `id_group`, `can_have_children`, `description`);
-- owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `display` flag (`0` = internal/non-translatable config, `1` = external/translatable content), a `default_value`, and `help` text;
+- owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `translatable` flag (`0` = internal/non-translatable config, `1` = external/translatable content), a `default_value`, and `help` text;
 - has a typed contract in `@selfhelp/shared` (`src/types/styles/<group>.ts`) and a registry entry in `src/registry/styles.registry.ts`;
 - is rendered by a frontend component under `src/app/components/frontend/styles/` (and, for `frontendOnly` styles, by the mobile app).
 
@@ -183,4 +183,4 @@ the per-style web/mobile mapping and the recommended targeting.
 - [_conventions.md](./_conventions.md) — fields and Mantine prop conventions shared by every style.
 - [style-schema-endpoint.md](../../developer/style-schema-endpoint.md) — the live `admin/styles/schema` contract that exposes every style + field + default.
 - [section.md](../../developer/section.md) — how sections instantiate styles and resolve field content.
-- [cms-translation.md](../../developer/cms-translation.md) — how translatable (`display = 1`) field content is stored and resolved per locale.
+- [cms-translation.md](../../developer/cms-translation.md) — how translatable (`translatable = 1`) field content is stored and resolved per locale.

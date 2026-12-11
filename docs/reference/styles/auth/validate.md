@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: SelfHelp2 (account-activation API, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-06-30.
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`); the note on the removed names no longer prints a field name that no style links, text store part 2); 2026-06-30.
 Source of truth: `IValidateStyle` in `@selfhelp/shared`, `ValidateStyle.tsx`, the token-validation endpoints, `migrations/Version20260604111011.php` (lifecycle status fields), and the seeded `page_routes` (migration `Version20260710093044`).
 
 ## Summary
@@ -34,13 +34,13 @@ English as the fallback):
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Defaults marked
+`translatable`: `1` = translatable content, `0` = internal config. Defaults marked
 **(seeded)** are pinned by this repo's migrations; the rest show the frontend
 fallback used when the field is empty.
 
 ### Lifecycle status (added 2026-06-04)
 
-| Field | `display` | Default (en) | Purpose |
+| Field | `translatable` | Default (en) | Purpose |
 |-------|-----------|--------------|---------|
 | `loading_title` | 1 | `Validating Link` **(seeded)** | Heading while the token is verified. |
 | `loading_text` | 1 | `Please wait while we validate your account activation link...` **(seeded)** | Body while the token is verified. |
@@ -54,7 +54,7 @@ de-CH translations are seeded for all seven fields.
 
 ### Activation form
 
-| Field | `display` | Default | Purpose |
+| Field | `translatable` | Default | Purpose |
 |-------|-----------|---------|---------|
 | `title` | 1 | — | Card heading (hidden when empty). |
 | `subtitle` | 1 | — | Card subtitle (hidden when empty). |
@@ -81,7 +81,7 @@ the shared mapper — RF-21), the card radius `radius`, and the web-only
 > Verified against the live schema 2026-06-22: the button knobs are `shared_*`
 > (promoted from the old `web_buttons_*` / `web_btn_*` by RF-21), the cancel
 > target is `btn_cancel_url`, and the card radius is `radius`. The earlier
-> `cancel_url` / `page_keyword` / `value_name` / `web_radius` names are gone.
+> `cancel_url` / `page_keyword` / `value_name` names and the web-prefixed radius are gone.
 
 ## Behaviour
 

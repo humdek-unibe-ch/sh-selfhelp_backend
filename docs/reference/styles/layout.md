@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: SelfHelp2 layout styles (`@selfhelp/shared` `layout` category).
-Last verified: 2026-06-22.
+Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `radius` of `background-image`); 2026-06-22.
 Source of truth: `src/types/styles/layout.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Layout styles arrange other sections on the page. They are almost all
@@ -283,7 +283,7 @@ padding** on (web) to align the segment with the card's horizontal padding.
 
 **Developers.** Renders `<BackgroundImage>` with `img_src` as the source.
 
-**Distinctive fields.** `img_src` (image URL/asset), `web_radius`.
+**Distinctive fields.** `img_src` (image URL/asset), `radius`.
 
 **Children.** Yes.
 

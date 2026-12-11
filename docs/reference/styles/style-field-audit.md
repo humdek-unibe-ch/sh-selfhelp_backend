@@ -3,7 +3,7 @@
 Audience: Developers and maintainers.
 Status: outdated (historical snapshot; see the banner).
 Applies to: the 90 core CMS styles and their 473 distinct in-use fields.
-Last verified: 2026-06-22.
+Last verified: 2026-12-10 (text store part 4: the JSON regenerated from the migrated test database after `@selfhelp/shared` 1.38.0 reconciled its style types; section 4 lists the drift that remains and why); 2026-12-09 (text store part 2: the companion JSON is regenerated from the migrated seed (93 styles, 511 fields) and the carousel row names no field the seed does not link; the rest of the tables is still the snapshot of 2026-06-22); 2026-12-09 (the flag is `translatable` (was `display`); the texts are `texts` rows); 2026-06-22.
 Source of truth: the live DB catalog (`admin/styles/schema`), `@selfhelp/shared` (registry + types + mapper), the web + mobile dispatch maps. Machine-readable companion: [`style-field-audit.generated.json`](./style-field-audit.generated.json), produced by `scripts/build-style-audit.php`.
 
 
@@ -88,20 +88,30 @@ fallback is gone); mobile reads the same field. **Spacing is now one
 cross-platform field** — all 76 spacing-capable styles get portable spacing on
 both platforms.
 
-## 4. DB ↔ shared-type drift — clean
+## 4. DB ↔ shared-type drift
 
 The generator parses every `I*Style` interface in `@selfhelp/shared`, compares
 its fields against the DB catalog, and records the delta per style in
-`drift_db_fields_missing_from_type` / `drift_type_fields_missing_from_db`. After
-the field-naming unification wave (`Version20260622165615` + `@selfhelp/shared`
-v1.14.22/1.14.23) and the parser fix below, **all 90 styles report empty drift
-arrays and `has_shared_type: true`** — the shared types now match the installed
-catalog field-for-field.
+`drift_db_fields_missing_from_type` / `drift_type_fields_missing_from_db`. The
+parser reads one field per line and only the interface's own body.
 
-```
-drift across all 90 styles: 0 db-fields-missing-from-type, 0 type-fields-missing-from-db
-has_shared_type: true for all 90 styles
-```
+State on 2026-12-10 (`@selfhelp/shared` 1.38.0, text store part 4, F415): the
+shared types name every field the migrated catalog links, and the fields no
+style links are gone from them, except these, which the JSON still lists:
+
+- `drift_db_fields_missing_from_type` of `data-view`, `entry-form-list`,
+  `entry-record-form`, `form-log`, `form-record`: the fields come through
+  `extends` (`IFormStyle`, `IFormListBaseStyle`), which the parser does not
+  follow; the compiler confirms each is a member of the type.
+- `drift_type_fields_missing_from_db` of `version` (`about`), `entry-table`
+  (`entries`, `field_labels`) and `entry-record-delete` (`record_id`,
+  `record_version`): members the server adds to the payload, not CMS fields.
+- `drift_type_fields_missing_from_db` of `segmented-control` (`fullwidth`),
+  `slider` (`web_slider_thumb_size`), `switch` (`web_switch_off_value`), `tabs`
+  (`web_tabs_orientation`, `web_tabs_radius`), `chip` (`tooltip`) and
+  `datepicker` (`size`, `radius`): no style links them, but the web renderer
+  still reads them (so it always draws the default); they leave the types when
+  the renderers stop reading them (F612).
 
 > **Parser fix (2026-06-22).** Earlier snapshots of this section were unreliable.
 > The generator's regex interface-parser terminated a body only on `\n}`, so an
@@ -110,17 +120,17 @@ has_shared_type: true for all 90 styles
 > an unrelated style's fields, and the swallowed style reported
 > `has_shared_type: false`. The terminator is now `[\n;]\s*\}` (tolerant of `;}`,
 > `;\n}`, and indented braces), which lifted the parsed-interface count from 59 to
-> all 90 and collapsed the phantom drift to zero. If non-empty drift reappears
-> here it is now a **real** type↔DB contract gap to reconcile (fix the shared
+> all 90 and collapsed the phantom drift to zero. Apart from the cases listed
+> above, non-empty drift is a **real** type↔DB contract gap to reconcile (fix the shared
 > type or extend the DB seed), not a parser artefact.
 
 ## 5. Duplicate / typo / mis-scope findings
 
 | Style | Field(s) | Problem | Fix |
 |-------|----------|---------|-----|
-| `alert` | `value` (display 0) + `content` (display 1) | duplicate concept ("content/message of the alert") | remove `value`; keep `content` |
+| `alert` | `value` (translatable 0) + `content` (translatable 1) | duplicate concept ("content/message of the alert") | remove `value`; keep `content` |
 | `alert` | `web_with_close_button` + `web_alert_with_close_button` | two close-button toggles | keep one; remove the twin |
-| `alert` | `web_alert_title` (display 1) | translatable copy under a `web_` prefix; mobile reads it as a leak | rename to unprefixed `alert_title` (both platforms read it) |
+| `alert` | `web_alert_title` (translatable 1) | translatable copy under a `web_` prefix; mobile reads it as a leak | rename to unprefixed `alert_title` (both platforms read it) |
 | `datepicker` | `web_datepicker_allow_deseselect` | **typo** (`deseselect`) — the type expects `web_datepicker_allow_deselect` | rename field via migration; migrate values by `id_fields` |
 | `profile` | `profile_timezone_change_*` etc. | shared type ahead of DB (12 fields) | add to DB seed or remove from type — decide |
 
@@ -165,7 +175,7 @@ the top tier as their usage consolidated.
 ## 7. Per-field "where used / how loaded" — the contract
 
 The generated JSON records, for every field of every style: `type` (editor),
-`scope`, `display`, and `default`. The "used by web / used by mobile / mapped to"
+`scope`, `translatable`, and `default`. The "used by web / used by mobile / mapped to"
 columns follow deterministically from the [naming rules](./style-field-naming-rules.md)
 and [mobile mapping](./style-mobile-mapping.md):
 
@@ -181,7 +191,7 @@ field-by-field worked example in this format.
 ## 8. What the audit does NOT yet cover (honest gaps)
 
 - **Content-reference counts.** mobile.md Phase 0 wants per-style usage counts
-  from `sections` / `sections_fields_translation` before any field/style removal.
+  from `sections` / `texts` / `section_properties` before any field/style removal.
   The generator can be extended to add them; today removal recommendations are
   flagged "verify zero references first".
 - **Per-category page field lists.** The 7 category pages
@@ -249,7 +259,7 @@ only the **style-specific** notes on top of those.
 | `image` | **Duplicate fields**: `img_src`+`web_image_src`, `alt`+`web_image_alt` → drop the `web_image_*` twins (RF-36). `radius`; mobile `expo-image`. |
 | `video`/`audio` | `*_src`/`sources` content; mobile `expo-video`/`expo-audio`. Reconcile `video_src` vs type `sources`. |
 | `figure` | caption content; mobile `View`+`Image`+`Text`. |
-| `carousel` | Many `web_carousel_*` (Embla) web-only; `orientation` + behaviour (`has_controls`,`loop`,`drag_free`) shared; mobile `reanimated-carousel`. Reconcile `sources`/`id_prefix`/`has_crossfade` drift. |
+| `carousel` | Many `web_carousel_*` (Embla) web-only; `orientation` + behaviour (`has_controls`,`loop`,`drag_free`) shared; mobile `reanimated-carousel`. The slides are child sections; the shared type is reconciled to the seed in part 4 of the text store task (F415). |
 
 ### Interactive / feedback
 

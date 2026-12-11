@@ -3,7 +3,7 @@
 Audience: Developers and maintainers planning the style/field cleanup.
 Status: outdated (historical snapshot; see the banner).
 Applies to: backend catalog/migrations, `@selfhelp/shared`, web renderer, mobile renderer.
-Last verified: 2026-06-19.
+Last verified: 2026-12-09 (text store part 2: the entries for `image` / `video` / `carousel`, `select` and the entry styles name the fields the seed links, and the closing note says what is still to do in `@selfhelp/shared`); the rest 2026-06-19.
 Source of truth: [`style-field-audit.md`](./style-field-audit.md) + [`style-field-audit.generated.json`](./style-field-audit.generated.json), the live DB catalog, and `mobile.md` (repo root).
 
 
@@ -330,16 +330,25 @@ extend the DB if a field is genuinely planned. Priority styles:
   (migration) or drop it from the type. No half-states.
 - **`alert`** — drop `close_button_label` from the type (not in DB) or add it to
   the DB; align with the §1 cleanup.
-- **`image` / `video` / `carousel`** — reconcile `web_image_src`/`web_image_alt`
-  vs `height`/`width`/`sources`/`video_src`/`id_prefix`/`has_crossfade`.
-- **`select`** — reconcile `web_multi_select_data` (DB) vs
-  `alt`/`live_search`/`image_selector`/`allow_clear` (type).
+- **`image` / `video` / `carousel`** — the types name fields the seed does not
+  link: the types follow the seed (the slides of a carousel are its child
+  sections; an image box is `web_width` / `web_height`).
+- **`select`** — the type names fields the seed does not link: the type follows
+  the seed (`options`, `is_multiple`, `searchable`, `clearable`, …).
 - **`form-log` / `form-record`** — add the many real DB fields (`btn_*`,
   `web_buttons_*`, `is_log`, `redirect_at_end`, …) to the types.
-- **`entry-list` / `entry-record` / `entry-record-delete`** — add
-  `data_table`, `filter`, `scope`, `own_entries_only`, `type`. (`url_param` was
-  removed pre-1.0; detail scoping uses explicit `filter` with
-  `{{route.record_id}}` only.)
+- **`entry-list` / `entry-record` / `entry-record-delete`** — add the fields the
+  seed links: `data_table`, `own_entries_only`, `scope` (`entry-list` also
+  `filter`, `load_as_table`, `selected_columns`; `entry-record` also
+  `load_record_from`, `fixed_filter`). The detail page names its record only
+  through `load_record_from`.
+
+> **Docs side shipped (text store part 2, 2026-12-09).** The style docs under
+> `docs/reference/styles/` and `style-field-audit.generated.json` are regenerated
+> and corrected against the seed. The types of `@selfhelp/shared` are reconciled
+> in the text store part 4 (F415); the `drift_type_fields_missing_from_db` lists
+> of the generated audit name what that part removes, and a regeneration after it
+> clears them.
 
 This is a `@selfhelp/shared` change → bump the package and the consumer ranges,
 and update the cross-repo compatibility floors (AGENTS.md cross-repo rule).
