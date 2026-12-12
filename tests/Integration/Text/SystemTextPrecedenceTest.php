@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Text;
 
+use App\Service\Cache\Core\CacheService;
 use App\Service\Text\SystemTextResolver;
 use App\Service\Text\TextStore;
 use App\Tests\Support\InteractsWithCmsDefaultLanguage;
@@ -109,6 +110,10 @@ final class SystemTextPrecedenceTest extends QaKernelTestCase
     {
         $db = $this->em->getConnection();
         $db->executeStatement('INSERT INTO languages (locale, language, csv_separator) VALUES (:l, :n, \',\')', ['l' => $locale, 'n' => 'qa_' . $locale]);
+        // Raw INSERT bypasses LanguageService::clearLanguageCaches; live_language_ids must not stay stale (fix-3).
+        $this->service(CacheService::class)
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->invalidateAllListsInCategory();
 
         return (int) $db->lastInsertId();
     }

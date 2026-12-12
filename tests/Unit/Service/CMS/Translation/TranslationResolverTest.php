@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\CMS\Translation;
 
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\Translation\TranslationResolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,9 +24,9 @@ final class TranslationResolverTest extends TestCase
     /**
      * @param int $effectiveDefault what the preference service resolves (the CMS setting, else the lowest language id)
      */
-    private function resolver(int $effectiveDefault = 1): TranslationResolver
+    private function resolver(int $effectiveDefault = 1, ?LiveLanguages $live = null): TranslationResolver
     {
-        return new TranslationResolver($this->preferences($effectiveDefault));
+        return new TranslationResolver($this->preferences($effectiveDefault), $live ?? $this->allLive());
     }
 
     private function preferences(int $effectiveDefault): CmsPreferenceService
@@ -34,6 +35,23 @@ final class TranslationResolverTest extends TestCase
         $preferences->method('getEffectiveDefaultLanguageId')->willReturn($effectiveDefault);
 
         return $preferences;
+    }
+
+    private function allLive(): LiveLanguages
+    {
+        return $this->liveLanguages(range(1, 20));
+    }
+
+    /**
+     * @param list<int> $liveIds
+     */
+    private function liveLanguages(array $liveIds): LiveLanguages
+    {
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
+        $preferences->method('liveLanguageIds')->willReturn($liveIds);
+
+        return new LiveLanguages($preferences);
     }
 
     // ------------------------------------------------------------------
@@ -79,7 +97,7 @@ final class TranslationResolverTest extends TestCase
         $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
         // The raw (nullable) setting is not the resolver's business.
         $preferences->expects(self::never())->method('getDefaultLanguageId');
-        $resolver = new TranslationResolver($preferences);
+        $resolver = new TranslationResolver($preferences, $this->allLive());
 
         self::assertSame([3, 1], $resolver->chain(3));
         self::assertSame(1, $resolver->effectiveDefaultLanguageId());
@@ -92,9 +110,18 @@ final class TranslationResolverTest extends TestCase
 
     public function testAnInstallWithoutAnyLanguageHasNoDefaultLinkInTheChain(): void
     {
-        // findLowestLanguageId() answers 0 when there is no language.
+        // findLowestLiveLanguageId() answers 0 when there is no live language.
         self::assertSame([3], $this->resolver(0)->chain(3));
         self::assertSame([], $this->resolver(0)->chain(0));
+    }
+
+    public function testChainDropsAMarkedRequestedLanguage(): void
+    {
+        self::assertSame(
+            [1],
+            $this->resolver(1, $this->liveLanguages([1]))->chain(3),
+            'A marked request falls to the effective default only.'
+        );
     }
 
     public function testChainForTakesAnEffectiveDefaultTheCallerAlreadyHolds(): void

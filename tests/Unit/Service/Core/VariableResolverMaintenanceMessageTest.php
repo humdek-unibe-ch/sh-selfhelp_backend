@@ -92,6 +92,16 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
             $this->createStub(UserContextAwareService::class),
             $this->createStub(GlobalVariableService::class),
             $maintenance,
+            $this->unusedLiveLanguages(),
         );
+    }
+
+    private function unusedLiveLanguages(): \App\Service\CMS\LiveLanguages
+    {
+        $preferences = $this->createStub(\App\Service\CMS\CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
+        $preferences->method('liveLanguageIds')->willReturn([1]);
+
+        return new \App\Service\CMS\LiveLanguages($preferences);
     }
 }

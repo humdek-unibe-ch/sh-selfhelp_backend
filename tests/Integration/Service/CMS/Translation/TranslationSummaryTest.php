@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\CMS\Translation;
 
+use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationReader;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\InteractsWithTranslations;
@@ -55,6 +56,10 @@ final class TranslationSummaryTest extends QaKernelTestCase
     private function addThirdLanguage(): int
     {
         $this->db()->executeStatement("INSERT INTO languages (locale, language, csv_separator) VALUES ('qa-TF', 'QA third language', ',')");
+        // Raw INSERT bypasses LanguageService::clearLanguageCaches; live_language_ids must not stay stale (fix-3).
+        $this->service(CacheService::class)
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->invalidateAllListsInCategory();
 
         return (int) $this->db()->lastInsertId();
     }

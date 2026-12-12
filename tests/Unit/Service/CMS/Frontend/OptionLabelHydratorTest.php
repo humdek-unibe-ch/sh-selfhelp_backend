@@ -211,7 +211,11 @@ final class OptionLabelHydratorTest extends TestCase
     {
         $preferences = $this->createStub(CmsPreferenceService::class);
         $preferences->method('getEffectiveDefaultLanguageId')->willReturn($effectiveDefault);
+        $preferences->method('liveLanguageIds')->willReturn(range(1, 20));
 
-        return new TranslationResolver($preferences);
+        return new TranslationResolver(
+            $preferences,
+            new \App\Service\CMS\LiveLanguages($preferences),
+        );
     }
 }

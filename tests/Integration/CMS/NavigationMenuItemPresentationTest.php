@@ -219,7 +219,7 @@ final class NavigationMenuItemPresentationTest extends QaWebTestCase
 
         $languages = self::getContainer()->get(LanguageRepository::class);
         self::assertInstanceOf(LanguageRepository::class, $languages);
-        $lowest = $languages->findLowestLanguageId();
+        $lowest = $languages->findLowestLiveLanguageId();
         self::assertSame(1, $lowest, 'The seeded languages are numbered from 1.');
 
         $createGroup = $this->jsonRequest(

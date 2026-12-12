@@ -54,8 +54,8 @@ final class TranslationFallbackGuardTest extends TestCase
         'Service/CMS/Translation/TranslationResolver.php' => 'The resolver: the one place a reader gets the effective default from.',
         'Service/CMS/CmsPreferenceService.php' => 'Owns the setting; defines the method.',
         'Service/Core/ConditionService.php' => 'The language a condition is evaluated in when the caller gives none (actions, jobs, CLI): which value the `language` variable has, not a text read.',
-        'Service/Auth/UserDataService.php' => 'The language record shown for a user who has none of their own: a language identity, not a text read.',
         'Service/CMS/LanguageService.php' => 'Marks the default row of the language lists with `isDefault` (D261): a language identity, not a text read.',
+        'Service/CMS/LiveLanguages.php' => 'Resolves a marked language id to the effective default (D268): a language identity, not a text read.',
     ];
 
     public function testSrcReadsTheDefaultLanguageOnlyWhereItIsAllowed(): void

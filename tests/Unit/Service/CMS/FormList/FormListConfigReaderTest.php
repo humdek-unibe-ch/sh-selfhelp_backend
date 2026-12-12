@@ -14,6 +14,7 @@ use App\Repository\PagePropertyRepository;
 use App\Repository\SectionPropertyRepository;
 use App\Repository\TextRepository;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
@@ -55,7 +56,7 @@ final class FormListConfigReaderTest extends TestCase
 
         $this->reader = new FormListConfigReader(
             $this->createStub(EntityManagerInterface::class),
-            new TranslationResolver($preferences),
+            new TranslationResolver($preferences, $this->allLiveLanguages()),
             new FieldValueStore(
                 new TextStore($this->createStub(TextRepository::class)),
                 $properties,
@@ -389,5 +390,14 @@ final class FormListConfigReaderTest extends TestCase
             return;
         }
         self::fail('The configuration should have been refused.');
+    }
+
+    private function allLiveLanguages(): LiveLanguages
+    {
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
+        $preferences->method('liveLanguageIds')->willReturn(range(1, 20));
+
+        return new LiveLanguages($preferences);
     }
 }

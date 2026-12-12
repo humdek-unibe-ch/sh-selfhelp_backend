@@ -228,7 +228,7 @@ class LanguageControllerTest extends BaseControllerTest
         $this->assertEquals('qa-Pt', $payload['locale']);
         $this->assertEquals('Spanish Test Updated', $payload['language']);
         
-        // 3. Delete the language
+        // 3. Mark the language deleted (row stays)
         $this->client->request(
             'DELETE',
             '/cms-api/v1/admin/languages/' . $languageId,
@@ -239,21 +239,17 @@ class LanguageControllerTest extends BaseControllerTest
 
         $response = $this->client->getResponse();
         $this->assertResponseIsSuccessful();
-        
+
         $content = $this->decodeArray();
-        $this->assertArrayHasKey('data', $content);
-        $this->assertEquals($languageId, $this->jsonGet($content, 'data', 'id'));
-        
-        // Validate schema
-        $validationErrors = $this->jsonSchemaValidationService->validate(
+        $this->assertTrue($this->jsonGet($content, 'data', 'deleted'));
+        $this->assertEmpty($this->jsonSchemaValidationService->validate(
             $this->decodeObject(),
-            'responses/languages/language'
-        );
-        $this->assertEmpty($validationErrors);
-        
-        // Verify the language is deleted
+            'responses/admin/languages/delete_language'
+        ));
+
         $language = $this->entityManager->getRepository(Language::class)->find($languageId);
-        $this->assertNull($language);
+        $this->assertNotNull($language);
+        $this->assertNotNull($language->getDeletedAt());
     }
 
     /**
@@ -299,9 +295,330 @@ class LanguageControllerTest extends BaseControllerTest
 
             $this->assertEquals(404, $this->client->getResponse()->getStatusCode(), $method . ' of an unknown language');
             $content = $this->decodeArray();
-            $this->assertEquals('not_found', $content['error'] ?? null, $method . ' of an unknown language');
+            $this->assertEquals('language_not_found', $content['error'] ?? null, $method . ' of an unknown language');
             $this->assertEquals('Language not found', $content['message'] ?? null, $method . ' of an unknown language');
         }
+    }
+
+    public function testDeletingALanguageMarksItAndKeepsItsData(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $db = $this->entityManager->getConnection();
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+            (string) json_encode(['locale' => 'qa', 'language' => 'QA Marked', 'csv_separator' => ','])
+        );
+        $this->assertResponseIsSuccessful();
+        $languageId = $this->asInt($this->jsonGet($this->decodeArray(), 'data', 'id'));
+
+        $userId = $this->coerceInt($db->fetchOne("SELECT id FROM users WHERE email = 'qa.user@selfhelp.test' LIMIT 1"));
+        $this->assertGreaterThan(0, $userId);
+        $previousLanguage = $db->fetchOne('SELECT id_languages FROM users WHERE id = :id', ['id' => $userId]);
+        $db->executeStatement('UPDATE users SET id_languages = :lang WHERE id = :id', ['lang' => $languageId, 'id' => $userId]);
+
+        $ownerKind = $this->coerceInt($db->fetchOne("SELECT id FROM lookups WHERE type_code = 'textOwnerKinds' AND lookup_code = 'global' LIMIT 1"));
+        $db->executeStatement(
+            'INSERT INTO texts (id_text_owner_kinds, owner_id, text_key, id_languages, content, updated_at)
+             VALUES (:kind, 1, :key, :lang, :content, UTC_TIMESTAMP())',
+            ['kind' => $ownerKind, 'key' => 'qa_dbf_mark_text', 'lang' => $languageId, 'content' => 'hello']
+        );
+
+        $tableId = $this->coerceInt($db->fetchOne('SELECT id FROM data_tables WHERE deleted_at IS NULL ORDER BY id LIMIT 1'));
+        $colId = $this->coerceInt($db->fetchOne('SELECT id FROM data_cols WHERE id_data_tables = :t AND deleted_at IS NULL ORDER BY id LIMIT 1', ['t' => $tableId]));
+        $db->executeStatement(
+            'INSERT INTO data_rows (id_data_tables, id_users, timestamp, version) VALUES (:t, :u, UTC_TIMESTAMP(), 1)',
+            ['t' => $tableId, 'u' => $userId]
+        );
+        $rowId = $this->coerceInt($db->lastInsertId());
+        $db->executeStatement(
+            'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, value) VALUES (:r, :c, :lang, :v)',
+            ['r' => $rowId, 'c' => $colId, 'lang' => $languageId, 'v' => 'cell']
+        );
+
+        $usersBefore = $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM users WHERE id_languages = :lang', ['lang' => $languageId]));
+        $cellsBefore = $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM data_cells WHERE id_languages = :lang', ['lang' => $languageId]));
+        $textsBefore = $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM texts WHERE id_languages = :lang', ['lang' => $languageId]));
+        $revisionsBefore = $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM revision_changes WHERE id_languages = :lang', ['lang' => $languageId]));
+
+        $this->client->request(
+            'DELETE',
+            '/cms-api/v1/admin/languages/' . $languageId,
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $body = $this->decodeArray();
+        $this->assertTrue($this->jsonGet($body, 'data', 'deleted'));
+
+        $this->entityManager->clear();
+        $language = $this->entityManager->getRepository(Language::class)->find($languageId);
+        $this->assertNotNull($language);
+        $this->assertNotNull($language->getDeletedAt());
+        $this->assertSame($usersBefore, $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM users WHERE id_languages = :lang', ['lang' => $languageId])));
+        $this->assertSame($cellsBefore, $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM data_cells WHERE id_languages = :lang', ['lang' => $languageId])));
+        $this->assertSame($textsBefore, $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM texts WHERE id_languages = :lang', ['lang' => $languageId])));
+        $this->assertSame($revisionsBefore, $this->coerceInt($db->fetchOne('SELECT COUNT(*) FROM revision_changes WHERE id_languages = :lang', ['lang' => $languageId])));
+
+        $db->executeStatement(
+            'UPDATE users SET id_languages = :lang WHERE id = :id',
+            ['lang' => $previousLanguage !== false ? $previousLanguage : null, 'id' => $userId]
+        );
+    }
+
+    public function testTheDefaultLanguageCannotBeDeleted(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $defaultId = null;
+        foreach ($this->asList($this->jsonGet($this->decodeArray(), 'data')) as $row) {
+            if (is_array($row) && ($row['isDefault'] ?? null) === true) {
+                $defaultId = $this->asInt($row['id']);
+                break;
+            }
+        }
+        $this->assertNotNull($defaultId);
+
+        $this->client->request(
+            'DELETE',
+            '/cms-api/v1/admin/languages/' . $defaultId,
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertEquals(409, $this->client->getResponse()->getStatusCode());
+        $content = $this->decodeArray();
+        $this->assertEquals('language_is_default', $content['error'] ?? null);
+        $language = $this->entityManager->getRepository(Language::class)->find($defaultId);
+        $this->assertNotNull($language);
+        $this->assertNull($language->getDeletedAt());
+    }
+
+    public function testAMarkedLanguageIsNotFoundByIdForReadOrUpdate(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $languageId = $this->createAndMarkLanguage($token, 'qa', 'QA Hidden');
+        $readerToken = $this->loginAsReader();
+
+        foreach ([$token, $readerToken] as $caller) {
+            $this->client->request(
+                'GET',
+                '/cms-api/v1/admin/languages/' . $languageId,
+                [],
+                [],
+                ['HTTP_AUTHORIZATION' => 'Bearer ' . $caller, 'CONTENT_TYPE' => 'application/json']
+            );
+            $this->assertEquals(404, $this->client->getResponse()->getStatusCode());
+            $this->assertEquals('language_not_found', $this->decodeArray()['error'] ?? null);
+        }
+
+        $this->client->request(
+            'PUT',
+            '/cms-api/v1/admin/languages/' . $languageId,
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+            (string) json_encode(['locale' => 'qa', 'language' => 'Changed'])
+        );
+        $this->assertEquals(404, $this->client->getResponse()->getStatusCode());
+        $this->assertEquals('language_not_found', $this->decodeArray()['error'] ?? null);
+        $this->entityManager->clear();
+        $language = $this->entityManager->getRepository(Language::class)->find($languageId);
+        $this->assertSame('QA Hidden', $language?->getLanguage());
+    }
+
+    public function testRestoreBringsTheLanguageBack(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $languageId = $this->createAndMarkLanguage($token, 'qa', 'QA Restore');
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/languages/' . $languageId . '/restore',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $this->assertTrue($this->jsonGet($this->decodeArray(), 'data', 'restored'));
+
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $locales = [];
+        foreach ($this->asList($this->jsonGet($this->decodeArray(), 'data')) as $row) {
+            if (is_array($row)) {
+                $locales[] = $this->asString($row['locale'] ?? '');
+            }
+        }
+        $this->assertContains('qa', $locales);
+    }
+
+    public function testRestoreIsRefusedWhileTheLocaleIsTaken(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $markedId = $this->createAndMarkLanguage($token, 'qa', 'QA Taken Marked');
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+            (string) json_encode(['locale' => 'qa', 'language' => 'QA Taken Live', 'csv_separator' => ','])
+        );
+        $this->assertResponseIsSuccessful();
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/languages/' . $markedId . '/restore',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertEquals(409, $this->client->getResponse()->getStatusCode());
+        $this->assertEquals('name_taken', $this->decodeArray()['error'] ?? null);
+    }
+
+    public function testListsHideMarkedLanguages(): void
+    {
+        $token = $this->getAdminAccessToken();
+        $this->createAndMarkLanguage($token, 'qa', 'QA List Hidden');
+        $readerToken = $this->loginAsReader();
+
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $public = $this->asList($this->jsonGet($this->decodeArray(), 'data'));
+        foreach ($public as $row) {
+            $this->assertIsArray($row);
+            $this->assertNotSame('qa', $row['locale'] ?? null);
+            $this->assertArrayNotHasKey('deleted_at', $row);
+        }
+
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/admin/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        foreach ($this->asList($this->jsonGet($this->decodeArray(), 'data')) as $row) {
+            $this->assertIsArray($row);
+            $this->assertNotSame('qa', $row['locale'] ?? null);
+        }
+
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/admin/languages?deleted=include',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+        $included = $this->asList($this->jsonGet($this->decodeArray(), 'data'));
+        $marked = array_values(array_filter(
+            $included,
+            static fn (mixed $row): bool => is_array($row) && ($row['locale'] ?? null) === 'qa'
+        ));
+        $this->assertCount(1, $marked);
+        $this->assertNotNull($marked[0]['deleted_at'] ?? null);
+
+        $this->client->request(
+            'GET',
+            '/cms-api/v1/admin/languages?deleted=include',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $readerToken, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertEquals(403, $this->client->getResponse()->getStatusCode());
+        $this->assertEquals('delete_right_required', $this->decodeArray()['error'] ?? null);
+    }
+
+    private function createAndMarkLanguage(string $token, string $locale, string $name): int
+    {
+        $existing = $this->entityManager->getRepository(Language::class)->findOneBy(['locale' => $locale]);
+        if ($existing !== null) {
+            if ($existing->isDeleted()) {
+                return (int) $existing->getId();
+            }
+            $this->client->request(
+                'DELETE',
+                '/cms-api/v1/admin/languages/' . $existing->getId(),
+                [],
+                [],
+                ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+            );
+            $this->assertResponseIsSuccessful();
+            $this->entityManager->clear();
+
+            return (int) $existing->getId();
+        }
+
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/admin/languages',
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
+            (string) json_encode(['locale' => $locale, 'language' => $name, 'csv_separator' => ','])
+        );
+        $this->assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        $languageId = $this->asInt($this->jsonGet($this->decodeArray(), 'data', 'id'));
+
+        $this->client->request(
+            'DELETE',
+            '/cms-api/v1/admin/languages/' . $languageId,
+            [],
+            [],
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json']
+        );
+        $this->assertResponseIsSuccessful();
+
+        return $languageId;
+    }
+
+    private function loginAsReader(): string
+    {
+        $this->client->request(
+            'POST',
+            '/cms-api/v1/auth/login',
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            (string) json_encode([
+                'email' => \App\DataFixtures\Test\QaBaselineFixture::readPersonaEmail('admin.language.read'),
+                'password' => \App\DataFixtures\Test\QaBaselineFixture::QA_PASSWORD,
+            ])
+        );
+        $this->assertEquals(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $data = $this->asArray(json_decode((string) $this->client->getResponse()->getContent(), true));
+        $tokenData = $this->asArray($data['data'] ?? null, 'Login response missing data');
+
+        return $this->asString($tokenData['access_token']);
     }
 
     /** The three data checks of `LanguageService` answer 400 with their messages; nothing is stored. */

@@ -12,6 +12,8 @@ namespace App\Tests\Unit\Text;
 use App\Entity\Language;
 use App\Entity\User;
 use App\Http\RequestContext;
+use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Text\RequestLanguage;
@@ -21,8 +23,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
- * The one language chain of a request (P3 step 2): explicit, then the `language_id` query, then the user's language,
- * then the effective default.
+ * The one language chain of a request: explicit, then the `language_id` query, then the user's language,
+ * then the effective default. A marked candidate falls to the default (D267).
  */
 final class RequestLanguageTest extends TestCase
 {
@@ -47,7 +49,15 @@ final class RequestLanguageTest extends TestCase
         self::assertSame($expected, $this->resolver($requested, $userLanguage)->languageId(null));
     }
 
-    private function resolver(?int $requested, ?int $userLanguage): RequestLanguage
+    public function testAMarkedCandidateGivesTheDefault(): void
+    {
+        self::assertSame(1, $this->resolver(9, 3, [1, 2, 3])->languageId(9));
+    }
+
+    /**
+     * @param list<int>|null $liveIds
+     */
+    private function resolver(?int $requested, ?int $userLanguage, ?array $liveIds = null): RequestLanguage
     {
         $stack = new RequestStack();
         $stack->push(Request::create('/cms-api/v1/pages/1', 'GET', $requested === null ? [] : ['language_id' => (string) $requested]));
@@ -65,6 +75,15 @@ final class RequestLanguageTest extends TestCase
         $translations = $this->createStub(TranslationResolver::class);
         $translations->method('effectiveDefaultLanguageId')->willReturn(1);
 
-        return new RequestLanguage(new RequestContext($stack), $users, $translations);
+        $preferences = $this->createStub(CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
+        $preferences->method('liveLanguageIds')->willReturn($liveIds ?? range(1, 20));
+
+        return new RequestLanguage(
+            new RequestContext($stack),
+            $users,
+            $translations,
+            new LiveLanguages($preferences),
+        );
     }
 }

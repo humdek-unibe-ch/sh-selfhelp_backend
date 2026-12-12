@@ -170,7 +170,7 @@ final class UnknownLanguageRefusalTest extends QaKernelTestCase
             self::fail('A language that does not exist became the CMS default language.');
         } catch (ServiceException $e) {
             self::assertSame(400, $e->getCode());
-            self::assertSame('invalid_default_language', $e->getMessage());
+            self::assertSame('language_unknown', $e->getMessage());
             self::assertStringContainsString('default language', $e->displayText());
         }
 

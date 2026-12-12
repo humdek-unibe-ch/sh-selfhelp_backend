@@ -459,7 +459,8 @@ final class ActionSchedulerServiceTest extends TestCase
         // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest
         // language of the repository.
         $languageRepository = $this->createStub(LanguageRepository::class);
-        $languageRepository->method('findLowestLanguageId')->willReturn($lowestLanguageId);
+        $languageRepository->method('findLowestLiveLanguageId')->willReturn($lowestLanguageId);
+        $languageRepository->method('findLiveIds')->willReturn([$lowestLanguageId]);
 
         // A cache that keeps nothing: it computes every entry, so the lowest language comes from the repository.
         $cache = $this->createStub(CacheService::class);
@@ -659,6 +660,7 @@ final class ActionSchedulerServiceTest extends TestCase
             $cmsPreferences = $this->createStub(CmsPreferenceService::class);
             $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
             $cmsPreferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+            $cmsPreferences->method('liveLanguageIds')->willReturn(range(1, 20));
         }
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
@@ -675,11 +677,23 @@ final class ActionSchedulerServiceTest extends TestCase
                 new ActionTemplateContextBuilder(new InterpolationService()),
                 $mailTemplate ?? $this->createStub(MailTemplateService::class),
                 $variables ?? $this->createStub(VariableResolverService::class),
-                new TranslationResolver($cmsPreferences),
+                new TranslationResolver($cmsPreferences, $this->liveLanguagesStub($cmsPreferences)),
+                $this->liveLanguagesStub($cmsPreferences),
             ),
             $cmsPreferences,
             new UserClock($entityManager),
             $entityManager,
         );
+    }
+
+    private function liveLanguagesStub(?\App\Service\CMS\CmsPreferenceService $preferences = null): \App\Service\CMS\LiveLanguages
+    {
+        if ($preferences === null) {
+            $preferences = $this->createStub(\App\Service\CMS\CmsPreferenceService::class);
+            $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+            $preferences->method('liveLanguageIds')->willReturn(range(1, 20));
+        }
+
+        return new \App\Service\CMS\LiveLanguages($preferences);
     }
 }

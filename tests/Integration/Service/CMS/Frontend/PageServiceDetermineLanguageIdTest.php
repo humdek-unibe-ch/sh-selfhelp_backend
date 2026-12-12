@@ -74,7 +74,7 @@ final class PageServiceDetermineLanguageIdTest extends QaKernelTestCase
         $languages = $this->service(LanguageRepository::class);
         self::assertInstanceOf(LanguageRepository::class, $languages);
 
-        return $languages->findLowestLanguageId();
+        return $languages->findLowestLiveLanguageId();
     }
 
     private function determineLanguageIdBody(string $source): string

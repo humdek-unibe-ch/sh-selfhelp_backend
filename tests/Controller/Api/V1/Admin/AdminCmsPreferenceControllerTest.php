@@ -83,7 +83,7 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
             $this->client->getResponse()->getStatusCode(),
             'Expected 400, got envelope: ' . json_encode($envelope)
         );
-        self::assertSame('invalid_default_language', $envelope['error'] ?? null);
+        self::assertSame('language_unknown', $envelope['error'] ?? null);
         self::assertStringContainsString('language of the install', self::coerceString($envelope['message'] ?? ''));
 
         $after = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $admin));
