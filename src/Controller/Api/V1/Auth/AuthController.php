@@ -141,7 +141,7 @@ class AuthController extends AbstractController
 
             return $this->responseFormatter->formatSuccess([
                 'access_token' => $token,
-                'refresh_token' => $refreshToken->getTokenHash(),
+                'refresh_token' => $refreshToken,
                 'user' => [
                     'id' => $user->getId(),
                     'email' => $user->getEmail(),
@@ -208,7 +208,7 @@ class AuthController extends AbstractController
 
             return $this->responseFormatter->formatSuccess([
                 'access_token' => $token,
-                'refresh_token' => $refreshToken->getTokenHash(),
+                'refresh_token' => $refreshToken,
                 'user' => [
                     'id' => $user->getId(),
                     'email' => $user->getEmail(),

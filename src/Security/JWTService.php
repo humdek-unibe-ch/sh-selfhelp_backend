@@ -84,25 +84,33 @@ class JWTService
     }
 
     /**
-     * Create a refresh token for a user
+     * Create a refresh token for a user.
+     *
+     * Returns the plain token the client must hold. The database stores only
+     * `hash('sha256', $plain)` (F653). Issuing also deletes that user's expired rows.
      */
-    public function createRefreshToken(User $user): RefreshToken
+    public function createRefreshToken(User $user): string
     {
+        $plain = bin2hex(random_bytes(32));
+        $userId = (int) $user->getId();
+        $this->entityManager->getRepository(RefreshToken::class)
+            ->deleteExpiredForUser($userId, new \DateTime());
+
         $refreshToken = new RefreshToken();
         $refreshToken->setUser($user);
-        $refreshToken->setTokenHash(bin2hex(random_bytes(32)));
-        
+        $refreshToken->setTokenHash(hash('sha256', $plain));
+
         // Get refresh token TTL from environment (in seconds) and convert to DateInterval
         $refreshTokenTtl = (int) $this->params->get('jwt_refresh_token_ttl');
         $expiresAt = new \DateTime();
         $expiresAt->modify('+' . $refreshTokenTtl . ' seconds');
-        
+
         $refreshToken->setExpiresAt($expiresAt);
-        
+
         $this->entityManager->persist($refreshToken);
         $this->entityManager->flush();
-        
-        return $refreshToken;
+
+        return $plain;
     }
 
     /**
@@ -193,13 +201,13 @@ class JWTService
     }
 
     /**
-     * End the session of a refresh token: delete the stored row with this hash (a logout). A hash that is not
-     * stored is ignored.
+     * End the session of a refresh token: delete the stored row for the SHA-256 of
+     * the plain token the client sent (a logout). An unknown token is ignored.
      */
-    public function revokeRefreshToken(string $tokenHash): void
+    public function revokeRefreshToken(string $refreshToken): void
     {
         $tokenEntity = $this->entityManager->getRepository(RefreshToken::class)
-            ->findOneBy(['tokenHash' => $tokenHash]);
+            ->findOneBy(['tokenHash' => hash('sha256', $refreshToken)]);
 
         if ($tokenEntity) {
             $this->entityManager->remove($tokenEntity);
@@ -217,7 +225,7 @@ class JWTService
     public function processRefreshToken(string $refreshTokenString): array
     {
         $repository = $this->entityManager->getRepository(RefreshToken::class);
-        $tokenEntity = $repository->findOneBy(['tokenHash' => $refreshTokenString]);
+        $tokenEntity = $repository->findOneBy(['tokenHash' => hash('sha256', $refreshTokenString)]);
 
         // The row is gone. Either a concurrent refresh just rotated this
         // single-use token (the Edge proxy and the Node BFF — or two web
@@ -247,37 +255,39 @@ class JWTService
         }
 
         $newAccessToken = $this->createToken($user);
-        
+
         $this->entityManager->remove($tokenEntity);
-        $newRefreshToken = $this->createRefreshToken($user);
+        $newPlain = $this->createRefreshToken($user);
 
         // Remember the rotation briefly so a concurrent refresh of this
         // now-consumed token replays the replacement instead of 401-ing the
         // operator to the login page. createRefreshToken() already flushed.
-        $this->rememberRotationReplay($refreshTokenString, (string) $newRefreshToken->getTokenHash());
+        $this->rememberRotationReplay($refreshTokenString, $newPlain);
 
         return [
             'access_token' => $newAccessToken,
-            'refresh_token' => $newRefreshToken->getTokenHash(),
+            'refresh_token' => $newPlain,
         ];
     }
 
     /**
-     * Persist the `oldHash → newHash` rotation in the cache for the grace
+     * Persist the `oldPlain → newPlain` rotation in the cache for the grace
      * window so a concurrent refresh of the consumed token can be replayed.
+     * The cache key is keyed by SHA-256 of the old plain token; the value is
+     * the new plain token (the client still holds plain tokens).
      */
-    private function rememberRotationReplay(string $oldHash, string $newHash): void
+    private function rememberRotationReplay(string $oldPlain, string $newPlain): void
     {
-        if ($oldHash === '' || $newHash === '') {
+        if ($oldPlain === '' || $newPlain === '') {
             return;
         }
-        $cacheKey = self::REFRESH_REPLAY_PREFIX . md5($oldHash);
+        $cacheKey = self::REFRESH_REPLAY_PREFIX . hash('sha256', $oldPlain);
         // Delete-then-set so a re-rotation within the window overwrites the
         // mapping with a fresh TTL (mirrors blacklistAccessToken()).
         $this->cache->delete($cacheKey);
-        $this->cache->get($cacheKey, function (ItemInterface $item) use ($newHash): string {
+        $this->cache->get($cacheKey, function (ItemInterface $item) use ($newPlain): string {
             $item->expiresAfter(self::REFRESH_ROTATION_GRACE_SECONDS);
-            return $newHash;
+            return $newPlain;
         });
     }
 
@@ -289,12 +299,12 @@ class JWTService
      *
      * @return array{access_token: string, refresh_token: string}|null
      */
-    private function resolveRotationReplay(string $oldHash): ?array
+    private function resolveRotationReplay(string $oldPlain): ?array
     {
-        if ($oldHash === '') {
+        if ($oldPlain === '') {
             return null;
         }
-        $cacheKey = self::REFRESH_REPLAY_PREFIX . md5($oldHash);
+        $cacheKey = self::REFRESH_REPLAY_PREFIX . hash('sha256', $oldPlain);
         /** @var mixed $stored */
         $stored = $this->cache->get($cacheKey, function (ItemInterface $item): ?string {
             // Cache miss: nothing to replay. Don't pin a negative result.
@@ -306,7 +316,7 @@ class JWTService
         }
 
         $replacement = $this->entityManager->getRepository(RefreshToken::class)
-            ->findOneBy(['tokenHash' => $stored]);
+            ->findOneBy(['tokenHash' => hash('sha256', $stored)]);
         if (!$replacement instanceof RefreshToken || $replacement->getExpiresAt() < new \DateTime()) {
             return null;
         }

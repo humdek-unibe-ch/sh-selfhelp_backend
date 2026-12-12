@@ -78,28 +78,100 @@ final class JWTServiceTest extends QaKernelTestCase
     {
         $user = $this->qaUser();
 
-        $refresh = $this->jwt->createRefreshToken($user);
+        $plain = $this->jwt->createRefreshToken($user);
+        $row = $this->em->getRepository(RefreshToken::class)->findOneBy([
+            'tokenHash' => hash('sha256', $plain),
+        ]);
 
-        self::assertNotSame('', $refresh->getTokenHash());
-        self::assertSame($user->getId(), $refresh->getUser()?->getId());
-        self::assertGreaterThan(new \DateTime(), $refresh->getExpiresAt());
+        self::assertNotSame('', $plain);
+        self::assertInstanceOf(RefreshToken::class, $row);
+        self::assertSame($user->getId(), $row->getUser()?->getId());
+        self::assertGreaterThan(new \DateTime(), $row->getExpiresAt());
+    }
+
+    public function testTheStoredValueIsTheHashOfTheIssuedToken(): void
+    {
+        $user = $this->qaUser();
+        $plain = $this->jwt->createRefreshToken($user);
+        $stored = $this->em->getRepository(RefreshToken::class)->findOneBy([
+            'tokenHash' => hash('sha256', $plain),
+        ]);
+
+        self::assertInstanceOf(RefreshToken::class, $stored);
+        self::assertSame(hash('sha256', $plain), $stored->getTokenHash());
+        self::assertNotSame($plain, $stored->getTokenHash());
+    }
+
+    public function testIssuingRemovesTheUsersExpiredTokens(): void
+    {
+        $userA = $this->qaUser();
+        $userB = $this->user(QaBaselineFixture::QA_ADMIN_EMAIL);
+
+        $expiredA = new RefreshToken();
+        $expiredA->setUser($userA);
+        $expiredA->setTokenHash(hash('sha256', 'qa_dbf_expired_a_' . bin2hex(random_bytes(8))));
+        $expiredA->setExpiresAt((new \DateTime())->modify('-1 hour'));
+        $this->em->persist($expiredA);
+
+        $livePlain = 'qa_dbf_live_a_' . bin2hex(random_bytes(8));
+        $liveA = new RefreshToken();
+        $liveA->setUser($userA);
+        $liveA->setTokenHash(hash('sha256', $livePlain));
+        $liveA->setExpiresAt((new \DateTime())->modify('+1 hour'));
+        $this->em->persist($liveA);
+
+        $expiredB = new RefreshToken();
+        $expiredB->setUser($userB);
+        $expiredB->setTokenHash(hash('sha256', 'qa_dbf_expired_b_' . bin2hex(random_bytes(8))));
+        $expiredB->setExpiresAt((new \DateTime())->modify('-1 hour'));
+        $this->em->persist($expiredB);
+        $this->em->flush();
+
+        $expiredAHash = $expiredA->getTokenHash();
+        $liveAHash = $liveA->getTokenHash();
+        $expiredBHash = $expiredB->getTokenHash();
+
+        $newPlain = $this->jwt->createRefreshToken($userA);
+
+        self::assertNull(
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $expiredAHash]),
+            'User A expired row must be gone.'
+        );
+        self::assertInstanceOf(
+            RefreshToken::class,
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $liveAHash]),
+            'User A live row must stay.'
+        );
+        self::assertInstanceOf(
+            RefreshToken::class,
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => hash('sha256', $newPlain)]),
+            'The newly issued row must exist.'
+        );
+        self::assertInstanceOf(
+            RefreshToken::class,
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $expiredBHash]),
+            'Another user\'s expired row must stay.'
+        );
+
+        $countA = $this->em->getRepository(RefreshToken::class)->count(['user' => $userA]);
+        self::assertSame(2, $countA);
+        self::assertSame(1, $this->em->getRepository(RefreshToken::class)->count(['user' => $userB]));
     }
 
     public function testProcessRefreshTokenRotatesAndInvalidatesOldToken(): void
     {
         $user = $this->qaUser();
-        $original = $this->jwt->createRefreshToken($user);
-        $originalHash = $original->getTokenHash();
-        self::assertNotNull($originalHash);
+        $originalPlain = $this->jwt->createRefreshToken($user);
+        $originalStored = hash('sha256', $originalPlain);
 
-        $result = $this->jwt->processRefreshToken($originalHash);
+        $result = $this->jwt->processRefreshToken($originalPlain);
 
         self::assertNotEmpty($result['access_token']);
         self::assertNotEmpty($result['refresh_token']);
-        self::assertNotSame($originalHash, $result['refresh_token'], 'Rotation must mint a new refresh hash.');
+        self::assertNotSame($originalPlain, $result['refresh_token'], 'Rotation must mint a new refresh token.');
 
         // Old refresh token must be gone (single-use rotation).
-        $old = $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $originalHash]);
+        $old = $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $originalStored]);
         self::assertNull($old, 'The consumed refresh token must be deleted.');
 
         // The new access token is a valid, decodable JWT for the same user.
@@ -108,7 +180,7 @@ final class JWTServiceTest extends QaKernelTestCase
 
         // Rotation writes a short-lived replay entry to Redis (survives DAMA
         // rollback) — purge it so it cannot leak into a later test.
-        $this->forgetRotationReplay($originalHash);
+        $this->forgetRotationReplay($originalPlain);
     }
 
     /**
@@ -127,20 +199,20 @@ final class JWTServiceTest extends QaKernelTestCase
     public function testConcurrentRefreshWithinGraceWindowReplaysInsteadOfLoggingOut(): void
     {
         $user = $this->qaUser();
-        $originalHash = $this->jwt->createRefreshToken($user)->getTokenHash();
-        self::assertNotNull($originalHash);
+        $originalPlain = $this->jwt->createRefreshToken($user);
+        self::assertNotSame('', $originalPlain);
 
         // The "winner" of the race rotates the single-use token.
-        $first = $this->jwt->processRefreshToken($originalHash);
+        $first = $this->jwt->processRefreshToken($originalPlain);
         self::assertNotEmpty($first['refresh_token']);
         self::assertNull(
-            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $originalHash]),
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => hash('sha256', $originalPlain)]),
             'The consumed refresh token must be deleted.'
         );
 
         try {
-            // The concurrent straggler still carries the OLD (now-deleted) hash.
-            $second = $this->jwt->processRefreshToken($originalHash);
+            // The concurrent straggler still carries the OLD (now-deleted) plain token.
+            $second = $this->jwt->processRefreshToken($originalPlain);
 
             self::assertSame(
                 $first['refresh_token'],
@@ -154,7 +226,7 @@ final class JWTServiceTest extends QaKernelTestCase
                 'The replayed access token must be a valid JWT for the same user.'
             );
         } finally {
-            $this->forgetRotationReplay($originalHash);
+            $this->forgetRotationReplay($originalPlain);
         }
     }
 
@@ -166,16 +238,16 @@ final class JWTServiceTest extends QaKernelTestCase
     public function testConsumedRefreshTokenIsRejectedOnceGraceWindowElapsed(): void
     {
         $user = $this->qaUser();
-        $originalHash = $this->jwt->createRefreshToken($user)->getTokenHash();
-        self::assertNotNull($originalHash);
+        $originalPlain = $this->jwt->createRefreshToken($user);
+        self::assertNotSame('', $originalPlain);
 
-        $this->jwt->processRefreshToken($originalHash);
+        $this->jwt->processRefreshToken($originalPlain);
 
         // Simulate the grace window elapsing (Redis TTL expiry).
-        $this->forgetRotationReplay($originalHash);
+        $this->forgetRotationReplay($originalPlain);
 
         $this->expectException(AuthenticationException::class);
-        $this->jwt->processRefreshToken($originalHash);
+        $this->jwt->processRefreshToken($originalPlain);
     }
 
     public function testProcessUnknownRefreshTokenThrows(): void
@@ -187,24 +259,25 @@ final class JWTServiceTest extends QaKernelTestCase
     public function testProcessExpiredRefreshTokenThrowsAndRemovesIt(): void
     {
         $user = $this->qaUser();
+        $plain = 'qa_expired_refresh_' . bin2hex(random_bytes(8));
         $expired = new RefreshToken();
         $expired->setUser($user);
-        $expired->setTokenHash('qa_expired_refresh_' . bin2hex(random_bytes(8)));
+        $expired->setTokenHash(hash('sha256', $plain));
         $expired->setExpiresAt((new \DateTime())->modify('-1 hour'));
         $this->em->persist($expired);
         $this->em->flush();
-        $hash = $expired->getTokenHash();
-        self::assertNotNull($hash);
+        $stored = $expired->getTokenHash();
+        self::assertNotNull($stored);
 
         try {
-            $this->jwt->processRefreshToken($hash);
+            $this->jwt->processRefreshToken($plain);
             self::fail('Expired refresh token must be rejected.');
         } catch (AuthenticationException) {
             // expected
         }
 
         self::assertNull(
-            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $hash]),
+            $this->em->getRepository(RefreshToken::class)->findOneBy(['tokenHash' => $stored]),
             'An expired refresh token must be purged on use.'
         );
     }
@@ -310,12 +383,12 @@ final class JWTServiceTest extends QaKernelTestCase
      * service uses, so the Redis state (which survives DAMA rollback) is clean
      * for the next test.
      */
-    private function forgetRotationReplay(string $oldHash): void
+    private function forgetRotationReplay(string $oldPlain): void
     {
         $property = new \ReflectionProperty(JWTService::class, 'cache');
         /** @var \Symfony\Contracts\Cache\CacheInterface $cache */
         $cache = $property->getValue($this->jwt);
-        $cache->delete(JWTService::REFRESH_REPLAY_PREFIX . md5($oldHash));
+        $cache->delete(JWTService::REFRESH_REPLAY_PREFIX . hash('sha256', $oldPlain));
     }
 
     private function qaUser(): User
