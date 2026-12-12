@@ -98,7 +98,7 @@ class ACLService
         // The admin role may open every page by its address (hasAccess), so the
         // menus, the search and the page lists show every page too: one answer
         // to "may this caller see the page?" (F89). For everyone else the
-        // groups decide, through the stored procedure. User-scoped so a group
+        // groups decide, through AclRepository::getUserAcl(). User-scoped so a group
         // page-ACL write can clear only the members (F260), not every user.
         if ($userId > 0 && $this->dataAccessSecurityService->userHasAdminRole($userId)) {
             return $this->cache
@@ -115,7 +115,7 @@ class ACLService
     }
 
     /**
-     * The rows of the `get_user_acl` procedure for a user (one page, or all with -1), kept in the permissions
+     * The rows of {@see AclRepository::getUserAcl()} for a user (one page, or all with -1), kept in the permissions
      * category under the user scope. The repository only queries; the cache is kept here.
      *
      * @return list<array<string, mixed>>

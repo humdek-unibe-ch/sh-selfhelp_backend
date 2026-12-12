@@ -13,7 +13,8 @@ use App\Service\CMS\Common\StyleNames;
 
 /**
  * Reads the place of a list in the page tree. Pure functions over the rows of
- * `get_page_sections_hierarchical` (`id`, `style_name`, `level`, `position`,
+ * {@see \App\Repository\SectionRepository::fetchSectionsHierarchicalByPageId()}
+ * (`id`, `style_name`, `level`, `position`,
  * `path` = comma separated section ids from the page root down to the row).
  */
 final class FormListLayout

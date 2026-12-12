@@ -113,7 +113,7 @@ class PageService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $languageId)
             ->getList($cacheKey, function () use ($mode, $admin, $chain, $userId) {
                 // Get all pages with ACL for the user using the ACLService (cached).
-                // The `get_user_acl` stored procedure returns canonical snake_case
+                // AclRepository::getUserAcl() returns canonical snake_case
                 // columns (id_parent_page, id_page_types, id_page_access_types)
                 // — no key normalization is needed.
                 /** @var list<array<string, mixed>> $allPages */

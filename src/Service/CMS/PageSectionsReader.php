@@ -15,7 +15,8 @@ use App\Service\CMS\Common\SectionSettings;
 use App\Service\Text\PropertyStore;
 
 /**
- * Reads the section tree of a page as flat rows (the rows of the `get_page_sections_hierarchical` procedure plus the
+ * Reads the section tree of a page as flat rows (the rows of
+ * {@see SectionRepository::fetchSectionsHierarchicalByPageId()} plus the
  * five settings of each section, see {@see SectionSettings}), from the cache when it can.
  *
  * The repository only queries (rule 1.4b: a repository calls no service); this is the one place that keeps the

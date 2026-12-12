@@ -47,7 +47,7 @@ final class EffectivePage
     private ?array $fieldCache = null;
 
     /**
-     * @param list<array<array-key, mixed>> $rows the section tree flattened like `get_page_sections_hierarchical`
+     * @param list<array<array-key, mixed>> $rows the section tree flattened like {@see \App\Repository\SectionRepository::fetchSectionsHierarchicalByPageId()}
      * @param array<int, array<string, array<int, string>>> $storedFields published: every section's stored fields
      * @param (\Closure(list<int>): array<int, array<string, array<int, string>>>)|null $liveFields draft: reads the stored fields of the
      *                                               given sections at once (a property under language key 0)
