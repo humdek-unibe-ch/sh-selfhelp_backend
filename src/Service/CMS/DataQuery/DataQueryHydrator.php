@@ -155,27 +155,57 @@ class DataQueryHydrator extends BaseService
     private function metaRows(array $ids, string $timezone, bool $marks = false): array
     {
         $rows = $this->connection()->fetchAllAssociative(
-            'SELECT r.id AS record_id, convert_entry_date_timezone(r.`timestamp`, :tz) AS entry_date, r.id_users,'
+            'SELECT r.id AS record_id, r.`timestamp` AS entry_date_utc, r.id_users,'
             . ' u.`name` AS user_name, (SELECT MIN(vc.code) FROM validation_codes vc WHERE vc.id_users = u.id) AS user_code,'
             . ' r.id_action_trigger_types, l.lookup_code AS triggerType'
             . ($marks
-                ? ', COALESCE(u.is_test, 0) AS _is_test, convert_entry_date_timezone(r.excluded_at, :tz) AS _excluded_at,'
+                ? ', COALESCE(u.is_test, 0) AS _is_test, r.excluded_at AS _excluded_at_utc,'
                     . ' r.excluded_reason AS _excluded_reason'
                 : '')
             . ' FROM data_rows r'
             . ' LEFT JOIN users u ON u.id = r.id_users'
             . ' LEFT JOIN lookups l ON l.id = r.id_action_trigger_types'
             . ' WHERE r.id IN (:ids)',
-            ['tz' => $timezone, 'ids' => $ids],
-            ['tz' => ParameterType::STRING, 'ids' => ArrayParameterType::INTEGER],
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
         );
 
         $meta = [];
         foreach ($rows as $row) {
+            $row['entry_date'] = $this->formatInTimezone($row['entry_date_utc'] ?? null, $timezone);
+            unset($row['entry_date_utc']);
+            if ($marks) {
+                $row['_excluded_at'] = $this->formatInTimezone($row['_excluded_at_utc'] ?? null, $timezone);
+                unset($row['_excluded_at_utc']);
+            }
             $meta[$this->asInt($row['record_id'])] = $row;
         }
 
         return $meta;
+    }
+
+    /**
+     * What the dropped `convert_entry_date_timezone` function returned (D270): a `Y-m-d H:i:s` string in the
+     * given zone, or null when the instant is null.
+     */
+    private function formatInTimezone(mixed $utcValue, string $timezone): ?string
+    {
+        if ($utcValue === null || $utcValue === '') {
+            return null;
+        }
+        if ($utcValue instanceof \DateTimeInterface) {
+            $utc = \DateTimeImmutable::createFromInterface($utcValue)->setTimezone(new \DateTimeZone('UTC'));
+        } elseif (is_string($utcValue) || is_numeric($utcValue)) {
+            $utc = new \DateTimeImmutable((string) $utcValue, new \DateTimeZone('UTC'));
+        } else {
+            return null;
+        }
+        $zone = trim($timezone);
+        if ($zone !== '' && strtoupper($zone) !== 'UTC') {
+            $utc = $utc->setTimezone(new \DateTimeZone($zone));
+        }
+
+        return $utc->format('Y-m-d H:i:s');
     }
 
     /**

@@ -554,7 +554,7 @@ final class TranslationImportService
     private function languageIdOfLocale(string $locale): int
     {
         $id = $this->entityManager->getConnection()->fetchOne(
-            'SELECT id FROM languages WHERE locale = :locale',
+            'SELECT id FROM languages WHERE locale = :locale AND deleted_at IS NULL',
             ['locale' => $locale],
             ['locale' => ParameterType::STRING],
         );

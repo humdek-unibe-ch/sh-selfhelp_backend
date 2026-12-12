@@ -96,7 +96,7 @@ class NavigationBundleSupport extends BaseService
         if ($locale === '') {
             return null;
         }
-        $language = $this->languageRepository->findOneBy(['locale' => $locale]);
+        $language = $this->languageRepository->findLiveByLocale($locale);
         if ($language instanceof Language) {
             return $language->getId();
         }

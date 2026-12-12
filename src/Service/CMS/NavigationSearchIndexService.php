@@ -55,7 +55,7 @@ class NavigationSearchIndexService extends BaseService
             return;
         }
 
-        $languages = $this->languageRepository->findAll();
+        $languages = $this->languageRepository->findLiveLanguages();
         foreach ($languages as $language) {
             $languageId = (int) $language->getId();
             $projection = $this->buildProjectionForPage($pageId, $languageId);

@@ -138,7 +138,7 @@ class GlobalVariableService extends BaseService implements ResetInterface
     public function listForAdmin(): array
     {
         $locales = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $locales[$language->getId()] = (string) $language->getLocale();
             }
@@ -177,7 +177,7 @@ class GlobalVariableService extends BaseService implements ResetInterface
     public function writeEntries(array $entries): void
     {
         $languageIds = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $languageIds[$language->getId()] = true;
             }

@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace App\Service\Auth;
 
 use App\Entity\User;
+use App\Repository\LanguageRepository;
+use App\Service\CMS\LiveLanguages;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
@@ -56,6 +58,8 @@ class PasswordResetService extends BaseService
         private readonly UserValidationService $userValidationService,
         private readonly LoggerInterface $logger,
         private readonly string $frontendBaseUrl,
+        private readonly LiveLanguages $liveLanguages,
+        private readonly LanguageRepository $languageRepository,
     ) {
     }
 
@@ -249,7 +253,10 @@ class PasswordResetService extends BaseService
 
     private function resolveUserMailLocale(User $user): ?string
     {
-        $locale = $user->getLanguage()?->getLocale();
+        $language = $this->languageRepository->findLive(
+            $this->liveLanguages->liveOrDefault($user->getLanguage()?->getId())
+        );
+        $locale = $language?->getLocale();
         if (!is_string($locale)) {
             return null;
         }

@@ -44,7 +44,7 @@ class AdminCmsPreferenceService extends BaseService
 
                     $defaultLanguage = null;
                     if ($preferences['default_language_id']) {
-                        $language = $this->languageRepository->find($preferences['default_language_id']);
+                        $language = $this->languageRepository->findLive($this->asInt($preferences['default_language_id']));
                         if ($language) {
                             $defaultLanguage = [
                                 'id' => $language->getId(),

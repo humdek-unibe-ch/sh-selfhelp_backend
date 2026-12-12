@@ -11,7 +11,9 @@ use App\Entity\DataCell;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Language;
+use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LanguageRepository;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataRevision\DataRevisionService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
@@ -36,6 +38,7 @@ class RecordRowWriter extends BaseService
         private readonly DataRevisionService $dataRevisionService,
         private readonly RecordWriteGuard $writeGuard,
         private readonly RecordRowMarks $rowMarks,
+        private readonly LanguageRepository $languageRepository,
     ) {
     }
 
@@ -73,7 +76,8 @@ class RecordRowWriter extends BaseService
         // Update timestamp and trigger type (use UTC for consistency)
         $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
         if ($reassignOwner) {
-            $dataRow->setIdUsers($this->asIntOrNull($data['id_users'] ?? null));
+            $ownerId = $this->asIntOrNull($data['id_users'] ?? null);
+            $dataRow->setOwner($ownerId === null ? null : $this->entityManager->getReference(User::class, $ownerId));
         }
 
         $triggerTypeId = $this->rowMarks->getTriggerTypeId($data);
@@ -95,7 +99,7 @@ class RecordRowWriter extends BaseService
                 // Multi-language field: array of {language_id, value} objects
                 foreach ($fieldValue as $languageData) {
                     if (is_array($languageData) && isset($languageData['language_id']) && isset($languageData['value'])) {
-                        $language = $this->entityManager->getRepository(Language::class)->find($languageData['language_id']);
+                        $language = $this->languageRepository->findLive($this->asInt($languageData['language_id']));
                         if ($language) {
                             // Find existing cell or create new one for this language
                             $dataCell = $this->entityManager->getRepository(DataCell::class)
@@ -182,7 +186,8 @@ class RecordRowWriter extends BaseService
         $dataRow->setDataTable($dataTable);
         // DataRow constructor already sets UTC timestamp, but override if needed
         $dataRow->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
-        $dataRow->setIdUsers($this->asIntOrNull($data['id_users'] ?? null));
+        $ownerId = $this->asIntOrNull($data['id_users'] ?? null);
+        $dataRow->setOwner($ownerId === null ? null : $this->entityManager->getReference(User::class, $ownerId));
 
         $triggerTypeId = $this->rowMarks->getTriggerTypeId($data);
         $dataRow->setIdActionTriggerTypes($triggerTypeId);
@@ -207,7 +212,7 @@ class RecordRowWriter extends BaseService
                 // Multi-language field: array of {language_id, value} objects
                 foreach ($fieldValue as $languageData) {
                     if (is_array($languageData) && isset($languageData['language_id']) && isset($languageData['value'])) {
-                        $language = $this->entityManager->getRepository(Language::class)->find($languageData['language_id']);
+                        $language = $this->languageRepository->findLive($this->asInt($languageData['language_id']));
                         if ($language) {
                             $dataCell = new DataCell();
                             $dataCell->setDataRow($dataRow);
@@ -275,7 +280,7 @@ class RecordRowWriter extends BaseService
                     continue;
                 }
                 $languageId = (int) $entry['language_id'];
-                if ($this->entityManager->getRepository(Language::class)->find($languageId) === null) {
+                if ($this->languageRepository->findLive($languageId) === null) {
                     throw new ServiceException('language_unknown', Response::HTTP_BAD_REQUEST, ['code' => 'language_unknown', 'language_id' => $languageId]);
                 }
             }

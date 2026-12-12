@@ -105,7 +105,10 @@ final class NavigationItemTexts
         $out = [];
         foreach ($this->byLanguage($itemIds) as $itemId => $byLanguage) {
             foreach ($byLanguage as $languageId => $texts) {
-                $out[$itemId][] = ['language_id' => $languageId, 'locale' => $locales[$languageId] ?? ''] + $texts;
+                if (!isset($locales[$languageId])) {
+                    continue;
+                }
+                $out[$itemId][] = ['language_id' => $languageId, 'locale' => $locales[$languageId]] + $texts;
             }
         }
 
@@ -130,14 +133,19 @@ final class NavigationItemTexts
 
     /**
      * Replaces every text of an item: the languages and keys the set does not carry are removed.
+     * A language that is not live (marked deleted, D267) keeps its stored text: it is neither removed nor written (D278).
      *
      * @param array<int, array{label?: string|null, description?: string|null, aria_label?: string|null}> $byLanguage
      *        language id => texts
      */
     public function replace(int $itemId, array $byLanguage): void
     {
+        $live = array_flip($this->languages->findLiveIds());
         $stored = $this->byLanguage([$itemId])[$itemId] ?? [];
         foreach ($stored as $languageId => $texts) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             foreach (self::KEYS as $key) {
                 if ($texts[$key] !== null && !isset($byLanguage[$languageId][$key])) {
                     $this->texts->delete(TextStore::OWNER_NAVIGATION_ITEM, $itemId, $key, $languageId);
@@ -145,6 +153,9 @@ final class NavigationItemTexts
             }
         }
         foreach ($byLanguage as $languageId => $texts) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             foreach (self::KEYS as $key) {
                 $content = $texts[$key] ?? null;
                 if ($content !== null && trim($content) !== '' && ($stored[$languageId][$key] ?? null) !== $content) {
@@ -170,7 +181,7 @@ final class NavigationItemTexts
     private function locales(): array
     {
         $out = [];
-        foreach ($this->languages->findAll() as $language) {
+        foreach ($this->languages->findLiveLanguages() as $language) {
             $languageId = $language->getId();
             if ($languageId !== null) {
                 $out[$languageId] = (string) $language->getLocale();

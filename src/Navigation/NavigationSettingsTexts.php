@@ -42,7 +42,7 @@ final class NavigationSettingsTexts
         $byLanguage = $this->texts->all(TextStore::OWNER_NAVIGATION_SETTINGS, [self::OWNER_ID], null, [self::LOGO_ALT])[self::OWNER_ID][self::LOGO_ALT] ?? [];
         ksort($byLanguage);
         $locales = [];
-        foreach ($this->languages->findAll() as $language) {
+        foreach ($this->languages->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $locales[$language->getId()] = (string) $language->getLocale();
             }
@@ -50,9 +50,10 @@ final class NavigationSettingsTexts
 
         $rows = [];
         foreach ($byLanguage as $languageId => $content) {
-            if ($content !== '') {
-                $rows[] = ['language_id' => $languageId, 'locale' => $locales[$languageId] ?? '', 'logo_alt' => $content];
+            if ($content === '' || !isset($locales[$languageId])) {
+                continue;
             }
+            $rows[] = ['language_id' => $languageId, 'locale' => $locales[$languageId], 'logo_alt' => $content];
         }
 
         return $rows;
@@ -70,11 +71,13 @@ final class NavigationSettingsTexts
 
     /**
      * Replaces the logo alt in every language: a language the list does not carry, or carries empty, loses its text.
+     * A language that is not live (marked deleted, D267) keeps its stored text: it is neither removed nor written (D278).
      *
      * @param list<array{language_id?: mixed, logo_alt?: mixed}> $translations
      */
     public function replace(array $translations): void
     {
+        $live = array_flip($this->languages->findLiveIds());
         $wanted = [];
         foreach ($translations as $row) {
             $languageId = $row['language_id'] ?? null;
@@ -85,11 +88,17 @@ final class NavigationSettingsTexts
         }
         $stored = $this->texts->all(TextStore::OWNER_NAVIGATION_SETTINGS, [self::OWNER_ID], null, [self::LOGO_ALT])[self::OWNER_ID][self::LOGO_ALT] ?? [];
         foreach (array_keys($stored) as $languageId) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             if (!isset($wanted[$languageId])) {
                 $this->texts->delete(TextStore::OWNER_NAVIGATION_SETTINGS, self::OWNER_ID, self::LOGO_ALT, $languageId);
             }
         }
         foreach ($wanted as $languageId => $content) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             if (($stored[$languageId] ?? null) !== $content) {
                 $this->texts->write(TextStore::OWNER_NAVIGATION_SETTINGS, self::OWNER_ID, self::LOGO_ALT, $languageId, $content);
             }

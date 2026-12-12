@@ -145,7 +145,7 @@ class SectionExporter extends BaseService
     {
         $ids = $this->sectionUtilityService->extractSectionIds($sections);
         $locales = [];
-        foreach ($this->languages->findAllLanguages() as $language) {
+        foreach ($this->languages->findLiveLanguages() as $language) {
             $locales[(int) $language->getId()] = (string) $language->getLocale();
         }
 

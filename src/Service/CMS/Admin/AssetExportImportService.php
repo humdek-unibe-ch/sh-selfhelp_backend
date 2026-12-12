@@ -629,7 +629,7 @@ class AssetExportImportService extends BaseService
     {
         $byLocale = is_array($texts) && is_array($texts[AssetTexts::ALT] ?? null) ? $texts[AssetTexts::ALT] : [];
         $idByLocale = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             $idByLocale[(string) $language->getLocale()] = (int) $language->getId();
         }
         $translations = [];

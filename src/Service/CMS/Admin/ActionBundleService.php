@@ -98,7 +98,7 @@ class ActionBundleService extends BaseService
     public function export(array $ids): array
     {
         $locales = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             $locales[(int) $language->getId()] = (string) $language->getLocale();
         }
 
@@ -130,7 +130,7 @@ class ActionBundleService extends BaseService
         }
 
         $idByLocale = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             $idByLocale[(string) $language->getLocale()] = (int) $language->getId();
         }
 

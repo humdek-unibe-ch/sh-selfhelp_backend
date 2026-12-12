@@ -138,7 +138,7 @@ final class TextStoreCaptureRenderCommand extends Command
     private function realLanguages(): array
     {
         $languages = [];
-        foreach ($this->languageRepository->findBy([], ['id' => 'ASC']) as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             $languages[(int) $language->getId()] = (string) $language->getLocale();
         }
 

@@ -161,7 +161,7 @@ final class TranslationReader implements ResetInterface
 
         $languages = [];
         foreach ($this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT id, locale, language FROM languages WHERE id <> :default ORDER BY id',
+            'SELECT id, locale, language FROM languages WHERE id <> :default AND deleted_at IS NULL ORDER BY id',
             ['default' => $sourceLanguageId],
             ['default' => ParameterType::INTEGER],
         ) as $row) {
@@ -265,7 +265,7 @@ final class TranslationReader implements ResetInterface
     private function languageExists(int $languageId): bool
     {
         return $this->entityManager->getConnection()->fetchOne(
-            'SELECT id FROM languages WHERE id = :id',
+            'SELECT id FROM languages WHERE id = :id AND deleted_at IS NULL',
             ['id' => $languageId],
             ['id' => ParameterType::INTEGER],
         ) !== false;

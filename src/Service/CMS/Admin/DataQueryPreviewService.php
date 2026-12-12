@@ -35,7 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class DataQueryPreviewService
 {
-    private const ENGINE_CALL = 'DataQueryEngine::run';
+    /** Display name of the query engine path used in preview responses. */
+    private const ENGINE_NAME = 'DataQueryEngine::run';
 
     public function __construct(
         private readonly AdminSectionService $adminSectionService,
@@ -199,10 +200,10 @@ final class DataQueryPreviewService
             'errors' => $errors,
             'warnings' => $warnings,
             'stored_procedure' => [
-                'name' => self::ENGINE_CALL,
+                'name' => self::ENGINE_NAME,
                 'call' => sprintf(
                     '%s(tableId, userId, filter, excludeDeleted, languageId, timezoneCode, selectedColumns)',
-                    self::ENGINE_CALL,
+                    self::ENGINE_NAME,
                 ),
                 'parameters' => $procedureParams,
             ],

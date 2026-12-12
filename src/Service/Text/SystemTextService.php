@@ -292,7 +292,7 @@ final class SystemTextService
     private function realLanguages(): array
     {
         $languages = [];
-        foreach ($this->languages->findAllLanguages() as $language) {
+        foreach ($this->languages->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $languages[$language->getId()] = (string) $language->getLocale();
             }

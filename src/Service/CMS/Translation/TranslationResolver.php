@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Translation;
 
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Util\TranslationContentHelper;
 
 /**
@@ -39,6 +40,7 @@ class TranslationResolver
 {
     public function __construct(
         private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -52,15 +54,19 @@ class TranslationResolver
     }
 
     /**
-     * The language ids to read, in order: the requested language when it is a
-     * real one (an id of 0 or below counts as "no language"), then the
-     * effective default. Duplicates are removed.
+     * The language ids to read, in order: the requested language when it is live
+     * (an id of 0 or below, or a marked language, counts as "no language"), then the
+     * effective default. Duplicates are removed. {@see self::chainFor()} stays pure.
      *
      * @return list<int>
      */
     public function chain(int $requestedLanguageId): array
     {
-        return self::chainFor($requestedLanguageId, $this->effectiveDefaultLanguageId());
+        $liveRequested = $requestedLanguageId > 0 && $this->liveLanguages->isLive($requestedLanguageId)
+            ? $requestedLanguageId
+            : 0;
+
+        return self::chainFor($liveRequested, $this->effectiveDefaultLanguageId());
     }
 
     /**

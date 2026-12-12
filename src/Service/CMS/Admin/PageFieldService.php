@@ -125,7 +125,9 @@ class PageFieldService extends BaseService
         $texts = $this->texts->all(TextStore::OWNER_PAGE, [$pageId])[$pageId] ?? [];
         $properties = $this->properties->ofPages([$pageId])[$pageId] ?? [];
         $localeOf = [];
-        foreach ($this->entityManager->getRepository(Language::class)->findAll() as $language) {
+        /** @var list<Language> $liveLanguages */
+        $liveLanguages = $this->entityManager->getRepository(Language::class)->findLiveLanguages();
+        foreach ($liveLanguages as $language) {
             $localeOf[(int) $language->getId()] = (string) $language->getLocale();
         }
 
@@ -253,7 +255,7 @@ class PageFieldService extends BaseService
                 continue;
             }
             $languageId = $this->asInt($fieldData['languageId'] ?? null);
-            if ($this->entityManager->getRepository(Language::class)->find($languageId) === null) {
+            if ($this->entityManager->getRepository(Language::class)->findLive($languageId) === null) {
                 throw new ServiceException('language_unknown', Response::HTTP_BAD_REQUEST, ['code' => 'language_unknown', 'language_id' => $languageId]);
             }
             $this->fieldValues->writePageField((int) $page->getId(), $field, $languageId, $content);
@@ -287,8 +289,14 @@ class PageFieldService extends BaseService
                 continue;
             }
             $content = trim($this->asString($fieldData['content'] ?? ''));
-            if ($content !== '' && $this->entityManager->getRepository(Language::class)->find((int) $content) === null) {
-                throw ServiceException::withText('invalid_default_language', 'The CMS default language must be a language of the install', Response::HTTP_BAD_REQUEST);
+            if ($content !== '' && $this->entityManager->getRepository(Language::class)->findLive((int) $content) === null) {
+                // Same code as other unknown/marked language refusals (P2); message names the CMS default field.
+                throw ServiceException::withText(
+                    'language_unknown',
+                    'The CMS default language must be a live language of the install',
+                    Response::HTTP_BAD_REQUEST,
+                    ['code' => 'language_unknown', 'language_id' => (int) $content],
+                );
             }
         }
     }

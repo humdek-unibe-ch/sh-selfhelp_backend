@@ -73,9 +73,10 @@ final class AssetTexts
             $byLanguage = $byKey[self::ALT] ?? [];
             ksort($byLanguage);
             foreach ($byLanguage as $languageId => $content) {
-                if ($content !== '') {
-                    $out[$assetId][] = ['language_id' => $languageId, 'locale' => $locales[$languageId] ?? '', 'alt' => $content];
+                if ($content === '' || !isset($locales[$languageId])) {
+                    continue;
                 }
+                $out[$assetId][] = ['language_id' => $languageId, 'locale' => $locales[$languageId], 'alt' => $content];
             }
         }
 
@@ -85,11 +86,13 @@ final class AssetTexts
     /**
      * Replaces the alt of an asset in every language: a language the list does not carry, or carries empty, loses
      * its text. Each alt is trimmed and cut to {@see self::MAX_ALT_CHARACTERS}.
+     * A language that is not live (marked deleted, D267) keeps its stored text: it is neither removed nor written (D278).
      *
      * @param array<int, string|null> $byLanguage language id => alt
      */
     public function replace(int $assetId, array $byLanguage): void
     {
+        $live = array_flip($this->languages->findLiveIds());
         $wanted = [];
         foreach ($byLanguage as $languageId => $alt) {
             $alt = trim((string) $alt);
@@ -99,11 +102,17 @@ final class AssetTexts
         }
         $stored = $this->texts->all(TextStore::OWNER_ASSET, [$assetId], null, [self::ALT])[$assetId][self::ALT] ?? [];
         foreach (array_keys($stored) as $languageId) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             if (!isset($wanted[$languageId])) {
                 $this->texts->delete(TextStore::OWNER_ASSET, $assetId, self::ALT, $languageId);
             }
         }
         foreach ($wanted as $languageId => $alt) {
+            if (!isset($live[$languageId])) {
+                continue;
+            }
             if (($stored[$languageId] ?? null) !== $alt) {
                 $this->texts->write(TextStore::OWNER_ASSET, $assetId, self::ALT, $languageId, $alt);
             }
@@ -168,7 +177,7 @@ final class AssetTexts
     private function locales(): array
     {
         $out = [];
-        foreach ($this->languages->findAll() as $language) {
+        foreach ($this->languages->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $out[$language->getId()] = (string) $language->getLocale();
             }

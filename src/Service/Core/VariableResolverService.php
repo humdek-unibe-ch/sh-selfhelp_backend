@@ -13,6 +13,7 @@ use App\Http\RequestContext;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\GlobalVariableService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\System\MaintenanceModeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\RouterInterface;
@@ -53,7 +54,8 @@ class VariableResolverService
         private readonly RouterInterface $router,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly GlobalVariableService $globalVariableService,
-        private readonly MaintenanceModeService $maintenanceMode
+        private readonly MaintenanceModeService $maintenanceMode,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -87,10 +89,15 @@ class VariableResolverService
         /** @var array<string, mixed> $variables */
         $variables = [];
 
-        // User-related variables
+        // User-related variables. Only a stored user language goes through liveOrDefault
+        // (D268); the $languageId argument is the caller's request language (RequestLanguage)
+        // and is used as given when the user has none or is anonymous (brief rev 4).
         if ($userId) {
             $variables['user_group'] = $this->getUserGroups($userId);
-            $variables['language'] = $this->getUserLanguageId($userId) ?? $languageId;
+            $raw = $this->getRawUserLanguageId($userId);
+            $variables['language'] = $raw !== null
+                ? $this->liveLanguages->liveOrDefault($raw)
+                : $languageId;
             $variables['last_login'] = $this->getUserLastLoginDate($userId) ?? '';
         } else {
             $variables['user_group'] = [];
@@ -199,21 +206,25 @@ class VariableResolverService
     }
 
     /**
-     * Get user's language ID
+     * The user's stored language id, or null when unset. Marked-language resolution
+     * stays outside this cache (see getAllVariables) so a mark takes effect without
+     * a user-scope bump (D268).
      *
      * @param int $userId User ID
-     * @return int|null Language ID or null if not found
      */
-    private function getUserLanguageId(int $userId): ?int
+    private function getRawUserLanguageId(int $userId): ?int
     {
         $cacheKey = "user_language_{$userId}";
 
-        return $this->cache
+        /** @var int|null $raw */
+        $raw = $this->cache
             ->withCategory(CacheService::CATEGORY_CONDITIONS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getItem($cacheKey, function () use ($userId) {
                 return $this->userRepository->getUserLanguageId($userId);
             });
+
+        return $raw;
     }
 
     /**

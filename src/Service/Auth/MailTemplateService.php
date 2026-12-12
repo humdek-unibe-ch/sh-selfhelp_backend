@@ -259,7 +259,7 @@ class MailTemplateService
     private function getLanguageIdByLocale(string $locale): ?int
     {
         $id = $this->connection->fetchOne(
-            'SELECT id FROM languages WHERE locale = :locale LIMIT 1',
+            'SELECT id FROM languages WHERE locale = :locale AND deleted_at IS NULL LIMIT 1',
             ['locale' => $locale]
         );
 

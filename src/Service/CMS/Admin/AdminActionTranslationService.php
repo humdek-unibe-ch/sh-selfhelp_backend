@@ -261,7 +261,7 @@ class AdminActionTranslationService extends BaseService
     private function languagesById(): array
     {
         $out = [];
-        foreach ($this->languageRepository->findAll() as $language) {
+        foreach ($this->languageRepository->findLiveLanguages() as $language) {
             if ($language->getId() !== null) {
                 $out[$language->getId()] = $language;
             }

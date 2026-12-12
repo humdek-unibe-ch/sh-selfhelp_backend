@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
@@ -38,6 +39,7 @@ class UserDataService
         private readonly LookupService $lookupService,
         private readonly AclStampService $aclStamp,
         private readonly LanguageRepository $languageRepository,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -107,22 +109,15 @@ class UserDataService
         $userLanguageLocale = null;
         $userLanguageName = null;
 
-        if ($user->getLanguage()) {
-            $language = $user->getLanguage();
-
+        // A marked language counts as missing: show the effective default until they pick another (D268).
+        $resolvedId = $this->liveLanguages->liveOrDefault($user->getLanguage()?->getId());
+        $language = $this->languageRepository->findLive($resolvedId);
+        if ($language !== null) {
             return [
                 'id' => $language->getId(),
                 'locale' => $language->getLocale(),
                 'name' => $language->getLanguage(),
             ];
-        }
-
-        // No user language: the CMS default (or the lowest language).
-        $fallback = $this->languageRepository->find($this->cmsPreferenceService->getEffectiveDefaultLanguageId());
-        if ($fallback) {
-            $userLanguageId = $fallback->getId();
-            $userLanguageLocale = $fallback->getLocale();
-            $userLanguageName = $fallback->getLanguage();
         }
 
         return [
@@ -249,8 +244,8 @@ class UserDataService
                 throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
-            // Validate that the language exists
-            $language = $this->entityManager->getRepository(Language::class)->find($languageId);
+            // Validate that the language exists and is live (a marked language cannot be chosen)
+            $language = $this->languageRepository->findLive($languageId);
             if (!$language) {
                 throw ServiceException::keyed('invalid_language', 'server.auth.invalid_language', Response::HTTP_BAD_REQUEST);
             }

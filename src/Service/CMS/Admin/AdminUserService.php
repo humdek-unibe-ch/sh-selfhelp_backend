@@ -446,7 +446,10 @@ class AdminUserService extends BaseService
     {
         if (isset($userData['id_languages'])) {
             $languageId = $this->asInt($userData['id_languages']);
-            $language = $this->entityManager->getRepository(Language::class)->find($languageId);
+            $language = $this->entityManager->getRepository(Language::class)->findLive($languageId);
+            if (!$language instanceof Language) {
+                throw ServiceException::withText('language_unknown', 'Language not found', Response::HTTP_BAD_REQUEST);
+            }
             $user->setLanguage($language);
         }
 

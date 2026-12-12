@@ -30,7 +30,8 @@ class PageBundleReader extends BaseService
     public function buildLocaleMap(): array
     {
         /** @var list<Language> $languages */
-        $languages = $this->entityManager->getRepository(Language::class)->findAll();
+        /** @var list<Language> $languages */
+        $languages = $this->entityManager->getRepository(Language::class)->findLiveLanguages();
         $map = [];
         foreach ($languages as $language) {
             $locale = $language->getLocale();

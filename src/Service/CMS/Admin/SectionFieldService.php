@@ -157,7 +157,9 @@ class SectionFieldService extends BaseService
         $texts = $this->texts->all(TextStore::OWNER_SECTION, [$sectionId])[$sectionId] ?? [];
         $properties = $this->properties->ofSections([$sectionId])[$sectionId] ?? [];
         $localeOf = [];
-        foreach ($this->entityManager->getRepository(Language::class)->findAll() as $language) {
+        /** @var list<Language> $liveLanguages */
+        $liveLanguages = $this->entityManager->getRepository(Language::class)->findLiveLanguages();
+        foreach ($liveLanguages as $language) {
             $localeOf[(int) $language->getId()] = (string) $language->getLocale();
         }
 
@@ -700,7 +702,7 @@ class SectionFieldService extends BaseService
     private function languageIdOf(mixed $languageId): int
     {
         $id = $this->asInt($languageId);
-        if ($id <= 0 || $this->entityManager->getRepository(Language::class)->find($id) === null) {
+        if ($id <= 0 || $this->entityManager->getRepository(Language::class)->findLive($id) === null) {
             throw new ServiceException('language_unknown', 400, ['code' => 'language_unknown', 'language_id' => $id]);
         }
 

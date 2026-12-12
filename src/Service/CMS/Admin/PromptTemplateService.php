@@ -243,7 +243,7 @@ class PromptTemplateService
      */
     private function renderLanguageContract(): array
     {
-        $languages = $this->languageRepository->findAllLanguages();
+        $languages = $this->languageRepository->findLiveLanguages();
 
         $defaultLanguageId = null;
         try {
