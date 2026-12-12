@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `findLowestLiveLanguageId` / `findLiveLanguages`; ACL from `AclRepository::getUserAcl()`); 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
@@ -1187,7 +1187,7 @@ The Language Management API provides endpoints for managing system languages. It
 #### Entity and Repository
 
 - **Language Entity**: Represents a language in the system with fields: `id`, `locale`, `language`, and `csvSeparator`.
-- **LanguageRepository**: Provides methods to fetch all languages (`findAllLanguages`, ids start at 1) and the lowest language id (`findLowestLanguageId`).
+- **LanguageRepository**: Provides methods to fetch live languages (`findLiveLanguages`, ids start at 1), all languages including marked (`findAllLanguages`), and the lowest live language id (`findLowestLiveLanguageId`).
 
 #### Service Layer
 
@@ -1658,7 +1658,7 @@ The ACL system uses a repository for the query and the service for the cache, so
 
 1. **AclRepository**: Repository for efficient ACL queries
    - Located at `src/Repository/AclRepository.php`
-   - Calls the `get_user_acl` stored procedure
+   - Runs `getUserAcl()` as a repository query (no stored procedure since `Version20261211235651`, D270)
    - Holds no cache
 
 2. **ACLService**: Service for ACL operations
@@ -2304,7 +2304,12 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id_user_types`: int (NOT NULL, no default, FK to lookups, `type_code='userTypes'`)
 
 
-### Canonical ACL Source: get_user_acl Stored Procedure
+### Canonical ACL Source: AclRepository::getUserAcl()
+
+- All access checks in Symfony use `AclRepository::getUserAcl($userId, $pageId)` (a repository query; no stored procedure since `Version20261211235651`, D270).
+- The query returns `acl_select` plus page columns (group grants union open-access pages).
+- Page ACL is the `select` bit only; the check is whether `acl_select` is `1`.
+- `ACLService` caches the rows (permissions category, user scope) through `cachedUserAcl()`; the boolean itself is never cached (F01).
 
 ### Global User Context Service
 - Use `App\Service\Auth\UserContextService` to get the current authenticated user entity anywhere in Symfony.
@@ -2315,21 +2320,6 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
   public function __construct(UserContextService $userContext) { ... }
   $user = $this->userContext->getCurrentUser();
   ```
-
-- All access checks in Symfony now use the stored procedure `get_user_acl(user_id, page_id)`.
-- The procedure returns acl_select plus page columns.
-- The access type (`select`, `insert`, `update`, `delete`) is mapped to the corresponding column.
-- The check is: if the column value is `1`, access is granted; otherwise, denied.
-- This matches the core logic from the legacy PHP implementation and is now the canonical approach for ACL in this project.
-- Example:
-  ```php
-  // In ACLService
-  $sql = 'CALL get_user_acl(:userId, :pageId)';
-  $stmt = $connection->prepare($sql);
-  $result = $stmt->executeQuery(['userId' => $userId, 'pageId' => $pageId])->fetchAssociative();
-  $hasAccess = ((int)$result['acl_select'] === 1); // for 'select' access
-  ```
-- This is documented in project memory for all contributors.
 
 ## Dynamic API Route Management
 
@@ -2506,7 +2496,7 @@ VALUES (
 
 - Returns all pages accessible to the current user, filtered by ACL and access type.
 - Business logic migrated from legacy NavigationApi::GET_all_routes().
-- Uses stored procedure `get_user_acl(:uid, -1)` to get all pages and user ACL in one call.
+- Uses `AclRepository::getUserAcl($userId, -1)` to get all pages and user ACL in one query.
 - Removes pages of the opposite access type (web/mobile), only returns pages with:
   - `acl_select` == 1
   - `id_actions` == 3 (published)

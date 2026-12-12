@@ -3,8 +3,8 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, `texts.id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store, task `2026-12-04-text-store` part 3: the mail texts and the mobile app texts are system texts (owner `system`, catalogue `config/texts/`), the mobile fields of `sh-mobile-config` and the mail fields of `sh-mail-config` are gone (both pages stay, the configuration editor shows the system texts in place), plugin item texts are texts of the owner `res:<type>`; the Translations routes list ten kinds); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of actions, menu items, the logo alt, assets and the global values are `texts` rows of the owners `action`, `navigation_item`, `navigation_settings`, `asset` and `global`; `action_translations`, `navigation_menu_item_translations` and the columns `assets.alt`, `navigation_settings.logo_alt` and `navigation_menu_items.label` are gone, so a menu item has no stored label outside the store and its label has no last resort of its own; the Translations routes list eight kinds); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the texts of sections and pages are `texts` rows and their properties `section_properties` / `page_properties` rows; languages are numbered from 1 and there is no row for "all languages"; one chain for every text; a data cell chain is requested language, cell without a language, effective default; `TranslatableWriteGuard` and the refusal `language_independent_not_translatable` are gone; the Translations routes list the texts of sections as the kind `section`); 2026-12-08 (inline markup: lexer `InlineMarkup`, file forms `InlineMarkupXliff` and `InlineMarkupCsv`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (admin page titles are `AdminPageLister::attachPageTitles()`; section/page/navigation import validation is `SectionImportValidator` / `NavigationBundleValidator`, after the part 9 splits; a translatable cell is checked by `RecordRowWriter`, split from `DataService`; the action texts of a job are picked for the recipient by `ActionJobContentBuilder`, split from `ActionSchedulerService`; the page texts are read by `PageTextReader` through `TextStore` and `PropertyStore`); 2026-12-04 (live settings pages = page type kind `settings`, including `sh-global-css`; `global_values` field seeded).
-Source of truth: `src/Service/Text/TextStore.php`, `src/Service/Text/PropertyStore.php`, `src/Service/Text/FieldValueStore.php`, `src/Service/CMS/Translation/TranslationResolver.php`, `src/Service/CMS/Translation/TranslationReader.php`, `src/Service/CMS/Translation/TranslationSaveService.php`, `src/Service/CMS/Translation/Exchange/InlineMarkup.php`, `src/Util/TranslationContentHelper.php`, the readers named below, and the tests `tests/Unit/Service/CMS/Translation/TranslationResolverTest.php`, `tests/Unit/Service/CMS/Translation/Exchange/InlineMarkupTest.php`, `tests/Integration/CMS/TranslationFallbackRenderTest.php`, `tests/Unit/Architecture/TranslationFallbackGuardTest.php`, `tests/Unit/Text/TextStoreOnlyWriterGuardTest.php`, `tests/Integration/Text/TextStoreTest.php`, `tests/Integration/Service/CMS/Translation/TranslationSaveTest.php`.
+Last verified: 2026-12-12 (marked languages leave the chain and users of a marked language read the default, `LiveLanguages`, D267/D268, task `2026-12-11-database-fixes` P2); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, `texts.id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store, task `2026-12-04-text-store` part 3: the mail texts and the mobile app texts are system texts (owner `system`, catalogue `config/texts/`), the mobile fields of `sh-mobile-config` and the mail fields of `sh-mail-config` are gone (both pages stay, the configuration editor shows the system texts in place), plugin item texts are texts of the owner `res:<type>`; the Translations routes list ten kinds); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of actions, menu items, the logo alt, assets and the global values are `texts` rows of the owners `action`, `navigation_item`, `navigation_settings`, `asset` and `global`; `action_translations`, `navigation_menu_item_translations` and the columns `assets.alt`, `navigation_settings.logo_alt` and `navigation_menu_items.label` are gone, so a menu item has no stored label outside the store and its label has no last resort of its own; the Translations routes list eight kinds); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the texts of sections and pages are `texts` rows and their properties `section_properties` / `page_properties` rows; languages are numbered from 1 and there is no row for "all languages"; one chain for every text; a data cell chain is requested language, cell without a language, effective default; `TranslatableWriteGuard` and the refusal `language_independent_not_translatable` are gone; the Translations routes list the texts of sections as the kind `section`); 2026-12-08 (inline markup: lexer `InlineMarkup`, file forms `InlineMarkupXliff` and `InlineMarkupCsv`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (admin page titles are `AdminPageLister::attachPageTitles()`; section/page/navigation import validation is `SectionImportValidator` / `NavigationBundleValidator`, after the part 9 splits; a translatable cell is checked by `RecordRowWriter`, split from `DataService`; the action texts of a job are picked for the recipient by `ActionJobContentBuilder`, split from `ActionSchedulerService`; the page texts are read by `PageTextReader` through `TextStore` and `PropertyStore`); 2026-12-04 (live settings pages = page type kind `settings`, including `sh-global-css`; `global_values` field seeded).
+Source of truth: `src/Service/Text/TextStore.php`, `src/Service/Text/PropertyStore.php`, `src/Service/Text/FieldValueStore.php`, `src/Service/CMS/LiveLanguages.php`, `src/Service/CMS/Translation/TranslationResolver.php`, `src/Service/CMS/Translation/TranslationReader.php`, `src/Service/CMS/Translation/TranslationSaveService.php`, `src/Service/CMS/Translation/Exchange/InlineMarkup.php`, `src/Util/TranslationContentHelper.php`, the readers named below, and the tests `tests/Unit/Service/CMS/Translation/TranslationResolverTest.php`, `tests/Unit/Service/CMS/Translation/Exchange/InlineMarkupTest.php`, `tests/Integration/CMS/TranslationFallbackRenderTest.php`, `tests/Integration/CMS/MarkedLanguageTest.php`, `tests/Unit/Architecture/TranslationFallbackGuardTest.php`, `tests/Unit/Architecture/LiveLanguageGuardTest.php`, `tests/Unit/Text/TextStoreOnlyWriterGuardTest.php`, `tests/Integration/Text/TextStoreTest.php`, `tests/Integration/Service/CMS/Translation/TranslationSaveTest.php`.
 
 ## Where translations live
 
@@ -41,9 +41,16 @@ the `mail.*` and `mobile.update_*` system texts in place.
 - **A text always belongs to a real language.** There is no place to store a text
   for nobody, so nothing can be stored where no reader would find it
   ([below](#writing-a-text)).
-- The **default language** is the CMS setting `default_language_id`; when unset,
-  the real language with the lowest id (the *effective default*,
-  `CmsPreferenceService::getEffectiveDefaultLanguageId()`).
+- The **default language** is the CMS setting `default_language_id` when that
+  language is still live; otherwise the lowest live language id (the *effective
+  default*, `CmsPreferenceService::getEffectiveDefaultLanguageId()`). A marked
+  default (only possible if the database was edited by hand) falls through the
+  same way.
+- A language that is **marked deleted** leaves every picker and the public
+  `/languages` list. Its texts and cells stay. `LiveLanguages` is the one place
+  that answers whether an id is live; `liveOrDefault()` turns a marked (or
+  missing) id into the effective default (D268: a user whose language is marked
+  keeps the id and reads the default until they pick another).
 - Nothing is copied between languages when a text is stored. What a visitor sees
   in a language that lacks a text is decided when the text is **read**, by the
   chain below.
@@ -52,8 +59,8 @@ the `mail.*` and `mobile.update_*` system texts in place.
 
 Every per-language text is read along one chain:
 
-1. the **requested language**, when it is a real one (an id of `0` or below means
-   "no language" and starts at the next step);
+1. the **requested language**, when it is a **live** real one (an id of `0` or
+   below, or a marked language, means "no language" and starts at the next step);
 2. the **effective default language**.
 
 A data cell has one more step, the cell without a language (a record value that
@@ -75,7 +82,7 @@ no reset.
 | Method | Does |
 | --- | --- |
 | `effectiveDefaultLanguageId(): int` | The effective default (CMS setting, else lowest real language id). |
-| `chain(int $requested): list<int>` | Language ids to read, in order, without duplicates: the requested language when it is a real one, then the effective default. |
+| `chain(int $requested): list<int>` | Language ids to read, in order, without duplicates: the requested language when it is live, then the effective default. A marked request drops out of the chain (D267). `chainFor()` stays pure. |
 | `pick(array $valuesByLanguage, int $requested): ?string` | The first value of the chain that is not missing, or `null`. |
 | `isMissing(?string $value): bool` | `true` for absent, `null`, `''` and empty rich text. |
 | `chainFor()`, `pickAlong()`, `pickEntryAlong()` (static) | Pure forms for code that already holds the effective default or the chain, e.g. a loop over many fields: build the chain once, then pick per value. `pickEntryAlong()` picks a stored `{content}` entry. |

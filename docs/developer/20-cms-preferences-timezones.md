@@ -3,7 +3,7 @@
 - **Audience:** backend developers.
 - **Status:** active.
 - **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-10 (the mobile update texts are system texts); 2026-12-09 (the preferences are `page_properties`; the default language must be a language of the install; the lowest language is `findLowestLanguageId()`); 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
+- **Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: effective default uses cached `live_language_ids`; marked languages cannot be the default); 2026-12-10 (the mobile update texts are system texts); 2026-12-09 (the preferences are `page_properties`; the default language must be a language of the install; the lowest live language is cached); 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
 - **Source of truth:** `src/Service/CMS/CmsPreferenceService.php`, `src/Service/CMS/Admin/AdminCmsPreferenceService.php`, `src/Service/CMS/Admin/PageFieldService.php`, `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`.
 
 ## Where the preferences live
@@ -12,7 +12,7 @@ Instance preferences are page fields of the system page `sh-cms-preferences` (`C
 
 | Field | Meaning | Read with |
 | --- | --- | --- |
-| `default_language_id` | The CMS default language: the id of a language of the install. A value that names no language is refused with 400 (`PageFieldService`). | `getDefaultLanguageId()` (raw, may be null), `getEffectiveDefaultLanguageId()` (the setting, else the language with the lowest id) |
+| `default_language_id` | The CMS default language: the id of a live language of the install. A value that names no language, or a marked language, is refused with `400 language_unknown` (`PageFieldService`). | `getDefaultLanguageId()` (raw, may be null), `getEffectiveDefaultLanguageId()` (the setting when it names a live language, else the lowest live id) |
 | `default_timezone` | Id of a `timezones` lookup row (IANA code such as `Europe/Zurich`). | `getDefaultTimezoneId()`, `getDefaultTimezone()`, `getDefaultTimezoneCode()` (falls back to `Europe/Zurich`) |
 | `anonymous_users` | Number of anonymous users. | `getAnonymousUsers()` |
 | `firebase_config` | Firebase configuration text for push. | `getFirebaseConfig()` |
@@ -26,7 +26,7 @@ Code that reads a per-language text does not read the default language here: it 
 
 `CmsPreferenceService::getCmsPreferences()` reads all four fields in one query and caches them in category `cms_preferences`, scoped to the preferences page. When the page is missing it returns defaults (timezone `Europe/Zurich`, everything else empty).
 
-`getEffectiveDefaultLanguageId()` returns the setting when it is set; otherwise the lowest language id, read once with `LanguageRepository::findLowestLanguageId()` and kept as the list entry `lowest_language_id` of the `languages` cache category (a list, so adding, changing or deleting a language in the language admin clears it).
+`getEffectiveDefaultLanguageId()` returns the setting when it names a live language (checked against the cached list `live_language_ids` of the `languages` category, owned by `CmsPreferenceService::liveLanguageIds()`); otherwise the lowest live id from `LanguageRepository::findLowestLiveLanguageId()`, kept as the list entry `lowest_language_id` of the same category (adding, changing, marking or restoring a language in the language admin clears the category lists). A marked language cannot become the default (`400 language_unknown`).
 
 `AdminCmsPreferenceService::getCmsPreferences()` adds the default language object for the admin.
 
