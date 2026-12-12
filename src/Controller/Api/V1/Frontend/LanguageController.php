@@ -15,23 +15,20 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 
 class LanguageController extends AbstractController
 {
-    private LanguageService $languageService;
-    private ApiResponseFormatter $apiResponseFormatter;
-
-    public function __construct(LanguageService $languageService, ApiResponseFormatter $apiResponseFormatter) {
-        $this->languageService = $languageService;
-        $this->apiResponseFormatter = $apiResponseFormatter;
+    public function __construct(
+        private readonly LanguageService $languageService,
+        private readonly ApiResponseFormatter $apiResponseFormatter,
+    ) {
     }
 
     /**
-     * Every language of the install (there is no language-independent row).
-     * Always returns the CMS default language first when configured, followed by other languages.
-     * 
-     * @return JsonResponse
+     * Every live language of the install (marked languages are hidden). Always returns the CMS default language
+     * first when configured, followed by other live languages. No `deleted_at` field.
      */
     public function getAllLanguages(): JsonResponse
     {
-        $languages = $this->languageService->getAllLanguages();
+        $languages = $this->languageService->getPublicLanguages();
+
         return $this->apiResponseFormatter->formatSuccess($languages, 'responses/languages/get_languages');
     }
 }

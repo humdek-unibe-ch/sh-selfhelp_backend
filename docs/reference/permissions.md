@@ -490,6 +490,7 @@ Routes:
 - `POST /admin/languages`
 - `DELETE /admin/languages/{id}`
 - `PUT /admin/languages/{id}`
+- `POST /admin/languages/{id}/restore`
 
 Screens:
 
@@ -1078,6 +1079,7 @@ Routes:
 
 Screens:
 
+- Global values (`/admin/global-values`)
 - System texts (`/admin/system-texts`)
 
 ## `admin.text.update`

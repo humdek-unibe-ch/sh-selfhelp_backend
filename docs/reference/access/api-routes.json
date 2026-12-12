@@ -1157,6 +1157,17 @@
       ]
     },
     {
+      "name": "admin_languages_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/languages/{id}/restore",
+      "is_public": false,
+      "permissions": [
+        "admin.language.update"
+      ]
+    },
+    {
       "name": "admin_mobile_preview_session",
       "methods": [
         "POST"

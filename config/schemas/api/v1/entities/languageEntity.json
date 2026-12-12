@@ -23,6 +23,11 @@
         "isDefault": {
             "type": "boolean",
             "description": "True on the one language that is the CMS default (the CMS setting, else the language with the lowest id). Clients read the default from here, never from the order."
+        },
+        "deleted_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "ISO 8601 with offset when the language is marked deleted; null while live. Absent on GET /languages."
         }
     },
     "additionalProperties": false
