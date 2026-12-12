@@ -3,7 +3,7 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `sh-selfhelp_backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `EntryRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
+**Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `EntryRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
 **Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`, `App\Service\CMS\LegacyDataTableReader`, `App\Service\CMS\DataRead\DataReadService`, `App\Service\CMS\Admin\DataBrowserReader`
 
 Authors write filter fragments in the CMS (`data_config` filters, the `filter` of
@@ -13,8 +13,7 @@ a fragment is **never pasted into SQL**: it is checked by `DataTableFilterServic
 read by `LegacyFilterTranslator` into a structured filter (columns, operators,
 values, sort, window), and the engine binds every value as a parameter and
 allowlists every column against the table's own columns. The three
-`get_data_table_*` stored procedures still exist in the database but no code path
-calls them (cleanup is a proposed finding).
+`get_data_table_*` stored procedures were dropped by `Version20261211235651` (D270).
 
 Two layers therefore protect a read: the **checks** below (which keep the refusals
 of the stored-procedure era) and the **translation** (which refuses anything

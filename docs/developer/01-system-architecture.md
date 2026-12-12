@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`); 2026-12-12 (task `2026-12-11-database-fixes` part 1: no stored procedures, D270); 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
@@ -173,7 +173,7 @@ src/
 - **ProfileService**: User profile management (name, password changes)
 - **UserValidationService**: User validation and activation
 - **JWTTokenAuthenticator** (`src/Security`): Symfony authenticator implementation
-- **ACLService**: page ACL (group `select` per page; reads cached rows from `get_user_acl`)
+- **ACLService**: page ACL (group `select` per page; reads cached rows from `AclRepository::getUserAcl()`, a query; no stored procedure since `Version20261211235651`, D270)
 - **DataAccessSecurityService**: per-role data-access grants on pages, data tables, assets and groups
 
 ### Content Management
@@ -284,7 +284,7 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 
 - **Route loading**: routes are read from `api_routes` and cached; a migration run clears the route and permission caches (`MigrationsCacheInvalidationListener`).
 - **Cache**: one Redis-backed `CacheService` with categories, entity scopes and generation counters ([17-global-cache-system.md](./17-global-cache-system.md)). Page ACL rows are cached; no yes/no access answer is.
-- **Stored procedures**: `get_user_acl` and `get_page_sections_hierarchical` are still used; data reads go through `DataQueryEngine`.
+- **No stored procedures** (D270): ACL rows come from `AclRepository::getUserAcl()`, the section tree from `SectionRepository::fetchSectionsHierarchicalByPageId()`; data reads go through `DataQueryEngine`.
 - **Response validation**: off in production.
 - **Pagination**: list endpoints page their results.
 

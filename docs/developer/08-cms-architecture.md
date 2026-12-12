@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `sh-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: ACL and section tree are repository queries, no stored procedures); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `sh-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -684,7 +684,7 @@ For detailed information about CMS preferences and timezone management, see: **[
 
 ### Page-Level ACL
 - Groups decide who **sees** a page (`page_acl_groups`, one right: `select`); the superuser role sees every page. A page the caller may not see answers 404.
-- Rows come from the stored procedure `get_user_acl` and are cached; `ACLService::hasAccess()` computes the answer on every call.
+- Rows come from `AclRepository::getUserAcl()` and are cached; `ACLService::hasAccess()` computes the answer on every call. The section tree of a page comes from `SectionRepository::fetchSectionsHierarchicalByPageId()` (cached by `PageSectionsReader`).
 
 ### Permission Checking in Services
 Editing a page needs the route permission and the matching data-access grant on that page. Admin services call `UserContextAwareService::checkAdminAccessById($pageId, 'update')` (or `'select'`, `'delete'`), which throws a 403 when the caller's roles lack the grant; the superuser passes. See [19-data-access-management.md](./19-data-access-management.md).

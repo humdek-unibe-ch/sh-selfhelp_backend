@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: `AclRepository::getUserAcl()` replaces the `get_user_acl` procedure); 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -18,7 +18,7 @@ These systems are **completely separate** and serve different purposes with diff
 
 ## Permissions Cache (Data Access Caching)
 
-Permission and ACL reads are cached through `CacheService` (category `permissions`, 30 minutes; the user-data payload in `users`). What is cached are **rows** (a user's permission names, the ACL rows of `get_user_acl`, role grants), never a yes/no answer (F01). After a write, clear the narrowest thing that is correct, in the same service method, after the commit (rules.md section 3):
+Permission and ACL reads are cached through `CacheService` (category `permissions`, 30 minutes; the user-data payload in `users`). What is cached are **rows** (a user's permission names, the ACL rows of `AclRepository::getUserAcl()`, role grants), never a yes/no answer (F01). After a write, clear the narrowest thing that is correct, in the same service method, after the commit (rules.md section 3):
 
 | Changed | Clear |
 | --- | --- |
@@ -230,7 +230,7 @@ checkAdminAccessById(int $pageId, string $permission): void
 **Frontend Page Operations** (Website):
 - **ACL Required**: Pages filtered based on user ACL rules for visibility and interaction
 - **Implementation**: `PageService::getAllAccessiblePagesForUser()` applies ACL filtering
-- **Admin role**: it sees every page, by address (`ACLService::hasAccess()`) and in the page list, the menus and the search (`ACLService::getAllUserAcls()` returns all pages with full rights for it, cached under `user_acl_admin_{id}`). For everyone else the groups decide, through `get_user_acl`. So the admin account needs no group, and one rule answers "may this caller see the page?" (F89).
+- **Admin role**: it sees every page, by address (`ACLService::hasAccess()`) and in the page list, the menus and the search (`ACLService::getAllUserAcls()` returns all pages with full rights for it, cached under `user_acl_admin_{id}`). For everyone else the groups decide, through `AclRepository::getUserAcl()`. So the admin account needs no group, and one rule answers "may this caller see the page?" (F89).
 - **Purpose**: Controls what content each website user can see and interact with
 
 ## Page ACL in one picture
@@ -289,9 +289,9 @@ CREATE TABLE `page_acl_groups` (
 
 Entity: `App\Entity\PageAclGroup` (`acl_select` only).
 
-## ACL Stored Procedure
+## ACL query
 
-`get_user_acl(userId, pageId)` (installed by migration, last replaced in `Version20261128064938`) returns the pages a user may see with `acl_select`, for one page or for all (`pageId` NULL). Groups that are marked deleted grant nothing. `AclRepository::getUserAcl()` calls it and only queries; `ACLService` caches the rows under the user scope (a repository calls no service and holds no cache, rule 1.4b).
+`AclRepository::getUserAcl(userId, pageId)` returns the pages a user may see with `acl_select`, for one page or for all (`pageId` null or `-1`). Groups that are marked deleted grant nothing. The SQL is the former `get_user_acl` procedure body (D270); the repository only queries; `ACLService` caches the rows under the user scope (a repository calls no service and holds no cache, rule 1.4b).
 
 ## ACLService
 
@@ -303,7 +303,7 @@ Entity: `App\Entity\PageAclGroup` (`acl_select` only).
 | `getAllUserAcls(?userId): array` | Every page the caller may see (the superuser: all pages, cached as `user_acl_admin_{id}`); the one source for menus, search and page lists |
 | `addGroupAcl(Page, Group, EntityManagerInterface, bool $select = true)` | Writes a row and clears the group, page and member scopes |
 
-Open-access pages and the guest (user id `0`, no groups) are handled by the procedure and `PageService`.
+Open-access pages and the guest (user id `0`, no groups) are handled by `AclRepository::getUserAcl()` and `PageService`.
 
 ## UserContextAwareService
 

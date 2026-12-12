@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-11 (the `down()` sample deletes texts by the `textOwnerKinds` lookup `id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: open-access pages via `AclRepository::getUserAcl()`); 2026-12-11 (the `down()` sample deletes texts by the `textOwnerKinds` lookup `id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -464,9 +464,10 @@ curl -s "http://localhost:8000/cms-api/v1/pages/by-keyword/<keyword>" | jq '.dat
    2FA, reset-password, validate, no-access-guest, privacy, agb,
    impressum, disclaimer, and missing are reachable without a session,
    so they MUST set `is_open_access = 1`. The
-   `get_user_acl` stored procedure (called by `AclRepository`) has a
-   `UNION ALL` branch that exposes open-access pages to anonymous visitors;
-   without the flag the page is invisible to logged-out users.
+   `AclRepository::getUserAcl()` query (no stored procedure since
+   `Version20261211235651`, D270) has a `UNION ALL` branch that exposes
+   open-access pages to anonymous visitors; without the flag the page is
+   invisible to logged-out users.
 
 4. **Mixing translatable and property fields.** A field is either
    translatable (`fields.translatable = 1`: its words are `texts` rows, one per

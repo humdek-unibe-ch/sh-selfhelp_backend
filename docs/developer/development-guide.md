@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`, query only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
@@ -25,7 +25,7 @@ Request → Firewall → JWT Auth → Route Permissions → ACL → Business Log
 ```
 - **JWT Authentication**: Stateless token-based authentication with refresh tokens
 - **Route-Level Permissions**: Database-driven permission checks per endpoint
-- **Page ACL**: group-based `select` right per page (`page_acl_groups`, read through `get_user_acl`)
+- **Page ACL**: group-based `select` right per page (`page_acl_groups`, read through `AclRepository::getUserAcl()`, a query; no stored procedure since `Version20261211235651`, D270)
 - **Data access**: per-role grants on single pages, data tables, assets and groups (`role_data_access`)
 - **Comprehensive Audit**: data changes logged via TransactionService, history in the revision journal
 
@@ -298,11 +298,8 @@ Column detail: [04-database-design.md](./04-database-design.md).
 2. **Admin**: the role with `is_superuser` sees every page without a group
 3. **Default Deny**: no row means no access; a page the caller may not see answers 404
 
-### ACL Stored Procedure
-```sql
-CALL get_user_acl(userId, pageId)
--- Returns: acl_select (see the page)
-```
+### ACL query
+Page ACL rows come from `AclRepository::getUserAcl($userId, $pageId)` (a repository query). It returns `acl_select` (and page columns) for the pages the user may see; there is no stored procedure since `Version20261211235651` (D270).
 
 ## Transaction Logging
 
@@ -465,7 +462,7 @@ Integration tests run against a real test database (`composer test:reset-db`), e
 2. **Service-Oriented**: Thin controllers, rich services
 3. **Event-Driven**: Listeners for cross-cutting concerns
 4. **Generation-Based Caching**: O(1) cache invalidation
-5. **Cached ACL rows**: page ACL rows (from `get_user_acl`) are cached; no yes/no answer is cached
+5. **Cached ACL rows**: page ACL rows (from `AclRepository::getUserAcl()`) are cached; no yes/no answer is cached
 6. **Comprehensive Logging**: Complete audit trail
 7. **Schema Validation**: requests always validated; responses only with `VALIDATE_RESPONSE_SCHEMA=1`
 8. **Version Management**: Strict semantic versioning

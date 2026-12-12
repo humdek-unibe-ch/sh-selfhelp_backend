@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: ACL from `AclRepository::getUserAcl()`); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Technical documentation for the SelfHelp Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
@@ -92,7 +92,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - Framework: Symfony 7.4, PHP >= 8.4.
 - ORM: Doctrine ORM 3 / DBAL 4 with Doctrine Migrations.
 - Authentication: Lexik JWT Authentication.
-- Database: MySQL 8 (the stored procedure `get_user_acl` still serves page ACL reads); Redis for caching; Mercure for push.
+- Database: MySQL 8 (page ACL rows come from `AclRepository::getUserAcl()`, a query; no stored procedure since `Version20261211235651`, D270); Redis for caching; Mercure for push.
 
 ## Related references
 
