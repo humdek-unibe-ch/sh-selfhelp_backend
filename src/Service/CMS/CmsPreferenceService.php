@@ -84,12 +84,13 @@ class CmsPreferenceService extends BaseService
     }
 
     /**
-     * The default language: the CMS setting when it is set, else the language with the lowest id.
+     * The default language: the CMS setting when it names a live language, else the lowest live language id.
+     * A marked default (only possible when the database was edited by hand) falls through to the lowest live id.
      */
     public function getEffectiveDefaultLanguageId(): int
     {
         $languageId = $this->getDefaultLanguageId();
-        if ($languageId !== null && $languageId > 0) {
+        if ($languageId !== null && $languageId > 0 && in_array($languageId, $this->liveLanguageIds(), true)) {
             return $languageId;
         }
 
@@ -97,7 +98,23 @@ class CmsPreferenceService extends BaseService
     }
 
     /**
-     * The language with the lowest id. Every reader of a translated text asks for the effective default, so an
+     * Live language ids (D267). Cached under the languages category so every text read does not query again;
+     * LanguageService clears the category lists on create, update, mark and restore.
+     *
+     * @return list<int>
+     */
+    public function liveLanguageIds(): array
+    {
+        /** @var list<int> $ids */
+        $ids = $this->cache
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->getList('live_language_ids', fn (): array => $this->languageRepository->findLiveIds());
+
+        return $ids;
+    }
+
+    /**
+     * The live language with the lowest id. Every reader of a translated text asks for the effective default, so an
      * instance without a CMS setting would otherwise run one query per read: the answer is a list of the languages
      * cache, which the language admin clears when a language is added, changed or deleted.
      */
@@ -105,7 +122,7 @@ class CmsPreferenceService extends BaseService
     {
         return $this->cache
             ->withCategory(CacheService::CATEGORY_LANGUAGES)
-            ->getList('lowest_language_id', fn (): int => $this->languageRepository->findLowestLanguageId());
+            ->getList('lowest_language_id', fn (): int => $this->languageRepository->findLowestLiveLanguageId());
     }
 
     /**
