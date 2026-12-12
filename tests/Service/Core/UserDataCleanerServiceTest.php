@@ -118,7 +118,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         // What the target produced is gone ...
         self::assertSame(0, $this->countOwned(ScheduledJob::class, 'user', $targetId));
         self::assertSame(0, $this->countOwned(ScheduledJobRecipient::class, 'user', $targetId));
-        self::assertSame(0, $this->countOwned(DataRow::class, 'idUsers', $targetId));
+        self::assertSame(0, $this->countOwned(DataRow::class, 'owner', $targetId));
         self::assertSame(0, $this->countOwned(ApiRequestLog::class, 'userId', $targetId));
         // ... the audit rows stay but no longer point at the person ...
         self::assertSame(0, $this->countOwned(Transaction::class, 'idUsers', $targetId));
@@ -130,7 +130,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         // ... and the control user keeps everything.
         self::assertSame(1, $this->countOwned(ScheduledJob::class, 'user', $controlId));
         self::assertSame(1, $this->countOwned(ScheduledJobRecipient::class, 'user', $controlId), 'The snapshot row of the control user\'s own job stays');
-        self::assertSame(1, $this->countOwned(DataRow::class, 'idUsers', $controlId));
+        self::assertSame(1, $this->countOwned(DataRow::class, 'owner', $controlId));
         self::assertSame(1, $this->countOwned(ApiRequestLog::class, 'userId', $controlId));
         self::assertSame(1, $this->countOwned(Transaction::class, 'idUsers', $controlId));
         self::assertSame(1, $this->countOwned(DataAccessAudit::class, 'idUsers', $controlId));
@@ -259,7 +259,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
         self::assertNull($this->em->getRepository(User::class)->find($targetId), 'The user is gone');
         self::assertSame(0, $this->countOwned(ScheduledJob::class, 'user', $targetId));
-        self::assertSame(0, $this->countOwned(DataRow::class, 'idUsers', $targetId));
+        self::assertSame(0, $this->countOwned(DataRow::class, 'owner', $targetId));
         self::assertSame(0, $this->countOwned(ApiRequestLog::class, 'userId', $targetId));
         // The audit rows survive the delete without a user (rule: no row points at a missing user).
         self::assertSame(1, $this->countByLog('qa_cleaner_log_' . $targetId), 'The transaction row is kept');
@@ -279,14 +279,14 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
             $heard[] = [
                 'userId' => $event->getUserId(),
                 // Still there: a plugin can read core rows to find what it must remove.
-                'dataRowsLeft' => $this->countOwned(DataRow::class, 'idUsers', $event->getUserId()),
+                'dataRowsLeft' => $this->countOwned(DataRow::class, 'owner', $event->getUserId()),
             ];
         });
 
         $this->cleaner->removeData($targetId);
 
         self::assertSame([['userId' => $targetId, 'dataRowsLeft' => 1]], $heard, 'Told once, before the core rows go');
-        self::assertSame(0, $this->countOwned(DataRow::class, 'idUsers', $targetId));
+        self::assertSame(0, $this->countOwned(DataRow::class, 'owner', $targetId));
     }
 
     public function testAPluginRemovesItsRowsWithTheRestAndItsAfterCommitWorkWaitsForTheCommit(): void
@@ -406,7 +406,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         $this->em->clear();
 
         self::assertInstanceOf(User::class, $this->em->getRepository(User::class)->find($targetId), 'The user is still there');
-        self::assertSame(1, $this->countOwned(DataRow::class, 'idUsers', $targetId), 'The core rows are untouched');
+        self::assertSame(1, $this->countOwned(DataRow::class, 'owner', $targetId), 'The core rows are untouched');
         self::assertSame(1, $this->countRefreshTokens($targetId), 'What the first plugin removed came back with the rollback');
         self::assertSame(0, $afterCommit, 'Nothing was committed, so nothing runs after the commit');
     }

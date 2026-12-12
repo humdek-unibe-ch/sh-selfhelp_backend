@@ -90,7 +90,7 @@ final class UserDataCleanerService
         // Which data tables lose rows, so their caches can be cleared later.
         $dataTableIds = [];
         $rawTableIds = $this->entityManager
-            ->createQuery('SELECT DISTINCT IDENTITY(dr.dataTable) FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId')
+            ->createQuery('SELECT DISTINCT IDENTITY(dr.dataTable) FROM App\Entity\DataRow dr WHERE IDENTITY(dr.owner) = :userId')
             ->setParameter('userId', $userId)
             ->getSingleColumnResult();
         foreach ($rawTableIds as $rawTableId) {
@@ -172,11 +172,11 @@ final class UserDataCleanerService
         // not depend on the DB constraint staying in place.
         $removed['data_cells'] = $this->affected(
             'DELETE FROM App\Entity\DataCell c WHERE c.dataRow IN ('
-            . 'SELECT dr FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId)',
+            . 'SELECT dr FROM App\Entity\DataRow dr WHERE IDENTITY(dr.owner) = :userId)',
             $userId
         );
         $removed['data_rows'] = $this->affected(
-            'DELETE FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId',
+            'DELETE FROM App\Entity\DataRow dr WHERE IDENTITY(dr.owner) = :userId',
             $userId
         );
 

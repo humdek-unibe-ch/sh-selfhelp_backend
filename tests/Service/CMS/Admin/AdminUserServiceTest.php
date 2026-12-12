@@ -427,7 +427,7 @@ class AdminUserServiceTest extends QaKernelTestCase
 
         $dataRow = new \App\Entity\DataRow();
         $dataRow->setDataTable($dataTable);
-        $dataRow->setIdUsers($userId);
+        $dataRow->setOwner($this->em->getReference(\App\Entity\User::class, $userId));
         $this->em->persist($dataRow);
 
         $language = $this->em->getRepository(\App\Entity\Language::class)->find(1);
@@ -545,7 +545,7 @@ class AdminUserServiceTest extends QaKernelTestCase
                     // COUNT(c.value): DataCell has a composite primary key, so
                     // Doctrine cannot count the entity alias itself.
                     'SELECT COUNT(c.value) FROM App\Entity\DataCell c WHERE c.dataRow IN ('
-                    . 'SELECT dr FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId)'
+                    . 'SELECT dr FROM App\Entity\DataRow dr WHERE IDENTITY(dr.owner) = :userId)'
                 )
                 ->setParameter('userId', $userId)
                 ->getSingleScalarResult();
