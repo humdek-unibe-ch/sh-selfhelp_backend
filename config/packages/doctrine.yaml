@@ -8,6 +8,11 @@ doctrine:
         # in every other respect.
         wrapper_class: App\Doctrine\AfterCommitConnection
 
+        # One charset and collation for every table (D269, F651); a column names another only in its entity.
+        default_table_options:
+            charset: utf8mb4
+            collation: utf8mb4_0900_ai_ci
+
         # IMPORTANT: You MUST configure your server version,
         # either here or in the DATABASE_URL env var (see .env file)
         #server_version: '16'
