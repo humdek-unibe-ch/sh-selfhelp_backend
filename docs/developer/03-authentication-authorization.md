@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
@@ -347,8 +347,8 @@ class JWTService
 }
 ```
 
-On logout `AuthController` also calls `JWTService::revokeRefreshToken($tokenHash)`,
-which removes the stored refresh-token row (an unknown hash changes nothing).
+On logout `AuthController` also calls `JWTService::revokeRefreshToken($refreshToken)` with the plain token the client sent;
+the service hashes it (`hash('sha256', …)`) and removes that row (an unknown token changes nothing).
 A controller never touches the entity manager or a repository for this.
 
 ## JWT Key Generation & Configuration
@@ -423,9 +423,12 @@ lexik_jwt_authentication:
 
 Both token lifetimes are driven from environment variables (in seconds).
 **Access tokens** are signed JWTs and their TTL is enforced client-side by
-LexikJWTBundle (the `exp` claim). **Refresh tokens** are opaque strings backed
-by the `refresh_tokens` DB table (entity `App\Entity\RefreshToken`); their TTL
-is written into the `expires_at` column when the row is created.
+LexikJWTBundle (the `exp` claim). **Refresh tokens** are opaque strings the
+client holds; the database stores only `hash('sha256', $plain)` in
+`refresh_tokens.token_hash` (`CHAR(64)`, unique). `JWTService::createRefreshToken()`
+returns the plain token, looks up and revokes by hashing the client value, and
+deletes that user's expired rows whenever a new token is issued (no recurring
+cleanup job). TTL is written into `expires_at` when the row is created.
 
 | Variable                  | Default               | Meaning                                                            | Wired in                                                                                                                       |
 |---------------------------|-----------------------|--------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
@@ -530,7 +533,7 @@ Never logged in production (gated by `process.env.NODE_ENV !== 'production'`).
 public function processRefreshToken(string $refreshTokenString): array
 {
     $tokenEntity = $this->entityManager->getRepository(RefreshToken::class)
-        ->findOneBy(['tokenHash' => $refreshTokenString]);
+        ->findOneBy(['tokenHash' => hash('sha256', $refreshTokenString)]);
 
     if (!$tokenEntity || $tokenEntity->getExpiresAt() < new \DateTime()) {
         throw new AuthenticationException('Invalid or expired refresh token.');
@@ -788,7 +791,7 @@ CREATE TABLE `page_acl_groups` (
 
 `App\Service\ACL\ACLService`:
 
-- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (stored procedure `get_user_acl`) through the service's own cache (`cachedUserAcl()`, user scope; the repository only queries) and checks `acl_select`. The boolean itself is never cached (F01).
+- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (a repository query, not the stored procedure `get_user_acl`) through the service's own cache (`cachedUserAcl()`, user scope; the repository only queries) and checks `acl_select`. The boolean itself is never cached (F01).
 - `getAllUserAcls(?userId)`: every page the user may see, cached per user; the one source for menus, search and page lists (rule 4.3a).
 - `addGroupAcl(page, group, em)`: writes a row and clears the group, page and member user scopes (F260).
 
@@ -816,7 +819,7 @@ Then run `php bin/console app:access:export` and commit `docs/reference/permissi
 
 ### Token Security
 - **Short-lived access tokens** (`JWT_TOKEN_TTL`, 3600 s by default)
-- **Refresh tokens** stored hashed in `refresh_tokens` and rotated on use (`JWT_REFRESH_TOKEN_TTL`, 30 days by default)
+- **Refresh tokens** stored as SHA-256 in `refresh_tokens.token_hash`, rotated on use, expired rows removed on issue (`JWT_REFRESH_TOKEN_TTL`, 30 days by default)
 - **Token blacklisting** in Redis on logout
 - The web frontend keeps tokens in httpOnly cookies behind its proxy; the mobile app in secure storage
 
