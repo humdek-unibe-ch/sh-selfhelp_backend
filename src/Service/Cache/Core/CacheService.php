@@ -9,9 +9,10 @@ namespace App\Service\Cache\Core;
 
 use App\Plugin\Cache\PluginCacheCategories;
 use App\Plugin\Resource\RegisteredResourceTypes;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
-use Psr\Log\LoggerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The one backend cache (rules 3): tag-aware entries on Redis with generation-based invalidation.
@@ -26,7 +27,7 @@ use Psr\Log\LoggerInterface;
  * Plugin API (concepts/plugins.md 2a): the public methods and constants keep their names and signatures.
  * How to use it, with examples and the invalidation patterns: docs/developer/17-global-cache-system.md.
  */
-class CacheService
+class CacheService implements ResetInterface
 {
     // Cache category constants - Define logical groupings for cache invalidation
     /** @var string Cache category for page entities and related data */
@@ -111,18 +112,34 @@ class CacheService
 
     /** @var string Cache key prefix for namespacing */
     private string $prefix = 'cms';
+
+    /**
+     * Whether this PHP request already logged `cache_bypassed` (once per request).
+     */
+    private static bool $cacheBypassLogged = false;
+
+    /**
+     * Generation and statistics counters (Redis INCR). Dependency injection always
+     * passes the Redis-backed instance; unit tests that `new` this class get
+     * {@see CacheCounters::inMemory()}.
+     */
+    protected readonly CacheCounters $counters;
+
     /**
      * @param TagAwareCacheInterface $cache Tag-aware cache interface for advanced cache operations
      * @param LoggerInterface|null $logger Optional logger for debugging and monitoring
      * @param RegisteredResourceTypes|null $resourceTypes The types plugins register; without it no resource scope is allowed
      * @param PluginCacheCategories|null $pluginCategories The categories plugins declare; without it there are none
+     * @param CacheCounters|null $counters Atomic counters; null falls back to an in-memory store for unit tests
      */
     public function __construct(
         private readonly TagAwareCacheInterface $cache,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?RegisteredResourceTypes $resourceTypes = null,
         private readonly ?PluginCacheCategories $pluginCategories = null,
+        ?CacheCounters $counters = null,
     ) {
+        $this->counters = $counters ?? CacheCounters::inMemory();
     }
 
     /* =========================
@@ -192,7 +209,13 @@ class CacheService
      */
     public function getList(string $key, callable $compute, ?int $ttlSeconds = null): mixed
     {
-        $cacheKey = $this->getCacheKey('list', $key);
+        try {
+            $cacheKey = $this->getCacheKey('list', $key);
+        } catch (CacheCounterUnavailable) {
+            $this->logCacheBypassedOnce();
+
+            return $compute();
+        }
         $miss = false;
 
         if (!$ttlSeconds) {
@@ -237,7 +260,13 @@ class CacheService
      */
     public function getItem(string $key, callable $compute, ?int $ttlSeconds = null): mixed
     {
-        $cacheKey = $this->getCacheKey('item', $key);
+        try {
+            $cacheKey = $this->getCacheKey('item', $key);
+        } catch (CacheCounterUnavailable) {
+            $this->logCacheBypassedOnce();
+
+            return $compute();
+        }
         $miss = false;
 
         if (!$ttlSeconds) {
@@ -854,46 +883,27 @@ class CacheService
     }
 
     /**
-     * Get an integer value from the cache
+     * Get an integer counter (generation or statistic). A missing key reads 0.
+     * On Redis outage throws {@see CacheCounterUnavailable} so the read path can bypass.
      */
     protected function getInt(string $key, int $default = 0): int
     {
-        // CacheInterface::get callback runs on miss; we store the default.
-        return (int) $this->cache->get($key, function (ItemInterface $item) use ($default) {
-            // No expiry for namespace tokens & stats
-            $item->expiresAfter(null); // never expire namespace tokens & stats
-            return $default;
-        });
+        unset($default); // counters always treat a missing key as 0 (F458)
+
+        return $this->counters->get($key);
     }
 
     /**
-     * Increment a value in the cache
-     * // DO NOT CHANGE THIS CODE
+     * Atomically bump a generation counter (Redis INCR).
+     * On outage: log `cache_invalidation_lost` and return — the caller's write already committed.
      */
     private function incr(string $key): void
     {
-         // The injected cache pool is always a PSR-6 CacheItemPoolInterface at
-         // runtime (Symfony tag-aware adapter); assert it so the PSR-6 item API
-         // below resolves for static analysis. No runtime behaviour change.
-         assert($this->cache instanceof \Psr\Cache\CacheItemPoolInterface);
-         // DO NOT CHANGE THIS CODE
-         $item = $this->cache->getItem($key);  // ✅ fetch cache item
-
-         if(str_contains($key, 'entity')){
-            $r = '';
-         }
-
-         if ($item->isHit()) {
-             $stored = $item->get();
-             $current = is_scalar($stored) ? (int) $stored : -1;
-         } else {
-             $current = -1; // so first store becomes 0
-         }
- 
-         $item->set($current + 1);
-         $item->expiresAfter(null); // keep forever
-         $this->cache->save($item);
-         // DO NOT CHANGE THIS CODE
+        try {
+            $this->counters->increment($key);
+        } catch (CacheCounterUnavailable) {
+            $this->logger?->error('cache_invalidation_lost', ['key' => $key]);
+        }
     }
 
     /**
@@ -901,7 +911,7 @@ class CacheService
      */
     private function recordSet(string $category): void
     {
-        $this->incr($this->statKey($category, 'set'));
+        $this->recordStat($category, 'set');
     }
 
     /**
@@ -917,7 +927,7 @@ class CacheService
      */
     private function recordHit(string $category): void
     {
-        $this->incr($this->statKey($category, 'hit'));
+        $this->recordStat($category, 'hit');
     }
 
     /**
@@ -925,7 +935,7 @@ class CacheService
      */
     private function recordMiss(string $category): void
     {
-        $this->incr($this->statKey($category, 'miss'));
+        $this->recordStat($category, 'miss');
     }
 
     /**
@@ -933,7 +943,34 @@ class CacheService
      */
     private function recordInvalidation(string $category): void
     {
-        $this->incr($this->statKey($category, 'invalidate'));
+        $this->recordStat($category, 'invalidate');
+    }
+
+    /** Statistics: on outage drop the event silently (do not fail the request). */
+    private function recordStat(string $category, string $metric): void
+    {
+        try {
+            $this->counters->increment($this->statKey($category, $metric));
+        } catch (CacheCounterUnavailable) {
+            // drop
+        }
+    }
+
+    private function logCacheBypassedOnce(): void
+    {
+        if (self::$cacheBypassLogged) {
+            return;
+        }
+        self::$cacheBypassLogged = true;
+        $this->logger?->warning('cache_bypassed');
+    }
+
+    /**
+     * Symfony calls this between requests and between Messenger messages (`kernel.reset`), so a long-running worker logs each outage once.
+     */
+    public function reset(): void
+    {
+        self::$cacheBypassLogged = false;
     }
 
 }
