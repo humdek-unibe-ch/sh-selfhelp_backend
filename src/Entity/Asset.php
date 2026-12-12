@@ -36,7 +36,7 @@ class Asset
     private string $uuid;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_asset_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_asset_types', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private Lookup $assetType;
 
     #[ORM\ManyToOne(targetEntity: AssetFolder::class)]

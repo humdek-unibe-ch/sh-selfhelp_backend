@@ -49,7 +49,7 @@ class Text
     private string $key = '';
 
     #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private ?Language $language = null;
 
     #[ORM\Column(name: 'content', type: Types::TEXT, length: 16777215)]

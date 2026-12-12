@@ -49,9 +49,9 @@ class RevisionChange
     #[ORM\Column(name: 'label', type: Types::STRING, length: 255, nullable: true)]
     private ?string $label = null;
 
-    /** The language of a translated part; NULL for a part without one. Removed together with the language, like its cells. */
+    /** The language of a translated part; NULL for a part without one. A language is never removed, only marked (D267). */
     #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
     private ?Language $language = null;
 
     /** True for a checkpoint or snapshot entry: the state after the revision, not a change. */
