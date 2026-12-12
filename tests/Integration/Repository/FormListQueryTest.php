@@ -836,89 +836,12 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame(8, $this->engine->run($query)->total);
     }
 
-    // -- the old readers ----------------------------------------------------------
+    // -- the group scope ----------------------------------------------------------
 
     /**
-     * The engine reads what `get_data_table_filtered` read, for the filter shapes
-     * authors write. Rows are clean (one language, no empty cells, equal-width
-     * numbers) so only real differences show up; the known differences are
-     * asserted in the tests above.
+     * The group scope reads the live records of the users in the groups the viewer's roles may access, and nothing for a viewer whose roles reach no group.
      */
-    public function testEngineMatchesTheStoredProcedureForAuthorFilters(): void
-    {
-        $tableId = $this->grid->table('qa_fl_equiv_' . bin2hex(random_bytes(4)), ['name' => 'text', 'age' => 'number', 'city' => 'text']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Anna', 'age' => '30', 'city' => 'Bern']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Ben', 'age' => '45', 'city' => 'Basel']);
-        $this->grid->row($tableId, $this->ownerTwo, ['name' => 'Carla', 'age' => '20', 'city' => 'Bern']);
-        $this->grid->row($tableId, $this->ownerTwo, ['name' => 'Dino', 'age' => '60']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Erin', 'age' => '35', 'city' => 'Zug'], null, 'deleted');
-        $first = self::coerceInt($this->db->fetchOne('SELECT MIN(id) FROM data_rows WHERE id_data_tables = :t', ['t' => $tableId]));
-
-        $filters = [
-            '',
-            "AND name = 'Anna'",
-            "AND city = 'Bern'",
-            'AND age > 25',
-            'AND age >= 30 AND age <= 45',
-            "AND (age < 25 OR city = 'Basel')",
-            "AND name LIKE 'a%'",
-            "AND name LIKE '%a'",
-            "AND name LIKE '%rl%'",
-            "AND name IN ('Anna', 'Dino', 'Nobody')",
-            "AND name NOT IN ('Anna')",
-            'AND age BETWEEN 25 AND 50',
-            'AND city IS NULL',
-            'AND city IS NOT NULL',
-            'record_id = ' . $first,
-            'AND record_id > ' . $first,
-            'ORDER BY age DESC',
-            'ORDER BY age ASC LIMIT 2',
-            "AND city = 'Bern' ORDER BY age DESC",
-            'ORDER BY record_id DESC LIMIT 1',
-            'ORDER BY name LIMIT 1, 2',
-        ];
-
-        $translator = new LegacyFilterTranslator();
-        foreach ([null, $this->ownerOne, $this->ownerTwo] as $owner) {
-            foreach ($filters as $filter) {
-                $legacy = $this->storedProcedureRows($tableId, $owner ?? 0, $filter);
-                $translated = $translator->translate($filter);
-                $query = new DataQuery(
-                    tableId: $tableId,
-                    ownerScope: $owner === null ? DataQuery::OWNER_ANY : DataQuery::OWNER_USER,
-                    userId: $owner,
-                    filter: $translated->filter,
-                    sorts: $translated->sorts,
-                    limit: $translated->limit,
-                    offset: $translated->offset,
-                );
-                $engine = $this->engine->run($query);
-
-                $legacyIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $legacy);
-                $engineIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $engine->rows);
-                $context = sprintf('filter "%s" for owner %s', $filter, $owner === null ? 'any' : (string) $owner);
-                if (str_contains($filter, 'ORDER BY')) {
-                    self::assertSame($legacyIds, $engineIds, 'Order and rows must match for ' . $context);
-                } else {
-                    self::assertEqualsCanonicalizing($legacyIds, $engineIds, 'Rows must match for ' . $context);
-                }
-                foreach ($engine->rows as $index => $engineRow) {
-                    $legacyRow = $this->legacyRowFor($legacy, self::coerceInt($engineRow['record_id']));
-                    foreach (['name', 'age', 'city', 'id_users', 'triggerType', 'entry_date'] as $field) {
-                        self::assertEquals($legacyRow[$field] ?? null, $engineRow[$field] ?? null, sprintf('Field %s of record %d must match for %s', $field, self::coerceInt($engineRow['record_id']), $context));
-                    }
-                    unset($index);
-                }
-            }
-        }
-    }
-
-    /**
-     * The group scope reads what `get_data_table_for_user_groups` read: the
-     * records of the users in the groups the viewer's roles may access, and
-     * nothing for a viewer whose roles reach no group.
-     */
-    public function testGroupScopeMatchesTheGroupProcedure(): void
+    public function testTheGroupScopeReadsOnlyTheLiveRecordsOfTheGroupMembers(): void
     {
         $factory = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $group = (new GroupFactory($this->em))->createGroup('qa_fl_equiv_group');
@@ -940,40 +863,8 @@ final class FormListQueryTest extends QaKernelTestCase
         $this->grid->row($tableId, null, ['name' => 'Erin', 'age' => '35']);
         $this->grid->row($tableId, (int) $memberOne->getId(), ['name' => 'Fay', 'age' => '50'], null, 'deleted');
 
-        $translator = new LegacyFilterTranslator();
-        foreach ([$viewer, $nobody] as $reader) {
-            foreach (['', "AND name = 'Anna'", 'AND age > 25', 'ORDER BY age DESC', 'ORDER BY age ASC LIMIT 1'] as $filter) {
-                $legacy = $this->db->executeQuery(
-                    'CALL get_data_table_for_user_groups(:t, :u, :f, 1, 1, :tz)',
-                    ['t' => $tableId, 'u' => (int) $reader->getId(), 'f' => $this->service(DataTableFilterService::class)->glueLeadingAnd($filter), 'tz' => 'UTC'],
-                )->fetchAllAssociative();
-                $translated = $translator->translate($filter);
-                $engine = $this->engine->run(new DataQuery(
-                    tableId: $tableId,
-                    ownerScope: DataQuery::OWNER_GROUPS,
-                    userId: (int) $reader->getId(),
-                    filter: $translated->filter,
-                    sorts: $translated->sorts,
-                    limit: $translated->limit,
-                    offset: $translated->offset,
-                ));
-
-                $legacyIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $legacy);
-                $engineIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $engine->rows);
-                $context = sprintf('filter "%s" for %s', $filter, $reader->getEmail());
-                if (str_contains($filter, 'ORDER BY')) {
-                    self::assertSame($legacyIds, $engineIds, 'Order and rows must match for ' . $context);
-                } else {
-                    self::assertEqualsCanonicalizing($legacyIds, $engineIds, 'Rows must match for ' . $context);
-                }
-                foreach ($engine->rows as $engineRow) {
-                    $legacyRow = $this->legacyRowFor($legacy, self::coerceInt($engineRow['record_id']));
-                    foreach (['name', 'age', 'id_users', 'triggerType'] as $field) {
-                        self::assertEquals($legacyRow[$field] ?? null, $engineRow[$field] ?? null, sprintf('Field %s must match for %s', $field, $context));
-                    }
-                }
-            }
-        }
+        // D270: get_data_table_for_user_groups was dropped; the engine is the only reader. The asserts below
+        // keep the group-scope behaviour the procedure used to define.
 
         // The viewer reads exactly the group members' live records; the viewer's own row, the outsider's, the ownerless and the deleted one are not theirs.
         $viewerNames = array_map(
@@ -982,35 +873,6 @@ final class FormListQueryTest extends QaKernelTestCase
         );
         self::assertSame(['Anna', 'Ben'], $viewerNames);
         self::assertSame([], $this->engine->run(new DataQuery($tableId, ownerScope: DataQuery::OWNER_GROUPS, userId: (int) $nobody->getId()))->rows);
-    }
-
-    /**
-     * The all-languages read gives what `get_data_table_all_languages` gave: one
-     * row per record and language that has a cell, with the language columns.
-     */
-    public function testAllLanguagesMatchesTheAllLanguagesProcedure(): void
-    {
-        [$tableId] = $this->languageTable();
-        $this->grid->row($tableId, $this->ownerTwo, ['label' => 'plain']);
-        $this->grid->row($tableId, $this->ownerOne, ['label' => 'gone-one'], null, 'deleted');
-
-        foreach ([null, $this->ownerOne, $this->ownerTwo] as $owner) {
-            $legacy = $this->db->executeQuery(
-                'CALL get_data_table_all_languages(:t, :u, :f, 1, :tz)',
-                ['t' => $tableId, 'u' => $owner ?? 0, 'f' => '', 'tz' => 'UTC'],
-            )->fetchAllAssociative();
-            $engine = $this->engine->run(new DataQuery(
-                tableId: $tableId,
-                ownerScope: $owner === null ? DataQuery::OWNER_ANY : DataQuery::OWNER_USER,
-                userId: $owner,
-                sorts: [new DataSort('record_id')],
-                allLanguages: true,
-                limit: null,
-            ));
-
-            $key = fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages'] ?? 0) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label'] ?? '');
-            self::assertSame(array_map($key, $legacy), array_map($key, $engine->rows), sprintf('One row per record and language, in record order, for owner %s', $owner === null ? 'any' : (string) $owner));
-        }
     }
 
     // -- helpers -----------------------------------------------------------------
@@ -1143,20 +1005,6 @@ final class FormListQueryTest extends QaKernelTestCase
     }
 
     /**
-     * Rows as the legacy stored procedure `get_data_table_filtered` returns them:
-     * the oracle that the engine is compared with.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function storedProcedureRows(int $tableId, int $userId, string $filter): array
-    {
-        return $this->db->executeQuery(
-            'CALL get_data_table_filtered(:t, :u, :f, 1, 1, :tz, :cols)',
-            ['t' => $tableId, 'u' => $userId, 'f' => $this->service(DataTableFilterService::class)->glueLeadingAnd($filter), 'tz' => 'UTC', 'cols' => ''],
-        )->fetchAllAssociative();
-    }
-
-    /**
      * Run the standard table with one filter and sort keys.
      *
      * @param list<DataSort> $sorts
@@ -1249,16 +1097,6 @@ final class FormListQueryTest extends QaKernelTestCase
      * @param list<array<string, mixed>> $legacy
      * @return array<string, mixed>
      */
-    private function legacyRowFor(array $legacy, int $recordId): array
-    {
-        foreach ($legacy as $row) {
-            if (self::coerceInt($row['record_id']) === $recordId) {
-                return $row;
-            }
-        }
-        self::fail(sprintf('The stored procedure did not return record %d.', $recordId));
-    }
-
     /**
      * @param callable(): mixed $action
      */

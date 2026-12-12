@@ -23,21 +23,6 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('integration')]
 final class Sh1CleanupTest extends QaKernelTestCase
 {
-    /** Procedures and functions the inventory lists as used and kept (F20/F36). */
-    private const KEPT_ROUTINES = [
-        'FUNCTION build_dynamic_columns',
-        'FUNCTION build_dynamic_columns_with_selection',
-        'FUNCTION build_exclude_deleted_filter',
-        'FUNCTION build_language_filter',
-        'FUNCTION build_time_period_filter',
-        'FUNCTION convert_entry_date_timezone',
-        'PROCEDURE get_data_table_all_languages',
-        'PROCEDURE get_data_table_filtered',
-        'PROCEDURE get_data_table_for_user_groups',
-        'PROCEDURE get_page_sections_hierarchical',
-        'PROCEDURE get_user_acl',
-    ];
-
     public function testDeadSh1TablesAreGone(): void
     {
         self::assertFalse($this->tableExists('libraries'), 'The SH1 `libraries` table must be dropped.');
@@ -68,14 +53,13 @@ final class Sh1CleanupTest extends QaKernelTestCase
         }
     }
 
-    public function testStoredRoutinesAreUntouched(): void
+    public function testNoStoredRoutinesRemain(): void
     {
-        $rows = $this->connection()->fetchFirstColumn(
-            "SELECT CONCAT(routine_type, ' ', routine_name) FROM information_schema.routines "
-            . 'WHERE routine_schema = DATABASE() ORDER BY routine_type, routine_name'
-        );
+        $count = self::coerceInt($this->connection()->fetchOne(
+            'SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = DATABASE()'
+        ));
 
-        self::assertSame(self::KEPT_ROUTINES, $rows, 'The 5 procedures and 6 functions are kept as they are.');
+        self::assertSame(0, $count, 'Every stored procedure and function was dropped (D270).');
     }
 
     private function connection(): Connection
