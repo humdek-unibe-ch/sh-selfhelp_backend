@@ -10,6 +10,12 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 
 ## Unreleased
 
+- **Changed** every table utf8mb4 / utf8mb4_0900_ai_ci; no cascading key from data, history or users to a language or catalogue lookup; `data_rows.id_users` has a foreign key; stored procedures and functions removed; `data_tables.name_live` unique; refresh tokens stored as SHA-256 (task `2026-12-11-database-fixes`)
+
+- **Changed** deleting a language marks it deleted (restorable); foreign keys stay; `/languages` and pickers hide marked languages; readers use `LiveLanguages` so a marked language falls back to the effective default (D267, D268, task `2026-12-11-database-fixes` P2). `POST /admin/languages/{id}/restore`. Migration `Version20261212084318`.
+
+- **Changed** refresh tokens: the client holds the plain token; the database stores only SHA-256 (`token_hash`); expired rows for that user are deleted when a new token is issued (F653). Cache generation and statistics counters use Redis `INCR` through `CacheCounters` (F654, F458); on Redis outage reads bypass the cache and a lost invalidation is logged as `cache_invalidation_lost` (task `2026-12-11-database-fixes` P3).
+
 - Changed: text owner kinds and journal kinds are lookups (D263): `texts.id_text_owner_kinds` (group `textOwnerKinds`)
   and `revisions.id_revision_kinds` (group `revisionKinds`) replace the string columns `owner_kind` and `kind`, with
   keys that refuse to delete a kind in use; each plugin resource type gets its `res:<type>` row in both groups. A plugin
