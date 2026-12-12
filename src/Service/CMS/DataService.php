@@ -31,6 +31,7 @@ use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Text\PropertyStore;
 use App\Service\Versioning\VersionRef;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -141,8 +142,9 @@ class DataService extends BaseService
 
         try {
             // Ensure user ID is set. Anonymous submissions store NULL (the
-            // column is nullable and carries no FK) instead of the admin's
-            // id 1 — attributing guest data to the admin was a security bug.
+            // column is nullable; its FK fk_data_rows_id_users allows NULL)
+            // instead of the admin's id 1 — attributing guest data to the admin
+            // was a security bug.
             // Remember whether the caller provided the owner explicitly: on
             // UPDATE the auto-seeded acting user must never reassign the row
             // owner (a foreign editor updating a shared record would silently
@@ -490,17 +492,32 @@ class DataService extends BaseService
     private function getOrCreateDataTable(string $tableName): DataTable
     {
         // A table marked deleted takes no writes: a submission to its name creates a new table (names are unique
-        // among live tables).
+        // among live tables). Under REPEATABLE READ a plain SELECT after losing a creation race would miss the
+        // winner; insertLiveIfAbsent + a locking read see the committed row (F652).
+        // Under REPEATABLE READ a plain find can still see a row another session hard-deleted
+        // (or miss one it committed). Confirm with a locking read; otherwise insertLiveIfAbsent.
         $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName, 'deletedAt' => null]);
+        if ($dataTable instanceof DataTable) {
+            $visible = $this->entityManager->getConnection()->fetchOne(
+                'SELECT id FROM data_tables WHERE id = :id AND deleted_at IS NULL FOR SHARE',
+                ['id' => $dataTable->getId()],
+            );
+            if ($visible === false || $visible === null) {
+                $this->entityManager->detach($dataTable);
+                $dataTable = null;
+            }
+        }
 
-        if (!$dataTable) {
-            $dataTable = new DataTable();
-            $dataTable->setName($tableName);
-            // DataTable constructor already sets UTC timestamp, but override if needed
-            $dataTable->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
-
-            $this->entityManager->persist($dataTable);
-            $this->entityManager->flush(); // Flush to get the ID
+        if (!$dataTable instanceof DataTable) {
+            ['id' => $id, 'created' => $created] = $this->dataTableRepository->insertLiveIfAbsent($tableName, null);
+            $dataTable = $this->entityManager->find(DataTable::class, $id, LockMode::PESSIMISTIC_READ);
+            if (!$dataTable instanceof DataTable) {
+                throw new \RuntimeException(sprintf('No data table id for "%s"', $tableName));
+            }
+            if ($created) {
+                // Raw INSERT bypasses DataTableAdminAccessListener::onFlush (F652 / F15).
+                $this->dataTableService->grantAccessAfterRawCreate($dataTable);
+            }
         }
 
         $this->dataTableService->backfillAutoDisplayNameFromOwningSection($dataTable);

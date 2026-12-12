@@ -16,6 +16,7 @@ use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
+use App\EventListener\DataTableAdminAccessListener;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\CmsPreferenceService;
@@ -30,6 +31,7 @@ use App\Service\Core\TransactionService;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Security\DataAccessSecurityService;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,9 +40,9 @@ use Symfony\Component\HttpFoundation\Response;
  * restore and erase lifecycle, listing and access. The columns of a table are
  * managed by {@see DataColumnAdminService}.
  *
- * The admin role is granted full CRUD on every newly-persisted DataTable by
- * {@see \App\EventListener\DataTableAdminAccessListener}, so no service in
- * this file needs to grant that permission explicitly.
+ * Doctrine persist paths grant via {@see DataTableAdminAccessListener}'s flush
+ * hooks. Race-safe raw inserts ({@see DataTableRepository::insertLiveIfAbsent()})
+ * call {@see DataTableAdminAccessListener::grantAccessFor()} when a row was created.
  */
 class DataTableService extends BaseService
 {
@@ -59,7 +61,16 @@ class DataTableService extends BaseService
         private readonly DeletedMarker $deletedMarker,
         private readonly UserContextService $userContext,
         private readonly PluginDomainEventDispatcher $domainEvents,
+        private readonly DataTableAdminAccessListener $dataTableAdminAccess,
     ) {
+    }
+
+    /**
+     * Grant admin/editor CRUD after a race-safe raw create (no Doctrine persist / onFlush).
+     */
+    public function grantAccessAfterRawCreate(DataTable $dataTable): void
+    {
+        $this->dataTableAdminAccess->grantAccessFor($dataTable);
     }
 
     /**
@@ -81,38 +92,39 @@ class DataTableService extends BaseService
         }
 
         $this->entityManager->beginTransaction();
-        
+
         try {
-            // Create new dataTable
-            $dataTable = new DataTable();
-            $dataTable->setName((string) $formName);
-            $dataTable->setTimestamp(new \DateTime());
-            
             $displayName = $this->getNameFieldContentFromSection($section);
-            if ($displayName !== null) {
-                $dataTable->setDisplayName($displayName);
+            ['id' => $id, 'created' => $created] = $this->dataTableRepository->insertLiveIfAbsent(
+                (string) $formName,
+                $displayName
+            );
+            $dataTable = $this->entityManager->find(DataTable::class, $id, LockMode::PESSIMISTIC_READ);
+            if (!$dataTable instanceof DataTable) {
+                throw new \RuntimeException(sprintf('No data table id for "%s"', (string) $formName));
             }
 
-            $this->entityManager->persist($dataTable);
-            $this->entityManager->flush();
-
-            // Log transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_INSERT,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $dataTable->getId()
-            );
+            if ($created) {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_INSERT,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $dataTable->getId()
+                );
+            }
 
             $this->entityManager->commit();
-            
-            // Invalidate cache after creating data table
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                ->invalidateAllListsInCategory();
-            
+
+            if ($created) {
+                // Raw INSERT bypasses onFlush; grant admin/editor access explicitly (F652 / F15).
+                $this->grantAccessAfterRawCreate($dataTable);
+                $this->cache
+                    ->withCategory(CacheService::CATEGORY_DATA_TABLES)
+                    ->invalidateAllListsInCategory();
+            }
+
             return $dataTable;
-            
+
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             throw ServiceException::withText(
