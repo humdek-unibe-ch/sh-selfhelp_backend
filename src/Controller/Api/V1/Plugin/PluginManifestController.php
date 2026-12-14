@@ -232,6 +232,6 @@ final class PluginManifestController extends AbstractController
             $plugin->getFrontendRuntimeIntegrity() ?? '',
         ]));
 
-        return $url . $separator . '_shPluginAsset=' . substr($version, 0, 16);
+        return $url . $separator . '_tpfwbPluginAsset=' . substr($version, 0, 16);
     }
 }
