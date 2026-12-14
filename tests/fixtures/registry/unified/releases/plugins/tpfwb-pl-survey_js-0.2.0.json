@@ -14,12 +14,12 @@
     "artifacts": {
         "manifestUrl": "https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.2.0.plugin.json",
         "archiveUrl": "https://registry.tpfwb.test/artifacts/tpfwb-pl-survey_js-0.2.0.tpfwbplugin",
-        "sha256": "sha256:d7dd1fab24bd8a8a5cf42a2a57e3cb513bf16321ea7c9a44f7a2f91f289fbaad"
+        "sha256": "sha256:7c1ef70a933d60f7574e2f1e0e37e8be201f8cd7c9949982e6a71c0612da6a55"
     },
     "security": {
-        "signature": "uJe6P5wyA+kvw+L+SB+vZ93bmX9uYteEYI5oWgnzgPC4edxx2GCPG4kdl+tV+H1lxHWjlXO7S0rQPV+NUohEAw==",
+        "signature": "Js9RyZ5E2MGEjxMCvykYvw8ho7phPn5iEyPU2Lssd6JFFh5FtL0aTSdTdhYbSldmxnUDgcoONOlBtQ7A6j5IAA==",
         "keyId": "tpfwb-dev-fixture",
-        "signedPayload": "{\"artifacts\":{\"archiveUrl\":\"https://registry.tpfwb.test/artifacts/tpfwb-pl-survey_js-0.2.0.tpfwbplugin\",\"manifestUrl\":\"https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.2.0.plugin.json\",\"sha256\":\"sha256:d7dd1fab24bd8a8a5cf42a2a57e3cb513bf16321ea7c9a44f7a2f91f289fbaad\"},\"channel\":\"stable\",\"compatibility\":{\"core\":\">=0.2.0 <0.3.0\",\"pluginApi\":\">=0.1.0 <0.2.0\"},\"dependencies\":{\"plugins\":[]},\"id\":\"tpfwb-pl-survey_js\",\"kind\":\"tpfwb-plugin-release\",\"official\":true,\"version\":\"0.2.0\"}",
-        "signedPayloadSha256": "sha256:bfa1ac33b5af78d470668e5c559ee587f72a67b16f8570f0b8f459187b76cce2"
+        "signedPayload": "{\"artifacts\":{\"archiveUrl\":\"https://registry.tpfwb.test/artifacts/tpfwb-pl-survey_js-0.2.0.tpfwbplugin\",\"manifestUrl\":\"https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.2.0.plugin.json\",\"sha256\":\"sha256:7c1ef70a933d60f7574e2f1e0e37e8be201f8cd7c9949982e6a71c0612da6a55\"},\"channel\":\"stable\",\"compatibility\":{\"core\":\">=0.2.0 <0.3.0\",\"pluginApi\":\">=0.1.0 <0.2.0\"},\"dependencies\":{\"plugins\":[]},\"id\":\"tpfwb-pl-survey_js\",\"kind\":\"tpfwb-plugin-release\",\"official\":true,\"version\":\"0.2.0\"}",
+        "signedPayloadSha256": "sha256:bcbc3314f12f2045656473fd480daf208930492d5ef667c62de5d85493c72bc3"
     }
 }

@@ -726,8 +726,8 @@ hosts boot cleanly with no plugins installed.
 
 The seeded `var/plugin-composer/composer.json` materialises:
 
-- `provide` — every package under `symfony/*`, `doctrine/*`, `psr/*`,
-  and `humdek/sh-selfhelp-*` from the host's
+- `provide` — every package under `symfony/*`, `doctrine/*` and `psr/*`
+  from the host's
   `vendor/composer/installed.json` at the host's resolved version;
 - `config.platform` — the host's PHP version + every loaded `ext-*`.
 

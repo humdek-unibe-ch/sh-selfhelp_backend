@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 /**
- * Hand-written ESM runtime for sh2-qa-live (e2e source of truth).
+ * Hand-written ESM runtime for tpfwb-qa-live (e2e source of truth).
  */
 
 import React, { createElement as h } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { definePlugin } from '@selfhelp/shared/plugin-sdk';
+import { definePlugin } from '@tpfwb/shared/plugin-sdk';
 
-const PLUGIN_ID = 'sh2-qa-live';
+const PLUGIN_ID = 'tpfwb-qa-live';
 const PLUGIN_VERSION = '1.0.0';
 const API = `/api/admin/plugins/${PLUGIN_ID}`;
 
