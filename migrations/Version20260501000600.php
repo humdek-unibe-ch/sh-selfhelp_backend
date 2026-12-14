@@ -161,8 +161,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'login',
             prefix: 'login-sys',
             descriptions: [
-                'en-GB' => 'Sign in to your SelfHelp account.',
-                'de-CH' => 'Melden Sie sich bei Ihrem SelfHelp-Konto an.',
+                'en-GB' => 'Sign in to your TPF Workbench account.',
+                'de-CH' => 'Melden Sie sich bei Ihrem TPF Workbench-Konto an.',
             ],
             sections: [
                 [
@@ -332,8 +332,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'validate',
             prefix: 'validate-sys',
             descriptions: [
-                'en-GB' => 'Activate your SelfHelp account by choosing a display name and a password.',
-                'de-CH' => 'Aktivieren Sie Ihr SelfHelp-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.',
+                'en-GB' => 'Activate your TPF Workbench account by choosing a display name and a password.',
+                'de-CH' => 'Aktivieren Sie Ihr TPF Workbench-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.',
             ],
             sections: [
                 [
@@ -425,8 +425,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'profile',
             prefix: 'profile-sys',
             descriptions: [
-                'en-GB' => 'Manage your SelfHelp account: change your display name, password, timezone, or delete your account.',
-                'de-CH' => 'Verwalten Sie Ihr SelfHelp-Konto: Anzeigename, Passwort, Zeitzone ändern oder Konto löschen.',
+                'en-GB' => 'Manage your TPF Workbench account: change your display name, password, timezone, or delete your account.',
+                'de-CH' => 'Verwalten Sie Ihr TPF Workbench-Konto: Anzeigename, Passwort, Zeitzone ändern oder Konto löschen.',
             ],
             sections: [
                 [
@@ -595,8 +595,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'home',
             prefix: 'home-sys',
             descriptions: [
-                'en-GB' => 'SelfHelp — a research platform for translating evidence into care.',
-                'de-CH' => 'SelfHelp — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.',
+                'en-GB' => 'TPF Workbench — a research platform for translating evidence into care.',
+                'de-CH' => 'TPF Workbench — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.',
             ],
             sections: [
                 [
@@ -630,8 +630,8 @@ final class Version20260501000600 extends AbstractMigration
                     'fields' => ['mantine_title_order' => '1'],
                     'translations' => [
                         'content' => [
-                            'en-GB' => 'Welcome to SelfHelp',
-                            'de-CH' => 'Willkommen bei SelfHelp',
+                            'en-GB' => 'Welcome to TPF Workbench',
+                            'de-CH' => 'Willkommen bei TPF Workbench',
                         ],
                     ],
                 ],
@@ -970,7 +970,7 @@ final class Version20260501000600 extends AbstractMigration
     /**
      * `agb`, `impressum`, and `disclaimer` are operator-specific in
      * the same way the privacy notice is — the institution running each
-     * SelfHelp instance is the data controller and must set them. We seed
+     * TPF Workbench instance is the data controller and must set them. We seed
      * sensible defaults so the pages are never blank, and operators
      * adjust the wording from the admin UI before going live.
      *
@@ -988,8 +988,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'agb',
             prefix: 'agb-sys',
             descriptions: [
-                'en-GB' => 'General terms and conditions for using the SelfHelp research platform.',
-                'de-CH' => 'Allgemeine Geschäftsbedingungen für die Nutzung der SelfHelp-Forschungsplattform.',
+                'en-GB' => 'General terms and conditions for using the TPF Workbench research platform.',
+                'de-CH' => 'Allgemeine Geschäftsbedingungen für die Nutzung der TPF Workbench-Forschungsplattform.',
             ],
             sections: [
                 [
@@ -1008,8 +1008,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'These terms govern your use of the SelfHelp research platform operated by the research institution responsible for the project that gave you access. Please read them carefully — by using the platform you accept them in full.',
-                            'de-CH' => 'Diese Bedingungen regeln Ihre Nutzung der SelfHelp-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich.',
+                            'en-GB' => 'These terms govern your use of the TPF Workbench research platform operated by the research institution responsible for the project that gave you access. Please read them carefully — by using the platform you accept them in full.',
+                            'de-CH' => 'Diese Bedingungen regeln Ihre Nutzung der TPF Workbench-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich.',
                         ],
                     ],
                 ],
@@ -1049,8 +1049,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'These terms apply to every visitor and registered user of this SelfHelp instance, including participants in research projects, members of research teams, and administrators. Specific research projects may add additional terms; in case of conflict, the project-specific terms prevail.',
-                            'de-CH' => 'Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser SelfHelp-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang.',
+                            'en-GB' => 'These terms apply to every visitor and registered user of this TPF Workbench instance, including participants in research projects, members of research teams, and administrators. Specific research projects may add additional terms; in case of conflict, the project-specific terms prevail.',
+                            'de-CH' => 'Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser TPF Workbench-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang.',
                         ],
                     ],
                 ],
@@ -1153,8 +1153,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'impressum',
             prefix: 'impressum-sys',
             descriptions: [
-                'en-GB' => 'Imprint and technical-component disclosure for the SelfHelp platform.',
-                'de-CH' => 'Impressum und Offenlegung der technischen Komponenten der SelfHelp-Plattform.',
+                'en-GB' => 'Imprint and technical-component disclosure for the TPF Workbench platform.',
+                'de-CH' => 'Impressum und Offenlegung der technischen Komponenten der TPF Workbench-Plattform.',
             ],
             sections: [
                 [
@@ -1173,8 +1173,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'This SelfHelp instance is operated by the research institution that provided your access. Please contact them directly for any legal, billing, or research-related questions.',
-                            'de-CH' => 'Diese SelfHelp-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese.',
+                            'en-GB' => 'This TPF Workbench instance is operated by the research institution that provided your access. Please contact them directly for any legal, billing, or research-related questions.',
+                            'de-CH' => 'Diese TPF Workbench-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese.',
                         ],
                     ],
                 ],
@@ -1193,8 +1193,8 @@ final class Version20260501000600 extends AbstractMigration
                             'de-CH' => 'Anpassung durch Betreiber erforderlich',
                         ],
                         'value' => [
-                            'en-GB' => 'Replace this block with the legal name, address, contact email, and registration / VAT identifiers of the institution responsible for this SelfHelp instance.',
-                            'de-CH' => 'Ersetzen Sie diesen Block durch den rechtlichen Namen, die Anschrift, die Kontakt-E-Mail-Adresse sowie die Handelsregister- bzw. UID-Nummer der für diese SelfHelp-Instanz verantwortlichen Institution.',
+                            'en-GB' => 'Replace this block with the legal name, address, contact email, and registration / VAT identifiers of the institution responsible for this TPF Workbench instance.',
+                            'de-CH' => 'Ersetzen Sie diesen Block durch den rechtlichen Namen, die Anschrift, die Kontakt-E-Mail-Adresse sowie die Handelsregister- bzw. UID-Nummer der für diese TPF Workbench-Instanz verantwortlichen Institution.',
                         ],
                     ],
                 ],
@@ -1235,8 +1235,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'SelfHelp is built on top of well-known open-source components. The list below documents the components shipped with this distribution and their licences.',
-                            'de-CH' => 'SelfHelp basiert auf bekannten Open-Source-Komponenten. Die folgende Liste dokumentiert die mit dieser Distribution ausgelieferten Komponenten und ihre Lizenzen.',
+                            'en-GB' => 'TPF Workbench is built on top of well-known open-source components. The list below documents the components shipped with this distribution and their licences.',
+                            'de-CH' => 'TPF Workbench basiert auf bekannten Open-Source-Komponenten. Die folgende Liste dokumentiert die mit dieser Distribution ausgelieferten Komponenten und ihre Lizenzen.',
                         ],
                     ],
                 ],
@@ -1270,7 +1270,7 @@ final class Version20260501000600 extends AbstractMigration
                     'fields' => ['mantine_list_list_style_type' => 'disc'],
                 ],
                 ...$this->stackList('stack-list-app', [
-                    ['SelfHelp Application v7.7.0 — MPL2.0', 'SelfHelp Anwendung v7.7.0 — MPL2.0'],
+                    ['TPF Workbench Application v7.7.0 — MPL2.0', 'TPF Workbench Anwendung v7.7.0 — MPL2.0'],
                     ['sh-shp-api v1.1.1 (DB v1.1.0) — plugin', 'sh-shp-api v1.1.1 (DB v1.1.0) — Plugin'],
                     ['sh-shp-formula_parser v1.5.6 (DB v1.5.0) — plugin', 'sh-shp-formula_parser v1.5.6 (DB v1.5.0) — Plugin'],
                     ['sh-shp-mobile_styles v1.0.1 (DB v1.0.0) — plugin', 'sh-shp-mobile_styles v1.0.1 (DB v1.0.0) — Plugin'],
@@ -1328,8 +1328,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'Versions correspond to the application baseline shipped with this SelfHelp distribution. Each operator may have applied additional patches; check `composer show` and `npm ls` on your installation for the live versions.',
-                            'de-CH' => 'Die angegebenen Versionen entsprechen der Basisinstallation dieser SelfHelp-Distribution. Einzelne Betreiber können zusätzliche Patches installiert haben; prüfen Sie `composer show` und `npm ls` Ihrer Installation für die tatsächlich ausgelieferten Versionen.',
+                            'en-GB' => 'Versions correspond to the application baseline shipped with this TPF Workbench distribution. Each operator may have applied additional patches; check `composer show` and `npm ls` on your installation for the live versions.',
+                            'de-CH' => 'Die angegebenen Versionen entsprechen der Basisinstallation dieser TPF Workbench-Distribution. Einzelne Betreiber können zusätzliche Patches installiert haben; prüfen Sie `composer show` und `npm ls` Ihrer Installation für die tatsächlich ausgelieferten Versionen.',
                         ],
                     ],
                 ],
@@ -1341,8 +1341,8 @@ final class Version20260501000600 extends AbstractMigration
             keyword: 'disclaimer',
             prefix: 'disclaimer-sys',
             descriptions: [
-                'en-GB' => 'Disclaimer for the SelfHelp research platform.',
-                'de-CH' => 'Haftungsausschluss für die SelfHelp-Forschungsplattform.',
+                'en-GB' => 'Disclaimer for the TPF Workbench research platform.',
+                'de-CH' => 'Haftungsausschluss für die TPF Workbench-Forschungsplattform.',
             ],
             sections: [
                 [
@@ -1361,8 +1361,8 @@ final class Version20260501000600 extends AbstractMigration
                     'style' => 'text',
                     'translations' => [
                         'text' => [
-                            'en-GB' => 'SelfHelp is a research support platform. Nothing on this site constitutes medical advice, diagnosis, or treatment. Always seek the advice of a qualified clinician with any questions you may have regarding a medical condition.',
-                            'de-CH' => 'SelfHelp ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein.',
+                            'en-GB' => 'TPF Workbench is a research support platform. Nothing on this site constitutes medical advice, diagnosis, or treatment. Always seek the advice of a qualified clinician with any questions you may have regarding a medical condition.',
+                            'de-CH' => 'TPF Workbench ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein.',
                         ],
                     ],
                 ],

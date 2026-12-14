@@ -28,7 +28,7 @@ use Doctrine\Migrations\AbstractMigration;
  * as page-type fields in the globally-unique `fields` table, so they keep their
  * prefix as documented reserved-name exceptions.
  *
- * This is a cross-repo contract change: `@selfhelp/shared` style types and the
+ * This is a cross-repo contract change: `@tpfwb/shared` style types and the
  * frontend/mobile renderers read these fields by name and are renamed in the
  * same wave.
  */

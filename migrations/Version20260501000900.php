@@ -14,13 +14,13 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Seed migration: global mail configuration page (`sh-mail-config`) plus the
- * fields and default English + German translations that drive the SelfHelp
+ * Seed migration: global mail configuration page (`tpfwb-mail-config`) plus the
+ * fields and default English + German translations that drive the TPF Workbench
  * mail subsystem.
  *
  * What this migration adds:
  *   - `page_types` row: `mail_config`.
- *   - `pages` row: `sh-mail-config` (configuration page, no parent).
+ *   - `pages` row: `tpfwb-mail-config` (configuration page, no parent).
  *   - `fields` rows:
  *       * Global sender properties (`mail_from_email`, `mail_from_name`,
  *         `mail_reply_to`, `mail_is_html`) — non-translatable, language id 1.
@@ -62,11 +62,11 @@ final class Version20260501000900 extends AbstractMigration
     private const FIELD_METADATA = [
         'mail_from_email' => [
             'title' => 'Mail: From Email',
-            'help' => 'Sender email address shown in the From header. Defaults to selfhelp@unibe.ch when left empty.',
+            'help' => 'Sender email address shown in the From header. Defaults to tpfwb@unibe.ch when left empty.',
         ],
         'mail_from_name' => [
             'title' => 'Mail: From Name',
-            'help' => 'Display name shown next to the From email. Defaults to "SelfHelp Platform" when left empty.',
+            'help' => 'Display name shown next to the From email. Defaults to "TPF Workbench Platform" when left empty.',
         ],
         'mail_reply_to' => [
             'title' => 'Mail: Reply-To',
@@ -120,7 +120,7 @@ final class Version20260501000900 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Seed mail configuration page (sh-mail-config) with fields, hints and default English + German content.';
+        return 'Seed mail configuration page (tpfwb-mail-config) with fields, hints and default English + German content.';
     }
 
     public function up(Schema $schema): void

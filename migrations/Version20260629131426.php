@@ -13,7 +13,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Convert legacy full-HTML-document mail bodies (sh-mail-config) to the new
+ * Convert legacy full-HTML-document mail bodies (tpfwb-mail-config) to the new
  * WYSIWYG content fragments.
  *
  * The mail body fields used to be seeded as complete `<!DOCTYPE html>…<body>`
@@ -31,7 +31,7 @@ final class Version20260629131426 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Convert legacy full-HTML-document mail bodies (sh-mail-config) to WYSIWYG fragments rendered by MailHtmlRenderer.';
+        return 'Convert legacy full-HTML-document mail bodies (tpfwb-mail-config) to WYSIWYG fragments rendered by MailHtmlRenderer.';
     }
 
     public function up(Schema $schema): void

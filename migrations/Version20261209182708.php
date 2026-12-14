@@ -22,7 +22,7 @@ use Doctrine\Migrations\AbstractMigration;
  *   the effective default language.
  * - Assets: `assets.alt` becomes owner `asset`, key `alt`, in the effective default language.
  * - Actions: `action_translations` becomes owner `action`, the same keys.
- * - Global values: the JSON object per language in the field `global_values` of the page `sh-global-values` becomes
+ * - Global values: the JSON object per language in the field `global_values` of the page `tpfwb-global-values` becomes
  *   owner `global`, id 0, one key per variable name (a name that is no variable name is left out); the field goes.
  * - Routes: the global texts, the history of the menus and of the navigation settings, and the export and import of
  *   action bundles (`admin_actions_export` needs `admin.action.read`, `admin_actions_import` `admin.action.create`).
@@ -153,7 +153,7 @@ final class Version20261209182708 extends AbstractMigration
             SELECT 'global', 0, jt.name, t.id_languages,
                    JSON_UNQUOTE(JSON_EXTRACT(t.content, CONCAT('$."', jt.name, '"'))), UTC_TIMESTAMP()
             FROM texts t
-            INNER JOIN pages p ON p.id = t.owner_id AND p.keyword = 'sh-global-values'
+            INNER JOIN pages p ON p.id = t.owner_id AND p.keyword = 'tpfwb-global-values'
             INNER JOIN JSON_TABLE(JSON_KEYS(IF(JSON_VALID(t.content), t.content, '{}')), '$[*]' COLUMNS (name VARCHAR(191) PATH '$')) jt
             WHERE t.owner_kind = 'page' AND t.text_key = 'global_values'
               AND REGEXP_LIKE(jt.name, '^[A-Za-z_][A-Za-z0-9_]{0,99}$', 'c')
@@ -267,7 +267,7 @@ final class Version20261209182708 extends AbstractMigration
         $this->addSql(<<<'SQL'
             INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at)
             SELECT 'page', p.id, 'global_values', t.id_languages, JSON_OBJECTAGG(t.text_key, t.content), UTC_TIMESTAMP()
-            FROM texts t INNER JOIN pages p ON p.keyword = 'sh-global-values'
+            FROM texts t INNER JOIN pages p ON p.keyword = 'tpfwb-global-values'
             WHERE t.owner_kind = 'global'
             GROUP BY p.id, t.id_languages
             SQL);
@@ -365,7 +365,7 @@ final class Version20261209182708 extends AbstractMigration
         $this->addSql(<<<'SQL'
             SET @text_store_default_language = COALESCE(
                 (SELECT l.id FROM page_properties pp
-                 INNER JOIN pages p ON p.id = pp.id_pages AND p.keyword = 'sh-cms-preferences'
+                 INNER JOIN pages p ON p.id = pp.id_pages AND p.keyword = 'tpfwb-cms-preferences'
                  INNER JOIN fields f ON f.id = pp.id_fields AND f.name = 'default_language_id'
                  INNER JOIN languages l ON pp.content REGEXP '^[0-9]+$' AND l.id = CAST(pp.content AS UNSIGNED)
                  LIMIT 1),

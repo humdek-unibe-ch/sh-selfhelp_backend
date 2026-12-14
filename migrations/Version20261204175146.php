@@ -13,7 +13,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * SelfHelp 2 schema leftovers of the SelfHelp 1 time (fresh databases only, rule 8.4).
+ * TPF Workbench schema leftovers of the SelfHelp 1 time (fresh databases only, rule 8.4).
  *
  * - `users.id_user_types` loses its DB default: every code path that creates a user sets the
  *   type itself, by code, through `LookupService`.

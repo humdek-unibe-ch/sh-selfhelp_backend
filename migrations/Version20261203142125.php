@@ -13,9 +13,9 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Mobile app texts page (`sh-mobile-config`) plus the public client-version route.
+ * Mobile app texts page (`tpfwb-mobile-config`) plus the public client-version route.
  *
- * Seeds page type `mobile_config`, page `sh-mobile-config`, nine translatable fields
+ * Seeds page type `mobile_config`, page `tpfwb-mobile-config`, nine translatable fields
  * with titles/help, and the public `client_version_get` route.
  *
  * It once also seeded the English texts of the nine fields. Those are system texts now
@@ -24,7 +24,7 @@ use Doctrine\Migrations\AbstractMigration;
  */
 final class Version20261203142125 extends AbstractMigration
 {
-    private const PAGE_KEYWORD = 'sh-mobile-config';
+    private const PAGE_KEYWORD = 'tpfwb-mobile-config';
     private const PAGE_TYPE = 'mobile_config';
 
     /**
@@ -73,7 +73,7 @@ final class Version20261203142125 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Seed sh-mobile-config (mobile app texts) and the public client-version route.';
+        return 'Seed tpfwb-mobile-config (mobile app texts) and the public client-version route.';
     }
 
     public function up(Schema $schema): void

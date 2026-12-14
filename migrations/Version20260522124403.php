@@ -34,7 +34,7 @@ final class Version20260522124403 extends AbstractMigration
             UPDATE `api_routes`
             SET `requirements` = JSON_OBJECT(
                 'pluginId',
-                '(?!(?:available|sources|operations|doctor)$)[a-z][a-z0-9-]*'
+                '(?!(?:available|sources|operations|doctor)$)[a-z][a-z0-9_-]*'
             )
             WHERE `route_name` = 'admin_plugins_get'
               AND `version` = 'v1'
@@ -47,7 +47,7 @@ final class Version20260522124403 extends AbstractMigration
             UPDATE `api_routes`
             SET `requirements` = JSON_OBJECT(
                 'pluginId',
-                '[a-z][a-z0-9-]*'
+                '[a-z][a-z0-9_-]*'
             )
             WHERE `route_name` = 'admin_plugins_get'
               AND `version` = 'v1'

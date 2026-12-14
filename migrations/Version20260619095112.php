@@ -27,7 +27,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Only the `rel_fields_styles` LINK is removed — the global `label` field itself
  * is left intact because many other styles use it.
  *
- * The rest of slice 5 is type-only (`@selfhelp/shared` 1.14.1: drop stale
+ * The rest of slice 5 is type-only (`@tpfwb/shared` 1.14.1: drop stale
  * `IProfileStyle.alert_*` / `IValidateStyle` fields, rename `cancel_url` ->
  * `btn_cancel_url`) plus the coupled web/mobile renderer reads, so no other DB
  * change is required (the catalog already carries `btn_cancel_url` on `validate`).

@@ -16,8 +16,8 @@ use Doctrine\Migrations\AbstractMigration;
  * Text store, part 3 (task `2026-12-04-text-store`): the mobile app texts are system texts.
  *
  * The nine texts of the update screens are the system texts `mobile.update_required.*` / `mobile.update_available.*`
- * (`config/texts/mobile.yaml`; an admin's edit is a text of the owner `system`). The settings page `sh-mobile-config`
- * and its page type `mobile_config` stay, without fields: like `sh-mail-config`, the configuration editor shows the
+ * (`config/texts/mobile.yaml`; an admin's edit is a text of the owner `system`). The settings page `tpfwb-mobile-config`
+ * and its page type `mobile_config` stay, without fields: like `tpfwb-mail-config`, the configuration editor shows the
  * `mobile.update_*` system texts in place on it. The page's texts go, and the nine fields with their links and
  * property rows.
  *
@@ -25,7 +25,7 @@ use Doctrine\Migrations\AbstractMigration;
  */
 final class Version20261210101012 extends AbstractMigration
 {
-    private const PAGE_KEYWORD = 'sh-mobile-config';
+    private const PAGE_KEYWORD = 'tpfwb-mobile-config';
     private const PAGE_TYPE = 'mobile_config';
 
     /**
@@ -47,7 +47,7 @@ final class Version20261210101012 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Text store part 3: the page sh-mobile-config and its page type stay without fields; the app texts are system texts';
+        return 'Text store part 3: the page tpfwb-mobile-config and its page type stay without fields; the app texts are system texts';
     }
 
     public function up(Schema $schema): void

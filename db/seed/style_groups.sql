@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `style_groups`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `style_groups`. One statement, one row per line, ids fixed.
 INSERT INTO `style_groups` (`id`, `name`, `description`, `position`) VALUES
 (1, 'intern', 'Reserved for internal system styles. Modifying or using these styles externally may cause unexpected behavior.', 0),
 (2, 'Form', 'A form is a wrapper for input fields. It allows to send content of the input fields to the server and store the data to the database. Several style are available:', 60),

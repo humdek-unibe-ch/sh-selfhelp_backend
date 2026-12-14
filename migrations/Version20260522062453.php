@@ -20,7 +20,7 @@ use Doctrine\Migrations\AbstractMigration;
  * columns on every core table that may be owned/contributed by a plugin
  * (styles, api_routes, fields, permissions, lookups, data_tables).
  *
- * Why nullable: core rows are owned by SelfHelp itself (no `id_plugins`).
+ * Why nullable: core rows are owned by TPF Workbench itself (no `id_plugins`).
  * Plugin-contributed rows carry the owning plugin's id. On uninstall, the
  * plugin manager deletes only rows whose `id_plugins` matches the plugin,
  * leaving core rows untouched.
@@ -51,7 +51,7 @@ final class Version20260522062453 extends AbstractMigration
         $this->addSql(<<<SQL
             CREATE TABLE `plugins` (
               `id` INT NOT NULL AUTO_INCREMENT,
-              `plugin_id` VARCHAR(100) NOT NULL COMMENT 'Plugin manifest id, e.g. sh2-shp-survey-js',
+              `plugin_id` VARCHAR(100) NOT NULL COMMENT 'Plugin manifest id, e.g. tpfwb-pl-survey_js',
               `name` VARCHAR(255) NOT NULL,
               `description` LONGTEXT DEFAULT NULL,
               `version` VARCHAR(50) NOT NULL,

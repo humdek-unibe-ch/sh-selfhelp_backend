@@ -34,7 +34,7 @@ final class Version20260608083126 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Add password-changed confirmation mail fields to sh-mail-config and seed en-GB/de-CH defaults.';
+        return 'Add password-changed confirmation mail fields to tpfwb-mail-config and seed en-GB/de-CH defaults.';
     }
 
     public function up(Schema $schema): void

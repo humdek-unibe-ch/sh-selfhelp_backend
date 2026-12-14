@@ -68,7 +68,7 @@ final class Version20260522062459 extends AbstractMigration
         return [
             // Plugin list + detail
             $r('admin_plugins_list', 'GET', '/admin/plugins', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::listPlugins'),
-            $r('admin_plugins_get', 'GET', '/admin/plugins/{pluginId}', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::getPlugin', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')"),
+            $r('admin_plugins_get', 'GET', '/admin/plugins/{pluginId}', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::getPlugin', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')"),
             // Install / update lifecycle — the unified install/update
             // routes are registered by `Version20260523141331.php`.
             // The legacy `request*`/`finalize*` routes were briefly
@@ -77,11 +77,11 @@ final class Version20260522062459 extends AbstractMigration
             // `requestUpdate`, `finalizeUpdate`). They have been
             // dropped pre-release rather than carrying a no-op
             // cleanup over to the next migration.
-            $r('admin_plugins_enable', 'POST', '/admin/plugins/{pluginId}/enable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::enable', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.execute']),
-            $r('admin_plugins_disable', 'POST', '/admin/plugins/{pluginId}/disable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::disable', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.execute']),
-            $r('admin_plugins_uninstall', 'POST', '/admin/plugins/{pluginId}/uninstall', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::uninstall', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.execute']),
-            $r('admin_plugins_purge', 'POST', '/admin/plugins/{pluginId}/purge', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::purge', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.purge']),
-            $r('admin_plugins_repair_one', 'POST', '/admin/plugins/{pluginId}/repair', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::repairOne', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.execute']),
+            $r('admin_plugins_enable', 'POST', '/admin/plugins/{pluginId}/enable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::enable', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.execute']),
+            $r('admin_plugins_disable', 'POST', '/admin/plugins/{pluginId}/disable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::disable', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.execute']),
+            $r('admin_plugins_uninstall', 'POST', '/admin/plugins/{pluginId}/uninstall', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::uninstall', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.execute']),
+            $r('admin_plugins_purge', 'POST', '/admin/plugins/{pluginId}/purge', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::purge', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.purge']),
+            $r('admin_plugins_repair_one', 'POST', '/admin/plugins/{pluginId}/repair', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::repairOne', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.execute']),
             $r('admin_plugins_repair_all', 'POST', '/admin/plugins/repair', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::repairAll', null, null, ['admin.plugins.execute']),
             // Sources
             $r('admin_plugins_sources_list', 'GET', '/admin/plugins/sources', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginSourceController::listSources'),
@@ -93,10 +93,10 @@ final class Version20260522062459 extends AbstractMigration
             $r('admin_plugins_operations_get', 'GET', '/admin/plugins/operations/{operationId}', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginOperationController::getOperation', "JSON_OBJECT('operationId', '[0-9]+')"),
             $r('admin_plugins_operations_rollback', 'POST', '/admin/plugins/operations/{operationId}/rollback', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginOperationController::rollback', "JSON_OBJECT('operationId', '[0-9]+')", null, ['admin.plugins.execute']),
             // Feature flags
-            $r('admin_plugins_flags_list', 'GET', '/admin/plugins/{pluginId}/feature-flags', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginFeatureFlagController::listFlags', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')"),
-            $r('admin_plugins_flags_set', 'POST', '/admin/plugins/{pluginId}/feature-flags', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginFeatureFlagController::setFlag', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')", null, ['admin.plugins.execute']),
+            $r('admin_plugins_flags_list', 'GET', '/admin/plugins/{pluginId}/feature-flags', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginFeatureFlagController::listFlags', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')"),
+            $r('admin_plugins_flags_set', 'POST', '/admin/plugins/{pluginId}/feature-flags', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginFeatureFlagController::setFlag', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')", null, ['admin.plugins.execute']),
             // Health + safe mode
-            $r('admin_plugins_health_one', 'GET', '/admin/plugins/{pluginId}/health', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginHealthController::pluginHealth', "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')"),
+            $r('admin_plugins_health_one', 'GET', '/admin/plugins/{pluginId}/health', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginHealthController::pluginHealth', "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')"),
             $r('admin_plugins_doctor', 'GET', '/admin/plugins/doctor', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginHealthController::doctor'),
             $r('admin_plugins_safe_mode_enable', 'POST', '/admin/plugins/safe-mode/enable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginHealthController::enableSafeMode', null, null, ['admin.plugins.execute']),
             $r('admin_plugins_safe_mode_disable', 'POST', '/admin/plugins/safe-mode/disable', 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginHealthController::disableSafeMode', null, null, ['admin.plugins.execute']),

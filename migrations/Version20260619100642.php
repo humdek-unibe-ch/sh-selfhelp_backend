@@ -25,7 +25,7 @@ use Doctrine\Migrations\AbstractMigration;
  * margin-only styles full portable margin+padding that the mobile renderer reads
  * (`shared_spacing`). Backend `src/` references neither field name (it reads the
  * catalog dynamically), so this is backend-safe. Pre-1.0: not backward
- * compatible — the coupled `@selfhelp/shared` + web/mobile renderer wave drops
+ * compatible — the coupled `@tpfwb/shared` + web/mobile renderer wave drops
  * `web_spacing_margin`.
  *
  * `down()` is a faithful inverse for local rollback: it re-creates the

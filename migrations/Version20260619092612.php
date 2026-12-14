@@ -16,7 +16,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Style field cleanup, slice 2 — semantic colour promotion + two field-name
  * fixes. Decision register:
  * docs/reference/styles/style-refactoring-recommendations.md
- * (RF-13, RF-36, RF-37). Pairs with `@selfhelp/shared` v1.13.0 and the coupled
+ * (RF-13, RF-36, RF-37). Pairs with `@tpfwb/shared` v1.13.0 and the coupled
  * web + mobile renderer reads. Pre-1.0: nothing here is backward compatible.
  *
  *   - RF-13  rename `web_color` -> `shared_color`. Colour is a semantic token both

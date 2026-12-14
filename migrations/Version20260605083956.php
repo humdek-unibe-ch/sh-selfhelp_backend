@@ -51,8 +51,8 @@ final class Version20260605083956 extends AbstractMigration
             [
                 'field' => 'profile_communication_preferences_description', 'type' => 'textarea',
                 'help' => 'Intro text shown under the communication-preferences heading. Account and security messages are always delivered regardless of these settings.',
-                'en' => '<p>Choose which messages SelfHelp may send you. Account and security messages are always delivered.</p>',
-                'de' => '<p>Wählen Sie, welche Nachrichten SelfHelp Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>',
+                'en' => '<p>Choose which messages TPF Workbench may send you. Account and security messages are always delivered.</p>',
+                'de' => '<p>Wählen Sie, welche Nachrichten TPF Workbench Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>',
             ],
             [
                 'field' => 'profile_receive_notifications_label', 'type' => 'text',
@@ -62,8 +62,8 @@ final class Version20260605083956 extends AbstractMigration
             [
                 'field' => 'profile_receive_notifications_description', 'type' => 'textarea',
                 'help' => 'Helper text under the "receive notifications" toggle.',
-                'en' => 'Allow scheduled push notifications from SelfHelp.',
-                'de' => 'Geplante Push-Benachrichtigungen von SelfHelp zulassen.',
+                'en' => 'Allow scheduled push notifications from TPF Workbench.',
+                'de' => 'Geplante Push-Benachrichtigungen von TPF Workbench zulassen.',
             ],
             [
                 'field' => 'profile_receive_emails_label', 'type' => 'text',
@@ -73,8 +73,8 @@ final class Version20260605083956 extends AbstractMigration
             [
                 'field' => 'profile_receive_emails_description', 'type' => 'textarea',
                 'help' => 'Helper text under the "receive emails" toggle.',
-                'en' => 'Allow scheduled (non-essential) emails from SelfHelp.',
-                'de' => 'Geplante (nicht zwingende) E-Mails von SelfHelp zulassen.',
+                'en' => 'Allow scheduled (non-essential) emails from TPF Workbench.',
+                'de' => 'Geplante (nicht zwingende) E-Mails von TPF Workbench zulassen.',
             ],
             [
                 'field' => 'profile_communication_preferences_button', 'type' => 'text',

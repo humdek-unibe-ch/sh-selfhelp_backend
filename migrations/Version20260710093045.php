@@ -623,8 +623,8 @@ final class Version20260710093045 extends AbstractMigration
     private function seedHeroHomeSections(): void
     {
         $this->insertPageDescriptionTranslations('home', [
-            'en-GB' => 'SelfHelp — build accessible digital health experiences with structured CMS content.',
-            'de-CH' => 'SelfHelp — entwickeln Sie zugängliche digitale Gesundheitserlebnisse mit strukturierten CMS-Inhalten.',
+            'en-GB' => 'TPF Workbench — build accessible digital health experiences with structured CMS content.',
+            'de-CH' => 'TPF Workbench — entwickeln Sie zugängliche digitale Gesundheitserlebnisse mit strukturierten CMS-Inhalten.',
         ]);
 
         $this->insertSections('home', self::HERO_PREFIX, [
@@ -640,8 +640,8 @@ final class Version20260710093045 extends AbstractMigration
                 'fields' => ['mantine_title_order' => '1'],
                 'translations' => [
                     'content' => [
-                        'en-GB' => 'Welcome to SelfHelp',
-                        'de-CH' => 'Willkommen bei SelfHelp',
+                        'en-GB' => 'Welcome to TPF Workbench',
+                        'de-CH' => 'Willkommen bei TPF Workbench',
                     ],
                 ],
             ],

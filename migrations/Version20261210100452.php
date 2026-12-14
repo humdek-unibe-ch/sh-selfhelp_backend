@@ -17,14 +17,14 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * The subject and body of every mail type are the system texts `mail.<type>.subject` and `mail.<type>.body`
  * (`config/texts/mail.yaml`; an admin's edit is a text of the owner `system`). The ten fields of the page
- * `sh-mail-config` that held them go, with their links to the page type `mail_config` and their texts. The four sender
+ * `tpfwb-mail-config` that held them go, with their links to the page type `mail_config` and their texts. The four sender
  * properties stay.
  *
  * `down()` brings the fields and links back, without texts: the mail reads its texts from the catalogue either way.
  */
 final class Version20261210100452 extends AbstractMigration
 {
-    private const PAGE_KEYWORD = 'sh-mail-config';
+    private const PAGE_KEYWORD = 'tpfwb-mail-config';
     private const PAGE_TYPE = 'mail_config';
 
     /**
@@ -47,7 +47,7 @@ final class Version20261210100452 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Text store part 3: the mail subject and body fields of sh-mail-config go; the mails read system texts';
+        return 'Text store part 3: the mail subject and body fields of tpfwb-mail-config go; the mails read system texts';
     }
 
     public function up(Schema $schema): void

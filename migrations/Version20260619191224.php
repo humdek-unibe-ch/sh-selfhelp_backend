@@ -15,7 +15,7 @@ use Doctrine\Migrations\AbstractMigration;
 /**
  * Style polish wave — card, card-segment, checkbox, chip, code, title.
  * Decisions taken in the /style approval gate (2026-06-19). Pairs with the
- * coupled `@selfhelp/shared` contract + web + mobile renderer reads. Pre-1.0:
+ * coupled `@tpfwb/shared` contract + web + mobile renderer reads. Pre-1.0:
  * nothing here is backward compatible.
  *
  * Field scope is derived from the name prefix

@@ -16,7 +16,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Style field cleanup, slice 3 — semantic variant promotion + the translatable
  * `web_*` un-prefix sweep. Decision register:
  * docs/reference/styles/style-refactoring-recommendations.md (RF-14, RF-35).
- * Pairs with `@selfhelp/shared` v1.14.0 and the coupled web + mobile renderer
+ * Pairs with `@tpfwb/shared` v1.14.0 and the coupled web + mobile renderer
  * reads. Pre-1.0: nothing here is backward compatible.
  *
  *   - RF-14  rename `web_button_variant` -> `shared_variant`. The error/surface
