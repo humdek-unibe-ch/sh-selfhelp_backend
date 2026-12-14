@@ -7,7 +7,7 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Plugin\Text;
+namespace App\Tests\Integration\Plugin\Text;
 
 use App\Entity\Plugin\Plugin;
 use App\Plugin\Cache\PluginCacheInvalidator;
