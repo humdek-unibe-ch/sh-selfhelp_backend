@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation;
 
+use Symfony\Component\HttpFoundation\Response;
+
 /**
  * The words of a result of the Translations save (contract C5): the status of a unit and the reason of a refusal.
  */
@@ -50,4 +52,18 @@ final class TranslationRefusal
 
     /** @var list<string> */
     public const QUEUED_CHOICES = [self::QUEUED_APPLY_TEXT, self::QUEUED_KEEP, self::QUEUED_CANCEL];
+
+    /**
+     * The reason a unit gets when the domain service of its item refuses the write with this status (no right, not
+     * found, invalid); null for any other status, which ends the whole item.
+     */
+    public static function ofStatus(int $status): ?string
+    {
+        return match ($status) {
+            Response::HTTP_FORBIDDEN => self::NO_RIGHT,
+            Response::HTTP_NOT_FOUND => self::NOT_FOUND,
+            Response::HTTP_BAD_REQUEST => self::INVALID_VALUE,
+            default => null,
+        };
+    }
 }

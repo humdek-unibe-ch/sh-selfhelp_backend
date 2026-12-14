@@ -85,7 +85,7 @@ final class NavigationSearchGetTest extends QaWebTestCase
                     $admin,
                     [
                         'HTTP_X-Client-Type' => 'mobile',
-                        'HTTP_X-Client-Version' => '0.2.0',
+                        'HTTP_X-Client-Version' => '0.3.0',
                     ],
                 )
             );

@@ -17,18 +17,27 @@ use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Lifecycle\PluginPurger;
 use App\Plugin\Manifest\PluginManifest;
+use App\Plugin\Revision\PluginRevisionJournalInterface;
+use App\Repository\LookupCodeSql;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserDataCleanerService;
+use App\Service\Revision\Kind\ActionRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
+use App\Service\Text\SystemTextResolver;
+use App\Service\Text\TextStore;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\Factories\ScheduledJobFactory;
 use App\Tests\Support\Factories\UserFactory;
 use App\Tests\Support\InteractsWithActionPlanning;
+use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use PHPUnit\Framework\Attributes\Group;
@@ -60,6 +69,9 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
     private ScheduledJobFactory $jobs;
     private UserFactory $users;
     private bool $platformPluginInstalled = false;
+
+    /** The first real language (`de-CH`). */
+    private const LANGUAGE = 1;
 
     protected function setUp(): void
     {
@@ -123,8 +135,8 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
 
     public function testErasingAUsersDataRemovesTheJobsTheyOwnAndRedactsTheOnesMadeForTheirRecords(): void
     {
-        $erased = $this->users->createUser('qa.sjh.erased@selfhelp.test', 'QA Erased');
-        $other = $this->users->createUser('qa.sjh.other@selfhelp.test', 'QA Other');
+        $erased = $this->users->createUser('qa.sjh.erased@tpfwb.test', 'QA Erased');
+        $other = $this->users->createUser('qa.sjh.other@tpfwb.test', 'QA Other');
         $erasedId = (int) $erased->getId();
         $otherId = (int) $other->getId();
         $tableId = $this->grid->table('qa_sjh_user_erasure', ['title' => 'text']);
@@ -168,8 +180,8 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
 
     public function testDeletingAnActionOnlyMarksItAndErasingATableRedactsTheJobsMadeForItsRecords(): void
     {
-        $owner = $this->users->createUser('qa.sjh.table.owner@selfhelp.test', 'QA Table Owner');
-        $watcher = $this->users->createUser('qa.sjh.table.watcher@selfhelp.test', 'QA Table Watcher');
+        $owner = $this->users->createUser('qa.sjh.table.owner@tpfwb.test', 'QA Table Owner');
+        $watcher = $this->users->createUser('qa.sjh.table.watcher@tpfwb.test', 'QA Table Watcher');
         $tableId = $this->grid->table('qa_sjh_table_erasure', ['title' => 'text']);
         $record = $this->grid->row($tableId, (int) $owner->getId(), ['title' => 'In the table']);
         $table = $this->em->getRepository(DataTable::class)->find($tableId);
@@ -260,13 +272,38 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
         $pluginTable = $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_sjh_plugin_table']);
         self::assertInstanceOf(DataTable::class, $pluginTable);
         $pluginAction = (new ActionFactory($this->em))->createAction($pluginTable, LookupService::ACTION_TRIGGER_TYPES_FINISHED, [], 'qa_sjh_plugin_action');
-        self::assertSame(1, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $pluginRecord])));
+        self::assertSame(1, $this->recordRevisionCount($pluginRecord));
 
         $this->jobOfType('qa_sjh_p_type', QaPlatformPluginFixture::NOTE_JOB, $user);
         $this->job('qa_sjh_p_record', null, rowId: $pluginRecord);
         $this->job('qa_sjh_p_action', $user, actionId: (int) $pluginAction->getId());
 
-        // Something of the core that must survive: a table, a record with history, a job.
+        // The texts and the history the purge removes with them (F644): the plugin action's subject (a recorded write,
+        // so `action:<id>` has a history), an item of the plugin's resource type with a text and a version, and an
+        // administrator's override of a text of the plugin.
+        $texts = $this->service(TextStore::class);
+        $pluginActionId = (int) $pluginAction->getId();
+        $this->service(RevisionRecorder::class)->around(
+            $this->service(ActionRevisionAdapter::class),
+            $pluginActionId,
+            new RevisionWrite(),
+            static fn () => $texts->write(TextStore::OWNER_ACTION, $pluginActionId, 'qa_sjh_subject', self::LANGUAGE, 'Subject'),
+        );
+        self::assertGreaterThan(0, $this->revisionCountOfScope('action:' . $pluginActionId), 'The plugin action has a history before the purge.');
+        $itemKind = TextStore::OWNER_RESOURCE_PREFIX . QaItemPluginFixture::TYPE_CODE;
+        $texts->write($itemKind, 1, 'label', self::LANGUAGE, 'Item');
+        $itemKindId = $this->asInt($this->db->fetchOne(
+            'SELECT id FROM lookups WHERE type_code = :type AND lookup_code = :kind',
+            ['type' => LookupService::TEXT_OWNER_KINDS, 'kind' => $itemKind],
+        ));
+        $pluginJournal = self::getContainer()->get('test.plugin_revision_journal');
+        self::assertInstanceOf(PluginRevisionJournalInterface::class, $pluginJournal);
+        $pluginJournal->recordVersion(QaItemPluginFixture::TYPE_CODE, 1, ['label' => 'Item']);
+        self::assertSame(1, $this->revisionCountOfScope($itemKind . ':1'), 'The plugin item has a history before the purge.');
+        $overrideKey = QaPlatformPluginFixture::PLUGIN_ID . '.qa_label';
+        $texts->write(TextStore::OWNER_SYSTEM, SystemTextResolver::OWNER_ID, $overrideKey, self::LANGUAGE, 'Mine');
+
+        // Something of the core that must survive: a table, a record with history, a job, an action with a text.
         $coreRecord = $data->saveData(
             'qa_sjh_core_table',
             ['title' => 'Core data', 'trigger_type' => LookupService::ACTION_TRIGGER_TYPES_FINISHED],
@@ -276,6 +313,10 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
         );
         self::assertIsInt($coreRecord);
         $this->job('qa_sjh_core_job', $user, rowId: $coreRecord);
+        $coreTable = $this->em->getRepository(DataTable::class)->findOneBy(['name' => 'qa_sjh_core_table']);
+        self::assertInstanceOf(DataTable::class, $coreTable);
+        $coreActionId = (int) (new ActionFactory($this->em))->createAction($coreTable, LookupService::ACTION_TRIGGER_TYPES_FINISHED, [], 'qa_sjh_core_action')->getId();
+        $texts->write(TextStore::OWNER_ACTION, $coreActionId, 'qa_sjh_core_subject', self::LANGUAGE, 'Core');
 
         $purger = $this->service(PluginPurger::class);
         $purge = new \ReflectionMethod($purger, 'deletePluginTaggedRows');
@@ -284,13 +325,31 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
 
         self::assertSame(0, $this->jobCount('qa_sjh_p_%'), 'The jobs on its job types, for its records and by its actions are gone.');
         self::assertFalse($this->db->fetchOne('SELECT id FROM data_rows WHERE id = :id', ['id' => $pluginRecord]));
-        self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $pluginRecord])), 'The history of its records goes with them.');
+        self::assertSame(0, $this->recordRevisionCount($pluginRecord), 'The history of its records goes with them.');
         self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revision_values WHERE scope_key = :scope", ['scope' => 'record:' . $pluginRecord])));
-        self::assertFalse($this->db->fetchOne('SELECT id FROM actions WHERE id = :id', ['id' => (int) $pluginAction->getId()]));
+        self::assertFalse($this->db->fetchOne('SELECT id FROM actions WHERE id = :id', ['id' => $pluginActionId]));
         self::assertSame(0, $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM lookups WHERE id_plugins = :plugin', ['plugin' => $plugin->getId()])));
 
+        self::assertSame(0, $this->textCount(TextStore::OWNER_ACTION, $pluginActionId), 'The texts of its action go with the action.');
+        self::assertSame(0, $this->revisionCountOfScope('action:' . $pluginActionId), 'So does the history of its action.');
+        self::assertSame(0, $this->asInt($this->db->fetchOne(
+            "SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = :kind AND owner_id = 1 AND text_key = 'label'",
+            ['kind' => $itemKindId],
+        )), 'The texts of the items of its resource type are gone.');
+        self::assertSame(0, $this->revisionCountOfScope($itemKind . ':1'), 'So is the history of those items.');
+        self::assertSame(0, $this->asInt($this->db->fetchOne(
+            'SELECT COUNT(*) FROM lookups WHERE type_code IN (:groups) AND lookup_code = :kind',
+            ['groups' => [LookupService::TEXT_OWNER_KINDS, LookupService::REVISION_KINDS], 'kind' => $itemKind],
+            ['groups' => ArrayParameterType::STRING],
+        )), 'Its text owner kind and journal kind are gone.');
+        self::assertSame(0, $this->asInt($this->db->fetchOne(
+            'SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId("'system'") . ' AND text_key = :key',
+            ['key' => $overrideKey],
+        )), 'The overrides of its texts are gone.');
+
         self::assertSame(1, $this->jobCount('qa_sjh_core_job'), 'A job of the core stays.');
-        self::assertSame(1, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $coreRecord])), 'So does the history of a record of the core.');
+        self::assertSame(1, $this->recordRevisionCount($coreRecord), 'So does the history of a record of the core.');
+        self::assertSame(1, $this->textCount(TextStore::OWNER_ACTION, $coreActionId), 'And the text of an action of the core.');
     }
 
     public function testAPluginUpdateKeepsAJobTypeThatAJobStillRunsOn(): void
@@ -418,6 +477,27 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
     private function jobCount(string $descriptionLike): int
     {
         return $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs WHERE description LIKE :d', ['d' => $descriptionLike]));
+    }
+
+    private function recordRevisionCount(int $recordId): int
+    {
+        return $this->asInt($this->db->fetchOne(
+            'SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId("'record'") . ' AND item_id = :id',
+            ['id' => $recordId],
+        ));
+    }
+
+    private function revisionCountOfScope(string $scopeKey): int
+    {
+        return $this->asInt($this->db->fetchOne('SELECT COUNT(*) FROM revisions WHERE scope_key = :scope', ['scope' => $scopeKey]));
+    }
+
+    private function textCount(string $ownerKind, int $ownerId): int
+    {
+        return $this->asInt($this->db->fetchOne(
+            'SELECT COUNT(*) FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':kind') . ' AND owner_id = :id',
+            ['kind' => $ownerKind, 'id' => $ownerId],
+        ));
     }
 
     private function lookupCount(string $code): int

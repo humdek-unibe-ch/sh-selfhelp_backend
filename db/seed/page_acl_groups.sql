@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `page_acl_groups`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `page_acl_groups`. One statement, one row per line, ids fixed.
 INSERT INTO `page_acl_groups` (`id_groups`, `id_pages`, `acl_select`, `acl_insert`, `acl_update`, `acl_delete`) VALUES
 (1, 1, 1, 1, 1, 1),
 (1, 2, 1, 1, 1, 1),

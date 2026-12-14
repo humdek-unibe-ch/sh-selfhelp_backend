@@ -9,6 +9,7 @@
 namespace App\Repository;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use App\Entity\Section;
@@ -24,23 +25,73 @@ class SectionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Fetch hierarchical sections for a page using a stored procedure.
+     * Fetch the section tree of a page: the page's root sections and every descendant, depth first.
      *
      * Not cached here: services read the tree through {@see \App\Service\CMS\PageSectionsReader}, which keeps
      * the rows in the sections category under the page scope.
      *
      * @param int $pageId
-     * @return list<array<string, mixed>>
+     * @return list<array<string, mixed>> Rows with `id`, `section_name`, `id_styles`, `style_name`,
+     *                                    `can_have_children`, `position`, `level`, `path`, ordered by `path`, `position`
      */
     public function fetchSectionsHierarchicalByPageId(int $pageId): array
     {
-        $conn = $this->getEntityManager()->getConnection();
-        $sql = 'CALL get_page_sections_hierarchical(:page_id)';
-        $stmt = $conn->prepare($sql);
-        $stmt->bindValue('page_id', $pageId, \Doctrine\DBAL\ParameterType::INTEGER);
-        $result = $stmt->executeQuery(); // Use executeQuery for statements returning results
+        $sql = <<<'SQL'
+            WITH RECURSIVE section_hierarchy AS (
+                SELECT
+                    s.id,
+                    s.`name`,
+                    s.id_styles,
+                    st.`name` AS style_name,
+                    CASE
+                        WHEN st.can_have_children = 1 THEN 1
+                        WHEN EXISTS (
+                            SELECT 1 FROM rel_styles_allowed_relationships sar
+                            WHERE sar.id_parent_style = st.id
+                        ) THEN 1
+                        ELSE 0
+                    END AS can_have_children,
+                    ps.`position` AS position,
+                    0 AS `level`,
+                    CAST(s.id AS CHAR(200)) AS `path`
+                FROM rel_pages_sections ps
+                JOIN sections s ON ps.id_sections = s.id
+                JOIN styles st ON s.id_styles = st.id
+                LEFT JOIN rel_sections_hierarchy sh ON s.id = sh.id_child_section
+                WHERE ps.id_pages = :pageId
+                  AND sh.id_parent_section IS NULL
 
-        return $result->fetchAllAssociative();
+                UNION ALL
+
+                SELECT
+                    s.id,
+                    s.`name`,
+                    s.id_styles,
+                    st.`name` AS style_name,
+                    CASE
+                        WHEN st.can_have_children = 1 THEN 1
+                        WHEN EXISTS (
+                            SELECT 1 FROM rel_styles_allowed_relationships sar
+                            WHERE sar.id_parent_style = st.id
+                        ) THEN 1
+                        ELSE 0
+                    END AS can_have_children,
+                    sh.position AS position,
+                    h.`level` + 1,
+                    CONCAT(h.`path`, ',', s.id) AS `path`
+                FROM section_hierarchy h
+                JOIN rel_sections_hierarchy sh ON h.id = sh.id_parent_section
+                JOIN sections s ON sh.id_child_section = s.id
+                JOIN styles st ON s.id_styles = st.id
+            )
+            SELECT id, `name` AS section_name, id_styles, style_name, can_have_children, position, `level`, `path`
+            FROM section_hierarchy
+            ORDER BY `path`, `position`
+            SQL;
+
+        return $this->getEntityManager()->getConnection()
+            ->executeQuery($sql, ['pageId' => $pageId], ['pageId' => ParameterType::INTEGER])
+            ->fetchAllAssociative();
     }
 
     /**

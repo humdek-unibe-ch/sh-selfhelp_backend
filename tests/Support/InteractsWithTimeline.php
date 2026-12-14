@@ -16,6 +16,7 @@ use App\Entity\Page;
 use App\Entity\Role;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
@@ -61,8 +62,8 @@ trait InteractsWithTimeline
         $grants->grantGroupAccess($role, (int) $managed->getId(), DataAccessSecurityService::PERMISSION_UPDATE);
 
         $users = $this->timelineUsers();
-        $interviewer = $users->createUser('qa.tl.' . $prefix . '.interviewer@selfhelp.test', 'Ivy Interviewer', [$subject], [$role]);
-        $participant = $users->createUser('qa.tl.' . $prefix . '.participant@selfhelp.test', 'Pat Participant', [$managed, $subject]);
+        $interviewer = $users->createUser('qa.tl.' . $prefix . '.interviewer@tpfwb.test', 'Ivy Interviewer', [$subject], [$role]);
+        $participant = $users->createUser('qa.tl.' . $prefix . '.participant@tpfwb.test', 'Pat Participant', [$managed, $subject]);
         $grants->assignRoleToUser($interviewer, $role);
 
         return [
@@ -107,7 +108,7 @@ trait InteractsWithTimeline
             $grants->grantDataTableAccess($role, $world['tableId'], DataAccessSecurityService::PERMISSION_READ);
         }
 
-        $user = $this->timelineUsers()->createUser('qa.tl.' . $slug . '@selfhelp.test', 'QA ' . $slug, [], [$role]);
+        $user = $this->timelineUsers()->createUser('qa.tl.' . $slug . '@tpfwb.test', 'QA ' . $slug, [], [$role]);
         $grants->assignRoleToUser($user, $role);
 
         return (string) $user->getEmail();
@@ -170,7 +171,7 @@ trait InteractsWithTimeline
     private function timelineStampRecord(int $recordId, string $at): void
     {
         $this->db->executeStatement(
-            "UPDATE revisions SET created_at = :at WHERE kind = 'record' AND item_id = :id",
+            "UPDATE revisions SET created_at = :at WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id",
             ['at' => $at, 'id' => $recordId],
         );
     }

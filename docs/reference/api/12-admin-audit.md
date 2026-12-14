@@ -2,13 +2,13 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-28 (refusals only, `recordRef`).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
 
-The Admin Audit & Data Access APIs provide comprehensive security monitoring and audit trail functionality for the SelfHelp CMS. These endpoints allow administrators to track all data access operations, monitor security events, and analyze system usage patterns.
+The Admin Audit & Data Access APIs provide comprehensive security monitoring and audit trail functionality for the TPF Workbench CMS. These endpoints allow administrators to track all data access operations, monitor security events, and analyze system usage patterns.
 
 > **Only refusals are audited (F26).** A permission check that is allowed writes no row: a page list asks for every entry and the administrator role asks for every request, and what an allowed write changed is already in the transaction log and the revision journal. A row therefore has `permission_result` = `denied`; `granted` appears only on rows written by an earlier version. A refusal of a request that names one version of a record (a history version, a comparison, a restore, a historical file) keeps it in `recordRef` (`record:<id>@v<n>`); `recordRef` is `null` for every other refusal.
 
@@ -62,7 +62,7 @@ Retrieve paginated audit logs with comprehensive filtering options.
       {
         "id": 12345,
         "user_id": 456,
-        "user_email": "admin@selfhelp.test",
+        "user_email": "admin@tpfwb.test",
         "resource_type": "pages",
         "resource_id": 789,
         "action": "read",
@@ -112,7 +112,7 @@ Retrieve detailed information about a single audit log entry.
       "id": 12345,
       "user": {
         "id": 456,
-        "email": "admin@selfhelp.test",
+        "email": "admin@tpfwb.test",
         "name": "System Administrator"
       },
       "resource_type": "pages",
@@ -201,7 +201,7 @@ Retrieve summary statistics and analytics from audit data.
       "most_active_users": [
         {
           "user_id": 456,
-          "user_email": "admin@selfhelp.test",
+          "user_email": "admin@tpfwb.test",
           "total_actions": 1250
         }
       ],

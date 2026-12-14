@@ -37,7 +37,7 @@ class SystemHealthService
     private const COMPONENT_NOT_CONFIGURED = 'not_configured';
     private const COMPONENT_UNKNOWN = 'unknown';
 
-    private const REGISTRY_LAST_OK_CACHE_KEY = 'selfhelp_registry_last_successful_check';
+    private const REGISTRY_LAST_OK_CACHE_KEY = 'tpfwb_registry_last_successful_check';
 
     /**
      * The manager poller ticks every ~15s; no authenticated poll for this long
@@ -66,7 +66,7 @@ class SystemHealthService
      *     checked_at: string,
      *     safe_mode: bool,
      *     maintenance_mode: bool,
-     *     version: array{selfhelp: string, backend: string, frontend: string, plugin_api: string, database_migration: string},
+     *     version: array{tpfwb: string, backend: string, frontend: string, plugin_api: string, database_migration: string},
      *     update: array{operation_id: string, status: string, progress_percent: int},
      *     components: list<array{name: string, status: string, detail: string}>
      * }
@@ -96,7 +96,7 @@ class SystemHealthService
             'safe_mode' => $this->instance->isSafeMode(),
             'maintenance_mode' => $this->instance->isMaintenanceMode(),
             'version' => [
-                'selfhelp' => $version['selfhelp_version'],
+                'tpfwb' => $version['tpfwb_version'],
                 'backend' => $version['backend_version'],
                 'frontend' => $version['frontend_version'],
                 'plugin_api' => $version['plugin_api_version'],
@@ -153,10 +153,10 @@ class SystemHealthService
     private function checkCache(): array
     {
         try {
-            $item = $this->cache->getItem('selfhelp_system_health_probe');
+            $item = $this->cache->getItem('tpfwb_system_health_probe');
             $item->set('ok');
             $this->cache->save($item);
-            $ok = $this->cache->getItem('selfhelp_system_health_probe')->get() === 'ok';
+            $ok = $this->cache->getItem('tpfwb_system_health_probe')->get() === 'ok';
 
             return $ok
                 ? $this->component('cache', self::COMPONENT_OK, 'Cache round-trip succeeded.')
@@ -187,7 +187,7 @@ class SystemHealthService
             return $this->component('redis', self::COMPONENT_NOT_CONFIGURED, 'Cache backend is not Redis-based.');
         }
         try {
-            $item = $this->cache->getItem('selfhelp_system_health_probe');
+            $item = $this->cache->getItem('tpfwb_system_health_probe');
             $item->set('ok');
             $this->cache->save($item);
 
@@ -263,7 +263,7 @@ class SystemHealthService
             return $this->component(
                 'manager_loop',
                 self::COMPONENT_NOT_CONFIGURED,
-                'Manager loop disabled: SELFHELP_MANAGER_TOKEN is not set for this instance. CMS-requested updates will not execute. Update the instance with a current SelfHelp Manager (or run "sh-manager instance repair <id>") to provision the token.',
+                'Manager loop disabled: TPFWB_MANAGER_TOKEN is not set for this instance. CMS-requested updates will not execute. Update the instance with a current TPF Workbench Manager (or run "tpfwb-manager instance repair <id>") to provision the token.',
             );
         }
 
@@ -272,7 +272,7 @@ class SystemHealthService
             return $this->component(
                 'manager_loop',
                 self::COMPONENT_DOWN,
-                'Manager token is configured but no manager has ever polled this instance. Ensure the SelfHelp Manager web service is running (persistent mode) or a "sh-manager instance process-operations <id> --watch" loop is active.',
+                'Manager token is configured but no manager has ever polled this instance. Ensure the TPF Workbench Manager web service is running (persistent mode) or a "tpfwb-manager instance process-operations <id> --watch" loop is active.',
             );
         }
 

@@ -49,7 +49,8 @@ class AdminUserGuard
                 $groupId,
                 DataAccessSecurityService::PERMISSION_UPDATE
             )) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'access_denied',
                     'Access denied: cannot change the membership of group ' . $groupId,
                     Response::HTTP_FORBIDDEN
                 );
@@ -71,7 +72,8 @@ class AdminUserGuard
                 $groupId,
                 DataAccessSecurityService::PERMISSION_CREATE
             )) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'access_denied',
                     'Access denied: cannot create users in group ' . $groupId,
                     Response::HTTP_FORBIDDEN
                 );
@@ -103,7 +105,8 @@ class AdminUserGuard
 
         foreach (array_values(array_unique($roleIds)) as $roleId) {
             if (!isset($ownRoleIds[$roleId])) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'role_not_held',
                     'Access denied: you can only assign roles you hold yourself (role ' . $roleId . ')',
                     Response::HTTP_FORBIDDEN
                 );
@@ -118,7 +121,7 @@ class AdminUserGuard
     public function assertMayUpdateUser(int $currentUserId, int $userId): void
     {
         if (!$this->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-            throw new ServiceException('Insufficient permissions to update user', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to update user', Response::HTTP_FORBIDDEN);
         }
     }
 

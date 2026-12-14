@@ -9,13 +9,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\Entity\Language;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Changes the CMS default language (`default_language_id` on `sh-cms-preferences`)
+ * Changes the CMS default language (`default_language_id` on `tpfwb-cms-preferences`)
  * inside one test and leaves no stale cache behind. Web tests that can save it
  * through the admin API use {@see SavesCmsDefaultLanguageAsAdmin}.
  *
@@ -38,23 +37,11 @@ trait InteractsWithCmsDefaultLanguage
         $db = $this->cmsDefaultLanguageConnection();
         [$pageId, $fieldId] = $this->cmsDefaultLanguageTarget($db);
         $content = $languageId === null ? '' : (string) $languageId;
-        $params = ['p' => $pageId, 'f' => $fieldId, 'l' => Language::INDEPENDENT_ID, 'c' => $content];
-
-        $exists = $db->fetchOne(
-            'SELECT 1 FROM pages_fields_translation WHERE id_pages = :p AND id_fields = :f AND id_languages = :l',
-            $params,
+        // The default language is a property of the preferences page (one value, no language)
+        $db->executeStatement(
+            'INSERT INTO page_properties (id_pages, id_fields, content) VALUES (:p, :f, :c) ON DUPLICATE KEY UPDATE content = :c2',
+            ['p' => $pageId, 'f' => $fieldId, 'c' => $content, 'c2' => $content],
         );
-        if ($exists) {
-            $db->executeStatement(
-                'UPDATE pages_fields_translation SET content = :c WHERE id_pages = :p AND id_fields = :f AND id_languages = :l',
-                $params,
-            );
-        } else {
-            $db->executeStatement(
-                'INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content) VALUES (:p, :f, :l, :c)',
-                $params,
-            );
-        }
 
         $this->markCmsDefaultLanguageChanged();
         if ($keepResults) {
@@ -111,7 +98,7 @@ trait InteractsWithCmsDefaultLanguage
      */
     protected function cmsDefaultLanguageTarget(Connection $db): array
     {
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-cms-preferences'"));
+        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'tpfwb-cms-preferences'"));
         $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'default_language_id'"));
         self::assertGreaterThan(0, $pageId);
         self::assertGreaterThan(0, $fieldId);

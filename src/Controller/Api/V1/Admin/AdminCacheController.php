@@ -62,8 +62,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to retrieve cache statistics',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_cache_statistics',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve cache statistics',
             );
         }
     }
@@ -90,8 +91,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to clear all caches',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_clear_caches',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to clear all caches',
             );
         }
     }
@@ -106,8 +108,9 @@ class AdminCacheController extends AbstractController
             $requestData = json_decode($request->getContent(), true);
             if (!is_array($requestData) || !isset($requestData['category'])) {
                 return $this->responseFormatter->formatError(
-                    'Validation failed: category is required',
-                    Response::HTTP_BAD_REQUEST
+                    'category_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Validation failed: category is required',
                 );
             }
 
@@ -116,8 +119,9 @@ class AdminCacheController extends AbstractController
             // Validate category exists
             if (!is_string($category) || !in_array($category, $this->cacheService->allCategories(), true)) {
                 return $this->responseFormatter->formatError(
-                    'Invalid cache category',
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_cache_category',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Invalid cache category',
                 );
             }
 
@@ -137,8 +141,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to clear cache category',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_clear_cache_category',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to clear cache category',
             );
         }
     }
@@ -153,8 +158,9 @@ class AdminCacheController extends AbstractController
             $requestData = json_decode($request->getContent(), true);
             if (!is_array($requestData) || !isset($requestData['user_id']) || !is_int($requestData['user_id']) || $requestData['user_id'] < 1) {
                 return $this->responseFormatter->formatError(
-                    'Validation failed: user_id must be a positive integer',
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_user_id',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Validation failed: user_id must be a positive integer',
                 );
             }
 
@@ -182,8 +188,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to clear user cache',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_clear_user_cache',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to clear user cache',
             );
         }
     }
@@ -212,8 +219,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to clear API routes cache',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_clear_api_routes_cache',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to clear API routes cache',
             );
         }
     }
@@ -233,16 +241,14 @@ class AdminCacheController extends AbstractController
             );
 
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                Response::HTTP_BAD_REQUEST
-            );
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Exception $e) {
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to retrieve category cache statistics',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_category_cache_statistics',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve category cache statistics',
             );
         }
     }
@@ -265,8 +271,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to reset cache statistics',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_reset_cache_statistics',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to reset cache statistics',
             );
         }
     }
@@ -289,8 +296,9 @@ class AdminCacheController extends AbstractController
             $this->logger->error('Cache operation failed', ['exception' => $e]);
 
             return $this->responseFormatter->formatError(
-                'Failed to retrieve cache health status',
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_cache_health_status',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve cache health status',
             );
         }
     }

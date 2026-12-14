@@ -8,34 +8,32 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\PagesSection;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Exception\ServiceException;
+use App\Repository\LanguageRepository;
 use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Repository\StyleRepository;
-use App\Service\CMS\Common\SectionUtilityService;
-use App\Service\CMS\Common\StyleNames;
-use App\Service\CMS\FormList\FormListConfigValidator;
-use App\Service\CMS\FormList\FormListPortability;
-use App\Service\CMS\PageSectionsReader;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
-use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\FieldValueStore;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
-
 /**
- * Restores a page's sections from a published version (task 2026-12-08-architecture-cleanup part 9).
+ * Restores a page's sections and fields from a published version (task 2026-12-08-architecture-cleanup part 9).
+ *
+ * A version holds, for the page and for every section, the texts of every language and the properties as they were
+ * published (see {@see PageSnapshotBuilder}); the restore puts them back into the text and property stores
+ * ({@see FieldValueStore}), the draft only.
  */
 class SectionVersionRestorer extends BaseService
 {
@@ -48,8 +46,15 @@ class SectionVersionRestorer extends BaseService
         private readonly UserContextAwareService $userContextAwareService,
         private readonly PageVersionService $pageVersions,
         private readonly SectionImporter $importer,
+        private readonly FieldValueStore $fieldValues,
+        private readonly TextStore $texts,
+        private readonly PropertyStore $properties,
+        private readonly LanguageRepository $languages,
     ) {
     }
+
+    /** @var array<string, Field|null> */
+    private array $fieldByName = [];
 
     /**
      * Restore sections from a published version to the current draft
@@ -96,9 +101,7 @@ class SectionVersionRestorer extends BaseService
         try {
             // Step 1: Perform smart restoration that preserves section IDs
             $restorationResult = $this->performSmartSectionRestoration($page, $publishedSections);
-            if (is_array($pageData['fields'] ?? null)) {
-                $this->restoreVersionedPageFields($page, $pageData['fields']);
-            }
+            $this->restorePageFields($page, $pageData);
 
             // Step 2: Force flush to ensure all operations are committed to database
             $this->entityManager->flush();
@@ -146,7 +149,8 @@ class SectionVersionRestorer extends BaseService
             // Rollback transaction
             $this->entityManager->rollback();
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'failed_restore_sections_version',
                 'Failed to restore sections from version: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -155,43 +159,103 @@ class SectionVersionRestorer extends BaseService
     }
 
     /**
-     * Put the page settings back as the version stored them: the versioned
-     * fields are replaced, so one the version did not have is cleared.
+     * Put the fields of the page back as the version stored them: every page field is part of a version, so the texts and
+     * properties of the page are replaced, and one the version did not have is cleared.
      *
-     * @param array<array-key, mixed> $fields field name => [language id => content]
+     * @param array<array-key, mixed> $pageData the `page` of the version: `fields` (key => language id => content) and `properties`
      */
-    private function restoreVersionedPageFields(Page $page, array $fields): void
+    private function restorePageFields(Page $page, array $pageData): void
     {
-        $this->entityManager->createQueryBuilder()
-            ->delete(PagesFieldsTranslation::class, 'pft')
-            ->where('pft.page = :page')
-            ->andWhere('pft.field IN (SELECT f.id FROM ' . Field::class . ' f WHERE f.name IN (:names))')
-            ->setParameter('page', $page)
-            ->setParameter('names', PageSnapshotBuilder::VERSIONED_PAGE_FIELDS)
-            ->getQuery()
-            ->execute();
+        $texts = is_array($pageData['fields'] ?? null) ? $pageData['fields'] : null;
+        $properties = is_array($pageData['properties'] ?? null) ? $pageData['properties'] : null;
+        if ($texts === null && $properties === null) {
+            return;
+        }
 
-        foreach (PageSnapshotBuilder::VERSIONED_PAGE_FIELDS as $name) {
-            $byLanguage = $fields[$name] ?? null;
-            $field = is_array($byLanguage) ? $this->entityManager->getRepository(Field::class)->findOneBy(['name' => $name]) : null;
-            if ($field === null) {
+        $pageId = (int) $page->getId();
+        $this->fieldValues->deletePage($pageId);
+
+        $languageIds = $this->languageIds();
+        foreach ($texts ?? [] as $key => $byLanguage) {
+            if (!is_array($byLanguage)) {
                 continue;
             }
             foreach ($byLanguage as $languageId => $content) {
-                $language = $this->entityManager->getRepository(Language::class)->find((int) $languageId);
-                if ($language === null || !is_scalar($content)) {
-                    continue;
+                if (isset($languageIds[(int) $languageId]) && is_scalar($content)) {
+                    $this->texts->write(TextStore::OWNER_PAGE, $pageId, (string) $key, (int) $languageId, (string) $content);
                 }
-                $translation = new PagesFieldsTranslation();
-                $translation->setPage($page);
-                $translation->setField($field);
-                $translation->setLanguage($language);
-                $translation->setContent((string) $content);
-                $this->entityManager->persist($translation);
+            }
+        }
+        foreach ($properties ?? [] as $name => $content) {
+            $field = $this->field((string) $name);
+            if ($field !== null && is_scalar($content)) {
+                $this->properties->writePage($pageId, (int) $field->getId(), (string) $content);
             }
         }
     }
 
+    /**
+     * Replace everything stored for a section by what the version stored: the stored properties and the five settings
+     * (flat on the node), and the texts of every language.
+     *
+     * @param array<string, mixed> $sectionData the flat data of {@see flattenPublishedSections()}
+     */
+    private function restoreSectionValues(Section $section, array $sectionData): void
+    {
+        $sectionId = (int) $section->getId();
+        $this->fieldValues->deleteSection($sectionId);
+
+        $properties = is_array($sectionData['properties'] ?? null) ? $sectionData['properties'] : [];
+        foreach (SectionSettings::NAMES as $name) {
+            $value = $sectionData[$name] ?? null;
+            if ($value !== null && is_scalar($value)) {
+                $properties[$name] = (string) $value;
+            }
+        }
+        foreach ($properties as $name => $content) {
+            $field = $this->field((string) $name);
+            if ($field !== null && is_scalar($content)) {
+                $this->fieldValues->writeSectionField($sectionId, $field, null, (string) $content);
+            }
+        }
+
+        $languageIds = $this->languageIds();
+        $translations = is_array($sectionData['translations'] ?? null) ? $sectionData['translations'] : [];
+        foreach ($translations as $languageId => $byKey) {
+            if (!isset($languageIds[(int) $languageId]) || !is_array($byKey)) {
+                continue;
+            }
+            foreach ($byKey as $key => $entry) {
+                $content = is_array($entry) ? ($entry['content'] ?? null) : $entry;
+                if (is_scalar($content)) {
+                    $this->texts->write(TextStore::OWNER_SECTION, $sectionId, (string) $key, (int) $languageId, (string) $content);
+                }
+            }
+        }
+    }
+
+    private function field(string $name): ?Field
+    {
+        if (!array_key_exists($name, $this->fieldByName)) {
+            $field = $this->entityManager->getRepository(Field::class)->findOneBy(['name' => $name]);
+            $this->fieldByName[$name] = $field instanceof Field ? $field : null;
+        }
+
+        return $this->fieldByName[$name];
+    }
+
+    /**
+     * @return array<int, true> the ids of the installed languages
+     */
+    private function languageIds(): array
+    {
+        $ids = [];
+        foreach ($this->languages->findAllLanguages() as $language) {
+            $ids[(int) $language->getId()] = true;
+        }
+
+        return $ids;
+    }
     /**
      * Perform smart section restoration that preserves section IDs
      *
@@ -267,64 +331,23 @@ class SectionVersionRestorer extends BaseService
         $sectionId = $this->asInt($sectionData['id'] ?? 0);
 
         try {
-            // Create new section entity
-            $section = new \App\Entity\Section();
-
-            // Set properties first
-            $section->setName($this->asString($sectionData['section_name'] ?? 'Restored Section'));
-
-            if ($sectionData['style_name']) {
-                $style = $this->styleRepository->findOneBy(['name' => $sectionData['style_name']]);
-                if ($style) {
-                    $section->setStyle($style);
-                }
-            }
-
-            $section->setCondition($this->asStringOrNull($sectionData['condition'] ?? null));
-            $section->setDataConfig($this->asStringOrNull($sectionData['data_config'] ?? null));
-            $section->setCss($this->asStringOrNull($sectionData['css'] ?? null));
-            $section->setCssMobile($this->asStringOrNull($sectionData['css_mobile'] ?? null));
-            $section->setDebug(isset($sectionData['debug']) ? (bool)$sectionData['debug'] : false);
+            $name = $this->asString($sectionData['section_name'] ?? 'Restored Section');
+            $style = ($sectionData['style_name'] ?? null)
+                ? $this->styleRepository->findOneBy(['name' => $sectionData['style_name']])
+                : null;
 
             // Use raw SQL to insert with specific ID (avoid Doctrine auto-generation)
-            $conn = $this->entityManager->getConnection();
+            $this->entityManager->getConnection()->executeStatement(
+                'INSERT INTO sections (id, name, id_styles) VALUES (:id, :name, :style_id)',
+                ['id' => $sectionId, 'name' => $name, 'style_id' => $style?->getId()]
+            );
 
-            $styleId = $section->getStyle() ? $section->getStyle()->getId() : null;
-
-            $sql = "
-                INSERT INTO sections (
-                    id, name, id_styles, `condition`, data_config, css, css_mobile, debug
-                ) VALUES (
-                    :id, :name, :style_id, :condition, :data_config, :css, :css_mobile, :debug
-                )
-            ";
-
-            $conn->executeStatement($sql, [
-                'id' => $sectionId,
-                'name' => $section->getName(),
-                'style_id' => $styleId,
-                'condition' => $section->getCondition(),
-                'data_config' => $section->getDataConfig() ? json_encode($section->getDataConfig()) : null,
-                'css' => $section->getCss(),
-                'css_mobile' => $section->getCssMobile(),
-                'debug' => $section->isDebug() ? 1 : 0,
-            ]);
-
-            // Clear Doctrine's identity map for this entity to avoid conflicts
-            $this->entityManager->detach($section);
-
-            // Now retrieve the entity from database
             $section = $this->sectionRepository->find($sectionId);
             if (!$section) {
                 throw new \Exception("Failed to retrieve section after creation");
             }
 
-            // Import field translations
-            if (isset($sectionData['translations']) && is_array($sectionData['translations'])) {
-                /** @var array<string, mixed> $sectionTranslations */
-                $sectionTranslations = $sectionData['translations'];
-                $this->importer->importSectionTranslations($section, $sectionTranslations);
-            }
+            $this->restoreSectionValues($section, $sectionData);
 
             return $section;
 
@@ -364,21 +387,8 @@ class SectionVersionRestorer extends BaseService
             }
         }
 
-        $section->setCondition($this->asStringOrNull($sectionData['condition'] ?? null));
-        $section->setDataConfig($this->asStringOrNull($sectionData['data_config'] ?? null));
-        $section->setCss($this->asStringOrNull($sectionData['css'] ?? null));
-        $section->setCssMobile($this->asStringOrNull($sectionData['css_mobile'] ?? null));
-        $section->setDebug(isset($sectionData['debug']) ? (bool)$sectionData['debug'] : false);
-
-        // Clear existing translations and import new ones
-        $this->importer->clearSectionTranslations($section);
-        if (isset($sectionData['translations']) && is_array($sectionData['translations'])) {
-            /** @var array<string, mixed> $sectionTranslations */
-            $sectionTranslations = $sectionData['translations'];
-            $this->importer->importSectionTranslations($section, $sectionTranslations);
-        }
+        $this->restoreSectionValues($section, $sectionData);
     }
-
     /**
      * Flatten published sections into a flat array with full data
      *
@@ -399,7 +409,8 @@ class SectionVersionRestorer extends BaseService
                 'data_config' => $section['data_config'] ?? null,
                 'css' => $section['css'] ?? null,
                 'css_mobile' => $section['css_mobile'] ?? null,
-                'debug' => $section['debug'] ?? false,
+                'debug' => $section['debug'] ?? 0,
+                'properties' => $section['properties'] ?? [],
                 'translations' => $section['translations'] ?? [],
                 'position' => $section['position'] ?? $index,
                 'parent_id' => $parentData['id'] ?? null,
@@ -629,13 +640,8 @@ class SectionVersionRestorer extends BaseService
                 ->getQuery()
                 ->execute();
 
-            // Delete translations
-            $this->entityManager->createQueryBuilder()
-                ->delete(\App\Entity\SectionsFieldsTranslation::class, 'sft')
-                ->where('sft.section = :section')
-                ->setParameter('section', $section)
-                ->getQuery()
-                ->execute();
+            // Delete the texts and the properties
+            $this->fieldValues->deleteSection((int) $section->getId());
 
             // Delete the section
             $this->entityManager->remove($section);

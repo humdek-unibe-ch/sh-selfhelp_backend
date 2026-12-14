@@ -150,7 +150,7 @@ class CmsAppWizardService extends BaseService
 
         $this->plan->assertNoConflicts($plan);
 
-        [$contentLocales, $propertyLocale] = $this->plan->resolveLocales();
+        $contentLocales = $this->plan->resolveContentLocales();
 
         $created = [];
 
@@ -203,8 +203,7 @@ class CmsAppWizardService extends BaseService
                             $listTitle,
                             $formFields,
                             $withStatus,
-                            $contentLocales,
-                            $propertyLocale
+                            $contentLocales
                         );
                         $dataTableName = (string) $formSectionId;
                     } else {
@@ -217,8 +216,7 @@ class CmsAppWizardService extends BaseService
                             $this->plan->resolveDataTableId($dataTableName),
                             false,
                             false,
-                            $contentLocales,
-                            $propertyLocale
+                            $contentLocales
                         );
                         $this->sectionExportImportService->importSectionsToPage($pageId, $sections);
                     }
@@ -234,8 +232,7 @@ class CmsAppWizardService extends BaseService
                         // Over an existing table there is no form to name the fields: the columns are the fields.
                         $formFields !== [] ? $formFields : $this->plan->tableFields($dataTableName),
                         $withStatus,
-                        $contentLocales,
-                        $propertyLocale
+                        $contentLocales
                     );
                 } else {
                     // Public list = read-only data view of the SAME table, with a
@@ -246,8 +243,7 @@ class CmsAppWizardService extends BaseService
                         $listTitle,
                         $createForm ? $this->plan->formColumns($formFields) : $this->plan->tableColumns($dataTableName),
                         $withStatus,
-                        $contentLocales,
-                        $propertyLocale
+                        $contentLocales
                     );
                 }
 
@@ -263,7 +259,8 @@ class CmsAppWizardService extends BaseService
                 $this->entityManager->rollback();
             }
 
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'cms_app_scaffold_failed',
                 'CMS app scaffold failed: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -290,8 +287,7 @@ class CmsAppWizardService extends BaseService
         string $listTitle,
         array $formFields,
         bool $withStatus,
-        array $contentLocales,
-        string $propertyLocale
+        array $contentLocales
     ): int {
         $sections = $this->sections->buildCmsListSections(
             $baseName,
@@ -301,8 +297,7 @@ class CmsAppWizardService extends BaseService
             null,
             true,
             $withStatus,
-            $contentLocales,
-            $propertyLocale
+            $contentLocales
         );
         $imported = $this->sectionExportImportService->importSectionsToPage($pageId, $sections);
 
@@ -315,12 +310,12 @@ class CmsAppWizardService extends BaseService
             }
         }
         if ($listSectionId === null) {
-            throw new ServiceException('CMS app creation failed: the scaffolded list section could not be located.', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('cms_app_list_section_missing', 'CMS app creation failed: the scaffolded list section could not be located.', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $listSection = $this->sectionRepository->find($listSectionId);
         if (!$listSection instanceof Section) {
-            throw new ServiceException('CMS app creation failed: the scaffolded list section could not be loaded.', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('cms_app_list_section_missing', 'CMS app creation failed: the scaffolded list section could not be loaded.', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         // Owned table is named by the list section id; create it now so the

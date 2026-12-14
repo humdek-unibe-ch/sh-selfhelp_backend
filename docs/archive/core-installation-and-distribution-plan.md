@@ -2,7 +2,7 @@
 
 > **Archived (historical, checked 2026-11-30).** This is the agent brief and plan for the core installation and distribution work (mid 2026). It is kept for history
 > only and is not maintained; the code and the active docs may differ from it.
-> Current docs: `docs/operations/platform-and-plugin-ecosystem.md`, `docs/operations/ecosystem-release-and-update-runbook.md` and the `sh-manager` docs.
+> Current docs: `docs/operations/platform-and-plugin-ecosystem.md`, `docs/operations/ecosystem-release-and-update-runbook.md` and the `tpfwb-manager` docs.
 
  Please continue the implementation until the full requested scope is completed. Do not stop after partial progress, do not leave TODOs for later, and do not ask me to continue unless you are blocked by a real missing decision or broken repository state that cannot be resolved from the code.
 
@@ -36,17 +36,17 @@ At the end, give me a clear summary:
 - final status of each check
 - any remaining risks or manual follow-up
 
-# SelfHelp Distribution, Registry, Update, And Multi-Instance Plan
+# TPF Workbench Distribution, Registry, Update, And Multi-Instance Plan
 
 Audience: external implementation agent.
 Status: active implementation plan.
-Applies to: SelfHelp2 backend, frontend, shared package, mobile app, official plugin registry, release tooling, Docker installer, updater, and server operations.
+Applies to: TPF Workbench backend, frontend, shared package, mobile app, official plugin registry, release tooling, Docker installer, updater, and server operations.
 Last verified: 2026-06-08.
 Source of truth: Runtime code in each repository, then active Symfony/Next/Expo/shared/plugin contracts, then this handoff. This file replaces the 2026-06-03 installer-only draft with a Docker-only connected distribution architecture.
 
 ## How To Use This File
 
-This is a detailed prompt for an implementation agent that has not seen the earlier conversation. It is not only an installer plan. It is the full SelfHelp distribution, registry, update, multi-instance, and operations architecture for the first official production path.
+This is a detailed prompt for an implementation agent that has not seen the earlier conversation. It is not only an installer plan. It is the full TPF Workbench distribution, registry, update, multi-instance, and operations architecture for the first official production path.
 
 Before implementing, read the `AGENTS.md` in every touched repository. Runtime code is the source of truth. If this document conflicts with actual code, verify the code and update the plan or active docs instead of guessing.
 
@@ -59,13 +59,13 @@ Implementation must be split into GitHub issues before coding, following the Git
 Use one parent issue for the full distribution/installer MVP, for example:
 
 ```text
-SelfHelp Manager / Docker Distribution MVP
+TPF Workbench Manager / Docker Distribution MVP
 ```
 
 Then create smaller implementation issues for clear phases, such as:
 
-1. Create `sh-manager` repository skeleton.
-2. Adapt `sh2-plugin-registry` into unified SelfHelp registry.
+1. Create `tpfwb-manager` repository skeleton.
+2. Adapt `tpfwb-registry` into unified TPF Workbench registry.
 3. Add registry/shared contracts and schemas.
 4. Add backend/frontend Docker release artifacts.
 5. Implement manager install/bootstrap flow.
@@ -90,7 +90,7 @@ Issue rules:
 Commit guidance:
 
 ```text
-Add sh-manager repository skeleton (#123)
+Add tpfwb-manager repository skeleton (#123)
 Add unified registry schemas (#124)
 Add instance manifest and lock handling (#125)
 Add CMS update status contract (#126)
@@ -99,13 +99,13 @@ Add CMS update status contract (#126)
 For cross-repository work, use the same issue reference in every affected repository, for example:
 
 ```text
-sh-manager: Add update dry-run operation (#130)
+tpfwb-manager: Add update dry-run operation (#130)
 backend: Add update status endpoint (#130)
 frontend: Add system update UI (#130)
 shared: Add update status types (#130)
 ```
 
-The goal is to keep the implementation traceable, reviewable, and safe across all SelfHelp repositories.
+The goal is to keep the implementation traceable, reviewable, and safe across all TPF Workbench repositories.
 
 Do not start implementation yet unless explicitly requested. Only update the plan.
 
@@ -116,63 +116,63 @@ The agent implementing this should keep the following non-negotiable scope decis
 - Offline, air-gapped, standalone shared-hosting, manual PHP/Node source installs, and Windows Server production installs are out of scope for MVP.
 - Windows, macOS, and Linux developer machines can run local testing through Docker Desktop or Docker Engine.
 - Production servers must pull ready-built, signed artifacts. They must not run `npm build`, `composer install` from source, frontend compilation, or plugin compilation except in explicit development mode.
-- One shared reverse proxy/router is allowed per server. Every SelfHelp instance must otherwise be isolated.
-- One official SelfHelp registry is the source of truth for core/backend, frontend, official plugins, compatibility metadata, security advisories, and trusted release keys.
+- One shared reverse proxy/router is allowed per server. Every TPF Workbench instance must otherwise be isolated.
+- One official TPF Workbench registry is the source of truth for core/backend, frontend, official plugins, compatibility metadata, security advisories, and trusted release keys.
 - Every instance must include its own scheduled-jobs runner container.
-- The server-level tool is named SelfHelp Manager and lives in a separate repository named `sh-manager`.
-- SelfHelp Manager web access is private by default: localhost-only for bootstrap, and VPN/private-network-only when a persistent manager web UI is enabled. Public internet exposure is not part of the MVP.
+- The server-level tool is named TPF Workbench Manager and lives in a separate repository named `tpfwb-manager`.
+- TPF Workbench Manager web access is private by default: localhost-only for bootstrap, and VPN/private-network-only when a persistent manager web UI is enabled. Public internet exposure is not part of the MVP.
 
 ## One Sentence Goal
 
-SelfHelp should be installable, updateable, reproducible, and maintainable as isolated Docker instances on one server, using one official connected registry for signed core/frontend/plugin artifacts, compatibility resolution, updates, security advisories, and reproducible experiment version pinning.
+TPF Workbench should be installable, updateable, reproducible, and maintainable as isolated Docker instances on one server, using one official connected registry for signed core/frontend/plugin artifacts, compatibility resolution, updates, security advisories, and reproducible experiment version pinning.
 
 ## Repositories And Runtime Areas To Inspect
 
 Relevant repositories and areas:
 
-- `sh-selfhelp_backend`
+- `tpfwb-backend`
   - Symfony backend API, Doctrine migrations, seeded routes/permissions, health route, plugin lifecycle, plugin registry client, safe mode, scheduled jobs, Mercure, cache, JWT, and installer/updater-facing commands.
-- `sh-selfhelp_frontend`
+- `tpfwb-frontend`
   - Next.js frontend/BFF, admin UI, system maintenance UI, public/internal URL config, production Docker artifact.
-- `sh-selfhelp_shared`
+- `tpfwb-shared`
   - shared API/types, plugin SDK/types, compatibility metadata, registry contracts consumed by frontend/mobile/plugin code.
-- `sh-selfhelp_mobile`
+- `tpfwb-mobile`
   - not installed by the Docker server installer, but consumes shared/plugin/core compatibility contracts and must remain compatible with installed core/plugin API versions.
-- `plugins/sh2-shp-survey-js`
+- `plugins/tpfwb-pl-survey_js`
   - reference official plugin release flow, plugin manifest, plugin artifact publishing, compatibility metadata.
-- `plugins/sh2-plugin-registry`
-  - current official plugin registry and the starting point for the unified official SelfHelp registry.
+- `plugins/tpfwb-registry`
+  - current official plugin registry and the starting point for the unified official TPF Workbench registry.
   - implementation must evolve/adapt this repository into the unified registry unless the team explicitly renames the one registry repository later.
   - do not create a second active registry in parallel.
 - future installer/updater repository or package
-  - should be `sh-manager`, the Docker-only connected SelfHelp Manager.
+  - should be `tpfwb-manager`, the Docker-only connected TPF Workbench Manager.
 
 Implementation agents must not treat this as a backend-only plan. Before implementing the installer, updater, registry, compatibility resolver, or operation UI, inspect these concrete areas:
 
-- `sh-manager`:
+- `tpfwb-manager`:
   - create this as a separate repository if it does not exist yet;
   - owns Docker access, first server bootstrap, inventory handling, generated compose files, resource preflights, backups, restores, clone, support bundles, proxy orchestration, and the manager CLI/web UI.
-- `sh-selfhelp_backend`:
+- `tpfwb-backend`:
   - `src/Controller/Api/V1/HealthController.php` for the current public health probe;
   - plugin registry, lock, safe-mode, doctor, install/update/rollback code under `src/Plugin/`;
   - scheduled-job runner commands and services under `src/Command/` and `src/Service/Core/`;
   - Doctrine migrations and JSON schemas for any backend-facing contract changes.
-- `sh-selfhelp_frontend`:
+- `tpfwb-frontend`:
   - Next.js BFF URL model, admin system maintenance UI, plugin admin UI, and frontend Docker artifact behavior;
   - browser traffic must keep using `/api/*`, while server-side frontend code calls Symfony on the internal Docker network.
-- `sh-selfhelp_shared`:
+- `tpfwb-shared`:
   - registry, manifest, lock, plugin, API, and compatibility types that are consumed by web, mobile, and plugins;
   - schema-parity tooling that must stay aligned with backend JSON schemas.
-- `sh-selfhelp_mobile`:
+- `tpfwb-mobile`:
   - mobile consumes backend/shared API contracts but is not installed by the server manager;
   - plugin and API compatibility must remain readable by mobile instance builds.
-- `plugins/sh2-shp-survey-js`:
+- `plugins/tpfwb-pl-survey_js`:
   - reference owned plugin release, manifest, artifact, and compatibility flow.
-- `plugins/sh2-plugin-registry`:
+- `plugins/tpfwb-registry`:
   - current static plugin registry and signing/validation workflow;
-  - adapt this repository into the unified SelfHelp registry containing core, frontend, scheduler, worker, official plugin, compatibility, advisory, signing, checksum, and schema metadata.
+  - adapt this repository into the unified TPF Workbench registry containing core, frontend, scheduler, worker, official plugin, compatibility, advisory, signing, checksum, and schema metadata.
 - `sh-selfhelp`:
-  - old CMS reference only; do not edit it for new SelfHelp2 installer work.
+  - old CMS reference only; do not edit it for new TPF Workbench installer work.
 
 Repository locations are environment-specific. Future agents should discover sibling repositories from the current workspace, provided paths, or local configuration, read every touched repository's `AGENTS.md`, then follow runtime code over this plan when they disagree.
 
@@ -184,26 +184,26 @@ Backend facts from the 2026-06-05 scan:
   - default seeded source `humdek-public`;
   - registry client and plugin install/update paths;
   - plugin lock file docs/schema;
-  - plugin safe mode through env/config and `selfhelp:plugin:safe-mode`;
+  - plugin safe mode through env/config and `tpfwb:plugin:safe-mode`;
   - plugin health/admin routes.
-- `config/services.yaml` currently defaults plugin registry URL to `https://humdek-unibe-ch.github.io/sh2-plugin-registry/`.
+- `config/services.yaml` currently defaults plugin registry URL to `https://humdek-unibe-ch.github.io/tpfwb-registry/`.
 - The scheduled-jobs runner plan requires a Docker scheduler container per instance and should be treated as part of this distribution plan.
 
 Because nothing has been officially released yet, restructuring is allowed. Prefer the clean target architecture over preserving old draft assumptions.
 
-## SelfHelp Manager
+## TPF Workbench Manager
 
-Product/tool name: SelfHelp Manager.
+Product/tool name: TPF Workbench Manager.
 
-Repository name: `sh-manager`.
+Repository name: `tpfwb-manager`.
 
 Local path for this workspace:
 
 ```text
-D:\TPF\SelfHelp\sh-manager
+D:\TPF\Tpfwb\tpfwb-manager
 ```
 
-SelfHelp Manager is the official Docker-only connected installer, updater, and server manager. It is not part of the Symfony backend, not part of the Next.js frontend, and not a plugin. It is a separate server-level tool that manages one server and all SelfHelp Docker instances on that server.
+TPF Workbench Manager is the official Docker-only connected installer, updater, and server manager. It is not part of the Symfony backend, not part of the Next.js frontend, and not a plugin. It is a separate server-level tool that manages one server and all TPF Workbench Docker instances on that server.
 
 Responsibilities:
 
@@ -223,28 +223,28 @@ Responsibilities:
 
 The same manager is used for:
 
-- simple one-instance SelfHelp installations;
-- university/institution servers with multiple isolated SelfHelp instances.
+- simple one-instance TPF Workbench installations;
+- university/institution servers with multiple isolated TPF Workbench instances.
 
 For simple users, the manager provides a guided single-instance flow. For university sysadmins, the manager exposes advanced multi-instance operations.
 
-### sh-manager Repository
+### tpfwb-manager Repository
 
 Main decisions:
 
-- Repository name: `sh-manager`
+- Repository name: `tpfwb-manager`
 - Main language: Node.js / TypeScript
 - Distribution: signed Docker image
 - Production usage: run as a Docker container
 - Development usage: clone the repo and run from source
 - Git checkout is development-only, not the production update method
 - The manager itself is updated by pulling a newer signed Docker image
-- `sh-manager` is connected-only and requires internet access
-- `sh-manager` manages one server and all SelfHelp instances on that server
+- `tpfwb-manager` is connected-only and requires internet access
+- `tpfwb-manager` manages one server and all TPF Workbench instances on that server
 
 Why Node.js / TypeScript:
 
-- the SelfHelp frontend is already Next.js / TypeScript;
+- the TPF Workbench frontend is already Next.js / TypeScript;
 - registry, manifest, lock file, and compatibility schemas can share TypeScript contracts;
 - it is well suited for a local graphical installer/manager web UI;
 - it can also expose a CLI;
@@ -252,12 +252,12 @@ Why Node.js / TypeScript:
 - it can validate JSON schemas;
 - it keeps server-management logic separate from the Symfony CMS backend.
 
-The Symfony backend remains responsible for CMS application logic. SelfHelp Manager is responsible for Docker/server installation, update, backup, restore, routing, and instance management.
+The Symfony backend remains responsible for CMS application logic. TPF Workbench Manager is responsible for Docker/server installation, update, backup, restore, routing, and instance management.
 
 Recommended repository structure:
 
 ```text
-sh-manager/
+tpfwb-manager/
   apps/
     cli/
       # command-line entrypoint
@@ -295,9 +295,9 @@ Production distribution uses signed Docker images. Production operators must not
 Example images:
 
 ```text
-ghcr.io/humdek-unibe-ch/sh-manager:latest
-ghcr.io/humdek-unibe-ch/sh-manager:1.0.0
-ghcr.io/humdek-unibe-ch/sh-manager:1.1.0
+ghcr.io/humdek-unibe-ch/tpfwb-manager:latest
+ghcr.io/humdek-unibe-ch/tpfwb-manager:1.0.0
+ghcr.io/humdek-unibe-ch/tpfwb-manager:1.1.0
 ```
 
 Normal production run example:
@@ -305,30 +305,30 @@ Normal production run example:
 ```bash
 docker run --rm -it \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /opt/selfhelp:/opt/selfhelp \
-  ghcr.io/humdek-unibe-ch/sh-manager:latest
+  -v /opt/tpfwb:/opt/tpfwb \
+  ghcr.io/humdek-unibe-ch/tpfwb-manager:latest
 ```
 
-Updating SelfHelp Manager:
+Updating TPF Workbench Manager:
 
 ```bash
-docker pull ghcr.io/humdek-unibe-ch/sh-manager:latest
+docker pull ghcr.io/humdek-unibe-ch/tpfwb-manager:latest
 ```
 
 or later:
 
 ```bash
-sh-manager self-update
+tpfwb-manager self-update
 ```
 
 The helper must still update by pulling and verifying the signed Docker image.
 
 ### Manager Modes
 
-`sh-manager` supports two user-facing modes:
+`tpfwb-manager` supports two user-facing modes:
 
 1. Simple mode
-   - creates one SelfHelp instance;
+   - creates one TPF Workbench instance;
    - hides multi-instance complexity;
    - recommended for normal CMS users who only need one installation.
 2. Advanced/server mode
@@ -347,13 +347,13 @@ Both modes use the same architecture internally. Even a simple one-instance inst
 
 ### Manager Access And Authentication
 
-SelfHelp Manager is managed through:
+TPF Workbench Manager is managed through:
 
 - a CLI for server operators;
 - a localhost-only web wizard during bootstrap and repair;
 - an optional persistent manager web UI for server administration.
 
-The manager web UI is not the public SelfHelp CMS and must not be exposed to the open internet. Default behavior:
+The manager web UI is not the public TPF Workbench CMS and must not be exposed to the open internet. Default behavior:
 
 - bind the bootstrap web UI to `127.0.0.1`;
 - use SSH port forwarding or a local server session for bootstrap where possible;
@@ -372,49 +372,49 @@ The recommended production model for a university server is:
 
 ```text
 Public internet
-  -> SelfHelp instance domains only
+  -> TPF Workbench instance domains only
 
 VPN or private management network
-  -> SelfHelp Manager web UI
+  -> TPF Workbench Manager web UI
 ```
 
 VPN access is a network gate, not a replacement for login. The manager still needs user authentication, authorization, sessions, CSRF protection, audit logs, and short-lived admin operations.
 
-Manager operator identities are separate from CMS users. A CMS administrator is not automatically a SelfHelp Manager operator. The manager may show instance/CMS status, and the CMS may request an update, but server-level Docker authority remains with the manager.
+Manager operator identities are separate from CMS users. A CMS administrator is not automatically a TPF Workbench Manager operator. The manager may show instance/CMS status, and the CMS may request an update, but server-level Docker authority remains with the manager.
 
 Manager authentication rules:
 
 - Bootstrap creates the first manager operator through a one-time setup token, an interactive CLI command, or the first-run web wizard.
 - Do not store raw manager passwords in `.env`.
 - Environment variables may configure bind addresses, auth mode, external auth endpoints, trusted callback URLs, setup-token file paths, and secret file paths.
-- Passwords and signing/session secrets must live in restricted secret files or an encrypted/hashed manager credential store under `/opt/selfhelp/manager`, not in plain environment variables.
+- Passwords and signing/session secrets must live in restricted secret files or an encrypted/hashed manager credential store under `/opt/tpfwb/manager`, not in plain environment variables.
 - Local password authentication must store password hashes only.
 - Manager roles should include at least `server_owner`, `instance_operator`, and `read_only`.
-- Admin changes must be possible through CLI commands such as `sh-manager admin create`, `sh-manager admin disable`, `sh-manager admin role grant`, and `sh-manager admin allow-email add` once the command names are finalized.
+- Admin changes must be possible through CLI commands such as `tpfwb-manager admin create`, `tpfwb-manager admin disable`, `tpfwb-manager admin role grant`, and `tpfwb-manager admin allow-email add` once the command names are finalized.
 
 Suggested manager config file:
 
 ```text
-/opt/selfhelp/manager/selfhelp.manager.json
+/opt/tpfwb/manager/tpfwb.manager.json
 ```
 
 Suggested non-secret environment variables:
 
 ```dotenv
-SELFHELP_MANAGER_BIND_HOST=127.0.0.1
-SELFHELP_MANAGER_BIND_PORT=9741
-SELFHELP_MANAGER_PUBLIC_URL=https://selfhelp-manager.example.ch
-SELFHELP_MANAGER_AUTH_MODE=local
-SELFHELP_MANAGER_CONFIG_PATH=/opt/selfhelp/manager/selfhelp.manager.json
-SELFHELP_MANAGER_SESSION_SECRET_FILE=/opt/selfhelp/manager/secrets/session_secret
-SELFHELP_MANAGER_BOOTSTRAP_TOKEN_FILE=/opt/selfhelp/manager/secrets/bootstrap_token
+TPFWB_MANAGER_BIND_HOST=127.0.0.1
+TPFWB_MANAGER_BIND_PORT=9741
+TPFWB_MANAGER_PUBLIC_URL=https://tpfwb-manager.example.ch
+TPFWB_MANAGER_AUTH_MODE=local
+TPFWB_MANAGER_CONFIG_PATH=/opt/tpfwb/manager/tpfwb.manager.json
+TPFWB_MANAGER_SESSION_SECRET_FILE=/opt/tpfwb/manager/secrets/session_secret
+TPFWB_MANAGER_BOOTSTRAP_TOKEN_FILE=/opt/tpfwb/manager/secrets/bootstrap_token
 ```
 
-### Configurable Campus Login Provider For SelfHelp Manager
+### Configurable Campus Login Provider For TPF Workbench Manager
 
-SelfHelp Manager may support a configurable campus login provider for installations such as UniBE.
+TPF Workbench Manager may support a configurable campus login provider for installations such as UniBE.
 
-This must not install, reuse, or depend on the old Symfony/PHP SelfHelp plugin at runtime.
+This must not install, reuse, or depend on the old Symfony/PHP TPF Workbench plugin at runtime.
 
 The old plugin may only be inspected as a reference implementation to understand:
 
@@ -432,7 +432,7 @@ Reference implementation path:
 sh-selfhelp/server/plugins/sh-shp-auth_external
 ```
 
-SelfHelp Manager must implement its own TypeScript authentication provider for manager operators.
+TPF Workbench Manager must implement its own TypeScript authentication provider for manager operators.
 
 The provider must be configurable so UniBE-specific tenant/client settings are not hard-coded.
 
@@ -455,7 +455,7 @@ Required configurable values should include, where applicable:
 
 Campus authentication proves identity only.
 
-Authorization to use SelfHelp Manager must still come from explicit manager configuration:
+Authorization to use TPF Workbench Manager must still come from explicit manager configuration:
 
 - allowlisted email;
 - allowed email domain;
@@ -466,7 +466,7 @@ A campus-authenticated user who is not authorized as a manager operator must be 
 
 Manager roles remain separate from CMS roles.
 
-A CMS admin is not automatically a SelfHelp Manager operator.
+A CMS admin is not automatically a TPF Workbench Manager operator.
 
 The provider must stay generic enough that another institution can configure its own campus/OIDC provider later without inheriting UniBE-specific hard-coding.
 
@@ -483,16 +483,16 @@ Example UniBE manager auth configuration shape:
         "enabled": true,
         "displayName": "UniBE Campus Account",
         "issuer": "https://login.example.unibe.ch/",
-        "clientId": "selfhelp-manager",
-        "clientSecretFile": "/opt/selfhelp/manager/secrets/unibe_client_secret",
-        "redirectUri": "https://selfhelp-manager.example.ch/auth/campus/unibe/callback",
-        "postLogoutRedirectUri": "https://selfhelp-manager.example.ch/login",
+        "clientId": "tpfwb-manager",
+        "clientSecretFile": "/opt/tpfwb/manager/secrets/unibe_client_secret",
+        "redirectUri": "https://tpfwb-manager.example.ch/auth/campus/unibe/callback",
+        "postLogoutRedirectUri": "https://tpfwb-manager.example.ch/login",
         "allowedEmailDomains": ["unibe.ch"],
         "allowedEmails": [
           "admin@unibe.ch"
         ],
         "allowedGroups": [
-          "selfhelp-manager-admins"
+          "tpfwb-manager-admins"
         ],
         "roleClaim": "groups",
         "roleMappings": [
@@ -504,13 +504,13 @@ Example UniBE manager auth configuration shape:
           },
           {
             "match": {
-              "group": "selfhelp-manager-admins"
+              "group": "tpfwb-manager-admins"
             },
             "roles": ["instance_operator"]
           }
         ],
         "scopes": ["openid", "profile", "email"],
-        "trustedCallbackUrl": "https://selfhelp-manager.example.ch/auth/campus/unibe/callback",
+        "trustedCallbackUrl": "https://tpfwb-manager.example.ch/auth/campus/unibe/callback",
         "sessionLifetimeSeconds": 28800
       }
     }
@@ -520,39 +520,39 @@ Example UniBE manager auth configuration shape:
 
 ## First Server Bootstrap Flow
 
-When `/opt/selfhelp/selfhelp.server.json` does not exist and no existing SelfHelp inventory can be read, SelfHelp Manager must decide whether the server is new or needs repair.
+When `/opt/tpfwb/tpfwb.server.json` does not exist and no existing TPF Workbench inventory can be read, TPF Workbench Manager must decide whether the server is new or needs repair.
 
-Treat the server as a new SelfHelp server only when `/opt/selfhelp` is missing or empty enough that no existing instance, proxy, compose project, Docker volume, or SelfHelp-managed network is detected.
+Treat the server as a new TPF Workbench server only when `/opt/tpfwb` is missing or empty enough that no existing instance, proxy, compose project, Docker volume, or TPF Workbench-managed network is detected.
 
 Bootstrap must:
 
 1. validate Docker access;
 2. validate internet access and official registry access;
-3. create `/opt/selfhelp`;
-4. create `/opt/selfhelp/selfhelp.server.json`;
-5. create `/opt/selfhelp/proxy`;
+3. create `/opt/tpfwb`;
+4. create `/opt/tpfwb/tpfwb.server.json`;
+5. create `/opt/tpfwb/proxy`;
 6. create the shared Docker proxy network;
-7. install/start the SelfHelp-managed Traefik proxy when production routing is used;
-8. create the first isolated SelfHelp instance;
+7. install/start the TPF Workbench-managed Traefik proxy when production routing is used;
+8. create the first isolated TPF Workbench instance;
 9. write the first instance manifest and lock file;
 10. run health checks;
-11. show the final SelfHelp URL.
+11. show the final TPF Workbench URL.
 
 Validation details:
 
 - Docker validation must check Docker daemon access, Docker Compose support, socket permissions, supported CPU architecture, and ability to inspect or pull a small image.
 - Internet validation must check general outbound HTTPS and the official registry URL.
 - Registry validation must verify registry signatures/trusted keys before selecting artifacts.
-- Production routing validation must check ports 80/443, DNS for the target domain, and whether an existing SelfHelp-managed Traefik proxy can be reused.
+- Production routing validation must check ports 80/443, DNS for the target domain, and whether an existing TPF Workbench-managed Traefik proxy can be reused.
 - File creation must be atomic where possible. The manager should write temporary files first, validate them, then rename into place.
 
-If `/opt/selfhelp` exists but the inventory file is missing, unreadable, or invalid, the manager must stop and offer a repair/import flow instead of overwriting existing data. The repair/import flow must inspect:
+If `/opt/tpfwb` exists but the inventory file is missing, unreadable, or invalid, the manager must stop and offer a repair/import flow instead of overwriting existing data. The repair/import flow must inspect:
 
-- existing `/opt/selfhelp/instances/*` folders;
-- existing `selfhelp.instance.json` and `selfhelp.lock.json` files;
-- existing Docker Compose projects with SelfHelp labels;
-- existing Docker volumes and networks with SelfHelp labels;
-- existing `/opt/selfhelp/proxy` files;
+- existing `/opt/tpfwb/instances/*` folders;
+- existing `tpfwb.instance.json` and `tpfwb.lock.json` files;
+- existing Docker Compose projects with TPF Workbench labels;
+- existing Docker volumes and networks with TPF Workbench labels;
+- existing `/opt/tpfwb/proxy` files;
 - the shared proxy network;
 - reachable instance health endpoints.
 
@@ -576,7 +576,7 @@ Out of scope for MVP:
 - manually maintained Nginx/Caddy/Traefik config;
 - production builds on the server.
 
-The installer may be started by a small command or Docker one-liner, but it is a connected bootstrapper. It does not contain all SelfHelp artifacts.
+The installer may be started by a small command or Docker one-liner, but it is a connected bootstrapper. It does not contain all TPF Workbench artifacts.
 
 ### Connected Installer Only
 
@@ -586,8 +586,8 @@ A working internet connection is required to:
 - pull Docker images;
 - download compatible core/backend, frontend, scheduler, worker, Mercure, Redis, MySQL, and plugin artifacts;
 - verify signatures and checksums;
-- install SelfHelp;
-- update SelfHelp;
+- install TPF Workbench;
+- update TPF Workbench;
 - install or update plugins;
 - fetch security advisories.
 
@@ -595,9 +595,9 @@ Offline/air-gapped installation is out of scope for MVP. Do not add offline bund
 
 ### One Official Registry
 
-There must be exactly one official SelfHelp registry.
+There must be exactly one official TPF Workbench registry.
 
-The existing `plugins/sh2-plugin-registry` repository is the starting point. The implementation task is to evolve/adapt this repository into the unified SelfHelp registry unless the team explicitly renames the one registry repository later.
+The existing `plugins/tpfwb-registry` repository is the starting point. The implementation task is to evolve/adapt this repository into the unified TPF Workbench registry unless the team explicitly renames the one registry repository later.
 
 Do not create a second active registry in parallel.
 
@@ -605,7 +605,7 @@ Do not keep separate production registries for core and plugins.
 
 The unified registry must contain or generate metadata for:
 
-- SelfHelp core/backend releases;
+- TPF Workbench core/backend releases;
 - frontend releases;
 - scheduler releases;
 - worker releases;
@@ -622,13 +622,13 @@ If the repository is renamed later, rename the one existing registry repository 
 
 ### Reproducible Experiments
 
-SelfHelp is used for studies and experiments, so reproducibility is a product requirement.
+TPF Workbench is used for studies and experiments, so reproducibility is a product requirement.
 
 The installer/updater must support installing:
 
-- the latest compatible SelfHelp version;
-- a specific older SelfHelp version;
-- the latest compatible plugin version for the installed SelfHelp version;
+- the latest compatible TPF Workbench version;
+- a specific older TPF Workbench version;
+- the latest compatible plugin version for the installed TPF Workbench version;
 - a specific older plugin version;
 - a fully pinned instance lock file.
 
@@ -636,19 +636,19 @@ The registry must keep old compatible versions available. It may mark them as st
 
 ### Multi-Instance Server Model
 
-A server may host up to about 10 SelfHelp instances.
+A server may host up to about 10 TPF Workbench instances.
 
 Example:
 
 ```text
-website1.example.ch -> selfhelp-instance-1
-website2.example.ch -> selfhelp-instance-2
-website3.example.ch -> selfhelp-instance-3
+website1.example.ch -> tpfwb-instance-1
+website2.example.ch -> tpfwb-instance-2
+website3.example.ch -> tpfwb-instance-3
 ```
 
 The only shared runtime component should be the reverse proxy/router. Everything else is per-instance.
 
-Each SelfHelp instance must not share:
+Each TPF Workbench instance must not share:
 
 - database container;
 - database volume;
@@ -675,7 +675,7 @@ Instances are security boundaries. One instance must not be able to read another
 
 ## Resource Planning And Limits
 
-SelfHelp Manager must estimate resource usage before creating a new instance. This matters because one server may host up to about 10 isolated instances, and every instance has its own database, Redis, Mercure, backend, worker, scheduler, frontend, volumes, logs, and backups.
+TPF Workbench Manager must estimate resource usage before creating a new instance. This matters because one server may host up to about 10 isolated instances, and every instance has its own database, Redis, Mercure, backend, worker, scheduler, frontend, volumes, logs, and backups.
 
 Before install, clone, restore, or add-instance, the manager should show:
 
@@ -690,11 +690,11 @@ Before install, clone, restore, or add-instance, the manager should show:
 
 The estimate does not need to be perfect for MVP, but it must be visible and conservative. It should include current server totals and available capacity:
 
-- available disk space under `/opt/selfhelp`;
+- available disk space under `/opt/tpfwb`;
 - available disk space for backup storage;
 - total RAM and currently available RAM;
-- current number of SelfHelp instances in the server inventory;
-- current number of SelfHelp-managed containers;
+- current number of TPF Workbench instances in the server inventory;
+- current number of TPF Workbench-managed containers;
 - largest existing backup size, if available.
 
 Generated compose files should support optional per-instance limits:
@@ -751,7 +751,7 @@ Exception: explicit development mode for local testing, clearly separated from p
 
 ### Scheduler Per Instance
 
-Every SelfHelp instance must include a scheduled-jobs runner container.
+Every TPF Workbench instance must include a scheduled-jobs runner container.
 
 The runner is responsible for:
 
@@ -801,8 +801,8 @@ Per-instance persistent state:
 - plugin artifacts volume;
 - generated config;
 - generated secrets;
-- `selfhelp.instance.json`;
-- `selfhelp.lock.json`;
+- `tpfwb.instance.json`;
+- `tpfwb.lock.json`;
 - backups;
 - update logs;
 - support-bundle staging directory.
@@ -814,15 +814,15 @@ The shared Traefik proxy is responsible for:
 - routing each domain to the correct instance frontend container;
 - keeping backend and internal services private.
 
-The reverse proxy is the only shared runtime component between SelfHelp instances.
+The reverse proxy is the only shared runtime component between TPF Workbench instances.
 
 ## Instance Filesystem Layout
 
 Recommended root:
 
 ```text
-/opt/selfhelp/
-  selfhelp.server.json
+/opt/tpfwb/
+  tpfwb.server.json
   proxy/
     compose.yaml
     traefik/
@@ -832,8 +832,8 @@ Recommended root:
       compose.yaml
       .env
       secrets/
-      selfhelp.instance.json
-      selfhelp.lock.json
+      tpfwb.instance.json
+      tpfwb.lock.json
       uploads/
       plugins/
       backups/
@@ -843,8 +843,8 @@ Recommended root:
       compose.yaml
       .env
       secrets/
-      selfhelp.instance.json
-      selfhelp.lock.json
+      tpfwb.instance.json
+      tpfwb.lock.json
       uploads/
       plugins/
       backups/
@@ -873,21 +873,21 @@ Rules:
 - Uploads/assets must never live only inside the backend or frontend container filesystem.
 - Plugin artifacts are stored in a per-instance persistent volume or bind-mounted folder.
 - Backend, frontend, worker, and scheduler containers are disposable and may be replaced during install, update, rollback, or repair.
-- Redis, Mercure, and MySQL containers may be replaced only when the selected SelfHelp release and runtime compatibility policy allow it.
+- Redis, Mercure, and MySQL containers may be replaced only when the selected TPF Workbench release and runtime compatibility policy allow it.
 - Updating containers must never delete DB data, uploads/assets, plugin artifacts, secrets, backups, logs, or operation logs.
 - Normal updates must preserve uploads/assets.
 - Full delete may delete uploads/assets, plugin artifacts, database volumes, backups, logs, and operation logs only after explicit operator confirmation.
 - Logs are available through `docker compose logs`.
-- Important manager operation logs are stored under `/opt/selfhelp/instances/<instanceId>/logs/` and `/opt/selfhelp/instances/<instanceId>/update-operations/`.
+- Important manager operation logs are stored under `/opt/tpfwb/instances/<instanceId>/logs/` and `/opt/tpfwb/instances/<instanceId>/update-operations/`.
 
 ## Per-Instance Operator README
 
-SelfHelp Manager must generate an operator README for every instance.
+TPF Workbench Manager must generate an operator README for every instance.
 
 Suggested file:
 
 ```text
-/opt/selfhelp/instances/<instanceId>/README.md
+/opt/tpfwb/instances/<instanceId>/README.md
 ```
 
 The README is for the server operator who needs exact commands without re-reading this architecture plan. It must be regenerated when the instance id, domain, compose project, backup path, manager command syntax, safe-mode command, or update flow changes.
@@ -909,24 +909,24 @@ It must include exact commands for:
 Command shape for the generated README:
 
 ```bash
-cd /opt/selfhelp/instances/<instanceId> && docker compose up -d
-cd /opt/selfhelp/instances/<instanceId> && docker compose down
-cd /opt/selfhelp/instances/<instanceId> && docker compose restart
-cd /opt/selfhelp/instances/<instanceId> && docker compose logs -f --tail=200
-sh-manager instance health <instanceId>
-sh-manager instance backup <instanceId>
-sh-manager instance update --dry-run <instanceId>
-sh-manager instance update <instanceId>
-sh-manager instance support-bundle <instanceId>
-sh-manager instance safe-mode enable <instanceId>
-sh-manager instance restore <instanceId> <backupId>
+cd /opt/tpfwb/instances/<instanceId> && docker compose up -d
+cd /opt/tpfwb/instances/<instanceId> && docker compose down
+cd /opt/tpfwb/instances/<instanceId> && docker compose restart
+cd /opt/tpfwb/instances/<instanceId> && docker compose logs -f --tail=200
+tpfwb-manager instance health <instanceId>
+tpfwb-manager instance backup <instanceId>
+tpfwb-manager instance update --dry-run <instanceId>
+tpfwb-manager instance update <instanceId>
+tpfwb-manager instance support-bundle <instanceId>
+tpfwb-manager instance safe-mode enable <instanceId>
+tpfwb-manager instance restore <instanceId> <backupId>
 ```
 
-The final command syntax may change during `sh-manager` implementation, but the generated README must always contain the real commands for that installed manager version, not placeholders from this plan.
+The final command syntax may change during `tpfwb-manager` implementation, but the generated README must always contain the real commands for that installed manager version, not placeholders from this plan.
 
 The README must also include:
 
-- public SelfHelp URL;
+- public TPF Workbench URL;
 - instance id and display name;
 - manifest path;
 - lock file path;
@@ -940,12 +940,12 @@ The README must not contain secrets, tokens, passwords, JWT keys, Mercure secret
 
 ## Server Inventory
 
-SelfHelp Manager must maintain one central server inventory file.
+TPF Workbench Manager must maintain one central server inventory file.
 
 Suggested file:
 
 ```text
-/opt/selfhelp/selfhelp.server.json
+/opt/tpfwb/tpfwb.server.json
 ```
 
 Example:
@@ -955,21 +955,21 @@ Example:
   "inventoryVersion": 1,
   "serverId": "server-001",
   "manager": {
-    "name": "SelfHelp Manager",
-    "repository": "sh-manager",
+    "name": "TPF Workbench Manager",
+    "repository": "tpfwb-manager",
     "version": "1.0.0"
   },
   "proxy": {
     "type": "traefik",
-    "network": "selfhelp_proxy",
-    "composePath": "/opt/selfhelp/proxy/compose.yaml"
+    "network": "tpfwb_proxy",
+    "composePath": "/opt/tpfwb/proxy/compose.yaml"
   },
   "instances": [
     {
       "instanceId": "website1",
       "domain": "website1.example.ch",
-      "path": "/opt/selfhelp/instances/website1",
-      "composeProject": "selfhelp_website1",
+      "path": "/opt/tpfwb/instances/website1",
+      "composeProject": "tpfwb_website1",
       "status": "active"
     }
   ]
@@ -988,7 +988,7 @@ The inventory is used to:
 
 Rules:
 
-- SelfHelp Manager writes the inventory atomically.
+- TPF Workbench Manager writes the inventory atomically.
 - Every add/remove/rename/domain-change operation updates the inventory.
 - The inventory must never contain raw secrets.
 - The inventory is the server-level index; per-instance manifest and lock files remain the source of truth for exact installed versions and artifact digests.
@@ -998,7 +998,7 @@ Rules:
 
 Every instance must have a generated manifest file that records what was installed and how the instance is routed.
 
-Suggested file: `selfhelp.instance.json`
+Suggested file: `tpfwb.instance.json`
 
 Example:
 
@@ -1012,12 +1012,12 @@ Example:
   "createdAt": "2026-06-05T10:00:00+00:00",
   "updatedAt": "2026-06-05T10:00:00+00:00",
   "registry": {
-    "id": "selfhelp-official",
-    "url": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/",
+    "id": "tpfwb-official",
+    "url": "https://humdek-unibe-ch.github.io/tpfwb-registry/",
     "channel": "stable"
   },
   "versions": {
-    "selfhelp": "1.4.2",
+    "tpfwb": "1.4.2",
     "backend": "1.4.2",
     "frontend": "1.4.2",
     "scheduler": "1.4.2",
@@ -1025,10 +1025,10 @@ Example:
     "pluginApi": "2.1"
   },
   "images": {
-    "backend": "ghcr.io/humdek-unibe-ch/selfhelp-backend:1.4.2",
-    "frontend": "ghcr.io/humdek-unibe-ch/selfhelp-frontend:1.4.2",
-    "scheduler": "ghcr.io/humdek-unibe-ch/selfhelp-scheduler:1.4.2",
-    "worker": "ghcr.io/humdek-unibe-ch/selfhelp-worker:1.4.2",
+    "backend": "ghcr.io/humdek-unibe-ch/tpfwb-backend:1.4.2",
+    "frontend": "ghcr.io/humdek-unibe-ch/tpfwb-frontend:1.4.2",
+    "scheduler": "ghcr.io/humdek-unibe-ch/tpfwb-scheduler:1.4.2",
+    "worker": "ghcr.io/humdek-unibe-ch/tpfwb-worker:1.4.2",
     "mysql": "mysql:8.4",
     "redis": "redis:7.2",
     "mercure": "dunglas/mercure:0.18"
@@ -1062,13 +1062,13 @@ The manifest is used for:
 
 Every instance must also have a lock file, similar to `composer.lock` or `package-lock.json`.
 
-Suggested file: `selfhelp.lock.json`
+Suggested file: `tpfwb.lock.json`
 
 The manifest explains what is installed in operator-friendly terms. The lock file pins exact artifacts and integrity data.
 
 The lock file should include:
 
-- exact SelfHelp core version;
+- exact TPF Workbench core version;
 - exact backend version;
 - exact frontend version;
 - exact scheduler version;
@@ -1091,8 +1091,8 @@ Example:
   "lockfileVersion": 1,
   "generatedAt": "2026-06-05T10:00:00+00:00",
   "registry": {
-    "id": "selfhelp-official",
-    "url": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/",
+    "id": "tpfwb-official",
+    "url": "https://humdek-unibe-ch.github.io/tpfwb-registry/",
     "metadataSha256": "sha256:..."
   },
   "core": {
@@ -1143,14 +1143,14 @@ Rules:
 
 ## Official Registry Architecture
 
-There is exactly one official SelfHelp registry.
+There is exactly one official TPF Workbench registry.
 
-The existing `plugins/sh2-plugin-registry` repository is the starting point for this registry. Adapt that repository into the unified registry. If the team later chooses the name `sh2-registry`, rename the one existing registry repository and update links; do not create or maintain a second active registry.
+The existing `plugins/tpfwb-registry` repository is the starting point for this registry. Adapt that repository into the unified registry. If the team later chooses the name `tpfwb-registry`, rename the one existing registry repository and update links; do not create or maintain a second active registry.
 
 Suggested adapted repository/layout:
 
 ```text
-plugins/sh2-plugin-registry/
+plugins/tpfwb-registry/
   registry.json
   schemas/
     registry.schema.json
@@ -1165,25 +1165,25 @@ plugins/sh2-plugin-registry/
     lock.schema.json
   core/
     releases/
-      selfhelp-core-1.0.0.json
-      selfhelp-core-1.1.0.json
+      tpfwb-core-1.0.0.json
+      tpfwb-core-1.1.0.json
     artifacts/
       1.0.0/
       1.1.0/
   frontend/
     releases/
-      selfhelp-frontend-1.0.0.json
-      selfhelp-frontend-1.1.0.json
+      tpfwb-frontend-1.0.0.json
+      tpfwb-frontend-1.1.0.json
     artifacts/
       1.0.0/
       1.1.0/
   scheduler/
     releases/
-      selfhelp-scheduler-1.0.0.json
+      tpfwb-scheduler-1.0.0.json
     artifacts/
   worker/
     releases/
-      selfhelp-worker-1.0.0.json
+      tpfwb-worker-1.0.0.json
     artifacts/
   plugins/
     official/
@@ -1206,7 +1206,7 @@ The top-level `registry.json` is an index. It should not duplicate every release
 Registry rules:
 
 - There is one active production registry.
-- The adapted `plugins/sh2-plugin-registry` repository is the source of truth unless the team explicitly renames that same repository later.
+- The adapted `plugins/tpfwb-registry` repository is the source of truth unless the team explicitly renames that same repository later.
 - Core, frontend, scheduler, worker, and plugin production metadata must live in the unified registry or be generated into it.
 - Do not split core and plugin production metadata into separate active registries.
 - Production accepts only the official registry by default.
@@ -1229,7 +1229,7 @@ Examples:
 - `inventoryVersion`
 - `preflightVersion`
 
-SelfHelp Manager must:
+TPF Workbench Manager must:
 
 - reject unknown major schema versions;
 - tolerate compatible minor additions;
@@ -1247,11 +1247,11 @@ Registry metadata should publish minimum manager compatibility:
 }
 ```
 
-If the manager is too old to safely understand the registry, the UI should instruct the operator to update SelfHelp Manager first.
+If the manager is too old to safely understand the registry, the UI should instruct the operator to update TPF Workbench Manager first.
 
 ## Manager Self-Update Compatibility
 
-Before install, update, restore, or clone, SelfHelp Manager must check whether its own version supports:
+Before install, update, restore, or clone, TPF Workbench Manager must check whether its own version supports:
 
 - the registry schema version;
 - the server inventory version;
@@ -1261,7 +1261,7 @@ Before install, update, restore, or clone, SelfHelp Manager must check whether i
 
 The compatibility check must run before writing files, pulling target artifacts, starting new instance containers, or mutating existing instances.
 
-If the manager is too old, it must stop and instruct the operator to update SelfHelp Manager first. For production Docker usage, that means pulling and verifying a newer signed manager image, or running the supported `sh-manager self-update` helper once it exists.
+If the manager is too old, it must stop and instruct the operator to update TPF Workbench Manager first. For production Docker usage, that means pulling and verifying a newer signed manager image, or running the supported `tpfwb-manager self-update` helper once it exists.
 
 The manager must record the result of this check in the operation log:
 
@@ -1279,16 +1279,16 @@ If the manager cannot verify compatibility because a schema version is missing, 
 
 ## Registry Unavailable Behavior
 
-The installer is connected-only, but existing SelfHelp instances must keep running when the registry is temporarily unavailable.
+The installer is connected-only, but existing TPF Workbench instances must keep running when the registry is temporarily unavailable.
 
 If the official registry is unavailable:
 
 - fresh install cannot continue;
 - update checks fail gracefully;
 - plugin install/update is unavailable;
-- existing SelfHelp instances must continue running;
+- existing TPF Workbench instances must continue running;
 - admin UI must show the last successful registry check;
-- SelfHelp Manager must show a clear error and retry option;
+- TPF Workbench Manager must show a clear error and retry option;
 - health/status should distinguish `registry_unavailable` from local instance failure;
 - cached registry metadata may be used only for read-only display and compatibility explanation, not for installing new artifacts unless signatures, checksums, and policy explicitly allow that later.
 
@@ -1306,24 +1306,24 @@ Core release entry example:
 
 ```json
 {
-  "kind": "selfhelp-core-release",
-  "id": "selfhelp-core",
+  "kind": "tpfwb-core-release",
+  "id": "tpfwb-core",
   "version": "1.5.0",
   "channel": "stable",
   "releasedAt": "2026-06-05T10:00:00+00:00",
   "minimumDirectUpgradeFrom": "1.3.0",
   "pluginApiVersion": "2.2",
   "backend": {
-    "image": "ghcr.io/humdek-unibe-ch/selfhelp-backend:1.5.0",
+    "image": "ghcr.io/humdek-unibe-ch/tpfwb-backend:1.5.0",
     "digest": "sha256:...",
     "phpVersion": "8.4"
   },
   "worker": {
-    "image": "ghcr.io/humdek-unibe-ch/selfhelp-worker:1.5.0",
+    "image": "ghcr.io/humdek-unibe-ch/tpfwb-worker:1.5.0",
     "digest": "sha256:..."
   },
   "scheduler": {
-    "image": "ghcr.io/humdek-unibe-ch/selfhelp-scheduler:1.5.0",
+    "image": "ghcr.io/humdek-unibe-ch/tpfwb-scheduler:1.5.0",
     "digest": "sha256:..."
   },
   "frontendCompatibility": {
@@ -1354,11 +1354,11 @@ Frontend release entry example:
 
 ```json
 {
-  "kind": "selfhelp-frontend-release",
-  "id": "selfhelp-frontend",
+  "kind": "tpfwb-frontend-release",
+  "id": "tpfwb-frontend",
   "version": "1.5.0",
   "channel": "stable",
-  "image": "ghcr.io/humdek-unibe-ch/selfhelp-frontend:1.5.0",
+  "image": "ghcr.io/humdek-unibe-ch/tpfwb-frontend:1.5.0",
   "digest": "sha256:...",
   "builtFrom": {
     "nextStandalone": true,
@@ -1379,7 +1379,7 @@ Plugin release entry example:
 
 ```json
 {
-  "kind": "selfhelp-plugin-release",
+  "kind": "tpfwb-plugin-release",
   "id": "survey-js",
   "version": "1.9.3",
   "channel": "stable",
@@ -1393,7 +1393,7 @@ Plugin release entry example:
   },
   "artifacts": {
     "manifestUrl": "plugins/official/survey-js/releases/survey-js-1.9.3.json",
-    "archiveUrl": "plugins/official/survey-js/artifacts/survey-js-1.9.3.shplugin",
+    "archiveUrl": "plugins/official/survey-js/artifacts/survey-js-1.9.3.tpfwbplugin",
     "sha256": "sha256:..."
   },
   "security": {
@@ -1409,8 +1409,8 @@ The installer/updater needs a small dependency resolver.
 
 It must understand:
 
-- installed SelfHelp core version;
-- target SelfHelp core version;
+- installed TPF Workbench core version;
+- target TPF Workbench core version;
 - installed frontend version;
 - target frontend version;
 - plugin API version;
@@ -1425,18 +1425,18 @@ Example:
 
 ```text
 Plugin survey-js latest version: 2.4.0
-Current SelfHelp version: 1.2.0
+Current TPF Workbench version: 1.2.0
 Latest compatible survey-js version: 1.9.3
 
 Message:
-A newer survey-js version exists, but it requires SelfHelp >= 1.4.0.
-You can install survey-js 1.9.3, which is compatible with your current SelfHelp version.
+A newer survey-js version exists, but it requires TPF Workbench >= 1.4.0.
+You can install survey-js 1.9.3, which is compatible with your current TPF Workbench version.
 ```
 
 Required resolver actions:
 
-- install latest compatible SelfHelp version;
-- install specific SelfHelp version;
+- install latest compatible TPF Workbench version;
+- install specific TPF Workbench version;
 - update to latest compatible plugin versions;
 - install specific older plugin versions;
 - explain why a newer version is unavailable;
@@ -1580,7 +1580,7 @@ Scheduler command concept:
 
 ```yaml
 scheduler:
-  image: ghcr.io/humdek-unibe-ch/selfhelp-scheduler:${SELFHELP_VERSION}
+  image: ghcr.io/humdek-unibe-ch/tpfwb-scheduler:${TPFWB_VERSION}
   restart: unless-stopped
   env_file:
     - .env
@@ -1595,7 +1595,7 @@ If the scheduler image is the backend image with a different command, record it 
 
 ## Reverse Proxy And Domain Routing Model
 
-SelfHelp uses one shared reverse proxy per server. The default reverse proxy for Docker installations is Traefik.
+TPF Workbench uses one shared reverse proxy per server. The default reverse proxy for Docker installations is Traefik.
 
 The installer must automatically manage the default Traefik reverse proxy.
 
@@ -1604,11 +1604,11 @@ For normal Docker installations, the operator must not manually write Traefik, N
 The installer must:
 
 - install/start Traefik if missing;
-- reuse the existing SelfHelp-managed Traefik proxy if already installed;
+- reuse the existing TPF Workbench-managed Traefik proxy if already installed;
 - create the shared proxy network;
 - configure HTTP/HTTPS entrypoints;
 - configure Let's Encrypt when production HTTPS is selected;
-- attach each SelfHelp frontend container to the proxy network;
+- attach each TPF Workbench frontend container to the proxy network;
 - generate routing labels for the selected domain;
 - verify that the domain resolves to the server;
 - verify that ports 80 and 443 are reachable;
@@ -1628,7 +1628,7 @@ Before production installation, the installer must validate:
 
 - the domain resolves to this server;
 - ports 80 and 443 are available;
-- the domain is not already assigned to another SelfHelp instance;
+- the domain is not already assigned to another TPF Workbench instance;
 - the instance name is unique;
 - enough RAM and disk are available.
 
@@ -1644,7 +1644,7 @@ Local mode is intended for:
 - macOS Docker Desktop;
 - Linux developer machines.
 
-Local mode must be able to expose each SelfHelp instance on a unique localhost port, for example:
+Local mode must be able to expose each TPF Workbench instance on a unique localhost port, for example:
 
 ```text
 http://localhost:8081 -> local instance 1
@@ -1669,19 +1669,19 @@ Conceptual service list:
 ```yaml
 services:
   frontend:
-    image: ${SELFHELP_FRONTEND_IMAGE}
+    image: ${TPFWB_FRONTEND_IMAGE}
     restart: unless-stopped
     env_file:
       - .env
     networks:
       - instance
-      - selfhelp_proxy
+      - tpfwb_proxy
     labels:
       - traefik.enable=true
       - traefik.http.routers.${INSTANCE_ID}.rule=Host(`${PUBLIC_DOMAIN}`)
 
   backend:
-    image: ${SELFHELP_BACKEND_IMAGE}
+    image: ${TPFWB_BACKEND_IMAGE}
     restart: unless-stopped
     env_file:
       - .env
@@ -1694,7 +1694,7 @@ services:
         condition: service_healthy
 
   worker:
-    image: ${SELFHELP_WORKER_IMAGE}
+    image: ${TPFWB_WORKER_IMAGE}
     restart: unless-stopped
     env_file:
       - .env
@@ -1702,7 +1702,7 @@ services:
       - instance
 
   scheduler:
-    image: ${SELFHELP_SCHEDULER_IMAGE}
+    image: ${TPFWB_SCHEDULER_IMAGE}
     restart: unless-stopped
     env_file:
       - .env
@@ -1710,7 +1710,7 @@ services:
       - instance
 
   mysql:
-    image: ${SELFHELP_MYSQL_IMAGE}
+    image: ${TPFWB_MYSQL_IMAGE}
     restart: unless-stopped
     volumes:
       - mysql_data:/var/lib/mysql
@@ -1718,20 +1718,20 @@ services:
       - instance
 
   redis:
-    image: ${SELFHELP_REDIS_IMAGE}
+    image: ${TPFWB_REDIS_IMAGE}
     restart: unless-stopped
     networks:
       - instance
 
   mercure:
-    image: ${SELFHELP_MERCURE_IMAGE}
+    image: ${TPFWB_MERCURE_IMAGE}
     restart: unless-stopped
     networks:
       - instance
 
 networks:
   instance:
-  selfhelp_proxy:
+  tpfwb_proxy:
     external: true
 
 volumes:
@@ -1758,7 +1758,7 @@ This prevents Docker logs from filling the server disk. Apply this to frontend, 
 
 ## Docker Host Access Security
 
-SelfHelp Manager requires Docker daemon access to create and manage Docker Compose stacks.
+TPF Workbench Manager requires Docker daemon access to create and manage Docker Compose stacks.
 
 For Docker installations, this normally means mounting:
 
@@ -1768,13 +1768,13 @@ For Docker installations, this normally means mounting:
 
 Docker socket access is powerful and dangerous. Rules:
 
-- Docker socket access is allowed only for SelfHelp Manager installer/updater containers.
+- Docker socket access is allowed only for TPF Workbench Manager installer/updater containers.
 - Normal backend, frontend, worker, scheduler, database, Redis, Mercure, and plugin runtime containers must not mount the Docker socket.
 - The running Symfony app must not directly control Docker.
-- The CMS admin UI may request or approve an update, but SelfHelp Manager executes Docker/image/config/migration operations.
+- The CMS admin UI may request or approve an update, but TPF Workbench Manager executes Docker/image/config/migration operations.
 - The manager container should be short-lived where possible.
 - If a long-running manager API exists later, it must be internal-only and strongly authenticated.
-- Support bundles must report whether any unexpected SelfHelp runtime container has Docker socket access.
+- Support bundles must report whether any unexpected TPF Workbench runtime container has Docker socket access.
 
 ## Installer Security
 
@@ -1793,7 +1793,7 @@ Remote access requires:
 
 After successful installation, the installer container/service must be stopped and removed or disabled.
 
-If a persistent manager web UI is enabled after installation, it is not considered installer access. It must still remain private, authenticated, and server-operator-only. It must not be routed through the public SelfHelp instance domains.
+If a persistent manager web UI is enabled after installation, it is not considered installer access. It must still remain private, authenticated, and server-operator-only. It must not be routed through the public TPF Workbench instance domains.
 
 Additional rules:
 
@@ -1809,7 +1809,7 @@ Additional rules:
 
 The installer UI should be a guided web wizard with resumable progress. Every step validates before the operator can continue.
 
-When the manager starts on a server without a valid `/opt/selfhelp/selfhelp.server.json`, it must run the First Server Bootstrap Flow before the normal instance wizard. If `/opt/selfhelp` exists but cannot be trusted, the wizard must switch to repair/import mode and must not continue as a fresh install.
+When the manager starts on a server without a valid `/opt/tpfwb/tpfwb.server.json`, it must run the First Server Bootstrap Flow before the normal instance wizard. If `/opt/tpfwb` exists but cannot be trusted, the wizard must switch to repair/import mode and must not continue as a fresh install.
 
 ### Step 1: Welcome And Mode
 
@@ -1856,9 +1856,9 @@ Actions:
 
 - fetch official registry metadata;
 - verify registry signatures/trusted keys;
-- list available SelfHelp versions;
+- list available TPF Workbench versions;
 - default to latest compatible stable version;
-- allow specific older SelfHelp version selection;
+- allow specific older TPF Workbench version selection;
 - show security warnings for selected version;
 - compute matching backend/frontend/worker/scheduler artifacts.
 
@@ -1868,8 +1868,8 @@ The installer should show why a version is unavailable, for example incompatible
 
 Actions:
 
-- install/start SelfHelp-managed Traefik if missing;
-- reuse existing SelfHelp-managed Traefik if present;
+- install/start TPF Workbench-managed Traefik if missing;
+- reuse existing TPF Workbench-managed Traefik if present;
 - create shared proxy network if missing;
 - configure HTTP/HTTPS entrypoints;
 - configure Let's Encrypt in production mode;
@@ -1935,14 +1935,14 @@ Installer action:
 
 ### Step 7: Optional Plugins
 
-Offer only official registry plugins compatible with the selected SelfHelp version.
+Offer only official registry plugins compatible with the selected TPF Workbench version.
 
 Behavior:
 
 - show latest plugin version;
 - show latest compatible plugin version;
 - allow specific older compatible plugin version;
-- warn if latest plugin requires a newer SelfHelp version;
+- warn if latest plugin requires a newer TPF Workbench version;
 - install plugins only after core is healthy.
 
 Core install must succeed without plugins.
@@ -1953,7 +1953,7 @@ Show a redacted summary:
 
 - instance id;
 - domain/local URL;
-- selected SelfHelp version;
+- selected TPF Workbench version;
 - backend/frontend/scheduler/worker image tags and digests;
 - MySQL/Redis/Mercure versions;
 - plugin selection;
@@ -1993,13 +1993,13 @@ Run visible, resumable operations:
 19. Write final manifest and lock file atomically.
 20. Generate the per-instance operator README.
 21. Disable/remove installer.
-22. Redirect to the new SelfHelp instance.
+22. Redirect to the new TPF Workbench instance.
 
 ### Step 10: Finish
 
 Show:
 
-- SelfHelp URL;
+- TPF Workbench URL;
 - first-login instructions;
 - backup location;
 - manifest path;
@@ -2013,23 +2013,23 @@ Show:
 ## Sysadmin Domain Installation Flow
 
 1. Sysadmin creates a DNS A/AAAA record pointing the desired domain to the server.
-2. Sysadmin starts the Docker-only SelfHelp installer.
+2. Sysadmin starts the Docker-only TPF Workbench installer.
 3. Installer starts a localhost-only web UI.
 4. Sysadmin enters the instance name and public domain.
 5. Installer verifies DNS, ports, Docker, registry access, and existing instances.
 6. Installer installs or reuses the shared Traefik reverse proxy.
-7. Installer creates an isolated Docker Compose stack for the new SelfHelp instance.
+7. Installer creates an isolated Docker Compose stack for the new TPF Workbench instance.
 8. Installer assigns Traefik labels so the domain routes to the instance frontend.
 9. Installer requests/validates HTTPS certificates.
 10. Installer runs migrations, creates admin user, starts workers and scheduled jobs.
 11. Installer performs health checks.
 12. Installer writes manifest and lock file.
 13. Installer disables/removes itself.
-14. Sysadmin is redirected to the new SelfHelp instance.
+14. Sysadmin is redirected to the new TPF Workbench instance.
 
 ## Remove Instance Flow
 
-SelfHelp Manager must support removing one SelfHelp instance without touching other instances.
+TPF Workbench Manager must support removing one TPF Workbench instance without touching other instances.
 
 The UI/CLI must clearly distinguish:
 
@@ -2039,7 +2039,7 @@ The UI/CLI must clearly distinguish:
 
 Removal must:
 
-- identify the selected instance from `selfhelp.server.json`;
+- identify the selected instance from `tpfwb.server.json`;
 - load and display the selected instance manifest and lock file;
 - offer backup/export before destructive deletion;
 - stop only the selected instance containers;
@@ -2074,13 +2074,13 @@ The remove flow must never delete another instance's volumes, secrets, plugin ar
 
 ## Restore Flow
 
-SelfHelp Manager must support restoring an instance from a backup.
+TPF Workbench Manager must support restoring an instance from a backup.
 
 Restore must:
 
 - select source backup;
 - verify backup integrity;
-- verify compatible SelfHelp artifacts are available;
+- verify compatible TPF Workbench artifacts are available;
 - verify registry metadata/signatures/checksums for artifacts needed by the restored lock file;
 - stop the target instance if restoring over an existing instance;
 - restore database;
@@ -2114,7 +2114,7 @@ Safety rules:
 
 ## Clone Instance Flow
 
-SelfHelp Manager should support cloning an existing instance into a new isolated instance.
+TPF Workbench Manager should support cloning an existing instance into a new isolated instance.
 
 Clone must:
 
@@ -2122,7 +2122,7 @@ Clone must:
 - require a new domain or local port;
 - copy database, uploads, and plugin artifacts;
 - preserve core/plugin versions from the source lock file;
-- verify compatible SelfHelp artifacts are available;
+- verify compatible TPF Workbench artifacts are available;
 - generate new `APP_SECRET`, JWT keys, Mercure secrets, DB password, and Redis password;
 - create new Docker project, networks, volumes, manifest, and lock file;
 - update the server inventory;
@@ -2148,11 +2148,11 @@ Clone use cases:
 
 ## Existing Instance Update With Runtime Service Changes
 
-New SelfHelp installations start with the selected current backend, frontend, worker, scheduler, MySQL, Redis, and Mercure versions.
+New TPF Workbench installations start with the selected current backend, frontend, worker, scheduler, MySQL, Redis, and Mercure versions.
 
 Existing instances must be upgraded in place.
 
-SelfHelp Manager must preserve existing persistent state during updates.
+TPF Workbench Manager must preserve existing persistent state during updates.
 
 Persistent state includes:
 
@@ -2169,13 +2169,13 @@ The updater may replace containers and images, but it must not delete persistent
 
 Updating an existing instance means:
 
-1. read current `selfhelp.instance.json` and `selfhelp.lock.json`;
+1. read current `tpfwb.instance.json` and `tpfwb.lock.json`;
 2. fetch and verify official registry metadata;
-3. resolve target SelfHelp version;
+3. resolve target TPF Workbench version;
 4. resolve required backend, frontend, worker, scheduler image digests;
 5. resolve required runtime service versions, including MySQL, Redis, Mercure, and Traefik where relevant;
-6. check whether the current MySQL version is still supported by the target SelfHelp version;
-7. check whether the target SelfHelp version requires a MySQL image update;
+6. check whether the current MySQL version is still supported by the target TPF Workbench version;
+7. check whether the target TPF Workbench version requires a MySQL image update;
 8. create and verify a consistent backup;
 9. enter maintenance mode;
 10. stop frontend, backend, worker, and scheduler;
@@ -2203,11 +2203,11 @@ Only the last one is destructive and must never happen during a normal update.
 
 ## MySQL Volume Preservation Rule
 
-During update, SelfHelp Manager must never remove the MySQL data volume.
+During update, TPF Workbench Manager must never remove the MySQL data volume.
 
 A MySQL image update must reuse the existing instance MySQL data volume.
 
-MySQL image updates must be handled by SelfHelp Manager, not by the CMS or manual runtime container edits. The manager must create and verify a backup, check runtime compatibility, replace only the container image, wait for MySQL health, and run post-update health checks before completing the operation.
+MySQL image updates must be handled by TPF Workbench Manager, not by the CMS or manual runtime container edits. The manager must create and verify a backup, check runtime compatibility, replace only the container image, wait for MySQL health, and run post-update health checks before completing the operation.
 
 The updater must not run destructive Docker commands such as:
 
@@ -2218,7 +2218,7 @@ docker volume rm <instance_mysql_volume>
 
 ## Runtime Service Version Policy
 
-The official registry must define runtime service compatibility for every SelfHelp release.
+The official registry must define runtime service compatibility for every TPF Workbench release.
 
 Runtime services include:
 
@@ -2245,7 +2245,7 @@ Example:
 
 ```json
 {
-  "selfhelp": "1.5.0",
+  "tpfwb": "1.5.0",
   "runtime": {
     "php": {
       "backendImagePhpVersion": "8.4"
@@ -2273,13 +2273,13 @@ Example:
 }
 ```
 
-SelfHelp Manager must distinguish:
+TPF Workbench Manager must distinguish:
 
 - required runtime service update;
 - optional/recommended runtime service update;
 - blocked runtime service update.
 
-The manager must never update MySQL, Redis, Mercure, or Traefik outside the supported range for the selected SelfHelp version.
+The manager must never update MySQL, Redis, Mercure, or Traefik outside the supported range for the selected TPF Workbench version.
 
 MySQL major upgrades require:
 
@@ -2295,9 +2295,9 @@ The PHP version is part of the backend, worker, and scheduler Docker images.
 
 Updating PHP means replacing the backend, worker, and scheduler images with new signed image digests.
 
-SelfHelp Manager does not install PHP directly on the host server.
+TPF Workbench Manager does not install PHP directly on the host server.
 
-Different SelfHelp instances on the same server may run different PHP versions because each instance has its own backend, worker, and scheduler containers.
+Different TPF Workbench instances on the same server may run different PHP versions because each instance has its own backend, worker, and scheduler containers.
 
 Example:
 
@@ -2310,7 +2310,7 @@ The lock file must record the exact backend, worker, and scheduler image digests
 
 The running Symfony app should not be solely responsible for replacing itself.
 
-Use SelfHelp Manager as the external updater:
+Use TPF Workbench Manager as the external updater:
 
 - manager container;
 - manager CLI in update mode;
@@ -2343,20 +2343,20 @@ Update flow:
 
 ## CMS System Update UI
 
-The SelfHelp CMS admin UI must include a system maintenance/update area.
+The TPF Workbench CMS admin UI must include a system maintenance/update area.
 
 The CMS UI may show:
 
-- currently installed SelfHelp/core version;
+- currently installed TPF Workbench/core version;
 - backend version;
 - frontend version;
 - scheduler version;
 - worker version;
 - installed plugin versions;
 - latest available compatible plugin versions;
-- latest available SelfHelp/core version;
+- latest available TPF Workbench/core version;
 - security advisories;
-- whether a newer plugin version is blocked because the current SelfHelp/core version is too old;
+- whether a newer plugin version is blocked because the current TPF Workbench/core version is too old;
 - whether the CMS/core must be updated before a plugin can be updated;
 - update dry-run result;
 - required backup/migration warnings;
@@ -2364,9 +2364,9 @@ The CMS UI may show:
 
 The CMS UI must not directly access Docker, mutate server files, replace its own containers, or update generated compose/manifest/lock files.
 
-Instead, the CMS UI sends an authenticated update request to SelfHelp Manager, or records an update request that SelfHelp Manager can execute.
+Instead, the CMS UI sends an authenticated update request to TPF Workbench Manager, or records an update request that TPF Workbench Manager can execute.
 
-SelfHelp Manager remains the only component allowed to:
+TPF Workbench Manager remains the only component allowed to:
 
 - pull Docker images;
 - verify registry signatures and checksums;
@@ -2377,11 +2377,11 @@ SelfHelp Manager remains the only component allowed to:
 - restart containers;
 - rollback after failed update.
 
-The CMS UI can be used as the human-friendly control surface, but the actual execution must happen through SelfHelp Manager commands or Manager API calls.
+The CMS UI can be used as the human-friendly control surface, but the actual execution must happen through TPF Workbench Manager commands or Manager API calls.
 
 ### CMS Admin Instance-Scoped Update Authorization
 
-A CMS admin may only request, approve, monitor, or cancel update operations for the SelfHelp instance they are currently authenticated in.
+A CMS admin may only request, approve, monitor, or cancel update operations for the TPF Workbench instance they are currently authenticated in.
 
 The CMS update UI is always instance-scoped.
 
@@ -2391,7 +2391,7 @@ The frontend must not send arbitrary `instanceId` values for update execution.
 
 The backend must not trust user-provided `instanceId`.
 
-SelfHelp Manager must verify that every CMS-originated update request belongs to the same registered instance before accepting it.
+TPF Workbench Manager must verify that every CMS-originated update request belongs to the same registered instance before accepting it.
 
 Cross-instance update requests must be denied and logged as security events.
 
@@ -2399,7 +2399,7 @@ CMS admins are not global server operators.
 
 A CMS admin in `website1` must not see, request, approve, monitor, cancel, or execute updates for `website2`.
 
-Only SelfHelp Manager operators in the private Manager UI/CLI may manage multiple instances.
+Only TPF Workbench Manager operators in the private Manager UI/CLI may manage multiple instances.
 
 MVP behavior:
 
@@ -2428,7 +2428,7 @@ If the CMS can trigger updates through the manager, the manager API must:
 - reject requests where the instance id, manifest path, compose project, or domain does not match the server inventory;
 - never expose Docker socket access to the CMS backend container.
 
-The manager API should treat the CMS as a requester, not as a trusted host-control process. Docker authority stays inside SelfHelp Manager.
+The manager API should treat the CMS as a requester, not as a trusted host-control process. Docker authority stays inside TPF Workbench Manager.
 
 If the manager has a web UI and an API, they must share the same server-operator authorization model. VPN access may allow reaching the UI/API, but it must not bypass login, roles, audit logging, approval checks, or CSRF/session protection.
 
@@ -2549,13 +2549,13 @@ Backups must be consistent and restorable. A backup that cannot be read, identif
 Sysadmins create backups through:
 
 ```bash
-sh-manager instance backup <instanceId>
+tpfwb-manager instance backup <instanceId>
 ```
 
 Backups must be stored under:
 
 ```text
-/opt/selfhelp/instances/<instanceId>/backups/
+/opt/tpfwb/instances/<instanceId>/backups/
 ```
 
 For update backups:
@@ -2570,7 +2570,7 @@ Backup metadata must record:
 - backup id;
 - instance id;
 - backup time;
-- SelfHelp version;
+- TPF Workbench version;
 - database migration version;
 - plugin versions;
 - whether the backup was online or maintenance-mode;
@@ -2582,8 +2582,8 @@ Each backup must include:
 - MySQL dump, preferably compressed;
 - uploads/assets snapshot;
 - plugin artifacts snapshot or lock-based reinstall metadata;
-- `selfhelp.instance.json`;
-- `selfhelp.lock.json`;
+- `tpfwb.instance.json`;
+- `tpfwb.lock.json`;
 - `compose.yaml`;
 - redacted env/config metadata;
 - migration version;
@@ -2593,7 +2593,7 @@ Before destructive migrations, the manager must verify that the backup can be re
 
 - the backup id is missing;
 - the backup belongs to a different instance id;
-- the SelfHelp version or migration version is missing;
+- the TPF Workbench version or migration version is missing;
 - plugin version metadata is missing;
 - integrity/checksum verification fails;
 - required data areas for the planned operation are not included;
@@ -2616,15 +2616,15 @@ Safe mode should allow:
 Implementation options:
 
 ```bash
-docker compose run backend php bin/console selfhelp:safe-mode --enable
-docker compose run backend php bin/console selfhelp:plugin:safe-mode --enable
+docker compose run backend php bin/console tpfwb:safe-mode --enable
+docker compose run backend php bin/console tpfwb:plugin:safe-mode --enable
 ```
 
 or env:
 
 ```dotenv
-SELFHELP_SAFE_MODE=1
-SELFHELP_DISABLE_PLUGINS=true
+TPFWB_SAFE_MODE=1
+TPFWB_DISABLE_PLUGINS=true
 ```
 
 Current backend already has plugin safe-mode concepts. The distribution plan should formalize a unified system safe-mode flow that can boot the instance without plugin runtime side effects.
@@ -2696,7 +2696,7 @@ It must not include:
 
 ## System Maintenance Admin UI
 
-Long term, the SelfHelp admin should have a system section.
+Long term, the TPF Workbench admin should have a system section.
 
 Suggested structure:
 
@@ -2733,7 +2733,7 @@ Add or formalize backend support for distribution:
   - lock/manifest drift warnings if backend can read them.
 - admin update-management endpoints or service contracts for:
   - reading current version/update state;
-  - displaying registry/update data supplied by SelfHelp Manager;
+  - displaying registry/update data supplied by TPF Workbench Manager;
   - requesting preflight;
   - recording admin approval;
   - reading update logs/progress;
@@ -2803,15 +2803,15 @@ Update UI behavior:
 
 - CMS update pages are scoped to the current instance only.
 - The frontend must not send arbitrary `instanceId` values for update execution.
-- The frontend must not expose controls for selecting or managing another SelfHelp instance.
-- Multi-instance management belongs only to SelfHelp Manager UI/CLI.
+- The frontend must not expose controls for selecting or managing another TPF Workbench instance.
+- Multi-instance management belongs only to TPF Workbench Manager UI/CLI.
 
 Must preserve:
 
 - browser calls go through `/api/*`;
 - server-side frontend calls use internal Symfony URL;
 - operator does not manually guess URLs.
-- CMS can request/monitor updates, but Docker/image/config/migration execution belongs to SelfHelp Manager.
+- CMS can request/monitor updates, but Docker/image/config/migration execution belongs to TPF Workbench Manager.
 
 Current frontend config names to verify during implementation:
 
@@ -2873,7 +2873,7 @@ For reproducibility, plugin old versions remain installable unless blocked by se
 
 ## License Compliance For Distributed Images
 
-SelfHelp production releases distribute Docker images and frontend/runtime artifacts. Therefore every release pipeline must include license compliance checks.
+TPF Workbench production releases distribute Docker images and frontend/runtime artifacts. Therefore every release pipeline must include license compliance checks.
 
 The release process must generate and review license metadata for:
 
@@ -2928,7 +2928,7 @@ Core release pipeline should:
 18. Smoke-test update from previous stable release.
 19. Smoke-test multi-instance routing on one server.
 
-SelfHelp Manager release pipeline should:
+TPF Workbench Manager release pipeline should:
 
 1. Run TypeScript typecheck, lint, unit tests, and integration tests.
 2. Validate registry, manifest, lock, advisory, and preflight schemas.
@@ -2996,7 +2996,7 @@ Installer tests:
 - manager local-auth passwords are stored as hashes and never in `.env`.
 - manager bootstrap token is one-time and rotates after use.
 - campus login provider is disabled by default and only enabled by explicit manager config.
-- campus login provider is implemented by SelfHelp Manager in TypeScript and does not install, reuse, or depend on the old Symfony/PHP plugin at runtime.
+- campus login provider is implemented by TPF Workbench Manager in TypeScript and does not install, reuse, or depend on the old Symfony/PHP plugin at runtime.
 - campus login provider allows only configured email/domain/group/claim mappings to become manager operators.
 - campus-authenticated but unauthorized users are rejected.
 - generated compose files include log rotation for every long-running container.
@@ -3047,13 +3047,13 @@ Clone tests:
 
 Docker host access tests:
 
-- SelfHelp Manager has Docker daemon access when required.
+- TPF Workbench Manager has Docker daemon access when required.
 - backend/frontend/worker/scheduler containers do not mount Docker socket.
 - CMS update request cannot directly access Docker socket.
 - manager API rejects unknown instance ids.
 - manager API rejects mismatched instance id/manifest/compose-project requests.
 - manager API rejects and logs CMS-originated cross-instance update requests.
-- manager API and web UI are not exposed through public SelfHelp instance routes.
+- manager API and web UI are not exposed through public TPF Workbench instance routes.
 - VPN/private-network reachability does not bypass manager authorization checks.
 
 Registry/resolver tests:
@@ -3061,8 +3061,8 @@ Registry/resolver tests:
 - unknown major schema versions are rejected.
 - compatible minor schema additions are tolerated.
 - registry requiring a newer manager version produces a clear manager-update instruction.
-- latest compatible SelfHelp version is selected;
-- specific older SelfHelp version is selected;
+- latest compatible TPF Workbench version is selected;
+- specific older TPF Workbench version is selected;
 - latest compatible plugin version is selected when latest plugin is incompatible;
 - specific older plugin version can be installed;
 - security-blocked version is refused or requires explicit override if such override exists;
@@ -3091,11 +3091,11 @@ Update tests:
 
 Backup tests:
 
-- `sh-manager instance backup <instanceId>` creates backups under `/opt/selfhelp/instances/<instanceId>/backups/`.
+- `tpfwb-manager instance backup <instanceId>` creates backups under `/opt/tpfwb/instances/<instanceId>/backups/`.
 - backups include a compressed or compressible MySQL dump.
 - backups include uploads/assets snapshot.
 - backups include plugin artifacts snapshot or lock-based reinstall metadata.
-- backups include `selfhelp.instance.json`, `selfhelp.lock.json`, `compose.yaml`, redacted env/config metadata, migration version, and backup manifest with checksums.
+- backups include `tpfwb.instance.json`, `tpfwb.lock.json`, `compose.yaml`, redacted env/config metadata, migration version, and backup manifest with checksums.
 - backup integrity verification fails when required checksum metadata is missing or invalid.
 - backup creation never stores secrets in redacted env/config metadata.
 
@@ -3107,7 +3107,7 @@ Persistent-state tests:
 - backend/frontend/worker/scheduler containers are disposable.
 - uploads/assets do not live only inside backend/frontend container filesystems.
 - full delete deletes persistent state only after explicit operator confirmation.
-- important operation logs are stored under `/opt/selfhelp/instances/<instanceId>/logs/` and `/opt/selfhelp/instances/<instanceId>/update-operations/`.
+- important operation logs are stored under `/opt/tpfwb/instances/<instanceId>/logs/` and `/opt/tpfwb/instances/<instanceId>/update-operations/`.
 
 Health/support tests:
 
@@ -3133,7 +3133,7 @@ Suggested verification commands must be taken from each repository's `AGENTS.md`
 ```json
 {
   "instanceId": "website1",
-  "selfhelpVersion": "1.4.2",
+  "tpfwbVersion": "1.4.2",
   "backendVersion": "1.4.2",
   "frontendVersion": "1.4.2",
   "pluginApiVersion": "2.1",
@@ -3189,14 +3189,14 @@ Suggested verification commands must be taken from each repository's `AGENTS.md`
   "serverId": "server-001",
   "proxy": {
     "type": "traefik",
-    "network": "selfhelp_proxy"
+    "network": "tpfwb_proxy"
   },
   "instances": [
     {
       "instanceId": "website1",
       "domain": "website1.example.ch",
-      "path": "/opt/selfhelp/instances/website1",
-      "composeProject": "selfhelp_website1",
+      "path": "/opt/tpfwb/instances/website1",
+      "composeProject": "tpfwb_website1",
       "status": "active"
     }
   ]
@@ -3283,7 +3283,7 @@ For `restore_as_clone`, include the new instance id and route:
 
 This request authorizes the manager to act. It does not give the CMS backend Docker socket access.
 
-If a request originating from the CMS for `website1` attempts to approve, monitor, cancel, or execute an update for `website2`, SelfHelp Manager must deny it and log it as a security event.
+If a request originating from the CMS for `website1` attempts to approve, monitor, cancel, or execute an update for `website2`, TPF Workbench Manager must deny it and log it as a security event.
 
 ### Security Advisory Display
 
@@ -3301,12 +3301,12 @@ If a request originating from the CMS for `website1` attempts to approve, monito
 
 ## Deployment Plan For MVP
 
-1. Create `sh-manager` as the SelfHelp Manager repository.
-2. Build signed SelfHelp Manager Docker artifact.
+1. Create `tpfwb-manager` as the TPF Workbench Manager repository.
+2. Build signed TPF Workbench Manager Docker artifact.
 3. Build signed backend, frontend, worker, and scheduler Docker artifacts.
-4. Adapt `plugins/sh2-plugin-registry` into the official connected registry with core/frontend/scheduler/worker/plugin sections.
+4. Adapt `plugins/tpfwb-registry` into the official connected registry with core/frontend/scheduler/worker/plugin sections.
 5. Implement manager connected registry fetch and signature verification.
-6. Implement SelfHelp-managed Traefik setup.
+6. Implement TPF Workbench-managed Traefik setup.
 7. Implement server inventory file.
 8. Implement isolated per-instance compose generation.
 9. Implement local Docker testing mode with Mailpit.
@@ -3342,7 +3342,7 @@ If a request originating from the CMS for `website1` attempts to approve, monito
 - Frontend image from Next.js standalone.
 - Worker image/command.
 - Scheduler image/command.
-- SelfHelp Manager signed Docker image.
+- TPF Workbench Manager signed Docker image.
 - SBOMs and signatures.
 - License reports and license-policy gate for every distributed image/artifact.
 - Registry publishing flow.
@@ -3413,7 +3413,7 @@ If a request originating from the CMS for `website1` attempts to approve, monito
 
 These are the remaining product choices an implementation agent should confirm if they block implementation:
 
-1. What public URL should the adapted `plugins/sh2-plugin-registry` registry publish under? Recommended MVP default: keep `https://humdek-unibe-ch.github.io/sh2-plugin-registry/`; if the team later wants `sh2-registry`, rename the one existing registry repository instead of creating a second active registry.
+1. What public URL should the adapted `plugins/tpfwb-registry` registry publish under? Recommended MVP default: keep `https://humdek-unibe-ch.github.io/tpfwb-registry/`; if the team later wants `tpfwb-registry`, rename the one existing registry repository instead of creating a second active registry.
 2. Which release channels are enabled at MVP launch? Recommended: `stable` and `beta`; keep `nightly` dev-only.
 3. Should security-blocked old versions be completely uninstallable, or installable only with a signed/explicit override? Recommended: block in production unless maintainers approve an override policy.
 4. Should local mode use only ports (`localhost:8081`) or also local hostnames? Recommended: ports first.
@@ -3422,8 +3422,8 @@ These are the remaining product choices an implementation agent should confirm i
 ## Definition Of Done
 
 - The plan is implemented as a Docker-only connected installer/updater architecture.
-- The installer/updater/server manager is the separate `sh-manager` repository and productized as SelfHelp Manager.
-- SelfHelp Manager is distributed for production as a signed Docker image.
+- The installer/updater/server manager is the separate `tpfwb-manager` repository and productized as TPF Workbench Manager.
+- TPF Workbench Manager is distributed for production as a signed Docker image.
 - Production installs require internet access and official signed registry metadata.
 - Offline/standalone install paths are not offered in MVP.
 - The installer binds localhost only by default.
@@ -3432,9 +3432,9 @@ These are the remaining product choices an implementation agent should confirm i
 - Any persistent manager web UI is private by default, reachable only through localhost, VPN, or a private management network in production MVP.
 - Manager web UI and manager API access require authentication and authorization even when reachable only over VPN.
 - Manager operator accounts are separate from CMS users, and raw manager passwords are never stored in `.env`.
-- Campus account login is available only as an explicitly configured manager auth provider implemented by SelfHelp Manager in TypeScript; the old Symfony/PHP SelfHelp plugin may be inspected only as a reference implementation and must not be installed, reused, or required at runtime.
+- Campus account login is available only as an explicitly configured manager auth provider implemented by TPF Workbench Manager in TypeScript; the old Symfony/PHP TPF Workbench plugin may be inspected only as a reference implementation and must not be installed, reused, or required at runtime.
 - One shared Traefik proxy routes all instances.
-- `selfhelp.server.json` tracks server-level proxy and instance inventory.
+- `tpfwb.server.json` tracks server-level proxy and instance inventory.
 - Operators do not manually write reverse proxy config in normal Docker installs.
 - Each instance has isolated DB, Redis, Mercure, worker, scheduler, uploads, plugin artifacts, secrets, images, manifest, and lock file.
 - MySQL runs as a separate per-instance Docker service.
@@ -3445,34 +3445,34 @@ These are the remaining product choices an implementation agent should confirm i
 - Updating containers never deletes DB data, uploads/assets, plugin artifacts, secrets, backups, logs, or operation logs.
 - Normal updates preserve uploads/assets.
 - Full delete may delete uploads/assets only after explicit operator confirmation.
-- MySQL image updates are handled by SelfHelp Manager with backup, compatibility check, and health check.
-- Sysadmins create backups through `sh-manager instance backup <instanceId>`.
-- Backups are stored under `/opt/selfhelp/instances/<instanceId>/backups/`.
+- MySQL image updates are handled by TPF Workbench Manager with backup, compatibility check, and health check.
+- Sysadmins create backups through `tpfwb-manager instance backup <instanceId>`.
+- Backups are stored under `/opt/tpfwb/instances/<instanceId>/backups/`.
 - Backups include MySQL dump, uploads/assets snapshot, plugin artifacts snapshot or lock-based reinstall metadata, instance manifest, lock file, compose file, redacted env/config metadata, migration version, and backup manifest with checksums.
-- Logs are available through `docker compose logs`, and important operation logs are stored under `/opt/selfhelp/instances/<instanceId>/logs/` and `/opt/selfhelp/instances/<instanceId>/update-operations/`.
-- SelfHelp Manager can list, add, disable, remove, backup, restore, clone, update, health-check, and support-bundle selected instances.
+- Logs are available through `docker compose logs`, and important operation logs are stored under `/opt/tpfwb/instances/<instanceId>/logs/` and `/opt/tpfwb/instances/<instanceId>/update-operations/`.
+- TPF Workbench Manager can list, add, disable, remove, backup, restore, clone, update, health-check, and support-bundle selected instances.
 - Remove-instance flow never touches other instances and never removes shared Traefik while another instance exists.
 - Restore flow verifies backup integrity, restores DB/uploads/plugin artifacts/manifest/lock, preserves secrets for same-instance restore, generates new secrets for restore-as-clone, and runs health checks.
 - Clone flow creates a new isolated instance with copied data/artifacts, source lock versions, new secrets, new Docker state, updated inventory, and health checks.
-- Docker socket access is limited to SelfHelp Manager containers; normal runtime containers do not mount it.
+- Docker socket access is limited to TPF Workbench Manager containers; normal runtime containers do not mount it.
 - CMS update management can request/approve/monitor updates but does not mutate Docker state directly.
-- CMS update management is always scoped to the currently authenticated SelfHelp instance.
+- CMS update management is always scoped to the currently authenticated TPF Workbench instance.
 - CMS admins are not global server operators and cannot see, request, approve, monitor, cancel, or execute updates for another instance.
 - The current CMS instance id is derived from trusted server-side configuration, not from a browser-provided value.
-- SelfHelp Manager denies and logs CMS-originated cross-instance update requests as security events.
+- TPF Workbench Manager denies and logs CMS-originated cross-instance update requests as security events.
 - Any manager API is internal-only, strongly authenticated, instance-scoped, and never exposes Docker socket access to the CMS backend.
 - Browser API calls go through `/api/*`; server-side frontend calls use internal Symfony URL.
 - Production installs pull ready-built signed artifacts and never run production builds on the server.
 - Every production release pipeline generates SBOMs and license reports for distributed Docker images, npm/shared/mobile-relevant dependencies, Composer dependencies, OS packages, base images, plugin bundles, and static assets.
 - Production release fails or requires explicit legal/reviewer approval when a dependency has an incompatible or unknown license.
 - Allowed/review-required/blocked license policy is documented and confirmed by the project owner/legal responsible person before first public release.
-- Exactly one official registry exists; `plugins/sh2-plugin-registry` is adapted into that unified registry unless the team explicitly renames the same repository later.
+- Exactly one official registry exists; `plugins/tpfwb-registry` is adapted into that unified registry unless the team explicitly renames the same repository later.
 - The unified registry contains or generates core/backend, frontend, scheduler, worker, official plugin, compatibility, dependency, migration, advisory, trusted signing key, checksum, signature, and registry/manifest/lock/advisory schema metadata.
 - No separate production registries exist for core and plugins.
 - The registry keeps old compatible versions available for reproducible experiments.
 - The dependency resolver can choose latest compatible and specific older core/plugin versions.
 - Every instance includes a scheduled-jobs runner container.
-- Every instance has `selfhelp.instance.json` and `selfhelp.lock.json`.
+- Every instance has `tpfwb.instance.json` and `tpfwb.lock.json`.
 - Generated compose files configure log rotation for every long-running container.
 - Registry/manifest/lock/advisory/release/inventory/preflight files include schema/version fields and enforce major/minor compatibility rules.
 - If the official registry is unavailable, fresh install/update/plugin operations fail gracefully while existing instances keep running.

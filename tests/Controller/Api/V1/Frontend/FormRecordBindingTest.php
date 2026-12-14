@@ -15,7 +15,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -99,7 +98,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_foreign_upd', sharedA: true);
         $recordB = $this->submit($this->loginAsQaUser(), $world['pageB'], $world['sectionB'], 'b-original');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.upd@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.upd@tpfwb.test');
 
         $envelope = $this->update($editorToken, $world['pageA'], $world['sectionA'], $recordB, 'hijacked-through-A');
 
@@ -153,7 +152,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_foreign_del', sharedA: true);
         $recordB = $this->submit($this->loginAsQaUser(), $world['pageB'], $world['sectionB'], 'b-original');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.del@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.del@tpfwb.test');
 
         $envelope = $this->delete($editorToken, $world['pageA'], $world['deleteA'], $recordB);
 
@@ -193,7 +192,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_shared_del', sharedA: true);
         $record = $this->submit($this->loginAsQaUser(), $world['pageA'], $world['sectionA'], 'owned-by-qa');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.shared.del@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.shared.del@tpfwb.test');
 
         $this->assertEnvelopeSuccess($this->delete($editorToken, $world['pageA'], $world['deleteA'], $record));
 
@@ -309,7 +308,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $value = $this->em->getConnection()->fetchOne(
             'SELECT c.value FROM data_cells c INNER JOIN data_cols col ON col.id = c.id_data_cols '
-            . 'WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            . 'WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $fieldKey],
         );
 
@@ -346,28 +345,10 @@ final class FormRecordBindingTest extends QaWebTestCase
         return $managed;
     }
 
-    private function freshSection(Section $section): Section
-    {
-        $managed = $this->em->getRepository(Section::class)->find($section->getId());
-        self::assertInstanceOf(Section::class, $managed);
-
-        return $managed;
-    }
 
     private function setSectionField(Section $section, string $fieldName, string $content): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($this->freshSection($section));
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content);
     }
 
     private function subjectGroup(): Group

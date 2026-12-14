@@ -51,7 +51,8 @@ trait FieldValidatorTrait
         $invalidFieldIds = array_diff($fieldIds, $validFieldIds);
 
         if (!empty($invalidFieldIds)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'fields_not_in_page_type',
                 sprintf(
                     "Fields [%s] do not belong to page type ID %d",
                     implode(', ', $invalidFieldIds),
@@ -91,7 +92,8 @@ trait FieldValidatorTrait
         $invalidFieldIds = array_diff($fieldIds, $validFieldIds);
         
         if (!empty($invalidFieldIds)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'fields_not_in_style',
                 sprintf("Fields [%s] do not belong to style %d", 
                     implode(', ', $invalidFieldIds), 
                     $styleId

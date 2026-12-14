@@ -76,7 +76,7 @@ final class FormFileController extends AbstractController
         try {
             $zipPath = $this->formFileUploadService->buildZip($entries);
         } catch (ServiceException $e) {
-            return new Response($e->getMessage(), $e->getCode());
+            return new Response($e->displayText(), $e->getCode());
         } catch (\Throwable $e) {
             return $this->responseFormatter->formatThrowable($e);
         }

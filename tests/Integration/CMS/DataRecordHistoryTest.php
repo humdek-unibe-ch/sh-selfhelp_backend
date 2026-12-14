@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -123,10 +124,10 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         self::assertSame($editor, $top['actor']['id']);
 
         // Nothing was rewound: every earlier state can still be read.
-        self::assertSame('T2', $this->revisions->stateAt($recordId, 2)['title|1']->value);
-        self::assertSame('N3', $this->revisions->stateAt($recordId, 3)['note|1']->value);
-        self::assertSame('T1', $this->revisions->stateAt($recordId, 4)['title|1']->value);
-        self::assertSame('N1', $this->revisions->stateAt($recordId, 4)['note|1']->value);
+        self::assertSame('T2', $this->revisions->stateAt($recordId, 2)['title|0']->value);
+        self::assertSame('N3', $this->revisions->stateAt($recordId, 3)['note|0']->value);
+        self::assertSame('T1', $this->revisions->stateAt($recordId, 4)['title|0']->value);
+        self::assertSame('N1', $this->revisions->stateAt($recordId, 4)['note|0']->value);
     }
 
     public function testARestoreNeedsTheVersionThePersonSawAndRefusesAStaleOne(): void
@@ -198,7 +199,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
         self::assertSame(['extra'], array_column($changes, 'field_key'));
         self::assertSame('removed', $changes[0]['change']);
         self::assertSame('X', $changes[0]['before']);
-        self::assertSame('X', $this->revisions->stateAt($recordId, 2)['extra|1']->value, 'The removed value stays in the history.');
+        self::assertSame('X', $this->revisions->stateAt($recordId, 2)['extra|0']->value, 'The removed value stays in the history.');
     }
 
     public function testARestoreThatCannotBeAppliedChangesNothingAndNamesWhatBlocksIt(): void
@@ -379,21 +380,21 @@ final class DataRecordHistoryTest extends QaKernelTestCase
 
         // The current file is the second one; the first is history now.
         self::assertSame($second, $this->currentValue($recordId, 'doc'));
-        $file = $this->history->historicalFile($recordId, 1, 'doc', 1, 0, $allowed);
+        $file = $this->history->historicalFile($recordId, 1, 'doc', 0, 0, $allowed);
         self::assertNotNull($file);
         self::assertSame('first.txt', $file['name']);
         self::assertSame('qa first.txt', file_get_contents($file['absolutePath']));
 
         // Only the field, version, language and position that exist are reachable.
-        self::assertNull($this->history->historicalFile($recordId, 1, 'doc', 1, 1, $allowed), 'There is no second file.');
+        self::assertNull($this->history->historicalFile($recordId, 1, 'doc', 0, 1, $allowed), 'There is no second file.');
         self::assertNull($this->history->historicalFile($recordId, 1, 'doc', 2, 0, $allowed), 'There is no value in that language.');
-        self::assertNull($this->history->historicalFile($recordId, 1, 'title', 1, 0, $allowed), 'A text field names no file.');
-        self::assertNull($this->history->historicalFile($recordId, 1, 'secret', 1, 0, $allowed), 'A field the reader may not see is not reachable through its past.');
-        self::assertSame(404, $this->statusOf(fn () => $this->history->historicalFile($recordId, 9, 'doc', 1, 0, $allowed)));
+        self::assertNull($this->history->historicalFile($recordId, 1, 'title', 0, 0, $allowed), 'A text field names no file.');
+        self::assertNull($this->history->historicalFile($recordId, 1, 'secret', 0, 0, $allowed), 'A field the reader may not see is not reachable through its past.');
+        self::assertSame(404, $this->statusOf(fn () => $this->history->historicalFile($recordId, 9, 'doc', 0, 0, $allowed)));
 
         // Once the file is erased the history says so and delivery stops.
         unlink($this->absolute($first));
-        self::assertNull($this->history->historicalFile($recordId, 1, 'doc', 1, 0, $allowed));
+        self::assertNull($this->history->historicalFile($recordId, 1, 'doc', 0, 0, $allowed));
         $state = $this->history->state($recordId, 1, $allowed);
         $doc = array_values(array_filter($state['fields'], static fn (array $f): bool => $f['field_key'] === 'doc'));
         self::assertSame([['index' => 0, 'name' => 'first.txt', 'available' => false]], $doc[0]['files']);
@@ -406,7 +407,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
      */
     private function newUser(string $name): array
     {
-        $email = sprintf('qa.history.%s@selfhelp.test', $name);
+        $email = sprintf('qa.history.%s@tpfwb.test', $name);
         $user = $this->users->createUser($email, 'qa_history_' . $name);
 
         return [(int) $user->getId(), $email];
@@ -497,13 +498,13 @@ final class DataRecordHistoryTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
+        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]);
     }
 
     private function currentValue(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages IS NULL',
             ['id' => $recordId, 'k' => $fieldKey],
         );
 

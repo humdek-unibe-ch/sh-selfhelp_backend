@@ -66,7 +66,7 @@ final class DataGridFactory
     /**
      * Add a record.
      *
-     * @param array<string, string|array<int, string>> $cells field_key => value in the default language, or language id => value
+     * @param array<string, string|array<int, string>> $cells field_key => value (a cell with no language), or language id => value (one cell per language; the id 0 is the cell with no language next to translated ones)
      * @param string|null $timestamp UTC `Y-m-d H:i:s`; now when null
      * @param string $trigger `actionTriggerTypes` lookup code of the record (`finished`, `deleted`, ...); NULL when empty.
      *                        A `deleted` record also carries the deleted marker (`deleted_at`, contract C3), as a real delete writes both.
@@ -93,12 +93,14 @@ final class DataGridFactory
             if ($columnId === null) {
                 throw new \LogicException(sprintf('Unknown column "%s" for table %d.', $key, $tableId));
             }
-            $perLanguage = is_array($value) ? $value : [1 => $value];
+            // A plain value is a cell with no language; an array is one cell per language id (0: the cell with no language)
+            $perLanguage = is_array($value) ? $value : ['none' => $value];
             foreach ($perLanguage as $languageId => $text) {
+                $language = is_array($value) && (int) $languageId > 0 ? (int) $languageId : null;
                 $this->db->executeStatement(
                     'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, `value`) VALUES (:r, :c, :l, :v)',
-                    ['r' => $rowId, 'c' => $columnId, 'l' => $languageId, 'v' => $text],
-                    ['r' => ParameterType::INTEGER, 'c' => ParameterType::INTEGER, 'l' => ParameterType::INTEGER, 'v' => ParameterType::STRING]
+                    ['r' => $rowId, 'c' => $columnId, 'l' => $language, 'v' => $text],
+                    ['r' => ParameterType::INTEGER, 'c' => ParameterType::INTEGER, 'l' => $language === null ? ParameterType::NULL : ParameterType::INTEGER, 'v' => ParameterType::STRING]
                 );
             }
         }

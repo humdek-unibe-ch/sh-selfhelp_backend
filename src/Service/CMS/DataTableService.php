@@ -11,11 +11,12 @@ use App\Entity\DataCol;
 use App\Entity\DataRow;
 use App\Entity\DataTable;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\SectionProperty;
 use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
+use App\EventListener\DataTableAdminAccessListener;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\CmsPreferenceService;
@@ -30,6 +31,7 @@ use App\Service\Core\TransactionService;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Security\DataAccessSecurityService;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -38,9 +40,9 @@ use Symfony\Component\HttpFoundation\Response;
  * restore and erase lifecycle, listing and access. The columns of a table are
  * managed by {@see DataColumnAdminService}.
  *
- * The admin role is granted full CRUD on every newly-persisted DataTable by
- * {@see \App\EventListener\DataTableAdminAccessListener}, so no service in
- * this file needs to grant that permission explicitly.
+ * Doctrine persist paths grant via {@see DataTableAdminAccessListener}'s flush
+ * hooks. Race-safe raw inserts ({@see DataTableRepository::insertLiveIfAbsent()})
+ * call {@see DataTableAdminAccessListener::grantAccessFor()} when a row was created.
  */
 class DataTableService extends BaseService
 {
@@ -59,7 +61,16 @@ class DataTableService extends BaseService
         private readonly DeletedMarker $deletedMarker,
         private readonly UserContextService $userContext,
         private readonly PluginDomainEventDispatcher $domainEvents,
+        private readonly DataTableAdminAccessListener $dataTableAdminAccess,
     ) {
+    }
+
+    /**
+     * Grant admin/editor CRUD after a race-safe raw create (no Doctrine persist / onFlush).
+     */
+    public function grantAccessAfterRawCreate(DataTable $dataTable): void
+    {
+        $this->dataTableAdminAccess->grantAccessFor($dataTable);
     }
 
     /**
@@ -81,41 +92,43 @@ class DataTableService extends BaseService
         }
 
         $this->entityManager->beginTransaction();
-        
+
         try {
-            // Create new dataTable
-            $dataTable = new DataTable();
-            $dataTable->setName((string) $formName);
-            $dataTable->setTimestamp(new \DateTime());
-            
             $displayName = $this->getNameFieldContentFromSection($section);
-            if ($displayName !== null) {
-                $dataTable->setDisplayName($displayName);
+            ['id' => $id, 'created' => $created] = $this->dataTableRepository->insertLiveIfAbsent(
+                (string) $formName,
+                $displayName
+            );
+            $dataTable = $this->entityManager->find(DataTable::class, $id, LockMode::PESSIMISTIC_READ);
+            if (!$dataTable instanceof DataTable) {
+                throw new \RuntimeException(sprintf('No data table id for "%s"', (string) $formName));
             }
 
-            $this->entityManager->persist($dataTable);
-            $this->entityManager->flush();
-
-            // Log transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_INSERT,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $dataTable->getId()
-            );
+            if ($created) {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_INSERT,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $dataTable->getId()
+                );
+            }
 
             $this->entityManager->commit();
-            
-            // Invalidate cache after creating data table
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_DATA_TABLES)
-                ->invalidateAllListsInCategory();
-            
+
+            if ($created) {
+                // Raw INSERT bypasses onFlush; grant admin/editor access explicitly (F652 / F15).
+                $this->grantAccessAfterRawCreate($dataTable);
+                $this->cache
+                    ->withCategory(CacheService::CATEGORY_DATA_TABLES)
+                    ->invalidateAllListsInCategory();
+            }
+
             return $dataTable;
-            
+
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_create_datatable_form_section',
                 'Failed to create dataTable for form section: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'sectionId' => $section->getId()]
@@ -147,7 +160,7 @@ class DataTableService extends BaseService
         }
 
         if (!$dataTable) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         // Respect a manual lock: once an admin renames the table in the Data
@@ -186,7 +199,8 @@ class DataTableService extends BaseService
             
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_update_datatable_displayname',
                 'Failed to update dataTable displayName: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'sectionId' => $section->getId()]
@@ -262,7 +276,7 @@ class DataTableService extends BaseService
     {
         $qb = $this->entityManager->createQueryBuilder();
         $qb->select('sft')
-           ->from(SectionsFieldsTranslation::class, 'sft')
+           ->from(SectionProperty::class, 'sft')
            ->join('sft.field', 'f')
            ->where('sft.section = :section')
            ->andWhere('f.name = :fieldName')
@@ -270,7 +284,7 @@ class DataTableService extends BaseService
            ->setParameter('fieldName', 'name')
            ->setMaxResults(1);
 
-        /** @var SectionsFieldsTranslation|null $translation */
+        /** @var SectionProperty|null $translation */
         $translation = $qb->getQuery()->getOneOrNullResult();
 
         $content = $translation?->getContent();
@@ -327,7 +341,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_delete_datatable',
                 'Failed to delete dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
@@ -350,7 +365,7 @@ class DataTableService extends BaseService
     {
         $dataTable = $this->dataTableRepository->find($tableId);
         if (!$dataTable instanceof DataTable || !$dataTable->isDeleted()) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         $name = (string) $dataTable->getName();
@@ -375,7 +390,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_restore_datatable',
                 'Failed to restore dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableId' => $tableId]
@@ -406,7 +422,7 @@ class DataTableService extends BaseService
     {
         $dataTable = $this->dataTableRepository->find($tableId);
         if (!$dataTable instanceof DataTable) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
 
         $shownName = $dataTable->getDisplayName();
@@ -466,7 +482,8 @@ class DataTableService extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_erase_datatable',
                 'Failed to erase dataTable: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableId' => $tableId]
@@ -668,7 +685,8 @@ class DataTableService extends BaseService
             return true;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_update_data_table_display',
                 'Failed to update data table display name: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]

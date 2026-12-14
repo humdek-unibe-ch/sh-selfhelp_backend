@@ -17,6 +17,7 @@ use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\LegacyDataTableReader;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Tests\Support\AssertsServiceRefusal;
 use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,8 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class DataTableRepositoryNameRemapTest extends QaWebTestCase
 {
+    use AssertsServiceRefusal;
+
     private EntityManagerInterface $em;
     private LegacyDataTableReader $reader;
     private FormFieldKeyResolver $keys;
@@ -131,9 +134,12 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
 
         // Remap leaves unknown names alone; the engine then refuses the column
         // (it was not rewritten to a real field key).
-        $this->expectException(DataQueryException::class);
-        $this->expectExceptionMessage('Unknown column "no_such_input"');
-        $this->reader->getDataTableWithFilter($tableId, 0, "no_such_input = 'x'", true);
+        $refused = self::assertRefused(
+            fn () => $this->reader->getDataTableWithFilter($tableId, 0, "no_such_input = 'x'", true),
+            DataQueryException::ERROR,
+            'Unknown column "no_such_input"',
+        );
+        self::assertInstanceOf(DataQueryException::class, $refused);
     }
 
     private function addInput(Section $form, string $sectionName, string $inputName, int $position): Section

@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * End-to-end happy-path test for a standalone .shplugin staging
+ * End-to-end happy-path test for a standalone .tpfwbplugin staging
  * directory.
  *
  * Builds a tiny archive on disk:
@@ -54,7 +54,7 @@ final class PluginArchiveValidatorTest extends TestCase
             self::markTestSkipped('ext-sodium is required.');
         }
         $this->fs = new Filesystem();
-        $this->stagingDir = sys_get_temp_dir() . '/sh-archive-val-' . bin2hex(random_bytes(4));
+        $this->stagingDir = sys_get_temp_dir() . '/tpfwb-archive-val-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->stagingDir);
     }
 
@@ -67,9 +67,9 @@ final class PluginArchiveValidatorTest extends TestCase
 
     public function testValidatesStandaloneArchive(): void
     {
-        $pluginId = 'sh-standalone-test';
+        $pluginId = 'tpfwb-standalone-test';
         $pluginVersion = '1.0.0';
-        $composerPackage = 'humdek/sh-standalone-test';
+        $composerPackage = 'humdek/tpfwb-standalone-test';
 
         $kp = sodium_crypto_sign_keypair();
         $publicKey = base64_encode(sodium_crypto_sign_publickey($kp));
@@ -125,7 +125,7 @@ final class PluginArchiveValidatorTest extends TestCase
             'name' => 'Standalone Test',
             'version' => $pluginVersion,
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'backend' => [
                 'bundleClass' => 'Humdek\\StandaloneTestBundle\\HumdekStandaloneTestBundle',
                 'composer' => ['package' => $composerPackage, 'version' => $pluginVersion],
@@ -161,7 +161,7 @@ final class PluginArchiveValidatorTest extends TestCase
             'composer' => ['package' => $composerPackage, 'version' => $pluginVersion],
             'runtime' => ['entrypointUrl' => 'artifacts/plugin.esm.js', 'format' => 'esm'],
             'checksums' => ['frontendEsm' => $esmChecksum],
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'archive' => [
                 'mode' => 'standalone',
                 'backend' => [

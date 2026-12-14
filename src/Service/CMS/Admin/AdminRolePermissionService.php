@@ -53,7 +53,7 @@ class AdminRolePermissionService extends BaseService
             ->getItem($cacheKey, function () use ($roleId) {
                 $role = $this->entityManager->getRepository(Role::class)->find($roleId);
                 if (!$role || $role->isDeleted()) {
-                    throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
                 }
 
                 return array_map(AdminPermissionCatalogService::formatPermissionForResponse(...), $role->getPermissions()->toArray());
@@ -72,7 +72,7 @@ class AdminRolePermissionService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || $role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->guard->assertMayMutateRole($callerId, $role);
@@ -128,7 +128,7 @@ class AdminRolePermissionService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || $role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->guard->assertMayMutateRole($callerId, $role);
@@ -196,7 +196,7 @@ class AdminRolePermissionService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || $role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->guard->assertMayMutateRole($callerId, $role);
@@ -248,7 +248,7 @@ class AdminRolePermissionService extends BaseService
         foreach ($permissionIds as $id) {
             $permission = $this->callerHoldings->findPermissionById($id);
             if (!$permission instanceof Permission) {
-                throw new ServiceException('Permission not found: ' . $id, Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('permission_not_found', 'Permission not found: ' . $id, Response::HTTP_NOT_FOUND);
             }
             $ids[$id] = true;
             $implied = $this->callerHoldings->impliedReadOf($permission->getName());
@@ -283,7 +283,7 @@ class AdminRolePermissionService extends BaseService
         foreach ($permissionIds as $id) {
             $permission = $this->callerHoldings->findPermissionById($id);
             if (!$permission instanceof Permission) {
-                throw new ServiceException('Permission not found: ' . $id, Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('permission_not_found', 'Permission not found: ' . $id, Response::HTTP_NOT_FOUND);
             }
             $name = $permission->getName();
             $parts = explode('.', $name);
@@ -348,7 +348,7 @@ class AdminRolePermissionService extends BaseService
         foreach ($permissionIds as $permissionId) {
             $permission = $this->callerHoldings->findPermissionById($permissionId);
             if (!$permission instanceof Permission) {
-                throw new ServiceException('Permission not found: ' . $permissionId, Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('permission_not_found', 'Permission not found: ' . $permissionId, Response::HTTP_NOT_FOUND);
             }
             $role->addPermission($permission);
         }

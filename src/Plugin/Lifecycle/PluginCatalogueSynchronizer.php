@@ -13,6 +13,7 @@ use App\Entity\Plugin\Plugin;
 use App\Plugin\Lookup\LookupExtensionPolicy;
 use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\RoleRevisionAdapter;
 use App\Service\Revision\RevisionRecorder;
@@ -55,6 +56,10 @@ use Doctrine\DBAL\Connection;
  *     longer lists. Styles,
  *     fields, field types and style groups are never removed on update,
  *     because sections may still use them.
+ *   - The five settings of a section ({@see SectionSettings}) belong to
+ *     every style (rule 5.2a): a manifest need not list them, each style
+ *     gets them, and the end of every sync links them to any style that
+ *     still misses one. No sync removes them.
  */
 final class PluginCatalogueSynchronizer
 {
@@ -84,7 +89,7 @@ final class PluginCatalogueSynchronizer
             // F248: first give back the rows this plugin owned before its last uninstall.
             $reclaimed = $this->ownership->reclaim($context->pluginId, $context->pluginRowId);
 
-            return [
+            $counts = [
                 'reclaimed' => $reclaimed,
                 'style_groups' => $this->syncStyleGroups($context, $manifest->getStyleGroups()),
                 'field_types' => $this->syncFieldTypes($context, $manifest->getFieldTypes()),
@@ -97,6 +102,11 @@ final class PluginCatalogueSynchronizer
                     ? $this->syncLookups($context, $manifest->getLookupExtensions())
                     : 0,
             ];
+
+            // Rule 5.2a: every style carries the five settings of a section, also a style a plugin migration inserted itself.
+            $this->linkSettingsFieldsToEveryStyle();
+
+            return $counts;
         });
     }
 
@@ -165,7 +175,7 @@ final class PluginCatalogueSynchronizer
 
             $values = [
                 'id_field_types' => $typeId,
-                'display' => self::optionalBool($field, 'translatable') ? 1 : 0,
+                'translatable' => self::optionalBool($field, 'translatable') ? 1 : 0,
                 'config' => self::encodeConfig($field, $context, $name),
             ];
             $row = $this->fetchRow('SELECT id, id_plugins FROM fields WHERE name = :name', ['name' => $name]);
@@ -232,6 +242,7 @@ final class PluginCatalogueSynchronizer
                 $styleId = $row['id'];
             }
 
+            $this->linkSettingsFields($styleId);
             if (array_key_exists('fields', $style) && is_array($style['fields'])) {
                 $this->syncStyleFields($context, $name, $styleId, $style['fields']);
             }
@@ -298,15 +309,49 @@ final class PluginCatalogueSynchronizer
             $keptFieldIds[] = $field['id'];
         }
 
-        $sql = 'DELETE FROM rel_fields_styles WHERE id_styles = :style';
-        $params = ['style' => $styleId];
-        $types = [];
+        // The five settings of a section belong to every style, the manifest lists them or not
+        $sql = 'DELETE FROM rel_fields_styles WHERE id_styles = :style'
+            . ' AND id_fields NOT IN (SELECT id FROM fields WHERE name IN (:settings))';
+        $params = ['style' => $styleId, 'settings' => SectionSettings::NAMES];
+        $types = ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING];
         if ($keptFieldIds !== []) {
             $sql .= ' AND id_fields NOT IN (:kept)';
             $params['kept'] = $keptFieldIds;
             $types['kept'] = \Doctrine\DBAL\ArrayParameterType::INTEGER;
         }
         $this->connection->executeStatement($sql, $params, $types);
+    }
+
+    /**
+     * The five settings of a section ({@see SectionSettings}) are fields every style carries: link them to the style
+     * of a plugin as well, with the help text the links of the core styles have. A link that exists stays as it is.
+     */
+    private function linkSettingsFields(int $styleId): void
+    {
+        $this->connection->executeStatement(
+            'INSERT IGNORE INTO rel_fields_styles (id_styles, id_fields, default_value, help, disabled, hidden, title) '
+            . 'SELECT :style, f.id, NULL, MAX(rfs.help), 0, 0, NULL FROM fields f '
+            . 'LEFT JOIN rel_fields_styles rfs ON rfs.id_fields = f.id WHERE f.name IN (:settings) GROUP BY f.id',
+            ['style' => $styleId, 'settings' => SectionSettings::NAMES],
+            ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING],
+        );
+    }
+
+    /**
+     * Rule 5.2a, the end of every sync: a style of `styles` that still misses one of the five settings gets the link
+     * (a plugin migration that inserts its style itself does not know the settings). A link that exists stays as it is;
+     * the help text is the one the links of the core styles have.
+     */
+    private function linkSettingsFieldsToEveryStyle(): void
+    {
+        $this->connection->executeStatement(
+            'INSERT IGNORE INTO rel_fields_styles (id_styles, id_fields, default_value, help, disabled, hidden, title) '
+            . 'SELECT s.id, f.id, NULL, h.help, 0, 0, NULL FROM styles s CROSS JOIN fields f '
+            . 'LEFT JOIN (SELECT id_fields, MAX(help) AS help FROM rel_fields_styles GROUP BY id_fields) h ON h.id_fields = f.id '
+            . 'WHERE f.name IN (:settings)',
+            ['settings' => SectionSettings::NAMES],
+            ['settings' => \Doctrine\DBAL\ArrayParameterType::STRING],
+        );
     }
 
     /** @param array<int, array<string,mixed>> $permissions */
@@ -419,6 +464,7 @@ final class PluginCatalogueSynchronizer
     private function syncLookups(PluginCatalogueContext $context, array $blocks): int
     {
         $keptIds = [];
+        $resourceTypes = [];
         foreach ($blocks as $block) {
             $typeCode = self::requiredString($block, 'typeCode', $context, 'lookups.extends');
             $ownership = self::requiredString($block, 'ownership', $context, 'lookups.extends');
@@ -464,6 +510,9 @@ final class PluginCatalogueSynchronizer
                     'lookup_value' => self::optionalString($entry, 'value'),
                     'lookup_description' => self::optionalString($entry, 'description'),
                 ];
+                if ($typeCode === LookupService::RESOURCE_TYPES) {
+                    $resourceTypes[] = ['code' => $code, 'value' => $values['lookup_value']];
+                }
                 $row = $this->fetchRow(
                     'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
                     ['type' => $typeCode, 'code' => $code]
@@ -488,12 +537,17 @@ final class PluginCatalogueSynchronizer
                 $keptIds[] = $row['id'];
             }
         }
+        $declared = count($keptIds);
+        $keptIds = [...$keptIds, ...$this->syncDerivedKinds($context, $resourceTypes)];
 
         // An entry a job or an action still points at stays (inert) until a purge: those foreign keys are RESTRICT, because
-        // an update must never erase the history of what ran on it (F284, F341).
+        // an update must never erase the history of what ran on it (F284, F341). The same for a text owner kind or a
+        // journal kind that a text or a version still uses (D263).
         $sql = 'DELETE FROM lookups WHERE id_plugins = :plugin'
             . ' AND NOT EXISTS (SELECT 1 FROM scheduled_jobs sj WHERE sj.id_job_types = lookups.id OR sj.id_job_status = lookups.id)'
-            . ' AND NOT EXISTS (SELECT 1 FROM actions ac WHERE ac.id_action_trigger_types = lookups.id)';
+            . ' AND NOT EXISTS (SELECT 1 FROM actions ac WHERE ac.id_action_trigger_types = lookups.id)'
+            . ' AND NOT EXISTS (SELECT 1 FROM texts t WHERE t.id_text_owner_kinds = lookups.id)'
+            . ' AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.id_revision_kinds = lookups.id)';
         $params = ['plugin' => $context->pluginRowId];
         $types = [];
         if ($keptIds !== []) {
@@ -503,7 +557,54 @@ final class PluginCatalogueSynchronizer
         }
         $this->connection->executeStatement($sql, $params, $types);
 
-        return count($keptIds);
+        return $declared;
+    }
+
+    /**
+     * The text owner kind and the journal kind (`res:<type>`) of each resource type the plugin declares (D263). A
+     * manifest never declares them (policy closed); a row an uninstall left without owner is adopted, so its id stays.
+     *
+     * @param list<array{code: string, value: ?string}> $resourceTypes
+     * @return list<int> the ids of the rows, kept by the sync
+     */
+    private function syncDerivedKinds(PluginCatalogueContext $context, array $resourceTypes): array
+    {
+        $ids = [];
+        foreach ($resourceTypes as $type) {
+            $code = 'res:' . $type['code'];
+            foreach ([
+                LookupService::TEXT_OWNER_KINDS => 'Texts of the items of plugin resource type ' . $type['code'],
+                LookupService::REVISION_KINDS => 'History of the items of plugin resource type ' . $type['code'],
+            ] as $group => $description) {
+                $row = $this->fetchRow(
+                    'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
+                    ['type' => $group, 'code' => $code]
+                );
+                if ($row === null) {
+                    $this->connection->insert('lookups', [
+                        'type_code' => $group,
+                        'lookup_code' => $code,
+                        'lookup_value' => $type['value'],
+                        'lookup_description' => $description,
+                        'id_plugins' => $context->pluginRowId,
+                    ]);
+                    $ids[] = (int) $this->connection->lastInsertId();
+                    continue;
+                }
+                if ($row['id_plugins'] !== null && $row['id_plugins'] !== $context->pluginRowId) {
+                    throw new \InvalidArgumentException(sprintf(
+                        'Plugin "%s" lookup entry "%s/%s" already exists and belongs to another plugin.',
+                        $context->pluginId,
+                        $group,
+                        $code
+                    ));
+                }
+                $this->connection->update('lookups', ['id_plugins' => $context->pluginRowId], ['id' => $row['id']]);
+                $ids[] = $row['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**

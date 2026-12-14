@@ -54,18 +54,18 @@ class AdminUserCsv
     {
         $extension = strtolower($file->getClientOriginalExtension());
         if ($extension !== 'csv') {
-            throw new ServiceException('Only .csv files are supported', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('csv_only', 'Only .csv files are supported', Response::HTTP_BAD_REQUEST);
         }
 
         $handle = fopen($file->getPathname(), 'r');
         if ($handle === false) {
-            throw new ServiceException('Could not read the uploaded file', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('file_unreadable', 'Could not read the uploaded file', Response::HTTP_BAD_REQUEST);
         }
 
         try {
             $header = fgetcsv($handle, escape: '');
             if (!is_array($header)) {
-                throw new ServiceException('The CSV file is empty', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('csv_file_empty', 'The CSV file is empty', Response::HTTP_BAD_REQUEST);
             }
 
             // Strip a UTF-8 BOM so a spreadsheet-exported file's first header
@@ -77,7 +77,8 @@ class AdminUserCsv
 
             $missing = array_diff(self::IMPORT_COLUMNS, $header);
             if (!empty($missing)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'missing_csv_column',
                     'Missing required CSV column(s): ' . implode(', ', $missing),
                     Response::HTTP_BAD_REQUEST
                 );

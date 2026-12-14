@@ -90,14 +90,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/scheduled_jobs');
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -121,14 +114,7 @@ class AdminScheduledJobController extends AbstractController
                 'responses/admin/scheduled_jobs/job_types'
             );
         } catch (\Exception $e) {
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -174,14 +160,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($job, 'responses/admin/scheduled_jobs/scheduled_job');
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -203,14 +182,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/scheduled_job');
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -256,14 +228,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/scheduled_jobs/scheduled_job');
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -280,14 +245,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($res, null, $res ? Response::HTTP_OK : Response::HTTP_NOT_FOUND);
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -305,14 +263,7 @@ class AdminScheduledJobController extends AbstractController
             return $this->responseFormatter->formatSuccess($transactions,  'responses/admin/scheduled_jobs/job_transactions');
         } catch (\Exception $e) {
             // Ensure we only use valid HTTP status codes
-            $statusCode = $e->getCode();
-            if ($statusCode < 100 || $statusCode > 599) {
-                $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError(
-                $e->getMessage(),
-                $statusCode
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 } 

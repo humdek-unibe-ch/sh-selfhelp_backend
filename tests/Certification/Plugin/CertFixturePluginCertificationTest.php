@@ -15,7 +15,7 @@ use App\Tests\Certification\InstallLifecycleCertificationTestCase;
  * Concrete certification proving {@see InstallLifecycleCertificationTestCase}
  * end-to-end against a synthetic fixture plugin (Slice 8B).
  *
- * Uses a DEDICATED plugin id (`sh2-shp-cert-fixture`) so it never collides
+ * Uses a DEDICATED plugin id (`tpfwb-pl-cert-fixture`) so it never collides
  * with the doctor-test fixture exercised by ManagedModeInstallTest — both
  * suites can run together. The manifest is `trustLevel=untrusted` with only
  * the `frontendStyles` capability, so the test-env signature verifier accepts
@@ -26,7 +26,7 @@ use App\Tests\Certification\InstallLifecycleCertificationTestCase;
  */
 final class CertFixturePluginCertificationTest extends InstallLifecycleCertificationTestCase
 {
-    private const PLUGIN_ID = 'sh2-shp-cert-fixture';
+    private const PLUGIN_ID = 'tpfwb-pl-cert-fixture';
     private const PLUGIN_VERSION = '1.0.0';
 
     protected function pluginId(): string
@@ -42,10 +42,10 @@ final class CertFixturePluginCertificationTest extends InstallLifecycleCertifica
     protected function pluginManifest(): array
     {
         // Track the CMS's own SDK version so the fixture never drifts out of
-        // compatibility when the host bumps it. The selfhelp constraint has no
+        // compatibility when the host bumps it. The tpfwb constraint has no
         // ceiling for the same reason: a closed range such as `>=0.1.0 <0.2.0`
         // blocks every later minor (core 0.2.0 refused this fixture with a 422).
-        $sdkVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.plugin_api_version'));
+        $sdkVersion = $this->coerceString(self::getContainer()->getParameter('tpfwb.plugin_api_version'));
 
         return [
             'id' => self::PLUGIN_ID,
@@ -53,9 +53,9 @@ final class CertFixturePluginCertificationTest extends InstallLifecycleCertifica
             'version' => self::PLUGIN_VERSION,
             'pluginApiVersion' => $sdkVersion,
             'description' => 'Synthetic plugin used only by the install-lifecycle certification base.',
-            'author' => ['name' => 'SelfHelp Test Harness'],
+            'author' => ['name' => 'TPF Workbench Test Harness'],
             'license' => 'MPL-2.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'frontend' => [
                 'runtime' => [
                     'entrypoint' => '/plugin-artifacts/' . self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '/plugin.esm.js',

@@ -1,8 +1,8 @@
-# `selfhelp.plugins.lock.json` — the plugin lock file
+# `tpfwb.plugins.lock.json` — the plugin lock file
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (capability names).
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -10,7 +10,7 @@ Single source of truth for what is **actually installed**. Written
 atomically by [`PluginLockFileWriter`](../../src/Plugin/Lifecycle/PluginLockFileWriter.php)
 after every plugin operation succeeds; read by
 [`PluginLockFileReader`](../../src/Plugin/Lifecycle/PluginLockFileReader.php),
-the `selfhelp:plugin:doctor` command, and the CI workflows.
+the `tpfwb:plugin:doctor` command, and the CI workflows.
 
 ## Schema
 
@@ -26,16 +26,16 @@ The canonical JSON Schema lives at
     "pluginApiVersion": "0.1.0"
   },
   "plugins": {
-    "sh2-shp-survey-js": {
-      "id": "sh2-shp-survey-js",
+    "tpfwb-pl-survey_js": {
+      "id": "tpfwb-pl-survey_js",
       "version": "1.0.0",
       "pluginApiVersion": "0.1.0",
       "trustLevel": "untrusted",
       "installMode": "managed",
-      "backendPackage": "humdek/sh2-shp-survey-js",
+      "backendPackage": "humdek/tpfwb-pl-survey_js",
       "frontend": {
-        "runtimeUrl": "/plugin-artifacts/sh2-shp-survey-js-1.0.0/plugin.esm.js",
-        "stylesheetUrl": "/plugin-artifacts/sh2-shp-survey-js-1.0.0/plugin.css",
+        "runtimeUrl": "/plugin-artifacts/tpfwb-pl-survey_js-1.0.0/plugin.esm.js",
+        "stylesheetUrl": "/plugin-artifacts/tpfwb-pl-survey_js-1.0.0/plugin.css",
         "integrity": "sha384-...",
         "format": "esm"
       },
@@ -76,7 +76,7 @@ migration set has drifted (e.g. a class was rewritten after publish).
    id, the lock's `version` matches the DB's `version`.
 
 Either drift is **always** an admin-visible warning. The fix is to run
-`php bin/console selfhelp:plugin:repair --plugin=<id>` which rewrites
+`php bin/console tpfwb:plugin:repair --plugin=<id>` which rewrites
 the lock from the DB.
 
 ## When is the lock file regenerated?
@@ -110,7 +110,7 @@ overwrite your changes. If you need to repair from a broken state,
 use:
 
 ```bash
-php bin/console selfhelp:plugin:repair --plugin=<id>
+php bin/console tpfwb:plugin:repair --plugin=<id>
 ```
 
 …which is the only supported path for fixing a drifted lock.
@@ -120,4 +120,4 @@ php bin/console selfhelp:plugin:repair --plugin=<id>
 - [Install modes](./install-modes.md)
 - [Plugin operations & rollback](./plugin-operations-and-rollback.md)
 - [Registry & channels](./registry-and-channels.md)
-- Schema parity with the TypeScript mirror in `@selfhelp/shared`
+- Schema parity with the TypeScript mirror in `@tpfwb/shared`

@@ -16,7 +16,7 @@ use App\Plugin\Logic\JsonLogicOperationInterface;
  * ({@see QaUsersPluginFixture}): it answers twice its first argument. A pure
  * function of its arguments, as every operation must be.
  *
- * `autoconfigure` tags it `selfhelp.plugin.json_logic_operation` (declared on the
+ * `autoconfigure` tags it `tpfwb.plugin.json_logic_operation` (declared on the
  * interface), which puts it into the real
  * {@see \App\Plugin\Logic\JsonLogicOperationRegistrar}. Whether the condition
  * engine knows it depends only on the manifest of an enabled plugin declaring it.

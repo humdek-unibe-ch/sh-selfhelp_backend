@@ -156,6 +156,46 @@ class PageRepository extends ServiceEntityRepository
     }
 
     /**
+     * The properties of every published page, `page id => property name => value`, read from the live copy on the page
+     * (`pages.published_json`) like {@see fetchPublishedPageFields()}. A page that is not published, or is marked
+     * deleted, has no entry. Never reads the journal (rule 5.6b).
+     *
+     * @param list<int> $pageIds
+     * @return array<int, array<string, string>>
+     */
+    public function fetchPublishedPageProperties(array $pageIds): array
+    {
+        if ($pageIds === []) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT p.id AS page_id, JSON_EXTRACT(p.published_json, '$.page.properties') AS properties"
+            . ' FROM pages p'
+            . ' WHERE p.id IN (:ids) AND p.published_json IS NOT NULL AND p.published_version IS NOT NULL AND p.deleted_at IS NULL',
+            ['ids' => $pageIds],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+
+        $result = [];
+        foreach ($rows as $row) {
+            if (!is_numeric($row['page_id'])) {
+                continue;
+            }
+            $decoded = is_string($row['properties']) ? json_decode($row['properties'], true) : null;
+            $properties = [];
+            foreach (is_array($decoded) ? $decoded : [] as $name => $content) {
+                if (is_string($name) && is_scalar($content)) {
+                    $properties[$name] = (string) $content;
+                }
+            }
+            $result[(int) $row['page_id']] = $properties;
+        }
+
+        return $result;
+    }
+
+    /**
      * @param array<string, mixed> $criteria
      * @return array<string, mixed>
      */

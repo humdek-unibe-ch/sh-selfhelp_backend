@@ -169,7 +169,7 @@ class AdminRoleService extends BaseService
             ->getItem($cacheKey, function () use ($roleId) {
                 $role = $this->entityManager->getRepository(Role::class)->find($roleId);
                 if (!$role || $role->isDeleted()) {
-                    throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
                 }
 
                 return $this->formatRoleForDetail($role);
@@ -187,7 +187,8 @@ class AdminRoleService extends BaseService
 
         try {
             if (array_key_exists('is_superuser', $roleData)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'superuser_flag_read_only',
                     'The is_superuser flag cannot be changed through the API.',
                     Response::HTTP_BAD_REQUEST
                 );
@@ -259,11 +260,12 @@ class AdminRoleService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || $role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             if (array_key_exists('is_superuser', $roleData)) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'superuser_flag_read_only',
                     'The is_superuser flag cannot be changed through the API.',
                     Response::HTTP_BAD_REQUEST
                 );
@@ -282,7 +284,7 @@ class AdminRoleService extends BaseService
                 if ($newName !== $role->getName()) {
                     $existing = $this->entityManager->getRepository(Role::class)->findOneBy(['name' => $newName, 'deletedAt' => null]);
                     if ($existing instanceof Role && $existing->getId() !== $role->getId()) {
-                        throw new ServiceException('Role name already exists', Response::HTTP_CONFLICT);
+                        throw ServiceException::withText('role_name_taken', 'Role name already exists', Response::HTTP_CONFLICT);
                     }
                     $role->setName($newName);
                 }
@@ -347,11 +349,12 @@ class AdminRoleService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || $role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             if ($role->isSuperuser()) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'role_full_access',
                     'This role holds full access and cannot be deleted.',
                     Response::HTTP_CONFLICT
                 );
@@ -410,7 +413,7 @@ class AdminRoleService extends BaseService
         try {
             $role = $this->entityManager->getRepository(Role::class)->find($roleId);
             if (!$role || !$role->isDeleted()) {
-                throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
             }
 
             $this->guard->assertMayMutateRole($callerId, $role);
@@ -465,7 +468,7 @@ class AdminRoleService extends BaseService
     public function getRoleHistory(int $roleId, int $page = 1, int $pageSize = 20): array
     {
         if (!$this->entityManager->getRepository(Role::class)->find($roleId)) {
-            throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
         }
 
         return $this->revisionHistory->page(RoleRevisionAdapter::KIND, $roleId, $page, $pageSize);
@@ -549,13 +552,13 @@ class AdminRoleService extends BaseService
     private function validateRoleData(array $data): void
     {
         if (empty($data['name'])) {
-            throw new ServiceException('Role name is required', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('role_name_required', 'Role name is required', Response::HTTP_BAD_REQUEST);
         }
 
         $existingRole = $this->entityManager->getRepository(Role::class)
             ->findOneBy(['name' => $data['name'], 'deletedAt' => null]);
         if ($existingRole) {
-            throw new ServiceException('Role name already exists', Response::HTTP_CONFLICT);
+            throw ServiceException::withText('role_name_taken', 'Role name already exists', Response::HTTP_CONFLICT);
         }
     }
 }

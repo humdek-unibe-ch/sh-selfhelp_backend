@@ -1,18 +1,18 @@
 {
-    "pluginId": "sh2-shp-survey-js",
+    "pluginId": "tpfwb-pl-survey_js",
     "version": "0.1.0",
-    "manifestUrl": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/manifests/sh2-shp-survey-js-0.1.0.json",
+    "manifestUrl": "https://humdek-unibe-ch.github.io/tpfwb-registry/manifests/tpfwb-pl-survey_js-0.1.0.json",
     "composer": {
-        "package": "humdek/sh2-shp-survey-js",
+        "package": "humdek/tpfwb-pl-survey_js",
         "version": "0.1.0",
         "repository": {
             "type": "vcs",
-            "url": "https://github.com/humdek-unibe-ch/sh2-shp-survey-js"
+            "url": "https://github.com/humdek-unibe-ch/tpfwb-pl-survey_js"
         }
     },
     "runtime": {
-        "entrypointUrl": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/artifacts/sh2-shp-survey-js-0.1.0/plugin.esm.js",
-        "stylesheetUrl": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/artifacts/sh2-shp-survey-js-0.1.0/plugin.css",
+        "entrypointUrl": "https://humdek-unibe-ch.github.io/tpfwb-registry/artifacts/tpfwb-pl-survey_js-0.1.0/plugin.esm.js",
+        "stylesheetUrl": "https://humdek-unibe-ch.github.io/tpfwb-registry/artifacts/tpfwb-pl-survey_js-0.1.0/plugin.css",
         "format": "esm",
         "integrity": "sha384-AAAA"
     },
@@ -21,7 +21,7 @@
         "frontendCss": "sha256-2ab1def"
     },
     "compatibility": {
-        "selfhelp": ">=0.1.0 <0.2.0",
+        "tpfwb": ">=0.1.0 <0.2.0",
         "php": "^8.4",
         "node": "^22",
         "react": "^19",

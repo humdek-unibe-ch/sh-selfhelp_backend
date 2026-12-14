@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Wraps `PluginInstaller::finalize()` / `PluginUpdater::finalize()` /
  * `PluginUninstaller::finalize()` / `PluginPurger::finalize()` so the
- * `selfhelp:plugin:run-operation` CLI command can finalize an operation
+ * `tpfwb:plugin:run-operation` CLI command can finalize an operation
  * after a managed-mode operator has executed composer + migrations by
  * hand. The Messenger worker never goes through this service — it calls
  * the lifecycle orchestrators directly. Keeping these methods off
@@ -77,7 +77,8 @@ final class PluginCliFinalizer
     {
         $op = $this->operations->find($operationId);
         if (!$op instanceof PluginOperation) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'plugin_operation_not_found',
                 sprintf('Plugin operation #%d not found.', $operationId),
                 Response::HTTP_NOT_FOUND,
             );

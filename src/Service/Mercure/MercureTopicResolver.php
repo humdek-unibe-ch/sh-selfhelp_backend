@@ -15,7 +15,7 @@ namespace App\Service\Mercure;
  *
  * Mercure treats topics as opaque IRIs — they do not need to resolve to a
  * real resource, but the spec strongly recommends URL-shaped identifiers so
- * that wildcard subscriptions (e.g. `https://selfhelp.app/users/{id}/impersonation`)
+ * that wildcard subscriptions (e.g. `https://tpfwb.app/users/{id}/impersonation`)
  * remain unambiguous.
  *
  * Centralising the topic format here keeps publishers (Doctrine listeners,
@@ -25,7 +25,7 @@ namespace App\Service\Mercure;
  *
  * The base IRI prefix comes from `%mercure.topic.prefix%`, which is wired in
  * `config/services.yaml` from `MERCURE_TOPIC_PREFIX` (default
- * `https://selfhelp.app`). It is purely a namespace — no DNS lookup ever
+ * `https://tpfwb.app`). It is purely a namespace — no DNS lookup ever
  * happens against it.
  */
 final class MercureTopicResolver
@@ -58,7 +58,7 @@ final class MercureTopicResolver
     /**
      * Per-user system-update progress topic.
      *
-     * A CMS admin requests an update for THIS instance; the SelfHelp Manager
+     * A CMS admin requests an update for THIS instance; the TPF Workbench Manager
      * then drains it and writes back lifecycle states + `steps` + a progress
      * percent (see {@see \App\Entity\System\SystemUpdateOperation}). Each such
      * persistence is published as a `system-update` event to the REQUESTER's

@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\DataQuery;
 
-use App\Entity\Language;
+use App\Entity\DataCell;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 
@@ -45,12 +45,12 @@ final class QueryPlan
     private ?string $entryDateExpression = null;
 
     /**
-     * @param list<int> $chain the languages a cell is read from, in order: the requested language,
-     *                         the language-independent row, the effective default language
+     * @param list<int> $chain the language keys a cell is read from, in order: the requested language,
+     *                         0 (the cell without a language), the effective default language
      */
     public function __construct(
         public readonly string $timezone,
-        public readonly array $chain = [Language::INDEPENDENT_ID],
+        public readonly array $chain = [DataCell::NO_LANGUAGE_KEY],
     ) {
     }
 

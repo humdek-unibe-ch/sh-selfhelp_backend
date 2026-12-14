@@ -31,7 +31,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Reference golden workflow for the SelfHelp backend: a form submission that
+ * Reference golden workflow for the TPF Workbench backend: a form submission that
  * triggers an action, which plans a job, which executes and produces a
  * domain-visible side effect — all without any real outbound traffic.
  *

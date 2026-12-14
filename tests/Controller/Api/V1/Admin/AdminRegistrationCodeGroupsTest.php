@@ -90,7 +90,7 @@ final class AdminRegistrationCodeGroupsTest extends QaWebTestCase
         $registered = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', '/cms-api/v1/auth/register', [
                 'page_id' => $this->registerPageId($em),
-                'email' => 'qa_regcode_groups@selfhelp.test',
+                'email' => 'qa_regcode_groups@tpfwb.test',
                 'code' => $code,
             ]),
             Response::HTTP_CREATED,
@@ -99,7 +99,7 @@ final class AdminRegistrationCodeGroupsTest extends QaWebTestCase
 
         $memberOf = $em->getConnection()->fetchFirstColumn(
             'SELECT ug.id_groups FROM rel_groups_users ug JOIN users u ON u.id = ug.id_users WHERE u.email = :email',
-            ['email' => 'qa_regcode_groups@selfhelp.test'],
+            ['email' => 'qa_regcode_groups@tpfwb.test'],
         );
         $memberIds = array_map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : 0, $memberOf);
         self::assertContains($idA, $memberIds, 'The user joined the first group of the code.');

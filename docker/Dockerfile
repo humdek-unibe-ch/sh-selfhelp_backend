@@ -3,18 +3,18 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# SelfHelp backend production images. One multi-stage build, three published targets
+# TPF Workbench backend production images. One multi-stage build, three published targets
 # (the names + digests the unified registry's core release points at):
 #
-#   docker build --target backend   -f docker/Dockerfile -t selfhelp-backend   .
-#   docker build --target worker    -f docker/Dockerfile -t selfhelp-worker    .
-#   docker build --target scheduler -f docker/Dockerfile -t selfhelp-scheduler .
+#   docker build --target backend   -f docker/Dockerfile -t tpfwb-backend   .
+#   docker build --target worker    -f docker/Dockerfile -t tpfwb-worker    .
+#   docker build --target scheduler -f docker/Dockerfile -t tpfwb-scheduler .
 #
 # Published by .github/workflows/docker-release.yml as
-#   ghcr.io/humdek-unibe-ch/selfhelp-{backend,worker,scheduler}:<version>.
+#   ghcr.io/humdek-unibe-ch/tpfwb-{backend,worker,scheduler}:<version>.
 #
 # The web app is served by FrankenPHP (Caddy + PHP, no hand-written nginx/caddy
-# config) on :8080 behind the SelfHelp Manager's Traefik proxy. The worker runs the
+# config) on :8080 behind the TPF Workbench Manager's Traefik proxy. The worker runs the
 # Symfony Messenger `plugin_ops` consumer; the scheduler runs the due-jobs loop.
 
 ARG FRANKENPHP_VERSION=1-php8.4
@@ -28,7 +28,7 @@ ENV APP_ENV=prod \
     COMPOSER_NO_INTERACTION=1 \
     # Marks this runtime as a production Docker image so the admin system page
     # can distinguish it from a source/dev checkout (SystemInstanceService).
-    SELFHELP_DEPLOYMENT=docker
+    TPFWB_DEPLOYMENT=docker
 
 WORKDIR /app
 
@@ -93,7 +93,7 @@ CMD ["php", "bin/console", "messenger:consume", "plugin_ops", "--time-limit=3600
 FROM base AS scheduler
 
 COPY --from=vendor --chown=www-data:www-data /app /app
-COPY --chmod=0755 docker/scheduler/prod-entrypoint.sh /usr/local/bin/selfhelp-scheduler
+COPY --chmod=0755 docker/scheduler/prod-entrypoint.sh /usr/local/bin/tpfwb-scheduler
 USER www-data
 ENTRYPOINT []
-CMD ["/usr/local/bin/selfhelp-scheduler"]
+CMD ["/usr/local/bin/tpfwb-scheduler"]

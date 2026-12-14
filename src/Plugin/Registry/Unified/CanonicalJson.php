@@ -12,8 +12,8 @@ namespace App\Plugin\Registry\Unified;
 /**
  * Generic canonical-JSON encoder for unified-registry release documents.
  *
- * MUST stay byte-identical with the Manager's `@shm/registry` `canonicalize()`
- * (`sh-manager/packages/registry/src/canonical.ts`) and the registry's
+ * MUST stay byte-identical with the Manager's `@tpfwb/manager-registry` `canonicalize()`
+ * (`tpfwb-manager/packages/registry/src/canonical.ts`) and the registry's
  * `scripts/sign.mjs` `canonicalStringify`, so a `PluginRelease` / `CoreRelease`
  * signed by CI verifies here:
  *
@@ -24,7 +24,7 @@ namespace App\Plugin\Registry\Unified;
  *   - forward slashes and unicode NOT escaped (matches JS `JSON.stringify`).
  *
  * This is the registry-document sibling of {@see \App\Plugin\Security\SignedPayloadBuilder},
- * which canonicalises the narrower `.shplugin` signed payload. Both use the same
+ * which canonicalises the narrower `.tpfwbplugin` signed payload. Both use the same
  * `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` + recursive key-sort rules.
  */
 final class CanonicalJson

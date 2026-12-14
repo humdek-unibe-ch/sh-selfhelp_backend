@@ -19,7 +19,9 @@ use App\Plugin\Lookup\LookupPolicyRegistry;
 use App\Repository\DataTableRepository;
 use App\Repository\LanguageRepository;
 use App\Repository\LookupRepository;
+use App\Repository\PagePropertyRepository;
 use App\Repository\PageRepository;
+use App\Repository\SectionPropertyRepository;
 use App\Repository\UserRepository;
 use App\Service\Action\ActionConditionEvaluatorService;
 use App\Util\ActionConfig;
@@ -40,6 +42,7 @@ use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserClock;
 use App\Service\Core\VariableResolverService;
+use App\Service\Text\PropertyStore;
 use App\Tests\Support\NarrowsJson;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -73,7 +76,7 @@ final class ActionSchedulerServiceTest extends TestCase
         $context = $this->context();
         $action = $this->createStub(Action::class);
 
-        $user = $this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient');
+        $user = $this->user(42, 'qa.recipient@tpfwb.test', 'QA Recipient');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
 
@@ -91,7 +94,7 @@ final class ActionSchedulerServiceTest extends TestCase
                         && $jobData['subject_user_id'] === 42
                         && $jobData['dataTable'] === $context->dataTable
                         && $jobData['dataRow'] === $context->dataRow
-                        && (self::asArray($jobData['email_config'] ?? [])['recipient_emails'] ?? null) === 'qa.recipient@selfhelp.test'
+                        && (self::asArray($jobData['email_config'] ?? [])['recipient_emails'] ?? null) === 'qa.recipient@tpfwb.test'
                         && self::asArray($jobData['position'] ?? [])['block_key'] === 'bk1'
                         && self::asArray($jobData['position'] ?? [])['job_key'] === 'jk1';
                 }),
@@ -115,8 +118,8 @@ final class ActionSchedulerServiceTest extends TestCase
             ActionConfig::RECIPIENT => '{{recipient.email}}',
         ]);
 
-        $userA = $this->user(42, 'qa.a@selfhelp.test', 'QA A');
-        $userB = $this->user(43, 'qa.b@selfhelp.test', 'QA B');
+        $userA = $this->user(42, 'qa.a@tpfwb.test', 'QA A');
+        $userB = $this->user(43, 'qa.b@tpfwb.test', 'QA B');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturnCallback(
             static fn (mixed $id): ?User => match ($id) {
@@ -143,7 +146,7 @@ final class ActionSchedulerServiceTest extends TestCase
 
         self::assertCount(2, $result->jobs, 'Two recipients must fan out into two scheduled jobs.');
         self::assertEqualsCanonicalizing(
-            ['qa.a@selfhelp.test', 'qa.b@selfhelp.test'],
+            ['qa.a@tpfwb.test', 'qa.b@tpfwb.test'],
             $capturedRecipients,
             'Each fanned-out job must target exactly one recipient email.'
         );
@@ -170,15 +173,15 @@ final class ActionSchedulerServiceTest extends TestCase
 
     public function testLiteralExtraAddressFansOutIntoOwnUnlinkedEmailJob(): void
     {
-        // Mirrors the reported case: "{{recipient.email}};qa.therapist@selfhelp.test".
+        // Mirrors the reported case: "{{recipient.email}};qa.therapist@tpfwb.test".
         $config = $this->config([
             ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
             ActionConfig::SUBJECT => 'QA subject',
             ActionConfig::BODY => 'QA body',
-            ActionConfig::RECIPIENT => '{{recipient.email}};qa.therapist@selfhelp.test',
+            ActionConfig::RECIPIENT => '{{recipient.email}};qa.therapist@tpfwb.test',
         ]);
 
-        $user = $this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient');
+        $user = $this->user(42, 'qa.recipient@tpfwb.test', 'QA Recipient');
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
         // The extra hardcoded address belongs to no user.
@@ -213,12 +216,12 @@ final class ActionSchedulerServiceTest extends TestCase
 
         // {{recipient.email}} must NOT collapse to empty; the leading address is
         // the resolved recipient, the second is the external therapist mailbox.
-        self::assertSame('qa.recipient@selfhelp.test', $primary['email'] ?? null);
+        self::assertSame('qa.recipient@tpfwb.test', $primary['email'] ?? null);
         self::assertSame(42, $primary['user_id'] ?? null, 'Primary recipient job keeps the action recipient user id.');
         self::assertSame(42, $primary['snapshot_user_id'] ?? null);
         self::assertSame('user_email', $primary['resolved_from'] ?? null);
 
-        self::assertSame('qa.therapist@selfhelp.test', $extra['email'] ?? null);
+        self::assertSame('qa.therapist@tpfwb.test', $extra['email'] ?? null);
         self::assertNull($extra['user_id'], 'External address job is unlinked from any user.');
         self::assertNull($extra['snapshot_user_id']);
         self::assertSame('external_email', $extra['resolved_from'] ?? null);
@@ -235,7 +238,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -247,12 +250,12 @@ final class ActionSchedulerServiceTest extends TestCase
             }))
             ->willReturn($this->createStub(ScheduledJob::class));
 
-        // Admin-configured mail config (sh-mail-config page) drives From/Reply-To.
+        // Admin-configured mail config (tpfwb-mail-config page) drives From/Reply-To.
         $mailTemplate = $this->createStub(MailTemplateService::class);
         $mailTemplate->method('resolveGlobalConfig')->willReturn([
-            'from_email' => 'qa.clinic@selfhelp.test',
+            'from_email' => 'qa.clinic@tpfwb.test',
             'from_name' => 'Clinic Team',
-            'reply_to' => 'qa.support@selfhelp.test',
+            'reply_to' => 'qa.support@tpfwb.test',
             'is_html' => true,
         ]);
 
@@ -261,9 +264,9 @@ final class ActionSchedulerServiceTest extends TestCase
 
         // From/Reply-To come from the admin mail config, NOT the hardcoded
         // MailTemplateDefaults sender (MailTemplateDefaults::FROM_EMAIL / FROM_NAME).
-        self::assertSame('qa.clinic@selfhelp.test', $captured['from_email'] ?? null);
+        self::assertSame('qa.clinic@tpfwb.test', $captured['from_email'] ?? null);
         self::assertSame('Clinic Team', $captured['from_name'] ?? null);
-        self::assertSame('qa.support@selfhelp.test', $captured['reply_to'] ?? null);
+        self::assertSame('qa.support@tpfwb.test', $captured['reply_to'] ?? null);
     }
 
     public function testEmailSubjectAndBodyAreResolvedFromTranslationKeys(): void
@@ -276,7 +279,7 @@ final class ActionSchedulerServiceTest extends TestCase
             ActionConfig::RECIPIENT => '{{recipient.email}}',
         ]);
 
-        $user = $this->user(42, 'qa.recipient@selfhelp.test', null, languageId: 2);
+        $user = $this->user(42, 'qa.recipient@tpfwb.test', null, languageId: 2);
         $userRepository = $this->createStub(UserRepository::class);
         $userRepository->method('find')->willReturn($user);
 
@@ -321,7 +324,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null, languageId: $recipientLanguageId));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null, languageId: $recipientLanguageId));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -364,7 +367,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null, languageId: 3));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null, languageId: 3));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -401,7 +404,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', 'QA Recipient'));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', 'QA Recipient'));
 
         $captured = [];
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -436,12 +439,11 @@ final class ActionSchedulerServiceTest extends TestCase
 
     /**
      * A recipient without a language on an instance without a CMS default language gets the action email in the lowest
-     * real language: global values (`system.*`) and the translated subject are both read in that language, never in the
-     * language-independent row (id 1).
+     * language: global values (`system.*`) and the translated subject are both read in that language, not in another one.
      */
-    public function testRecipientWithoutLanguageAndNoCmsDefaultGetsLowestRealLanguage(): void
+    public function testRecipientWithoutLanguageAndNoCmsDefaultGetsLowestLanguage(): void
     {
-        $lowestRealLanguageId = 3;
+        $lowestLanguageId = 1;
 
         $config = $this->config([
             ActionConfig::NOTIFICATION_TYPES => LookupService::NOTIFICATION_TYPES_EMAIL,
@@ -452,21 +454,21 @@ final class ActionSchedulerServiceTest extends TestCase
 
         // The recipient has no language of their own.
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null));
 
-        // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest real
+        // No CMS default language is set; the real effective-default resolution runs and falls back to the lowest
         // language of the repository.
         $languageRepository = $this->createStub(LanguageRepository::class);
-        $languageRepository->method('findLowestRealLanguageId')->willReturn($lowestRealLanguageId);
+        $languageRepository->method('findLowestLiveLanguageId')->willReturn($lowestLanguageId);
+        $languageRepository->method('findLiveIds')->willReturn([$lowestLanguageId]);
 
-        // A cache that keeps nothing: it computes every entry, so the lowest real language comes from the repository.
+        // A cache that keeps nothing: it computes every entry, so the lowest language comes from the repository.
         $cache = $this->createStub(CacheService::class);
         $cache->method('withCategory')->willReturnSelf();
         $cache->method('getList')->willReturnCallback(static fn (string $key, callable $compute): mixed => $compute());
 
         $cmsPreferences = $this->getMockBuilder(CmsPreferenceService::class)
             ->setConstructorArgs([
-                $this->createStub(EntityManagerInterface::class),
                 $this->createStub(PageRepository::class),
                 $cache,
                 new LookupService(
@@ -476,6 +478,7 @@ final class ActionSchedulerServiceTest extends TestCase
                     new LookupPolicyRegistry(),
                 ),
                 $languageRepository,
+                new PropertyStore($this->createStub(SectionPropertyRepository::class), $this->createStub(PagePropertyRepository::class)),
             ])
             ->onlyMethods(['getDefaultLanguageId', 'getDefaultTimezoneCode'])
             ->getMock();
@@ -485,10 +488,10 @@ final class ActionSchedulerServiceTest extends TestCase
         $variableLanguageIds = [];
         $variableResolver = $this->createStub(VariableResolverService::class);
         $variableResolver->method('getAllVariables')->willReturnCallback(
-            static function (?int $userId, int $languageId) use (&$variableLanguageIds, $lowestRealLanguageId): array {
+            static function (?int $userId, int $languageId) use (&$variableLanguageIds, $lowestLanguageId): array {
                 $variableLanguageIds[] = $languageId;
 
-                return ['project_name' => $languageId === $lowestRealLanguageId ? 'QA Clinic' : 'QA wrong language ' . $languageId];
+                return ['project_name' => $languageId === $lowestLanguageId ? 'QA Clinic' : 'QA wrong language ' . $languageId];
             }
         );
 
@@ -504,17 +507,17 @@ final class ActionSchedulerServiceTest extends TestCase
 
         $snapshot = $this->snapshot($config, [
             'block_bk1.job_jk1.notification.subject' => [
-                Language::INDEPENDENT_ID => 'Language independent subject',
-                $lowestRealLanguageId => 'Your reminder',
+                2 => 'Wrong language subject',
+                $lowestLanguageId => 'Your reminder',
             ],
         ]);
 
         $this->scheduler($jobScheduler, $userRepository, cmsPreferences: $cmsPreferences, variables: $variableResolver)
             ->schedule($snapshot, $config, $this->context(), [42], null);
 
-        self::assertSame('Welcome to QA Clinic.', $captured['body'] ?? null, 'system.* must resolve in the lowest real language.');
-        self::assertSame('Your reminder', $captured['subject'] ?? null, 'The subject translation must be read in the lowest real language.');
-        self::assertSame([$lowestRealLanguageId], array_values(array_unique($variableLanguageIds)));
+        self::assertSame('Welcome to QA Clinic.', $captured['body'] ?? null, 'system.* must resolve in the lowest language.');
+        self::assertSame('Your reminder', $captured['subject'] ?? null, 'The subject translation must be read in the lowest language.');
+        self::assertSame([$lowestLanguageId], array_values(array_unique($variableLanguageIds)));
     }
 
     /**
@@ -530,7 +533,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null));
 
         $jobScheduler = $this->createMock(JobSchedulerService::class);
         $jobScheduler->expects(self::never())->method('scheduleJobStrict');
@@ -555,7 +558,7 @@ final class ActionSchedulerServiceTest extends TestCase
         ]);
 
         $userRepository = $this->createStub(UserRepository::class);
-        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@selfhelp.test', null));
+        $userRepository->method('find')->willReturn($this->user(42, 'qa.recipient@tpfwb.test', null));
 
         $jobScheduler = $this->createMock(JobSchedulerService::class);
         $jobScheduler->expects(self::never())->method('scheduleJobStrict');
@@ -568,7 +571,7 @@ final class ActionSchedulerServiceTest extends TestCase
         $preview = $result->jobs[0]->preview;
         self::assertSame(LookupService::JOB_TYPES_EMAIL, $preview['type'] ?? null);
         self::assertSame(42, $preview['recipient_user_id'] ?? null);
-        self::assertSame('qa.recipient@selfhelp.test', $preview['recipient_email'] ?? null);
+        self::assertSame('qa.recipient@tpfwb.test', $preview['recipient_email'] ?? null);
         self::assertSame('QA subject', $preview['subject'] ?? null);
         self::assertSame('2026-01-01T10:00:00+00:00', $preview['execute_at'] ?? null);
     }
@@ -657,6 +660,7 @@ final class ActionSchedulerServiceTest extends TestCase
             $cmsPreferences = $this->createStub(CmsPreferenceService::class);
             $cmsPreferences->method('getDefaultTimezoneCode')->willReturn('UTC');
             $cmsPreferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+            $cmsPreferences->method('liveLanguageIds')->willReturn(range(1, 20));
         }
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
@@ -673,11 +677,23 @@ final class ActionSchedulerServiceTest extends TestCase
                 new ActionTemplateContextBuilder(new InterpolationService()),
                 $mailTemplate ?? $this->createStub(MailTemplateService::class),
                 $variables ?? $this->createStub(VariableResolverService::class),
-                new TranslationResolver($cmsPreferences),
+                new TranslationResolver($cmsPreferences, $this->liveLanguagesStub($cmsPreferences)),
+                $this->liveLanguagesStub($cmsPreferences),
             ),
             $cmsPreferences,
             new UserClock($entityManager),
             $entityManager,
         );
+    }
+
+    private function liveLanguagesStub(?\App\Service\CMS\CmsPreferenceService $preferences = null): \App\Service\CMS\LiveLanguages
+    {
+        if ($preferences === null) {
+            $preferences = $this->createStub(\App\Service\CMS\CmsPreferenceService::class);
+            $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
+            $preferences->method('liveLanguageIds')->willReturn(range(1, 20));
+        }
+
+        return new \App\Service\CMS\LiveLanguages($preferences);
     }
 }

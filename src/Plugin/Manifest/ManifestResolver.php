@@ -25,7 +25,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *   - `registry` — a signed release document of the unified registry
  *   - `url` — direct `plugin.json` URL
  *   - `paste` — raw pasted JSON (developer/debug)
- *   - `archive` — uploaded `.shplugin` file
+ *   - `archive` — uploaded `.tpfwbplugin` file
  *
  * Returns `{PluginManifest, ResolvedSource}`. The installer / Messenger
  * handlers don't care which source originated the request.
@@ -40,7 +40,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Unified registry: {@see resolveRegistryRelease()} follows a signed
  * {@see \App\Plugin\Registry\Unified\PluginRelease} document from the unified
- * `registry.json`, downloads + checksum-verifies the referenced `.shplugin`,
+ * `registry.json`, downloads + checksum-verifies the referenced `.tpfwbplugin`,
  * then routes it through the SAME archive path as a manual upload — so a
  * registry-driven install gets the identical trust checks (release Ed25519 +
  * archive SHA-256 + internal SHA256SUMS + canonical signed payload).
@@ -61,7 +61,7 @@ final class ManifestResolver
     /**
      * Resolve a unified-registry plugin install from a signed release document
      * URL. Follows the {@see \App\Plugin\Registry\Unified\PluginRelease} (Ed25519
-     * verified), downloads the `.shplugin` referenced by `artifacts.archiveUrl`
+     * verified), downloads the `.tpfwbplugin` referenced by `artifacts.archiveUrl`
      * and checksum-verifies it against `artifacts.sha256`, then validates it
      * exactly like an uploaded archive. The downloaded archive is removed once
      * the staging directory has been extracted.
@@ -74,13 +74,13 @@ final class ManifestResolver
         $release = $this->unifiedRegistryClient->fetchPluginRelease($releaseUrl, $headers);
         $archiveUrl = $this->resolveArchiveUrl($release->archiveUrl, $releaseUrl);
 
-        $tmp = tempnam(sys_get_temp_dir(), 'shplugin_');
+        $tmp = tempnam(sys_get_temp_dir(), 'tpfwbplugin_');
         if ($tmp === false) {
             throw new \RuntimeException('Failed to allocate a temporary file for the plugin archive download.');
         }
-        // assertUploadValid() requires a `.shplugin` client name; the on-disk
+        // assertUploadValid() requires a `.tpfwbplugin` client name; the on-disk
         // path is irrelevant to it, but we keep a clean target path anyway.
-        $target = $tmp . '.shplugin';
+        $target = $tmp . '.tpfwbplugin';
         if (@rename($tmp, $target) === false) {
             $target = $tmp;
         }
@@ -89,7 +89,7 @@ final class ManifestResolver
             $this->unifiedRegistryClient->downloadArchive($release, $target, $archiveUrl, $headers);
             $uploaded = new UploadedFile(
                 $target,
-                sprintf('%s-%s.shplugin', $release->id, $release->version),
+                sprintf('%s-%s.tpfwbplugin', $release->id, $release->version),
                 null,
                 null,
                 true,
@@ -173,7 +173,7 @@ final class ManifestResolver
         $response = $this->httpClient->request('GET', $url, [
             'headers' => [
                 'Accept' => 'application/json',
-                'User-Agent' => 'SelfHelp-Plugin-Manager/1.0',
+                'User-Agent' => 'TPF Workbench-Plugin-Manager/1.0',
             ],
             'timeout' => 15,
         ]);

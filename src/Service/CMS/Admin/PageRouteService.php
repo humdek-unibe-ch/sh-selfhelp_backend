@@ -98,7 +98,8 @@ class PageRouteService extends BaseService
     public static function assertParamSyntax(string $pattern): void
     {
         if (preg_match('/\[(?:[ia*h]:)?[a-zA-Z_][a-zA-Z0-9_]*\]/', $pattern, $token) === 1) {
-            throw new \App\Exception\ServiceException(
+            throw \App\Exception\ServiceException::withText(
+                'invalid_route_pattern',
                 sprintf('The route pattern "%s" uses the token "%s"; write a parameter as {param}, for example {id}.', $pattern, $token[0]),
                 Response::HTTP_BAD_REQUEST,
             );
@@ -244,7 +245,7 @@ class PageRouteService extends BaseService
         foreach ($desired as $item) {
             $pattern = $this->normalizePattern($this->asString($item['path_pattern'] ?? ''));
             if ($pattern === '') {
-                throw $this->routeException('Each route requires a non-empty path_pattern.');
+                throw $this->routeException('route_pattern_required', 'Each route requires a non-empty path_pattern.');
             }
 
             $requirements = null;
@@ -286,7 +287,7 @@ class PageRouteService extends BaseService
         }
 
         if ($activeCanonicalCount > 1) {
-            throw $this->routeException('Only one active route can be marked as canonical.');
+            throw $this->routeException('canonical_route_conflict', 'Only one active route can be marked as canonical.');
         }
 
         // Auto-promote the first active route to canonical when none was chosen
@@ -314,7 +315,7 @@ class PageRouteService extends BaseService
 
         $conflicts = $this->conflictValidator->findConflictsForSet($activePatterns, $pageId);
         if ($conflicts !== []) {
-            throw $this->routeException($conflicts[0]['message']);
+            throw $this->routeException('route_conflict', $conflicts[0]['message']);
         }
     }
 
@@ -338,8 +339,8 @@ class PageRouteService extends BaseService
         return $pattern;
     }
 
-    private function routeException(string $message): \App\Exception\ServiceException
+    private function routeException(string $error, string $message): \App\Exception\ServiceException
     {
-        return new \App\Exception\ServiceException($message, Response::HTTP_CONFLICT);
+        return \App\Exception\ServiceException::withText($error, $message, Response::HTTP_CONFLICT);
     }
 }

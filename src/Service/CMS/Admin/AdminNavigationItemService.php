@@ -18,8 +18,8 @@ use App\Navigation\NavigationMenuChildPagesSupport;
 use App\Navigation\NavigationMenuDepthSupport;
 use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
+use App\Navigation\NavigationItemTexts;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
@@ -46,7 +46,7 @@ class AdminNavigationItemService extends BaseService
         private readonly NavigationMenuChildPagesSupport $navigationMenuChildPagesSupport,
         private readonly NavigationMenuDepthSupport $navigationMenuDepthSupport,
         private readonly NavigationHeaderLayerSupport $navigationHeaderLayerSupport,
-        private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
+        private readonly NavigationItemTexts $navigationItemTexts,
         private readonly NavigationMenuItemTranslationSupport $navigationMenuItemTranslationSupport,
         private readonly TransactionService $transactionService,
         private readonly NavigationItemJournal $itemJournal,
@@ -154,7 +154,7 @@ class AdminNavigationItemService extends BaseService
         return [
             'item' => $this->navigationSupport->formatMenuItemEntity(
                 $parentItem,
-                $this->navigationMenuItemTranslationRepository->findPortableTranslationsByMenuItemIds(
+                $this->navigationItemTexts->rows(
                     $parentItem->getId() !== null ? [$parentItem->getId()] : [],
                 ),
             ),
@@ -201,7 +201,7 @@ class AdminNavigationItemService extends BaseService
 
         return $this->navigationSupport->formatMenuItemEntity(
             $item,
-            $this->navigationMenuItemTranslationRepository->findPortableTranslationsByMenuItemIds([$itemId]),
+            $this->navigationItemTexts->rows([$itemId]),
         );
     }
 
@@ -212,15 +212,14 @@ class AdminNavigationItemService extends BaseService
      * caller has checked `admin.navigation.update`: a menu has no per-item grants.
      *
      * @param array<string, string|null> $texts `label`, `description` or `aria_label` => the new text (empty clears it)
-     * @throws \App\Exception\ServiceException 404 the item does not exist, 400 `language_independent_not_translatable`
+     * @throws \App\Exception\ServiceException 404 the item does not exist
      */
     public function writeMenuItemTexts(int $itemId, int $languageId, array $texts): void
     {
         $item = $this->requireMenuItem($itemId);
-        $defaultLanguageId = $this->navigationSupport->resolveDefaultLanguageId();
-        $this->itemJournal->around($itemId, function () use ($item, $languageId, $texts, $defaultLanguageId): void {
+        $this->itemJournal->around($itemId, function () use ($item, $languageId, $texts): void {
             foreach ($texts as $field => $value) {
-                $this->navigationMenuItemTranslationSupport->writeText($item, $languageId, $field, $value, $defaultLanguageId);
+                $this->navigationMenuItemTranslationSupport->writeText($item, $languageId, $field, $value);
             }
         }, LookupService::DATA_REVISION_SOURCES_TRANSLATION);
         $this->navigationMenuService->invalidateNavigationCaches();
@@ -359,11 +358,6 @@ class AdminNavigationItemService extends BaseService
         if (array_key_exists('mobile_icon', $data)) {
             $mobileIcon = $data['mobile_icon'];
             $item->setMobileIcon(is_string($mobileIcon) && $mobileIcon !== '' ? $mobileIcon : null);
-        }
-
-        if (array_key_exists('label', $data)) {
-            $label = $data['label'];
-            $item->setLabel(is_string($label) && $label !== '' ? $label : null);
         }
 
         if (array_key_exists('position', $data) && is_int($data['position'])) {
@@ -535,15 +529,8 @@ class AdminNavigationItemService extends BaseService
      */
     private function assertTranslatableLabelsPresent(array $data, string $typeCode): void
     {
-        // C10 first, before anything is changed: menu texts never go under language id 1.
-        $this->navigationMenuItemTranslationSupport->assertTextsAllowed($data);
-
         try {
-            $this->navigationMenuItemTranslationSupport->assertTranslatableLabelsPresent(
-                $data,
-                $typeCode,
-                $this->navigationSupport->resolveDefaultLanguageId(),
-            );
+            $this->navigationMenuItemTranslationSupport->assertTranslatableLabelsPresent($data, $typeCode);
         } catch (\InvalidArgumentException $e) {
             $this->throwBadRequest($e->getMessage());
         }

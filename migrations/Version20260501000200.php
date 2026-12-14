@@ -22,7 +22,7 @@ require_once __DIR__ . '/SeedFilesTrait.php';
  * every component the frontend may produce.
  *
  * This is the largest seed in terms of row count. The rows live in the
- * SelfHelp 2 seed files `db/seed/<table>.sql` (`fields`, `styles`,
+ * TPF Workbench seed files `db/seed/<table>.sql` (`fields`, `styles`,
  * `rel_fields_styles`, `rel_styles_allowed_relationships`,
  * `rel_fields_page_types`), loaded through {@see SeedFilesTrait}.
  *

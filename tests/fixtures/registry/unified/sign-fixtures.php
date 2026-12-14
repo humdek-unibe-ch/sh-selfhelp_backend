@@ -12,13 +12,13 @@ declare(strict_types=1);
  * by BOTH installers' tests:
  *
  *   - backend: tests/Plugin/Registry/Unified/* (this repo);
- *   - manager: sh-manager/packages/registry (consumes the same documents).
+ *   - manager: tpfwb-manager/packages/registry (consumes the same documents).
  *
  * It is the unified-registry sibling of the Manager's `scripts/sign-fixtures.mts`.
  * The signing key is DETERMINISTIC (derived from a fixed dev seed) so the
  * fixtures are reproducible and the consuming tests can re-derive the public
  * key without a checked-in secret. The keyId matches the Manager dev fixtures
- * (`selfhelp-dev-fixture`) so the documents are interchangeable. It is a test
+ * (`tpfwb-dev-fixture`) so the documents are interchangeable. It is a test
  * identity only — the production registry trusts solely the `prod` key.
  *
  * Regenerate with:  php tests/fixtures/registry/unified/sign-fixtures.php
@@ -28,9 +28,9 @@ require __DIR__ . '/../../../../vendor/autoload.php';
 
 use App\Plugin\Registry\Unified\CanonicalJson;
 
-const KEY_ID = 'selfhelp-dev-fixture';
-const SEED_PHRASE = 'selfhelp-dev-registry-signing-key-v1';
-const BASE_URL = 'https://registry.selfhelp.test';
+const KEY_ID = 'tpfwb-dev-fixture';
+const SEED_PHRASE = 'tpfwb-dev-registry-signing-key-v1';
+const BASE_URL = 'https://registry.tpfwb.test';
 
 $seed = hash('sha256', SEED_PHRASE, true); // 32 raw bytes
 $keypair = sodium_crypto_sign_seed_keypair($seed);
@@ -79,26 +79,26 @@ function writeJson(string $path, array $data): void
     file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
 }
 
-// --- .shplugin artifacts (dummy bytes; the archive's own internal validation
+// --- .tpfwbplugin artifacts (dummy bytes; the archive's own internal validation
 //     is exercised separately by the archive test-suite). The registry release
 //     pins these by sha256. ---------------------------------------------------
-$artifact010 = "SELFHELP-SHPLUGIN-FIXTURE sh2-shp-survey-js 0.1.0\n";
-$artifact020 = "SELFHELP-SHPLUGIN-FIXTURE sh2-shp-survey-js 0.2.0\n";
-file_put_contents($artifactsDir . '/sh2-shp-survey-js-0.1.0.shplugin', $artifact010);
-file_put_contents($artifactsDir . '/sh2-shp-survey-js-0.2.0.shplugin', $artifact020);
+$artifact010 = "TPFWB-SHPLUGIN-FIXTURE tpfwb-pl-survey_js 0.1.0\n";
+$artifact020 = "TPFWB-SHPLUGIN-FIXTURE tpfwb-pl-survey_js 0.2.0\n";
+file_put_contents($artifactsDir . '/tpfwb-pl-survey_js-0.1.0.tpfwbplugin', $artifact010);
+file_put_contents($artifactsDir . '/tpfwb-pl-survey_js-0.2.0.tpfwbplugin', $artifact020);
 
 // --- core release (Docker-based; Manager-owned) ------------------------------
 $coreRelease = signDocument([
-    'kind' => 'selfhelp-core-release',
-    'id' => 'selfhelp-core',
+    'kind' => 'tpfwb-core-release',
+    'id' => 'tpfwb-core',
     'version' => '0.1.0',
     'channel' => 'stable',
     'releasedAt' => '2026-06-09T00:00:00Z',
     'minimumDirectUpgradeFrom' => '0.1.0',
     'pluginApiVersion' => '0.1.0',
-    'backend' => ['image' => 'ghcr.io/humdek-unibe-ch/selfhelp-backend:0.1.0', 'digest' => 'sha256:' . str_repeat('a', 64), 'phpVersion' => '8.4'],
-    'worker' => ['image' => 'ghcr.io/humdek-unibe-ch/selfhelp-worker:0.1.0', 'digest' => 'sha256:' . str_repeat('b', 64)],
-    'scheduler' => ['image' => 'ghcr.io/humdek-unibe-ch/selfhelp-scheduler:0.1.0', 'digest' => 'sha256:' . str_repeat('c', 64)],
+    'backend' => ['image' => 'ghcr.io/humdek-unibe-ch/tpfwb-backend:0.1.0', 'digest' => 'sha256:' . str_repeat('a', 64), 'phpVersion' => '8.4'],
+    'worker' => ['image' => 'ghcr.io/humdek-unibe-ch/tpfwb-worker:0.1.0', 'digest' => 'sha256:' . str_repeat('b', 64)],
+    'scheduler' => ['image' => 'ghcr.io/humdek-unibe-ch/tpfwb-scheduler:0.1.0', 'digest' => 'sha256:' . str_repeat('c', 64)],
     'frontendCompatibility' => ['requiredFrontendRange' => '>=0.1.0 <0.2.0'],
     'database' => [
         'migrationRange' => '>=0.1.0 <0.2.0',
@@ -107,41 +107,41 @@ $coreRelease = signDocument([
         'manualConfirmationRequired' => false,
     ],
 ], $secretKey);
-writeJson($coreDir . '/selfhelp-core-0.1.0.json', $coreRelease);
+writeJson($coreDir . '/tpfwb-core-0.1.0.json', $coreRelease);
 
 // --- plugin releases (CMS/backend-owned): multi-version, one compatible with
 //     core 0.1.0 and one only compatible with core 0.2.0 ---------------------
 $plugin010 = signDocument([
-    'kind' => 'selfhelp-plugin-release',
-    'id' => 'sh2-shp-survey-js',
+    'kind' => 'tpfwb-plugin-release',
+    'id' => 'tpfwb-pl-survey_js',
     'version' => '0.1.0',
     'channel' => 'stable',
     'official' => true,
     'compatibility' => ['core' => '>=0.1.0 <0.2.0', 'pluginApi' => '>=0.1.0 <0.2.0'],
     'dependencies' => ['plugins' => []],
     'artifacts' => [
-        'manifestUrl' => BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.plugin.json',
-        'archiveUrl' => BASE_URL . '/artifacts/sh2-shp-survey-js-0.1.0.shplugin',
+        'manifestUrl' => BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.plugin.json',
+        'archiveUrl' => BASE_URL . '/artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin',
         'sha256' => 'sha256:' . hash('sha256', $artifact010),
     ],
 ], $secretKey);
-writeJson($pluginsDir . '/sh2-shp-survey-js-0.1.0.json', $plugin010);
+writeJson($pluginsDir . '/tpfwb-pl-survey_js-0.1.0.json', $plugin010);
 
 $plugin020 = signDocument([
-    'kind' => 'selfhelp-plugin-release',
-    'id' => 'sh2-shp-survey-js',
+    'kind' => 'tpfwb-plugin-release',
+    'id' => 'tpfwb-pl-survey_js',
     'version' => '0.2.0',
     'channel' => 'stable',
     'official' => true,
     'compatibility' => ['core' => '>=0.2.0 <0.3.0', 'pluginApi' => '>=0.1.0 <0.2.0'],
     'dependencies' => ['plugins' => []],
     'artifacts' => [
-        'manifestUrl' => BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.2.0.plugin.json',
-        'archiveUrl' => BASE_URL . '/artifacts/sh2-shp-survey-js-0.2.0.shplugin',
+        'manifestUrl' => BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.2.0.plugin.json',
+        'archiveUrl' => BASE_URL . '/artifacts/tpfwb-pl-survey_js-0.2.0.tpfwbplugin',
         'sha256' => 'sha256:' . hash('sha256', $artifact020),
     ],
 ], $secretKey);
-writeJson($pluginsDir . '/sh2-shp-survey-js-0.2.0.json', $plugin020);
+writeJson($pluginsDir . '/tpfwb-pl-survey_js-0.2.0.json', $plugin020);
 
 // --- unified index referencing the release documents -------------------------
 $index = [
@@ -151,16 +151,16 @@ $index = [
     'baseUrl' => BASE_URL,
     // Self-referential on purpose: the fixture publisher is the fixture
     // registry itself (qa convention: no real-world URLs in created test data).
-    'publisher' => ['name' => 'SelfHelp (fixture)', 'url' => BASE_URL . '/'],
+    'publisher' => ['name' => 'TPF Workbench (fixture)', 'url' => BASE_URL . '/'],
     'core' => [
-        ['id' => 'selfhelp-core', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'releases/core/selfhelp-core-0.1.0.json'],
+        ['id' => 'tpfwb-core', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'releases/core/tpfwb-core-0.1.0.json'],
     ],
     'frontend' => [],
     'scheduler' => [],
     'worker' => [],
     'plugins' => [
-        ['id' => 'sh2-shp-survey-js', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'releases/plugins/sh2-shp-survey-js-0.1.0.json'],
-        ['id' => 'sh2-shp-survey-js', 'version' => '0.2.0', 'channel' => 'stable', 'releaseUrl' => 'releases/plugins/sh2-shp-survey-js-0.2.0.json'],
+        ['id' => 'tpfwb-pl-survey_js', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'releases/plugins/tpfwb-pl-survey_js-0.1.0.json'],
+        ['id' => 'tpfwb-pl-survey_js', 'version' => '0.2.0', 'channel' => 'stable', 'releaseUrl' => 'releases/plugins/tpfwb-pl-survey_js-0.2.0.json'],
     ],
     'trustedKeysUrl' => 'trusted-keys.json',
 ];

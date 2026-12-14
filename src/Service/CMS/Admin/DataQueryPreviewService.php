@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
-use App\Entity\Language;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\LegacyFilterTranslator;
 use App\Service\CMS\DataColumnAdminService;
@@ -35,7 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class DataQueryPreviewService
 {
-    private const ENGINE_CALL = 'DataQueryEngine::run';
+    /** Display name of the query engine path used in preview responses. */
+    private const ENGINE_NAME = 'DataQueryEngine::run';
 
     public function __construct(
         private readonly AdminSectionService $adminSectionService,
@@ -57,7 +58,7 @@ final class DataQueryPreviewService
     {
         $userId = $this->userContextService->getCurrentUser()?->getId();
         if ($userId === null) {
-            throw new ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('user_not_authenticated', 'User not authenticated', Response::HTTP_UNAUTHORIZED);
         }
 
         $sectionId = $this->resolveInt($input['section_id'] ?? null);
@@ -67,7 +68,7 @@ final class DataQueryPreviewService
         $rawFilter = $this->asString($draft['filter'] ?? $input['filter'] ?? '');
         $selectedColumns = $this->asString($draft['selected_columns'] ?? $input['selected_columns'] ?? '');
         $ownEntriesOnly = $this->resolveBool($draft['own_entries_only'] ?? $input['own_entries_only'] ?? null, true);
-        $languageId = $this->resolveInt($draft['language_id'] ?? $input['language_id'] ?? null) ?: Language::INDEPENDENT_ID;
+        $languageId = $this->resolveInt($draft['language_id'] ?? $input['language_id'] ?? null) ?: DataQuery::NO_LANGUAGE;
         $timezoneCode = $this->asString($draft['timezone_code'] ?? $input['timezone_code'] ?? '') ?: 'UTC';
 
         if ($sectionId > 0 && $this->sectionAccessibleRouteService->hasAccessiblePagesForSection($sectionId, $userId)) {
@@ -111,7 +112,7 @@ final class DataQueryPreviewService
         if ($dataTable instanceof DataTable
             && !$this->dataTableService->canAccessDataTable($userId, (int) $dataTable->getId(), DataAccessSecurityService::PERMISSION_READ)
         ) {
-            throw new ServiceException('Access denied', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
         }
 
         $normalizedColumns = $this->dataTableFilterService->sanitizeSelectedColumns($selectedColumns);
@@ -143,7 +144,7 @@ final class DataQueryPreviewService
                 try {
                     $this->legacyFilterTranslator->translate($preparedFilter);
                 } catch (DataQueryException $e) {
-                    $errors[] = 'The filter cannot be read and returns no rows: ' . $e->getMessage();
+                    $errors[] = 'The filter cannot be read and returns no rows: ' . $e->displayText();
                 }
             }
         }
@@ -199,10 +200,10 @@ final class DataQueryPreviewService
             'errors' => $errors,
             'warnings' => $warnings,
             'stored_procedure' => [
-                'name' => self::ENGINE_CALL,
+                'name' => self::ENGINE_NAME,
                 'call' => sprintf(
                     '%s(tableId, userId, filter, excludeDeleted, languageId, timezoneCode, selectedColumns)',
-                    self::ENGINE_CALL,
+                    self::ENGINE_NAME,
                 ),
                 'parameters' => $procedureParams,
             ],
@@ -220,15 +221,9 @@ final class DataQueryPreviewService
             if (!is_array($field) || ($field['name'] ?? '') !== $fieldName) {
                 continue;
             }
-            $translations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
-            foreach ($translations as $translation) {
-                if (!is_array($translation)) {
-                    continue;
-                }
-                if ($this->resolveInt($translation['language_id'] ?? null) === Language::INDEPENDENT_ID) {
-                    return $this->asString($translation['content'] ?? '');
-                }
-            }
+
+            // These fields are properties: one value for everybody
+            return $this->asString($field['value'] ?? '');
         }
 
         return '';

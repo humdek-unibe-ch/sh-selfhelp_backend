@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -30,7 +30,7 @@ This project uses a dynamic list of Tailwind CSS classes for the `select-css` fi
 
 4. **Synchronize the frontend build source:**
    ```bash
-   cd ../sh-selfhelp_frontend
+   cd ../tpfwb-frontend
    npm run sync:cms-css
    npm run audit:cms-css
    ```

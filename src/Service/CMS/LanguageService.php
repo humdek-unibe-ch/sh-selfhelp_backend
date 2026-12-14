@@ -9,15 +9,17 @@
 namespace App\Service\CMS;
 
 use App\Entity\Language;
+use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\CmsPreferenceService;
 use App\Service\Core\BaseService;
+use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
-use App\Util\EntityUtil;
+use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class LanguageService extends BaseService
@@ -28,98 +30,77 @@ class LanguageService extends BaseService
         private readonly EntityManagerInterface $entityManager,
         private readonly TransactionService $transactionService,
         private readonly CacheService $cache,
-        private readonly CmsPreferenceService $cmsPreferenceService
+        private readonly CmsPreferenceService $cmsPreferenceService,
+        private readonly DeletedMarker $deletedMarker,
     ) {
     }
 
     /**
-     * All languages including the language-independent row.
+     * Languages of the CMS for the given deleted filter, the effective default first and marked `isDefault`.
      *
      * @return list<array<string, mixed>>
      */
-    public function getAllLanguages(): array
+    public function getAllLanguages(DeletedFilter $filter = DeletedFilter::Exclude): array
     {
-        $cacheKey = 'all_languages';
-
-        return $this->cache
-            ->withCategory(CacheService::CATEGORY_LANGUAGES)
-            ->getList($cacheKey, function () {
-                $languages = $this->languageRepository->findAllLanguages();
-                return array_values(array_map(function (Language $language) {
-                    return EntityUtil::convertEntityToArray($language);
-                }, $languages));
-            });
-    }
-
-    /**
-     * Real languages only (excludes the language-independent row).
-     * Always returns the CMS default language first when configured, followed by other languages.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function getRealLanguages(): array
-    {
-        $cacheKey = 'real_languages';
+        $cacheKey = match ($filter) {
+            DeletedFilter::Exclude => 'languages',
+            DeletedFilter::Include => 'languages_include',
+            DeletedFilter::Only => 'languages_only',
+        };
 
         return $this->cache
             ->withCategory(CacheService::CATEGORY_LANGUAGES)
             ->getList(
                 $cacheKey,
-                function () {
-                    // Clear any cached entities to avoid proxy objects
+                function () use ($filter) {
                     $this->entityManager->clear();
 
-                    $languages = $this->languageRepository->findRealLanguages();
+                    $languages = match ($filter) {
+                        DeletedFilter::Exclude => $this->languageRepository->findLiveLanguages(),
+                        DeletedFilter::Include => $this->languageRepository->findAllLanguages(),
+                        DeletedFilter::Only => $this->languageRepository->findMarkedLanguages(),
+                    };
+                    $defaultLanguageId = $this->cmsPreferenceService->getEffectiveDefaultLanguageId();
 
-                    // Get default language from CMS preferences
-                    $defaultLanguage = null;
-                    $defaultLanguageId = null;
-
-                    try {
-                        $defaultLanguageIdFromPrefs = $this->cmsPreferenceService->getDefaultLanguageId();
-                        if ($defaultLanguageIdFromPrefs) {
-                            $defaultLanguage = $this->languageRepository->find($defaultLanguageIdFromPrefs);
-                            $defaultLanguageId = $defaultLanguageIdFromPrefs;
-                        }
-                    } catch (\Exception $e) {
-                        // If there's an error getting the default language, continue without it
-                    }
-
-                    // Convert entities to arrays
-                    $languageArrays = array_values(array_map(function (Language $language) {
-                        return EntityUtil::convertEntityToArray($language);
-                    }, $languages));
-
-                    // If we have a default language, ensure it's first in the array
-                    if ($defaultLanguageId !== null) {
-                        $defaultLanguageArray = null;
-                        $otherLanguages = [];
-
-                        foreach ($languageArrays as $langArray) {
-                            if ($langArray['id'] === $defaultLanguageId) {
-                                $defaultLanguageArray = $langArray;
-                            } else {
-                                $otherLanguages[] = $langArray;
-                            }
-                        }
-
-                        // If default language was found in the results, put it first
-                        if ($defaultLanguageArray !== null) {
-                            return array_merge([$defaultLanguageArray], $otherLanguages);
+                    $defaultLanguageArray = null;
+                    $otherLanguages = [];
+                    foreach ($languages as $language) {
+                        $langArray = $this->toLanguageRow($language, $defaultLanguageId);
+                        if ($langArray['isDefault'] === true) {
+                            $defaultLanguageArray = $langArray;
+                        } else {
+                            $otherLanguages[] = $langArray;
                         }
                     }
 
-                    return $languageArrays;
+                    return $defaultLanguageArray !== null
+                        ? array_merge([$defaultLanguageArray], $otherLanguages)
+                        : $otherLanguages;
                 }
             );
     }
 
     /**
+     * Live languages for `GET /languages`: no marked row and no `deleted_at` field.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getPublicLanguages(): array
+    {
+        $rows = $this->getAllLanguages(DeletedFilter::Exclude);
+        foreach ($rows as &$row) {
+            unset($row['deleted_at']);
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
      * Get a language by ID
-     * 
-     * @param int $id
+     *
      * @return array<string, mixed>
-     * @throws ServiceException 404 when the language does not exist
+     * @throws ServiceException 404 when the language does not exist or is marked
      */
     public function getLanguageById(int $id): array
     {
@@ -132,18 +113,18 @@ class LanguageService extends BaseService
                 $cacheKey,
                 function () use ($id) {
                     $language = $this->languageRepository->find($id);
-                    if (!$language) {
-                        $this->throwNotFound('Language not found');
+                    if (!$language || $language->isDeleted()) {
+                        throw ServiceException::withText('language_not_found', 'Language not found', Response::HTTP_NOT_FOUND);
                     }
 
-                    return EntityUtil::convertEntityToArray($language);
+                    return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
                 }
             );
     }
 
     /**
      * Create a new language
-     * 
+     *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
@@ -154,8 +135,13 @@ class LanguageService extends BaseService
         try {
             $this->validateLanguageData($data);
 
+            $locale = $this->asString($data['locale']);
+            if ($this->languageRepository->findLiveByLocale($locale) !== null) {
+                throw new NameTakenException('language', $locale);
+            }
+
             $language = new Language();
-            $language->setLocale($this->asString($data['locale']));
+            $language->setLocale($locale);
             $language->setLanguage($this->asString($data['language']));
 
             if (isset($data['csv_separator'])) {
@@ -165,7 +151,6 @@ class LanguageService extends BaseService
             $this->entityManager->persist($language);
             $this->entityManager->flush();
 
-            // Log the transaction
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_INSERT,
                 LookupService::TRANSACTION_BY_BY_USER,
@@ -177,12 +162,9 @@ class LanguageService extends BaseService
 
             $this->entityManager->commit();
 
-            // Invalidate language cache using new method
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_LANGUAGES)
-                ->invalidateAllListsInCategory();
+            $this->clearLanguageCaches((int) $language->getId());
 
-            return EntityUtil::convertEntityToArray($language);
+            return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -191,11 +173,11 @@ class LanguageService extends BaseService
 
     /**
      * Update an existing language
-     * 
-     * @param int $id
+     *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws ServiceException 404 when the language does not exist
+     * @throws ServiceException 404 when the language does not exist or is marked
+     * @throws NameTakenException when a live language already uses the locale
      */
     public function updateLanguage(int $id, array $data): array
     {
@@ -203,21 +185,21 @@ class LanguageService extends BaseService
 
         try {
             $language = $this->languageRepository->find($id);
-            if (!$language) {
-                $this->throwNotFound('Language not found');
+            if (!$language || $language->isDeleted()) {
+                throw ServiceException::withText('language_not_found', 'Language not found', Response::HTTP_NOT_FOUND);
             }
 
-            if ($id === Language::INDEPENDENT_ID) {
-                $this->throwBadRequest('Cannot update the language-independent row');
-            }
-
-            // Store original values for logging
             $originalLanguage = clone $language;
 
             $this->validateLanguageData($data);
 
             if (isset($data['locale'])) {
-                $language->setLocale($this->asString($data['locale']));
+                $locale = $this->asString($data['locale']);
+                $live = $this->languageRepository->findLiveByLocale($locale);
+                if ($live !== null && $live->getId() !== $id) {
+                    throw new NameTakenException('language', $locale);
+                }
+                $language->setLocale($locale);
             }
 
             if (isset($data['language'])) {
@@ -230,25 +212,20 @@ class LanguageService extends BaseService
 
             $this->entityManager->flush();
 
-            // Log the transaction
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_UPDATE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'language',
                 $language->getId(),
-                $language, // Pass the language object directly
+                $language,
                 'Language updated: ' . $language->getLanguage() . ' (' . $language->getLocale() . ') [Original: ' . $originalLanguage->getLanguage() . ' (' . $originalLanguage->getLocale() . ')]'
             );
 
             $this->entityManager->commit();
 
-            // Invalidate entity-scoped cache for this specific language
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $id);
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_LANGUAGES)
-                ->invalidateAllListsInCategory();
+            $this->clearLanguageCaches($id);
 
-            return EntityUtil::convertEntityToArray($language);
+            return $this->toLanguageRow($language, $this->cmsPreferenceService->getEffectiveDefaultLanguageId());
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -256,55 +233,45 @@ class LanguageService extends BaseService
     }
 
     /**
-     * Delete a language
-     * 
-     * @param int $id
-     * @return Language
-     * @throws ServiceException 404 when the language does not exist
-     * @throws ServiceException 400 for the language-independent row or invalid data
+     * Mark a language deleted (D267). The row stays; its texts, answers and history stay.
+     *
+     * @throws ServiceException 404 when missing or already marked; 409 when it is the default
      */
-    public function deleteLanguage(int $id): Language
+    public function deleteLanguage(int $callerId, int $id): void
     {
         $this->entityManager->beginTransaction();
 
         try {
             $language = $this->languageRepository->find($id);
-            if (!$language) {
-                $this->throwNotFound('Language not found');
+            if (!$language || $language->isDeleted()) {
+                throw ServiceException::withText('language_not_found', 'Language not found', Response::HTTP_NOT_FOUND);
             }
 
-            if ($id === Language::INDEPENDENT_ID) {
-                $this->throwBadRequest('Cannot delete the language-independent row');
+            if ($id === $this->cmsPreferenceService->getEffectiveDefaultLanguageId()) {
+                throw ServiceException::withText(
+                    'language_is_default',
+                    'The default language cannot be deleted. Choose another default language first.',
+                    Response::HTTP_CONFLICT
+                );
             }
 
-            // Store language data for logging before deletion
-            $deletedLanguage = clone $language;
-            $languageLocale = $language->getLocale();
-            $languageName = $language->getLanguage();
-            $languageId = $language->getId();
+            $languageName = (string) $language->getLanguage();
+            $languageLocale = (string) $language->getLocale();
 
-            $this->entityManager->remove($language);
-            $this->entityManager->flush();
+            $this->deletedMarker->mark('languages', $id, $callerId);
 
-            // Log the transaction
             $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_DELETE,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'language',
-                $languageId,
-                $deletedLanguage,
-                'Language deleted: ' . $languageName . ' (' . $languageLocale . ')'
+                $id,
+                false,
+                'Language marked deleted: ' . $languageName . ' (' . $languageLocale . ')'
             );
 
             $this->entityManager->commit();
 
-            // Invalidate entity-scoped cache for this specific language
-            $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $id);
-            $this->cache
-                ->withCategory(CacheService::CATEGORY_LANGUAGES)
-                ->invalidateAllListsInCategory();
-
-            return $deletedLanguage;
+            $this->clearLanguageCaches($id);
         } catch (Throwable $e) {
             $this->entityManager->rollback();
             throw $e;
@@ -312,10 +279,76 @@ class LanguageService extends BaseService
     }
 
     /**
+     * Restore a language that was marked deleted.
+     *
+     * @throws ServiceException 404 when missing or not marked
+     * @throws NameTakenException when a live language already holds the locale
+     */
+    public function restoreLanguage(int $id): void
+    {
+        $this->entityManager->beginTransaction();
+
+        try {
+            $language = $this->languageRepository->find($id);
+            if (!$language || !$language->isDeleted()) {
+                throw ServiceException::withText('language_not_found', 'Language not found', Response::HTTP_NOT_FOUND);
+            }
+
+            $locale = (string) $language->getLocale();
+            if ($this->languageRepository->findLiveByLocale($locale) !== null) {
+                throw new NameTakenException('language', $locale);
+            }
+
+            $this->deletedMarker->restore('languages', $id);
+
+            $this->transactionService->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'language',
+                $id,
+                false,
+                'Language restored: ' . $language->getLanguage() . ' (' . $locale . ')'
+            );
+
+            $this->entityManager->commit();
+
+            $this->clearLanguageCaches($id);
+        } catch (Throwable $e) {
+            $this->entityManager->rollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * One language as the API sends it: the entity fields plus `isDefault` and `deleted_at`.
+     *
+     * @return array<string, mixed>
+     */
+    private function toLanguageRow(Language $language, int $defaultLanguageId): array
+    {
+        return [
+            'id' => $language->getId(),
+            'locale' => $language->getLocale(),
+            'language' => $language->getLanguage(),
+            'csvSeparator' => $language->getCsvSeparator(),
+            'isDefault' => $language->getId() === $defaultLanguageId,
+            'deleted_at' => $language->getDeletedAt()?->format(\DATE_ATOM),
+        ];
+    }
+
+    private function clearLanguageCaches(int $id): void
+    {
+        $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_LANGUAGE, $id);
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->invalidateAllListsInCategory();
+    }
+
+    /**
      * Validate language data
-     * 
+     *
      * @param array<string, mixed> $data
-     * @throws ServiceException 400 for the language-independent row or invalid data
+     * @throws ServiceException 400 for invalid data
      */
     private function validateLanguageData(array $data): void
     {

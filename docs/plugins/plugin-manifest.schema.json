@@ -1,15 +1,15 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://selfhelp.app/schemas/plugin-manifest.schema.json",
-    "title": "SelfHelp Plugin Manifest (canonical v1.0)",
-    "description": "Canonical schema for `plugin.json` at the root of every SelfHelp plugin repository. One schema for every install source (registry, direct URL, .shplugin archive, pasted JSON). The CANONICAL copy lives at sh-selfhelp_backend/docs/plugins/plugin-manifest.schema.json — every other copy in the ecosystem (sh2-plugin-registry/, plugin repos under plugins/) MUST be byte-identical. The registry's build workflow re-fetches the host copy and rejects drift. See docs/plugins/installation.md and docs/plugins/distribution.md.",
+    "$id": "https://tpfwb.app/schemas/plugin-manifest.schema.json",
+    "title": "TPF Workbench Plugin Manifest (canonical v1.0)",
+    "description": "Canonical schema for `plugin.json` at the root of every TPF Workbench plugin repository. One schema for every install source (registry, direct URL, .tpfwbplugin archive, pasted JSON). The CANONICAL copy lives at tpfwb-backend/docs/plugins/plugin-manifest.schema.json — every other copy in the ecosystem (tpfwb-registry/, plugin repos under plugins/) MUST be byte-identical. The registry's build workflow re-fetches the host copy and rejects drift. See docs/plugins/installation.md and docs/plugins/distribution.md.",
     "type": "object",
     "required": ["id", "name", "version", "pluginApiVersion", "compatibility", "security"],
     "additionalProperties": false,
     "properties": {
         "id": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_-]*$",
             "description": "Plugin identifier (kebab-case)."
         },
         "name": {
@@ -44,10 +44,10 @@
         "homepage": {"type": "string", "format": "uri"},
         "compatibility": {
             "type": "object",
-            "required": ["selfhelp"],
+            "required": ["tpfwb"],
             "additionalProperties": false,
             "properties": {
-                "selfhelp": {"type": "string", "description": "SelfHelp core version range this plugin supports. The only key a manifest declares its core range by (a registry release document carries it as `compatibility.core`)."},
+                "tpfwb": {"type": "string", "description": "TPF Workbench core version range this plugin supports. The only key a manifest declares its core range by (a registry release document carries it as `compatibility.core`)."},
                 "php": {"type": "string"},
                 "node": {"type": "string"},
                 "react": {"type": "string"},
@@ -63,7 +63,7 @@
                 "required": ["pluginId", "version", "required"],
                 "additionalProperties": false,
                 "properties": {
-                    "pluginId": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+                    "pluginId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"},
                     "version": {"type": "string"},
                     "required": {"type": "boolean"},
                     "featureFlag": {"type": "string"}
@@ -146,7 +146,7 @@
                     "properties": {
                         "entrypoint": {
                             "type": "string",
-                            "description": "Repo-relative path to the built ESM entrypoint, e.g. \"dist/plugin.esm.js\". CI / .shplugin builds copy this into artifacts/plugin.esm.js."
+                            "description": "Repo-relative path to the built ESM entrypoint, e.g. \"dist/plugin.esm.js\". CI / .tpfwbplugin builds copy this into artifacts/plugin.esm.js."
                         },
                         "stylesheet": {
                             "type": "string",
@@ -167,7 +167,7 @@
                         },
                         "devEntrypointUrl": {
                             "type": "string",
-                            "description": "Optional dev-server URL used in development install mode (e.g. http://localhost:5174/sh2-shp-survey-js/plugin.esm.js)."
+                            "description": "Optional dev-server URL used in development install mode (e.g. http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js)."
                         }
                     }
                 }
@@ -255,7 +255,7 @@
                 },
                 "signing": {
                     "type": "object",
-                    "description": "Plugin signing policy declared by the author. The host always enforces signature verification according to SELFHELP_PLUGIN_REQUIRE_SIGNATURE + trustLevel; this block exists so the plugin can request a stricter policy than the default.",
+                    "description": "Plugin signing policy declared by the author. The host always enforces signature verification according to TPFWB_PLUGIN_REQUIRE_SIGNATURE + trustLevel; this block exists so the plugin can request a stricter policy than the default.",
                     "additionalProperties": false,
                     "properties": {
                         "required": {
@@ -423,7 +423,7 @@
                     "group": {"type": "string", "description": "Name of the style group (core or declared under `styleGroups`). Required when the installer creates the style."},
                     "renamedFrom": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Earlier names of this plugin's style; the installer renames the row in place."},
                     "fields": {
-                        "description": "The style's fields: the plugin's own fields or core fields such as `own_entries_only`. `css`, `css_mobile`, `condition`, `data_config` and `debug` are section-level global fields and are not listed. When present, the installer makes the style's field links match this list exactly.",
+                        "description": "The style's fields: the plugin's own fields or core fields such as `own_entries_only`. The five section settings (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are linked by the host to every style; a plugin does not list them. When present, the installer makes the style's field links match this list exactly.",
                         "type": "array",
                         "items": {
                             "type": "object",
@@ -612,7 +612,27 @@
                     "secret": {"type": "boolean", "description": "True for a value that is never shown again (default false)."},
                     "required": {"type": "boolean", "description": "True when the plugin cannot work without a value (default false)."},
                     "default": {"type": ["string", "number", "boolean"], "description": "Value used while none is set. Not allowed for a secret."},
-                    "envOverride": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$", "description": "Name of an environment variable that overrides the stored value. Unique across enabled plugins."}
+                    "envOverride": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$", "description": "Name of an environment variable that overrides the stored value. Unique across enabled plugins."},
+                    "translatable": {"type": "boolean", "description": "True when the value is a text visitors read, translated per language as the system text `<plugin id>.settings.<key>` (default false). Needs `type: \"string\"`, an `audience` and a `default` (the English text); not allowed with `secret` or `envOverride`. Needs `pluginApiVersion` 0.6.0 or newer."},
+                    "audience": {"type": "string", "enum": ["web", "mobile", "mail", "server"], "description": "Who reads a translatable setting: the client (`web`, `mobile`) that loads it with the public texts, or the server (`mail`, `server`)."}
+                }
+            }
+        },
+        "texts": {
+            "description": "Texts the plugin shows, translated by administrators: each becomes the system text `<plugin id>.<key>` with the English `default`. Needs `pluginApiVersion` 0.6.0 or newer.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["key", "default", "format", "audience"],
+                "additionalProperties": false,
+                "properties": {
+                    "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$", "description": "Unique inside the manifest; the host prefixes the plugin id."},
+                    "default": {"type": "string", "minLength": 1, "description": "The English text."},
+                    "format": {"type": "string", "enum": ["text", "markdown", "html"]},
+                    "audience": {"type": "string", "enum": ["web", "mobile", "mail", "server"]},
+                    "group": {"type": "string", "description": "Group on the System texts screen (default: the plugin id)."},
+                    "placeholders": {"type": "array", "items": {"type": "string"}, "description": "The `{{placeholders}}` the text may use."},
+                    "required_placeholders": {"type": "array", "items": {"type": "string"}, "description": "The placeholders every translation must keep."}
                 }
             }
         },
@@ -700,7 +720,7 @@
         },
         "archive": {
             "type": "object",
-            "description": "Required metadata describing how this manifest's `.shplugin` archive bundles the plugin (the host's archive validator refuses an archive whose plugin.json has no block). `mode=connected` means the backend Composer package is resolved from Packagist / the configured Composer repository; the archive ships only the frontend artifacts. `mode=standalone` means the `.shplugin` carries the plugin backend package under `backend/package/` and the host installs it via a Composer path repository. Note: standalone archives still resolve third-party Composer dependencies (symfony/*, doctrine/*, …) via Composer at install time; only the plugin's own backend bundle is inlined.",
+            "description": "Required metadata describing how this manifest's `.tpfwbplugin` archive bundles the plugin (the host's archive validator refuses an archive whose plugin.json has no block). `mode=connected` means the backend Composer package is resolved from Packagist / the configured Composer repository; the archive ships only the frontend artifacts. `mode=standalone` means the `.tpfwbplugin` carries the plugin backend package under `backend/package/` and the host installs it via a Composer path repository. Note: standalone archives still resolve third-party Composer dependencies (symfony/*, doctrine/*, …) via Composer at install time; only the plugin's own backend bundle is inlined.",
             "additionalProperties": false,
             "required": ["mode"],
             "properties": {

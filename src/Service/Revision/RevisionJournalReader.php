@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\Revision;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\ArrayParameterType;
@@ -47,7 +48,7 @@ final class RevisionJournalReader extends BaseService
     public function hasRevisions(string $kind, int $itemId): bool
     {
         return $this->connection()->fetchOne(
-            'SELECT 1 FROM revisions WHERE kind = :kind AND item_id = :item LIMIT 1',
+            'SELECT 1 FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item LIMIT 1',
             ['kind' => $kind, 'item' => $itemId],
         ) !== false;
     }
@@ -56,7 +57,7 @@ final class RevisionJournalReader extends BaseService
     public function currentVersion(string $kind, int $itemId): int
     {
         $version = $this->connection()->fetchOne(
-            'SELECT MAX(version) FROM revisions WHERE kind = :kind AND item_id = :item',
+            'SELECT MAX(version) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item',
             ['kind' => $kind, 'item' => $itemId],
         );
 
@@ -95,14 +96,14 @@ final class RevisionJournalReader extends BaseService
 
         $total = $this->asInt($this->connection()->fetchOne(
             'SELECT COUNT(*) FROM revisions r JOIN lookups op ON op.id = r.id_operations'
-            . ' WHERE r.kind = :kind AND r.item_id = :item' . $pathFilter,
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item' . $pathFilter,
             $params,
             $types,
         ));
 
         $rows = $this->connection()->fetchAllAssociative(
             $this->headerSelect($countExpression)
-            . ' WHERE r.kind = :kind AND r.item_id = :item' . $pathFilter . ' ORDER BY r.version DESC LIMIT :limit OFFSET :offset',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item' . $pathFilter . ' ORDER BY r.version DESC LIMIT :limit OFFSET :offset',
             $params + ['limit' => $pageSize, 'offset' => ($page - 1) * $pageSize],
             $types + ['limit' => ParameterType::INTEGER, 'offset' => ParameterType::INTEGER],
         );
@@ -134,7 +135,7 @@ final class RevisionJournalReader extends BaseService
         }
 
         $row = $this->connection()->fetchAssociative(
-            $this->headerSelect($countExpression) . ' WHERE r.kind = :kind AND r.item_id = :item AND r.version = :version',
+            $this->headerSelect($countExpression) . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item AND r.version = :version',
             $params,
             $types,
         );
@@ -169,14 +170,14 @@ final class RevisionJournalReader extends BaseService
 
         $total = $this->asInt($this->connection()->fetchOne(
             'SELECT COUNT(*) FROM revisions r JOIN lookups op ON op.id = r.id_operations'
-            . ' WHERE r.kind = :kind AND r.item_id = :item' . $filter,
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item' . $filter,
             $params,
             $types,
         ));
 
         $rows = $this->connection()->fetchAllAssociative(
             $this->headerSelect('SELECT COUNT(*) FROM revision_changes ch WHERE ch.id_revisions = r.id AND ch.is_snapshot = 0')
-            . ' WHERE r.kind = :kind AND r.item_id = :item' . $filter . ' ORDER BY r.version DESC LIMIT :limit OFFSET :offset',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item' . $filter . ' ORDER BY r.version DESC LIMIT :limit OFFSET :offset',
             $params + ['limit' => max(1, $limit), 'offset' => max(0, $offset)],
             $types + ['limit' => ParameterType::INTEGER, 'offset' => ParameterType::INTEGER],
         );
@@ -196,7 +197,7 @@ final class RevisionJournalReader extends BaseService
     public function contentRefOf(string $kind, int $itemId, int $version): ?string
     {
         $ref = $this->connection()->fetchOne(
-            'SELECT content_ref FROM revisions WHERE kind = :kind AND item_id = :item AND version = :version',
+            'SELECT content_ref FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND version = :version',
             ['kind' => $kind, 'item' => $itemId, 'version' => $version],
         );
 
@@ -210,7 +211,7 @@ final class RevisionJournalReader extends BaseService
     public function pageRefOf(string $kind, int $itemId, int $version): ?string
     {
         $ref = $this->connection()->fetchOne(
-            'SELECT page_ref FROM revisions WHERE kind = :kind AND item_id = :item AND version = :version',
+            'SELECT page_ref FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND version = :version',
             ['kind' => $kind, 'item' => $itemId, 'version' => $version],
         );
 
@@ -261,7 +262,7 @@ final class RevisionJournalReader extends BaseService
 
         $checkpoint = $this->connection()->fetchAssociative(
             'SELECT id, version FROM revisions'
-            . ' WHERE kind = :kind AND item_id = :item AND is_checkpoint = 1 AND version <= :version ORDER BY version DESC LIMIT 1',
+            . ' WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND is_checkpoint = 1 AND version <= :version ORDER BY version DESC LIMIT 1',
             ['kind' => $kind, 'item' => $itemId, 'version' => $version],
         );
 
@@ -286,7 +287,7 @@ final class RevisionJournalReader extends BaseService
             . ' FROM revisions r'
             . ' JOIN revision_changes ch ON ch.id_revisions = r.id AND ch.is_snapshot = 0'
             . ' LEFT JOIN revision_values v ON v.id = ch.id_after_values'
-            . ' WHERE r.kind = :kind AND r.item_id = :item AND r.version > :from AND r.version <= :to ORDER BY r.version, ch.id',
+            . ' WHERE r.id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND r.item_id = :item AND r.version > :from AND r.version <= :to ORDER BY r.version, ch.id',
             ['kind' => $kind, 'item' => $itemId, 'from' => $from, 'to' => $version],
         );
         foreach ($rows as $row) {
@@ -353,7 +354,7 @@ final class RevisionJournalReader extends BaseService
     public function versionAt(string $kind, int $itemId, \DateTimeInterface $at): ?int
     {
         $version = $this->connection()->fetchOne(
-            'SELECT version FROM revisions WHERE kind = :kind AND item_id = :item AND created_at <= :at ORDER BY version DESC LIMIT 1',
+            'SELECT version FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND created_at <= :at ORDER BY version DESC LIMIT 1',
             [
                 'kind' => $kind,
                 'item' => $itemId,
@@ -440,7 +441,7 @@ final class RevisionJournalReader extends BaseService
     private function revisionId(string $kind, int $itemId, int $version): int
     {
         $id = $this->connection()->fetchOne(
-            'SELECT id FROM revisions WHERE kind = :kind AND item_id = :item AND version = :version',
+            'SELECT id FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :item AND version = :version',
             ['kind' => $kind, 'item' => $itemId, 'version' => $version],
         );
         if ($id === false) {

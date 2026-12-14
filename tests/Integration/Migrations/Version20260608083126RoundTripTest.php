@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * Per-migration round-trip for the password-changed confirmation mail fields
  * (`Version20260608083126`: adds `mail_password_changed_subject`/`_body` to the
- * sh-mail-config page type and seeds en-GB/de-CH defaults).
+ * tpfwb-mail-config page type and seeds en-GB/de-CH defaults).
  *
  * A broken down() would orphan the fields / translations or block re-running
  * up(). The round-trip proves up -> down -> up leaves the schema in sync with

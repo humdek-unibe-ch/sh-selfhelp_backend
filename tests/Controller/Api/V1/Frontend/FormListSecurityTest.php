@@ -38,7 +38,7 @@ final class FormListSecurityTest extends QaWebTestCase
     public function testASharedListShowsOnlyTheColumnsTheAuthorChose(): void
     {
         [$page, $list, $tableId] = $this->formList('qa_lsec_columns', ['own_entries_only' => '0', 'list_columns' => '[{"field":"title"}]']);
-        $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Public', 'status' => 'secret-status']);
+        $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Public', 'status' => 'secret-status']);
         $token = $this->loginAsQaUser();
 
         $state = $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
@@ -51,7 +51,7 @@ final class FormListSecurityTest extends QaWebTestCase
     public function testSomeoneElsesRecordCannotBeOpenedThroughTheUrl(): void
     {
         [$page, $list, $tableId] = $this->formList('qa_lsec_foreign_record');
-        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->state($page, $list, 'list.record=' . $theirs, $token);
@@ -64,7 +64,7 @@ final class FormListSecurityTest extends QaWebTestCase
     {
         [$page, $list] = $this->formList('qa_lsec_other_table');
         $otherTable = $this->grid->table('qa_lsec_other_table_data', ['title' => 'text']);
-        $stray = $this->grid->row($otherTable, $this->userId('qa.user@selfhelp.test'), ['title' => 'Stray']);
+        $stray = $this->grid->row($otherTable, $this->userId('qa.user@tpfwb.test'), ['title' => 'Stray']);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->state($page, $list, 'list.record=' . $stray, $token);
@@ -113,7 +113,7 @@ final class FormListSecurityTest extends QaWebTestCase
         [$page, $list, $tableId] = $this->formList('qa_lsec_mass_assign', [
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->jsonRequest(
@@ -135,7 +135,7 @@ final class FormListSecurityTest extends QaWebTestCase
             'list_columns' => '[{"field":"title"},{"field":"status"}]',
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
-        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $update = $this->jsonRequest('PUT', '/cms-api/v1/forms/update', [
@@ -255,7 +255,7 @@ final class FormListSecurityTest extends QaWebTestCase
     {
         [$page, , $tableId, $form] = $this->formList('qa_lsec_meta');
         $watchers = $this->watchTable($tableId, 'qa_lsec_meta');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Original', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Original', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->footprintOf($tableId, $watchers);
         $common = ['page_id' => (int) $page->getId(), 'section_id' => (int) $form->getId()];
@@ -281,7 +281,7 @@ final class FormListSecurityTest extends QaWebTestCase
         $envelope = $this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
-            'form_data' => ['qa_answer' => 'x', 'id_users' => $this->userId('qa.admin@selfhelp.test')],
+            'form_data' => ['qa_answer' => 'x', 'id_users' => $this->userId('qa.admin@tpfwb.test')],
         ]);
 
         self::assertSame(400, $envelope['status'] ?? null, json_encode($envelope, JSON_THROW_ON_ERROR));
@@ -301,7 +301,7 @@ final class FormListSecurityTest extends QaWebTestCase
         // A column that holds data but has no input in the form: the form cannot write it.
         $this->grid->column($tableId, 'legacy_column');
         $watchers = $this->watchTable($tableId, 'qa_lsec_unknown_input');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), [$keys['title'] => 'Original', $keys['status'] => 'open', 'legacy_column' => 'kept']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), [$keys['title'] => 'Original', $keys['status'] => 'open', 'legacy_column' => 'kept']);
         $token = $this->loginAsQaUser();
         $before = $this->footprintOf($tableId, $watchers);
         $common = ['page_id' => (int) $page->getId(), 'section_id' => (int) $form->getId()];
@@ -331,7 +331,7 @@ final class FormListSecurityTest extends QaWebTestCase
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
         $watchers = $this->watchTable($tableId, 'qa_lsec_boundary');
-        $owner = $this->userId('qa.user@selfhelp.test');
+        $owner = $this->userId('qa.user@tpfwb.test');
         $outside = $this->grid->row($tableId, $owner, ['title' => 'Outside', 'status' => 'closed']);
         $token = $this->loginAsQaUser();
         $before = $this->footprintOf($tableId, $watchers);
@@ -360,7 +360,7 @@ final class FormListSecurityTest extends QaWebTestCase
         [$page, $list, $tableId, $form] = $this->formList('qa_lsec_transition', [
             'list_fixed_filter' => '{"mode":"and","children":[{"column":"status","operator":"eq","value":"open"}]}',
         ]);
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Inside', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Inside', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $update = static fn (string $status, int $version): array => [
             'page_id' => (int) $page->getId(),
@@ -412,7 +412,7 @@ final class FormListSecurityTest extends QaWebTestCase
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
         $watchers = $this->watchTable($tableId, 'qa_lsec_revoked');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $this->db->executeStatement('UPDATE page_acl_groups SET acl_select = 0 WHERE id_pages = :p', ['p' => $page->getId()]);
         $this->pages->invalidatePageScopedCaches();
@@ -466,7 +466,7 @@ final class FormListSecurityTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

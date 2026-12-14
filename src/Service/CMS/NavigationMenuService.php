@@ -7,13 +7,15 @@
 
 namespace App\Service\CMS;
 
+use App\Service\Sync\ChangeNoticeService;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
 use App\Entity\Page;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Navigation\NavigationMenuResolveSupport;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
+use App\Navigation\NavigationItemTexts;
+use App\Navigation\NavigationSettingsTexts;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageTypeRepository;
@@ -41,7 +43,8 @@ class NavigationMenuService extends BaseService
     public function __construct(
         private readonly NavigationMenuRepository $navigationMenuRepository,
         private readonly NavigationMenuItemRepository $navigationMenuItemRepository,
-        private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
+        private readonly NavigationItemTexts $navigationItemTexts,
+        private readonly NavigationSettingsTexts $settingsTexts,
         private readonly NavigationMenuItemTranslationSupport $navigationMenuItemTranslationSupport,
         private readonly NavigationSettingsRepository $navigationSettingsRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -52,6 +55,7 @@ class NavigationMenuService extends BaseService
         private readonly UserContextService $userContextAwareService,
         private readonly UserNavigationStateService $userNavigationStateService,
         private readonly PageTypeRepository $pageTypeRepository,
+        private readonly ChangeNoticeService $notices,
     ) {
     }
 
@@ -86,7 +90,7 @@ class NavigationMenuService extends BaseService
     /**
      * @return array{warnings: list<array<string, mixed>>, suggestions: list<array<string, mixed>>}
      */
-    public function getAdminMenuDiagnostics(string $menuKey, int $languageId): array
+    public function getAdminMenuDiagnostics(string $menuKey, ?int $languageId): array
     {
         unset($menuKey, $languageId);
 
@@ -124,7 +128,7 @@ class NavigationMenuService extends BaseService
             'menus' => $menus,
             'startup' => $this->formatStartup($settings, $pageMap, $sectionCounts, $languageId, $user),
             'search' => $this->formatSearch($settings),
-            'branding' => $this->formatBranding($settings, $pageMap),
+            'branding' => $this->formatBranding($settings, $pageMap, $chain),
         ];
     }
 
@@ -133,10 +137,11 @@ class NavigationMenuService extends BaseService
      * The link target only surfaces when the current user can access the page.
      *
      * @param array<int, array<string, mixed>> $pageMap
+     * @param list<int> $chain the language chain of the request: the logo alt is a text of the store
      *
      * @return array{logo_url: ?string, logo_alt: ?string, link_url: ?string}
      */
-    private function formatBranding(?\App\Entity\NavigationSettings $settings, array $pageMap): array
+    private function formatBranding(?\App\Entity\NavigationSettings $settings, array $pageMap, array $chain): array
     {
         if ($settings === null) {
             return ['logo_url' => null, 'logo_alt' => null, 'link_url' => null, 'logo_size' => 'md', 'logo_variant' => 'logo-and-name'];
@@ -150,7 +155,7 @@ class NavigationMenuService extends BaseService
 
         return [
             'logo_url' => $settings->getLogoAssetPath(),
-            'logo_alt' => $settings->getLogoAlt(),
+            'logo_alt' => $this->settingsTexts->logoAlt($chain),
             'link_url' => $linkUrl,
             'logo_size' => $settings->getLogoSize(),
             'logo_variant' => $settings->getLogoVariant(),
@@ -344,7 +349,7 @@ class NavigationMenuService extends BaseService
             static fn (NavigationMenuItem $item): ?int => $item->getId(),
             $items,
         )));
-        $translationMap = $this->navigationMenuItemTranslationRepository->findPresentationByMenuItemIds($itemIds);
+        $translationMap = $this->navigationItemTexts->byLanguage($itemIds);
         $roots = NavigationMenuResolveSupport::resolveRootMenuItems($items);
         $resolvedRoots = $this->buildItemTree(
             $roots,
@@ -579,7 +584,6 @@ class NavigationMenuService extends BaseService
 
         return $this->navigationMenuItemTranslationSupport->resolveLabel(
             $labelsByLanguage,
-            $item->getLabel(),
             $chain,
         );
     }
@@ -729,5 +733,7 @@ class NavigationMenuService extends BaseService
         $this->cache
             ->withCategory(CacheService::CATEGORY_PAGES)
             ->invalidateAllListsInCategory();
+        // The menus (and their texts) changed for everybody: the clear and its notice belong together (rule 3.4)
+        $this->notices->navigationChanged();
     }
 }

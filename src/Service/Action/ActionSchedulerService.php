@@ -395,7 +395,7 @@ class ActionSchedulerService extends BaseService
      * The recipient field is rendered against the action recipient, then split
      * on `;`/`,` so an admin can address several mailboxes (e.g.
      * `{{recipient.email}};therapist@example.org`). Each address becomes its own
-     * job with its own recipient snapshot, and is linked to a SelfHelp user when
+     * job with its own recipient snapshot, and is linked to a TPF Workbench user when
      * the address matches one (so issue-#29 preference enforcement applies per
      * address). External addresses are scheduled with no linked user.
      *

@@ -26,7 +26,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  * {@see CrossInstallerManagerFixtureParityTest} proves the backend verifies a
  * CORE release the Manager authored. This closes the other half of "one registry
  * feeds both installers": it consumes the ACTUAL entries the official
- * `sh2-plugin-registry` publishes — its `registry.json` index plus the signed
+ * `tpfwb-registry` publishes — its `registry.json` index plus the signed
  * `releases/core/*.json` and `releases/plugins/*.json` documents — through the
  * SAME {@see UnifiedRegistryClient} the live admin flows use.
  *
@@ -48,21 +48,21 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[Group('plugin')]
 final class CrossInstallerRegistryFixtureParityTest extends TestCase
 {
-    private const BASE_URL = 'https://humdek-unibe-ch.github.io/sh2-plugin-registry';
+    private const BASE_URL = 'https://humdek-unibe-ch.github.io/tpfwb-registry';
 
     private function registryRoot(): string
     {
-        // The registry checkout was renamed from plugins/sh2-plugin-registry to
-        // sh2-registry on 2026-06-10 (GitHub repo name unchanged); accept both
+        // The registry checkout was renamed from plugins/tpfwb-registry to
+        // tpfwb-registry on 2026-06-10 (GitHub repo name unchanged); accept both
         // workspace layouts.
         $workspace = \dirname(__DIR__, 5);
-        foreach (['/sh2-registry', '/plugins/sh2-plugin-registry'] as $candidate) {
+        foreach (['/tpfwb-registry', '/plugins/tpfwb-registry'] as $candidate) {
             if (is_file($workspace . $candidate . '/registry.json')) {
                 return $workspace . $candidate;
             }
         }
 
-        return $workspace . '/sh2-registry';
+        return $workspace . '/tpfwb-registry';
     }
 
     private function trustedVerifier(): PluginSignatureVerifier
@@ -85,7 +85,7 @@ final class CrossInstallerRegistryFixtureParityTest extends TestCase
         }
         self::assertNotSame([], $trusted, 'registry trusted-keys.json must contain at least one active key');
         self::assertArrayNotHasKey(
-            'selfhelp-official-2026',
+            'tpfwb-official-2026',
             $trusted,
             'the retired deterministic bootstrap key must never reappear in production trust',
         );
@@ -106,7 +106,7 @@ final class CrossInstallerRegistryFixtureParityTest extends TestCase
     {
         $indexPath = $root . '/registry.json';
         if (!is_file($indexPath)) {
-            self::markTestSkipped('sh2-plugin-registry repo not checked out alongside the backend.');
+            self::markTestSkipped('tpfwb-registry repo not checked out alongside the backend.');
         }
 
         $decodedIndex = json_decode((string) file_get_contents($indexPath), true);
@@ -169,8 +169,12 @@ final class CrossInstallerRegistryFixtureParityTest extends TestCase
         $index = $this->loadIndex($root);
 
         // (1) The newest core release is the one the backend reads for advisory preflight.
+        // The official catalogue was emptied in the 2026-12-09 rebrand (first release is a
+        // follow-up task); with none listed there is nothing to compare.
         $refs = $index->coreRefsSorted();
-        self::assertNotSame([], $refs, 'registry publishes at least one core release');
+        if ($refs === []) {
+            self::markTestSkipped('The official registry lists no core release yet.');
+        }
         $newest = $refs[0];
 
         // (2) Canonical-byte parity on the real signed document.

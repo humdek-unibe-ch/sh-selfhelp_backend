@@ -7,13 +7,13 @@
 
 namespace App\Service\Core;
 
-use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\User;
 use App\Http\RequestContext;
 use App\Repository\UserRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\GlobalVariableService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\System\MaintenanceModeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Routing\RouterInterface;
@@ -54,7 +54,8 @@ class VariableResolverService
         private readonly RouterInterface $router,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly GlobalVariableService $globalVariableService,
-        private readonly MaintenanceModeService $maintenanceMode
+        private readonly MaintenanceModeService $maintenanceMode,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -63,10 +64,10 @@ class VariableResolverService
      *
      * @param int|null $userId User ID (optional, defaults to current user)
      * @param int $languageId Language ID for data retrieval
-     * @param bool $includeGlobalVars Whether to include global variables from sh-global-values page
+     * @param bool $includeGlobalVars Whether to include the global values (texts of the owner `global` of the text store)
      * @return array<string, mixed> Array of variable names to their actual values
      */
-    public function getAllVariables(?int $userId = null, int $languageId = Language::INDEPENDENT_ID, bool $includeGlobalVars = true): array
+    public function getAllVariables(?int $userId, int $languageId, bool $includeGlobalVars = true): array
     {
         // Get current user if not specified
         if ($userId === null) {
@@ -88,10 +89,15 @@ class VariableResolverService
         /** @var array<string, mixed> $variables */
         $variables = [];
 
-        // User-related variables
+        // User-related variables. Only a stored user language goes through liveOrDefault
+        // (D268); the $languageId argument is the caller's request language (RequestLanguage)
+        // and is used as given when the user has none or is anonymous (brief rev 4).
         if ($userId) {
             $variables['user_group'] = $this->getUserGroups($userId);
-            $variables['language'] = $this->getUserLanguageId($userId) ?? $languageId;
+            $raw = $this->getRawUserLanguageId($userId);
+            $variables['language'] = $raw !== null
+                ? $this->liveLanguages->liveOrDefault($raw)
+                : $languageId;
             $variables['last_login'] = $this->getUserLastLoginDate($userId) ?? '';
         } else {
             $variables['user_group'] = [];
@@ -129,7 +135,7 @@ class VariableResolverService
         }
 
         $variables['user_id'] = $currentUser ? $currentUser->getId() : '';
-        $variables['project_name'] = 'SelfHelp'; // Default project name
+        $variables['project_name'] = 'TPF Workbench'; // Default project name
 
         // Add global variables if requested
         if ($includeGlobalVars) {
@@ -200,21 +206,25 @@ class VariableResolverService
     }
 
     /**
-     * Get user's language ID
+     * The user's stored language id, or null when unset. Marked-language resolution
+     * stays outside this cache (see getAllVariables) so a mark takes effect without
+     * a user-scope bump (D268).
      *
      * @param int $userId User ID
-     * @return int|null Language ID or null if not found
      */
-    private function getUserLanguageId(int $userId): ?int
+    private function getRawUserLanguageId(int $userId): ?int
     {
         $cacheKey = "user_language_{$userId}";
 
-        return $this->cache
+        /** @var int|null $raw */
+        $raw = $this->cache
             ->withCategory(CacheService::CATEGORY_CONDITIONS)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getItem($cacheKey, function () use ($userId) {
                 return $this->userRepository->getUserLanguageId($userId);
             });
+
+        return $raw;
     }
 
     /**
@@ -294,7 +304,7 @@ class VariableResolverService
     }
 
     /**
-     * Add global variables from sh_global_values page to the variables array
+     * Add the global values (texts of the owner `global` of the text store) to the variables array
      *
      * @param array<string, mixed> $variables Variables array to extend
      * @param int $languageId Language ID for caching separation

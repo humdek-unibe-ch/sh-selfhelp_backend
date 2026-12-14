@@ -23,7 +23,7 @@ namespace App\Plugin\Registry\Unified;
  *     must admit the running core version.
  *
  * Trust boundary (mirrors {@see CoreRelease}):
- *   - The **SelfHelp Manager** is the FINAL trusted verifier. Before it pulls +
+ *   - The **TPF Workbench Manager** is the FINAL trusted verifier. Before it pulls +
  *     runs the frontend image it re-resolves this document, verifies the Ed25519
  *     signature against its trusted keys AND verifies the image `digest` at pull
  *     time. It also enforces the running core's `requiredFrontendRange` from the
@@ -33,12 +33,12 @@ namespace App\Plugin\Registry\Unified;
  *     never executes Docker, but it still verifies the signature here so a
  *     tampered advisory cannot mislead the operator.
  *
- * Mirrors the shared `FrontendRelease` TypeScript interface (`@selfhelp/shared`
+ * Mirrors the shared `FrontendRelease` TypeScript interface (`@tpfwb/shared`
  * `distribution.ts`) and the Manager Zod schema.
  */
 final class FrontendRelease
 {
-    public const KIND = 'selfhelp-frontend-release';
+    public const KIND = 'tpfwb-frontend-release';
 
     /**
      * @param array<string,mixed> $raw

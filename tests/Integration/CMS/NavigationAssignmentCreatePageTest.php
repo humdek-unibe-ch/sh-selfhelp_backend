@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Navigation\NavigationItemTexts;
 use App\Entity\NavigationMenuItem;
 use App\Entity\Page;
 use App\Repository\NavigationMenuItemRepository;
@@ -62,7 +63,8 @@ final class NavigationAssignmentCreatePageTest extends QaWebTestCase
         ], $admin);
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $envelope['status'] ?? null, json_encode($envelope) ?: 'expected 400');
-        self::assertSame('Request validation failed', $envelope['error'] ?? null);
+        self::assertSame('request_invalid', $envelope['error'] ?? null);
+        self::assertSame('Request validation failed', $envelope['message'] ?? null);
         $validation = $envelope['validation'] ?? null;
         self::assertIsArray($validation);
         $schemaErrors = $validation['errors'] ?? null;
@@ -124,9 +126,10 @@ final class NavigationAssignmentCreatePageTest extends QaWebTestCase
 
         self::assertContains(LookupService::NAVIGATION_MENU_KEY_WEB_HEADER, $menuKeys);
         self::assertContains(LookupService::NAVIGATION_MENU_KEY_MOBILE_DRAWER, $menuKeys);
-        foreach ($items as $item) {
-            self::assertNull($item->getLabel(), 'Page menu items take the page title; no free-form label (F270).');
-        }
+        $itemTexts = self::getContainer()->get(NavigationItemTexts::class);
+        self::assertInstanceOf(NavigationItemTexts::class, $itemTexts);
+        $labels = $itemTexts->labels(array_values(array_filter(array_map(static fn ($item): ?int => $item->getId(), $items))));
+        self::assertSame([], $labels, 'Page menu items take the page title; no free-form label (F270).');
 
         // The admin pages list must surface the membership badges so the
         // admin navbar can group pages by menu instead of listing them as

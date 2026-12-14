@@ -133,7 +133,7 @@ final class PageBundleDataTableLinkingTest extends QaWebTestCase
             $resolveDe = $this->jsonRequest(
                 'GET',
                 '/cms-api/v1/pages/resolve?path=' . rawurlencode(self::ROUTE_PREFIX . '/team-members')
-                    . '&language_id=2',
+                    . '&language_id=1',
                 null,
                 $admin
             );
@@ -151,22 +151,16 @@ final class PageBundleDataTableLinkingTest extends QaWebTestCase
         }
     }
 
-    public function testImportFailsWhenBundleCarriesAnUninstalledLocale(): void
+    public function testATextInAnUninstalledLocaleIsListedAsAWarningAndTheBundleStaysValid(): void
     {
         $admin = $this->loginAsQaAdmin();
         $bundle = $this->loadExampleBundle();
 
-        // Inject a translatable field in a locale the QA install does not carry.
+        // Inject a text in a locale the QA install does not carry.
         $pages = is_array($bundle['pages'] ?? null) ? array_values($bundle['pages']) : [];
         self::assertNotEmpty($pages, 'The example bundle must define pages.');
         $firstPage = is_array($pages[0]) ? $pages[0] : [];
-        $firstPage['fields'] = [[
-            'name' => 'title',
-            'display' => true,
-            'translations' => [
-                ['language_code' => 'zz-ZZ', 'content' => 'Nope'],
-            ],
-        ]];
+        $firstPage['texts'] = ['title' => ['zz-ZZ' => 'Nope']];
         $pages[0] = $firstPage;
         $bundle['pages'] = $pages;
 
@@ -175,17 +169,17 @@ final class PageBundleDataTableLinkingTest extends QaWebTestCase
         ], $admin);
 
         $report = $this->assertEnvelopeSuccess($validate, 200);
-        self::assertFalse($report['valid'] ?? true, 'A bundle with an uninstalled locale must be invalid.');
+        self::assertTrue($report['valid'] ?? false, 'An unknown locale refuses nothing: the text is skipped and the rest imports.');
 
         $issues = $report['issues'] ?? [];
         self::assertIsArray($issues);
-        $codes = [];
+        $warnings = [];
         foreach ($issues as $issue) {
-            if (is_array($issue) && isset($issue['code'])) {
-                $codes[] = $issue['code'];
+            if (is_array($issue) && ($issue['level'] ?? null) === 'warning' && isset($issue['code'])) {
+                $warnings[] = $issue['code'];
             }
         }
-        self::assertContains('missing_locale', $codes, 'The missing locale must be reported by code.');
+        self::assertContains('unknown_locale', $warnings, 'The unknown locale must be reported by code, as a warning.');
     }
 
     /** Revisions of the generic store whose door is an import (the history of the seeded sample rows). */

@@ -91,7 +91,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
             if ($event->isQueued() || !$message instanceof Email) {
                 continue;
             }
-            $header = $message->getHeaders()->get('X-SelfHelp-Job');
+            $header = $message->getHeaders()->get('X-TPF Workbench-Job');
             if ($header !== null && str_starts_with($header->getBodyAsString(), $jobId . '/')) {
                 $sent[] = $message;
             }
@@ -228,7 +228,7 @@ final class ActionDeliveryUnknownTest extends QaKernelTestCase
         self::assertSame('done', $this->statusOf($jobId));
         $sent = $this->sentOf($jobId);
         self::assertCount(1, $sent, 'The message goes out once.');
-        self::assertSame($jobId . '/2', $sent[0]->getHeaders()->get('X-SelfHelp-Job')?->getBodyAsString(), 'The job and the attempt are in a header of the message.');
+        self::assertSame($jobId . '/2', $sent[0]->getHeaders()->get('X-TPF Workbench-Job')?->getBodyAsString(), 'The job and the attempt are in a header of the message.');
         self::assertStringContainsString('job-' . $jobId . '-2@', $sent[0]->getHeaders()->get('Message-ID')?->getBodyAsString() ?? '', 'The message id carries them too.');
 
         try {

@@ -27,7 +27,7 @@ use App\Service\Cache\Core\CacheService;
 final class PluginRegistryService
 {
     private const CACHE_KEY_ALL = 'plugins_all';
-    // Underscore separator: PSR-6 reserves `:` and the SelfHelp cache
+    // Underscore separator: PSR-6 reserves `:` and the TPF Workbench cache
     // layer rejects keys containing it ("contains reserved characters …").
     private const CACHE_KEY_ENABLED = 'plugins_enabled';
 

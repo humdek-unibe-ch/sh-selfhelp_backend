@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-01 (page title follows the translation chain).
 Source of truth: `AdminResourceUsageController`, `ResourceUsageService`, schema `responses/admin/resources/usage.json`, route `admin_resources_usage_get`.
 

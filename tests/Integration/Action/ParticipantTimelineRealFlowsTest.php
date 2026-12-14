@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Action;
 
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Util\ActionConfig;
 use App\Service\Core\LookupService;
 use App\Service\Core\ScheduledJobEraser;
@@ -203,7 +204,7 @@ final class ParticipantTimelineRealFlowsTest extends QaKernelTestCase
         $user = $this->participant('tl.flow.convert');
         $this->saveRecord($user);
         $jobId = self::coerceInt($this->jobRows($actionId, 'queued')[0]['id']);
-        $planned = self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE kind = :kind AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
+        $planned = self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
 
         $this->asAdmin()->updateAction($actionId, ['queued_jobs' => 'apply_text', 'translations' => $this->texts(self::BLOCK, self::JOB, 'Subject v2', 'Body v2')]);
 
@@ -320,7 +321,7 @@ final class ParticipantTimelineRealFlowsTest extends QaKernelTestCase
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => 'Reminder',
                 ActionConfig::BODY => 'Remind',
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ];

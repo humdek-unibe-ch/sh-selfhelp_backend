@@ -1,0 +1,25 @@
+{
+    "kind": "tpfwb-plugin-release",
+    "id": "tpfwb-pl-survey_js",
+    "version": "0.1.0",
+    "channel": "stable",
+    "official": true,
+    "compatibility": {
+        "core": ">=0.1.0 <0.2.0",
+        "pluginApi": ">=0.1.0 <0.2.0"
+    },
+    "dependencies": {
+        "plugins": []
+    },
+    "artifacts": {
+        "manifestUrl": "https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.1.0.plugin.json",
+        "archiveUrl": "https://registry.tpfwb.test/artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin",
+        "sha256": "sha256:07f358cc5a70187613a2d3b436e61fc30aed5364836a449eaaefea46198787da"
+    },
+    "security": {
+        "signature": "CNH3vxbTUzMWuXT4SvgBmOPNdCTw7SLMYcPqIXaz5IuLIRxxNUGjlrcpXrZRJ9EMCr/ChPRLu9qFLr5RaqOTDg==",
+        "keyId": "tpfwb-dev-fixture",
+        "signedPayload": "{\"artifacts\":{\"archiveUrl\":\"https://registry.tpfwb.test/artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin\",\"manifestUrl\":\"https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.1.0.plugin.json\",\"sha256\":\"sha256:07f358cc5a70187613a2d3b436e61fc30aed5364836a449eaaefea46198787da\"},\"channel\":\"stable\",\"compatibility\":{\"core\":\">=0.1.0 <0.2.0\",\"pluginApi\":\">=0.1.0 <0.2.0\"},\"dependencies\":{\"plugins\":[]},\"id\":\"tpfwb-pl-survey_js\",\"kind\":\"tpfwb-plugin-release\",\"official\":true,\"version\":\"0.1.0\"}",
+        "signedPayloadSha256": "sha256:1323b5ccb9678f86dd62001e77b44ce507b0cdee0877fb4da174ad875fc3108b"
+    }
+}

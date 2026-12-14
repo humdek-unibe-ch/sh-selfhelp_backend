@@ -124,6 +124,7 @@ class HeroHomeSeedService extends BaseService
 
         /** @var array<string, mixed> $bundle */
         $bundle = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        BundleEnvelope::assertImportable($bundle, BundleEnvelope::FORMAT_PAGE);
         $pages = $bundle['pages'] ?? null;
         if (!is_array($pages) || !isset($pages[0]) || !is_array($pages[0])) {
             $this->throwBadRequest('Hero home bundle is missing pages[0].');
@@ -148,7 +149,8 @@ class HeroHomeSeedService extends BaseService
             $this->entityManager->rollback();
             throw $e instanceof \App\Exception\ServiceException
                 ? $e
-                : new \App\Exception\ServiceException(
+                : \App\Exception\ServiceException::withText(
+                    'hero_home_seed_failed',
                     'Hero home seed failed: ' . $e->getMessage(),
                     Response::HTTP_INTERNAL_SERVER_ERROR,
                     ['previous' => $e->getMessage()],

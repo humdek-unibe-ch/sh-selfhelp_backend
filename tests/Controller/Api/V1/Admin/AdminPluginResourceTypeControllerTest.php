@@ -146,7 +146,7 @@ final class AdminPluginResourceTypeControllerTest extends QaWebTestCase
     public function testAGrantOnAPluginResourceIsCheckedLikeAGrantOnAPage(): void
     {
         $em = $this->service(EntityManagerInterface::class);
-        $editorId = $em->getConnection()->fetchOne('SELECT id FROM users WHERE email = ?', ['qa.editor@selfhelp.test']);
+        $editorId = $em->getConnection()->fetchOne('SELECT id FROM users WHERE email = ?', ['qa.editor@tpfwb.test']);
         self::assertIsNumeric($editorId);
         $dataAccess = $this->service(DataAccessSecurityService::class);
 
@@ -195,7 +195,7 @@ final class AdminPluginResourceTypeControllerTest extends QaWebTestCase
         foreach ($bitsByItem as $itemId => $bits) {
             $grants->grantResourceAccess($role, self::TYPE_CODE, $itemId, $bits);
         }
-        $email = $prefix . '@selfhelp.test';
+        $email = $prefix . '@tpfwb.test';
         $users->createUser($email, 'QA role reader', roles: [$role]);
 
         return $this->loginAs($email);

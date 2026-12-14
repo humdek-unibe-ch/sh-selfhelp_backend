@@ -71,7 +71,7 @@ final class PluginCallerTest extends QaKernelTestCase
         $role->addPermission($permission);
         $this->em->flush();
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $user = (int) $users->createUser('qa.p33.editor@selfhelp.test', 'QA P33', roles: [$role])->getId();
+        $user = (int) $users->createUser('qa.p33.editor@tpfwb.test', 'QA P33', roles: [$role])->getId();
 
         $this->signInAs($user);
 

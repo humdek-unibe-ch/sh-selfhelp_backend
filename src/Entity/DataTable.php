@@ -8,12 +8,14 @@
 
 namespace App\Entity;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'data_tables')]
 #[ORM\Index(name: 'idx_data_tables_id_deleted_by_users', columns: ['id_deleted_by_users'])]
 #[ORM\Index(name: 'idx_data_tables_id_plugins', columns: ['id_plugins'])]
+#[ORM\UniqueConstraint(name: 'uq_data_tables_name_live', columns: ['name_live'])]
 class DataTable
 {
     use DeletedMarkerTrait;
@@ -55,6 +57,10 @@ class DataTable
 
     #[ORM\Column(name: 'name', type: 'string', length: 100)]
     private string $name;
+
+    /** The name while the table is live, NULL while it is marked deleted: database-generated, carries the unique key (F652). */
+    #[ORM\Column(name: 'name_live', type: Types::STRING, length: 100, nullable: true, insertable: false, updatable: false)]
+    private ?string $nameLive = null;
 
     #[ORM\Column(name: 'timestamp', type: 'datetime_immutable')]
     private \DateTimeImmutable $timestamp;

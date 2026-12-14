@@ -14,6 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Group;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\AdminAnalyticsService;
 use App\Service\CMS\Admin\DataTableExportService;
@@ -111,7 +112,7 @@ final class DeletedMarkerTest extends QaKernelTestCase
         self::assertSame(2, $this->asInt($row['version']));
         $history = $this->revisions->history($gone, 1, 10)['items'];
         self::assertSame(['delete', 'create'], array_column($history, 'operation'));
-        self::assertSame('Gone', $this->revisions->stateAt($gone, 1)['title|1']->value);
+        self::assertSame('Gone', $this->revisions->stateAt($gone, 1)['title|0']->value);
     }
 
     public function testEveryReaderLeavesAMarkedRecordOutUnlessItAsksForIt(): void
@@ -204,7 +205,7 @@ final class DeletedMarkerTest extends QaKernelTestCase
         }
 
         // What it said and who did what stays readable for the people who may read history.
-        self::assertSame('First', $this->revisions->stateAt($recordId, 1)['title|1']->value);
+        self::assertSame('First', $this->revisions->stateAt($recordId, 1)['title|0']->value);
         self::assertSame(2, $this->revisions->history($recordId, 1, 10)['total']);
     }
 
@@ -396,13 +397,13 @@ final class DeletedMarkerTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]));
+        return $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]));
     }
 
     private function cellText(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages IS NULL',
             ['id' => $recordId, 'k' => $fieldKey],
         );
 

@@ -19,8 +19,10 @@ use App\Service\CMS\DataQuery\DataQueryEngine;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Text\TextKey;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -56,6 +58,7 @@ class CmsAppWizardPlan extends BaseService
         private readonly DataQueryEngine $queryEngine,
         private readonly FormFieldKeyResolver $keyResolver,
         private readonly RouteConflictValidator $conflictValidator,
+        private readonly TranslationResolver $translations,
     ) {
     }
 
@@ -67,7 +70,8 @@ class CmsAppWizardPlan extends BaseService
     {
         $dataTable = $this->dataService->getDataTableByName($dataTableName);
         if ($dataTable === null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_table_unresolved',
                 sprintf('CMS app creation failed: data table "%s" could not be resolved for the list.', $dataTableName),
                 Response::HTTP_INTERNAL_SERVER_ERROR
             );
@@ -125,37 +129,20 @@ class CmsAppWizardPlan extends BaseService
     }
 
     /**
-     * Resolve the content locales (real languages only) and the property locale
-     * ({@see Language::INDEPENDENT_LOCALE}, used for non-translatable fields like a link URL).
+     * The locale the scaffold writes its texts in: the CMS default language. The scaffold writes each text once, in
+     * that language; the other languages are filled in on the Translations screen.
      *
-     * @return array{0: list<string>, 1: string}
+     * @return list<string>
      */
-    public function resolveLocales(): array
+    public function resolveContentLocales(): array
     {
-        /** @var list<Language> $languages */
-        $languages = $this->entityManager->getRepository(Language::class)->findAll();
-
-        $contentLocales = [];
-        $propertyLocale = 'all';
-        foreach ($languages as $language) {
-            $locale = $language->getLocale();
-            if ($locale === null || $locale === '') {
-                continue;
-            }
-            if ((int) $language->getId() === Language::INDEPENDENT_ID) {
-                $propertyLocale = $locale;
-                continue;
-            }
-            $contentLocales[] = $locale;
+        $language = $this->entityManager->getRepository(Language::class)->find($this->translations->effectiveDefaultLanguageId());
+        $locale = $language?->getLocale();
+        if ($locale === null || $locale === '') {
+            throw ServiceException::withText('default_language_without_locale', 'CMS app creation failed: the CMS default language has no locale.', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
-        if ($contentLocales === []) {
-            // Single-language install: fall back to the property locale so the
-            // generated copy is still stored somewhere editable.
-            $contentLocales[] = $propertyLocale;
-        }
-
-        return [$contentLocales, $propertyLocale];
+        return [$locale];
     }
 
     /**
@@ -329,7 +316,8 @@ class CmsAppWizardPlan extends BaseService
     }
 
     /**
-     * The `list_columns` document of a list over these columns.
+     * The `list_columns` document of a list over these columns. The label of a column is a text of the list, not part
+     * of the document ({@see self::columnTexts()}).
      *
      * @param list<array{field: string, label: string, sortable: bool, searchable: bool, format: string|null, choice: bool}> $columns
      */
@@ -337,7 +325,7 @@ class CmsAppWizardPlan extends BaseService
     {
         $items = [];
         foreach (array_slice($columns, 0, $limit) as $column) {
-            $item = ['field' => $column['field'], 'label' => $column['label']];
+            $item = ['field' => $column['field']];
             if ($column['sortable']) {
                 $item['sortable'] = true;
             }
@@ -354,6 +342,42 @@ class CmsAppWizardPlan extends BaseService
     }
 
     /**
+     * The labels of the columns of a list as the texts of the list: `list_columns.<column>` => locale => label.
+     *
+     * @param list<array{field: string, label: string, sortable: bool, searchable: bool, format: string|null, choice: bool}> $columns
+     * @param list<string> $contentLocales
+     * @return array<string, array<string, string>>
+     */
+    public function columnTexts(array $columns, int $limit, array $contentLocales): array
+    {
+        $texts = [];
+        foreach (array_slice($columns, 0, $limit) as $column) {
+            $texts[TextKey::item('list_columns', $column['field'])] = $this->texts($column['label'], $contentLocales);
+        }
+
+        return $texts;
+    }
+
+    /**
+     * The label of the visitor control of a list ({@see self::controlsJson()}) as a text of the list:
+     * `list_controls.<id>` => locale => label.
+     *
+     * @param list<array{field: string, label: string, sortable: bool, searchable: bool, format: string|null, choice: bool}> $columns
+     * @param list<string> $contentLocales
+     * @return array<string, array<string, string>>
+     */
+    public function controlTexts(array $columns, int $limit, array $contentLocales): array
+    {
+        foreach (array_slice($columns, 0, $limit) as $column) {
+            if ($column['choice']) {
+                return [TextKey::item('list_controls', substr($column['field'], 0, 32)) => $this->texts($column['label'], $contentLocales)];
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * The visitor controls of a list: a choice of the values of the first
      * select or radio input, counted inside the visitor's dataset.
      *
@@ -367,7 +391,6 @@ class CmsAppWizardPlan extends BaseService
                     'id' => substr($column['field'], 0, 32),
                     'type' => 'select',
                     'field' => $column['field'],
-                    'label' => $column['label'],
                     'options_from' => 'data',
                 ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
             }
@@ -417,32 +440,20 @@ class CmsAppWizardPlan extends BaseService
     }
 
     /**
-     * Translatable (display=1) field value, written for every content locale.
+     * The text of a translatable field: the same value in every given locale (the scaffold gives one, the CMS default).
      *
      * @param list<string> $contentLocales
-     * @return array<string, array{content: string}>
+     * @return array<string, string> locale => text
      */
-    public function contentField(string $value, array $contentLocales): array
+    public function texts(string $value, array $contentLocales): array
     {
-        $entry = [];
+        $texts = [];
         foreach ($contentLocales as $locale) {
-            $entry[$locale] = ['content' => $value];
+            $texts[$locale] = $value;
         }
 
-        return $entry;
+        return $texts;
     }
-
-    /**
-     * Non-translatable (display=0) field value, written under the
-     * language-independent property locale only.
-     *
-     * @return array<string, array{content: string}>
-     */
-    public function propertyField(string $value, string $propertyLocale): array
-    {
-        return [$propertyLocale => ['content' => $value]];
-    }
-
     /**
      * @param mixed $value
      * @return list<int>

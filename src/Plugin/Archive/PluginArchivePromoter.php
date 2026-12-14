@@ -12,7 +12,7 @@ namespace App\Plugin\Archive;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Promotes a validated `.shplugin` staging dir into:
+ * Promotes a validated `.tpfwbplugin` staging dir into:
  *
  *   - `var/plugins/<id>-<version>/installed/`        (full staging copy)
  *   - `public/plugin-artifacts/<id>-<version>/`      (web-served runtime artifacts)

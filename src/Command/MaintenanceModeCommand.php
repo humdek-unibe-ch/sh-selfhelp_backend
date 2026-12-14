@@ -21,13 +21,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Toggle maintenance mode for the CURRENT instance from the CLI.
  *
- * The SelfHelp Manager calls this (via `docker compose exec backend php
- * bin/console selfhelp:maintenance --enable|--disable`) around an update so the
+ * The TPF Workbench Manager calls this (via `docker compose exec backend php
+ * bin/console tpfwb:maintenance --enable|--disable`) around an update so the
  * backend returns a clean 503 to normal `/cms-api` traffic while the stack is
  * being replaced. It writes the same `var/maintenance_mode.lock` file the admin
  * API toggles, so the state survives restarts without editing `.env`.
  *
- * The env hard switch (`SELFHELP_MAINTENANCE_MODE`) still wins: `--disable`
+ * The env hard switch (`TPFWB_MAINTENANCE_MODE`) still wins: `--disable`
  * cannot clear an env-forced maintenance state (the command reports that).
  *
  * `--format=json` prints exactly one JSON line of {@see MaintenanceModeService::getState()}
@@ -35,7 +35,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Text format (default) keeps the human sentences unchanged.
  */
 #[AsCommand(
-    name: 'selfhelp:maintenance',
+    name: 'tpfwb:maintenance',
     description: 'Enable/disable maintenance mode for the current instance (clean 503 for normal API traffic).',
 )]
 final class MaintenanceModeCommand extends Command
@@ -51,7 +51,7 @@ final class MaintenanceModeCommand extends Command
         $this->addOption('enable', null, InputOption::VALUE_NONE, 'Enable maintenance mode (writes var/maintenance_mode.lock).');
         $this->addOption('disable', null, InputOption::VALUE_NONE, 'Disable maintenance mode (removes the lock file).');
         $this->addOption('message', null, InputOption::VALUE_REQUIRED, 'Operator-facing maintenance message.', 'Scheduled maintenance in progress.');
-        $this->addOption('actor', null, InputOption::VALUE_REQUIRED, 'Who toggled maintenance (audit field).', 'sh-manager');
+        $this->addOption('actor', null, InputOption::VALUE_REQUIRED, 'Who toggled maintenance (audit field).', 'tpfwb-manager');
         $this->addOption('format', null, InputOption::VALUE_REQUIRED, 'Output format: text (default) or json.', 'text');
     }
 
@@ -89,7 +89,7 @@ final class MaintenanceModeCommand extends Command
             (new SymfonyStyle($input, $output))->info(sprintf(
                 'Maintenance mode is currently %s%s.',
                 $state['enabled'] ? 'ENABLED' : 'disabled',
-                $state['forced_by_env'] ? ' (forced by SELFHELP_MAINTENANCE_MODE)' : '',
+                $state['forced_by_env'] ? ' (forced by TPFWB_MAINTENANCE_MODE)' : '',
             ));
 
             return Command::SUCCESS;
@@ -98,7 +98,7 @@ final class MaintenanceModeCommand extends Command
         $messageOption = $input->getOption('message');
         $message = is_string($messageOption) ? $messageOption : 'Scheduled maintenance in progress.';
         $actorOption = $input->getOption('actor');
-        $actor = is_string($actorOption) ? $actorOption : 'sh-manager';
+        $actor = is_string($actorOption) ? $actorOption : 'tpfwb-manager';
 
         if ($enable) {
             $state = $this->maintenanceMode->enable($message, $actor);
@@ -120,7 +120,7 @@ final class MaintenanceModeCommand extends Command
         }
         $io = new SymfonyStyle($input, $output);
         if ($state['forced_by_env']) {
-            $io->warning('Maintenance lock removed, but SELFHELP_MAINTENANCE_MODE still forces maintenance on. Clear it in the instance .env.');
+            $io->warning('Maintenance lock removed, but TPFWB_MAINTENANCE_MODE still forces maintenance on. Clear it in the instance .env.');
 
             return Command::SUCCESS;
         }

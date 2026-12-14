@@ -12,6 +12,7 @@ namespace App\Tests\Service\Action;
 use App\Entity\Lookup;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Util\ActionConfig;
 use App\Service\Auth\ProfileService;
 use App\Service\CMS\Admin\AdminTestClockService;
@@ -633,7 +634,7 @@ final class ActionSchedulingInvariantTest extends QaKernelTestCase
         return new InvariantSnapshot(
             $jobs,
             $assignments,
-            self::coerceInt($this->db()->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $setup->actionId])),
+            self::coerceInt($this->db()->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $setup->actionId])),
             self::coerceInt($this->db()->fetchOne('SELECT COUNT(*) FROM action_trigger_logs WHERE id_actions = :id', ['id' => $setup->actionId])),
             self::coerceInt($this->db()->fetchOne('SELECT COUNT(*) FROM actions WHERE id = :id AND paused_at IS NOT NULL', ['id' => $setup->actionId])) === 1,
         );

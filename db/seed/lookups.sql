@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `lookups`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `lookups`. One statement, one row per line, ids fixed.
 INSERT INTO `lookups` (`id`, `type_code`, `lookup_code`, `lookup_value`, `lookup_description`) VALUES
 (1, 'notificationTypes', 'email', 'Email', 'The notification will be sent by email'),
 (2, 'actionScheduleTypes', 'immediately', 'Immediately', 'Shcedule and send the mail immediately'),
@@ -36,7 +36,7 @@ INSERT INTO `lookups` (`id`, `type_code`, `lookup_code`, `lookup_value`, `lookup
 (40, 'transactionTypes', 'check_scheduledJobs', 'Check scheduled jobs', 'Check scheduled hobs and execute if there are any'),
 (41, 'transactionBy', 'by_cron_job', 'By cron job', 'The action was executed by cron job'),
 (42, 'transactionBy', 'by_user', 'By user', 'The action was done by an user'),
-(50, 'transactionBy', 'by_system', 'By Selfhelp', 'By Selfhelp'),
+(50, 'transactionBy', 'by_system', 'By TPF Workbench', 'By TPF Workbench'),
 (51, 'notificationTypes', 'push_notification', 'Push Notification', 'The notification will be sent by a push message. It works only for mobile devices!'),
 (52, 'transactionTypes', 'send_notification_ok', 'Send notification successfully', 'Send notification successfully'),
 (53, 'transactionTypes', 'send_notification_fail', 'Send notification failed', 'Send notification failed'),

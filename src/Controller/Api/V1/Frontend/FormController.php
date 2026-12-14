@@ -157,10 +157,7 @@ class FormController extends AbstractController
             if ($recordId === false) {
                 $this->files->discardStoredFiles($stored);
 
-                return $this->apiResponseFormatter->formatError(
-                    'Failed to save form data',
-                    Response::HTTP_INTERNAL_SERVER_ERROR
-                );
+                return $this->apiResponseFormatter->formatError('save_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.form.save_failed');
             }
 
             // Prepare response data
@@ -204,10 +201,7 @@ class FormController extends AbstractController
             // Check authentication
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->apiResponseFormatter->formatError(
-                    'Authentication required',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->apiResponseFormatter->formatError('authentication_required', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.authentication_required');
             }
 
             // Read the request strictly: the version and the target are required, and a malformed value
@@ -236,7 +230,7 @@ class FormController extends AbstractController
                 if (array_key_exists('update_based_on', $raw)) {
                     $decoded = is_string($raw['update_based_on']) ? json_decode($raw['update_based_on'], true) : null;
                     if (!is_array($decoded)) {
-                        throw new ServiceException('update_based_on must be a JSON object.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+                        throw ServiceException::keyed('unsupported_target_selection', 'server.form.update_based_on_not_object', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
                     }
                     $updateBasedOn = [];
                     foreach ($decoded as $k => $v) {
@@ -246,7 +240,7 @@ class FormController extends AbstractController
             }
             if ($updateBasedOn === null || $updateBasedOn === []) {
                 // An update changes an entry it names; it never creates one.
-                throw new ServiceException('An update names the entry it changes (update_based_on).', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+                throw ServiceException::keyed('unsupported_target_selection', 'server.form.update_based_on_required', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
             }
 
             // The page, the section and the operation, then the payload.
@@ -291,10 +285,7 @@ class FormController extends AbstractController
                 // that is bound to a different table.
                 $targetRow = $this->dataService->findRecordInTable($dataTableId, $targetRecordId);
                 if ($targetRow === null) {
-                    return $this->apiResponseFormatter->formatError(
-                        'Record not found',
-                        Response::HTTP_NOT_FOUND
-                    );
+                    return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
                 }
 
                 $recordOwnerId = $targetRow->getIdUsers();
@@ -305,10 +296,7 @@ class FormController extends AbstractController
                     // owner looks like not found (same as delete and the list boundary).
                     // A write for a participant never reaches a record of somebody else, whatever the section says.
                     if ($sectionOwnEntriesOnly || $participantId !== null) {
-                        return $this->apiResponseFormatter->formatError(
-                            'Record not found',
-                            Response::HTTP_NOT_FOUND
-                        );
+                        return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
                     }
 
                     $hasUpdatePermission = $dataTableId > 0 && $this->dataAccessSecurityService->hasPermission(
@@ -320,10 +308,7 @@ class FormController extends AbstractController
 
                     // Shared sections defer to the centralized update rule.
                     if (!$this->dataAccessSecurityService->canUpdateOwnedRecord(false, $isOwnRecord, $hasUpdatePermission)) {
-                        return $this->apiResponseFormatter->formatError(
-                            'You do not have permission to update this entry.',
-                            Response::HTTP_FORBIDDEN
-                        );
+                        return $this->apiResponseFormatter->formatError('update_forbidden', Response::HTTP_FORBIDDEN, messageKey: 'server.form.update_forbidden');
                     }
 
                     // Permission granted: let DataService update the foreign record.
@@ -333,10 +318,7 @@ class FormController extends AbstractController
                 // Someone who may change the entry still only reaches it through the dataset of the list: a record
                 // outside it is as good as missing, for every door of the list.
                 if ($listContext !== null && !$this->listBoundary->contains($listContext, $targetRecordId)) {
-                    return $this->apiResponseFormatter->formatError(
-                        'Record not found',
-                        Response::HTTP_NOT_FOUND
-                    );
+                    return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
                 }
             }
 
@@ -391,10 +373,7 @@ class FormController extends AbstractController
             if ($recordId === false) {
                 $this->files->discardStoredFiles($stored);
 
-                return $this->apiResponseFormatter->formatError(
-                    'Failed to update form data',
-                    Response::HTTP_INTERNAL_SERVER_ERROR
-                );
+                return $this->apiResponseFormatter->formatError('update_failed', Response::HTTP_INTERNAL_SERVER_ERROR, messageKey: 'server.form.update_failed');
             }
 
             // Prepare response data
@@ -437,10 +416,7 @@ class FormController extends AbstractController
             // Check authentication
             $currentUser = $this->userContextService->getCurrentUser();
             if (!$currentUser) {
-                return $this->apiResponseFormatter->formatError(
-                    'Authentication required',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->apiResponseFormatter->formatError('authentication_required', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.authentication_required');
             }
 
             // Validate request schema (DELETE with JSON body)
@@ -464,20 +440,14 @@ class FormController extends AbstractController
             // checked against a record, so it deletes nothing.
             $dataTableId = $validation->dataTableId ?? 0;
             if ($dataTableId <= 0) {
-                return $this->apiResponseFormatter->formatError(
-                    'This delete action is not bound to a data table.',
-                    Response::HTTP_BAD_REQUEST
-                );
+                return $this->apiResponseFormatter->formatError('delete_not_bound', Response::HTTP_BAD_REQUEST, messageKey: 'server.form.delete_not_bound');
             }
 
             // A record of another table, a deleted record and a missing record all
             // get the same answer.
             $targetRow = $this->dataService->findRecordInTable($dataTableId, $recordId);
             if ($targetRow === null) {
-                return $this->apiResponseFormatter->formatError(
-                    'Record not found',
-                    Response::HTTP_NOT_FOUND
-                );
+                return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
             }
 
             // When own_entries_only=false the section shows all users' records.
@@ -490,10 +460,7 @@ class FormController extends AbstractController
             $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $actingOwnerId;
             if ($ownEntriesOnly && !$isOwnRecord) {
                 // Another owner looks like not found (same as outside the list boundary).
-                return $this->apiResponseFormatter->formatError(
-                    'Record not found',
-                    Response::HTTP_NOT_FOUND
-                );
+                return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
             }
             if (!$ownEntriesOnly) {
                 $hasDeletePermission = $this->dataAccessSecurityService->hasPermission(
@@ -504,10 +471,7 @@ class FormController extends AbstractController
                 );
 
                 if (!$this->dataAccessSecurityService->canDeleteOwnedRecord($ownEntriesOnly, $isOwnRecord, $hasDeletePermission)) {
-                    return $this->apiResponseFormatter->formatError(
-                        'You do not have permission to delete this entry.',
-                        Response::HTTP_FORBIDDEN
-                    );
+                    return $this->apiResponseFormatter->formatError('delete_forbidden', Response::HTTP_FORBIDDEN, messageKey: 'server.form.delete_forbidden');
                 }
             }
 
@@ -521,10 +485,7 @@ class FormController extends AbstractController
                 $listContext = $listContext->forParticipant($participantId);
             }
             if ($listContext !== null && !$this->listBoundary->contains($listContext, $recordId)) {
-                return $this->apiResponseFormatter->formatError(
-                    'Record not found',
-                    Response::HTTP_NOT_FOUND
-                );
+                return $this->apiResponseFormatter->formatError('record_not_found', Response::HTTP_NOT_FOUND, messageKey: 'server.form.record_not_found');
             }
 
             $expectedVersion = $this->values->requireVersion($expectedVersion);
@@ -548,10 +509,7 @@ class FormController extends AbstractController
             );
 
             if (!$success) {
-                return $this->apiResponseFormatter->formatError(
-                    'Failed to delete form data or record not found',
-                    Response::HTTP_NOT_FOUND
-                );
+                return $this->apiResponseFormatter->formatError('delete_failed', Response::HTTP_NOT_FOUND, messageKey: 'server.form.delete_failed');
             }
 
             return $this->apiResponseFormatter->formatSuccess(
@@ -629,7 +587,7 @@ class FormController extends AbstractController
     private function formOf(FormWriteScope $scope): \App\Service\CMS\Effective\EffectiveForm
     {
         if ($scope->form === null) {
-            throw new ServiceException('Invalid section type for submission', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::keyed('invalid_section_type', 'server.form.invalid_section_type', Response::HTTP_BAD_REQUEST);
         }
 
         return $scope->form;
@@ -647,8 +605,9 @@ class FormController extends AbstractController
     {
         $current = $this->dataService->getRecordVersion($recordId);
         if ($current !== $expectedVersion) {
-            throw new ServiceException(
-                'The entry was changed by someone else. Reload it and try again.',
+            throw ServiceException::keyed(
+                'stale_version',
+                'server.form.stale_version',
                 Response::HTTP_CONFLICT,
                 ['reason' => 'stale_version', 'record_id' => $recordId, 'expected_version' => $expectedVersion, 'current_version' => $current],
             );

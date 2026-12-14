@@ -11,7 +11,6 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\Admin\Plugin;
 
 use App\Controller\Trait\RequestValidatorTrait;
-use App\Exception\ServiceException;
 use App\Plugin\Service\PluginAdminService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
@@ -29,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   GET    /cms-api/v1/admin/plugins/available                discover from sources
  *   GET    /cms-api/v1/admin/plugins/{pluginId}               plugin detail
  *   POST   /cms-api/v1/admin/plugins/install                  unified install (registry|url|paste|archive)
- *   POST   /cms-api/v1/admin/plugins/inspect-archive          preview a .shplugin upload
+ *   POST   /cms-api/v1/admin/plugins/inspect-archive          preview a .tpfwbplugin upload
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/update        unified update
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/enable        enable
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/disable       disable
@@ -107,7 +106,7 @@ final class AdminPluginController extends AbstractController
     /**
      * Unified install endpoint. Accepts JSON for `source ∈
      * {registry, url, paste}` and `multipart/form-data` for `source=archive`
-     * (with a `.shplugin` file under `archive`). Dispatches a single
+     * (with a `.tpfwbplugin` file under `archive`). Dispatches a single
      * `InstallPluginMessage` regardless of source.
      *
      * For JSON requests the body is validated against
@@ -142,7 +141,7 @@ final class AdminPluginController extends AbstractController
     }
 
     /**
-     * Pre-install inspection for `.shplugin` uploads. Extracts the
+     * Pre-install inspection for `.tpfwbplugin` uploads. Extracts the
      * archive, verifies its signature + checksums, and returns the
      * manifest + compatibility report for the UI preview. Does NOT
      * dispatch an install operation.
@@ -158,7 +157,7 @@ final class AdminPluginController extends AbstractController
      * override is per-request only; the env-resolved trusted-keys set
      * is left untouched and env keys win on duplicate keyIds. The
      * trust-helper UI in `Admin → Plugins → Install plugin → Upload
-     * .shplugin` populates these fields when the previous inspect
+     * .tpfwbplugin` populates these fields when the previous inspect
      * call returned `signature.unknownKey`.
      *
      * @route /admin/plugins/inspect-archive
@@ -170,8 +169,9 @@ final class AdminPluginController extends AbstractController
             $archive = $request->files->get('archive');
             if (!$archive instanceof \Symfony\Component\HttpFoundation\File\UploadedFile) {
                 return $this->responseFormatter->formatError(
-                    'inspect-archive requires a multipart `archive` file part.',
+                    'archive_required',
                     Response::HTTP_BAD_REQUEST,
+                    message: 'inspect-archive requires a multipart `archive` file part.',
                 );
             }
             $trustOverride = $this->extractTrustedKeyOverride($request);
@@ -180,7 +180,7 @@ final class AdminPluginController extends AbstractController
                 null,
             );
         } catch (\InvalidArgumentException $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
             return $this->respondWithError($e);
         }
@@ -430,14 +430,6 @@ final class AdminPluginController extends AbstractController
 
     private function respondWithError(\Throwable $e): JsonResponse
     {
-        $status = $e->getCode();
-        if (!is_int($status) || $status < 100 || $status > 599) {
-            $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-        }
-        // A ServiceException may carry data the caller needs, for example the unmet
-        // dependencies of 409 `plugin_dependency_missing` (C21).
-        $data = $e instanceof ServiceException ? $e->getData() : null;
-
-        return $this->responseFormatter->formatError($e->getMessage(), $status, $data);
+        return $this->responseFormatter->formatThrowable($e);
     }
 }

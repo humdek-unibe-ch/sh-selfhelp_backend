@@ -19,11 +19,14 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class DataQueryException extends ServiceException
 {
+    public const ERROR = 'data_query_invalid';
+
     /**
+     * @param string $message the English text of the refusal; the answer's `error` is {@see self::ERROR}
      * @param array<string, mixed>|null $data
      */
     public function __construct(string $message, ?array $data = null)
     {
-        parent::__construct($message, Response::HTTP_BAD_REQUEST, $data);
+        parent::__construct(self::ERROR, Response::HTTP_BAD_REQUEST, $data, null, [], $message);
     }
 }

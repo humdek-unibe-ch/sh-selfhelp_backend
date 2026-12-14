@@ -15,7 +15,7 @@ use App\Plugin\Versioning\SemverHelper;
 /**
  * Multi-version plugin resolver for the unified registry.
  *
- * Deliberately mirrors the Manager's `@shm/resolver` `plugins.ts`
+ * Deliberately mirrors the Manager's `@tpfwb/manager-resolver` `plugins.ts`
  * (`isPluginCompatible` / `resolveLatestCompatiblePlugin`) so the backend and
  * the Manager agree on what "compatible" and "newest compatible" mean for the
  * SAME registry document:

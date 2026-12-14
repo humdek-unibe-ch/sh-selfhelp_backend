@@ -18,7 +18,7 @@ todos:
     content: "Frontend: MobilePreviewPanel creates a preview session through the protected admin/BFF flow and embeds /mobile-preview without exposing CMS/admin JWTs"
     status: pending
   - id: manager-compose
-    content: "sh-manager: add mobile-preview compose service, Traefik /mobile-preview routing, internal backend URL/env, health checks, plugin/mobile compatibility blocking rules, update/rollback/clone/e2e coverage"
+    content: "tpfwb-manager: add mobile-preview compose service, Traefik /mobile-preview routing, internal backend URL/env, health checks, plugin/mobile compatibility blocking rules, update/rollback/clone/e2e coverage"
     status: pending
   - id: registry-metadata
     content: "Registry: add mobile-preview image/artifact metadata, plugin mobile compatibility rules, signatures/checksums, and manager consumption path"
@@ -41,7 +41,7 @@ isProject: false
 
 Audience: Developers and technical operators
 Status: Archived planning draft
-Applies to: sh-selfhelp_backend, sh-selfhelp_frontend, sh-selfhelp_mobile, sh-manager, sh2-plugin-registry
+Applies to: tpfwb-backend, tpfwb-frontend, tpfwb-mobile, tpfwb-manager, tpfwb-registry
 Last verified: 2026-06-11
 Source of truth: Runtime code, route metadata, release workflows, and manager-generated deployment configuration in the affected repositories
 
@@ -56,7 +56,7 @@ flowchart LR
     subgraph release [Release pipeline]
         mobileTag[mobile tag v*] --> previewBuild[build mobile-preview web image]
         previewBuild --> registry[registry metadata and checksum/signature]
-        registry --> manager[sh-manager install/update]
+        registry --> manager[tpfwb-manager install/update]
         manager --> compose[generated compose service]
     end
 
@@ -69,7 +69,7 @@ flowchart LR
     end
 ```
 
-This fits the modular SelfHelp architecture better than option C because `backend`, `frontend`, `mobile-preview`, plugins, database, Redis, registry metadata, and manager installer remain separately versioned and independently deployable.
+This fits the modular TPF Workbench architecture better than option C because `backend`, `frontend`, `mobile-preview`, plugins, database, Redis, registry metadata, and manager installer remain separately versioned and independently deployable.
 
 ## Hard Constraints
 
@@ -133,7 +133,7 @@ Security impact: this adds a new authentication path. It must be reviewed as aut
 - Add `version.json` and a health endpoint or static health file for manager checks.
 - Add a controlled `/mobile-preview/api` proxy that reaches the backend through an internal URL such as `http://backend/cms-api/v1`.
 - The proxy must not forward arbitrary `/cms-api` requests. It must allowlist only preview-session exchange and mobile read/preview endpoints.
-- Add runtime env such as `SELFHELP_BACKEND_INTERNAL_URL`, `MOBILE_PREVIEW_BASE_PATH`, and a route allowlist config using names that match the repo's existing conventions.
+- Add runtime env such as `TPFWB_BACKEND_INTERNAL_URL`, `MOBILE_PREVIEW_BASE_PATH`, and a route allowlist config using names that match the repo's existing conventions.
 - Keep local dev support through a dev-only `backendUrl` override so developers can run Expo web against a local backend.
 - In embed mode, disable debug panel, server picker, auth persistence, and dev-mode persistence.
 - Keep device/orientation/frame/preview query params as session-only overrides.
@@ -164,7 +164,7 @@ Security impact: this adds a new authentication path. It must be reviewed as aut
 
 ## Registry Work
 
-- Add mobile-preview artifact/image metadata to the registry model consumed by sh-manager.
+- Add mobile-preview artifact/image metadata to the registry model consumed by tpfwb-manager.
 - Include exact version, digest/checksum, compatibility with backend/frontend versions, and signature/provenance metadata if the registry already supports it.
 - Treat plugin mobile support as a single compatibility contract against the mobile renderer version. The mobile preview artifact is built from the same mobile tag and must inherit the same plugin compatibility decision instead of using a separate `mobilePreview` range.
 - Extend plugin manifest/registry metadata with mobile compatibility, for example:
@@ -190,7 +190,7 @@ Security impact: this adds a new authentication path. It must be reviewed as aut
 
 - Mobile repo: add a tag workflow that builds the web preview image, runs typecheck/lint/tests, exports the Expo web bundle, writes `version.json`, verifies `/mobile-preview/` asset paths, and publishes the image/artifact with checksum.
 - Registry repo: validate mobile-preview metadata and publish it with the existing registry release process.
-- sh-manager: add install/update/rollback tests for the new service and route.
+- tpfwb-manager: add install/update/rollback tests for the new service and route.
 - Frontend repo: add tests for the admin panel and protected session creation call.
 - Backend repo: add focused API/security tests and run `composer phpstan` after backend code changes.
 
@@ -237,6 +237,6 @@ Security impact: this adds a new authentication path. It must be reviewed as aut
 - Proxy accidentally exposes admin/write APIs: use an explicit allowlist and tests that rejected routes stay rejected.
 - Preview session leaks through browser history: the URL contains only a short-lived one-time code that is invalid after exchange.
 - Version skew between frontend panel and mobile-preview service: expose `version.json` and compatibility metadata in the registry/manager flow.
-- Plugin version skew with the mobile renderer: require plugin manifests to declare mobile compatibility, and make sh-manager block incompatible install/update paths before deployment.
+- Plugin version skew with the mobile renderer: require plugin manifests to declare mobile compatibility, and make tpfwb-manager block incompatible install/update paths before deployment.
 - Local dev complexity: keep `backendUrl` in dev builds only and document the exact workflow.
 - Mercure realtime may still be unavailable in embedded deployments: document graceful degradation and provide a reload control.

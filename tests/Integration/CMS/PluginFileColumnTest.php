@@ -21,6 +21,7 @@ use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
+use App\Tests\Support\AssertsServiceRefusal;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -35,6 +36,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 #[Group('form-files')]
 final class PluginFileColumnTest extends QaKernelTestCase
 {
+    use AssertsServiceRefusal;
+
     private const TABLE = 'qa_plugin_files';
 
     private DataService $data;
@@ -117,8 +120,11 @@ final class PluginFileColumnTest extends QaKernelTestCase
     {
         $recordId = $this->save(['qa_note' => 'started']);
 
-        $this->expectExceptionMessage('File type not allowed');
-        $this->files->storeRecordFile($this->upload('run.exe', 'MZ'), (int) $this->table()->getId(), $recordId, 'qa_track', null);
+        self::assertRefused(
+            fn () => $this->files->storeRecordFile($this->upload('run.exe', 'MZ'), (int) $this->table()->getId(), $recordId, 'qa_track', null),
+            'file_type_not_allowed',
+            'File type not allowed',
+        );
     }
 
     /**

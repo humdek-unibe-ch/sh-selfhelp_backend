@@ -29,7 +29,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * the caller: a push that fails is logged and ignored, and a wait that cannot
  * reach Redis sleeps instead.
  *
- * The list name is `%selfhelp.scheduled_jobs.wake_key%` (`selfhelp:scheduled_jobs:wake`;
+ * The list name is `%tpfwb.scheduled_jobs.wake_key%` (`tpfwb:scheduled_jobs:wake`;
  * the test environment adds the database token).
  */
 final class ScheduledJobWakeSignal
@@ -43,7 +43,7 @@ final class ScheduledJobWakeSignal
     public function __construct(
         private readonly Connection $connection,
         private readonly LoggerInterface $logger,
-        #[Autowire(param: 'selfhelp.scheduled_jobs.wake_key')]
+        #[Autowire(param: 'tpfwb.scheduled_jobs.wake_key')]
         private readonly string $key,
         #[Autowire(service: 'cache.default_redis_provider')]
         private readonly ?object $redis = null,

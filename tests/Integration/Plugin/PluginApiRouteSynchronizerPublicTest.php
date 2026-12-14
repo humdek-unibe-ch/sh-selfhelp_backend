@@ -110,7 +110,7 @@ final class PluginApiRouteSynchronizerPublicTest extends QaKernelTestCase
             'name' => 'QA Route Public Test',
             'version' => '0.0.1',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'permissions' => [
                 ['key' => 'admin.page.read', 'description' => 'Read pages'],
             ],

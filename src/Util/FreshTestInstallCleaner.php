@@ -21,7 +21,7 @@ use Throwable;
  * Composer path packages on Windows are directory junctions. PHP reports those
  * junctions as neither a link, a directory, nor a file, so unlink() fails and
  * a recursive delete would walk into the real package (for example the
- * sh2-qa-live fixture). Junctions are removed with rmdir(), which deletes the
+ * tpfwb-qa-live fixture). Junctions are removed with rmdir(), which deletes the
  * link only.
  */
 final class FreshTestInstallCleaner

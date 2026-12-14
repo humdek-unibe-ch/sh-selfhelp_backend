@@ -9,14 +9,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\CMS;
 
+use Doctrine\ORM\EntityManagerInterface;
 use App\Service\CMS\GlobalVariableService;
+use App\Service\Text\TextStore;
 use App\Tests\Support\InteractsWithCmsDefaultLanguage;
 use App\Tests\Support\QaKernelTestCase;
 
 /**
  * Behavioural coverage for {@see GlobalVariableService} (plan Phase 8: global
  * variables). Asserts the safe contract: values/names always resolve to arrays
- * (empty when the optional sh-global-values page is absent) and memoise stably.
+ * (empty when no global value is stored) and memoise stably.
  *
  * Every variable is read along the translation chain (P1-A5, finding F402): the requested language's
  * value when it is not missing, else the effective default language's value, variable by variable.
@@ -26,8 +28,8 @@ final class GlobalVariableServiceTest extends QaKernelTestCase
     use InteractsWithCmsDefaultLanguage;
 
     /** The real languages of the test CMS: German is the lowest, English the other. */
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     private GlobalVariableService $globals;
 
@@ -83,7 +85,7 @@ final class GlobalVariableServiceTest extends QaKernelTestCase
         self::assertSame('+41 31 000 00 00', $english['phone'], 'A variable missing in the requested language reads the default\'s value.');
         self::assertSame('Gesundheit', $english['motto'], 'An empty value counts as missing.');
         self::assertSame('English only', $english['only_english']);
-        self::assertSame('', $english['empty_everywhere'], 'A variable that no language fills is still listed.');
+        self::assertArrayNotHasKey('empty_everywhere', $english, 'An empty value is no text: a variable that no language fills does not exist.');
 
         $german = $this->globals->getGlobalVariableValues(self::GERMAN);
         self::assertSame('Klinik', $german['clinic']);
@@ -122,50 +124,32 @@ final class GlobalVariableServiceTest extends QaKernelTestCase
         ]);
         $this->writeCmsDefaultLanguage(self::ENGLISH);
 
-        self::assertSame('Clinic', $this->globals->getGlobalVariableValues(1)['clinic']);
+        self::assertSame('Clinic', $this->globals->getGlobalVariableValues(0)['clinic'], 'A read without a language starts at the effective default (English here).');
     }
 
     /**
-     * Stores the `global_values` field of the `sh-global-values` page, and nothing else of that field.
-     *
-     * The `global_values` field is seeded and linked to page type `global_values` (F494). There is no
-     * fallback insert: a missing seed means the test database is stale (rule 8.4).
+     * Stores the global values (owner `global` of the text store) through their service: every earlier value goes,
+     * then each variable is written in each language.
      *
      * @param array<int, array<string, string>> $valuesByLanguage language id => variable => value
      */
     private function storeGlobalValues(array $valuesByLanguage): void
     {
-        $db = $this->em->getConnection();
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-global-values'"));
-        self::assertGreaterThan(0, $pageId, 'The seeded sh-global-values page is required. Run: composer test:reset-db');
-
-        $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'global_values'"));
-        self::assertGreaterThan(
-            0,
-            $fieldId,
-            'The seeded global_values field is required. Run: composer test:reset-db',
-        );
-        $linked = self::coerceInt($db->fetchOne(
-            "SELECT COUNT(*) FROM rel_fields_page_types r
-             JOIN page_types pt ON pt.id = r.id_page_types AND pt.name = 'global_values'
-             WHERE r.id_fields = :f",
-            ['f' => $fieldId],
-        ));
-        self::assertSame(
-            1,
-            $linked,
-            'global_values must be linked to page type global_values. Run: composer test:reset-db',
-        );
-
-        $db->executeStatement(
-            'DELETE FROM pages_fields_translation WHERE id_pages = :p AND id_fields = :f',
-            ['p' => $pageId, 'f' => $fieldId],
-        );
+        $globals = $this->service(GlobalVariableService::class);
+        $entries = [];
+        $languageIds = array_map(static fn (mixed $id): int => self::coerceInt($id), $this->service(EntityManagerInterface::class)->getConnection()->fetchFirstColumn('SELECT id FROM languages'));
+        foreach ($globals->names() as $name) {
+            foreach ($languageIds as $languageId) {
+                $entries[] = ['key' => $name, 'language_id' => $languageId, 'content' => null];
+            }
+        }
         foreach ($valuesByLanguage as $languageId => $values) {
-            $db->executeStatement(
-                'INSERT INTO pages_fields_translation (id_pages, id_fields, id_languages, content) VALUES (:p, :f, :l, :c)',
-                ['p' => $pageId, 'f' => $fieldId, 'l' => $languageId, 'c' => json_encode($values, JSON_THROW_ON_ERROR)],
-            );
+            foreach ($values as $name => $value) {
+                $entries[] = ['key' => $name, 'language_id' => $languageId, 'content' => $value];
+            }
+        }
+        if ($entries !== []) {
+            $globals->writeEntries($entries);
         }
         $this->markCmsDefaultLanguageChanged();
         $this->globals->reset();

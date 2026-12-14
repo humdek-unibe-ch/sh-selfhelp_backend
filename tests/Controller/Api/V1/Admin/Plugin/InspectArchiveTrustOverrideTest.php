@@ -27,8 +27,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Covers four cases:
  *
- *   1. **Happy path** — a `.shplugin` signed by a keyId that is NOT
- *      in `SELFHELP_PLUGIN_TRUSTED_KEYS` is rejected on the first
+ *   1. **Happy path** — a `.tpfwbplugin` signed by a keyId that is NOT
+ *      in `TPFWB_PLUGIN_TRUSTED_KEYS` is rejected on the first
  *      inspect call with `signature.unknownKey.keyId=<id>`. Re-posting
  *      with the matching `(trustedKeyId, trustedKeyBase64)` multipart
  *      override flips the response to `signatureStatus='verified'`.
@@ -46,7 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   4. **Half-supplied override** — supplying only `trustedKeyId`
  *      (without `trustedKeyBase64`) or the inverse returns HTTP 400.
  *
- * The fixture builds a real signed `.shplugin` per test from a fresh
+ * The fixture builds a real signed `.tpfwbplugin` per test from a fresh
  * Ed25519 keypair, mirroring the canonical SurveyJS signed-payload
  * fixture pair under `tests/fixtures/signed-payload/` (which is the
  * unit-level reference for `SignedPayloadBuilder`).
@@ -54,9 +54,9 @@ use Symfony\Component\HttpFoundation\Response;
 class InspectArchiveTrustOverrideTest extends BaseControllerTest
 {
     private const KEY_ID = 'acme-test-2026';
-    private const PLUGIN_ID = 'sh-trust-helper-test';
+    private const PLUGIN_ID = 'tpfwb-trust-helper-test';
     private const PLUGIN_VERSION = '1.0.0';
-    private const PACKAGE_NAME = 'humdek/sh-trust-helper-test';
+    private const PACKAGE_NAME = 'humdek/tpfwb-trust-helper-test';
 
     private string $workDir;
     private Filesystem $fs;
@@ -72,7 +72,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         }
 
         $this->fs = new Filesystem();
-        $this->workDir = sys_get_temp_dir() . '/sh-inspect-trust-' . bin2hex(random_bytes(4));
+        $this->workDir = sys_get_temp_dir() . '/tpfwb-inspect-trust-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->workDir);
 
         $kp = sodium_crypto_sign_keypair();
@@ -116,7 +116,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         $this->ensureAdminAvailable();
 
         // Step 1 — first inspect with no override. The test env's
-        // SELFHELP_PLUGIN_TRUSTED_KEYS is empty by default, so the
+        // TPFWB_PLUGIN_TRUSTED_KEYS is empty by default, so the
         // signature fails with the recoverable "unknown key" branch
         // and the response carries `signature.unknownKey`.
         $first = $this->postInspect();
@@ -159,7 +159,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
         $this->assertNotNull($body, 'Response body must be JSON.');
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('trustedKeyBase64', $message);
     }
 
@@ -180,7 +181,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('32 bytes', $message);
     }
 
@@ -196,7 +198,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('must be provided together', $message);
     }
 
@@ -212,7 +215,8 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         );
         $this->assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $body = json_decode((string) $this->client->getResponse()->getContent(), true);
-        $message = is_array($body) && isset($body['error']) ? $this->coerceString($body['error']) : '';
+        $this->assertSame('invalid_argument', is_array($body) ? ($body['error'] ?? null) : null);
+        $message = is_array($body) && isset($body['message']) ? $this->coerceString($body['message']) : '';
         $this->assertStringContainsString('must be provided together', $message);
     }
 
@@ -222,7 +226,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
      * the same keyId is silently ignored. The original (env-trusted)
      * key remains the one used to verify the signature.
      *
-     * The kernel test env normally has empty `SELFHELP_PLUGIN_TRUSTED_KEYS`
+     * The kernel test env normally has empty `TPFWB_PLUGIN_TRUSTED_KEYS`
      * so we cannot exercise this through the HTTP boundary directly
      * without env mutation. We build the inspection service in-process
      * with a pre-seeded verifier and assert on `inspect()` directly.
@@ -257,7 +261,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         $apiRouteSynchronizer = $container->get(\App\Plugin\Lifecycle\PluginApiRouteSynchronizer::class);
 
         // Pre-seeded verifier mirrors what the env-resolved verifier
-        // would look like if SELFHELP_PLUGIN_TRUSTED_KEYS contained
+        // would look like if TPFWB_PLUGIN_TRUSTED_KEYS contained
         // `acme-test-2026=<realPub>`.
         $envVerifier = new PluginSignatureVerifier(
             trustedKeys: [self::KEY_ID => $this->publicKeyBase64],
@@ -316,11 +320,11 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
         // Each request gets its own UploadedFile with an independent
         // path so Symfony's HttpFoundation can move/copy it without
         // racing against the previous test step.
-        $copy = $this->workDir . '/upload-' . bin2hex(random_bytes(3)) . '.shplugin';
+        $copy = $this->workDir . '/upload-' . bin2hex(random_bytes(3)) . '.tpfwbplugin';
         copy($this->archivePath, $copy);
         return new UploadedFile(
             $copy,
-            self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '.shplugin',
+            self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '.tpfwbplugin',
             'application/zip',
             null,
             true,
@@ -328,7 +332,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
     }
 
     /**
-     * Builds a real, signature-verified `.shplugin` in `$this->workDir`
+     * Builds a real, signature-verified `.tpfwbplugin` in `$this->workDir`
      * and returns the absolute path. The archive is signed by
      * `self::KEY_ID` against the per-test private key, with the
      * canonical signed payload computed by `SignedPayloadBuilder` so
@@ -355,7 +359,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
             'version' => self::PLUGIN_VERSION,
             'pluginApiVersion' => '0.1.0',
             'description' => 'Synthetic plugin used only by InspectArchiveTrustOverrideTest.',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'backend' => [
                 'bundleClass' => 'Humdek\\TrustHelperTest\\TrustHelperTestBundle',
                 'composer' => ['package' => self::PACKAGE_NAME, 'version' => self::PLUGIN_VERSION],
@@ -387,7 +391,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
             'composer' => ['package' => self::PACKAGE_NAME, 'version' => self::PLUGIN_VERSION],
             'runtime' => ['entrypointUrl' => 'artifacts/plugin.esm.js', 'format' => 'esm'],
             'checksums' => ['frontendEsm' => 'sha256-' . $esmHash],
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             // Matches the manifest's connected archive block so the host's
             // PluginArchiveValidator recomputes the identical canonical payload.
             'archive' => ['mode' => 'connected'],
@@ -407,7 +411,7 @@ class InspectArchiveTrustOverrideTest extends BaseControllerTest
             ], JSON_PRETTY_PRINT) . "\n",
         );
 
-        $archivePath = $this->workDir . '/' . self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '.shplugin';
+        $archivePath = $this->workDir . '/' . self::PLUGIN_ID . '-' . self::PLUGIN_VERSION . '.tpfwbplugin';
         $zip = new \ZipArchive();
         if ($zip->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             throw new \RuntimeException('Cannot create test ZIP at ' . $archivePath);

@@ -64,7 +64,7 @@ class PublicSectionAccessService extends BaseService
         $this->formValidation->assertSectionVisibleIn($effective, $sectionId);
 
         if ($effective->styleOf($sectionId) !== $styleName) {
-            throw new ServiceException(sprintf('Section is not a "%s" section', $styleName), Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('wrong_section_style', sprintf('Section is not a "%s" section', $styleName), Response::HTTP_BAD_REQUEST);
         }
 
         return new PublicSectionScope($page, $effective, $sectionId, $effective->rawFields($sectionId));

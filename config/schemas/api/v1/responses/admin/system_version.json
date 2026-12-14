@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin System Version Response",
-  "description": "Current instance version summary (mirrors @selfhelp/shared ISystemVersion).",
+  "description": "Current instance version summary (mirrors @tpfwb/shared ISystemVersion).",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],
@@ -10,10 +10,10 @@
       "type": "object",
       "properties": {
         "instance_id": { "type": "string", "description": "Server-derived instance identity." },
-        "selfhelp_version": { "type": "string" },
+        "tpfwb_version": { "type": "string" },
         "backend_version": { "type": "string" },
         "frontend_version": { "type": "string" },
-        "mobile_preview_version": { "type": "string", "description": "Provisioned selfhelp-mobile-preview web image version (SELFHELP_MOBILE_PREVIEW_VERSION); 'unknown' until the manager stamps it." },
+        "mobile_preview_version": { "type": "string", "description": "Provisioned tpfwb-mobile-preview web image version (TPFWB_MOBILE_PREVIEW_VERSION); 'unknown' until the manager stamps it." },
         "plugin_api_version": { "type": "string" },
         "database_migration_version": { "type": "string", "description": "Highest applied Doctrine migration." },
         "deployment": { "type": "string", "description": "How this backend runs: 'docker' (production image) or 'source' (dev/bare checkout)." },
@@ -44,7 +44,7 @@
       },
       "required": [
         "instance_id",
-        "selfhelp_version",
+        "tpfwb_version",
         "backend_version",
         "frontend_version",
         "mobile_preview_version",

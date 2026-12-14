@@ -23,27 +23,9 @@ class LanguageRepository extends ServiceEntityRepository
     }
 
     /**
-     * All real languages (excludes the language-independent row).
+     * Every language row, marked included, ordered by id.
      *
-     * @return Language[]
-     */
-    public function findRealLanguages(): array
-    {
-        /** @var list<Language> $result */
-        $result = $this->createQueryBuilder('l')
-            ->where('l.id > :independentId')
-            ->setParameter('independentId', Language::INDEPENDENT_ID)
-            ->orderBy('l.id', 'ASC')
-            ->getQuery()
-            ->getResult();
-
-        return $result;
-    }
-
-    /**
-     * Find all languages
-     * 
-     * @return Language[]
+     * @return list<Language>
      */
     public function findAllLanguages(): array
     {
@@ -57,14 +39,97 @@ class LanguageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Lowest id among real languages (never the language-independent row).
+     * Live languages only (`deleted_at` is null), ordered by id.
+     *
+     * @return list<Language>
      */
-    public function findLowestRealLanguageId(): int
+    public function findLiveLanguages(): array
+    {
+        /** @var list<Language> $result */
+        $result = $this->createQueryBuilder('l')
+            ->andWhere('l.deletedAt IS NULL')
+            ->orderBy('l.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * Languages marked deleted only, ordered by id.
+     *
+     * @return list<Language>
+     */
+    public function findMarkedLanguages(): array
+    {
+        /** @var list<Language> $result */
+        $result = $this->createQueryBuilder('l')
+            ->andWhere('l.deletedAt IS NOT NULL')
+            ->orderBy('l.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $result;
+    }
+
+    /**
+     * One live language by id, or null when missing or marked.
+     */
+    public function findLive(int $id): ?Language
+    {
+        /** @var Language|null $language */
+        $language = $this->createQueryBuilder('l')
+            ->andWhere('l.id = :id')
+            ->andWhere('l.deletedAt IS NULL')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $language;
+    }
+
+    /**
+     * One live language by locale, or null when missing or marked.
+     */
+    public function findLiveByLocale(string $locale): ?Language
+    {
+        /** @var Language|null $language */
+        $language = $this->createQueryBuilder('l')
+            ->andWhere('l.locale = :locale')
+            ->andWhere('l.deletedAt IS NULL')
+            ->setParameter('locale', $locale)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $language;
+    }
+
+    /**
+     * Ids of every live language, ascending.
+     *
+     * @return list<int>
+     */
+    public function findLiveIds(): array
+    {
+        /** @var list<int|string> $ids */
+        $ids = $this->createQueryBuilder('l')
+            ->select('l.id')
+            ->andWhere('l.deletedAt IS NULL')
+            ->orderBy('l.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(static fn (int|string $id): int => (int) $id, $ids);
+    }
+
+    /**
+     * Lowest live language id, 0 when there is no live language.
+     */
+    public function findLowestLiveLanguageId(): int
     {
         $id = $this->createQueryBuilder('l')
             ->select('MIN(l.id)')
-            ->where('l.id > :independentId')
-            ->setParameter('independentId', Language::INDEPENDENT_ID)
+            ->andWhere('l.deletedAt IS NULL')
             ->getQuery()
             ->getSingleScalarResult();
 

@@ -121,7 +121,8 @@ class DataColumnAdminService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_delete_columns',
                 'Failed to delete columns: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
@@ -151,7 +152,7 @@ class DataColumnAdminService
         $column = $this->entityManager->getRepository(DataCol::class)->find($columnId);
         $table = $column?->getDataTable();
         if (!$column instanceof DataCol || !$column->isDeleted() || $table === null || (int) $table->getId() !== $tableId || $table->isDeleted()) {
-            throw new ServiceException('Data column not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_column_not_found', 'Data column not found', Response::HTTP_NOT_FOUND);
         }
 
         $fieldKey = (string) $column->getFieldKey();
@@ -177,7 +178,8 @@ class DataColumnAdminService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_restore_column',
                 'Failed to restore column: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableId' => $tableId, 'columnId' => $columnId]
@@ -338,7 +340,8 @@ class DataColumnAdminService
             return true;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_update_column_display_name',
                 'Failed to update column display name: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName, 'fieldKey' => $fieldKey]

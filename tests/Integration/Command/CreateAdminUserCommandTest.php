@@ -61,7 +61,7 @@ final class CreateAdminUserCommandTest extends QaKernelTestCase
      */
     private function email(string $case): string
     {
-        return "qa.create-admin-command.{$case}@selfhelp.test";
+        return "qa.create-admin-command.{$case}@tpfwb.test";
     }
 
     /**

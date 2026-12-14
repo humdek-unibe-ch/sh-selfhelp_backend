@@ -17,11 +17,11 @@ use Doctrine\Migrations\AbstractMigration;
  * Rename the remaining camelCase CMS style names to kebab-case.
  *
  * The CMS style catalog is a cross-repo contract: the backend `styles` rows,
- * `@selfhelp/shared` (`STYLE_REGISTRY` + the `style_name` discriminator), the
+ * `@tpfwb/shared` (`STYLE_REGISTRY` + the `style_name` discriminator), the
  * frontend `BasicStyle` dispatcher, and the mobile renderers must all agree on
  * the style name string. The catalog was already kebab-case except a handful of
  * camelCase hold-overs; this aligns the `styles.name` rows with the kebab-case
- * names shipped in `@selfhelp/shared` 1.8.0 and the frontend dispatcher.
+ * names shipped in `@tpfwb/shared` 1.8.0 and the frontend dispatcher.
  *
  * Sections reference styles by `id_styles` (FK), not by the name string, so
  * this is a metadata rename, not a content migration. The `styles_fields`
@@ -36,7 +36,7 @@ final class Version20260618120000 extends AbstractMigration
 {
     /**
      * camelCase => kebab-case style-name rename map. Keep in lockstep with
-     * `@selfhelp/shared` and the frontend `BasicStyle` dispatcher.
+     * `@tpfwb/shared` and the frontend `BasicStyle` dispatcher.
      */
     private const RENAMES = [
         'resetPassword'     => 'reset-password',
@@ -53,7 +53,7 @@ final class Version20260618120000 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Rename remaining camelCase CMS style names to kebab-case (lockstep with @selfhelp/shared 1.8.0).';
+        return 'Rename remaining camelCase CMS style names to kebab-case (lockstep with @tpfwb/shared 1.8.0).';
     }
 
     public function up(Schema $schema): void

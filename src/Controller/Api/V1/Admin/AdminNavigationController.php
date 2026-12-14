@@ -8,7 +8,6 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
-use App\Entity\Language;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Service\CMS\Admin\AdminNavigationService;
@@ -49,7 +48,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -59,7 +58,7 @@ class AdminNavigationController extends AbstractController
     public function previewMenu(string $menu_key, Request $request): JsonResponse
     {
         try {
-            $languageId = $request->query->getInt('language_id') ?: Language::INDEPENDENT_ID;
+            $languageId = $request->query->getInt('language_id') ?: null;
 
             return $this->responseFormatter->formatSuccess(
                 $this->adminNavigationService->getMenuPreview($menu_key, $languageId),
@@ -72,7 +71,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -96,7 +95,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -120,7 +119,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -144,7 +143,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -163,7 +162,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -176,10 +175,41 @@ class AdminNavigationController extends AbstractController
      */
     public function getMenuItemHistory(int $item_id, Request $request): JsonResponse
     {
+        return $this->history(fn (int $page, int $pageSize): array => $this->adminNavigationService->getMenuItemHistory($item_id, $page, $pageSize), $request);
+    }
+
+    /**
+     * GET /cms-api/v1/admin/navigation/menus/{menu_key}/history
+     *
+     * The history of a menu's settings (journal kind `navigation_menu`): preset, depth, item limit, children navigation,
+     * breadcrumbs and pager; newest first, in the shape of the other history routes.
+     */
+    public function getMenuHistory(string $menu_key, Request $request): JsonResponse
+    {
+        return $this->history(fn (int $page, int $pageSize): array => $this->adminNavigationService->getMenuHistory($menu_key, $page, $pageSize), $request);
+    }
+
+    /**
+     * GET /cms-api/v1/admin/navigation/settings/history
+     *
+     * The history of the navigation settings and the logo alt per language (journal kind `navigation_settings`),
+     * newest first, in the shape of the other history routes.
+     */
+    public function getSettingsHistory(Request $request): JsonResponse
+    {
+        return $this->history(fn (int $page, int $pageSize): array => $this->adminNavigationService->getSettingsHistory($page, $pageSize), $request);
+    }
+
+    /**
+     * One page of a history, with the `page` and `page_size` query values.
+     *
+     * @param callable(int, int): array<string, mixed> $read
+     */
+    private function history(callable $read, Request $request): JsonResponse
+    {
         try {
             return $this->responseFormatter->formatSuccess(
-                $this->adminNavigationService->getMenuItemHistory(
-                    $item_id,
+                $read(
                     max(1, (int) $request->query->get('page', 1)),
                     max(1, (int) $request->query->get('page_size', 20)),
                 ),
@@ -189,7 +219,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -215,7 +245,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -239,7 +269,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -263,7 +293,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -288,7 +318,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -321,7 +351,7 @@ class AdminNavigationController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 }

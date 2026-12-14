@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-26.
 Source of truth: `AdminPluginSettingsController`, `PluginSettingsService`, `PluginSettingsCrypto`, `PluginSettingsInterface`, schemas `requests/admin/plugins/put_plugin_settings.json` and `responses/admin/plugins/plugin_settings.json`, routes `admin_plugins_settings_get` and `admin_plugins_settings_put`, migration `Version20261126133108`.
 
@@ -147,7 +147,7 @@ A key the manifest does not declare is refused with `reason` `unknown_setting`.
   rows** (secrets included, as plugin-owned tables are kept); a reinstall finds them again. **Purging deletes
   them** (`PluginSettingsPurgeListener` on `PluginPurgedEvent`).
 - A secret is stored as `enc:v1:<base64>`: libsodium `secretbox`, key = HKDF-SHA256 of `APP_SECRET` with the info
-  string `selfhelp-plugin-settings`, a fresh random nonce per value. `v1` names the scheme. Changing `APP_SECRET`
+  string `tpfwb-plugin-settings`, a fresh random nonce per value. `v1` names the scheme. Changing `APP_SECRET`
   makes every stored secret unreadable (it reads as not set); plan to enter the secrets again.
 - The transaction log gets one line per save with the **keys that changed**, for example
   `Plugin settings of "example-plugin" changed: api_key, label`. A value is never logged.

@@ -27,7 +27,7 @@ use Symfony\Component\Mercure\Update;
  * update WITHOUT polling.
  *
  * A CMS-initiated update is persisted twice: the CMS creates the row
- * (`requested`) and the SelfHelp Manager writes back each lifecycle state +
+ * (`requested`) and the TPF Workbench Manager writes back each lifecycle state +
  * progress. This Doctrine listener must fire a `system-update` Mercure event to
  * the REQUESTER's per-user topic on every such insert/update so the admin's
  * open auth-events SSE connection refetches the status live. No requester ⇒ no
@@ -47,7 +47,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
 
         $publisher = new SystemUpdateMercurePublisher(
             $hub,
-            new MercureTopicResolver('https://selfhelp.app'),
+            new MercureTopicResolver('https://tpfwb.app'),
             new NullLogger(),
         );
 
@@ -65,7 +65,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
 
         self::assertCount(1, $captured);
         $update = $captured[0];
-        self::assertSame(['https://selfhelp.app/users/7/system-update'], $update->getTopics());
+        self::assertSame(['https://tpfwb.app/users/7/system-update'], $update->getTopics());
         self::assertSame('system-update', $update->getType());
         self::assertTrue($update->isPrivate());
 
@@ -83,7 +83,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
 
         $publisher = new SystemUpdateMercurePublisher(
             $hub,
-            new MercureTopicResolver('https://selfhelp.app'),
+            new MercureTopicResolver('https://tpfwb.app'),
             new NullLogger(),
         );
 
@@ -103,7 +103,7 @@ final class SystemUpdateMercurePublisherTest extends TestCase
 
         $publisher = new SystemUpdateMercurePublisher(
             $hub,
-            new MercureTopicResolver('https://selfhelp.app'),
+            new MercureTopicResolver('https://tpfwb.app'),
             new NullLogger(),
         );
 

@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: outdated. Superseded by [07-admin-users.md](./07-admin-users.md); kept for history.
-Applies to: an early SelfHelp2 backend (mid 2026).
+Applies to: an early TPF Workbench backend (mid 2026).
 Last verified: 2026-11-30 (marked outdated).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 

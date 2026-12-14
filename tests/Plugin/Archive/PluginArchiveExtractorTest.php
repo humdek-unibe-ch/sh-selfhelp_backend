@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * Unit tests for `PluginArchiveExtractor`.
  *
- * These tests build a small in-memory `.shplugin` ZIP per case and
+ * These tests build a small in-memory `.tpfwbplugin` ZIP per case and
  * verify that the extractor accepts well-formed archives and rejects
  * obvious failure modes (wrong extension, oversized, bad magic,
  * zip-slip, missing required entries).
@@ -35,7 +35,7 @@ final class PluginArchiveExtractorTest extends TestCase
     protected function setUp(): void
     {
         $this->fs = new Filesystem();
-        $this->projectDir = sys_get_temp_dir() . '/sh-archive-' . bin2hex(random_bytes(4));
+        $this->projectDir = sys_get_temp_dir() . '/tpfwb-archive-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->projectDir);
     }
 
@@ -49,12 +49,12 @@ final class PluginArchiveExtractorTest extends TestCase
     public function testExtractsValidArchive(): void
     {
         $archive = $this->buildArchive($this->validEntries());
-        $upload = $this->upload($archive, 'sh-test-1.0.0.shplugin');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.tpfwbplugin');
 
         $extractor = new PluginArchiveExtractor($this->projectDir);
         $result = $extractor->extract($upload);
 
-        self::assertSame('sh-test', $result['pluginId']);
+        self::assertSame('tpfwb-test', $result['pluginId']);
         self::assertSame('1.0.0', $result['version']);
         self::assertDirectoryExists($result['stagingDir']);
         self::assertFileExists($result['stagingDir'] . '/plugin.json');
@@ -64,17 +64,17 @@ final class PluginArchiveExtractorTest extends TestCase
     public function testRejectsWrongExtension(): void
     {
         $archive = $this->buildArchive($this->validEntries());
-        $upload = $this->upload($archive, 'sh-test-1.0.0.zip');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.zip');
 
         $this->expectException(PluginArchiveException::class);
-        $this->expectExceptionMessageMatches('/\.shplugin extension/');
+        $this->expectExceptionMessageMatches('/\.tpfwbplugin extension/');
         (new PluginArchiveExtractor($this->projectDir))->extract($upload);
     }
 
     public function testRejectsArchiveAboveSizeLimit(): void
     {
         $archive = $this->buildArchive($this->validEntries());
-        $upload = $this->upload($archive, 'sh-test-1.0.0.shplugin');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.tpfwbplugin');
 
         $extractor = new PluginArchiveExtractor($this->projectDir, 16);
         $this->expectException(PluginArchiveException::class);
@@ -84,9 +84,9 @@ final class PluginArchiveExtractorTest extends TestCase
 
     public function testRejectsNonZipUpload(): void
     {
-        $bogus = $this->projectDir . '/bogus.shplugin';
+        $bogus = $this->projectDir . '/bogus.tpfwbplugin';
         file_put_contents($bogus, 'not a zip');
-        $upload = new UploadedFile($bogus, 'bogus.shplugin', 'application/zip', null, true);
+        $upload = new UploadedFile($bogus, 'bogus.tpfwbplugin', 'application/zip', null, true);
 
         $this->expectException(PluginArchiveException::class);
         $this->expectExceptionMessageMatches('/ZIP magic bytes/');
@@ -98,7 +98,7 @@ final class PluginArchiveExtractorTest extends TestCase
         $entries = $this->validEntries();
         unset($entries['signature.json']);
         $archive = $this->buildArchive($entries);
-        $upload = $this->upload($archive, 'sh-test-1.0.0.shplugin');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.tpfwbplugin');
 
         $this->expectException(PluginArchiveException::class);
         $this->expectExceptionMessageMatches('/missing required entries/');
@@ -118,7 +118,7 @@ final class PluginArchiveExtractorTest extends TestCase
             hash('sha256', $entries['artifacts/plugin.esm.js']),
         );
         $archive = $this->buildArchive($entries);
-        $upload = $this->upload($archive, 'sh-test-1.0.0.shplugin');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.tpfwbplugin');
 
         $extractor = new PluginArchiveExtractor($this->projectDir);
         $result = $extractor->extract($upload);
@@ -133,7 +133,7 @@ final class PluginArchiveExtractorTest extends TestCase
         $entries = $this->validEntries();
         $entries['../escape.txt'] = 'pwn';
         $archive = $this->buildArchive($entries);
-        $upload = $this->upload($archive, 'sh-test-1.0.0.shplugin');
+        $upload = $this->upload($archive, 'tpfwb-test-1.0.0.tpfwbplugin');
 
         $this->expectException(PluginArchiveException::class);
         (new PluginArchiveExtractor($this->projectDir))->extract($upload);
@@ -143,14 +143,14 @@ final class PluginArchiveExtractorTest extends TestCase
     private function validEntries(): array
     {
         $manifest = json_encode([
-            'id' => 'sh-test',
+            'id' => 'tpfwb-test',
             'name' => 'Test plugin',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0'],
             'backend' => [
                 'bundleClass' => 'Test\\Bundle\\TestBundle',
-                'composer' => ['package' => 'humdek/sh-test', 'version' => '1.0.0'],
+                'composer' => ['package' => 'humdek/tpfwb-test', 'version' => '1.0.0'],
             ],
             'frontend' => [
                 'runtime' => ['entrypoint' => 'dist/plugin.esm.js', 'format' => 'esm'],
@@ -164,8 +164,8 @@ final class PluginArchiveExtractorTest extends TestCase
             'signedPayload' => '{}',
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
 
-        $esm = "export const register = () => ({ id: 'sh-test' });\n";
-        $css = ".sh-test { color: red; }\n";
+        $esm = "export const register = () => ({ id: 'tpfwb-test' });\n";
+        $css = ".tpfwb-test { color: red; }\n";
         $sums = sprintf("%s  plugin.css\n%s  plugin.esm.js\n", hash('sha256', $css), hash('sha256', $esm));
 
         return [
@@ -180,7 +180,7 @@ final class PluginArchiveExtractorTest extends TestCase
     /** @param array<string,string> $entries */
     private function buildArchive(array $entries): string
     {
-        $path = $this->projectDir . '/build-' . bin2hex(random_bytes(3)) . '.shplugin';
+        $path = $this->projectDir . '/build-' . bin2hex(random_bytes(3)) . '.tpfwbplugin';
         $zip = new \ZipArchive();
         $opened = $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
         if ($opened !== true) {

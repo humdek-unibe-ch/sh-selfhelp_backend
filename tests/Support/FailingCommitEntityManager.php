@@ -24,16 +24,30 @@ final class FailingCommitEntityManager extends EntityManagerDecorator
     public const MESSAGE = 'qa commit failure';
 
     private bool $failNext = false;
+    private int $failAt = 0;
+    private int $commits = 0;
 
     public function failNextCommit(): void
     {
         $this->failNext = true;
     }
 
+    /**
+     * The `$number`-th commit from now fails (1 is the next one), the ones before it succeed: a unit of work whose
+     * single steps are savepoints fails at its outermost commit, the last step of all.
+     */
+    public function failCommitNumber(int $number): void
+    {
+        $this->failAt = $number;
+        $this->commits = 0;
+    }
+
     public function commit(): void
     {
-        if ($this->failNext) {
+        ++$this->commits;
+        if ($this->failNext || ($this->failAt > 0 && $this->commits === $this->failAt)) {
             $this->failNext = false;
+            $this->failAt = 0;
 
             throw new \RuntimeException(self::MESSAGE);
         }

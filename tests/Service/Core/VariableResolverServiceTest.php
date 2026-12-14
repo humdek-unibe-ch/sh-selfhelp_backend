@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * platform/language/time variables).
  *
  * `includeGlobalVars: false` keeps the assertions independent of the optional
- * sh-global-values page so the system-variable contract is what is verified.
+ * tpfwb-global-values page so the system-variable contract is what is verified.
  */
 final class VariableResolverServiceTest extends QaKernelTestCase
 {
@@ -42,7 +42,7 @@ final class VariableResolverServiceTest extends QaKernelTestCase
         self::assertSame(7, $vars['language'], 'language must echo the supplied id for anonymous callers.');
         self::assertSame('', $vars['last_login']);
         self::assertSame('web', $vars['platform'], 'No request => web platform.');
-        self::assertSame('SelfHelp', $vars['project_name']);
+        self::assertSame('TPF Workbench', $vars['project_name']);
         self::assertSame('', $vars['user_name']);
         self::assertSame('', $vars['user_email']);
     }

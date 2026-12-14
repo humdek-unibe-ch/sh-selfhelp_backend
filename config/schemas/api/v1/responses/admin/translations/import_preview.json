@@ -13,7 +13,7 @@
           "type": "object",
           "required": ["language_id", "format", "counts", "lines", "lines_truncated", "actions_with_queued_jobs"],
           "properties": {
-            "language_id": { "type": "integer", "minimum": 2 },
+            "language_id": { "type": "integer", "minimum": 1 },
             "format": { "type": "string", "enum": ["xliff", "csv"] },
             "counts": {
               "type": "object",

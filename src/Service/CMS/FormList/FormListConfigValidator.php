@@ -13,7 +13,8 @@ use App\Entity\Field;
 use App\Entity\Section;
 use App\Repository\SectionRepository;
 use App\Service\CMS\PageSectionsReader;
-use App\Service\CMS\Admin\PageBundleOwnerTokens;
+use App\Service\CMS\Admin\BundlePropertyValue;
+use App\Service\CMS\Admin\BundleReferences;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataQuery\DataColValueType;
 use App\Service\CMS\DataQuery\DataFilterGroup;
@@ -26,6 +27,7 @@ use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\BaseService;
+use App\Service\Text\PropertyStore;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -109,7 +111,7 @@ class FormListConfigValidator extends BaseService
         $touched = false;
         foreach ($this->entityManager->getRepository(Field::class)->findBy(['id' => array_keys($values)]) as $field) {
             $name = (string) $field->getName();
-            $raw[$name][1] = $this->textOf($values[(int) $field->getId()] ?? null);
+            $raw[$name][PropertyStore::NO_LANGUAGE] = $this->textOf($values[(int) $field->getId()] ?? null);
             $touched = $touched || in_array($name, $configFields, true);
         }
         if (!$touched) {
@@ -135,36 +137,32 @@ class FormListConfigValidator extends BaseService
      * The problems of a list inside an import payload. Its table does not exist
      * yet (the sections are created by the import), so only the shape is checked.
      *
-     * @param array<array-key, mixed> $fields imported fields: field name => locale => `{content, ...}`
+     * @param array<array-key, mixed> $properties the imported properties: field name => value (a text, or a list or object)
      * @param array<array-key, mixed>|null $section the full section (for nested-form checks); null skips them
      * @return list<array{field: string, message: string}>
      */
-    public function importProblems(string $style, array $fields, ?array $section = null): array
+    public function importProblems(string $style, array $properties, ?array $section = null): array
     {
         if (!in_array($style, StyleNames::LIST_STYLE_NAMES, true)) {
             return [];
         }
 
         $raw = [];
-        foreach ($fields as $name => $localeData) {
-            if (!is_array($localeData)) {
+        foreach ($properties as $name => $value) {
+            $content = BundlePropertyValue::toStored($value);
+            if ($content === null) {
                 continue;
             }
-            // Property fields carry the locale "all" (language 1); a translated field is checked in its first locale.
-            $translation = $localeData['all'] ?? ($localeData === [] ? null : reset($localeData));
-            if (is_array($translation) && array_key_exists('content', $translation)) {
-                $content = $this->textOf($translation['content']);
-                // A bundle names the table by its owner list (`@section:<list name>`); the import turns that into a table id.
-                if ($name === 'data_table' && $this->isOwnerToken($content)) {
-                    $content = '1';
-                }
-                $raw[(string) $name][1] = $content;
+            // A bundle names the table by a reference (`@section:<list name>`, `@table:<table name>`); the import turns it into a table id.
+            if ($name === 'data_table' && BundleReferences::isToken($content)) {
+                $content = '1';
             }
+            $raw[(string) $name][PropertyStore::NO_LANGUAGE] = $content;
         }
 
         $problems = [];
         try {
-            $config = $this->reader->parse(0, $style, $raw, 1);
+            $config = $this->reader->parse(0, $style, $raw, 0);
             if ($style === StyleNames::STYLE_ENTRY_FORM_LIST && $config->dataTableId !== null) {
                 if ($config->allowCreate) {
                     $problems[] = ['field' => 'allow_create', 'message' => 'A list that reads another table cannot add records; turn Allow add off.'];
@@ -187,13 +185,13 @@ class FormListConfigValidator extends BaseService
     /**
      * Everything wrong with the configuration a list section would have.
      *
-     * @param array<string, array<int, string>> $raw complete stored fields after the change: field name => language id => content
+     * @param array<string, array<int, string>> $raw complete stored fields after the change: field name => language key => content (a property under 0)
      * @return list<array{field: string, message: string}>
      */
     public function problems(int $sectionId, string $style, array $raw): array
     {
         try {
-            $config = $this->reader->parse($sectionId, $style, $raw, 1);
+            $config = $this->reader->parse($sectionId, $style, $raw, 0);
         } catch (FormListConfigException $e) {
             return $e->errors();
         }
@@ -281,7 +279,7 @@ class FormListConfigValidator extends BaseService
         }
 
         $sectionId = (int) $section->getId();
-        $tableText = trim($this->reader->rawFields($sectionId)['data_table'][1] ?? '');
+        $tableText = trim($this->reader->rawFields($sectionId)['data_table'][PropertyStore::NO_LANGUAGE] ?? '');
         $explicitTable = ctype_digit($tableText) && (int) $tableText > 0 ? (int) $tableText : null;
         $source = $this->sourceFor($sectionId, $style, $explicitTable);
         if ($source === null) {
@@ -455,21 +453,10 @@ class FormListConfigValidator extends BaseService
                 $columns,
             );
         } catch (DataQueryException $e) {
-            return $e->getMessage();
+            return $e->displayText();
         }
 
         return null;
-    }
-
-    /**
-     * `@section:<form name>`: the portable name of a table in a bundle.
-     */
-    private function isOwnerToken(string $text): bool
-    {
-        $prefix = PageBundleOwnerTokens::OWNER_TOKEN_PREFIX;
-        $text = trim($text);
-
-        return str_starts_with($text, $prefix) && strlen($text) > strlen($prefix);
     }
 
     private function textOf(mixed $value): string

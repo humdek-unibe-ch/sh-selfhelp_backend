@@ -16,7 +16,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\PageRoute;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -138,7 +137,7 @@ final class FilterSafetyTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_fs_elist_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -177,7 +176,7 @@ final class FilterSafetyTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_fs_erec_card', 'text');
         $this->linkChild($recordSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
@@ -348,18 +347,7 @@ final class FilterSafetyTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content, int $languageId): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find($languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content, $languageId);
     }
 
     private function subjectGroup(): Group

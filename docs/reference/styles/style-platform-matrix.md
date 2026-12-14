@@ -4,7 +4,7 @@ Audience: Developers and maintainers (backend, shared, frontend, mobile).
 Status: active (architecture reference).
 Applies to: the 90 core CMS styles (no plugin styles).
 Last verified: 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-11-13.
-Source of truth: live DB catalog (`admin/styles/schema`), `@selfhelp/shared` `BASE_STYLE_REGISTRY` (web Mantine targets), the installed `heroui-native@1.0.2` export list (mobile targets), the frontend `BasicStyle` + mobile `styleImpls` dispatch maps. The machine-readable form is [`style-field-audit.generated.json`](./style-field-audit.generated.json).
+Source of truth: live DB catalog (`admin/styles/schema`), `@tpfwb/shared` `BASE_STYLE_REGISTRY` (web Mantine targets), the installed `heroui-native@1.0.2` export list (mobile targets), the frontend `BasicStyle` + mobile `styleImpls` dispatch maps. The machine-readable form is [`style-field-audit.generated.json`](./style-field-audit.generated.json).
 
 > One row per style: where it renders, what it maps to on each platform, and how
 > well the concept survives the trip to mobile. This is the "platform marking"

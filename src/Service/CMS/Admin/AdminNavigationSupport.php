@@ -18,8 +18,9 @@ use App\Navigation\NavigationMenuChildPagesSupport;
 use App\Navigation\NavigationMenuDepthSupport;
 use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
+use App\Navigation\NavigationItemTexts;
+use App\Navigation\NavigationSettingsTexts;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
@@ -42,7 +43,8 @@ class AdminNavigationSupport extends BaseService
         private readonly NavigationMenuItemRepository $navigationMenuItemRepository,
         private readonly LookupService $lookupService,
         private readonly NavigationMenuService $navigationMenuService,
-        private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
+        private readonly NavigationItemTexts $navigationItemTexts,
+        private readonly NavigationSettingsTexts $settingsTexts,
         private readonly TranslationResolver $translationResolver,
     ) {
     }
@@ -115,7 +117,7 @@ class AdminNavigationSupport extends BaseService
             static fn (NavigationMenuItem $item): ?int => $item->getId(),
             $items,
         )));
-        $translationMap = $this->navigationMenuItemTranslationRepository->findPortableTranslationsByMenuItemIds($itemIds);
+        $translationMap = $this->navigationItemTexts->rows($itemIds);
 
         return [
             'key' => $menu->getMenuKey()?->getLookupCode(),
@@ -144,6 +146,9 @@ class AdminNavigationSupport extends BaseService
      */
     public function formatMenuItemEntity(NavigationMenuItem $item, array $translationMap = []): array
     {
+        if ($translationMap === [] && $item->getId() !== null) {
+            $translationMap = $this->navigationItemTexts->rows([$item->getId()]);
+        }
         $itemId = $item->getId();
         $typeCode = $item->getItemType()?->getLookupCode() ?? LookupService::NAVIGATION_ITEM_TYPE_PAGE;
         $formatted = [
@@ -154,7 +159,8 @@ class AdminNavigationSupport extends BaseService
             'external_url' => $item->getExternalUrl(),
             'icon' => $item->getIcon(),
             'mobile_icon' => $item->getMobileIcon(),
-            'label' => $item->getLabel(),
+            // The label in the effective default language (group headings and external links; a page item shows its page's title)
+            'label' => $this->defaultLabelOf($itemId !== null ? ($translationMap[$itemId] ?? []) : []),
             'position' => $item->getPosition(),
             'layer' => $item->getLayer(),
             'children_nav' => $item->getChildrenNav()?->getLookupCode(),
@@ -200,7 +206,8 @@ class AdminNavigationSupport extends BaseService
             'mobile_start_page_source' => $settings->getMobileStartPageSource()?->getLookupCode(),
             'route_sync_old_route_policy' => $settings->getRouteSyncOldRoutePolicy()?->getLookupCode(),
             'logo_asset_path' => $settings->getLogoAssetPath(),
-            'logo_alt' => $settings->getLogoAlt(),
+            // The logo alt per language (owner `navigation_settings` of the text store)
+            'translations' => $this->settingsTexts->rows(),
             'logo_link_page_id' => $settings->getLogoLinkPage()?->getId(),
             'logo_size' => $settings->getLogoSize(),
             'logo_variant' => $settings->getLogoVariant(),
@@ -212,4 +219,19 @@ class AdminNavigationSupport extends BaseService
         return $this->translationResolver->effectiveDefaultLanguageId();
     }
 
+
+    /**
+     * @param list<array{language_id: int, locale: string, label: ?string, description: ?string, aria_label: ?string}> $rows
+     */
+    private function defaultLabelOf(array $rows): ?string
+    {
+        $defaultLanguageId = $this->resolveDefaultLanguageId();
+        foreach ($rows as $row) {
+            if ($row['language_id'] === $defaultLanguageId) {
+                return $row['label'];
+            }
+        }
+
+        return null;
+    }
 }

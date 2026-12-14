@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace App\Service\CMS\Translation;
 
 use App\Service\CMS\Admin\PageEditLockService;
-use App\Service\CMS\Admin\PageSnapshotBuilder;
 use App\Service\CMS\Translation\Kind\PageTranslationAdapter;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use App\Service\Text\TextStore;
 use App\Util\TranslationContentHelper;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,6 +36,7 @@ final class TranslationUnpublishedService
         private readonly TranslationReader $reader,
         private readonly PageEditLockService $pageLocks,
         private readonly EntityManagerInterface $entityManager,
+        private readonly TextStore $texts,
     ) {
     }
 
@@ -45,7 +46,7 @@ final class TranslationUnpublishedService
     public function pages(): array
     {
         $caller = $this->access->caller();
-        if (!$caller->holds('admin.page.read')) {
+        if (!$caller->readsKind(TranslationKind::PAGE)) {
             return ['pages' => []];
         }
         $connection = $this->entityManager->getConnection();
@@ -74,7 +75,7 @@ final class TranslationUnpublishedService
         $ids = array_keys($keywords);
 
         $textFields = $this->textFieldNames();
-        $draft = $this->draftTexts($ids);
+        $draft = $this->draftTexts($ids, $textFields);
 
         $sourceLanguageId = $this->resolver->effectiveDefaultLanguageId();
         $pages = [];
@@ -107,7 +108,7 @@ final class TranslationUnpublishedService
     }
 
     /**
-     * The names of the fields that hold translatable text (`display = 1`, a text type).
+     * The names of the fields that hold translatable text (`translatable = 1`, a text type).
      *
      * @return array<string, true>
      */
@@ -116,7 +117,7 @@ final class TranslationUnpublishedService
         $names = [];
         foreach ($this->entityManager->getConnection()->fetchFirstColumn(
             'SELECT DISTINCT f.name FROM fields f INNER JOIN field_types ft ON ft.id = f.id_field_types
-             WHERE f.display = 1 AND ft.name IN (:types)',
+             WHERE f.translatable = 1 AND ft.name IN (:types)',
             ['types' => array_keys(PageTranslationAdapter::TEXT_FIELD_TYPES)],
             ['types' => ArrayParameterType::STRING],
         ) as $name) {
@@ -128,49 +129,69 @@ final class TranslationUnpublishedService
 
     /**
      * The draft texts of the pages: page id => text key => language id => value. The keys are `field:<name>` (the
-     * versioned page fields) and `section:<id>:<name>`, so the same text has the same key in the published copy.
+     * texts of the page) and `section:<id>:<key>`, so the same text has the same key in the published copy. Every
+     * page field waits for the publish; only the settings pages are live and they are left out above.
      *
      * @param list<int> $ids
+     * @param array<string, true> $textFields
      * @return array<int, array<string, array<int, string>>>
      */
-    private function draftTexts(array $ids): array
+    private function draftTexts(array $ids, array $textFields): array
     {
-        $connection = $this->entityManager->getConnection();
-        $types = array_keys(PageTranslationAdapter::TEXT_FIELD_TYPES);
         $texts = [];
 
-        foreach ($connection->fetchAllAssociative(
-            'SELECT pft.id_pages AS page_id, f.name AS field_name, pft.id_languages AS language_id, pft.content AS content
-             FROM pages_fields_translation pft
-             INNER JOIN fields f ON f.id = pft.id_fields AND f.display = 1
-             INNER JOIN field_types ft ON ft.id = f.id_field_types AND ft.name IN (:types)
-             WHERE pft.id_languages > 1 AND pft.id_pages IN (:ids) AND f.name IN (:versioned)',
-            ['types' => $types, 'ids' => $ids, 'versioned' => PageSnapshotBuilder::VERSIONED_PAGE_FIELDS],
-            ['types' => ArrayParameterType::STRING, 'ids' => ArrayParameterType::INTEGER, 'versioned' => ArrayParameterType::STRING],
-        ) as $row) {
-            $texts[Rows::int($row['page_id'] ?? 0)]['field:' . Rows::string($row['field_name'] ?? '')][Rows::int($row['language_id'] ?? 0)] = Rows::string($row['content'] ?? '');
+        foreach ($this->texts->all(TextStore::OWNER_PAGE, $ids) as $pageId => $byKey) {
+            foreach ($byKey as $key => $byLanguage) {
+                if (!isset($textFields[(string) $key])) {
+                    continue;
+                }
+                foreach ($byLanguage as $languageId => $content) {
+                    $texts[$pageId]['field:' . $key][$languageId] = $content;
+                }
+            }
         }
 
-        foreach ($connection->fetchAllAssociative(
+        /** @var array<int, list<int>> $pagesOfSection */
+        $pagesOfSection = [];
+        foreach ($this->entityManager->getConnection()->fetchAllAssociative(
             'WITH RECURSIVE tree (page_id, section_id) AS (
                  SELECT rps.id_pages, rps.id_sections FROM rel_pages_sections rps WHERE rps.id_pages IN (:ids)
                  UNION
                  SELECT t.page_id, h.id_child_section FROM tree t INNER JOIN rel_sections_hierarchy h ON h.id_parent_section = t.section_id
              )
-             SELECT t.page_id AS page_id, t.section_id AS section_id, f.name AS field_name, sft.id_languages AS language_id, sft.content AS content
-             FROM tree t
-             INNER JOIN sections_fields_translation sft ON sft.id_sections = t.section_id AND sft.id_languages > 1
-             INNER JOIN fields f ON f.id = sft.id_fields AND f.display = 1
-             INNER JOIN field_types ft ON ft.id = f.id_field_types AND ft.name IN (:types)',
-            ['ids' => $ids, 'types' => $types],
-            ['ids' => ArrayParameterType::INTEGER, 'types' => ArrayParameterType::STRING],
+             SELECT t.page_id AS page_id, t.section_id AS section_id FROM tree t',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::INTEGER],
         ) as $row) {
-            $texts[Rows::int($row['page_id'] ?? 0)]['section:' . Rows::int($row['section_id'] ?? 0) . ':' . Rows::string($row['field_name'] ?? '')][Rows::int($row['language_id'] ?? 0)] = Rows::string($row['content'] ?? '');
+            $pagesOfSection[Rows::int($row['section_id'] ?? 0)][] = Rows::int($row['page_id'] ?? 0);
+        }
+
+        foreach ($this->texts->all(TextStore::OWNER_SECTION, array_keys($pagesOfSection)) as $sectionId => $byKey) {
+            foreach ($byKey as $key => $byLanguage) {
+                if (!self::isTextKey((string) $key, $textFields)) {
+                    continue;
+                }
+                foreach ($pagesOfSection[$sectionId] ?? [] as $pageId) {
+                    foreach ($byLanguage as $languageId => $content) {
+                        $texts[$pageId]['section:' . $sectionId . ':' . $key][$languageId] = $content;
+                    }
+                }
+            }
         }
 
         return $texts;
     }
 
+    /**
+     * Whether a key of a section holds a text a translator edits: a text field of a text type, or the text of an item
+     * of a structured property (`options.A`: the dot always separates segments, see {@see \App\Service\Text\TextKey}).
+     *
+     * @param array<string, true> $textFields
+     */
+    private static function isTextKey(string $key, array $textFields): bool
+    {
+        return isset($textFields[$key]) || str_contains($key, '.');
+    }
     /**
      * The texts of the published copy of a page, in the keys of {@see self::draftTexts()}; empty for a page that was never published.
      *
@@ -188,11 +209,11 @@ final class TranslationUnpublishedService
 
         $fields = is_array($page['fields'] ?? null) ? $page['fields'] : [];
         foreach ($fields as $name => $byLanguage) {
-            if (!is_array($byLanguage) || !in_array((string) $name, PageSnapshotBuilder::VERSIONED_PAGE_FIELDS, true) || !isset($textFields[(string) $name])) {
+            if (!is_array($byLanguage) || !isset($textFields[(string) $name])) {
                 continue;
             }
             foreach ($byLanguage as $languageId => $content) {
-                if ((int) $languageId > 1 && is_scalar($content)) {
+                if ((int) $languageId > 0 && is_scalar($content)) {
                     $texts['field:' . $name][(int) $languageId] = (string) $content;
                 }
             }
@@ -217,11 +238,11 @@ final class TranslationUnpublishedService
             $sectionId = Rows::int($section['id'] ?? 0);
             $translations = is_array($section['translations'] ?? null) ? $section['translations'] : [];
             foreach ($translations as $languageId => $byField) {
-                if ((int) $languageId <= 1 || !is_array($byField)) {
+                if ((int) $languageId <= 0 || !is_array($byField)) {
                     continue;
                 }
                 foreach ($byField as $name => $entry) {
-                    if (!isset($textFields[(string) $name]) || !is_array($entry) || !is_scalar($entry['content'] ?? null)) {
+                    if (!self::isTextKey((string) $name, $textFields) || !is_array($entry) || !is_scalar($entry['content'] ?? null)) {
                         continue;
                     }
                     $texts['section:' . $sectionId . ':' . $name][(int) $languageId] = (string) $entry['content'];

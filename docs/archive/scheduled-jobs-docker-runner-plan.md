@@ -7,7 +7,7 @@
 
 Audience: Maintainers and future implementation agents.
 Status: planning handoff in archive.
-Applies to: SelfHelp2 backend, shared package, web frontend, mobile app, and owned plugins.
+Applies to: TPF Workbench backend, shared package, web frontend, mobile app, and owned plugins.
 Last verified: 2026-06-05.
 Source of truth: Runtime code in each repository, then active Symfony/Next/Expo/shared contracts, then this handoff. This file supersedes the 2026-06-03 draft for this combined scheduler and user-preference work.
 
@@ -25,19 +25,19 @@ The agent implementing this should read the `AGENTS.md` in every touched reposit
 
 ## One Sentence Goal
 
-SelfHelp should have a reliable Docker-safe scheduled-job runner; every scheduled email or notification delivery must respect recipient profile preferences; all new interpolation must use `{{...}}`; and wall-clock action schedules must execute at the recipient user's local intended time.
+TPF Workbench should have a reliable Docker-safe scheduled-job runner; every scheduled email or notification delivery must respect recipient profile preferences; all new interpolation must use `{{...}}`; and wall-clock action schedules must execute at the recipient user's local intended time.
 
 ## Repositories Scanned On 2026-06-05
 
 Relevant repositories:
 
-- `sh-selfhelp_backend`: Symfony backend. Owns user records, profile APIs, scheduled jobs, lookup/status seeds, migrations, JSON schemas, permissions, caching, audit transactions, and the future Docker scheduler command/service.
-- `sh-selfhelp_shared`: Shared TypeScript package consumed by web and mobile. Owns mobile-facing endpoints, auth/user-data types, permission constants, CMS style interfaces, and schema parity checks.
-- `sh-selfhelp_frontend`: Next.js admin/public web frontend. Owns web profile UI, admin user UI, admin scheduled-jobs UI, BFF API config, React Query hooks, and frontend-local admin response types.
-- `sh-selfhelp_mobile`: Expo mobile app. Owns mobile profile screens, auth store/session persistence, push-token reporting, and consumes shared user-data types/endpoints.
-- `plugins/sh2-shp-survey-js`: Owned SurveyJS plugin. It currently declares `"scheduledJobs": []`; no direct issue #29 implementation is needed unless a plugin later schedules jobs.
-- `plugins/sh2-plugin-registry`: Public plugin registry. No direct implementation needed for this issue.
-- `sh-selfhelp`: legacy CMS reference only. Do not edit it for new SelfHelp2 work.
+- `tpfwb-backend`: Symfony backend. Owns user records, profile APIs, scheduled jobs, lookup/status seeds, migrations, JSON schemas, permissions, caching, audit transactions, and the future Docker scheduler command/service.
+- `tpfwb-shared`: Shared TypeScript package consumed by web and mobile. Owns mobile-facing endpoints, auth/user-data types, permission constants, CMS style interfaces, and schema parity checks.
+- `tpfwb-frontend`: Next.js admin/public web frontend. Owns web profile UI, admin user UI, admin scheduled-jobs UI, BFF API config, React Query hooks, and frontend-local admin response types.
+- `tpfwb-mobile`: Expo mobile app. Owns mobile profile screens, auth store/session persistence, push-token reporting, and consumes shared user-data types/endpoints.
+- `plugins/tpfwb-pl-survey_js`: Owned SurveyJS plugin. It currently declares `"scheduledJobs": []`; no direct issue #29 implementation is needed unless a plugin later schedules jobs.
+- `plugins/tpfwb-registry`: Public plugin registry. No direct implementation needed for this issue.
+- `sh-selfhelp`: legacy CMS reference only. Do not edit it for new TPF Workbench work.
 
 Repository-specific rules that matter:
 
@@ -46,7 +46,7 @@ Repository-specific rules that matter:
 - Backend code changes require focused tests and `composer phpstan` with 0 errors.
 - Backend API response/request changes require JSON schemas.
 - Shared user-data schema drift is checked by `scripts/check-schema-parity.mjs`.
-- Frontend admin endpoints are mostly frontend-local, while mobile-facing auth/profile endpoints belong in `@selfhelp/shared`.
+- Frontend admin endpoints are mostly frontend-local, while mobile-facing auth/profile endpoints belong in `@tpfwb/shared`.
 - CMS style field changes require shared style types, frontend/mobile renderers when consumed, backend seed migrations, and `docs/reference/styles/` updates.
 
 ## Existing Backend Facts
@@ -156,7 +156,7 @@ Recommended rule:
 - The preference applies at delivery time to every scheduled `email` and `notification` job that targets a known user and has `delivery_policy = respect_user_preferences`.
 - The preference is checked only when the job is executed. All mails and notifications are still queued so the final delivery decision is auditable.
 - `required_system` applies only to email jobs unless the product later defines mandatory push notifications.
-- External recipient emails that do not map to a user account have no stored SelfHelp preference, so they can be sent if the email address is valid and the job policy allows sending.
+- External recipient emails that do not map to a user account have no stored TPF Workbench preference, so they can be sent if the email address is valid and the job policy allows sending.
 
 Open design questions for maintainers:
 
@@ -202,7 +202,7 @@ Terminology:
 
 ## Implementation Slice 0: Canonical Interpolation Syntax
 
-The old action/mail code still contains legacy `@placeholder` interpolation such as `@user`, `@user_name`, and `@user_code`. New SelfHelp2 code should use Mustache-style double curly placeholders everywhere: `{{...}}`.
+The old action/mail code still contains legacy `@placeholder` interpolation such as `@user`, `@user_name`, and `@user_code`. New TPF Workbench code should use Mustache-style double curly placeholders everywhere: `{{...}}`.
 
 Current scan on 2026-06-05:
 
@@ -215,7 +215,7 @@ Current scan on 2026-06-05:
 - Seeded reset-password copy still contains legacy `@project` and `@link` in `migrations/Version20260501000600.php`.
 - Active docs such as `docs/reference/api/14-admin-actions.md` still show `@user` and `@user_name`.
 - Active action config schema help text in `config/schemas/api/v1/requests/admin/action_config.json` still teaches `@user` and `@user_name`.
-- CSS `@media`, scoped package names such as `@selfhelp/shared`, PHPDoc annotations, and email addresses are not interpolation placeholders and must not be mechanically rewritten.
+- CSS `@media`, scoped package names such as `@tpfwb/shared`, PHPDoc annotations, and email addresses are not interpolation placeholders and must not be mechanically rewritten.
 
 Canonical placeholder scopes:
 
@@ -788,7 +788,7 @@ Production compose concept:
 
 ```yaml
 scheduler:
-  image: selfhelp/backend:${SELFHELP_VERSION}
+  image: tpfwb/backend:${TPFWB_VERSION}
   restart: unless-stopped
   depends_on:
     backend:
@@ -868,7 +868,7 @@ The status endpoint should expose:
 
 ## Shared Package Changes
 
-Update `sh-selfhelp_shared`.
+Update `tpfwb-shared`.
 
 Files:
 
@@ -913,7 +913,7 @@ Run the exact commands from shared `AGENTS.md` if they differ.
 
 ## Web Frontend Changes
 
-Update `sh-selfhelp_frontend`.
+Update `tpfwb-frontend`.
 
 Auth/profile contract:
 
@@ -1009,11 +1009,11 @@ Run the exact focused commands from frontend `AGENTS.md`.
 
 ## Mobile App Changes
 
-Update `sh-selfhelp_mobile`.
+Update `tpfwb-mobile`.
 
 Shared contract:
 
-- The mobile app receives the new fields through `@selfhelp/shared` `IUserData`.
+- The mobile app receives the new fields through `@tpfwb/shared` `IUserData`.
 - Update dependency/build flow according to the mobile repo rules once shared is changed.
 - Keep mobile-rendered interpolation aligned with shared double-curly `{{...}}` syntax. Do not add mobile-only support for legacy `@...` placeholders.
 
@@ -1059,7 +1059,7 @@ Run the exact commands from mobile `AGENTS.md`.
 
 SurveyJS plugin:
 
-- `plugins/sh2-shp-survey-js/plugin.json` currently has `"scheduledJobs": []`.
+- `plugins/tpfwb-pl-survey_js/plugin.json` currently has `"scheduledJobs": []`.
 - No direct code change is required for issue #29 unless the plugin starts creating scheduled email/notification jobs.
 
 Plugin compatibility:
@@ -1224,7 +1224,7 @@ For new scheduled email jobs, include delivery policy and a single primary recip
 {
   "email": {
     "delivery_policy": "respect_user_preferences",
-    "recipient_emails": "qa.user@selfhelp.test",
+    "recipient_emails": "qa.user@tpfwb.test",
     "subject": "Reminder",
     "body": "..."
   }
@@ -1237,7 +1237,7 @@ For required system mail:
 {
   "email": {
     "delivery_policy": "required_system",
-    "recipient_emails": "qa.user@selfhelp.test",
+    "recipient_emails": "qa.user@tpfwb.test",
     "subject": "Your login code",
     "body": "..."
   }
@@ -1286,7 +1286,7 @@ Existing list fields remain. Add:
 {
   "status": "Skipped: emails disabled by user",
   "status_code": "skipped_user_disabled_emails",
-  "recipient_email": "qa.user@selfhelp.test",
+  "recipient_email": "qa.user@tpfwb.test",
   "recipient_user_id": 42,
   "recipient_is_external": false,
   "delivery_policy": "respect_user_preferences"
@@ -1312,7 +1312,7 @@ Existing list fields remain. Add:
       "id": 789,
       "channel": "email",
       "recipient_type": "to",
-      "recipient_email": "qa.user@selfhelp.test",
+      "recipient_email": "qa.user@tpfwb.test",
       "id_users": 42,
       "delivery_policy": "respect_user_preferences",
       "resolved_from": "user"

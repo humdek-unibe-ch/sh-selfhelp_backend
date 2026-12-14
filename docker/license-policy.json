@@ -1,5 +1,5 @@
 {
-  "_comment": "Dependency license policy for distributed SelfHelp backend images. Implements the plan's License Compliance policy. The exact policy must be confirmed by the project owner / legal responsible before the first public release.",
+  "_comment": "Dependency license policy for distributed TPF Workbench backend images. Implements the plan's License Compliance policy. The exact policy must be confirmed by the project owner / legal responsible before the first public release.",
   "allowed": [
     "MIT",
     "BSD-2-Clause",

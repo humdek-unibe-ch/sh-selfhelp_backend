@@ -71,14 +71,14 @@ final class PluginManifestController extends AbstractController
                         }
                     }
                 }
-                // Echo the compatibility ranges so the SelfHelp Manager preflight
+                // Echo the compatibility ranges so the TPF Workbench Manager preflight
                 // can gate the plugin's mobile package against the selected
                 // mobile-preview image's `mobileRendererVersion` (compatibility.mobile),
                 // alongside the existing reactNative/expoSdk axes.
                 $compatibility = [];
                 $rawCompatibility = $manifestArray['compatibility'] ?? null;
                 if (is_array($rawCompatibility)) {
-                    foreach (['selfhelp', 'php', 'node', 'react', 'reactNative', 'expoSdk', 'mobile'] as $key) {
+                    foreach (['tpfwb', 'php', 'node', 'react', 'reactNative', 'expoSdk', 'mobile'] as $key) {
                         $value = $rawCompatibility[$key] ?? null;
                         if (is_string($value) && $value !== '') {
                             $compatibility[$key] = $value;
@@ -135,11 +135,7 @@ final class PluginManifestController extends AbstractController
                 true,
             );
         } catch (\Throwable $e) {
-            $status = $e->getCode();
-            if (!is_int($status) || $status < 100 || $status > 599) {
-                $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-            }
-            return $this->responseFormatter->formatError($e->getMessage(), $status);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 

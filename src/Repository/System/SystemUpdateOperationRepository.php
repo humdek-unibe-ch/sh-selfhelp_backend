@@ -39,7 +39,7 @@ class SystemUpdateOperationRepository extends ServiceEntityRepository
     }
 
     /**
-     * Latest operation the SelfHelp Manager may claim for execution: the most
+     * Latest operation the TPF Workbench Manager may claim for execution: the most
      * recent `requested` operation for this instance. Instance-scoped so the
      * manager can never claim another instance's work.
      */

@@ -38,7 +38,7 @@ final class MercureTestRecorder implements HubInterface
      * sent to the real test hub, so the open pages of that stack really receive it. Unit and
      * integration runs never set it and stay in memory.
      */
-    public const FORWARD_ENV = 'SELFHELP_E2E_REAL_HUB';
+    public const FORWARD_ENV = 'TPFWB_E2E_REAL_HUB';
 
     /** @var list<Update> */
     private array $updates = [];

@@ -34,7 +34,7 @@ final class AdminUserPermissionTest extends QaWebTestCase
     public function testUserCreateIsForbiddenForNonAdmins(): void
     {
         $this->assertForbiddenForNonAdmins('POST', '/cms-api/v1/admin/users', [
-            'email' => 'qa.perm-should-not-create@selfhelp.test',
+            'email' => 'qa.perm-should-not-create@tpfwb.test',
             'name' => 'qa_perm_should_not_create',
         ]);
     }

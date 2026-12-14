@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Auth;
 
+use App\Exception\ServiceException;
 use App\Entity\Group;
 use App\Entity\Lookup;
 use App\Entity\User;
@@ -60,7 +61,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
     public function testRegisterWithValidCodeCreatesInvitedUserConsumesAndLinksCode(): void
     {
         $code = $this->seedCode('QAREGVALID1', $this->qaGroup);
-        $email = 'qa_register_valid@selfhelp.test';
+        $email = 'qa_register_valid@tpfwb.test';
 
         $this->service->register($this->registerPageId, $email, $code);
 
@@ -84,7 +85,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
     {
         // `users.id_user_types` has no database default: registration sets the type by code.
         $code = $this->seedCode('QAREGTYPE01', $this->qaGroup);
-        $email = 'qa_register_type@selfhelp.test';
+        $email = 'qa_register_type@tpfwb.test';
 
         $this->service->register($this->registerPageId, $email, $code);
 
@@ -98,13 +99,13 @@ final class RegistrationServiceTest extends QaKernelTestCase
 
     public function testRegisterWithoutCodeInCodeRequiredModeIsRejected(): void
     {
-        $email = 'qa_register_nocode@selfhelp.test';
+        $email = 'qa_register_nocode@tpfwb.test';
 
         try {
             $this->service->register($this->registerPageId, $email, null);
             self::fail('Registration without a code must be rejected in code-required mode.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('registration code is required', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_required', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email), 'No user may be created without a valid code.');
@@ -112,13 +113,13 @@ final class RegistrationServiceTest extends QaKernelTestCase
 
     public function testRegisterWithInvalidCodeIsRejectedAndCreatesNoUser(): void
     {
-        $email = 'qa_register_badcode@selfhelp.test';
+        $email = 'qa_register_badcode@tpfwb.test';
 
         try {
             $this->service->register($this->registerPageId, $email, 'NOSUCHCODE0');
             self::fail('An unknown code must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('Invalid registration code', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.invalid_code', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email), 'A failed registration must not create a user.');
@@ -127,13 +128,13 @@ final class RegistrationServiceTest extends QaKernelTestCase
     public function testAlreadyConsumedCodeCannotBeReused(): void
     {
         $code = $this->seedCode('QAREGUSED01', $this->qaGroup, consumed: true);
-        $email = 'qa_register_consumed@selfhelp.test';
+        $email = 'qa_register_consumed@tpfwb.test';
 
         try {
             $this->service->register($this->registerPageId, $email, $code);
             self::fail('An already-consumed code must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('already been used', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_used', $e->getMessageKey());
         }
 
         self::assertNull($this->findUser($email));
@@ -145,13 +146,13 @@ final class RegistrationServiceTest extends QaKernelTestCase
         // created, proving the transaction rolls back validation_codes untouched
         // and never leaves an orphan user behind.
         $code = $this->seedCode('QAREGNOGRP1', null);
-        $email = 'qa_register_nogroup@selfhelp.test';
+        $email = 'qa_register_nogroup@tpfwb.test';
 
         try {
             $this->service->register($this->registerPageId, $email, $code);
             self::fail('A code with no group must be rejected.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('no group assigned', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_without_group', $e->getMessageKey());
         }
 
         $row = $this->codeRow($code);
@@ -163,16 +164,16 @@ final class RegistrationServiceTest extends QaKernelTestCase
     public function testCodeCanBeConsumedOnlyOnceUnderSequentialDoubleUse(): void
     {
         $code = $this->seedCode('QAREGONCE01', $this->qaGroup);
-        $firstEmail = 'qa_register_first@selfhelp.test';
-        $secondEmail = 'qa_register_second@selfhelp.test';
+        $firstEmail = 'qa_register_first@tpfwb.test';
+        $secondEmail = 'qa_register_second@tpfwb.test';
 
         $this->service->register($this->registerPageId, $firstEmail, $code);
 
         try {
             $this->service->register($this->registerPageId, $secondEmail, $code);
             self::fail('Re-using the same code must fail.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertStringContainsString('already been used', $e->getMessage());
+        } catch (ServiceException $e) {
+            self::assertSame('server.registration.code_used', $e->getMessageKey());
         }
 
         $firstUser = $this->findUser($firstEmail);
@@ -193,7 +194,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
         $codeGroup    = $this->qaGroup;
         $pageId = $this->createCodeRequiredPage($sectionGroup);
         $code   = $this->seedCode('QAREGMERGE1', $codeGroup);
-        $email  = 'qa_register_merge@selfhelp.test';
+        $email  = 'qa_register_merge@tpfwb.test';
 
         $this->service->register($pageId, $email, $code);
 
@@ -213,7 +214,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
         $codeGroupB   = (new GroupFactory($this->em))->createGroup('qa_reg_multi_code_b');
         $pageId = $this->createCodeRequiredPage($sectionGroup);
         $code   = $this->seedCodeWithGroups('QAREGMULTI1', $codeGroupA, $codeGroupB);
-        $email  = 'qa_register_multicode@selfhelp.test';
+        $email  = 'qa_register_multicode@tpfwb.test';
 
         $this->service->register($pageId, $email, $code);
 
@@ -240,7 +241,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
     public function testOpenRegistrationCreatesUserWithoutACodeAndMintsAConsumedLinkedCode(): void
     {
         $pageId = $this->createOpenRegistrationPage($this->qaGroup);
-        $email = 'qa_register_open@selfhelp.test';
+        $email = 'qa_register_open@tpfwb.test';
 
         // No code supplied — open mode must not require one.
         $this->service->register($pageId, $email, null);
@@ -269,7 +270,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
     public function testOpenRegistrationIgnoresASubmittedCode(): void
     {
         $pageId = $this->createOpenRegistrationPage($this->qaGroup);
-        $email = 'qa_register_open_ignore@selfhelp.test';
+        $email = 'qa_register_open_ignore@tpfwb.test';
 
         // A bogus value that would be rejected as "Invalid registration code"
         // in code-required mode must be ignored entirely in open mode.
@@ -299,7 +300,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
         $groupA = $this->qaGroup;
         $groupB = (new GroupFactory($this->em))->createGroup('qa_register_group_2');
         $pageId = $this->createOpenRegistrationPage($groupA, $groupB);
-        $email  = 'qa_register_multi_group@selfhelp.test';
+        $email  = 'qa_register_multi_group@tpfwb.test';
 
         $this->service->register($pageId, $email, null);
 
@@ -441,15 +442,15 @@ final class RegistrationServiceTest extends QaKernelTestCase
             ['keyword' => $keyword, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
-             SELECT s.id, f.id, 1, :open
+            "INSERT INTO `section_properties` (`id_sections`, `id_fields`, `content`)
+             SELECT s.id, f.id, :open
              FROM `sections` s JOIN `fields` f ON f.`name` = 'open_registration'
              WHERE s.`name` = :section",
             ['open' => $openFlag, 'section' => $sectionName]
         );
         $conn->executeStatement(
-            "INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`)
-             SELECT s.id, f.id, 1, :gid
+            "INSERT INTO `section_properties` (`id_sections`, `id_fields`, `content`)
+             SELECT s.id, f.id, :gid
              FROM `sections` s JOIN `fields` f ON f.`name` = 'group'
              WHERE s.`name` = :section",
             ['gid' => $groupIds, 'section' => $sectionName]

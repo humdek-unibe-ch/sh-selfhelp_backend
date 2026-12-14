@@ -90,8 +90,9 @@ class AdminDataAccessController extends AbstractController
 
             if (!$data instanceof \stdClass) {
                 return $this->responseFormatter->formatError(
-                    'Invalid request body',
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_request_body',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Invalid request body',
                 );
             }
 
@@ -103,8 +104,9 @@ class AdminDataAccessController extends AbstractController
 
             if (!empty($validationErrors)) {
                 return $this->responseFormatter->formatError(
-                    'Validation failed: ' . $validationErrors[0],
-                    Response::HTTP_BAD_REQUEST
+                    'validation_failed',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Validation failed: ' . $validationErrors[0],
                 );
             }
 
@@ -148,7 +150,7 @@ class AdminDataAccessController extends AbstractController
     {
         $userId = $this->userContextService->getCurrentUser()?->getId();
         if ($userId === null) {
-            throw new ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('user_not_authenticated', 'User not authenticated', Response::HTTP_UNAUTHORIZED);
         }
 
         return $userId;

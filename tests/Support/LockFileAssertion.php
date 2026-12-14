@@ -13,7 +13,7 @@ use App\Plugin\Lifecycle\PluginLockFile;
 use PHPUnit\Framework\Assert;
 
 /**
- * Reusable assertions for `selfhelp.plugins.lock.json` (plan §"plugin
+ * Reusable assertions for `tpfwb.plugins.lock.json` (plan §"plugin
  * certification" 8B/8C). Lets lifecycle tests assert the public, on-disk
  * contract of the lock file — entries present/absent after install/uninstall
  * and byte/hash identity after a rollback restore — without each test
@@ -24,7 +24,7 @@ use PHPUnit\Framework\Assert;
  */
 final class LockFileAssertion
 {
-    public const LOCK_FILE_NAME = 'selfhelp.plugins.lock.json';
+    public const LOCK_FILE_NAME = 'tpfwb.plugins.lock.json';
 
     private function __construct()
     {

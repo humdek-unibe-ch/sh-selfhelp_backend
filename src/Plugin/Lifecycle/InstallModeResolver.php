@@ -18,14 +18,14 @@ use App\Entity\Plugin\Plugin;
  * Three modes are supported:
  *
  *   - `development`: admin UI may run composer/npm directly. Requires
- *     `APP_ENV=dev` plus `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL=true`.
+ *     `APP_ENV=dev` plus `TPFWB_ALLOW_WEB_PLUGIN_INSTALL=true`.
  *     Intended for local development of plugin repos.
  *   - `managed` (default for production): admin UI creates plugin
  *     operations but never runs composer/npm. A CLI/CI worker runs the
  *     real install.
  *   - `trusted`: admin UI may run composer/npm directly on a
  *     single-server deployment. Requires
- *     `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL=true` and a trust gate on the
+ *     `TPFWB_ALLOW_WEB_PLUGIN_INSTALL=true` and a trust gate on the
  *     plugin source.
  *
  * The mode controls how `PluginInstaller` behaves; the resolver does

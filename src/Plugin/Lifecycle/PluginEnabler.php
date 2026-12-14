@@ -34,8 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The orchestrator wraps the entity update in a Doctrine transaction
  * and:
  *
- *   - regenerates `config/selfhelp_plugin_bundles.php`,
- *   - rewrites `selfhelp.plugins.lock.json`,
+ *   - regenerates `config/tpfwb_plugin_bundles.php`,
+ *   - rewrites `tpfwb.plugins.lock.json`,
  *   - invalidates plugin / route / style / permission / lookup
  *     caches,
  *   - publishes a Mercure update so the admin UI refreshes,
@@ -75,7 +75,7 @@ final class PluginEnabler
         try {
             $plugin = $this->plugins->findOneByPluginId($pluginId);
             if (!$plugin instanceof Plugin) {
-                throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
             }
 
             if ($plugin->isEnabled() === $enabled) {

@@ -45,11 +45,11 @@ class Transaction
     private ?string $transactionLog = null;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_transaction_types', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_transaction_types', referencedColumnName: 'id', onDelete: 'RESTRICT')]
     private ?Lookup $transactionType = null;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_transaction_by', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_transaction_by', referencedColumnName: 'id', onDelete: 'RESTRICT')]
     private ?Lookup $transactionBy = null;
 
     // The audit row outlives the person: when the user is deleted the link is

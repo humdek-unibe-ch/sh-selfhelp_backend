@@ -14,12 +14,15 @@ use App\Entity\User;
 use App\Repository\LanguageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\CmsPreferenceService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Sync\AclStampService;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
+use App\Exception\ServiceException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Service for retrieving comprehensive user data including roles, permissions, and language
@@ -36,6 +39,7 @@ class UserDataService
         private readonly LookupService $lookupService,
         private readonly AclStampService $aclStamp,
         private readonly LanguageRepository $languageRepository,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -105,23 +109,15 @@ class UserDataService
         $userLanguageLocale = null;
         $userLanguageName = null;
 
-        if ($user->getLanguage()) {
-            $language = $user->getLanguage();
-            if ((int) $language->getId() !== Language::INDEPENDENT_ID) {
-                return [
-                    'id' => $language->getId(),
-                    'locale' => $language->getLocale(),
-                    'name' => $language->getLanguage(),
-                ];
-            }
-        }
-
-        // No real user language: the CMS default (or the lowest real language).
-        $fallback = $this->languageRepository->find($this->cmsPreferenceService->getEffectiveDefaultLanguageId());
-        if ($fallback) {
-            $userLanguageId = $fallback->getId();
-            $userLanguageLocale = $fallback->getLocale();
-            $userLanguageName = $fallback->getLanguage();
+        // A marked language counts as missing: show the effective default until they pick another (D268).
+        $resolvedId = $this->liveLanguages->liveOrDefault($user->getLanguage()?->getId());
+        $language = $this->languageRepository->findLive($resolvedId);
+        if ($language !== null) {
+            return [
+                'id' => $language->getId(),
+                'locale' => $language->getLocale(),
+                'name' => $language->getLanguage(),
+            ];
         }
 
         return [
@@ -235,7 +231,7 @@ class UserDataService
      * @param User $user
      * @param int $languageId
      * @return array<string, mixed> Response data containing language information
-     * @throws \InvalidArgumentException When language is not found
+     * @throws \App\Exception\ServiceException 400 `invalid_language` when the language is not found
      */
     public function setUserLanguage(User $user, int $languageId): array
     {
@@ -245,17 +241,13 @@ class UserDataService
             // Ensure we have a managed entity by fetching fresh from database
             $user = $this->entityManager->find(User::class, $user->getId());
             if (!$user) {
-                throw new \InvalidArgumentException('User not found');
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
-            if ($languageId === Language::INDEPENDENT_ID) {
-                throw new \InvalidArgumentException('Cannot set a user language to the language-independent row');
-            }
-
-            // Validate that the language exists
-            $language = $this->entityManager->getRepository(Language::class)->find($languageId);
+            // Validate that the language exists and is live (a marked language cannot be chosen)
+            $language = $this->languageRepository->findLive($languageId);
             if (!$language) {
-                throw new \InvalidArgumentException('Invalid language ID');
+                throw ServiceException::keyed('invalid_language', 'server.auth.invalid_language', Response::HTTP_BAD_REQUEST);
             }
 
             // Update user's language

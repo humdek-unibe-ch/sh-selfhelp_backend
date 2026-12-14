@@ -113,7 +113,7 @@ class AdminAssetController extends AbstractController
             ));
 
             if (empty($uploadedFiles)) {
-                return $this->responseFormatter->formatError('At least one file is required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('file_required', Response::HTTP_BAD_REQUEST, message: 'At least one file is required');
             }
 
             $data = $this->assetData($formData);
@@ -408,7 +408,7 @@ class AdminAssetController extends AbstractController
         try {
             $file = $request->files->get('file');
             if (!$file instanceof UploadedFile) {
-                return $this->responseFormatter->formatError('A bundle file is required', Response::HTTP_BAD_REQUEST);
+                return $this->responseFormatter->formatError('bundle_file_required', Response::HTTP_BAD_REQUEST, message: 'A bundle file is required');
             }
 
             $result = $this->assetExportImportService->importFromZip($file);
@@ -433,10 +433,18 @@ class AdminAssetController extends AbstractController
     private function assetData(array $formData): array
     {
         $data = [];
-        foreach (['name', 'alt', 'folder_id'] as $key) {
+        foreach (['name', 'folder_id'] as $key) {
             if (array_key_exists($key, $formData)) {
                 $data[$key] = $formData[$key];
             }
+        }
+        // The alt per language travels as a JSON list in one form field
+        if (array_key_exists('translations', $formData)) {
+            $translations = json_decode(is_string($formData['translations']) ? $formData['translations'] : '', true);
+            if (!is_array($translations) || !array_is_list($translations)) {
+                throw \App\Exception\ServiceException::withText('invalid_translations', 'translations must be a JSON list of {language_id, alt}', Response::HTTP_BAD_REQUEST);
+            }
+            $data['translations'] = $translations;
         }
 
         foreach (['group_ids', 'role_ids'] as $key) {
@@ -470,7 +478,7 @@ class AdminAssetController extends AbstractController
         $formData = [];
 
         // The uuid is the file name, so a sent `file_name` is not read.
-        foreach (['name', 'alt', 'group_ids', 'role_ids', 'folder_id'] as $key) {
+        foreach (['name', 'translations', 'group_ids', 'role_ids', 'folder_id'] as $key) {
             if ($request->request->has($key)) {
                 $formData[$key] = (string) $request->request->get($key);
             }
@@ -514,10 +522,11 @@ class AdminAssetController extends AbstractController
     private function validationError(RequestValidationException $e): JsonResponse
     {
         return $this->responseFormatter->formatError(
-            'Validation failed',
+            'validation_failed',
             Response::HTTP_BAD_REQUEST,
             null,
-            $e->getValidationErrors()
+            $e->getValidationErrors(),
+            message: 'Validation failed',
         );
     }
 

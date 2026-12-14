@@ -49,9 +49,6 @@ class NavigationMenuItem
     #[ORM\Column(name: 'mobile_icon', type: 'string', length: 100, nullable: true)]
     private ?string $mobileIcon = null;
 
-    #[ORM\Column(name: 'label', type: 'string', length: 255, nullable: true)]
-    private ?string $label = null;
-
     #[ORM\Column(name: 'position', type: 'integer')]
     private int $position = 0;
 
@@ -160,17 +157,6 @@ class NavigationMenuItem
         return $this;
     }
 
-    public function getLabel(): ?string
-    {
-        return $this->label;
-    }
-
-    public function setLabel(?string $label): static
-    {
-        $this->label = $label;
-
-        return $this;
-    }
 
     public function getPosition(): int
     {

@@ -13,6 +13,7 @@ use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
@@ -546,9 +547,9 @@ final class FormOnBehalfTest extends QaWebTestCase
         $grants->grantGroupAccess($role, (int) $managed->getId(), $groupBits);
 
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $interviewer = $users->createUser('qa.ob.' . $prefix . '.interviewer@selfhelp.test', 'QA interviewer', [$this->subjectGroup()], [$role]);
-        $inside = $users->createUser('qa.ob.' . $prefix . '.inside@selfhelp.test', 'QA inside', [$managed]);
-        $outside = $users->createUser('qa.ob.' . $prefix . '.outside@selfhelp.test', 'QA outside', [$elsewhere]);
+        $interviewer = $users->createUser('qa.ob.' . $prefix . '.interviewer@tpfwb.test', 'QA interviewer', [$this->subjectGroup()], [$role]);
+        $inside = $users->createUser('qa.ob.' . $prefix . '.inside@tpfwb.test', 'QA inside', [$managed]);
+        $outside = $users->createUser('qa.ob.' . $prefix . '.outside@tpfwb.test', 'QA outside', [$elsewhere]);
         $grants->assignRoleToUser($interviewer, $role);
 
         return ['interviewer' => $interviewer, 'inside' => $inside, 'outside' => $outside];
@@ -710,7 +711,7 @@ final class FormOnBehalfTest extends QaWebTestCase
         return [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
         ];
     }
 
@@ -744,7 +745,7 @@ final class FormOnBehalfTest extends QaWebTestCase
     private function cellValue(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $fieldKey],
         );
 
@@ -757,7 +758,7 @@ final class FormOnBehalfTest extends QaWebTestCase
     private function revisionsOf(int $recordId): array
     {
         return $this->db->fetchAllAssociative(
-            "SELECT r.version, r.actor_kind, r.id_users, r.id_owner_users, op.lookup_code AS operation FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+            "SELECT r.version, r.actor_kind, r.id_users, r.id_owner_users, op.lookup_code AS operation FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
             ['id' => $recordId],
         );
     }

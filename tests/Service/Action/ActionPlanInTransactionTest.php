@@ -11,6 +11,7 @@ namespace App\Tests\Service\Action;
 
 use App\Entity\Group;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\AdminUserMembershipService;
 use App\Service\Core\LookupService;
 use App\Service\Membership\MembershipRecorder;
@@ -68,7 +69,7 @@ final class ActionPlanInTransactionTest extends QaKernelTestCase
 
     private function currentRef(int $actionId): string
     {
-        $version = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId]));
+        $version = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $actionId]));
 
         return sprintf('action:%d@v%d', $actionId, $version);
     }

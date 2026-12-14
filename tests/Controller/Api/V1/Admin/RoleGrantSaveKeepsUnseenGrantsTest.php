@@ -34,7 +34,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[Group('security')]
 final class RoleGrantSaveKeepsUnseenGrantsTest extends QaWebTestCase
 {
-    private const MANAGER_EMAIL = 'qa.grant.save.manager@selfhelp.test';
+    private const MANAGER_EMAIL = 'qa.grant.save.manager@tpfwb.test';
     private const DATA_ACCESS_URI = '/cms-api/v1/admin/data-access/roles';
 
     private int $targetRoleId;
@@ -102,9 +102,10 @@ final class RoleGrantSaveKeepsUnseenGrantsTest extends QaWebTestCase
         );
 
         $this->assertEnvelope403($denied);
+        self::assertSame('role_not_fully_held', $denied['error'] ?? null);
         self::assertSame(
             'You can only change or delete a role whose rights you all hold.',
-            $denied['error'] ?? null
+            $denied['message'] ?? null
         );
         self::assertSame(
             [$this->pageXId, $this->pageYId],

@@ -18,9 +18,9 @@ if ($projectDir === false) {
 
 require_once $projectDir . '/vendor/autoload.php';
 
-$adminEmail = getenv('SELFHELP_TEST_ADMIN_EMAIL') ?: 'admin@unibe.ch';
-$adminName = getenv('SELFHELP_TEST_ADMIN_NAME') ?: 'Admin';
-$adminPassword = getenv('SELFHELP_TEST_ADMIN_PASSWORD') ?: 'admin';
+$adminEmail = getenv('TPFWB_TEST_ADMIN_EMAIL') ?: 'admin@unibe.ch';
+$adminName = getenv('TPFWB_TEST_ADMIN_NAME') ?: 'Admin';
+$adminPassword = getenv('TPFWB_TEST_ADMIN_PASSWORD') ?: 'admin';
 
 $exitCode = 0;
 $schedulerGuard = new FreshTestInstallSchedulerGuard();
@@ -34,11 +34,11 @@ try {
 
     echo "Cleaning generated plugin state before Symfony boots...\n";
     $cleaner = new FreshTestInstallCleaner();
-    $cleaner->remove($projectDir . '/config/selfhelp_plugin_bundles.php');
-    $cleaner->remove($projectDir . '/config/selfhelp_plugin_bundles.php.tmp');
-    $cleaner->remove($projectDir . '/selfhelp.plugins.lock.json');
-    $cleaner->remove($projectDir . '/selfhelp.plugins.lock.json.tmp');
-    $cleaner->remove($projectDir . '/selfhelp.plugins.lock.json.bak');
+    $cleaner->remove($projectDir . '/config/tpfwb_plugin_bundles.php');
+    $cleaner->remove($projectDir . '/config/tpfwb_plugin_bundles.php.tmp');
+    $cleaner->remove($projectDir . '/tpfwb.plugins.lock.json');
+    $cleaner->remove($projectDir . '/tpfwb.plugins.lock.json.tmp');
+    $cleaner->remove($projectDir . '/tpfwb.plugins.lock.json.bak');
     $cleaner->remove($projectDir . '/var/plugin_safe_mode.lock');
     $cleaner->remove($projectDir . '/var/plugin-composer');
     $cleaner->remove($projectDir . '/var/plugins');

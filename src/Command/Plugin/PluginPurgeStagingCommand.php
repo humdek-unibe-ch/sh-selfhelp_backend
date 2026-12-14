@@ -20,7 +20,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * `selfhelp:plugin:purge-staging <pluginId> [--all]` — unconditional
+ * `tpfwb:plugin:purge-staging <pluginId> [--all]` — unconditional
  * purge of `var/plugins/<pluginId>-*` (every version's `staging/`
  * folder) so an operator can wipe a corrupted upload without waiting
  * for the retention window. With `--all`, wipes the whole `var/plugins`
@@ -28,11 +28,11 @@ use Symfony\Component\Filesystem\Filesystem;
  *
  * Intentionally does not touch `installed/` directories or
  * `public/plugin-artifacts/` — those belong to the live plugin and are
- * managed by `selfhelp:plugin:uninstall` / `selfhelp:plugin:purge`.
+ * managed by `tpfwb:plugin:uninstall` / `tpfwb:plugin:purge`.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:purge-staging',
-    description: 'Force-delete `.shplugin` staging dirs for one plugin (or all plugins with --all). Leaves installed/ + public artifacts intact.',
+    name: 'tpfwb:plugin:purge-staging',
+    description: 'Force-delete `.tpfwbplugin` staging dirs for one plugin (or all plugins with --all). Leaves installed/ + public artifacts intact.',
 )]
 final class PluginPurgeStagingCommand extends Command
 {

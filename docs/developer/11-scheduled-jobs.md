@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-11 (blinding covers the Translations screen: `ActionTranslationAdapter` leaves out randomized actions); 2026-12-08 (the classes of the split of `JobSchedulerService` and `ActionSchedulerService`: `ScheduledJobExecutor`, `ScheduledJobDispatcher`, `EmailJobExecutor`, `NotificationJobExecutor`, `FirebaseMessagingClient`, `UnfinishedJobService`, `ScheduledJobStatusService`, `RecurringJobRequeuer`, `ScheduledJobCacheInvalidator`, `ActionJobContentBuilder`; the behaviour is unchanged); 2026-12-04 (every email job brings its recipient snapshot and every job has `config.schedule`; nothing reads a job without them).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -81,7 +81,7 @@ both run a job.
   becomes `done`) or `resend` (it queues as the next `attempt` and goes out once) through
   `POST /admin/scheduled-jobs/{jobId}/resolve-delivery`. Any other type that stays `running` ends `failed` with reason
   `stale`. The planning job never reaches this rule.
-- Every mail carries the header `X-SelfHelp-Job: <job id>/<attempt>`. It lets a mail log answer "was this sent"; it is not
+- Every mail carries the header `X-TPF Workbench-Job: <job id>/<attempt>`. It lets a mail log answer "was this sent"; it is not
   a duplicate guard.
 - A failed delivery opens a `delivery_failed` item. Failed jobs are not retried.
 
@@ -135,8 +135,8 @@ algorithm, the position, the inputs and the `action_ref` it was drawn under.
   see arms gets it.
 - **Blinding.** A caller without `admin.action.arms.read` sees no arm and no randomized block text: the action detail,
   history and compare answer `403 arms_hidden`, the job lists, job transactions and task-job config show `Hidden
-  (randomized)`, trigger logs have no `blocks`, and a group added by a randomized block shows no group name in the
-  membership history.
+  (randomized)`, trigger logs have no `blocks`, a group added by a randomized block shows no group name in the
+  membership history, and the Translations screen lists, exports and saves no text of the action.
 
 ## Test participants
 
@@ -317,7 +317,7 @@ wakes the loop before the tick ends. The DB-backed runner settings decide whethe
 work actually runs. See the "Docker Runner" section above. For non-Docker/manual deployments a host cron works too:
 
 ```cron
-* * * * * cd /path/to/sh-selfhelp_backend && php bin/console app:scheduled-jobs:execute-due --env=prod --no-interaction >> var/log/scheduled-jobs.log 2>&1
+* * * * * cd /path/to/tpfwb-backend && php bin/console app:scheduled-jobs:execute-due --env=prod --no-interaction >> var/log/scheduled-jobs.log 2>&1
 ```
 
 For local backend development in this repository, the root `docker-compose.yml`
@@ -500,7 +500,7 @@ Contract C13. `scheduled_jobs` stays the one queue (rule 6.1); the wake signal i
 due now does not wait for the next tick.
 
 - **Push.** When `JobSchedulerService::scheduleJob()` creates a job that is due now or earlier, it pushes one entry
-  onto the Redis list `selfhelp:scheduled_jobs:wake` **after the commit** (`LPUSH`, then `LTRIM 0 0`: the list never
+  onto the Redis list `tpfwb:scheduled_jobs:wake` **after the commit** (`LPUSH`, then `LTRIM 0 0`: the list never
   holds more than one entry, because the entry only says "look at the queue"). Nothing is pushed when the transaction
   rolls back. A push that fails is logged as a warning and ignored: the job then starts at the next tick.
 - **Wait.** `app:scheduled-jobs:wait --timeout=<s>` blocks on the list (`BLPOP`, in calls of at most 20 seconds),
@@ -510,7 +510,7 @@ due now does not wait for the next tick.
   then `wait --timeout="${SCHEDULED_JOBS_TICK_SECONDS:-60}"`, and start again. After `woken` the next `execute-due`
   gets `--woken`, which skips the interval gate (the enabled flag, the lock and `max_jobs_per_run` still apply). An
   immediate job therefore starts within about two seconds; jobs that are due later still run at the ticks.
-- **Configuration.** The list name is the parameter `selfhelp.scheduled_jobs.wake_key`
+- **Configuration.** The list name is the parameter `tpfwb.scheduled_jobs.wake_key`
   (`config/packages/scheduled_jobs.yaml`); the test environment appends the `TEST_TOKEN` of the test database, so
   parallel test runs on one Redis do not wake each other. The meaning of `SCHEDULED_JOBS_TICK_SECONDS` did not
   change: it is the longest time between two ticks.

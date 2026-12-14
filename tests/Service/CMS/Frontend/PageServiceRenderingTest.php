@@ -79,7 +79,7 @@ final class PageServiceRenderingTest extends QaKernelTestCase
     {
         $this->expectException(ServiceException::class);
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
-        $this->pageService->getPageByKeyword('sh-global-css', null, false, LookupService::PAGE_ACCESS_TYPES_MOBILE);
+        $this->pageService->getPageByKeyword('tpfwb-global-css', null, false, LookupService::PAGE_ACCESS_TYPES_MOBILE);
     }
 
     // -- helpers ------------------------------------------------------------

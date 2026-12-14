@@ -20,7 +20,7 @@ use Composer\Autoload\ClassLoader;
  * `tests/bootstrap.php` immediately after the host's
  * `vendor/autoload_runtime.php` (or `vendor/autoload.php`) so plugin
  * bundle classes become resolvable for the rest of the boot path
- * (`config/bundles.php` → `config/selfhelp_plugin_bundles.php` →
+ * (`config/bundles.php` → `config/tpfwb_plugin_bundles.php` →
  * Symfony `Kernel::registerBundles()`).
  *
  * The plugin loader is APPENDED (`prepend=false`). On namespace

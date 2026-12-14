@@ -29,7 +29,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * #50 — the live admin `/install` path for a UNIFIED registry source routes
  * through {@see ManifestResolver::resolveRegistryRelease()}: follow the signed
- * `PluginRelease`, download the `.shplugin`, checksum-verify it against
+ * `PluginRelease`, download the `.tpfwbplugin`, checksum-verify it against
  * `artifacts.sha256`, then hand the archive to the SAME trust path a manual
  * upload uses. These tests prove that composition against the one shared signed
  * fixture (re-derived dev key, no checked-in secret):
@@ -40,7 +40,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[Group('plugin')]
 final class ManifestResolverRegistryReleaseTest extends TestCase
 {
-    private const BASE_URL = 'https://registry.selfhelp.test';
+    private const BASE_URL = 'https://registry.tpfwb.test';
 
     private function fixtureDir(): string
     {
@@ -49,12 +49,12 @@ final class ManifestResolverRegistryReleaseTest extends TestCase
 
     private function trustedVerifier(): PluginSignatureVerifier
     {
-        $seed = hash('sha256', 'selfhelp-dev-registry-signing-key-v1', true);
+        $seed = hash('sha256', 'tpfwb-dev-registry-signing-key-v1', true);
         $keypair = sodium_crypto_sign_seed_keypair($seed);
         $publicKey = sodium_crypto_sign_publickey($keypair);
 
         return new PluginSignatureVerifier(
-            ['selfhelp-dev-fixture' => base64_encode($publicKey)],
+            ['tpfwb-dev-fixture' => base64_encode($publicKey)],
             true,
             new NullLogger(),
             'test',
@@ -102,22 +102,22 @@ final class ManifestResolverRegistryReleaseTest extends TestCase
 
     public function testUnifiedInstallRejectsArchiveChecksumMismatch(): void
     {
-        // Tamper the .shplugin bytes so they no longer hash to artifacts.sha256.
+        // Tamper the .tpfwbplugin bytes so they no longer hash to artifacts.sha256.
         $resolver = $this->manifestResolver($this->fixtureHttpClient([
-            'artifacts/sh2-shp-survey-js-0.1.0.shplugin' => "TAMPERED BYTES\n",
+            'artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin' => "TAMPERED BYTES\n",
         ]));
 
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/does not match the registry-declared/');
         $resolver->resolveRegistryRelease(
-            self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.json',
+            self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json',
             'humdek-public',
         );
     }
 
     public function testUnifiedInstallPassesChecksumGateThenReachesArchiveTrustPath(): void
     {
-        // The shared fixture .shplugin is checksum-valid but intentionally a
+        // The shared fixture .tpfwbplugin is checksum-valid but intentionally a
         // non-ZIP dummy (its archive internals are exercised by the archive
         // suite). Passing the sha256 gate and then failing inside the extractor
         // proves resolveRegistryRelease composes the unified consumer with the
@@ -127,7 +127,7 @@ final class ManifestResolverRegistryReleaseTest extends TestCase
         $this->expectException(PluginArchiveException::class);
         $this->expectExceptionMessageMatches('/ZIP magic bytes/');
         $resolver->resolveRegistryRelease(
-            self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.json',
+            self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json',
             'humdek-public',
         );
     }

@@ -16,7 +16,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -94,8 +93,8 @@ final class EntryListHydrationTest extends QaWebTestCase
         $cardSection = $this->pages->createSection('qa_el_list_card', 'text');
         $this->linkChild($listSection, $cardSection);
         // `text` is a content field; cover both seeded content languages.
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
         $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 3);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -177,23 +176,18 @@ final class EntryListHydrationTest extends QaWebTestCase
             $section = $optionSection['section'];
             $this->linkChild($formSection, $section);
             $this->setSectionField($section, 'name', $optionSection['name'], 1);
+            // The catalogue is one property; the label of every item is a text of the item, one per language.
             $this->setSectionField(
                 $section,
                 $optionSection['catalog_field'],
-                '[{"value":"release","sort":1},{"value":"feature","sort":2},{"value":"notice","sort":3}]',
+                '[{"value":"release","label":"Freigabe","sort":1},{"value":"feature","label":"Funktion","sort":2},{"value":"notice","label":"Hinweis","sort":3}]',
                 1
             );
             $this->setSectionField(
                 $section,
-                'option_labels',
-                '{"release":"Freigabe","feature":"Funktion","notice":"Hinweis"}',
+                $optionSection['catalog_field'],
+                '[{"value":"release","label":"Release","sort":1},{"value":"feature","label":"Feature","sort":2},{"value":"notice","label":"Notice","sort":3}]',
                 2
-            );
-            $this->setSectionField(
-                $section,
-                'option_labels',
-                '{"release":"Release","feature":"Feature","notice":"Notice"}',
-                3
             );
             if (is_string($optionSection['multiple_field'])) {
                 $this->setSectionField($section, $optionSection['multiple_field'], '1', 1);
@@ -238,16 +232,16 @@ final class EntryListHydrationTest extends QaWebTestCase
         // reads the labels like the other values of the row.
         $labelTemplate = '{{_category_label}}|{{_tags_labels}}|{{_channel_label}}|{{_topics_labels}}|{{_view_label}}'
             . '|{{item._category_label}}|{{item._tags_labels}}';
+        $this->setSectionField($cardSection, 'text', $labelTemplate, 1);
         $this->setSectionField($cardSection, 'text', $labelTemplate, 2);
-        $this->setSectionField($cardSection, 'text', $labelTemplate, 3);
 
         $this->pages->invalidatePageScopedCaches();
         $token = $this->loginAsQaAdmin();
         $dataDe = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?preview=true&language_id=2', null, $token)
+            $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?preview=true&language_id=1', null, $token)
         );
         $dataEn = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?preview=true&language_id=3', null, $token)
+            $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?preview=true&language_id=2', null, $token)
         );
         $sectionsDe = is_array($dataDe['page'] ?? null) && is_array($dataDe['page']['sections'] ?? null)
             ? $dataDe['page']['sections']
@@ -296,7 +290,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_scope_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{item.qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{item.qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -344,7 +338,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_own_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -413,7 +407,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_cols_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -476,7 +470,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_helper_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -525,7 +519,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_legacy_cfg_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -577,7 +571,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_dual_cfg_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -639,7 +633,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
         $cardSection = $this->pages->createSection('qa_el_unsafe_helper_card', 'text');
         $this->linkChild($listSection, $cardSection);
-        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 2);
+        $this->setSectionField($cardSection, 'text', '{{qa_answer}}', 1);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -723,9 +717,7 @@ final class EntryListHydrationTest extends QaWebTestCase
      */
     private function setSectionDataConfig(Section $section, array $config): void
     {
-        $section->setDataConfig(json_encode($config, JSON_THROW_ON_ERROR));
-        $this->em->persist($section);
-        $this->em->flush();
+        $this->pages->setSectionField($section, 'data_config', json_encode($config, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -787,18 +779,7 @@ final class EntryListHydrationTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content, int $languageId): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find($languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content, $languageId);
     }
 
     private function subjectGroup(): Group

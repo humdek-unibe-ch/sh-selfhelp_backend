@@ -52,7 +52,7 @@ final class RegistrationCodeWorkflowTest extends QaWebTestCase
         $qaGroup = (new GroupFactory($em))->createGroup('qa_golden_reg_group');
         $qaGroupId = (int) $qaGroup->getId();
         $registerPageId = $this->resolveRegisterPageId($em);
-        $email = 'qa_golden_register@selfhelp.test';
+        $email = 'qa_golden_register@tpfwb.test';
 
         $token = $this->loginAsQaAdmin();
 

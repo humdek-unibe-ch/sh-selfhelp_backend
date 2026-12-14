@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `rel_api_routes_permissions`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `rel_api_routes_permissions`. One statement, one row per line, ids fixed.
 INSERT INTO `rel_api_routes_permissions` (`id_api_routes`, `id_permissions`) VALUES
 (9, 1),
 (10, 2),

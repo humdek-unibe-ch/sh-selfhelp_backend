@@ -53,7 +53,7 @@ class AdminSectionServiceTest extends QaWebTestCase
         self::assertInstanceOf(AdminSectionService::class, $service);
 
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('Section not found');
+        $this->expectExceptionMessage('not_found');
 
         $service->getSection(null, 999999);
     }

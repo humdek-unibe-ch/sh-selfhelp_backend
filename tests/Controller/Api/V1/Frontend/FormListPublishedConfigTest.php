@@ -13,6 +13,7 @@ use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListPageStateService;
@@ -116,22 +117,24 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         // The author changes the line of the card to show a column the list does not show, and adds a card.
         $text = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lpc_template_text']);
         self::assertInstanceOf(Section::class, $text);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($text, 'text', 'DRAFT {{city}} {{note}}', $languageId);
         }
         $extra = $this->pages->createSection('qa_lpc_template_extra', 'text');
         $this->pages->linkSectionToParent($view, $extra, 20);
-        $this->pages->setSectionField($extra, 'text', 'A section of the draft', 3);
+        foreach ([1, 2] as $languageId) {
+            $this->pages->setSectionField($extra, 'text', 'A section of the draft', $languageId);
+        }
         $this->pages->invalidatePageScopedCaches();
 
-        $public = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=3'));
+        $public = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
         $encoded = json_encode($public, JSON_THROW_ON_ERROR);
         self::assertStringNotContainsString('DRAFT', $encoded);
         self::assertStringNotContainsString('A section of the draft', $encoded);
         self::assertStringNotContainsString(self::SECRET_NOTE, $encoded);
         self::assertCount(1, $this->listOf($this->listOf($public, 'rows')[0], 'sections'), 'One card per record, as published.');
 
-        $draft = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=3&preview=true', $this->loginAsQaAdmin()));
+        $draft = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&preview=true', $this->loginAsQaAdmin()));
         $encoded = json_encode($draft, JSON_THROW_ON_ERROR);
         self::assertStringContainsString('DRAFT', $encoded);
         self::assertStringContainsString('A section of the draft', $encoded);
@@ -151,13 +154,13 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lpc_logic_card']);
         self::assertInstanceOf(Section::class, $line);
         self::assertInstanceOf(Section::class, $card);
-        $line->setCondition('{"==":["{{route.record_id}}","4"]}');
+        $this->pages->setSectionField($line, 'condition', '{"==":["{{route.record_id}}","4"]}');
         $this->em->flush();
         $this->conditionalText($card, 'qa_lpc_logic_draft', 'Draft line', '{"==":["{{route.record_id}}","4"]}', 50);
         $this->pages->invalidatePageScopedCaches();
 
         $texts = function (string $route, bool $preview) use ($page, $view): array {
-            $query = 'language_id=3&route%5Brecord_id%5D=' . $route . ($preview ? '&preview=true' : '');
+            $query = 'language_id=2&route%5Brecord_id%5D=' . $route . ($preview ? '&preview=true' : '');
             $data = $this->assertEnvelopeSuccess($this->state($page, $view, $query, $preview ? $this->loginAsQaAdmin() : null));
             $card = $this->listOf($this->listOf($data, 'rows')[0], 'sections')[0] ?? [];
             $lines = [];
@@ -198,7 +201,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
 
         $participant = $this->loginAsQaUser();
         $editor = $this->loginAsQaAdmin();
-        $owner = $this->userId('qa.user@selfhelp.test');
+        $owner = $this->userId('qa.user@tpfwb.test');
         $adminOwner = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
         $editable = $this->grid->row($tableId, $owner, [$keys['title'] => 'Editable']);
         $deletable = $this->grid->row($tableId, $owner, [$keys['title'] => 'Deletable']);
@@ -259,7 +262,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $this->pages->invalidatePageScopedCaches();
         $participant = $this->loginAsQaUser();
         $editor = $this->loginAsQaAdmin();
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), [$keys['title'] => 'Mine', $keys['status'] => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), [$keys['title'] => 'Mine', $keys['status'] => 'open']);
         $editors = $this->grid->row($tableId, $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL), [$keys['title'] => 'Editors', $keys['status'] => 'open']);
         $url = '/cms-api/v1/lists/' . $list->getId() . '/records/';
 
@@ -294,12 +297,12 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $this->pages->invalidatePageScopedCaches();
 
         $participant = $this->loginAsQaUser();
-        $owner = $this->userId('qa.user@selfhelp.test');
+        $owner = $this->userId('qa.user@tpfwb.test');
         $record = $this->grid->row($tableId, $owner, [$keys['title'] => 'Stay']);
         $before = [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs')),
         ];
         $pageId = (int) $page->getId();
@@ -330,7 +333,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $afterRefuse = [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs')),
         ];
         self::assertSame($before, $afterRefuse);
@@ -563,7 +566,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

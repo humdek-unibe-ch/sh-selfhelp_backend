@@ -104,7 +104,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -115,7 +115,7 @@ class SystemController extends AbstractController
 
     /**
      * POST /admin/system/update/request — request an update for the current
-     * instance. Returns 202 Accepted; the SelfHelp Manager performs the work.
+     * instance. Returns 202 Accepted; the TPF Workbench Manager performs the work.
      */
     public function requestUpdate(Request $request): JsonResponse
     {
@@ -171,7 +171,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target frontend version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target frontend version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -182,7 +182,7 @@ class SystemController extends AbstractController
 
     /**
      * POST /admin/system/update/frontend/request — request a frontend-only
-     * update for the current instance. Returns 202 Accepted; the SelfHelp
+     * update for the current instance. Returns 202 Accepted; the TPF Workbench
      * Manager performs the stateless frontend swap.
      */
     public function requestFrontendUpdate(Request $request): JsonResponse
@@ -228,7 +228,7 @@ class SystemController extends AbstractController
     {
         $target = $request->query->get('target');
         if (!is_string($target) || $target === '') {
-            throw new ServiceException('Query parameter "target" (target mobile-preview version) is required.', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('target_required', 'Query parameter "target" (target mobile-preview version) is required.', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->responseFormatter->formatSuccess(
@@ -240,7 +240,7 @@ class SystemController extends AbstractController
     /**
      * POST /admin/system/update/mobile-preview/request — request a
      * mobile-preview-only update (or enable/bootstrap) for the current instance.
-     * Returns 202 Accepted; the SelfHelp Manager performs the stateless preview
+     * Returns 202 Accepted; the TPF Workbench Manager performs the stateless preview
      * swap (provisioning the container when the instance has none yet).
      */
     public function requestMobilePreviewUpdate(Request $request): JsonResponse
@@ -277,7 +277,7 @@ class SystemController extends AbstractController
     /**
      * PUT /admin/system/maintenance — enable/disable maintenance mode for THIS
      * instance (under `admin.system.maintenance`). The env hard switch
-     * (SELFHELP_MAINTENANCE_MODE) cannot be cleared from the web: a request to
+     * (TPFWB_MAINTENANCE_MODE) cannot be cleared from the web: a request to
      * disable while it is env-forced is rejected with a clear 409.
      */
     public function setMaintenance(Request $request): JsonResponse
@@ -288,8 +288,9 @@ class SystemController extends AbstractController
         $message = is_string($data['message'] ?? null) ? trim($data['message']) : '';
 
         if (!$enabled && $this->maintenanceModeService->isForcedByEnv()) {
-            throw new ServiceException(
-                'Maintenance mode is enforced by server configuration (SELFHELP_MAINTENANCE_MODE) and cannot be disabled from the CMS. Clear it in the instance environment.',
+            throw ServiceException::withText(
+                'maintenance_mode_enforced',
+                'Maintenance mode is enforced by server configuration (TPFWB_MAINTENANCE_MODE) and cannot be disabled from the CMS. Clear it in the instance environment.',
                 Response::HTTP_CONFLICT
             );
         }
@@ -311,7 +312,7 @@ class SystemController extends AbstractController
      * Maintenance state enriched with the (read-only) safe-mode flag so the UI
      * can show both operational toggles in one place. Safe mode is intentionally
      * not web-writable — it is toggled by the operator via the env hard switch or
-     * the `selfhelp:safe-mode` CLI while plugins are broken.
+     * the `tpfwb:safe-mode` CLI while plugins are broken.
      *
      * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string, safe_mode: bool}
      */

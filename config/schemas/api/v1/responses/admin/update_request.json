@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin System Update Request Accepted Response",
-  "description": "Acknowledgement that an instance-scoped update was requested (202). Mirrors @selfhelp/shared IUpdateRequestResponse data.",
+  "description": "Acknowledgement that an instance-scoped update was requested (202). Mirrors @tpfwb/shared IUpdateRequestResponse data.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\Entity\Style;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Service\CMS\Admin\PageDraftVersionService;
 use App\Service\CMS\Admin\PageDraftWriteRoutes;
 use App\Tests\Support\QaWebTestCase;
@@ -153,7 +154,12 @@ final class PageDraftVersionTest extends QaWebTestCase
         $this->assertWriteRaisesVersion($pageId, 'PUT', '/sections', ['sections' => [['sectionId' => $second, 'position' => 20]]], $admin);
 
         // Import into the page.
-        $this->assertWriteRaisesVersion($pageId, 'POST', '/sections/import', ['position' => 0, 'sections' => []], $admin);
+        $this->assertWriteRaisesVersion($pageId, 'POST', '/sections/import', [
+            'format' => BundleEnvelope::FORMAT_SECTION,
+            'version' => BundleEnvelope::VERSION,
+            'position' => 0,
+            'sections' => [],
+        ], $admin);
 
         // Publish, restore the draft from that version, publish again.
         $published = $this->assertWriteRaisesVersion($pageId, 'POST', '/versions/publish', [], $admin, Response::HTTP_CREATED);

@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -23,8 +23,8 @@ makes uninstall trivially clean.
 | `id_plugins`      | Set to the plugin's row id. Null = host-owned.         |
 
 The host enforces the type-code prefix at insert time: a row from
-plugin `sh2-shp-survey-js` **must** have a `type_code` starting with
-`sh2-shp-survey-js_`. The doctor warns when this rule is violated.
+plugin `tpfwb-pl-survey_js` **must** have a `type_code` starting with
+`tpfwb-pl-survey-js_`. The doctor warns when this rule is violated.
 
 ## How to contribute rows
 
@@ -34,7 +34,7 @@ Plugins contribute lookups in their manifest:
 {
   "lookups": [
     {
-      "typeCode": "sh2-shp-survey-js_question_type",
+      "typeCode": "tpfwb-pl-survey-js_question_type",
       "rows": [
         { "code": "single",   "value": "Single Choice",   "description": "..." },
         { "code": "multiple", "value": "Multiple Choice", "description": "..." }
@@ -54,7 +54,7 @@ In PHP:
 
 ```php
 $rows = $this->lookupRepository->findBy([
-    'typeCode' => 'sh2-shp-survey-js_question_type',
+    'typeCode' => 'tpfwb-pl-survey-js_question_type',
     'plugin'   => $plugin,
 ]);
 ```
@@ -62,7 +62,7 @@ $rows = $this->lookupRepository->findBy([
 Through the API (plugin-contributed route):
 
 ```http
-GET /cms-api/v1/plugin/sh2-shp-survey-js/lookups/question-type
+GET /cms-api/v1/plugin/tpfwb-pl-survey_js/lookups/question-type
 Authorization: Bearer <jwt>
 
 200 OK

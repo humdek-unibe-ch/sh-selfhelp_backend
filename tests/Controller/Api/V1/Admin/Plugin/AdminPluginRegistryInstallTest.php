@@ -32,7 +32,7 @@ final class AdminPluginRegistryInstallTest extends QaWebTestCase
             'registryEntry' => [
                 'id' => 'qa-inline-plugin',
                 'version' => '1.0.0',
-                'manifestUrl' => 'https://registry.selfhelp.test/qa-inline-plugin/plugin.json',
+                'manifestUrl' => 'https://registry.tpfwb.test/qa-inline-plugin/plugin.json',
                 'manifest' => ['id' => 'qa-inline-plugin', 'name' => 'QA inline plugin', 'version' => '1.0.0'],
             ],
         ], $this->loginAsQaAdmin());

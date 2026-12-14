@@ -49,15 +49,15 @@ final class TranslationExportService
     {
         $this->reader->assertTargetLanguage($languageId);
         if ($format !== self::FORMAT_XLIFF && $format !== self::FORMAT_CSV) {
-            throw new ServiceException('format must be xliff or csv', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('format_must_xliff_csv', 'format must be xliff or csv', Response::HTTP_BAD_REQUEST);
         }
         if ($status !== TranslationReader::STATUS_MISSING && $status !== TranslationReader::STATUS_ALL) {
-            throw new ServiceException('status must be missing or all', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('invalid_status', 'status must be missing or all', Response::HTTP_BAD_REQUEST);
         }
 
         $sourceLanguageId = $this->resolver->effectiveDefaultLanguageId();
         $matching = [];
-        foreach ($this->reader->readableUnits($kind) as $unit) {
+        foreach ($this->reader->readableUnits($kind, $languageId) as $unit) {
             $target = $unit->shownIn($languageId);
             if ($status === TranslationReader::STATUS_MISSING && $target !== null) {
                 continue;

@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS\FormList;
 
 use App\Controller\Api\V1\Frontend\FormListController;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormList\FormListConfig;
 use App\Service\CMS\FormList\FormListConfigReader;
+use App\Service\Text\PropertyStore;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -69,7 +71,8 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
             'buttons_size', 'buttons_radius', 'buttons_variant', 'buttons_position',
             'buttons_order', 'redirect_at_end', 'allow_on_behalf',
         ] : [];
-        $known = array_merge(array_keys(FormListConfig::defaultsFor($style)), ['title', 'spacing', 'data_table'], $formFields);
+        // The five section settings are read by the platform for every style (rule 5.2a), not by the list.
+        $known = array_merge(array_keys(FormListConfig::defaultsFor($style)), ['title', 'spacing', 'data_table'], $formFields, SectionSettings::NAMES);
 
         foreach (array_keys($this->seededDefaults($style)) as $field) {
             self::assertContains($field, $known, sprintf('The style "%s" offers the field "%s" but nothing reads it.', $style, $field));
@@ -80,14 +83,16 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
     public function testASectionThatSavedNothingIsReadFromTheSeededDefaultsAndPassesTheReader(string $style): void
     {
         $reader = $this->service(FormListConfigReader::class);
+        $translatable = $this->translatableFields($style);
         $raw = [];
         foreach ($this->seededDefaults($style) as $field => $default) {
-            $raw[$field] = [1 => $default];
+            // A translatable field (a label) is a text of a real language; any other field is a property, stored once.
+            $raw[$field] = in_array($field, $translatable, true) ? [1 => $default] : [PropertyStore::NO_LANGUAGE => $default];
         }
         // A data view needs a table; a shared one needs columns. The author sets those; the rest is the seeded default.
         if ($style === StyleNames::STYLE_DATA_VIEW) {
-            $raw['data_table'] = [1 => '1'];
-            $raw['list_columns'] = [1 => '[{"field":"title"}]'];
+            $raw['data_table'] = [PropertyStore::NO_LANGUAGE => '1'];
+            $raw['list_columns'] = [PropertyStore::NO_LANGUAGE => '[{"field":"title"}]'];
         }
 
         $config = $reader->parse(1, $style, $raw, 1);
@@ -139,6 +144,20 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
         ksort($expected);
         ksort($actual);
         self::assertSame($expected, $actual);
+    }
+
+    /**
+     * @return list<string> the fields of the style that hold a text (a label), not a property
+     */
+    private function translatableFields(string $style): array
+    {
+        $names = $this->db->fetchFirstColumn(
+            'SELECT f.name FROM rel_fields_styles rfs JOIN fields f ON f.id = rfs.id_fields JOIN styles s ON s.id = rfs.id_styles'
+            . ' WHERE s.name = :style AND f.translatable = 1',
+            ['style' => $style],
+        );
+
+        return array_map(self::coerceString(...), $names);
     }
 
     /**

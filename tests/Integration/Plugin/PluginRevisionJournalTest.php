@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Revision\PluginRevisionJournalInterface;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Tests\Support\Plugin\QaItemPluginFixture;
@@ -138,7 +139,7 @@ final class PluginRevisionJournalTest extends QaKernelTestCase
             self::assertSame($n, $this->journal->recordVersion(self::TYPE, self::ITEM, ['n' => $n, 'fixed' => 'kept', 'odd' => $n % 2 === 1 ? 'odd' : null]));
         }
 
-        self::assertSame(1, $this->asInt($this->db->fetchOne("SELECT is_checkpoint FROM revisions WHERE kind = 'res:qa_item' AND item_id = 5 AND version = 20")));
+        self::assertSame(1, $this->asInt($this->db->fetchOne("SELECT is_checkpoint FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'res:qa_item'") . " AND item_id = 5 AND version = 20")));
         foreach ([1, 7, 19, 20, 21, 25] as $version) {
             self::assertSame(
                 ['fixed' => 'kept', 'n' => $version, 'odd' => $version % 2 === 1 ? 'odd' : null],
@@ -353,7 +354,7 @@ final class PluginRevisionJournalTest extends QaKernelTestCase
         self::assertSame(0, $this->journal->currentVersion('qa_unregistered', self::ITEM));
         self::assertNull($this->journal->stateAt('qa_unregistered', self::ITEM, 1));
         self::assertSame(0, $this->journal->history('qa_unregistered', self::ITEM)['total']);
-        self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'res:qa_unregistered'")));
+        self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'res:qa_unregistered'") . "")));
     }
 
     public function testAMalformedTypeIsAProgrammingError(): void
@@ -396,7 +397,7 @@ final class PluginRevisionJournalTest extends QaKernelTestCase
         }
 
         self::assertSame(0, $this->journal->currentVersion(self::TYPE, self::ITEM));
-        self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'res:qa_item'")));
+        self::assertSame(0, $this->asInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'res:qa_item'") . "")));
     }
 
     // == one transaction with the item =============================================================================
@@ -426,7 +427,7 @@ final class PluginRevisionJournalTest extends QaKernelTestCase
         $row = $this->db->fetchAssociative(
             'SELECT r.*, op.lookup_code AS operation, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups op ON op.id = r.id_operations JOIN lookups src ON src.id = r.id_sources'
-            . " WHERE r.kind = 'res:qa_item' AND r.item_id = :id AND r.version = :v",
+            . " WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'res:qa_item'") . " AND r.item_id = :id AND r.version = :v",
             ['id' => self::ITEM, 'v' => $version],
         );
         self::assertIsArray($row, "version $version of the item");

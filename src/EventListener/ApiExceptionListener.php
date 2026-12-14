@@ -54,10 +54,11 @@ class ApiExceptionListener
             }
             
             $response = $this->apiResponseFormatter->formatError(
-                'Request validation failed',
+                ApiResponseFormatter::ERROR_REQUEST_INVALID,
                 Response::HTTP_BAD_REQUEST,
                 null, // No data field needed for validation errors
-                $validationData // Pass validation errors to the dedicated field
+                $validationData, // Pass validation errors to the dedicated field
+                message: ApiResponseFormatter::REQUEST_INVALID_TEXT,
             );
             $event->setResponse($response);
             return;
@@ -66,8 +67,9 @@ class ApiExceptionListener
         // Handle InvalidArgumentException (often used for JSON parsing errors)
         if ($exception instanceof \InvalidArgumentException) {
             $response = $this->apiResponseFormatter->formatError(
-                $exception->getMessage(),
-                Response::HTTP_BAD_REQUEST
+                ApiResponseFormatter::ERROR_INVALID_ARGUMENT,
+                Response::HTTP_BAD_REQUEST,
+                message: $exception->getMessage() ?: null,
             );
             $event->setResponse($response);
             return;
@@ -92,17 +94,27 @@ class ApiExceptionListener
             // Keep the domain payload (`reason`, field errors, …) that
             // formatException would carry when a controller catches the same exception.
             $response = $this->apiResponseFormatter->formatError(
-                $exception->getMessage() ?: 'An error occurred',
+                $exception->getMessage(),
                 $statusCode,
                 $exception->getData(),
+                message: $exception->getText(),
+                messageKey: $exception->getMessageKey(),
+                messageParams: $exception->getMessageParams(),
             );
             $event->setResponse($response);
             return;
         }
 
-        // Default exception handling
-        $statusCode = $exception instanceof HttpExceptionInterface ? $exception->getStatusCode() : 500;
-        $message = $exception->getMessage() ?: 'An error occurred';
+        // Default exception handling: an HTTP exception answers the code of its status, anything else is an
+        // unexpected `internal_error`.
+        if ($exception instanceof HttpExceptionInterface) {
+            $statusCode = $exception->getStatusCode();
+            $error = ApiResponseFormatter::httpErrorCode($statusCode);
+        } else {
+            $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
+            $error = ApiResponseFormatter::ERROR_INTERNAL;
+        }
+        $message = $exception->getMessage() ?: null;
 
         // Do not leak internal exception messages for server errors outside of
         // debug. Client (4xx) messages describe the request and are preserved;
@@ -113,7 +125,7 @@ class ApiExceptionListener
         }
 
         // Use the ApiResponseFormatter for consistent error responses
-        $response = $this->apiResponseFormatter->formatError($message, $statusCode);
+        $response = $this->apiResponseFormatter->formatError($error, $statusCode, message: $message);
         $event->setResponse($response);
     }
     

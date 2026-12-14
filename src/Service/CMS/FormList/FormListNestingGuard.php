@@ -17,6 +17,7 @@ use App\Repository\SectionRepository;
 use App\Service\CMS\PageSectionsReader;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\Core\BaseService;
+use App\Service\Text\PropertyStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -49,8 +50,9 @@ class FormListNestingGuard extends BaseService
         }
 
         if (in_array($childStyleName, StyleNames::FORM_STYLE_NAMES, true)) {
-            throw new ServiceException(
-                FormListLayout::FORM_INSIDE_LIST_MESSAGE,
+            throw ServiceException::keyed(
+                'form_inside_list',
+                'server.form_list.form_inside_list',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'form_inside_list'],
             );
@@ -144,7 +146,7 @@ class FormListNestingGuard extends BaseService
 
     public function hasForeignDataTable(Section $list): bool
     {
-        $tableText = trim($this->reader->rawFields((int) $list->getId())['data_table'][1] ?? '');
+        $tableText = trim($this->reader->rawFields((int) $list->getId())['data_table'][PropertyStore::NO_LANGUAGE] ?? '');
 
         return ctype_digit($tableText) && (int) $tableText > 0;
     }
@@ -160,10 +162,10 @@ class FormListNestingGuard extends BaseService
         }
 
         $count = $this->asInt($this->entityManager->getConnection()->fetchOne(
-            'SELECT COUNT(*) FROM sections_fields_translation t'
-            . ' JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections IN (' . implode(',', array_map('intval', $ids)) . ')'
-            . ' AND f.name = \'name\' AND TRIM(t.content) <> \'\'',
+            'SELECT COUNT(*) FROM section_properties p'
+            . ' JOIN fields f ON f.id = p.id_fields'
+            . ' WHERE p.id_sections IN (' . implode(',', array_map('intval', $ids)) . ')'
+            . ' AND f.name = \'name\' AND TRIM(p.content) <> \'\'',
         ));
 
         return $count > 0;

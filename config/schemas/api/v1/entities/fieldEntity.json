@@ -28,9 +28,13 @@
             "type": ["string", "null"],
             "description": "Help text for the field"
         },
-        "display": {
+        "translatable": {
             "type": "boolean",
-            "description": "Whether the field is a content field (true) or property field (false)"
+            "description": "true: a text per language (translations); false: a property, one value for everybody (value)"
+        },
+        "value": {
+            "type": ["string", "null"],
+            "description": "The stored value of a property field (null: not set); absent for a translatable field"
         },
         "translations": {
             "type": "array",
@@ -44,7 +48,7 @@
                     },
                     "language_code": {
                         "type": "string",
-                        "description": "Language code or 'property' for property fields"
+                        "description": "Locale of the language"
                     },
                     "content": {
                         "type": "string",
@@ -55,5 +59,5 @@
             }
         }
     },
-    "required": ["id", "name", "title", "display", "translations"]
+    "required": ["id", "name", "title", "translatable", "translations"]
 }

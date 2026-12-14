@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  *
  * Every file is stored once under the SHA-256 of its bytes,
  * `<storage dir>/<sha256>` (`var/assets/` by default, parameter
- * `selfhelp.asset_storage_dir`), OUTSIDE the document root, so the web server
+ * `tpfwb.asset_storage_dir`), OUTSIDE the document root, so the web server
  * cannot serve it directly. A file is never changed or removed once it is
  * there: replacing an asset's file stores the new bytes under their own hash and
  * the row points at it, so the bytes of every earlier version stay (F285) and a

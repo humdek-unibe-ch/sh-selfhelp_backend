@@ -36,7 +36,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * external package work.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:run-operation',
+    name: 'tpfwb:plugin:run-operation',
     description: 'Finalize a plugin operation after composer/npm + migrations have been executed.',
 )]
 final class PluginRunOperationCommand extends Command

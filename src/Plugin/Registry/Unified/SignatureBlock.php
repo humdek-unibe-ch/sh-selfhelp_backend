@@ -12,7 +12,7 @@ namespace App\Plugin\Registry\Unified;
 /**
  * Ed25519 detached-signature block shared by every signed unified-registry
  * release document. Mirrors the shared `SignatureBlock` TypeScript interface
- * (`@selfhelp/shared` `distribution.ts`) and the Manager Zod schema.
+ * (`@tpfwb/shared` `distribution.ts`) and the Manager Zod schema.
  *
  *   - `signature`          base64 detached Ed25519 signature;
  *   - `keyId`              trusted-key identifier (never "dev" in production);

@@ -36,10 +36,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Usage:
  *
- *   php bin/console selfhelp:plugin:cancel-operation 29
+ *   php bin/console tpfwb:plugin:cancel-operation 29
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:cancel-operation',
+    name: 'tpfwb:plugin:cancel-operation',
     description: 'Force-cancel a stuck plugin operation row (status REQUESTED or RUNNING) so new operations can proceed.',
 )]
 final class PluginCancelOperationCommand extends Command
@@ -63,7 +63,7 @@ final class PluginCancelOperationCommand extends Command
         try {
             $result = $this->adminService->cancelOperation($opId);
         } catch (ServiceException $e) {
-            $io->error($e->getMessage());
+            $io->error($e->displayText());
             return Command::FAILURE;
         }
 

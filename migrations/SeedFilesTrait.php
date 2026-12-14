@@ -10,14 +10,14 @@ declare(strict_types=1);
 namespace DoctrineMigrations;
 
 /**
- * Loader for the SelfHelp 2 seed files in `db/seed/`.
+ * Loader for the TPF Workbench seed files in `db/seed/`.
  *
  * The seed migrations `Version20260501000100` to `Version20260501000400` use
  * it to insert the catalogue rows a fresh install starts from (lookups, field
  * types, styles, fields, permissions, API routes, system pages, ...).
  *
  * File rules (one file per table, `db/seed/<table>.sql`):
- *   - SelfHelp 2 table and column names only;
+ *   - TPF Workbench table and column names only;
  *   - one `INSERT INTO ... VALUES` statement per file, one row per line;
  *   - ids are written out, so rows that point at each other stay valid;
  *   - lines that start with `--` are comments.

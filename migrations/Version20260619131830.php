@@ -14,7 +14,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Style polish wave — alert / badge / avatar / button / login. Pairs with the
- * coupled `@selfhelp/shared` + web (and follow-up mobile) renderer reads. Pre-1.0:
+ * coupled `@tpfwb/shared` + web (and follow-up mobile) renderer reads. Pre-1.0:
  * nothing here is backward compatible. Decisions taken in the /style approval gate
  * (2026-06-19):
  *

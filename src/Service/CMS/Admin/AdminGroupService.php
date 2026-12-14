@@ -188,7 +188,7 @@ class AdminGroupService extends BaseService
             ->getItem($cacheKey, function () use ($groupId) {
                 $group = $this->entityManager->getRepository(Group::class)->find($groupId);
                 if (!$group || $group->isDeleted()) {
-                    throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
                 }
                 return $this->formatGroupForDetail($group);
             });
@@ -281,7 +281,7 @@ class AdminGroupService extends BaseService
     {
         // Check permission before any operations
         if (!$this->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-            throw new ServiceException('Insufficient permissions to update group', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to update group', Response::HTTP_FORBIDDEN);
         }
 
         $changedPageIds = [];
@@ -291,7 +291,7 @@ class AdminGroupService extends BaseService
         try {
             $group = $this->entityManager->getRepository(Group::class)->find($groupId);
             if (!$group || $group->isDeleted()) {
-                throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
             }
 
             $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
@@ -367,7 +367,7 @@ class AdminGroupService extends BaseService
     {
         // Check permission before any operations
         if (!$this->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_DELETE)) {
-            throw new ServiceException('Insufficient permissions to delete group', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to delete group', Response::HTTP_FORBIDDEN);
         }
 
         $groupScope = null;
@@ -376,7 +376,7 @@ class AdminGroupService extends BaseService
         try {
             $group = $this->entityManager->getRepository(Group::class)->find($groupId);
             if (!$group || $group->isDeleted()) {
-                throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
             }
 
             $groupScope = $this->recorder->begin($this->groupAdapter, $groupId);
@@ -424,7 +424,7 @@ class AdminGroupService extends BaseService
     public function restoreGroup(int $userId, int $groupId): void
     {
         if (!$this->canAccessGroup($userId, $groupId, DataAccessSecurityService::PERMISSION_DELETE)) {
-            throw new ServiceException('Insufficient permissions to restore group', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Insufficient permissions to restore group', Response::HTTP_FORBIDDEN);
         }
 
         $groupScope = null;
@@ -433,7 +433,7 @@ class AdminGroupService extends BaseService
         try {
             $group = $this->entityManager->getRepository(Group::class)->find($groupId);
             if (!$group || !$group->isDeleted()) {
-                throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
             }
 
             $name = (string) $group->getName();
@@ -481,7 +481,7 @@ class AdminGroupService extends BaseService
     public function getGroupHistory(int $groupId, int $page = 1, int $pageSize = 20): array
     {
         if (!$this->entityManager->getRepository(Group::class)->find($groupId)) {
-            throw new ServiceException('Group not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('group_not_found', 'Group not found', Response::HTTP_NOT_FOUND);
         }
 
         return $this->revisionHistory->page(GroupRevisionAdapter::KIND, $groupId, $page, $pageSize);
@@ -555,12 +555,12 @@ class AdminGroupService extends BaseService
     private function validateGroupData(array $data): void
     {
         if (empty($data['name'])) {
-            throw new ServiceException('Group name is required', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::withText('group_name_required', 'Group name is required', Response::HTTP_BAD_REQUEST);
         }
 
         // Check for duplicate name: a group marked deleted does not hold its name
         if ($this->liveGroupIdByName($this->asString($data['name'])) !== null) {
-            throw new ServiceException('Group name already exists', Response::HTTP_CONFLICT);
+            throw ServiceException::withText('group_name_taken', 'Group name already exists', Response::HTTP_CONFLICT);
         }
     }
 }

@@ -37,7 +37,7 @@ final class AuthRateLimitTest extends QaWebTestCase
 {
     private const LOGIN_LIMIT = 15;
     private const FORGOT_LIMIT = 3;
-    private const UNKNOWN_EMAIL = 'qa.ratelimit.unknown@selfhelp.test';
+    private const UNKNOWN_EMAIL = 'qa.ratelimit.unknown@tpfwb.test';
     private const VISITOR = '198.51.100.23';
     private const OTHER_VISITOR = '198.51.100.24';
     private const CLIENT_DEFAULT_ADDRESS = '127.0.0.1';
@@ -176,7 +176,7 @@ final class AuthRateLimitTest extends QaWebTestCase
     {
         foreach (['one', 'two', 'three'] as $name) {
             $this->jsonRequest('POST', '/cms-api/v1/auth/login', [
-                'email' => 'qa.ratelimit.addr.' . $name . '@selfhelp.test',
+                'email' => 'qa.ratelimit.addr.' . $name . '@tpfwb.test',
                 'password' => 'qa-wrong-password',
             ], null, $this->from(self::VISITOR));
             self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
@@ -253,7 +253,7 @@ final class AuthRateLimitTest extends QaWebTestCase
     {
         foreach (['one', 'two', 'three'] as $name) {
             $this->jsonRequest('POST', '/cms-api/v1/auth/login', [
-                'email' => 'qa.ratelimit.addr.' . $name . '@selfhelp.test',
+                'email' => 'qa.ratelimit.addr.' . $name . '@tpfwb.test',
                 'password' => 'qa-wrong-password',
             ]);
             self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
@@ -294,14 +294,14 @@ final class AuthRateLimitTest extends QaWebTestCase
 
         foreach (['one', 'two'] as $name) {
             $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/auth/forgot-password', [
-                'email' => 'qa.ratelimit.recovery.' . $name . '@selfhelp.test',
+                'email' => 'qa.ratelimit.recovery.' . $name . '@tpfwb.test',
             ], null, $this->from(self::VISITOR)));
         }
         self::assertSame($this->limitOf('limiter.auth_forgot_password_ip', $key) - 2, $this->remaining('limiter.auth_forgot_password_ip', $key));
 
         $this->fillWindow('limiter.auth_forgot_password_ip', $key);
         $blocked = $this->jsonRequest('POST', '/cms-api/v1/auth/forgot-password', [
-            'email' => 'qa.ratelimit.recovery.three@selfhelp.test',
+            'email' => 'qa.ratelimit.recovery.three@tpfwb.test',
         ], null, $this->from(self::VISITOR));
         self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $this->client->getResponse()->getStatusCode());
         self::assertGreaterThan(0, $this->coerceInt($this->asArray($blocked['data'] ?? [])['retry_after'] ?? 0));
@@ -309,7 +309,7 @@ final class AuthRateLimitTest extends QaWebTestCase
 
         // Another address still gets the generic answer.
         $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/auth/forgot-password', [
-            'email' => 'qa.ratelimit.recovery.three@selfhelp.test',
+            'email' => 'qa.ratelimit.recovery.three@tpfwb.test',
         ], null, $this->from(self::OTHER_VISITOR)));
     }
 
@@ -380,11 +380,11 @@ final class AuthRateLimitTest extends QaWebTestCase
         $container = self::getContainer();
         $addresses = [self::VISITOR, self::OTHER_VISITOR, self::CLIENT_DEFAULT_ADDRESS];
         $addrEmails = array_map(
-            static fn(string $name): string => 'qa.ratelimit.addr.' . $name . '@selfhelp.test',
+            static fn(string $name): string => 'qa.ratelimit.addr.' . $name . '@tpfwb.test',
             ['one', 'two', 'three']
         );
         $recoveryEmails = array_map(
-            static fn(string $name): string => 'qa.ratelimit.recovery.' . $name . '@selfhelp.test',
+            static fn(string $name): string => 'qa.ratelimit.recovery.' . $name . '@tpfwb.test',
             ['one', 'two', 'three']
         );
         $keys = [

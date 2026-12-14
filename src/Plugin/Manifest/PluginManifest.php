@@ -99,7 +99,7 @@ final class PluginManifest
 
     public function getCmsCompatibilityRange(): string
     {
-        return self::asString($this->raw('compatibility', 'selfhelp') ?? '*');
+        return self::asString($this->raw('compatibility', 'tpfwb') ?? '*');
     }
 
     public function getTrustLevel(): string
@@ -218,7 +218,7 @@ final class PluginManifest
 
     /**
      * Runtime ESM entrypoint path / URL. After the host has promoted a
-     * `.shplugin` to `public/plugin-artifacts/<id>-<ver>/`, this returns
+     * `.tpfwbplugin` to `public/plugin-artifacts/<id>-<ver>/`, this returns
      * the rewritten `/plugin-artifacts/...` URL. For registry installs
      * this returns the canonical https URL.
      */
@@ -272,7 +272,7 @@ final class PluginManifest
 
     /**
      * Whether the manifest declares signing as REQUIRED. The host
-     * always enforces `SELFHELP_PLUGIN_REQUIRE_SIGNATURE` first; this
+     * always enforces `TPFWB_PLUGIN_REQUIRE_SIGNATURE` first; this
      * additional plugin-side opt-in lets a publisher demand stricter
      * verification.
      */
@@ -561,6 +561,17 @@ final class PluginManifest
         return $this->listOrNull('settings') ?? [];
     }
 
+    /**
+     * The system texts the plugin declares (plugin API 0.6.0): `key`, `default` (English), `format`, `audience` and
+     * optional `group`, `placeholders`, `required_placeholders`. The host names them `<plugin id>.<key>`.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function getTexts(): array
+    {
+        return $this->listOrNull('texts') ?? [];
+    }
+
     /** @return list<array<string,mixed>> */
     public function getRateLimits(): array
     {
@@ -729,7 +740,7 @@ final class PluginManifest
 
     /**
      * Optional prefix for plugin-owned rows in `data_tables`
-     * (e.g. `sh2_surveyjs_`). The host's data-access guard treats
+     * (e.g. `tpfwb_surveyjs_`). The host's data-access guard treats
      * tables matching this prefix as plugin-owned for write purposes.
      */
     public function getOwnedDataTablePrefix(): ?string

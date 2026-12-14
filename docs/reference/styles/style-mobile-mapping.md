@@ -4,9 +4,9 @@ Audience: Developers (shared package, web renderer, mobile renderer).
 Status: active (architecture reference; mobile renderer adoption in progress).
 Applies to: the shared semantic contract and its two renderer adapters.
 Last verified: 2026-11-13.
-Source of truth: `@selfhelp/shared` `theme/semantic.ts` (mapper), `BASE_STYLE_REGISTRY` (web Mantine targets), the installed `heroui-native@1.0.2` export list, the mobile `mobileStyleProps` + per-style renderers, and `mobile.md` (repo root).
+Source of truth: `@tpfwb/shared` `theme/semantic.ts` (mapper), `BASE_STYLE_REGISTRY` (web Mantine targets), the installed `heroui-native@1.0.2` export list, the mobile `mobileStyleProps` + per-style renderers, and `mobile.md` (repo root).
 
-> How a SelfHelp style and its fields turn into pixels on each platform. The
+> How a TPF Workbench style and its fields turn into pixels on each platform. The
 > golden rule: **the CMS contract maps to each renderer; Mantine and HeroUI Native
 > never map to each other.** Read
 > [`style-field-naming-rules.md`](./style-field-naming-rules.md) first.
@@ -124,7 +124,7 @@ app workflows (e.g. OTP inside `two-factor-auth`, dialog inside
 ## 4. Mobile UI capability contract
 
 The mobile renderer talks to UI primitives only through the shared
-`IMobileUiAdapters` contract (`@selfhelp/shared`), so the public OSS build and the
+`IMobileUiAdapters` contract (`@tpfwb/shared`), so the public OSS build and the
 private Pro build cannot drift. OSS adapters in place today
 (`components/ui/adapters/oss`): `MobileButton`, `MobileText`, `MobileContainer`,
 `MobileCard`, `MobileInput`, `MobileTextarea`, `MobileSwitch`, `MobileCheckbox`,
@@ -212,7 +212,7 @@ are sufficient to implement any style:
 
 **Entry lists.** `entry-form-list` and `data-view` have no HeroUI Native peer and
 no `shared_*` field. The mobile renderer
-(`components/styles/composite/FormList/` in `sh-selfhelp_mobile`) draws the list
+(`components/styles/composite/FormList/` in `tpfwb-mobile`) draws the list
 the server computed (`GET /lists/{section_id}/state`) with React Native
 primitives and the app's light/dark colours: cards or dense rows (the author's
 `layout`), or — for a `data-view` with the layout `custom` — the sections the
@@ -231,7 +231,7 @@ the data tables) is CMS administration and stays on the web.
 HeroUI Native ships an OSS set (§3) **and** a licensed **Pro** set. The OSS set has
 no date picker, rating, progress, number stepper, segmented control, charts, etc.,
 so the OSS build renders those CMS styles with **adapted RN fallbacks**. The Pro
-build (the private `sh-selfhelp_mobile_pro_ui` repo) swaps in the real Pro
+build (the private `tpfwb-mobile_pro_ui` repo) swaps in the real Pro
 component for the **same CMS fields** — richer native UX for licensed installs.
 
 Contract (unchanged from §4): `effective adapter = OSS adapter + Pro override`. A

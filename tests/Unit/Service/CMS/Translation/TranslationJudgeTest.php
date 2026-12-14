@@ -23,8 +23,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class TranslationJudgeTest extends TestCase
 {
-    private const SOURCE = 2;
-    private const TARGET = 3;
+    private const SOURCE = 1;
+    private const TARGET = 2;
 
     /**
      * @param array<int, string> $values
@@ -32,7 +32,7 @@ final class TranslationJudgeTest extends TestCase
     private function row(array $values, string $kind = TranslationKind::PAGE, ?int $version = null): TranslationUnitRow
     {
         return new TranslationUnitRow(
-            TranslationUnitId::pageField(1, 'title'),
+            TranslationUnitId::text(TranslationKind::PAGE, 1, 'title'),
             $kind,
             1,
             'Item',

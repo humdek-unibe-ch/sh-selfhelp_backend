@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
+Applies to: TPF Workbench Symfony backend 0.2.0.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`); 2026-12-12 (task `2026-12-11-database-fixes` part 1: no stored procedures, D270); 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
 
-The SelfHelp Symfony Backend is built as a modern, database-driven REST API with a dynamic content management system. The architecture emphasizes flexibility, maintainability, and strict data integrity.
+The TPF Workbench Symfony Backend is built as a modern, database-driven REST API with a dynamic content management system. The architecture emphasizes flexibility, maintainability, and strict data integrity.
 
 ## System Components
 
@@ -124,11 +124,11 @@ The CMS is extended through a manifest-driven plugin ecosystem implemented under
   the host reconciles `plugin.json#apiRoutes` into DB rows so update /
   disable / uninstall remain symmetric for separately installed
   packages.
-- **Bundles loaded dynamically.** Installed plugins are listed in `config/selfhelp_plugin_bundles.php`, which is regenerated atomically by the installer. The default `config/bundles.php` includes that file.
+- **Bundles loaded dynamically.** Installed plugins are listed in `config/tpfwb_plugin_bundles.php`, which is regenerated atomically by the installer. The default `config/bundles.php` includes that file.
 - **Extension points only.** Plugins contribute through documented Symfony events (under `App\Plugin\Event\*`) and tagged services. There is no runtime proxy / method-interception hook system.
 - **Distributed locking.** `App\Plugin\Lifecycle\PluginOperationLock` ensures a single in-flight install/update/uninstall operation per plugin and cluster-wide.
-- **Deterministic builds.** `selfhelp.plugins.lock.json` at the repository root pins versions, capabilities, signatures, migrations, and styles per installed plugin. Frontend and mobile hosts derive their dependencies from the same lock through their `plugins:sync` scripts.
-- **Realtime-only.** Plugin state changes publish on the `selfhelp/plugins/state` Mercure topic; the admin UI never polls.
+- **Deterministic builds.** `tpfwb.plugins.lock.json` at the repository root pins versions, capabilities, signatures, migrations, and styles per installed plugin. Frontend and mobile hosts derive their dependencies from the same lock through their `plugins:sync` scripts.
+- **Realtime-only.** Plugin state changes publish on the `tpfwb/plugins/state` Mercure topic; the admin UI never polls.
 
 Full plugin documentation lives under `docs/plugins/` — `architecture.md` (system overview), `developer-guide.md` (plugin authors), `installation.md` (operators), `surveyjs-plugin.md` (reference plugin), `plugin-manifest.schema.json` (machine-readable schema), `multi-repo-agents-md.md` (AI agent rule), and `plugin-repo-agents-md-template.md` (drop-in `AGENTS.md` for new plugin repos).
 
@@ -136,7 +136,7 @@ Full plugin documentation lives under `docs/plugins/` — `architecture.md` (sys
 
 ```
 src/
-├── Command/            # Console commands (app:*, selfhelp:*, selfhelp:plugin:*)
+├── Command/            # Console commands (app:*, tpfwb:*, tpfwb:plugin:*)
 ├── Controller/
 │   ├── Api/V1/
 │   │   ├── Admin/      # /admin/* endpoints (AdminPageController, AdminDataController, AdminActionController, ...)
@@ -173,7 +173,7 @@ src/
 - **ProfileService**: User profile management (name, password changes)
 - **UserValidationService**: User validation and activation
 - **JWTTokenAuthenticator** (`src/Security`): Symfony authenticator implementation
-- **ACLService**: page ACL (group `select` per page; reads cached rows from `get_user_acl`)
+- **ACLService**: page ACL (group `select` per page; reads cached rows from `AclRepository::getUserAcl()`, a query; no stored procedure since `Version20261211235651`, D270)
 - **DataAccessSecurityService**: per-role data-access grants on pages, data tables, assets and groups
 
 ### Content Management
@@ -216,7 +216,8 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 - **`page_acl_groups`**: which group sees which page (one right, `acl_select`)
 - **`role_data_access`**: per-role grants on single pages, data tables, assets and groups
 - **`pages`, `sections`, `fields`**: CMS content structure
-- **`pages_fields_translation`, `sections_fields_translation`**: Multi-language field content
+- **`texts`**: every text a person reads, one row per owner (a section or a page), key and language; only `TextStore` writes it
+- **`section_properties`**, **`page_properties`**: the value of every field that is not a text, one row per section or page and field; only `PropertyStore` writes them
 - **`revisions`, `revision_changes`, `revision_values`**: The revision journal: page versions, record history and the history of page access, assets, groups, roles, memberships and actions (the live copy of a published page is `pages.published_json`)
 - **`transactions`**: Audit trail of data changes
 - **`actions`**, **`scheduled_jobs`**: reactions to data and the job queue
@@ -274,7 +275,7 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 
 ## Version Management Strategy
 
-- **Core version**: `selfhelp_cms_version_default` in `config/services.yaml`, `CHANGELOG.md` and the git tag, bumped together ([07-versioning-strategy.md](./07-versioning-strategy.md)).
+- **Core version**: `tpfwb_cms_version_default` in `config/services.yaml`, `CHANGELOG.md` and the git tag, bumped together ([07-versioning-strategy.md](./07-versioning-strategy.md)).
 - **Database**: Doctrine migrations only; there is no `version` table and no SQL update script.
 - **API version**: in the URL (`/cms-api/v1`), resolved by `ApiVersionResolver` / `ApiVersionListener`; controllers are namespaced per version.
 - **New route**: a generated migration inserts the `api_routes` and `rel_api_routes_permissions` rows; then `php bin/console app:access:export` refreshes `docs/reference/access/api-routes.json` and `docs/reference/permissions.md`.
@@ -283,7 +284,7 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 
 - **Route loading**: routes are read from `api_routes` and cached; a migration run clears the route and permission caches (`MigrationsCacheInvalidationListener`).
 - **Cache**: one Redis-backed `CacheService` with categories, entity scopes and generation counters ([17-global-cache-system.md](./17-global-cache-system.md)). Page ACL rows are cached; no yes/no access answer is.
-- **Stored procedures**: `get_user_acl` and `get_page_sections_hierarchical` are still used; data reads go through `DataQueryEngine`.
+- **No stored procedures** (D270): ACL rows come from `AclRepository::getUserAcl()`, the section tree from `SectionRepository::fetchSectionsHierarchicalByPageId()`; data reads go through `DataQueryEngine`.
 - **Response validation**: off in production.
 - **Pagination**: list endpoints page their results.
 

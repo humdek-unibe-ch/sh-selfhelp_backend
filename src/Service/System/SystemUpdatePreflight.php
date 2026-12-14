@@ -18,7 +18,7 @@ use App\Repository\Plugin\PluginRepository;
 
 /**
  * The compatibility preflight of a system update (core, frontend, mobile preview): registry metadata, installed
- * plugins and the running versions. Resource and Docker checks belong to the SelfHelp Manager. The check codes
+ * plugins and the running versions. Resource and Docker checks belong to the TPF Workbench Manager. The check codes
  * and statuses are the constants of {@see SystemUpdateService}. Split from SystemUpdateService (task
  * 2026-12-08-architecture-cleanup part 10).
  */
@@ -39,7 +39,7 @@ class SystemUpdatePreflight
      * failure.
      *
      * Frontend ⇄ core compatibility IS checked here, against the SAME signed
-     * registry metadata the SelfHelp Manager resolves, so the CMS verdict is
+     * registry metadata the TPF Workbench Manager resolves, so the CMS verdict is
      * consistent with what the manager enforces at execution (no more "preflight
      * OK" for a frontend the running core forbids). The rule is bidirectional:
      *   - the running core's `requiredFrontendRange` must admit the target frontend;
@@ -70,7 +70,7 @@ class SystemUpdatePreflight
         $checks[] = [
             'code' => SystemUpdateService::CHECK_RESOURCE,
             'severity' => 'info',
-            'message' => 'Signature re-verification, image-digest checks and Docker checks are performed by the SelfHelp Manager at execution time.',
+            'message' => 'Signature re-verification, image-digest checks and Docker checks are performed by the TPF Workbench Manager at execution time.',
         ];
 
         if (SemverHelper::parse($targetVersion) === null) {
@@ -98,7 +98,7 @@ class SystemUpdatePreflight
         }
 
         // Bidirectional frontend ⇄ core compatibility (the fix that keeps the CMS
-        // preflight consistent with the SelfHelp Manager): a frontend the running
+        // preflight consistent with the TPF Workbench Manager): a frontend the running
         // core forbids — or one that needs a different core — must BLOCK here, not
         // sail through as "OK" only to be rejected by the manager at execution.
         foreach ($this->frontendCompatibilityChecks($coreVersion, $currentVersion, $targetVersion) as $compatCheck) {
@@ -113,19 +113,19 @@ class SystemUpdatePreflight
             $checks[] = [
                 'code' => SystemUpdateService::CHECK_REGISTRY_UNREACHABLE,
                 'severity' => 'warning',
-                'message' => 'Registry metadata for the frontend is unavailable; the SelfHelp Manager will re-validate availability and compatibility before applying.',
+                'message' => 'Registry metadata for the frontend is unavailable; the TPF Workbench Manager will re-validate availability and compatibility before applying.',
             ];
         } elseif (!$this->frontendVersionPublished($published, $targetVersion)) {
             $checks[] = [
                 'code' => SystemUpdateService::CHECK_REGISTRY_UNREACHABLE,
                 'severity' => 'warning',
-                'message' => sprintf('Frontend %s is not listed on the registry; the SelfHelp Manager will re-validate it before applying.', $targetVersion),
+                'message' => sprintf('Frontend %s is not listed on the registry; the TPF Workbench Manager will re-validate it before applying.', $targetVersion),
             ];
         } else {
             $options[] = [
                 'type' => 'frontend',
                 'version' => $targetVersion,
-                'label' => sprintf('SelfHelp frontend %s', $targetVersion),
+                'label' => sprintf('TPF Workbench frontend %s', $targetVersion),
             ];
         }
 
@@ -155,13 +155,13 @@ class SystemUpdatePreflight
     /**
      * Compute the compatibility preflight for a MOBILE-PREVIEW update to
      * $targetVersion. Mirrors {@see getFrontendPreflight()}: the optional
-     * `selfhelp-mobile-preview` web image is stateless, so there are no
+     * `tpfwb-mobile-preview` web image is stateless, so there are no
      * destructive-migration, backup-required, or plugin-compatibility (core-axis)
      * checks — the manager swaps only the preview container, re-runs the
      * per-plugin RN/Expo twin-axis gate, and rolls it back on failure.
      *
      * Preview ⇄ core compatibility IS checked here, against the SAME signed
-     * registry metadata the SelfHelp Manager resolves, so the CMS verdict is
+     * registry metadata the TPF Workbench Manager resolves, so the CMS verdict is
      * consistent (no "preflight OK" for a preview the running core cannot back).
      * Only ONE direction exists (the core declares no required-preview range, the
      * preview being optional/auxiliary): the target preview's
@@ -194,7 +194,7 @@ class SystemUpdatePreflight
         $checks[] = [
             'code' => SystemUpdateService::CHECK_RESOURCE,
             'severity' => 'info',
-            'message' => 'Signature re-verification, image-digest checks, the per-plugin React Native/Expo gate and Docker checks are performed by the SelfHelp Manager at execution time.',
+            'message' => 'Signature re-verification, image-digest checks, the per-plugin React Native/Expo gate and Docker checks are performed by the TPF Workbench Manager at execution time.',
         ];
 
         if (SemverHelper::parse($targetVersion) === null) {
@@ -221,7 +221,7 @@ class SystemUpdatePreflight
         }
 
         // Preview ⇄ core compatibility (keeps the CMS preflight consistent with
-        // the SelfHelp Manager): a preview that needs a different core must BLOCK
+        // the TPF Workbench Manager): a preview that needs a different core must BLOCK
         // here, not sail through as "OK" only to be rejected at execution.
         foreach ($this->mobilePreviewCompatibilityChecks($coreVersion, $currentVersion, $targetVersion) as $compatCheck) {
             $checks[] = $compatCheck;
@@ -235,19 +235,19 @@ class SystemUpdatePreflight
             $checks[] = [
                 'code' => SystemUpdateService::CHECK_REGISTRY_UNREACHABLE,
                 'severity' => 'warning',
-                'message' => 'Registry metadata for the mobile preview is unavailable; the SelfHelp Manager will re-validate availability and compatibility before applying.',
+                'message' => 'Registry metadata for the mobile preview is unavailable; the TPF Workbench Manager will re-validate availability and compatibility before applying.',
             ];
         } elseif (!$this->mobilePreviewVersionPublished($published, $targetVersion)) {
             $checks[] = [
                 'code' => SystemUpdateService::CHECK_REGISTRY_UNREACHABLE,
                 'severity' => 'warning',
-                'message' => sprintf('Mobile preview %s is not listed on the registry; the SelfHelp Manager will re-validate it before applying.', $targetVersion),
+                'message' => sprintf('Mobile preview %s is not listed on the registry; the TPF Workbench Manager will re-validate it before applying.', $targetVersion),
             ];
         } else {
             $options[] = [
                 'type' => 'mobile-preview',
                 'version' => $targetVersion,
-                'label' => sprintf('SelfHelp mobile preview %s', $targetVersion),
+                'label' => sprintf('TPF Workbench mobile preview %s', $targetVersion),
             ];
         }
 
@@ -294,7 +294,7 @@ class SystemUpdatePreflight
         $checks[] = [
             'code' => SystemUpdateService::CHECK_RESOURCE,
             'severity' => 'info',
-            'message' => 'Disk, memory, port and Docker checks are performed by the SelfHelp Manager at execution time.',
+            'message' => 'Disk, memory, port and Docker checks are performed by the TPF Workbench Manager at execution time.',
         ];
 
         if (SemverHelper::parse($targetVersion) === null) {
@@ -325,7 +325,7 @@ class SystemUpdatePreflight
             $checks[] = [
                 'code' => SystemUpdateService::CHECK_REGISTRY_UNREACHABLE,
                 'severity' => 'warning',
-                'message' => 'Registry metadata for the target version is unavailable; the SelfHelp Manager will re-validate compatibility and migrations before applying.',
+                'message' => 'Registry metadata for the target version is unavailable; the TPF Workbench Manager will re-validate compatibility and migrations before applying.',
             ];
         } else {
             $database = $this->readDatabaseFacts($release);
@@ -349,7 +349,7 @@ class SystemUpdatePreflight
             $options[] = [
                 'type' => 'core',
                 'version' => $targetVersion,
-                'label' => sprintf('SelfHelp core %s', $targetVersion),
+                'label' => sprintf('TPF Workbench core %s', $targetVersion),
             ];
         }
 
@@ -426,7 +426,7 @@ class SystemUpdatePreflight
         $incompatible = [];
         foreach ($this->pluginRepository->findAllOrderedByName() as $plugin) {
             // The CORE-axis compatibility range an installed plugin declares
-            // (manifest `compatibility.selfhelp`),
+            // (manifest `compatibility.tpfwb`),
             // resolved through the single backend compatibility helper so the
             // rule matches the version summary, resolver, and validator exactly.
             $range = PluginCompatibility::manifestCoreRange($plugin->getManifestJson());
@@ -467,7 +467,7 @@ class SystemUpdatePreflight
 
     /**
      * Registry-backed frontend ⇄ core compatibility checks for a frontend-only
-     * update, mirroring the SelfHelp Manager's `@shm/resolver` rule against the
+     * update, mirroring the TPF Workbench Manager's `@tpfwb/manager-resolver` rule against the
      * SAME signed registry metadata so the CMS preflight and the manager agree:
      *
      *   1. the running core's `requiredFrontendRange` MUST admit the target
@@ -551,7 +551,7 @@ class SystemUpdatePreflight
 
     /**
      * Registry-backed preview ⇄ core compatibility check for a mobile-preview
-     * update, mirroring the SelfHelp Manager's resolver rule against the SAME
+     * update, mirroring the TPF Workbench Manager's resolver rule against the SAME
      * signed registry metadata so the CMS preflight and the manager agree. Only
      * ONE direction exists (the core declares no required-preview range, the
      * preview being optional/auxiliary): the target preview's

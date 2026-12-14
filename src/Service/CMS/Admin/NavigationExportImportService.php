@@ -14,15 +14,14 @@ use App\Service\Core\BaseService;
  */
 class NavigationExportImportService extends BaseService
 {
-    public const BUNDLE_FORMAT = 'selfhelp/navigation-bundle';
-    public const BUNDLE_VERSION = '2.0';
+    public const BUNDLE_FORMAT = BundleEnvelope::FORMAT_NAVIGATION;
+    public const BUNDLE_VERSION = BundleEnvelope::VERSION;
     public const MIN_CORE_VERSION = '0.1.33';
 
     public const EXPORT_MODE_FULL_SNAPSHOT = 'full_snapshot';
     public const EXPORT_MODE_BRANCH = 'branch';
 
     public const MISSING_PAGES_STRICT = 'strict';
-    public const MISSING_PAGES_SKIP = 'skip_missing';
     public const MISSING_PAGES_STUBS = 'create_stubs';
 
     public const POLICY_REPLACE = 'replace';

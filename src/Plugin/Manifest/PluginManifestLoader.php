@@ -10,6 +10,9 @@ declare(strict_types=1);
 
 namespace App\Plugin\Manifest;
 
+use App\Exception\ServiceException;
+use Symfony\Component\HttpFoundation\Response;
+
 /**
  * Reads `plugin.json` from disk, decodes it, and runs it through the
  * `PluginManifestValidator`. On success returns a `PluginManifest`
@@ -23,6 +26,9 @@ namespace App\Plugin\Manifest;
  */
 final class PluginManifestLoader
 {
+    /** The `error` of a manifest that fails validation (422); `data.errors` lists the problems. */
+    public const ERROR_INVALID = 'plugin_manifest_invalid';
+
     public function __construct(
         private readonly PluginManifestValidator $validator,
     ) {
@@ -57,12 +63,12 @@ final class PluginManifestLoader
         if ($errors !== []) {
             // A malformed manifest is always client-supplied (paste / url /
             // registry / uploaded archive), so this is an Unprocessable Content
-            // (422) client error — not a server fault. AdminPluginController's
-            // respondWithError() maps the exception code straight to the HTTP
-            // status, mirroring ServiceException's 422 validation convention.
-            throw new \RuntimeException(
+            // (422) client error — not a server fault.
+            throw ServiceException::withText(
+                self::ERROR_INVALID,
                 'plugin.json is invalid:' . PHP_EOL . '  - ' . implode(PHP_EOL . '  - ', $errors),
-                422,
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                ['errors' => $errors],
             );
         }
         return new PluginManifest($data);

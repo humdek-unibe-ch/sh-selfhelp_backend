@@ -1,15 +1,15 @@
-# SelfHelp Symfony Backend - Development Guide
+# TPF Workbench Symfony Backend - Development Guide
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-04.
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`, query only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
 
 ## Project Overview
-**SelfHelp Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.4, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
+**TPF Workbench Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.4, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
 
 ## Core Architecture Principles
 
@@ -25,12 +25,12 @@ Request → Firewall → JWT Auth → Route Permissions → ACL → Business Log
 ```
 - **JWT Authentication**: Stateless token-based authentication with refresh tokens
 - **Route-Level Permissions**: Database-driven permission checks per endpoint
-- **Page ACL**: group-based `select` right per page (`page_acl_groups`, read through `get_user_acl`)
+- **Page ACL**: group-based `select` right per page (`page_acl_groups`, read through `AclRepository::getUserAcl()`, a query; no stored procedure since `Version20261211235651`, D270)
 - **Data access**: per-role grants on single pages, data tables, assets and groups (`role_data_access`)
 - **Comprehensive Audit**: data changes logged via TransactionService, history in the revision journal
 
 ### 3. **Strict Version Management**
-- **Semantic Versioning**: the core version lives in `config/services.yaml` (`selfhelp_cms_version_default`), `CHANGELOG.md` and the git tag; see [07-versioning-strategy.md](./07-versioning-strategy.md)
+- **Semantic Versioning**: the core version lives in `config/services.yaml` (`tpfwb_cms_version_default`), `CHANGELOG.md` and the git tag; see [07-versioning-strategy.md](./07-versioning-strategy.md)
 - **Database Versioning**: Doctrine migrations only; there is no `version` table and no SQL update script
 - **API Versioning**: URL-based (`/cms-api/v1`) with namespace separation
 - **Before 1.0**: breaking schema and API changes are allowed; no data is migrated
@@ -298,11 +298,8 @@ Column detail: [04-database-design.md](./04-database-design.md).
 2. **Admin**: the role with `is_superuser` sees every page without a group
 3. **Default Deny**: no row means no access; a page the caller may not see answers 404
 
-### ACL Stored Procedure
-```sql
-CALL get_user_acl(userId, pageId)
--- Returns: acl_select (see the page)
-```
+### ACL query
+Page ACL rows come from `AclRepository::getUserAcl($userId, $pageId)` (a repository query). It returns `acl_select` (and page columns) for the pages the user may see; there is no stored procedure since `Version20261211235651` (D270).
 
 ## Transaction Logging
 
@@ -377,7 +374,7 @@ The core is pre-1.0 (`0.x`): every minor may break. See [07-versioning-strategy.
 
 ### Database
 - `migrations/` - Doctrine migrations (the canonical schema: baseline + seed migrations)
-- `db/seed/` - SelfHelp 2 seed files, one `<table>.sql` per table, loaded by the seed migrations through `migrations/SeedFilesTrait.php`
+- `db/seed/` - TPF Workbench seed files, one `<table>.sql` per table, loaded by the seed migrations through `migrations/SeedFilesTrait.php`
 
 ### Schemas
 - `config/schemas/api/v1/` - JSON validation schemas
@@ -465,7 +462,7 @@ Integration tests run against a real test database (`composer test:reset-db`), e
 2. **Service-Oriented**: Thin controllers, rich services
 3. **Event-Driven**: Listeners for cross-cutting concerns
 4. **Generation-Based Caching**: O(1) cache invalidation
-5. **Cached ACL rows**: page ACL rows (from `get_user_acl`) are cached; no yes/no answer is cached
+5. **Cached ACL rows**: page ACL rows (from `AclRepository::getUserAcl()`) are cached; no yes/no answer is cached
 6. **Comprehensive Logging**: Complete audit trail
 7. **Schema Validation**: requests always validated; responses only with `VALIDATE_RESPONSE_SCHEMA=1`
 8. **Version Management**: Strict semantic versioning
@@ -476,6 +473,6 @@ Integration tests run against a real test database (`composer test:reset-db`), e
 
 Checked against the code on 2026-11-30 (see `Last verified`). The cache service is `CacheService` (some docblocks still say `ReworkedCacheService`).
 
-**This development guide serves as the authoritative reference for patterns and best practices in the SelfHelp Symfony Backend project. All new code must follow these established patterns.**
+**This development guide serves as the authoritative reference for patterns and best practices in the TPF Workbench Symfony Backend project. All new code must follow these established patterns.**
 
 **For detailed technical documentation and architecture overview, see [ARCHITECTURE.md](./architecture-overview.md).**

@@ -12,6 +12,7 @@ namespace App\Tests\Integration\CMS\Admin;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\DataRow;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
@@ -184,7 +185,7 @@ final class DataTableEraseTest extends QaWebTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]));
+        return $this->coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]));
     }
 
     private function deletedAt(int $tableId): ?string

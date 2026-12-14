@@ -53,9 +53,19 @@ final class RecordTranslationAdapter implements TranslationKindAdapter
         return TranslationKind::RECORD;
     }
 
+    public function readPermissions(): array
+    {
+        return ['admin.data.read'];
+    }
+
+    public function updatePermissions(): array
+    {
+        return ['admin.data.read'];
+    }
+
     public function units(TranslationCaller $caller, ?array $itemIds = null): array
     {
-        $mayRead = $caller->holds('admin.data.read');
+        $mayRead = $caller->readsKind(TranslationKind::RECORD);
         $tableFilter = '';
         $params = ['truthy' => self::TRUTHY];
         $types = ['truthy' => ArrayParameterType::STRING];
@@ -88,14 +98,14 @@ final class RecordTranslationAdapter implements TranslationKindAdapter
              FROM data_cols dc
              INNER JOIN data_tables dt ON dt.id = dc.id_data_tables AND dt.deleted_at IS NULL
              INNER JOIN sections s ON dc.field_key = CONCAT('section_', s.id)
-             INNER JOIN sections_fields_translation sft ON sft.id_sections = s.id AND sft.id_languages = :independent
-             INNER JOIN fields f ON f.id = sft.id_fields AND f.name = 'translatable'
+             INNER JOIN section_properties sp ON sp.id_sections = s.id
+             INNER JOIN fields f ON f.id = sp.id_fields AND f.name = 'translatable'
              INNER JOIN data_rows dr ON dr.id_data_tables = dt.id AND dr.deleted_at IS NULL
-             INNER JOIN data_cells ce ON ce.id_data_rows = dr.id AND ce.id_data_cols = dc.id AND ce.id_languages > :independent
-             WHERE dc.deleted_at IS NULL AND LOWER(TRIM(sft.content)) IN (:truthy)" . $tableFilter . '
+             INNER JOIN data_cells ce ON ce.id_data_rows = dr.id AND ce.id_data_cols = dc.id AND ce.id_languages IS NOT NULL
+             WHERE dc.deleted_at IS NULL AND LOWER(TRIM(sp.content)) IN (:truthy)" . $tableFilter . '
              ORDER BY dt.id, dr.id, dc.id, ce.id_languages',
-            $params + ['independent' => 1],
-            $types + ['independent' => ParameterType::INTEGER],
+            $params,
+            $types,
         );
 
         /** @var array<string, array{table: int, row: int, version: int, key: string, label: string, table_label: string, values: array<int, string>}> $grouped */

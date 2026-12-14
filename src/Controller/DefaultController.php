@@ -17,6 +17,6 @@ class DefaultController extends AbstractController
     #[Route('/', name: 'homepage')]
     public function index(): Response
     {
-        return new Response('<html><body>Welcome to SH-Selfhelp Symfony backend API!</body></html>');
+        return new Response('<html><body>Welcome to TPF Workbench Symfony backend API!</body></html>');
     }
 }

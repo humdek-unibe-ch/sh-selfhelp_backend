@@ -2,7 +2,7 @@
 
 - **Audience:** backend developers.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Applies to:** TPF Workbench backend 0.2.0.
 - **Last verified:** 2026-12-08 (the page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`; controllers call services only: `AdminDataAccessService::getRolesWithPermissions()`, a `DataAccessAuditFilter` built by `AdminAuditController`; the user list is `AdminUserReader::getFilteredUsers` after the split of `AdminUserService`); 2026-11-30 (rewritten against the code; earlier example code was removed because it no longer matched).
 - **Source of truth:** `src/Service/Security/`, `src/Service/CMS/Admin/AdminDataAccessService.php`, `src/Repository/RoleDataAccessRepository.php`, `src/Entity/RoleDataAccess.php`, `src/Entity/DataAccessAudit.php`.
 

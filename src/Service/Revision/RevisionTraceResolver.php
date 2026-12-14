@@ -26,7 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *     (a person without an account on a public page);
  *  5. otherwise: `system` (a command, an import).
  *
- * The writer: the context's, else the ambient scope's (a plugin job handler), else `core@<selfhelp.cms_version>`.
+ * The writer: the context's, else the ambient scope's (a plugin job handler), else `core@<tpfwb.cms_version>`.
  */
 final class RevisionTraceResolver
 {
@@ -34,7 +34,7 @@ final class RevisionTraceResolver
         private readonly UserContextService $userContext,
         private readonly RevisionOrigin $origin,
         private readonly RequestContext $request,
-        #[Autowire('%selfhelp.cms_version%')]
+        #[Autowire('%tpfwb.cms_version%')]
         private readonly string $cmsVersion,
     ) {
     }

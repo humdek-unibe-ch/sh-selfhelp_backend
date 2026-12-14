@@ -7,6 +7,8 @@
 
 namespace App\Service\CMS\Frontend;
 
+use App\Entity\Asset;
+use App\Service\CMS\AssetTexts;
 use App\Repository\AssetRepository;
 use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\CMS\Common\StyleNames;
@@ -26,6 +28,7 @@ class PageServeTimeAdditions extends BaseService
         private readonly UserContextAwareService $userContextAwareService,
         private readonly AssetRepository $assetRepository,
         private readonly AssetStorageService $assetStorage,
+        private readonly AssetTexts $assetTexts,
     ) {
     }
 
@@ -105,9 +108,10 @@ class PageServeTimeAdditions extends BaseService
      * {@see withAssetDefaultAlts()} for the sections of a whole page payload.
      *
      * @param array<string, mixed> $pageData
+     * @param list<int> $chain the language chain of the request
      * @return array<string, mixed>
      */
-    public function withAssetDefaultAltsOnPage(array $pageData): array
+    public function withAssetDefaultAltsOnPage(array $pageData, array $chain): array
     {
         $page = $pageData['page'] ?? null;
         if (!is_array($page) || !is_array($page['sections'] ?? null)) {
@@ -117,7 +121,7 @@ class PageServeTimeAdditions extends BaseService
         $page['sections'] = $this->withAssetDefaultAlts(array_values(array_map(
             fn (mixed $section): array => $this->asAssocArray($section),
             $page['sections']
-        )));
+        )), $chain);
         $pageData['page'] = $page;
 
         return $pageData;
@@ -130,9 +134,10 @@ class PageServeTimeAdditions extends BaseService
      * One batched lookup for the whole page.
      *
      * @param list<array<string, mixed>> $sections
+     * @param list<int> $chain the language chain of the request: the asset alt is a text of the store
      * @return list<array<string, mixed>>
      */
-    public function withAssetDefaultAlts(array $sections): array
+    public function withAssetDefaultAlts(array $sections, array $chain): array
     {
         $keys = [];
         $this->collectAltlessImageKeys($sections, $keys);
@@ -140,10 +145,12 @@ class PageServeTimeAdditions extends BaseService
             return $sections;
         }
 
+        $assets = $this->assetRepository->findByUuids(array_values($keys));
+        $altById = $this->assetTexts->alts(array_values(array_map(static fn (Asset $asset): int => (int) $asset->getId(), $assets)), $chain);
         $alts = [];
-        foreach ($this->assetRepository->findByUuids(array_values($keys)) as $key => $asset) {
-            $alt = $asset->getAlt();
-            if ($alt !== null && $alt !== '') {
+        foreach ($assets as $key => $asset) {
+            $alt = $altById[(int) $asset->getId()] ?? null;
+            if ($alt !== null) {
                 $alts[$key] = $alt;
             }
         }

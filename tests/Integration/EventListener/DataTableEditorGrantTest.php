@@ -34,7 +34,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[PhpUnitGroup('integration')]
 final class DataTableEditorGrantTest extends QaWebTestCase
 {
-    private const EDITOR_EMAIL = 'qa.f15.editor@selfhelp.test';
+    private const EDITOR_EMAIL = 'qa.f15.editor@tpfwb.test';
     private const EDITOR_ROLE = 'qa_f15_editor_role';
     private const READER_ROLE = 'qa_f15_reader_role';
 

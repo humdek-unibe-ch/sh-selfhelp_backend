@@ -28,7 +28,7 @@ final class AssetDuplicateTest extends QaWebTestCase
 {
     use InteractsWithAssetApi;
 
-    private const EDITOR_EMAIL = 'qa.asset.dup.editor@selfhelp.test';
+    private const EDITOR_EMAIL = 'qa.asset.dup.editor@tpfwb.test';
     private const EDITOR_ROLE = 'qa_asset_dup_role';
 
     /** A4 */

@@ -15,6 +15,7 @@ use App\Entity\Plugin\Plugin;
 use App\Entity\User;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Admin\DataTableExportService;
@@ -592,7 +593,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private function revisionRef(int $recordId, int $version): ?string
     {
         $ref = $this->db->fetchOne(
-            "SELECT content_ref FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :version",
+            "SELECT content_ref FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = :version",
             ['id' => $recordId, 'version' => $version],
         );
 
@@ -602,7 +603,7 @@ final class RecordContentRefTest extends QaWebTestCase
     private function restoredFromVersion(int $recordId, int $version): ?int
     {
         $from = $this->db->fetchOne(
-            "SELECT restored_from_version FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :version",
+            "SELECT restored_from_version FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = :version",
             ['id' => $recordId, 'version' => $version],
         );
 
@@ -616,7 +617,7 @@ final class RecordContentRefTest extends QaWebTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->intOf("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
+        return $this->intOf("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]);
     }
 
     /**

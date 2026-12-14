@@ -30,7 +30,7 @@ use PHPUnit\Framework\Attributes\Group;
  *     before any service work.
  *
  * The manager loop is disabled in the test environment (no
- * `SELFHELP_MANAGER_TOKEN`), so every call is denied; the assertions hold
+ * `TPFWB_MANAGER_TOKEN`), so every call is denied; the assertions hold
  * whether the token is unset or configured, because neither an arbitrary bearer
  * nor an admin JWT can ever equal the per-instance manager token.
  */

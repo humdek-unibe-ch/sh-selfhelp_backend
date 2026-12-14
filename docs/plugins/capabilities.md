@@ -2,7 +2,7 @@
 
 - **Audience:** plugin authors and backend developers.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Applies to:** TPF Workbench backend 0.2.0.
 - **Last verified:** 2026-11-30 (rewritten from `CapabilityCatalog`: the earlier dotted names such as `plugin.styles.contribute` never existed).
 - **Source of truth:** `src/Plugin/Security/CapabilityCatalog.php`, `src/Plugin/Security/PluginCapabilityValidator.php`, `docs/plugins/plugin-manifest.schema.json` (`security.capabilities`).
 

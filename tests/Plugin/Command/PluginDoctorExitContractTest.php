@@ -13,7 +13,7 @@ use App\Command\Plugin\PluginDoctorCommand;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Locks the `selfhelp:plugin:doctor --ci` exit-code contract:
+ * Locks the `tpfwb:plugin:doctor --ci` exit-code contract:
  *
  *   - a fresh host (no plugins, infra probes skipped) is NOT fatal,
  *   - `warning` and informational statuses are NOT fatal,

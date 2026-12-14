@@ -13,7 +13,7 @@ use App\Tests\Support\MigrationRoundTripTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * SelfHelp 2 schema leftovers: `users.id_user_types` has no default, `validation_codes.id_groups`
+ * TPF Workbench schema leftovers: `users.id_user_types` has no default, `validation_codes.id_groups`
  * and `sections_fields_translation.meta` are gone, `styles.id_render_target` and
  * `pages.id_page_access_types` are NOT NULL (the render target foreign key RESTRICTs).
  * down() restores columns and constraints, not data.

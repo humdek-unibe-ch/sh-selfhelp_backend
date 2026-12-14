@@ -1,0 +1,26 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Save global values",
+    "description": "Sets global values (`{{globals.<name>}}`, owner `global` of the text store): each entry is the text of one variable in one language, the default language included. `content: null` deletes that language's text; a variable without any text is gone. All entries are written together.",
+    "type": "object",
+    "required": ["entries"],
+    "properties": {
+        "entries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+                "type": "object",
+                "required": ["key", "language_id", "content", "seen_hash"],
+                "properties": {
+                    "key": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$" },
+                    "language_id": { "type": "integer", "minimum": 1 },
+                    "content": { "type": ["string", "null"] },
+                    "seen_hash": { "type": "string", "pattern": "^([0-9a-f]{64})?$", "description": "sha256 of the stored value the person saw (override_hash / content_hash of the list); empty when there was none. A different stored value refuses the save with 409 text_changed." }
+                },
+                "additionalProperties": false
+            }
+        }
+    },
+    "additionalProperties": false
+}

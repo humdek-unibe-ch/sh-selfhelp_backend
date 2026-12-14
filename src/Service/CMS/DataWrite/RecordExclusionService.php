@@ -67,7 +67,8 @@ class RecordExclusionService extends BaseService
             $locked = $this->writeGuard->lockAndGuard($dataRow, $context, false);
             $isExcluded = (bool) $this->entityManager->getConnection()->fetchOne('SELECT excluded_at IS NOT NULL FROM data_rows WHERE id = :id', ['id' => $recordId]);
             if ($excluded === $isExcluded) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    $excluded ? 'already_excluded' : 'not_excluded',
                     $excluded ? 'Record is already excluded' : 'Record is not excluded',
                     Response::HTTP_CONFLICT,
                     ['code' => $excluded ? 'already_excluded' : 'not_excluded', 'record_id' => $recordId],
@@ -111,7 +112,8 @@ class RecordExclusionService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'record_exclusion_failed',
                 'Failed to ' . ($excluded ? 'exclude' : 'include') . ' record: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'recordId' => $recordId]

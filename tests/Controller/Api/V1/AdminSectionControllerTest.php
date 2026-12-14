@@ -9,6 +9,7 @@ namespace App\Tests\Controller\Api\V1;
 
 use Symfony\Component\HttpFoundation\Response;
 use App\Repository\StyleRepository;
+use App\Service\CMS\Admin\BundleEnvelope;
 use App\Tests\Controller\Api\V1\Traits\ManagesTestPagesTrait; // Add the trait
 
 /**
@@ -27,9 +28,9 @@ class AdminSectionControllerTest extends BaseControllerTest
     // Baseline style/field ids (seeded by the Mantine style migrations).
     private const DEFAULT_STYLE_ID_1 = 112; // alert style (has content + property fields)
     private const DEFAULT_STYLE_ID_2 = 134; // card style
-    private const TITLE_FIELD_ID = 287; // content field (display=1, belongs to alert)
-    private const CSS_FIELD_ID = 265; // radius property field (display=0, belongs to alert)
-    private const CLOSABLE_FIELD_ID = 408; // closable property field (display=0 checkbox, belongs to alert)
+    private const TITLE_FIELD_ID = 287; // content field (translatable=1, belongs to alert)
+    private const CSS_FIELD_ID = 265; // radius property field (translatable=0, belongs to alert)
+    private const CLOSABLE_FIELD_ID = 408; // closable property field (translatable=0 checkbox, belongs to alert)
 
     private ?int $testSectionId = null; // Will store the ID of a test section for child section tests
 
@@ -546,15 +547,15 @@ class AdminSectionControllerTest extends BaseControllerTest
 
         // Mobile rendering plan 6.4: every section field carries a backend-derived
         // `scope` that the CMS groups by; it is computed from translatability
-        // (display) and the platform prefix via the single backend derivation.
+        // (translatable) and the platform prefix via the single backend derivation.
         foreach ($dataData->fields as $field) {
             $fieldObj = $this->asObject($field);
             $this->assertTrue(property_exists($fieldObj, 'scope'), 'Section field is missing the scope property');
-            $this->assertTrue(property_exists($fieldObj, 'display'), 'Section field is missing the display property');
+            $this->assertTrue(property_exists($fieldObj, 'translatable'), 'Section field is missing the translatable property');
             $name = $this->asString($fieldObj->name, 'Section field name must be a string');
-            $display = $fieldObj->display ? 1 : 0;
-            $expectedScope = StyleRepository::deriveFieldScope($name, $display);
-            $this->assertSame($expectedScope, $fieldObj->scope, "Scope for section field '{$name}' (display={$display}) must match the central derivation");
+            $translatable = $fieldObj->translatable === true;
+            $expectedScope = StyleRepository::deriveFieldScope($name, $translatable);
+            $this->assertSame($expectedScope, $fieldObj->scope, "Scope for section field '{$name}' (translatable=" . ($translatable ? '1' : '0') . ") must match the central derivation");
         }
 
         // Validate languages array (may be empty if no translations exist)
@@ -710,7 +711,7 @@ class AdminSectionControllerTest extends BaseControllerTest
                 'contentFields' => [
                     [
                         'fieldId' => self::TITLE_FIELD_ID,
-                        'languageId' => 2,
+                        'languageId' => 1,
                         'value' => 'Updated content text'
                     ]
                 ],
@@ -898,7 +899,7 @@ class AdminSectionControllerTest extends BaseControllerTest
                 'contentFields' => [
                     [
                         'fieldId' => 999, // Non-existent field ID
-                        'languageId' => 2,
+                        'languageId' => 1,
                         'value' => 'This should fail'
                     ]
                 ],
@@ -924,7 +925,8 @@ class AdminSectionControllerTest extends BaseControllerTest
             
             $responseData = $this->decodeArray();
             $this->assertArrayHasKey('error', $responseData, 'Response should have error key');
-            $this->assertStringContainsString('do not belong to style', $this->asString($responseData['error']), 'Error message should mention invalid fields');
+            $this->assertSame('fields_not_in_style', $responseData['error']);
+            $this->assertStringContainsString('do not belong to style', $this->asString($responseData['message']), 'Error message should mention invalid fields');
         } finally {
             // Clean up: delete the test section
             $this->client->request(
@@ -980,23 +982,25 @@ class AdminSectionControllerTest extends BaseControllerTest
             $dataArr = $this->asArray($responseData['data']);
             $this->assertArrayHasKey('sectionsData', $dataArr);
             
-            // The export envelope wraps the section list under data.sectionsData.
-            $sectionsData = $this->asList($dataArr['sectionsData']);
+            // The export is a section bundle (data.sectionsData): the envelope around the section nodes.
+            $bundle = $this->asArray($dataArr['sectionsData']);
+            $this->assertSame(BundleEnvelope::FORMAT_SECTION, $bundle['format'] ?? null);
+            $this->assertSame(BundleEnvelope::VERSION, $bundle['version'] ?? null);
+            $sectionsData = $this->asList($bundle['sections'] ?? null);
             $this->assertNotEmpty($sectionsData, 'Export should contain at least one section');
             
-            // Verify the minimized export shape (docs/section-export-import.md):
-            // section_name + style_name are always present; fields/children are
-            // omitted when empty.
+            // Verify the minimized export shape (docs/section-export-import.md): section_name + style_name are
+            // always present; properties, texts and children are omitted when empty.
             foreach ($sectionsData as $sectionDataRaw) {
                 $sectionData = $this->asArray($sectionDataRaw);
                 $this->assertArrayHasKey('section_name', $sectionData);
                 $this->assertArrayHasKey('style_name', $sectionData);
-                if (array_key_exists('fields', $sectionData)) {
-                    $this->assertIsArray($sectionData['fields']);
+                foreach (['properties', 'texts', 'children'] as $key) {
+                    if (array_key_exists($key, $sectionData)) {
+                        $this->assertIsArray($sectionData[$key], "$key is a map or a list.");
+                    }
                 }
-                if (array_key_exists('children', $sectionData)) {
-                    $this->assertIsArray($sectionData['children']);
-                }
+                $this->assertArrayNotHasKey('fields', $sectionData, 'A section node holds properties and texts, no "fields".');
             }
             
         } finally {
@@ -1054,19 +1058,22 @@ class AdminSectionControllerTest extends BaseControllerTest
             $dataArr = $this->asArray($responseData['data']);
             $this->assertArrayHasKey('sectionsData', $dataArr);
             
-            $sectionsData = $this->asList($dataArr['sectionsData']);
+            $bundle = $this->asArray($dataArr['sectionsData']);
+            $this->assertSame(BundleEnvelope::FORMAT_SECTION, $bundle['format'] ?? null);
+            $this->assertSame(BundleEnvelope::VERSION, $bundle['version'] ?? null);
+            $sectionsData = $this->asList($bundle['sections'] ?? null);
             $this->assertNotEmpty($sectionsData, 'Export should contain the section');
             
             // Verify the minimized export shape (docs/section-export-import.md).
             $sectionData = $this->asArray($sectionsData[0]);
             $this->assertArrayHasKey('section_name', $sectionData);
             $this->assertArrayHasKey('style_name', $sectionData);
-            if (array_key_exists('fields', $sectionData)) {
-                $this->assertIsArray($sectionData['fields']);
+            foreach (['properties', 'texts', 'children'] as $key) {
+                if (array_key_exists($key, $sectionData)) {
+                    $this->assertIsArray($sectionData[$key], "$key is a map or a list.");
+                }
             }
-            if (array_key_exists('children', $sectionData)) {
-                $this->assertIsArray($sectionData['children']);
-            }
+            $this->assertArrayNotHasKey('fields', $sectionData, 'A section node holds properties and texts, no "fields".');
             
         } finally {
             // Clean up - delete the test section
@@ -1090,20 +1097,16 @@ class AdminSectionControllerTest extends BaseControllerTest
         $token = $this->getAdminAccessToken();
         $pageId = $this->homePageId();
         
-        // Prepare test sections data for import (simplified format)
+        // Prepare test sections data for import: the nodes of a 3.0 section bundle
         $sectionsData = [
             [
                 'section_name' => 'qa-imported-test-section',
                 'style_name' => 'alert', // Seeded style with a translatable 'content' field
-                'fields' => [
-                    'content' => [
-                        'en-GB' => [
-                            'content' => 'Test Title'
-                        ]
-                    ]
+                'texts' => [
+                    'content' => ['en-GB' => 'Test Title'],
                 ],
-                'children' => []
-            ]
+                'children' => [],
+            ],
         ];
         
         // Import sections to the page
@@ -1113,7 +1116,7 @@ class AdminSectionControllerTest extends BaseControllerTest
             [],
             [],
             ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
-            (string) json_encode(['sections' => $sectionsData])
+            (string) json_encode(['format' => BundleEnvelope::FORMAT_SECTION, 'version' => BundleEnvelope::VERSION, 'sections' => $sectionsData])
         );
         
         $response = $this->client->getResponse();
@@ -1144,38 +1147,37 @@ class AdminSectionControllerTest extends BaseControllerTest
     }
 
     /**
-     * A translation entry of an import holds `content` and nothing else: the retired SelfHelp 1 `meta` key is refused
-     * like any other unknown key (by the request schema, naming the key).
+     * A text of a section node is one string per locale. The shape of SelfHelp 1, an entry that is an object with
+     * `content` and `meta`, is refused by the request schema like any other value that is not a string.
      * @group admin
      * @group section-import
      */
-    public function testImportRefusesTheRetiredMetaKeyOfATranslationEntry(): void
+    public function testImportRefusesTheObjectShapeOfATextEntry(): void
     {
         $answer = $this->importRefusalOf(['content' => ['en-GB' => ['content' => 'Test Title', 'meta' => null]]]);
 
-        $this->assertStringContainsString('meta', $answer, 'The refusal names the retired key.');
+        $this->assertStringContainsString('en-GB', $answer, 'The refusal names the entry.');
     }
 
     /**
-     * An entry without a text (`content` missing or null) is refused as well: there is no value to import.
+     * A text that is not a string (null, a number, a list, an empty object) is refused as well: there is no text to import.
      * @group admin
      * @group section-import
      */
-    public function testImportRefusesATranslationEntryWithoutAText(): void
+    public function testImportRefusesATextThatIsNotAString(): void
     {
-        foreach ([['en-GB' => ['content' => null]], ['en-GB' => ['meta' => 'x']], ['en-GB' => new \stdClass()]] as $locales) {
+        foreach ([['en-GB' => null], ['en-GB' => 5], ['en-GB' => ['a']], ['en-GB' => new \stdClass()]] as $locales) {
             $this->importRefusalOf(['content' => $locales]);
         }
     }
 
     /**
-     * Post one `alert` section with the given fields to the import of the home page, expect the refusal of the request
-     * schema and return the answer. The status is only asserted to be an error: the section import controllers
-     * answer a failed request validation with their catch-all 500 today (F278), which this test does not pin.
+     * Post one `alert` section with the given texts to the import of the home page, expect the refusal of the request
+     * schema (code `request_invalid`, the schema and its errors in the answer) and return the raw answer.
      *
-     * @param array<string, mixed> $fields
+     * @param array<string, mixed> $texts
      */
-    private function importRefusalOf(array $fields): string
+    private function importRefusalOf(array $texts): string
     {
         $token = $this->getAdminAccessToken();
 
@@ -1185,19 +1187,24 @@ class AdminSectionControllerTest extends BaseControllerTest
             [],
             [],
             ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'CONTENT_TYPE' => 'application/json'],
-            (string) json_encode(['sections' => [[
-                'section_name' => 'qa-import-entry-shape',
-                'style_name' => 'alert',
-                'fields' => $fields,
-                'children' => [],
-            ]]])
+            (string) json_encode([
+                'format' => BundleEnvelope::FORMAT_SECTION,
+                'version' => BundleEnvelope::VERSION,
+                'sections' => [[
+                    'section_name' => 'qa-import-entry-shape',
+                    'style_name' => 'alert',
+                    'texts' => $texts,
+                    'children' => [],
+                ]],
+            ])
         );
 
         $response = $this->client->getResponse();
         $this->assertGreaterThanOrEqual(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), 'The import must be refused: ' . $response->getContent());
-        $error = $this->asString($this->decodeArray()['error'] ?? null, 'The answer carries the error text.');
-        $this->assertStringContainsString('requests/section/import_sections', $error, 'The request schema refused it.');
+        $this->assertSame('request_invalid', $this->decodeArray()['error'] ?? null, 'The request schema refused it: ' . $response->getContent());
+        $answer = (string) $response->getContent();
+        $this->assertStringContainsString('requests\/section\/import_sections', $answer, 'The answer names the refusing schema.');
 
-        return $error;
+        return $answer;
     }
 }

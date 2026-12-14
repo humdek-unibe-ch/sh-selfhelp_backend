@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 backend `0.1.33+`.
+Applies to: TPF Workbench backend `0.1.33+`.
 Last verified: 2026-12-08 (the tracker reads the request through the request context); 2026-11-30.
 Source of truth: `src/Controller/Api/V1/Admin/AdminAnalyticsController.php`, `src/Service/CMS/Admin/AdminAnalyticsService.php`, `src/Service/CMS/Frontend/PageViewTrackerService.php`, schemas under `config/schemas/api/v1/responses/admin/analytics/`, and migrations `Version20260710092337` / `Version20260710093046`.
 
@@ -119,7 +119,7 @@ receive `403`; the frontend hides the dashboard widgets via
 
 ## Consumers
 
-- Frontend `/admin` dashboard (`sh-selfhelp_frontend`
+- Frontend `/admin` dashboard (`tpfwb-frontend`
   `src/app/components/cms/dashboard/`, hooks `useAdminAnalytics.ts`).
 
 ## Tests

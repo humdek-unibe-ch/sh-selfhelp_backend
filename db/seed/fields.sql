@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `fields`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `fields`. One statement, one row per line, ids fixed.
 INSERT INTO `fields` (`id`, `name`, `id_field_types`, `display`, `config`) VALUES
 (1, 'label_user', 1, 1, NULL),
 (2, 'label_pw', 1, 1, NULL),

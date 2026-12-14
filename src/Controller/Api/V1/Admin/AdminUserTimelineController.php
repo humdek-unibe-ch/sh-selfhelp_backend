@@ -49,7 +49,7 @@ class AdminUserTimelineController extends AbstractController
         try {
             $callerId = $this->userContext->getCurrentUser()?->getId();
             if ($callerId === null) {
-                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+                return $this->responseFormatter->formatError('user_not_authenticated', Response::HTTP_UNAUTHORIZED, message: 'User not authenticated');
             }
 
             // The page holds no entities, and an event with no references or links must stay `{}` (not `[]`): the

@@ -16,12 +16,13 @@ use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\PageAclGroup;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Repository\SectionRepository;
 use App\Service\ACL\ACLService;
 use App\Tests\Support\QaKernelTestCase;
+use Doctrine\DBAL\ArrayParameterType;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
 
 /**
@@ -39,7 +40,7 @@ use PHPUnit\Framework\Attributes\Group as TestGroup;
  *   - that child's CMS `name` is `qa_message` (the DOM `name` the spec fills);
  *   - the form carries a non-empty `alert_success` (what makes the spec's
  *     "Success" alert appear);
- *   - the seeded `subject` group — and therefore qa.user@selfhelp.test —
+ *   - the seeded `subject` group — and therefore qa.user@tpfwb.test —
  *     can both view (select) and submit (insert) the page.
  *
  * @group smoke
@@ -105,6 +106,16 @@ final class QaFrontendGoldenFixtureSmokeTest extends QaKernelTestCase
         self::assertNotSame('', (string) $this->fieldContent($formSection, 'alert_success'),
             'The form must seed a non-empty alert_success so the success alert renders.');
 
+        // Every stored property is a field of its style, so the page survives its own export and import.
+        $strays = $this->em->getConnection()->fetchFirstColumn(
+            'SELECT f.name FROM section_properties sp INNER JOIN fields f ON f.id = sp.id_fields INNER JOIN sections s ON s.id = sp.id_sections
+             LEFT JOIN rel_fields_styles rfs ON rfs.id_styles = s.id_styles AND rfs.id_fields = sp.id_fields
+             WHERE sp.id_sections IN (:sections) AND rfs.id_fields IS NULL',
+            ['sections' => [(int) $formSection->getId(), (int) $inputSection->getId()]],
+            ['sections' => ArrayParameterType::INTEGER],
+        );
+        self::assertSame([], $strays, 'A seeded property that is no field of its style makes the page fail its own import.');
+
         // The subject group ACL row grants see (and so form use).
         $subjectGroup = $this->em->getRepository(Group::class)->findOneBy(['name' => 'subject']);
         self::assertInstanceOf(Group::class, $subjectGroup);
@@ -125,28 +136,23 @@ final class QaFrontendGoldenFixtureSmokeTest extends QaKernelTestCase
     }
 
     /**
-     * Read the first stored content for a section field by field name (any
-     * language), or '' when the field has no translation row.
+     * Read the stored content of a section field by field name: its property, or else its first text (any
+     * language), or '' when the field has no value.
      */
     private function fieldContent(Section $section, string $fieldName): string
     {
-        $rows = $this->em->getRepository(SectionsFieldsTranslation::class)
-            ->createQueryBuilder('sft')
-            ->select('sft.content')
-            ->leftJoin('sft.field', 'f')
-            ->where('sft.section = :section')
-            ->andWhere('f.name = :fieldName')
-            ->setParameter('section', $section)
-            ->setParameter('fieldName', $fieldName)
-            ->getQuery()
-            ->getScalarResult();
-
-        foreach ($rows as $row) {
-            if (is_array($row) && isset($row['content']) && is_string($row['content'])) {
-                return $row['content'];
-            }
+        $connection = $this->em->getConnection();
+        $property = $connection->fetchOne(
+            'SELECT sp.content FROM section_properties sp INNER JOIN fields f ON f.id = sp.id_fields WHERE sp.id_sections = :section AND f.name = :name',
+            ['section' => (int) $section->getId(), 'name' => $fieldName],
+        );
+        if (is_string($property)) {
+            return $property;
         }
+        $text = $connection->fetchOne(
+            'SELECT content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':kind') . ' AND owner_id = :section AND text_key = :name ORDER BY id_languages LIMIT 1',
+            ['kind' => 'section', 'section' => (int) $section->getId(), 'name' => $fieldName],
+        );
 
-        return '';
-    }
-}
+        return is_string($text) ? $text : '';
+    }}

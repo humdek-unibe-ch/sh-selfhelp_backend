@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Action\ActionKeyService;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\QaKernelTestCase;
@@ -50,13 +51,13 @@ final class ActionVersionQueuedJobsTest extends QaKernelTestCase
 
     private function currentVersion(int $actionId): int
     {
-        return self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE kind = :kind AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
+        return self::coerceInt($this->db()->fetchOne('SELECT MAX(version) FROM revisions WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind') . ' AND item_id = :id', ['kind' => 'action', 'id' => $actionId]));
     }
 
     private function storedSubject(int $actionId): string
     {
         return self::coerceString($this->db()->fetchOne(
-            'SELECT content FROM action_translations WHERE id_actions = :id AND translation_key = :key',
+            "SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = :id AND text_key = :key",
             ['id' => $actionId, 'key' => ActionKeyService::textKey(self::BLOCK, self::JOB, null, 'subject')],
         ));
     }

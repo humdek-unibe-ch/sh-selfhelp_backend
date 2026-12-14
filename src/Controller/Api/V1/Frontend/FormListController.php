@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace App\Controller\Api\V1\Frontend;
 
-use App\Entity\Language;
 use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Http\FileResponse;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListContextResolver;
 use App\Service\CMS\FormList\FormListCurrentFileService;
@@ -179,7 +179,7 @@ class FormListController extends AbstractController
             $from = $this->optionalInt($query, 'from', 0);
             $to = $this->optionalInt($query, 'to', 0);
             if ($from < 1 || $to < 1) {
-                throw new ServiceException('`from` and `to` are version numbers.', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::keyed('invalid_version_range', 'server.form_list.invalid_version_range', Response::HTTP_BAD_REQUEST);
             }
 
             return $this->personal($this->responses->formatSuccess(
@@ -225,7 +225,7 @@ class FormListController extends AbstractController
 
     /**
      * An uploaded file of an old version. Query: `page_id`, `file_language`
-     * (the language of the stored value, default 1), `index` (position in a
+     * (the language of the stored value, default none), `index` (position in a
      * multi-file field, default 0). Access is the history access of the record;
      * a version's file is never public.
      */
@@ -239,7 +239,7 @@ class FormListController extends AbstractController
                 $record_id,
                 $version,
                 $field_key,
-                $this->optionalInt($query, 'file_language', Language::INDEPENDENT_ID),
+                $this->optionalInt($query, 'file_language', DataQuery::NO_LANGUAGE),
                 $this->optionalInt($query, 'index', 0),
             );
 
@@ -275,7 +275,7 @@ class FormListController extends AbstractController
             );
             $row = $this->boundary->find($ctx, $record_id);
             if ($row === null) {
-                throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+                throw ServiceException::keyed('file_not_found', 'server.form_list.file_not_found', Response::HTTP_NOT_FOUND);
             }
             $file = $this->currentFiles->fileFromRow(
                 $ctx,
@@ -321,8 +321,9 @@ class FormListController extends AbstractController
 
     private function invalidRoute(): ServiceException
     {
-        return new ServiceException(
-            '`route` must name route parameters with text values, like route[record_id]=7.',
+        return ServiceException::keyed(
+            'invalid_route',
+            'server.form_list.invalid_route',
             Response::HTTP_BAD_REQUEST,
             ['reason' => 'invalid_route', 'parameter' => 'route'],
         );
@@ -341,7 +342,7 @@ class FormListController extends AbstractController
             return (int) $value;
         }
 
-        throw new ServiceException('`page_id` is required.', Response::HTTP_BAD_REQUEST);
+        throw ServiceException::keyed('page_id_required', 'server.form_list.page_id_required', Response::HTTP_BAD_REQUEST);
     }
 
     /**
@@ -357,7 +358,7 @@ class FormListController extends AbstractController
             return (int) $value;
         }
 
-        throw new ServiceException('`language_id` is a language id.', Response::HTTP_BAD_REQUEST);
+        throw ServiceException::keyed('invalid_language_id', 'server.form_list.invalid_language_id', Response::HTTP_BAD_REQUEST);
     }
 
     /**
@@ -373,7 +374,7 @@ class FormListController extends AbstractController
             return (int) $value;
         }
 
-        throw new ServiceException(sprintf('`%s` is a whole number.', $name), Response::HTTP_BAD_REQUEST);
+        throw ServiceException::keyed('whole_number', 'server.form_list.whole_number', Response::HTTP_BAD_REQUEST, null, ['name' => $name]);
     }
 
     /**
@@ -399,8 +400,9 @@ class FormListController extends AbstractController
         $value = $body['expected_version'] ?? null;
         if ($value === null) {
             if ($required) {
-                throw new ServiceException(
-                    'The version of the entry you are changing is required (expected_version).',
+                throw ServiceException::keyed(
+                    'expected_version_required',
+                    'server.form_list.expected_version_required',
                     Response::HTTP_BAD_REQUEST,
                     ['reason' => 'expected_version_required'],
                 );
@@ -412,7 +414,7 @@ class FormListController extends AbstractController
             return $value;
         }
 
-        throw new ServiceException('expected_version must be a whole number of 1 or more.', Response::HTTP_BAD_REQUEST, ['reason' => 'invalid_expected_version']);
+        throw ServiceException::keyed('invalid_expected_version', 'server.form_list.invalid_expected_version', Response::HTTP_BAD_REQUEST, ['reason' => 'invalid_expected_version']);
     }
 
     /**
@@ -462,10 +464,10 @@ class FormListController extends AbstractController
     private function fail(\Throwable $e): JsonResponse
     {
         if ($e instanceof RequestValidationException) {
-            return $this->responses->formatError('Validation failed', Response::HTTP_BAD_REQUEST, null, $e->getValidationErrors());
+            return $this->responses->formatError('validation_failed', Response::HTTP_BAD_REQUEST, null, $e->getValidationErrors(), messageKey: 'server.form_list.validation_failed');
         }
         if ($e instanceof \InvalidArgumentException) {
-            return $this->responses->formatError($e->getMessage(), Response::HTTP_BAD_REQUEST);
+            return $this->responses->formatError('invalid_request', Response::HTTP_BAD_REQUEST, messageKey: 'server.form_list.invalid_request');
         }
         if ($e instanceof ServiceException) {
             return $this->responses->formatException($e);

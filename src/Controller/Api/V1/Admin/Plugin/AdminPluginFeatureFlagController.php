@@ -17,7 +17,6 @@ use App\Service\JSON\JsonSchemaValidationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  *   GET  /admin/plugins/{pluginId}/feature-flags
@@ -69,10 +68,6 @@ final class AdminPluginFeatureFlagController extends AbstractController
 
     private function respondWithError(\Throwable $e): JsonResponse
     {
-        $status = $e->getCode();
-        if (!is_int($status) || $status < 100 || $status > 599) {
-            $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-        }
-        return $this->responseFormatter->formatError($e->getMessage(), $status);
+        return $this->responseFormatter->formatThrowable($e);
     }
 }

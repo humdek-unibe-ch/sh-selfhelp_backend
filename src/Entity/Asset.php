@@ -36,7 +36,7 @@ class Asset
     private string $uuid;
 
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_asset_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_asset_types', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private Lookup $assetType;
 
     #[ORM\ManyToOne(targetEntity: AssetFolder::class)]
@@ -59,9 +59,6 @@ class Asset
     /** SHA-256 of the file's bytes, to warn about identical uploads. */
     #[ORM\Column(name: 'content_hash', type: 'string', length: 64, nullable: true, options: ['fixed' => true])]
     private ?string $contentHash = null;
-
-    #[ORM\Column(name: 'alt', type: 'string', length: 500, nullable: true)]
-    private ?string $alt = null;
 
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable', options: ['default' => 'CURRENT_TIMESTAMP'])]
     private \DateTimeImmutable $createdAt;
@@ -168,18 +165,6 @@ class Asset
     public function setSize(?int $size): static
     {
         $this->size = $size;
-
-        return $this;
-    }
-
-    public function getAlt(): ?string
-    {
-        return $this->alt;
-    }
-
-    public function setAlt(?string $alt): static
-    {
-        $this->alt = $alt;
 
         return $this;
     }

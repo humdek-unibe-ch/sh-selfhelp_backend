@@ -18,7 +18,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Installed plugin record. One row per plugin id.
  *
  * Stable contract:
- *   - `pluginId` is the manifest id (kebab-case, e.g. `sh2-shp-survey-js`).
+ *   - `pluginId` is the manifest id (kebab-case, e.g. `tpfwb-pl-survey_js`).
  *   - `manifestJson` holds the cached full plugin.json so we never have to
  *     re-read the manifest from disk for hot paths.
  *   - `capabilitiesJson` is the capability set granted by the installer
@@ -45,7 +45,7 @@ class Plugin
     #[ORM\Column(type: Types::INTEGER)]
     private ?int $id = null;
 
-    #[ORM\Column(name: 'plugin_id', type: Types::STRING, length: 100, options: ['comment' => 'Plugin manifest id, e.g. sh2-shp-survey-js'])]
+    #[ORM\Column(name: 'plugin_id', type: Types::STRING, length: 100, options: ['comment' => 'Plugin manifest id, e.g. tpfwb-pl-survey_js'])]
     private string $pluginId;
 
     #[ORM\Column(name: 'name', type: Types::STRING, length: 255)]

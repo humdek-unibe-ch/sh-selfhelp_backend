@@ -37,6 +37,7 @@ final class DeletedMarker
         'data_cols',
         'data_rows',
         'cms_apps',
+        'languages',
     ];
 
     public function __construct(

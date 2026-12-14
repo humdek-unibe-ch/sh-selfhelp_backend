@@ -7,11 +7,11 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (removed an env variable no code reads).
 Source of truth: Plugin layer code and the schemas under this folder.
 
-SelfHelp v2 plugins ship their frontend code as **runtime-loaded ESM
+TPF Workbench v2 plugins ship their frontend code as **runtime-loaded ESM
 bundles**. The host frontend never imports a plugin's npm package at
 build time. Every plugin frontend bundle is fetched at boot via
 `await import(<url>)` and registered through the public Plugin SDK.
@@ -37,12 +37,12 @@ Every published `plugin.json` declares its runtime under
     "entrypoint": "dist/plugin.esm.js",
     "stylesheet": "dist/plugin.css",
     "format": "esm",
-    "devEntrypointUrl": "http://localhost:5174/sh2-shp-survey-js/plugin.esm.js"
+    "devEntrypointUrl": "http://localhost:5174/tpfwb-pl-survey_js/plugin.esm.js"
   }
 }
 ```
 
-- `entrypoint` — repo-relative path inside the .shplugin. The host
+- `entrypoint` — repo-relative path inside the .tpfwbplugin. The host
   publish/promote step rewrites this to the public URL of the served
   artifact (`/plugin-artifacts/<id>-<version>/plugin.esm.js`).
 - `stylesheet` — optional. The host runtime injects it with `integrity`
@@ -51,7 +51,7 @@ Every published `plugin.json` declares its runtime under
 - `devEntrypointUrl` — optional dev-server URL. The host uses this only
   for local development installs that come from a pasted local manifest
   (for example `install-local.mjs --symlink` or
-  `selfhelp:plugin:install <plugin.json>` on a dev host). Registry
+  `tpfwb:plugin:install <plugin.json>` on a dev host). Registry
   installs still pin the published runtime URL from the registry entry.
 
 ## Per-installation pin
@@ -65,7 +65,7 @@ The installed `Plugin` row stores the resolved URLs:
 | `frontend_runtime_integrity`      | resolved install source integrity                                 |
 | `frontend_runtime_format`         | resolved install source format                                    |
 
-`selfhelp.plugins.lock.json#plugins.<id>.frontend` mirrors the same
+`tpfwb.plugins.lock.json#plugins.<id>.frontend` mirrors the same
 fields. The lock file is the audit source the doctor compares against
 when checking for drift.
 
@@ -75,13 +75,13 @@ when checking for drift.
 | ------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `registry`                | Host-relative `/plugin-artifacts/<id>-<ver>/plugin.esm.js`                                       | The host. `InstallPluginHandler` invokes `PluginRuntimeArtifactFetcher` to download the absolute `https://…/artifacts/<id>-<ver>/plugin.esm.js` from the registry, verify its SHA-256 against `expectedChecksums.frontendEsm` (signed by the publisher), fetch the sibling `SHA256SUMS` manifest, verify it is anchored to the same signed entry hash, then download every listed code-split chunk and verify each chunk's SHA-256 before promoting the whole tree into `public/plugin-artifacts/<id>-<ver>/`. |
 | `url`                     | Host-relative `/plugin-artifacts/<id>-<ver>/plugin.esm.js`                                       | The host. Same flow as `registry` — fetcher reads `resolved.runtime.entrypointUrl`, verifies the checksum + SHA256SUMS-listed chunks, promotes the whole tree to the host.                                                                                                                                                  |
-| `archive` (`.shplugin`)   | Host-relative `/plugin-artifacts/<id>-<ver>/plugin.esm.js`                                       | The host. `PluginArchivePromoter` promotes the archive's `artifacts/` tree (entry + stylesheet + every code-split chunk) out of the staging dir into `public/plugin-artifacts/<id>-<ver>/`. SHA256SUMS in the archive is validated by `PluginArchiveValidator` before promotion.                                              |
+| `archive` (`.tpfwbplugin`)   | Host-relative `/plugin-artifacts/<id>-<ver>/plugin.esm.js`                                       | The host. `PluginArchivePromoter` promotes the archive's `artifacts/` tree (entry + stylesheet + every code-split chunk) out of the staging dir into `public/plugin-artifacts/<id>-<ver>/`. SHA256SUMS in the archive is validated by `PluginArchiveValidator` before promotion.                                              |
 | `paste` (development)     | Whatever the manifest's `frontend.runtime.devEntrypointUrl` declares (e.g. `http://localhost:5174/<id>/plugin.esm.js`) | The plugin author's dev workflow (`install-local.mjs --symlink`). No download — Vite serves the bundle from the dev server with live reload.                                                                                                                                                                                |
 
 Every non-dev install ends up serving the bundle from
-`/plugin-artifacts/<id>-<ver>/` on the SelfHelp host. This is
+`/plugin-artifacts/<id>-<ver>/` on the TPF Workbench host. This is
 **mandatory** because plugin ESM bundles emit host-only imports like
-`/api/plugins/runtime-shim/react` and `/api/plugins/runtime-shim/@selfhelp/shared/plugin-sdk`,
+`/api/plugins/runtime-shim/react` and `/api/plugins/runtime-shim/@tpfwb/shared/plugin-sdk`,
 which the browser resolves against the importing module's origin.
 Serving the bundle from a CDN (or directly from GitHub Pages) would
 make those internal imports resolve to the CDN origin and 404, so the
@@ -128,12 +128,12 @@ that was produced by the build. `PluginRuntimeArtifactFetcher` does:
 The publish script (`scripts/publish-to-registry.mjs`) re-emits a
 stripped-down `SHA256SUMS` for the registry artifacts dir (bare
 filenames, no archive-root prefix, frontend lines only) so the host
-parser does not have to know anything about the `.shplugin` archive
+parser does not have to know anything about the `.tpfwbplugin` archive
 layout.
 
 ## Host runtime loader
 
-`sh-selfhelp_frontend/src/app/components/frontend/plugin-runtime/PluginRuntime.ts`
+`tpfwb-frontend/src/app/components/frontend/plugin-runtime/PluginRuntime.ts`
 boots once per app load. For each plugin in the manifest:
 
 1. If `frontend_runtime_url` is missing → warn + skip (typically a
@@ -161,20 +161,20 @@ need to hand-edit CSP rules.
 
 For local dev with a plugin Vite dev server the development build must allow
 the dev server's origin in its CSP. (An earlier version of this page named a
-`SELFHELP_PLUGIN_DEV_ORIGINS` variable; no code reads it, checked 2026-11-30.)
+`TPFWB_PLUGIN_DEV_ORIGINS` variable; no code reads it, checked 2026-11-30.)
 
 ## Dev workflow
 
 ```bash
 # One-time attach/register from the plugin checkout:
-cd plugins/sh2-shp-survey-js
+cd plugins/tpfwb-pl-survey_js
 node scripts/install-local.mjs --symlink
 
 # Plugin terminal:
 npm --prefix frontend run dev:runtime
 
 # Host terminal (no rebuild needed for plugin UI edits):
-cd sh-selfhelp_frontend
+cd tpfwb-frontend
 npm run dev
 ```
 
@@ -191,7 +191,7 @@ When the plugin's source changes:
 2. `npm --prefix frontend run dev:runtime` boots a Vite middleware
    server that transforms `src/index.ts` on demand (no full library
    rebuild between edits), serves the bundle at the declared dev URL,
-   exposes the `__selfhelp_plugin_reload` SSE endpoint, and proxies
+   exposes the `__tpfwb_plugin_reload` SSE endpoint, and proxies
    `/api/plugins/runtime-shim/*` back to the Next.js host so bare
    specifiers like `react` and `@mantine/core` resolve to the host's
    singleton modules — not a second copy from the plugin's own
@@ -206,6 +206,6 @@ When the plugin's source changes:
    re-register cleanly.
 
 The full singleton list the host shims to plugin bundles lives in
-`@selfhelp/shared/plugin-sdk` under `PLUGIN_RUNTIME_SHIM_SPECIFIERS`.
+`@tpfwb/shared/plugin-sdk` under `PLUGIN_RUNTIME_SHIM_SPECIFIERS`.
 Both the plugin's Vite build and the host's `/api/plugins/runtime-shim/*`
 allowlist read from that constant, so they cannot drift.

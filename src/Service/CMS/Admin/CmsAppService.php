@@ -348,7 +348,8 @@ final class CmsAppService extends BaseService
             if ($exceptPageId !== null && $existing->getId() === $exceptPageId) {
                 continue;
             }
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'cms_app_role_taken',
                 sprintf('CMS app "%s" already has a page with role "%s".', $app->getSlug(), $role),
                 Response::HTTP_CONFLICT
             );

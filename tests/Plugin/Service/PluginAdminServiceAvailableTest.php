@@ -45,7 +45,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[Group('plugin')]
 final class PluginAdminServiceAvailableTest extends TestCase
 {
-    private const BASE_URL = 'https://registry.selfhelp.test';
+    private const BASE_URL = 'https://registry.tpfwb.test';
 
     private function fixtureDir(): string
     {
@@ -54,12 +54,12 @@ final class PluginAdminServiceAvailableTest extends TestCase
 
     private function trustedVerifier(): PluginSignatureVerifier
     {
-        $seed = hash('sha256', 'selfhelp-dev-registry-signing-key-v1', true);
+        $seed = hash('sha256', 'tpfwb-dev-registry-signing-key-v1', true);
         $keypair = sodium_crypto_sign_seed_keypair($seed);
         $publicKey = sodium_crypto_sign_publickey($keypair);
 
         return new PluginSignatureVerifier(
-            ['selfhelp-dev-fixture' => base64_encode($publicKey)],
+            ['tpfwb-dev-fixture' => base64_encode($publicKey)],
             true,
             new NullLogger(),
             'test',
@@ -143,7 +143,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
         self::assertCount(1, $available);
         $entry = $this->arr($available[0]);
 
-        self::assertSame('sh2-shp-survey-js', $entry['pluginId']);
+        self::assertSame('tpfwb-pl-survey_js', $entry['pluginId']);
         self::assertFalse($entry['installed']);
         self::assertSame('0.2.0', $entry['latestVersion']);
         self::assertSame('0.1.0', $entry['latestCompatibleVersion']);
@@ -175,7 +175,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
         self::assertSame('latest-compatible', $byVersion['0.1.0']['state']);
         $registryEntry = $this->arr($byVersion['0.1.0']['registryEntry']);
         self::assertStringEndsWith(
-            'releases/plugins/sh2-shp-survey-js-0.1.0.json',
+            'releases/plugins/tpfwb-pl-survey_js-0.1.0.json',
             $this->str($registryEntry['releaseUrl']),
         );
         self::assertSame('humdek-public', $registryEntry['sourceName']);
@@ -196,7 +196,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
         self::assertFalse($entry['hasCompatibleVersion']);
         $compatError = $this->arr($entry['compatibilityError']);
         self::assertSame('plugin', $compatError['component']);
-        self::assertSame('sh2-shp-survey-js', $compatError['component_id']);
+        self::assertSame('tpfwb-pl-survey_js', $compatError['component_id']);
 
         // Both versions still listed, both incompatible.
         $versions = $this->arr($entry['versions']);
@@ -210,7 +210,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
     {
         // Installed 0.1.0, core 0.1.0: 0.2.0 exists but is incompatible -> the
         // newest-COMPATIBLE selection equals installed -> no update offered.
-        $installed = $this->installedPlugin('sh2-shp-survey-js', '0.1.0', pinned: false);
+        $installed = $this->installedPlugin('tpfwb-pl-survey_js', '0.1.0', pinned: false);
         $rows = $this->makeService('0.1.0', [$installed])->listAvailableUpdates();
 
         self::assertSame([], $rows);
@@ -220,18 +220,18 @@ final class PluginAdminServiceAvailableTest extends TestCase
     {
         // Same installed 0.1.0 but on core 0.2.0: now 0.2.0 is compatible and
         // strictly newer -> exactly one update row, selecting 0.2.0.
-        $installed = $this->installedPlugin('sh2-shp-survey-js', '0.1.0', pinned: false);
+        $installed = $this->installedPlugin('tpfwb-pl-survey_js', '0.1.0', pinned: false);
         $rows = $this->makeService('0.2.0', [$installed])->listAvailableUpdates();
 
         self::assertCount(1, $rows);
         $row = $this->arr($rows[0]);
-        self::assertSame('sh2-shp-survey-js', $row['pluginId']);
+        self::assertSame('tpfwb-pl-survey_js', $row['pluginId']);
         self::assertSame('0.1.0', $row['installedVersion']);
         self::assertSame('0.2.0', $row['availableVersion']);
         self::assertSame('minor', $row['diffKind']);
         $registryEntry = $this->arr($row['registryEntry']);
         self::assertStringEndsWith(
-            'releases/plugins/sh2-shp-survey-js-0.2.0.json',
+            'releases/plugins/tpfwb-pl-survey_js-0.2.0.json',
             $this->str($registryEntry['releaseUrl']),
         );
     }
@@ -282,7 +282,7 @@ final class PluginAdminServiceAvailableTest extends TestCase
     {
         // Pinned plugin on core 0.2.0 where a compatible newer version exists:
         // pinning (audit #52) freezes it -> no update row.
-        $installed = $this->installedPlugin('sh2-shp-survey-js', '0.1.0', pinned: true);
+        $installed = $this->installedPlugin('tpfwb-pl-survey_js', '0.1.0', pinned: true);
         $rows = $this->makeService('0.2.0', [$installed])->listAvailableUpdates();
 
         self::assertSame([], $rows);

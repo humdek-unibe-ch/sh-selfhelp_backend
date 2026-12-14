@@ -28,7 +28,7 @@ docker-compose*.yml
 .env.*
 *.pem
 config/jwt
-selfhelp.plugins.lock.json
+tpfwb.plugins.lock.json
 
 # Misc
 *.md

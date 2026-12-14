@@ -1,15 +1,15 @@
-# SH-Self-help Symfony Backend - Architecture Documentation
+# TPF Workbench Symfony Backend - Architecture Documentation
 
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `findLowestLiveLanguageId` / `findLiveLanguages`; ACL from `AclRepository::getUserAcl()`); 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
 > classes, tables and commands it names no longer exist (`BaseApiController`,
 > `AdminController`, `SectionController`, `LanguageAdminController`,
-> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../selfhelp_api.yaml`,
+> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../tpfwb_api.yaml`,
 > the tables `users_groups`, `codes_groups`, `styles_fields`, `user_activity`,
 > `users_2fa_codes`, `version`), and it predates roles, data access, the generic data
 > store, the revision journal and plugins. Read instead:
@@ -20,13 +20,13 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 
 ## Overview
 
-This document provides comprehensive technical documentation for the SH-Selfhelp Symfony Backend project.
+This document provides comprehensive technical documentation for the TPF Workbench Symfony Backend project.
 
 **For development patterns and best practices, see [DEVELOPMENT_GUIDE.md](./development-guide.md).**
 
 ## Project Overview and Architecture
 
-The SH-Selfhelp backend is a REST API server built with **Symfony 7.4** and **PHP 8.4+**. It implements a service-oriented architecture with clean separation of concerns, dynamic API routing, JWT-based authentication, and comprehensive JSON schema validation.
+The TPF Workbench backend is a REST API server built with **Symfony 7.4** and **PHP 8.4+**. It implements a service-oriented architecture with clean separation of concerns, dynamic API routing, JWT-based authentication, and comprehensive JSON schema validation.
 
 ### Core Principles
 * **Service-Oriented Architecture**: Business logic is encapsulated in services; controllers are thin delegates
@@ -252,7 +252,7 @@ All API responses follow a standardized format:
 
 ## JSON Schema Validation
 
-The SH-Selfhelp backend uses JSON Schema for validating all API requests and responses. This ensures consistent data structures, clear API contracts, and automatic validation with detailed error messages.
+The TPF Workbench backend uses JSON Schema for validating all API requests and responses. This ensures consistent data structures, clear API contracts, and automatic validation with detailed error messages.
 
 ### Schema Organization
 
@@ -337,8 +337,8 @@ Validation errors are automatically captured and returned in standardized format
 ```json
 {
     "status": 400,
-    "message": "Bad Request",
-    "error": "Validation failed",
+    "message": "Request validation failed",
+    "error": "request_invalid",
     "logged_in": true,
     "meta": { "version": "v1", "timestamp": "..." },
     "data": null,
@@ -352,7 +352,7 @@ Validation errors are automatically captured and returned in standardized format
 
 ### Core Dynamic Controller System (2025-05-21)
 
-The SH-Selfhelp Symfony backend uses a database-driven routing system as the core architectural component for handling API routes. Routes are defined in the database and loaded at runtime by a custom Symfony route loader, without requiring code changes for new endpoints.
+The TPF Workbench Symfony backend uses a database-driven routing system as the core architectural component for handling API routes. Routes are defined in the database and loaded at runtime by a custom Symfony route loader, without requiring code changes for new endpoints.
 
 **Key Components:**
 
@@ -408,7 +408,7 @@ The API supports versioning to maintain backward compatibility while evolving th
 API versions can be specified in two ways:
 
 1. **URL Path**: `/cms-api/v1/...`
-2. **Accept Header**: `Accept: application/vnd.self-help.v1+json`
+2. **Accept Header**: `Accept: application/vnd.tpfwb.v1+json`
 
 If no version is specified, the default version (v1) is used.
 
@@ -442,7 +442,7 @@ without rewriting it.
 
 ### JWT Authentication System
 
-The SH-Self-help backend uses JSON Web Tokens (JWT) for stateless API authentication. This system provides secure access control without maintaining server-side sessions.
+The TPF Workbench backend uses JSON Web Tokens (JWT) for stateless API authentication. This system provides secure access control without maintaining server-side sessions.
 
 #### Key Components:
 
@@ -500,7 +500,7 @@ Two client patterns are in active use:
 
 | Client                                                | Access token                  | Refresh token                | Notes                                                                              |
 |-------------------------------------------------------|-------------------------------|------------------------------|------------------------------------------------------------------------------------|
-| **Next.js frontend** (`sh-selfhelp_frontend`)         | `sh_auth` httpOnly cookie     | `sh_refresh` httpOnly cookie | Full Backend-for-Frontend proxy: browser JS never sees the JWT. All `/api/*` calls are server-side forwarded, and 401s from Symfony trigger a silent refresh and retry, transparent to the UI. |
+| **Next.js frontend** (`tpfwb-frontend`)         | `tpfwb_auth` httpOnly cookie     | `tpfwb_refresh` httpOnly cookie | Full Backend-for-Frontend proxy: browser JS never sees the JWT. All `/api/*` calls are server-side forwarded, and 401s from Symfony trigger a silent refresh and retry, transparent to the UI. |
 | **Third-party API consumers / mobile / Postman**      | In-memory / secure storage    | Secure storage               | Standard Bearer flow as described above.                                          |
 
 The system will automatically load and map the routes to the correct controllers.
@@ -523,7 +523,7 @@ Three moving parts:
    queues one `changed` notice with the tag `acl` per buffered user once the
    SQL has actually committed (so a rolled-back transaction never leaks a
    stale notification). The notice goes to the private per-user sync topic
-   `https://selfhelp.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
+   `https://tpfwb.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
    and is sent once when the request or job is done. The topic format is
    centralised in `App\Service\Mercure\MercureTopicResolver` so emitter and
    subscribers stay in lock-step.
@@ -631,7 +631,7 @@ If you encounter errors like `Unable to create a signed JWT from the given confi
 
 ### Overview
 
-The Self-help backend uses JSON Schema to validate all API requests and responses. This ensures consistency, enforces contracts between client and server, and provides clear error messages when validation fails.
+The TPF Workbench backend uses JSON Schema to validate all API requests and responses. This ensures consistency, enforces contracts between client and server, and provides clear error messages when validation fails.
 
 ### Schema Organization
 
@@ -743,9 +743,9 @@ class AdminPageController
 
 ```json
 {
-  "status": 422,
-  "message": "Validation Failed",
-  "error": "Request validation failed",
+  "status": 400,
+  "message": "Request validation failed",
+  "error": "request_invalid",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -908,7 +908,7 @@ use App\Service\Core\ApiResponseFormatter;
 
 ### Overview
 
-The Styles and Sections API provides endpoints for retrieving style information and creating sections on pages or within other sections. This API follows the standard patterns established for the Self-help backend, including JSON schema validation, standardized response envelopes, and database-driven routing.
+The Styles and Sections API provides endpoints for retrieving style information and creating sections on pages or within other sections. This API follows the standard patterns established for the TPF Workbench backend, including JSON schema validation, standardized response envelopes, and database-driven routing.
 
 ### Key Components
 
@@ -1180,19 +1180,18 @@ The BaseApiController provides several helper methods for consistent response fo
 
 ## Language Management API (2025-06-10)
 
-The Language Management API provides endpoints for managing system languages. It includes public routes for listing real languages (excluding the language-independent row) and admin routes for CRUD operations on languages.
+The Language Management API provides endpoints for managing system languages. It includes public routes for listing languages and admin routes for CRUD operations on languages.
 
 ### Key Components
 
 #### Entity and Repository
 
 - **Language Entity**: Represents a language in the system with fields: `id`, `locale`, `language`, and `csvSeparator`.
-- **LanguageRepository**: Provides methods to fetch all languages and all languages except the default one (ID > 1).
+- **LanguageRepository**: Provides methods to fetch live languages (`findLiveLanguages`, ids start at 1), all languages including marked (`findAllLanguages`), and the lowest live language id (`findLowestLiveLanguageId`).
 
 #### Service Layer
 
 - **LanguageService**: Encapsulates business logic for language CRUD operations.
-  - Prevents deletion or update of the language-independent row (ID = 1).
   - Uses `EntityUtil::convertEntityToArray` for consistent entity-to-array conversion.
   - Throws appropriate HTTP exceptions for error handling.
 
@@ -1250,7 +1249,7 @@ Comprehensive tests have been implemented for the language management functional
 - **LanguageServiceTest**: Unit tests for the LanguageService.
 - **LanguageControllerTest**: Functional tests for both public and admin language API endpoints.
 
-Tests cover successful operations, validation errors, and security restrictions (e.g., preventing deletion of the language-independent row).
+Tests cover successful operations, validation errors, and security restrictions (e.g., an unknown language id).
 
 ### API Response Schema Standardization (2025-06-11)
 
@@ -1500,9 +1499,9 @@ The system now supports retrieving page fields with their translations. This fun
 
 ### Key Components
 
-- **PagesFieldRepository**: A new repository that provides methods to fetch page fields with their translations
+- **PageFieldService::getPageWithFields()**: reads the page's fields: the words of a translatable field from `texts` (`TextStore`), a property from `page_properties` (`PropertyStore`)
 - **AdminPageService::getPageWithFields()**: Returns page data along with fields and translations
-- **AdminPageController::getPageFields()**: API endpoint that formats and returns the data
+- **AdminPageController::getPage()**: API endpoint (`GET /admin/pages/{page_id}`) that formats and returns the data
 
 ### Data Structure
 
@@ -1519,21 +1518,24 @@ The API returns data in the following format:
     "page_keyword": "about-us",
     "fields": [
       {
-        "id": 1,
+        "id": 22,
         "name": "title",
-        "type": "text",
-        "default_value": "About Us",
+        "title": "Page title",
+        "type": "markdown-inline",
+        "default_value": "",
         "help": "Main page title",
+        "config": null,
+        "translatable": true,
         "translations": [
           {
             "language_id": 1,
-            "language_code": "en",
-            "content": "About Us"
+            "language_code": "de-CH",
+            "content": "Über uns"
           },
           {
             "language_id": 2,
-            "language_code": "de",
-            "content": "Über uns"
+            "language_code": "en-GB",
+            "content": "About Us"
           }
         ]
       }
@@ -1542,9 +1544,11 @@ The API returns data in the following format:
 }
 ```
 
+The `fields` entry shows today's shape: `translatable: true` marks a text, which carries one `{ language_id, language_code, content }` per language; languages are numbered from 1 (`de-CH` = 1, `en-GB` = 2 here). The page header of this sample is shortened: the current answer, with `data.page`, is in [04-admin-pages-sections.md](../reference/api/04-admin-pages-sections.md).
+
 ### Implementation Details
 
-- Fields are fetched using a join query that combines data from `PagesField`, `Field`, and `PagesFieldsTranslation` entities
+- Fields are fetched using a join query that combines data from `Field`, `Text` and `PageProperty` entities
 - Translations are grouped by field for easy access
 - The response includes both the field metadata and all available translations
 
@@ -1552,8 +1556,8 @@ The API returns data in the following format:
 
 - The `getPageWithFields` API response is validated against a JSON schema defined in `config/schemas/api/v1/responses/admin/get_page_fields.json`
 - The schema extends the common response envelope and defines the structure for page data and fields array
-- Fields are categorized as either content fields (`display=1`) or property fields (`display=0`)
-- Content fields support multiple language translations, while property fields have a single language-independent value (`Language::INDEPENDENT_ID`)
+- Fields are categorized as either translatable fields (`translatable=1`, the words of the page, rows of `texts`) or property fields (`translatable=0`, one value without a language, rows of `page_properties`)
+- Translatable fields support multiple language translations, while a property field has a single value
 - The schema validation is performed by the `JsonSchemaValidationService` in the test environment
 
 ```php
@@ -1654,7 +1658,7 @@ The ACL system uses a repository for the query and the service for the cache, so
 
 1. **AclRepository**: Repository for efficient ACL queries
    - Located at `src/Repository/AclRepository.php`
-   - Calls the `get_user_acl` stored procedure
+   - Runs `getUserAcl()` as a repository query (no stored procedure since `Version20261211235651`, D270)
    - Holds no cache
 
 2. **ACLService**: Service for ACL operations
@@ -1799,7 +1803,7 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id`: int (PK)
 - `name`: string
 - `id_type`: int (FK to field_types) — legacy column name retained
-- `display`: bool
+- `translatable`: bool
 
 ### field_types
 - `id`: int (PK)
@@ -1887,11 +1891,10 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `default_value`: string (nullable)
 - `help`: text (nullable)
 
-### pages_fields_translation
-- `id_pages`: int (PK, FK to pages)
-- `id_fields`: int (PK, FK to fields)
-- `id_languages`: int (PK, FK to languages)
-- `content`: text
+### page_properties
+- `id_pages`: int (PK, FK to pages, cascades)
+- `id_fields`: int (PK, FK to fields, cascades)
+- `content`: mediumtext
 
 ### rel_pages_sections (relation: pure link)
 - `id_pages`: int (PK, FK to pages)
@@ -2001,11 +2004,19 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id_styles`: int (FK to styles)
 - `name`: string
 
-### sections_fields_translation
-- `id_sections`: int (PK, FK to sections)
-- `id_fields`: int (PK, FK to fields)
-- `id_languages`: int (PK, FK to languages)
-- `content`: text
+### section_properties
+- `id_sections`: int (PK, FK to sections, cascades)
+- `id_fields`: int (PK, FK to fields, cascades)
+- `content`: mediumtext
+
+### texts (the words of a section or a page, written only by `TextStore`)
+- `id`: bigint (PK)
+- `id_text_owner_kinds`: int (FK to lookups of the group `textOwnerKinds`, no `ON DELETE`: `section`, `page`, ...)
+- `owner_id`: bigint (no foreign key: the owner is a page or a section, as the owner kind says)
+- `text_key`: ascii_bin, at most 191 bytes (a field name, or `<field>.<id>[.<member>]` for a text of an item)
+- `id_languages`: int (FK to languages, cascades; never null)
+- `content`: mediumtext
+- `updated_at`: datetime; unique on `(id_text_owner_kinds, owner_id, text_key, id_languages)`
 
 ### rel_sections_hierarchy (relation: pure link, parent/child sections)
 - `id_parent_section`: int (PK, FK to sections)
@@ -2159,7 +2170,7 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id`: int (PK)
 - `name`: string (length 100)
 - `id_type`: int (FK to field_types) — legacy column name retained
-- `display`: bool (default 1)
+- `translatable`: bool
 
 ### field_types
 - `id`: int (PK)
@@ -2293,7 +2304,12 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
 - `id_user_types`: int (NOT NULL, no default, FK to lookups, `type_code='userTypes'`)
 
 
-### Canonical ACL Source: get_user_acl Stored Procedure
+### Canonical ACL Source: AclRepository::getUserAcl()
+
+- All access checks in Symfony use `AclRepository::getUserAcl($userId, $pageId)` (a repository query; no stored procedure since `Version20261211235651`, D270).
+- The query returns `acl_select` plus page columns (group grants union open-access pages).
+- Page ACL is the `select` bit only; the check is whether `acl_select` is `1`.
+- `ACLService` caches the rows (permissions category, user scope) through `cachedUserAcl()`; the boolean itself is never cached (F01).
 
 ### Global User Context Service
 - Use `App\Service\Auth\UserContextService` to get the current authenticated user entity anywhere in Symfony.
@@ -2304,21 +2320,6 @@ private function cachedUserAcl(int $userId, ?int $pageId = -1): array
   public function __construct(UserContextService $userContext) { ... }
   $user = $this->userContext->getCurrentUser();
   ```
-
-- All access checks in Symfony now use the stored procedure `get_user_acl(user_id, page_id)`.
-- The procedure returns acl_select plus page columns.
-- The access type (`select`, `insert`, `update`, `delete`) is mapped to the corresponding column.
-- The check is: if the column value is `1`, access is granted; otherwise, denied.
-- This matches the core logic from the legacy PHP implementation and is now the canonical approach for ACL in this project.
-- Example:
-  ```php
-  // In ACLService
-  $sql = 'CALL get_user_acl(:userId, :pageId)';
-  $stmt = $connection->prepare($sql);
-  $result = $stmt->executeQuery(['userId' => $userId, 'pageId' => $pageId])->fetchAssociative();
-  $hasAccess = ((int)$result['acl_select'] === 1); // for 'select' access
-  ```
-- This is documented in project memory for all contributors.
 
 ## Dynamic API Route Management
 
@@ -2354,17 +2355,17 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 ### How to Add a New Version (v2+)
 1. **Database**: Insert new routes into `api_routes` with `version = 'v2'` and update `controller`/`path` as needed.
 2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/...` (and `Admin/` subfolder for admin routes).
-3. **Routing Config**: In `config/routes/.../selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
+3. **Routing Config**: In `config/routes/.../tpfwb_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
     ```yaml
     # ── V2 API ROUTES ──
-    selfhelp_api_v2:
+    tpfwb_api_v2:
         resource: 'api_v2.yaml'
         prefix:   '/cms-api/v2'
-    selfhelp_api_v2_controllers:
+    tpfwb_api_v2_controllers:
         resource: ../../src/Controller/Api/V2/
         type: attribute
         prefix: '/cms-api/v2'
-    selfhelp_admin_v2_controllers:
+    tpfwb_admin_v2_controllers:
         resource: ../../src/Controller/Api/V2/Admin/
         type: attribute
         prefix: '/cms-api/v2/admin'
@@ -2495,7 +2496,7 @@ VALUES (
 
 - Returns all pages accessible to the current user, filtered by ACL and access type.
 - Business logic migrated from legacy NavigationApi::GET_all_routes().
-- Uses stored procedure `get_user_acl(:uid, -1)` to get all pages and user ACL in one call.
+- Uses `AclRepository::getUserAcl($userId, -1)` to get all pages and user ACL in one query.
 - Removes pages of the opposite access type (web/mobile), only returns pages with:
   - `acl_select` == 1
   - `id_actions` == 3 (published)
@@ -2504,7 +2505,7 @@ VALUES (
 - Implemented in Symfony:
   - Controller: `App\Controller\Api\V1\Frontend\PageController::getPages()`
   - Service: `App\Service\CMS\Frontend\PageService::getAllAccessiblePagesForUser()`
-  - Repository: `App\Repository\PageRepository::getLookupIdByCode()`
+  - Lookup: `App\Service\Core\LookupService::getLookupIdByCode()`
 - Returns JSON: `{ status: 'success', data: [ ...pages... ] }`
 - Follows REST and Symfony best practices.
 

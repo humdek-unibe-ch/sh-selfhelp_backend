@@ -86,8 +86,9 @@ final class PageRouteParamSyntaxTest extends QaWebTestCase
             self::fail('A route pattern with a token must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
-            self::assertStringContainsString('{param}', $e->getMessage());
-            self::assertStringContainsString('[a:slug]', $e->getMessage());
+            self::assertSame('invalid_route_pattern', $e->getMessage());
+            self::assertStringContainsString('{param}', $e->displayText());
+            self::assertStringContainsString('[a:slug]', $e->displayText());
         }
 
         $patterns = $this->db()->fetchFirstColumn('SELECT path_pattern FROM page_routes WHERE id_pages = :id', ['id' => $pageId]);

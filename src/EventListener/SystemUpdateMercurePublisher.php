@@ -30,7 +30,7 @@ use Symfony\Component\Mercure\Update;
  * the same row:
  *
  *   - the **CMS** creates the row (`requested`) when the admin submits, and
- *   - the **SelfHelp Manager** drains it and writes back each lifecycle state
+ *   - the **TPF Workbench Manager** drains it and writes back each lifecycle state
  *     (`accepted` → `backup_running` → … → `succeeded`/`failed`/`rolled_back`)
  *     plus `steps` + `progress_percent` through the manager loop.
  *

@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `rel_fields_styles`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `rel_fields_styles`. One statement, one row per line, ids fixed.
 INSERT INTO `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `help`, `disabled`, `hidden`, `title`) VALUES
 (1, 1, NULL, 'The placeholder in the email input field.', 0, 0, ''),
 (1, 2, NULL, 'The placeholder in the password input field.', 0, 0, ''),
@@ -44,7 +44,7 @@ INSERT INTO `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `hel
 (15, 616, NULL, 'The source URL of the image. For more information check https://mantine.dev/core/image', 0, 0, 'Source'),
 (15, 617, NULL, 'Alt text for the image for accessibility. For more information check https://mantine.dev/core/image', 0, 0, 'Alt Text'),
 (18, 8, NULL, 'Specifies the clickable text. If left empty the URL as specified in the field `url` will be used.', 0, 0, ''),
-(18, 27, NULL, 'Links can refer to elements within SelfHelp\nUse the following syntax to achieve this:\n - link to back (browser functionality) `#back`\n - link to the last unique visited page `#last_user_page`\n - link to asset `%asset_name`\n - link to page `#page_name`\n - link to anchor on page `#page_name#wrapper_name`\n - link to root_section on a nav_page `#nav_page_name/nav_section_name`\n - link to anchor on root_section on nav_page `#nav_page_name/nav_section_name#wrapper_name`\n \nPlease use relative paths unless the `url` is an external link.', 0, 0, ''),
+(18, 27, NULL, 'Links can refer to elements within Tpfwb\nUse the following syntax to achieve this:\n - link to back (browser functionality) `#back`\n - link to the last unique visited page `#last_user_page`\n - link to asset `%asset_name`\n - link to page `#page_name`\n - link to anchor on page `#page_name#wrapper_name`\n - link to root_section on a nav_page `#nav_page_name/nav_section_name`\n - link to anchor on root_section on nav_page `#nav_page_name/nav_section_name#wrapper_name`\n \nPlease use relative paths unless the `url` is an external link.', 0, 0, ''),
 (18, 86, NULL, 'If checked the link will be opened in a new tab. If unchecked the link will open in the current tab.', 0, 0, ''),
 (18, 243, '', 'Sets the margin of the Link component', 0, 0, 'Margin'),
 (27, 29, '1', NULL, 0, 0, ''),

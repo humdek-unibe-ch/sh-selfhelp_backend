@@ -7,22 +7,20 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
-use App\Entity\Page;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Routing\RouteConflictValidator;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\Core\BaseService;
+use App\Service\Text\PropertyStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Imports a bundle: validates it, then in one transaction creates every page, applies parents, content fields
- * and routes, imports the section trees, assigns the CMS app, relinks the owner tokens and columns, restores
- * the owned data tables, and retires the page caches. The steps of each job are the classes next to it:
- * {@see PageBundleOwnerTokens}, {@see PageBundleColumnRelinker}, {@see PageBundleDataTables},
+ * and routes, imports the section trees, assigns the CMS app, resolves the references and relinks the columns,
+ * restores the owned data tables, and retires the page caches. The steps of each job are the classes next to it:
+ * {@see BundleReferences}, {@see PageBundleColumnRelinker}, {@see PageBundleDataTables},
  * {@see PageBundleCmsApp}, {@see PageBundleRoutePrefix}.
  */
 class PageBundleImporter extends BaseService
@@ -41,7 +39,7 @@ class PageBundleImporter extends BaseService
         private readonly PageBundleValidator $validator,
         private readonly PageBundleCmsApp $cmsApp,
         private readonly PageBundleRoutePrefix $routePrefix,
-        private readonly PageBundleOwnerTokens $ownerTokens,
+        private readonly BundleReferences $references,
         private readonly PageBundleColumnRelinker $columnRelinker,
         private readonly PageBundleDataTables $dataTables,
     ) {
@@ -54,15 +52,16 @@ class PageBundleImporter extends BaseService
      *
      * @param array<string, mixed> $bundle
      * @param array<string, mixed> $options
-     * @return array{created:list<array{keyword:string, page_id:int}>}
+     * @return array{created:list<array{keyword:string, page_id:int}>, warnings:list<array{path:string, code:string, message:string}>}
+     * @throws ServiceException 400 `bundle_format`, `bundle_version`, `bundle_reference`; 422 for any other error of the bundle
      */
     public function importBundle(array $bundle, array $options = []): array
     {
         $validation = $this->validator->validateImport($bundle, $options);
-        // C10: translatable text under the language-independent row is refused first, naming the pages and fields.
-        TranslatableWriteGuard::assertNoRefusedIssues($validation['issues']);
+        $this->assertReferencesResolve($validation['issues']);
         if (!$validation['valid']) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'import_validation_failed',
                 'Import validation failed.',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 ['issues' => $validation['issues']]
@@ -83,6 +82,7 @@ class PageBundleImporter extends BaseService
         $accessGroups = $this->intListFromOption($options['accessGroups'] ?? null);
 
         $localeMap = $this->reader->buildLocaleMap();
+        $warnings = $this->warningsOf($validation['issues']);
 
         // A route prefix moves every bundle page to a new URL base, so the
         // bundle's own cross-page links (card "Open" links, entry-table
@@ -169,7 +169,10 @@ class PageBundleImporter extends BaseService
 
                 $sections = $this->reader->asSectionList($page['sections'] ?? null);
                 if ($sections !== []) {
-                    $imported = $this->sectionExportImportService->importSectionsToPage($pageId, $sections);
+                    // The bundle validation has listed what the sections skip, and the references are resolved below,
+                    // across all pages
+                    $sectionWarnings = [];
+                    $imported = $this->sectionExportImportService->importSectionsToPage($pageId, $sections, null, $sectionWarnings, false);
                     foreach ($imported as $importedSection) {
                         $newId = $importedSection['id'] ?? null;
                         if (!is_numeric($newId)) {
@@ -186,7 +189,8 @@ class PageBundleImporter extends BaseService
                 if ($cmsAppId !== null) {
                     $role = $this->asString($page['cms_app_role'] ?? '');
                     if (!CmsAppRole::isValid($role)) {
-                        throw new ServiceException(
+                        throw ServiceException::withText(
+                            'invalid_cms_app_role',
                             sprintf(
                                 'Page "%s" has invalid cms_app_role "%s". Allowed: %s.',
                                 $this->asString($page['keyword'] ?? $keyword),
@@ -202,14 +206,14 @@ class PageBundleImporter extends BaseService
                 $createdResult[] = ['keyword' => $keyword, 'page_id' => $pageId];
             }
 
-            // Pass 3: relink `@section:` owner tokens to the new section ids and
+            // Pass 3: resolve the `@section:` / `@table:` references to the new ids and
             // (optionally) restore the owned data tables + sample rows. The
-            // entry-table relink runs last: it needs the owner's data table row
-            // to exist so the field can point at its fresh numeric id.
-            $this->ownerTokens->relinkOwnerTokens($allNewSectionIds, $sourceNameToNewId);
+            // data_table relink runs after the restore: it needs the owner's data table row
+            // to exist so the property can point at its fresh numeric id.
+            $this->references->relinkDataConfigs($allNewSectionIds, $sourceNameToNewId);
             $this->dataTables->restoreDataTables($bundle, $sourceNameToNewId, $importData, $localeMap);
-            $this->ownerTokens->relinkEntryTableDataTables($allNewSectionIds, $sourceNameToNewId);
-            $this->columnRelinker->relinkEntryTableFieldsMap($allNewSectionIds, $sourceNameToNewId);
+            $this->references->relinkTableProperties($allNewSectionIds, $sourceNameToNewId);
+            $this->columnRelinker->relinkEntryTableColumns($allNewSectionIds);
             $this->columnRelinker->relinkListColumns($allNewSectionIds, $sourceNameToNewId);
 
             $importedCmsApp = null;
@@ -237,7 +241,7 @@ class PageBundleImporter extends BaseService
                 ->withCategory(CacheService::CATEGORY_PERMISSIONS)
                 ->invalidateCategory();
 
-            $result = ['created' => $createdResult];
+            $result = ['created' => $createdResult, 'warnings' => $warnings];
             if ($importedCmsApp !== null) {
                 $result['cms_app'] = $importedCmsApp;
             }
@@ -245,7 +249,8 @@ class PageBundleImporter extends BaseService
             return $result;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException(
+            throw $e instanceof ServiceException ? $e : ServiceException::withText(
+                'page_bundle_import_failed',
                 'Page bundle import failed: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous_exception' => $e->getMessage()]
@@ -342,6 +347,10 @@ class PageBundleImporter extends BaseService
     }
 
     /**
+     * The page fields of a bundle page as the page update takes them: one entry per text (a field and a language) and
+     * one per property (a field, no language). A field the page type does not have is skipped, as is a text in a
+     * locale this install does not have (the validation listed both).
+     *
      * @param array<string, mixed> $page
      * @param array<string, int> $fieldNameToId
      * @param array<string, int> $localeMap
@@ -350,41 +359,68 @@ class PageBundleImporter extends BaseService
     private function buildFieldEntries(array $page, array $fieldNameToId, array $localeMap): array
     {
         $entries = [];
-        $fields = is_array($page['fields'] ?? null) ? $page['fields'] : [];
-        foreach ($fields as $field) {
-            if (!is_array($field)) {
+
+        $texts = is_array($page['texts'] ?? null) ? $page['texts'] : [];
+        foreach ($texts as $name => $byLocale) {
+            $fieldId = $fieldNameToId[(string) $name] ?? null;
+            if ($fieldId === null || !is_array($byLocale)) {
                 continue;
             }
-            $name = $this->asString($field['name'] ?? '');
-            $fieldId = $fieldNameToId[$name] ?? null;
-            if ($fieldId === null) {
-                continue;
+            foreach ($byLocale as $locale => $content) {
+                $languageId = $localeMap[(string) $locale] ?? null;
+                if ($languageId !== null && is_string($content)) {
+                    $entries[] = ['fieldId' => $fieldId, 'languageId' => $languageId, 'content' => $content];
+                }
             }
-            $display = (bool) ($field['display'] ?? false);
-            $translations = is_array($field['translations'] ?? null) ? $field['translations'] : [];
-            foreach ($translations as $translation) {
-                if (!is_array($translation)) {
-                    continue;
-                }
-                $content = $translation['content'] ?? null;
-                $contentString = $content === null ? null : $this->asString($content);
-                $languageId = $display
-                    ? ($localeMap[$this->asString($translation['language_code'] ?? '')] ?? null)
-                    : Language::INDEPENDENT_ID;
-                if ($languageId === null) {
-                    continue;
-                }
-                $entries[] = [
-                    'fieldId' => $fieldId,
-                    'languageId' => $languageId,
-                    'content' => $contentString,
-                ];
+        }
+
+        $properties = is_array($page['properties'] ?? null) ? $page['properties'] : [];
+        foreach ($properties as $name => $value) {
+            $fieldId = $fieldNameToId[(string) $name] ?? null;
+            $content = BundlePropertyValue::toStored($value);
+            if ($fieldId !== null && $content !== null) {
+                $entries[] = ['fieldId' => $fieldId, 'languageId' => PropertyStore::NO_LANGUAGE, 'content' => $content];
             }
         }
 
         return $entries;
     }
 
+    /**
+     * Refuse the import when a reference of the bundle cannot be resolved: `400 bundle_reference`, listing every
+     * such reference with the page it stands on. Any other error of the bundle is reported by the caller as it was.
+     *
+     * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
+     * @throws ServiceException 400 `bundle_reference`
+     */
+    private function assertReferencesResolve(array $issues): void
+    {
+        $errors = [];
+        foreach ($issues as $issue) {
+            if ($issue['level'] === 'error' && $issue['code'] === BundleEnvelope::CODE_REFERENCE) {
+                $errors[] = ['path' => $issue['page_keyword'] ?? 'bundle', 'code' => $issue['code'], 'message' => $issue['message']];
+            }
+        }
+        if ($errors !== []) {
+            throw BundleEnvelope::referenceRefusal($errors, $this->warningsOf($issues));
+        }
+    }
+
+    /**
+     * @param list<array{level:string, code:string, message:string, page_keyword:?string}> $issues
+     * @return list<array{path:string, code:string, message:string}>
+     */
+    private function warningsOf(array $issues): array
+    {
+        $warnings = [];
+        foreach ($issues as $issue) {
+            if ($issue['level'] === 'warning') {
+                $warnings[] = ['path' => $issue['page_keyword'] ?? 'bundle', 'code' => $issue['code'], 'message' => $issue['message']];
+            }
+        }
+
+        return $warnings;
+    }
     /**
      * @param array<string, mixed> $page
      * @return list<array<string, mixed>>

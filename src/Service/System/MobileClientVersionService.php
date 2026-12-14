@@ -24,19 +24,19 @@ final class MobileClientVersionService
     private readonly string $recommended;
 
     public function __construct(
-        #[Autowire('%selfhelp_mobile_app_minimum_version_default%')] string $minimumDefault,
-        #[Autowire('%selfhelp_mobile_app_recommended_version_default%')] string $recommendedDefault,
-        #[Autowire('%selfhelp.mobile_app.minimum_version%')] string $minimumOverride,
-        #[Autowire('%selfhelp.mobile_app.recommended_version%')] string $recommendedOverride,
+        #[Autowire('%tpfwb_mobile_app_minimum_version_default%')] string $minimumDefault,
+        #[Autowire('%tpfwb_mobile_app_recommended_version_default%')] string $recommendedDefault,
+        #[Autowire('%tpfwb.mobile_app.minimum_version%')] string $minimumOverride,
+        #[Autowire('%tpfwb.mobile_app.recommended_version%')] string $recommendedOverride,
         private readonly MobileAppTextService $texts,
         #[Autowire(lazy: true)] private readonly PageService $pages,
         LoggerInterface $logger,
     ) {
         $this->minimum = self::raise(
-            $minimumDefault, $minimumOverride, 'SELFHELP_MOBILE_APP_MINIMUM_VERSION', $logger,
+            $minimumDefault, $minimumOverride, 'TPFWB_MOBILE_APP_MINIMUM_VERSION', $logger,
         );
         $recommended = self::raise(
-            $recommendedDefault, $recommendedOverride, 'SELFHELP_MOBILE_APP_RECOMMENDED_VERSION', $logger,
+            $recommendedDefault, $recommendedOverride, 'TPFWB_MOBILE_APP_RECOMMENDED_VERSION', $logger,
         );
         $this->recommended = self::compare($recommended, $this->minimum) < 0 ? $this->minimum : $recommended;
     }

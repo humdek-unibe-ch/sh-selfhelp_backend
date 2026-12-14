@@ -1,0 +1,1022 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Messages the server answers to visitors (the `message` of an answer, a field error's `message`), resolved in the
+# caller's language by the response layer. Admin messages stay English and are not listed here.
+texts:
+  - key: server.auth.invalid_credentials
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid credentials"
+  - key: server.form.not_available
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This field is not available."
+  - key: server.form.read_only
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This field cannot be changed."
+  - key: server.form.required
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This field is required."
+  - key: server.form.required_now
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This field is required now, so the earlier version without it cannot be restored."
+  - key: server.form.invalid
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This value is not valid."
+  - key: server.form.too_many_choices
+    format: text
+    audience: server
+    group: form
+    placeholders: [max]
+    required_placeholders: []
+    defaults:
+      en-GB: "Choose at most {{max}}."
+  - key: server.form.only_one
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Only one value is allowed."
+  - key: server.form.type_number
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not a number."
+  - key: server.form.type_date
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not a valid date (YYYY-MM-DD)."
+  - key: server.form.type_datetime
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not a valid date and time."
+  - key: server.form.type_boolean
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not a yes/no value."
+  - key: server.form.min
+    format: text
+    audience: server
+    group: form
+    placeholders: [min]
+    required_placeholders: []
+    defaults:
+      en-GB: "The value must be at least {{min}}."
+  - key: server.form.max
+    format: text
+    audience: server
+    group: form
+    placeholders: [max]
+    required_placeholders: []
+    defaults:
+      en-GB: "The value must be at most {{max}}."
+  - key: server.form.max_length
+    format: text
+    audience: server
+    group: form
+    placeholders: [max]
+    required_placeholders: []
+    defaults:
+      en-GB: "At most {{max}} characters."
+  - key: server.form.format_email
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not an email address."
+  - key: server.form.format_url
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not a web address."
+  - key: server.form.option
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This is not one of the offered choices."
+  - key: server.form.min_date
+    format: text
+    audience: server
+    group: form
+    placeholders: [date]
+    required_placeholders: []
+    defaults:
+      en-GB: "The date must not be before {{date}}."
+  - key: server.form.max_date
+    format: text
+    audience: server
+    group: form
+    placeholders: [date]
+    required_placeholders: []
+    defaults:
+      en-GB: "The date must not be after {{date}}."
+  - key: server.form.too_many_files
+    format: text
+    audience: server
+    group: form
+    placeholders: [max]
+    required_placeholders: []
+    defaults:
+      en-GB: "At most {{max}} files."
+  - key: server.form.file_type
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This type of file is not accepted here."
+  - key: server.form.invalid_form_data
+    format: text
+    audience: server
+    group: form
+    placeholders: [field, message]
+    required_placeholders: []
+    defaults:
+      en-GB: "The entry could not be saved: {{field}}: {{message}}"
+  - key: server.auth.access_token_missing
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No access token provided. Logout cannot be completed."
+  - key: server.auth.authentication_required
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Authentication required"
+  - key: server.auth.invalid_json
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid JSON payload."
+  - key: server.auth.invalid_language
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid language ID"
+  - key: server.auth.invalid_refresh_token
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid or expired refresh token."
+  - key: server.auth.invalid_refresh_token_json
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid JSON payload for refresh token."
+  - key: server.auth.invalid_verification_code
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid or expired verification code"
+  - key: server.auth.login_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred during login."
+  - key: server.auth.logout_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred during logout."
+  - key: server.auth.not_authenticated
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "User not authenticated"
+  - key: server.auth.refresh_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred while refreshing the token."
+  - key: server.auth.set_language_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while setting user language."
+  - key: server.auth.too_many_attempts
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Too many failed attempts. Please try again later."
+  - key: server.auth.too_many_reset_requests
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Too many reset requests. Please try again later."
+  - key: server.auth.two_factor_email_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to send 2FA email."
+  - key: server.auth.two_factor_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred during two-factor verification."
+  - key: server.auth.user_not_found
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "User not found"
+  - key: server.events.mercure_host_mismatch
+    format: text
+    audience: server
+    group: events
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Browser Mercure cookie mode requires MERCURE_PUBLIC_URL to use the same host as the API request host. Put the hub behind the same public host as the app/API."
+  - key: server.events.mercure_not_configured
+    format: text
+    audience: server
+    group: events
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Mercure JWT secret is not configured"
+  - key: server.form.delete_failed
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to delete form data or record not found"
+  - key: server.form.delete_forbidden
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You do not have permission to delete this entry."
+  - key: server.form.delete_not_bound
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This delete action is not bound to a data table."
+  - key: server.form.empty_form_data
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Form data cannot be empty"
+  - key: server.form.field_name_not_string
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Field names must be strings"
+  - key: server.form.field_name_too_long
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "Field name '{{field}}' is too long (max 255 characters)"
+  - key: server.form.field_not_allowed
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "Field '{{field}}' is not allowed in form data"
+  - key: server.form.form_not_available
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This form is not available"
+  - key: server.form.invalid_file_value
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "The file field \"{{field}}\" takes an uploaded file, not a value."
+  - key: server.form.invalid_section_type
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid section type for submission"
+  - key: server.form.invalid_section_type_delete
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid section type for delete operation"
+  - key: server.form.invalid_translation_format
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "Field '{{field}}' contains invalid translation data format"
+  - key: server.form.protected_field
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "The field \"{{field}}\" is not a value a form can set."
+  - key: server.form.record_not_found
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Record not found"
+  - key: server.form.save_failed
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to save form data"
+  - key: server.form.section_not_found
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Section not found"
+  - key: server.form.section_not_on_page
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Section does not belong to this page"
+  - key: server.form.stale_version
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The entry was changed by someone else. Reload it and try again."
+  - key: server.form.unknown_field
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "The field \"{{field}}\" is not an input of this form."
+  - key: server.form.update_based_on_not_object
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "update_based_on must be a JSON object."
+  - key: server.form.update_based_on_required
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An update names the entry it changes (update_based_on)."
+  - key: server.form.update_failed
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to update form data"
+  - key: server.form.update_forbidden
+    format: text
+    audience: server
+    group: form
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You do not have permission to update this entry."
+  - key: server.form.value_not_scalar
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "Field '{{field}}' must contain a scalar value"
+  - key: server.form.value_too_long
+    format: text
+    audience: server
+    group: form
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "Field '{{field}}' value is too long (max 65535 characters)"
+  - key: server.form_list.action_not_available
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This action is not available for the entry any more."
+  - key: server.form_list.action_save_failed
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The action could not be saved."
+  - key: server.form_list.edit_forbidden
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not edit this entry."
+  - key: server.form_list.expected_version_required
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The version of the entry you are changing is required (expected_version)."
+  - key: server.form_list.field_not_restorable
+    format: text
+    audience: server
+    group: form_list
+    placeholders: [field]
+    required_placeholders: []
+    defaults:
+      en-GB: "The field \"{{field}}\" cannot be restored here."
+  - key: server.form_list.file_not_found
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "File not found"
+  - key: server.form_list.form_inside_list
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An Entry List with Form is already a form: put the inputs directly in the list."
+  - key: server.form_list.history_disabled
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list does not show the history of entries."
+  - key: server.form_list.history_forbidden
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You do not have permission to see the history of this entry."
+  - key: server.form_list.invalid_expected_version
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "expected_version must be a whole number of 1 or more."
+  - key: server.form_list.invalid_language_id
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "`language_id` is a language id."
+  - key: server.form_list.invalid_request
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The request is not valid."
+  - key: server.form_list.invalid_route
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "`route` must name route parameters with text values, like route[record_id]=7."
+  - key: server.form_list.invalid_version_range
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "`from` and `to` are version numbers."
+  - key: server.form_list.operation_disabled
+    format: text
+    audience: server
+    group: form_list
+    placeholders: [operation]
+    required_placeholders: []
+    defaults:
+      en-GB: "This list does not allow to {{operation}} entries."
+  - key: server.form_list.page_id_required
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "`page_id` is required."
+  - key: server.form_list.restore_blocked
+    format: text
+    audience: server
+    group: form_list
+    placeholders: [version]
+    required_placeholders: []
+    defaults:
+      en-GB: "Version {{version}} cannot be restored as it is: some of its values no longer fit this form."
+  - key: server.form_list.restore_forbidden
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not restore this entry."
+  - key: server.form_list.sign_in_actions
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to work with entries."
+  - key: server.form_list.sign_in_history
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to see the history of entries."
+  - key: server.form_list.sign_in_list
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to see your entries."
+  - key: server.form_list.sign_in_own_entries
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to work with your entries."
+  - key: server.form_list.table_mismatch
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The form does not write into the table of this list."
+  - key: server.form_list.unknown_action
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Unknown quick action."
+  - key: server.form_list.validation_failed
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Validation failed"
+  - key: server.form_list.whole_number
+    format: text
+    audience: server
+    group: form_list
+    placeholders: [name]
+    required_placeholders: []
+    defaults:
+      en-GB: "`{{name}}` is a whole number."
+  - key: server.page.not_found
+    format: text
+    audience: server
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Page not found"
+  - key: server.page.not_open_access
+    format: text
+    audience: server
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Page is not open access"
+  - key: server.page.path_required
+    format: text
+    audience: server
+    group: page
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Missing required query parameter: path"
+  - key: server.password_reset.failed
+    format: text
+    audience: server
+    group: password_reset
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while resetting the password."
+  - key: server.password_reset.invalid_link
+    format: text
+    audience: server
+    group: password_reset
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This password-reset link is invalid or has expired."
+  - key: server.password_reset.request_failed
+    format: text
+    audience: server
+    group: password_reset
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Unable to process the password-reset request."
+  - key: server.profile.account_delete_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while deleting account."
+  - key: server.profile.email_mismatch
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Email confirmation does not match your account email"
+  - key: server.profile.invalid_timezone
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid timezone ID"
+  - key: server.profile.name_update_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while updating name."
+  - key: server.profile.not_a_timezone
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The provided ID is not a valid timezone"
+  - key: server.profile.password_update_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while updating password."
+  - key: server.profile.preferences_update_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while updating communication preferences."
+  - key: server.profile.system_account
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cannot delete system accounts"
+  - key: server.profile.timezone_update_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while updating timezone."
+  - key: server.profile.wrong_password
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Current password is incorrect"
+  - key: server.registration.code_required
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "A registration code is required."
+  - key: server.registration.code_used
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This registration code has already been used."
+  - key: server.registration.code_without_group
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Registration code has no group assigned."
+  - key: server.registration.email_taken
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An account with this email address already exists."
+  - key: server.registration.failed
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Registration failed. Please try again later."
+  - key: server.registration.group_missing
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Registration group is not configured for this section."
+  - key: server.registration.invalid_code
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid registration code."
+  - key: server.registration.invalid_group
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid registration group configuration."
+  - key: server.registration.no_section
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No register section found for this page."
+  - key: server.registration.section_not_loaded
+    format: text
+    audience: server
+    group: registration
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Register section could not be loaded."
+  - key: server.validation.already_active
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Account is already active."
+  - key: server.validation.check_failed
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while validating the token."
+  - key: server.validation.complete_failed
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while completing validation."
+  - key: server.validation.invalid_request
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The request is not valid."
+  - key: server.validation.invalid_route_parameters
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid route parameters"
+  - key: server.validation.invalid_token
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid validation token"
+  - key: server.validation.system_error
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Validation failed due to system error"
+  - key: server.validation.token_failed
+    format: text
+    audience: server
+    group: validation
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Token validation failed"

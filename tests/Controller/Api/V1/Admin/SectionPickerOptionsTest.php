@@ -34,8 +34,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class SectionPickerOptionsTest extends QaWebTestCase
 {
-    private const OWNER_EMAIL = 'qa.picker.owner@selfhelp.test';
-    private const OTHER_EMAIL = 'qa.picker.other@selfhelp.test';
+    private const OWNER_EMAIL = 'qa.picker.owner@tpfwb.test';
+    private const OTHER_EMAIL = 'qa.picker.other@tpfwb.test';
     private const OWNER_ROLE = 'qa_picker_owner_role';
     private const OTHER_ROLE = 'qa_picker_other_role';
     private const PERMISSIONS = ['admin.page.read', 'admin.asset.read', 'admin.asset.create', 'admin.asset.update', 'admin.asset.delete'];

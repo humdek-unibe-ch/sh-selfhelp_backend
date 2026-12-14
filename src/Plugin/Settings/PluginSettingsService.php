@@ -258,7 +258,7 @@ final class PluginSettingsService implements PluginSettingsInterface
     {
         $plugin = $this->registry->findByPluginId($pluginId);
         if ($plugin === null) {
-            throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
         }
 
         return $plugin;

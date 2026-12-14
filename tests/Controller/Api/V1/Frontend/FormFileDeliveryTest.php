@@ -14,7 +14,6 @@ use App\Entity\Field;
 use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\Style;
 use App\Entity\User;
@@ -268,24 +267,10 @@ final class FormFileDeliveryTest extends QaWebTestCase
 
     private function setFilesPublic(string $value): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => 'files_public']);
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Field::class, $field, 'The files_public field must be seeded.');
-        self::assertInstanceOf(Language::class, $language);
         $section = $this->em->find(Section::class, (int) $this->fileInput?->getId());
         self::assertInstanceOf(Section::class, $section);
 
-        $translation = $this->em->getRepository(SectionsFieldsTranslation::class)
-            ->findOneBy(['section' => $section, 'field' => $field]);
-        if (!$translation instanceof SectionsFieldsTranslation) {
-            $translation = new SectionsFieldsTranslation();
-            $translation->setSection($section);
-            $translation->setField($field);
-            $translation->setLanguage($language);
-            $this->em->persist($translation);
-        }
-        $translation->setContent($value);
-        $this->em->flush();
+        $this->pages->setSectionField($section, 'files_public', $value);
     }
 
     /**
@@ -365,11 +350,7 @@ final class FormFileDeliveryTest extends QaWebTestCase
     private function addInput(Section $form, string $styleName, string $sectionName, string $inputName, int $position): Section
     {
         $style = $this->em->getRepository(Style::class)->findOneBy(['name' => $styleName]);
-        $nameField = $this->em->getRepository(Field::class)->findOneBy(['name' => 'name']);
-        $language = $this->em->getRepository(Language::class)->find(1);
         self::assertInstanceOf(Style::class, $style);
-        self::assertInstanceOf(Field::class, $nameField);
-        self::assertInstanceOf(Language::class, $language);
 
         $input = new Section();
         $input->setName($sectionName);
@@ -382,13 +363,8 @@ final class FormFileDeliveryTest extends QaWebTestCase
         $link->setPosition($position);
         $this->em->persist($link);
 
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($input);
-        $translation->setField($nameField);
-        $translation->setLanguage($language);
-        $translation->setContent($inputName);
-        $this->em->persist($translation);
         $this->em->flush();
+        $this->pages->setSectionField($input, 'name', $inputName);
 
         return $input;
     }

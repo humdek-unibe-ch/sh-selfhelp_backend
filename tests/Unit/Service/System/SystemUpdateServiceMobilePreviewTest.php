@@ -28,14 +28,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Mobile-preview-only update path of the CMS update service. The optional
- * `selfhelp-mobile-preview` web image ships independently of the core, so an
+ * `tpfwb-mobile-preview` web image ships independently of the core, so an
  * instance already on the newest core can still update — or, when it has none
  * yet (current version 'unknown'), ENABLE/bootstrap — a compatible preview.
  *
  * These mirror {@see SystemUpdateServiceFrontendTest}: pure service logic with
  * stubbed persistence (no database). They pin the version picker, the stateless
  * preflight (no migration/backup), the preview ⇄ core compatibility gate that
- * keeps the CMS preflight consistent with the SelfHelp Manager, the enable
+ * keeps the CMS preflight consistent with the TPF Workbench Manager, the enable
  * (bootstrap) path, the instance-scoped request, and the claim DTO the manager
  * reads.
  */
@@ -90,16 +90,16 @@ final class SystemUpdateServiceMobilePreviewTest extends TestCase
     private function previewReleaseDoc(string $version, string $requiredCoreRange): MobilePreviewRelease
     {
         return new MobilePreviewRelease(
-            id: 'selfhelp-mobile-preview-' . $version,
+            id: 'tpfwb-mobile-preview-' . $version,
             version: $version,
             channel: 'stable',
-            image: 'ghcr.io/humdek-unibe-ch/selfhelp-mobile-preview:' . $version,
+            image: 'ghcr.io/humdek-unibe-ch/tpfwb-mobile-preview:' . $version,
             digest: 'sha256:' . str_repeat('7', 64),
             requiredCoreRange: $requiredCoreRange,
             mobileRendererVersion: '0.1.0',
             reactNativeVersion: '0.83.6',
             expoSdkVersion: '55.0.0',
-            security: new SignatureBlock('c2ln', 'selfhelp-dev-fixture'),
+            security: new SignatureBlock('c2ln', 'tpfwb-dev-fixture'),
             blocked: false,
             raw: [],
         );
@@ -193,7 +193,7 @@ final class SystemUpdateServiceMobilePreviewTest extends TestCase
         self::assertNotNull($compat, 'A preview the running core cannot satisfy must raise a mobile_preview_compatibility check.');
         self::assertSame('error', $compat['severity'] ?? null);
         self::assertSame('mobile-preview', $compat['component'] ?? null);
-        self::assertSame('selfhelp-mobile-preview', $compat['component_id'] ?? null);
+        self::assertSame('tpfwb-mobile-preview', $compat['component_id'] ?? null);
         self::assertSame('0.1.0', $compat['current_version'] ?? null);
         self::assertSame('0.2.3', $compat['target_version'] ?? null);
         self::assertSame('>=0.2.0 <0.3.0', $compat['required_range'] ?? null);

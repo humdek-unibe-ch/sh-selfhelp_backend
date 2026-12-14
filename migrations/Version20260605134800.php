@@ -22,7 +22,7 @@ use Doctrine\Migrations\AbstractMigration;
  *   - missing   — page-not-found surface (200, addressable)
  *   - notFound  — global 404 surface (registered for completeness; no page)
  *
- * The field-name contract MUST stay in sync with @selfhelp/shared and the
+ * The field-name contract MUST stay in sync with @tpfwb/shared and the
  * frontend components (NoAccessStyle.tsx / MissingStyle.tsx / NotFoundStyle):
  *   title, message, button_label, login_label, show_login, show_icon,
  *   mantine_color, mantine_radius, mantine_shadow, mantine_button_variant.

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\Entity\Style;
+use App\Service\CMS\Common\StyleNames;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,8 +39,8 @@ final class AdminAddSectionBatchTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
         $source = $this->createPage('qa_addsec_page_source', $admin);
         $target = $this->createPage('qa_addsec_page_target', $admin);
-        $first = $this->createSection($source, 10, 'qa_addsec_first', $admin);
-        $second = $this->createSection($source, 20, 'qa_addsec_second', $admin);
+        $first = $this->createSection($source, 10, 'qa_addsec_first', $admin, StyleNames::STYLE_REF_CONTAINER);
+        $second = $this->createSection($source, 20, 'qa_addsec_second', $admin, StyleNames::STYLE_REF_CONTAINER);
 
         $envelope = $this->jsonRequest('PUT', self::PAGES . '/' . $target . '/sections', [
             'sections' => [
@@ -64,7 +65,7 @@ final class AdminAddSectionBatchTest extends QaWebTestCase
         $admin = $this->loginAsQaAdmin();
         $source = $this->createPage('qa_addsec_one_source', $admin);
         $target = $this->createPage('qa_addsec_one_target', $admin);
-        $section = $this->createSection($source, 10, 'qa_addsec_one', $admin);
+        $section = $this->createSection($source, 10, 'qa_addsec_one', $admin, StyleNames::STYLE_REF_CONTAINER);
 
         $envelope = $this->jsonRequest('PUT', self::PAGES . '/' . $target . '/sections', [
             'sections' => [['sectionId' => $section]],
@@ -119,8 +120,8 @@ final class AdminAddSectionBatchTest extends QaWebTestCase
         $page = $this->createPage('qa_addsec_parent_page', $admin);
         $other = $this->createPage('qa_addsec_child_page', $admin);
         $parent = $this->createSection($page, 10, 'qa_addsec_parent', $admin);
-        $first = $this->createSection($other, 10, 'qa_addsec_child_first', $admin);
-        $second = $this->createSection($other, 20, 'qa_addsec_child_second', $admin);
+        $first = $this->createSection($other, 10, 'qa_addsec_child_first', $admin, StyleNames::STYLE_REF_CONTAINER);
+        $second = $this->createSection($other, 20, 'qa_addsec_child_second', $admin, StyleNames::STYLE_REF_CONTAINER);
 
         $envelope = $this->jsonRequest('PUT', self::PAGES . '/' . $page . '/sections/' . $parent . '/sections', [
             'sections' => [
@@ -219,11 +220,15 @@ final class AdminAddSectionBatchTest extends QaWebTestCase
         return $pageId;
     }
 
-    private function createSection(int $pageId, int $position, string $name, string $token): int
+    /**
+     * Only a ref container (or a section inside one) may sit in a second place: the sections these tests add to
+     * another page or section are ref containers.
+     */
+    private function createSection(int $pageId, int $position, string $name, string $token, string $style = 'container'): int
     {
         $created = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::PAGES . '/' . $pageId . '/sections/create', [
-                'styleId' => $this->styleId('container'),
+                'styleId' => $this->styleId($style),
                 'position' => $position,
                 'name' => $name,
             ], $token),

@@ -38,7 +38,7 @@ final class ClientTypeGrantsNothingTest extends QaWebTestCase
         $denied = $this->loginAsQaGuest();
 
         foreach (['web', 'mobile'] as $type) {
-            $headers = ['HTTP_X_CLIENT_TYPE' => $type, 'HTTP_X_CLIENT_VERSION' => '0.2.0'];
+            $headers = ['HTTP_X_CLIENT_TYPE' => $type, 'HTTP_X_CLIENT_VERSION' => '0.3.0'];
             $this->assertEnvelope404($this->jsonRequest('GET', $path, extraHeaders: $headers));
             $this->assertEnvelope404($this->jsonRequest('GET', $path, token: $denied, extraHeaders: $headers));
             $this->assertEnvelopeSuccess($this->jsonRequest('GET', $path, token: $admin, extraHeaders: $headers));

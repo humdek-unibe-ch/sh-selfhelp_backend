@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (golden and certification tests exist; migration test list is no longer complete).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 

@@ -54,7 +54,7 @@ interface PluginScheduledJobDeliveryAwareInterface
 
     /**
      * The user whose communication preference gates delivery, or `null` when
-     * there is no single preference-bearing SelfHelp recipient (e.g. an
+     * there is no single preference-bearing TPF Workbench recipient (e.g. an
      * external address or a broadcast).
      */
     public function getDeliveryRecipient(ScheduledJob $job): ?User;

@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Common;
 
-use App\Entity\Language;
 use App\Entity\Section;
 
 /**
@@ -29,7 +28,7 @@ class SectionUtilityService
      * @param int $languageId Language ID for data retrieval
      * @return list<array<string, mixed>> Hierarchical structure of sections
      */
-    public function buildNestedSections(array $sections, bool $applyData = false, int $languageId = Language::INDEPENDENT_ID): array
+    public function buildNestedSections(array $sections, bool $applyData = false, int $languageId = 0): array
     {
         return $this->nestBuilder->buildNestedSections($sections, $applyData, $languageId);
     }
@@ -51,7 +50,7 @@ class SectionUtilityService
      * @param list<array<string, mixed>> &$sections The sections to apply translations to (passed by reference)
      * @param array<int|string, array<string, mixed>> $translations The translations keyed by section ID
      * @param array<int|string, array<string, mixed>> $defaultTranslations Default language translations for fallback
-     * @param array<int|string, array<string, mixed>> $propertyTranslations Property translations (language ID 1) for fields of type 1
+     * @param array<int|string, array<string, mixed>> $propertyTranslations Property values (no language) by section ID and field name
      */
     public function applySectionTranslations(
         array &$sections,
@@ -83,7 +82,7 @@ class SectionUtilityService
      * @param array<string, mixed> $interpolationContext
      * @return array<array-key, mixed> Retrieved data or empty array if failed
      */
-    public function retrieveData(array $dataConfig, array $params = [], int $languageId = Language::INDEPENDENT_ID, array $interpolationContext = []): array
+    public function retrieveData(array $dataConfig, array $params = [], int $languageId = 0, array $interpolationContext = []): array
     {
         return $this->dataApplicator->retrieveData($dataConfig, $params, $languageId, $interpolationContext);
     }
@@ -97,7 +96,7 @@ class SectionUtilityService
      *   ({{route.*}} scope) — used by the form-record edit mode to resolve
      *   `load_record_from` into a concrete record id.
      */
-    public function applySectionData(array &$section, int $languageId = Language::INDEPENDENT_ID, array $routeParams = []): void
+    public function applySectionData(array &$section, int $languageId = 0, array $routeParams = []): void
     {
         $this->dataApplicator->applySectionData($section, $languageId, $routeParams);
     }

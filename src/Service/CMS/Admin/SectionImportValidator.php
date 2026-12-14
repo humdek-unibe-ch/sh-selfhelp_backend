@@ -5,78 +5,87 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
+declare(strict_types=1);
+
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Field;
-use App\Entity\Language;
-use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
-use App\Entity\PagesSection;
-use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
-use App\Entity\SectionsHierarchy;
 use App\Exception\ServiceException;
-use App\Repository\PageRepository;
-use App\Repository\SectionRepository;
-use App\Repository\StyleRepository;
-use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
+use App\Service\CMS\DataService;
 use App\Service\CMS\FormList\FormListConfigValidator;
-use App\Service\CMS\FormList\FormListPortability;
-use App\Service\CMS\PageSectionsReader;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
-use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
-use App\Service\Core\LookupService;
-use App\Service\Core\TransactionService;
-use App\Service\Core\UserContextAwareService;
-use Doctrine\DBAL\ArrayParameterType;
+use App\Service\Text\StructureTexts;
+use App\Service\Text\TextKey;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Validates a section import payload before anything is written (task 2026-12-08-architecture-cleanup part 9).
+ * Validates the section nodes of an import before anything is written.
+ *
+ * A node is `{ section_name, style_name, properties?, texts?, children? }` (see {@see SectionExporter}). Every problem
+ * of the payload is collected and refused at once (`422`, `errors: [{path, code, message}]`), so the editor can show
+ * them all. A text in a locale this install does not have is no error: it is listed in `warnings` and skipped by the
+ * import. A reference (`@section:<name>`, `@table:<name>`) that nothing resolves is refused as `400 bundle_reference`.
  */
 class SectionImportValidator extends BaseService
 {
-    /** @var array<string, bool> */
-    private array $displayFieldMemo = [];
+    /** The keys a section node holds; any other key (the retired `fields` of an older shape) is refused, never ignored. */
+    private const NODE_KEYS = ['section_name', 'style_name', 'properties', 'texts', 'children'];
+
+    /** @var array<string, bool>|null field name => whether the field is a translatable text */
+    private ?array $translatableByField = null;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly StyleSchemaService $styleSchemaService,
         private readonly SectionTableBindingGuard $tableBindingGuard,
         private readonly FormListConfigValidator $listConfigValidator,
+        private readonly StructureTexts $structureTexts,
+        private readonly BundleReferences $references,
+        private readonly PageBundleReader $reader,
+        private readonly DataService $dataService,
     ) {
     }
 
     /**
-     * F07: walk the import tree and refuse it when any section binds a data
-     * table the importing user's role cannot read, either through a
-     * table-binding field or through `global_fields.data_config`, or (C8) a
-     * plugin resource they hold no view grant on. Runs before anything is
-     * written, so a refused import leaves the page untouched.
+     * F07: walk the import tree and refuse it when any section binds a data table the importing user's role cannot
+     * read, either through a table-binding property or through the `data_config` property, or (C8) a plugin resource
+     * they hold no view grant on. Runs before anything is written, so a refused import leaves the page untouched.
      *
      * @param array<int, array<string, mixed>> $sectionsData Import tree as received by the controller
      * @throws ServiceException HTTP 403 when a section binds an unreadable table or a plugin resource that is not bindable
      */
     public function assertImportBindingsAllowed(array $sectionsData): void
     {
-        foreach ($sectionsData as $sectionData) {
-            $globalFields = $sectionData['global_fields'] ?? null;
-            if (is_array($globalFields) && isset($globalFields['data_config'])) {
-                $this->tableBindingGuard->assertDataConfigBindable($this->asStringOrNull($globalFields['data_config']));
-            }
+        $this->assertBindingsOfNodes($sectionsData);
 
-            $fields = $sectionData['fields'] ?? null;
-            if (is_array($fields)) {
-                $this->tableBindingGuard->assertImportedFieldsBindable($fields, $this->asString($sectionData['style_name'] ?? ''));
+        // A named table a bundle points at (`@table:<name>`) is bound by the import: the editor must be able to read it
+        $sectionOwners = [];
+        $tableNames = [];
+        $this->references->collectTokens($sectionsData, $sectionOwners, $tableNames);
+        foreach (array_keys($tableNames) as $tableName) {
+            $this->tableBindingGuard->assertCanBindTableName((string) $tableName);
+        }
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $sectionsData
+     */
+    private function assertBindingsOfNodes(array $sectionsData): void
+    {
+        foreach ($sectionsData as $sectionData) {
+            $properties = is_array($sectionData['properties'] ?? null) ? $sectionData['properties'] : [];
+            if (isset($properties['data_config'])) {
+                $this->tableBindingGuard->assertDataConfigBindable(BundlePropertyValue::toStored($properties['data_config']));
+            }
+            if ($properties !== []) {
+                $this->tableBindingGuard->assertImportedPropertiesBindable($properties, $this->asString($sectionData['style_name'] ?? ''));
             }
 
             $children = $sectionData['children'] ?? null;
             if (is_array($children) && $children !== []) {
                 /** @var array<int, array<string, mixed>> $children */
-                $this->assertImportBindingsAllowed($children);
+                $this->assertBindingsOfNodes($children);
             }
         }
     }
@@ -84,179 +93,136 @@ class SectionImportValidator extends BaseService
     /**
      * Two-phase pre-validation entry point.
      *
-     * Walks the entire import payload, collects EVERY issue into an
-     * array, and throws a single ServiceException (HTTP 422) when any
-     * issue is found — so the FE can display all errors at once.
+     * Walks the entire import payload, collects EVERY issue into an array, and throws a single ServiceException (HTTP
+     * 422) when any issue is found, so the editor can display all errors at once.
      *
      * Detected issues:
-     *  - unknown style_name
-     *  - field that doesn't exist in the `fields` table
-     *  - field that isn't part of the `rel_fields_styles` mapping for the section's style
-     *  - unknown locale (no row in `languages.locale`)
-     *  - missing `style_name` (required)
+     *  - a key a section node does not hold (anything but section_name, style_name, properties, texts, children)
+     *  - unknown or missing `style_name`
+     *  - a property or text of a field that does not exist, or is not part of the style
+     *  - a text under `properties`, a property under `texts`
+     *  - a text key that is invalid, too long, or names an item the section's structured property does not have
+     *  - a structured property that holds a text, or is no list of the declared shape
+     *
+     * Collected as warnings, not errors: a text in a locale this install does not have.
      *
      * @param array<int, array<string, mixed>> $sectionsData Import tree as received by the controller
-     * @throws ServiceException HTTP 422 with `errors` array in ServiceException::getData()
+     * @param bool $checkReferences whether `@section:` / `@table:` references must resolve inside this payload and
+     *        this install; a bundle of several pages checks them across all pages instead
+     * @return list<array{path: string, code: string, message: string}> the warnings of the import
+     * @throws ServiceException HTTP 422 with `errors` in ServiceException::getData(); HTTP 400 `bundle_reference`
      */
-    public function assertImportPayloadIsValid(array $sectionsData): void
+    public function assertImportPayloadIsValid(array $sectionsData, bool $checkReferences = true): array
     {
         $schema = $this->styleSchemaService->getSchema();
-        $allFieldNames = $this->getAllFieldNamesMap();
-        $allLocales = $this->getAllLocalesMap();
+        $locales = $this->reader->buildLocaleMap();
 
         $errors = [];
-        $this->validateSectionsRecursive($sectionsData, '$', $schema, $allFieldNames, $allLocales, $errors);
+        $warnings = [];
+        $this->validateNodes($sectionsData, '$.sections', $schema, $locales, $errors, $warnings);
 
-        // C10: translatable text under the language-independent locale is refused first, listing the items.
-        $independent = array_values(array_filter($errors, static fn (array $error): bool => ($error['type'] ?? null) === TranslatableWriteGuard::CODE));
-        if ($independent !== []) {
-            throw TranslatableWriteGuard::refusal('section import', ['errors' => $independent]);
-        }
-
-        if (!empty($errors)) {
-            throw new ServiceException(
+        if ($errors !== []) {
+            throw ServiceException::withText(
+                'import_validation_failed',
                 'Import validation failed. See `data.errors[]` for per-node details.',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
-                ['errors' => $errors]
+                ['errors' => $errors, 'warnings' => $warnings]
             );
+        }
+
+        if ($checkReferences) {
+            $this->assertReferencesResolve($sectionsData, $warnings);
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Every `@section:` owner must be a section of the payload and every `@table:` name a table of this install.
+     *
+     * @param array<int, array<string, mixed>> $sectionsData
+     * @param list<array{path: string, code: string, message: string}> $warnings
+     * @throws ServiceException HTTP 400 `bundle_reference`
+     */
+    private function assertReferencesResolve(array $sectionsData, array $warnings): void
+    {
+        $sectionOwners = [];
+        $tableNames = [];
+        $this->references->collectTokens($sectionsData, $sectionOwners, $tableNames);
+        if ($sectionOwners === [] && $tableNames === []) {
+            return;
+        }
+
+        $names = [];
+        $this->reader->collectBundleSectionNames($sectionsData, $names);
+        $errors = [];
+        foreach (array_keys($sectionOwners) as $owner) {
+            if (!isset($names[$owner])) {
+                $errors[] = $this->problem('$.sections', BundleEnvelope::CODE_REFERENCE, sprintf('%s is not a section of the bundle', BundleReferences::section((string) $owner)));
+            }
+        }
+        foreach (array_keys($tableNames) as $table) {
+            if ($this->dataService->getDataTableByName((string) $table) === null) {
+                $errors[] = $this->problem('$.sections', BundleEnvelope::CODE_REFERENCE, sprintf('%s does not exist', BundleReferences::table((string) $table)));
+            }
+        }
+        if ($errors !== []) {
+            throw BundleEnvelope::referenceRefusal($errors, $warnings);
         }
     }
 
     /**
      * @param array<int, array<string, mixed>> $sections
-     * @param string $path JSONPath-like prefix used to describe error locations
+     * @param string $basePath JSONPath-like prefix of the list; the position of a node is appended
      * @param array<string, array<string, mixed>> $schema styleName => schema
-     * @param array<string, bool> $allFieldNames fast fieldName existence map
-     * @param array<string, bool> $allLocales fast locale existence map
-     * @param array<int, array<string, string>> &$errors collected errors
+     * @param array<string, int> $locales locale => language id of the installed languages
+     * @param list<array{path: string, code: string, message: string}> $errors collected errors
+     * @param list<array{path: string, code: string, message: string}> $warnings collected warnings
      */
-    private function validateSectionsRecursive(
-        array $sections,
-        string $path,
-        array $schema,
-        array $allFieldNames,
-        array $allLocales,
-        array &$errors
-    ): void {
-        foreach ($sections as $index => $sectionData) {
-            $sectionPath = $path . '.sections[' . $index . ']';
+    private function validateNodes(array $sections, string $basePath, array $schema, array $locales, array &$errors, array &$warnings): void
+    {
+        foreach ($sections as $index => $node) {
+            $path = $basePath . '[' . $index . ']';
 
-            $styleName = $sectionData['style_name'] ?? null;
+            foreach (array_keys($node) as $key) {
+                if (!in_array($key, self::NODE_KEYS, true)) {
+                    $errors[] = $this->problem($path . '.' . $key, 'unknown_key', sprintf("A section node has no key '%s'; it holds %s.", $key, implode(', ', self::NODE_KEYS)));
+                }
+            }
+
+            $styleName = $node['style_name'] ?? null;
             if (!is_string($styleName) || $styleName === '') {
-                $errors[] = [
-                    'path' => $sectionPath,
-                    'type' => 'missing_style',
-                    'detail' => "'style_name' is required for every section entry.",
-                ];
-                // Without a style we can't validate fields/children — skip the rest of this node.
+                $errors[] = $this->problem($path, 'missing_style', "'style_name' is required for every section entry.");
+                // Without a style we can't validate properties/texts/children: skip the rest of this node.
                 continue;
             }
 
             if (!isset($schema[$styleName])) {
-                $errors[] = [
-                    'path' => $sectionPath . '.style_name',
-                    'type' => 'unknown_style',
-                    'detail' => "Style '{$styleName}' is not registered in the CMS.",
-                ];
+                $errors[] = $this->problem($path . '.style_name', 'unknown_style', "Style '{$styleName}' is not registered in the CMS.");
                 // Keep scanning children & fields: their own errors are still useful to surface.
             }
 
             $styleSchemaFields = (isset($schema[$styleName]['fields']) && is_array($schema[$styleName]['fields']))
                 ? $schema[$styleName]['fields']
                 : [];
-            $styleFieldNames = array_flip(array_keys($styleSchemaFields));
-
-            // Validate fields
-            $fields = $sectionData['fields'] ?? [];
-            if (is_array($fields)) {
-                foreach ($fields as $fieldName => $localeData) {
-                    $fieldPath = $sectionPath . '.fields.' . $fieldName;
-
-                    if (!isset($allFieldNames[$fieldName])) {
-                        $errors[] = [
-                            'path' => $fieldPath,
-                            'type' => 'unknown_field',
-                            'detail' => "Field '{$fieldName}' does not exist.",
-                        ];
-                        continue;
-                    }
-
-                    if (isset($schema[$styleName]) && !isset($styleFieldNames[$fieldName])) {
-                        $errors[] = [
-                            'path' => $fieldPath,
-                            'type' => 'invalid_field_for_style',
-                            'detail' => "Field '{$fieldName}' is not valid for style '{$styleName}'.",
-                        ];
-                        continue;
-                    }
-
-                    if (!is_array($localeData)) {
-                        $errors[] = [
-                            'path' => $fieldPath,
-                            'type' => 'invalid_field_shape',
-                            'detail' => "Field '{$fieldName}' must be an object keyed by locale.",
-                        ];
-                        continue;
-                    }
-
-                    foreach ($localeData as $locale => $translation) {
-                        if (!is_string($locale) || $locale === '' || !isset($allLocales[$locale])) {
-                            $errors[] = [
-                                'path' => $fieldPath . '.' . (is_string($locale) ? $locale : '?'),
-                                'type' => 'unknown_locale',
-                                'detail' => "Locale '" . (is_string($locale) ? $locale : '?') . "' is not registered.",
-                            ];
-                            continue;
-                        }
-
-                        if (!is_array($translation) || !is_string($translation['content'] ?? null)) {
-                            $errors[] = [
-                                'path' => $fieldPath . '.' . $locale,
-                                'type' => 'missing_content',
-                                'detail' => "Translation entry must include a 'content' text.",
-                            ];
-                        } else {
-                            // A translation entry holds `content` and nothing else (the retired `meta` is refused like any other key).
-                            foreach (array_keys($translation) as $key) {
-                                if ($key !== 'content') {
-                                    $errors[] = [
-                                        'path' => $fieldPath . '.' . $locale . '.' . $key,
-                                        'type' => 'unknown_key',
-                                        'detail' => "'{$key}' is not a key of a translation entry; an entry holds 'content' only.",
-                                    ];
-                                }
-                            }
-                        }
-
-                        // C10: the text of a translatable field belongs to a real language, never to locale `all`.
-                        if (
-                            $locale === Language::INDEPENDENT_LOCALE
-                            && is_array($translation)
-                            && $this->isDisplayField((string) $fieldName)
-                            && TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $this->asString($translation['content'] ?? ''))
-                        ) {
-                            $errors[] = [
-                                'path' => $fieldPath . '.' . $locale,
-                                'type' => TranslatableWriteGuard::CODE,
-                                'detail' => "Field '{$fieldName}' is translatable: its text belongs to a real language, not to the language-independent locale '{$locale}'.",
-                            ];
-                        }
-                    }
-                }
+            $styleFieldNames = [];
+            foreach (array_keys($styleSchemaFields) as $position => $schemaFieldName) {
+                $styleFieldNames[(string) $schemaFieldName] = $position;
             }
+            $knownStyle = isset($schema[$styleName]);
 
-            // A list is checked for shape; its table is created by the import, so the
-            // columns are checked when the list is saved afterwards. A form nested
-            // inside an entry-form-list is refused before anything is created.
-            if (is_array($fields) && in_array($styleName, StyleNames::LIST_STYLE_NAMES, true)) {
-                foreach ($this->listConfigValidator->importProblems($styleName, $fields, $sectionData) as $problem) {
-                    $error = [
-                        'path' => $problem['field'] === 'children'
-                            ? $sectionPath . '.children'
-                            : $sectionPath . '.fields.' . $problem['field'],
-                        'type' => $problem['field'] === 'children' ? 'form_inside_list' : 'invalid_list_config',
-                        'detail' => $problem['message'],
-                    ];
+            $properties = $this->validateProperties($node['properties'] ?? null, $path, $styleName, $knownStyle, $styleFieldNames, $errors);
+            $this->validateTexts($node['texts'] ?? null, $properties, $path, $styleName, $knownStyle, $styleFieldNames, $locales, $errors, $warnings);
+
+            // A list is checked for shape; its table is created by the import, so the columns are checked when the
+            // list is saved afterwards. A form nested inside an entry-form-list is refused before anything is created.
+            if (in_array($styleName, StyleNames::LIST_STYLE_NAMES, true)) {
+                foreach ($this->listConfigValidator->importProblems($styleName, $properties, $node) as $problem) {
+                    $error = $this->problem(
+                        $problem['field'] === 'children' ? $path . '.children' : $path . '.properties.' . $problem['field'],
+                        $problem['field'] === 'children' ? 'form_inside_list' : 'invalid_list_config',
+                        $problem['message'],
+                    );
                     if ($problem['field'] === 'children') {
                         $error['reason'] = 'form_inside_list';
                     }
@@ -264,63 +230,214 @@ class SectionImportValidator extends BaseService
                 }
             }
 
-            // Recurse into children
-            if (!empty($sectionData['children']) && is_array($sectionData['children'])) {
+            if (!empty($node['children']) && is_array($node['children'])) {
                 /** @var array<int, array<string, mixed>> $childSections */
-                $childSections = $sectionData['children'];
-                $this->validateSectionsRecursive(
-                    $childSections,
-                    $sectionPath,
-                    $schema,
-                    $allFieldNames,
-                    $allLocales,
-                    $errors
-                );
+                $childSections = $node['children'];
+                $this->validateNodes($childSections, $path . '.children', $schema, $locales, $errors, $warnings);
             }
         }
     }
 
-    /** Whether the field carries text a person reads in a language (`fields.display = 1`), as against a property. */
-    private function isDisplayField(string $fieldName): bool
+    /**
+     * @param array<string, int> $styleFieldNames field name => position, the fields of the style
+     * @param list<array{path: string, code: string, message: string}> $errors
+     * @return array<array-key, mixed> the properties that are a map, empty when the entry is not
+     */
+    private function validateProperties(mixed $properties, string $path, string $styleName, bool $knownStyle, array $styleFieldNames, array &$errors): array
     {
-        if (!array_key_exists($fieldName, $this->displayFieldMemo)) {
-            $display = $this->entityManager->getConnection()->fetchOne('SELECT display FROM fields WHERE name = :name', ['name' => $fieldName]);
-            $this->displayFieldMemo[$fieldName] = $display !== false && (int) (is_numeric($display) ? $display : 0) === 1;
+        if ($properties === null || $properties === []) {
+            return [];
+        }
+        if (!is_array($properties) || array_is_list($properties)) {
+            $errors[] = $this->problem($path . '.properties', 'invalid_properties', "'properties' must be an object: field name => value.");
+
+            return [];
         }
 
-        return $this->displayFieldMemo[$fieldName];
+        $translatable = $this->translatableFields();
+        foreach ($properties as $name => $value) {
+            $name = (string) $name;
+            $propertyPath = $path . '.properties.' . $name;
+
+            if (!isset($translatable[$name])) {
+                $errors[] = $this->problem($propertyPath, 'unknown_field', "Field '{$name}' does not exist.");
+                continue;
+            }
+            if ($knownStyle && !isset($styleFieldNames[$name])) {
+                $errors[] = $this->problem($propertyPath, 'invalid_field_for_style', "Field '{$name}' is not valid for style '{$styleName}'.");
+                continue;
+            }
+            if ($translatable[$name]) {
+                $errors[] = $this->problem($propertyPath, 'text_in_properties', "Field '{$name}' is a text: it belongs under 'texts', one text per locale.");
+                continue;
+            }
+            $stored = BundlePropertyValue::toStored($value);
+            if ($stored === null) {
+                $errors[] = $this->problem($propertyPath, 'invalid_property_value', "The value of '{$name}' must be a text, a number, a boolean, a list or an object.");
+                continue;
+            }
+
+            // A structured property (the options of a select, the columns of a list) is checked for the shape the
+            // text store needs: its items have ids and carry no text
+            try {
+                $this->structureTexts->checkOnSave($name, $stored);
+            } catch (ServiceException $e) {
+                $code = $e->getData()['code'] ?? null;
+                $errors[] = $this->problem($propertyPath, is_string($code) ? $code : StructureTexts::INVALID_STRUCTURE, $e->displayText());
+            }
+        }
+
+        return $properties;
     }
 
     /**
-     * Fast existence map for every registered field name (loaded once per request).
-     *
-     * @return array<string, bool>
+     * @param array<array-key, mixed> $properties the node's valid properties (an item text names an item of one of them)
+     * @param array<string, int> $styleFieldNames
+     * @param array<string, int> $locales
+     * @param list<array{path: string, code: string, message: string}> $errors
+     * @param list<array{path: string, code: string, message: string}> $warnings
      */
-    private function getAllFieldNamesMap(): array
-    {
-        $conn = $this->entityManager->getConnection();
-        $rows = $conn->executeQuery('SELECT name FROM fields')->fetchAllAssociative();
-        $map = [];
-        foreach ($rows as $row) {
-            $map[$this->asString($row['name'])] = true;
+    private function validateTexts(
+        mixed $texts,
+        array $properties,
+        string $path,
+        string $styleName,
+        bool $knownStyle,
+        array $styleFieldNames,
+        array $locales,
+        array &$errors,
+        array &$warnings,
+    ): void {
+        if ($texts === null || $texts === []) {
+            return;
         }
-        return $map;
+        if (!is_array($texts) || array_is_list($texts)) {
+            $errors[] = $this->problem($path . '.texts', 'invalid_texts', "'texts' must be an object: text key => locale => text.");
+
+            return;
+        }
+
+        $translatable = $this->translatableFields();
+        foreach ($texts as $key => $byLocale) {
+            $key = (string) $key;
+            $keyPath = $path . '.texts.' . $key;
+
+            try {
+                TextKey::assertValid($key);
+            } catch (ServiceException) {
+                $errors[] = $this->problem($keyPath, TextKey::TOO_LONG, "The text key is longer than " . TextKey::MAX_BYTES . ' bytes.');
+                continue;
+            } catch (\InvalidArgumentException) {
+                $errors[] = $this->problem($keyPath, 'invalid_text_key', 'The text key is empty or holds a character a key never holds.');
+                continue;
+            }
+
+            if (!$this->textKeyIsKnown($key, $properties, $keyPath, $styleName, $knownStyle, $styleFieldNames, $translatable, $errors)) {
+                continue;
+            }
+
+            if (!is_array($byLocale) || ($byLocale !== [] && array_is_list($byLocale))) {
+                $errors[] = $this->problem($keyPath, 'invalid_text_entry', "A text key holds an object: locale => text.");
+                continue;
+            }
+            foreach ($byLocale as $locale => $content) {
+                $locale = (string) $locale;
+                if (!is_string($content)) {
+                    $errors[] = $this->problem($keyPath . '.' . $locale, 'invalid_text', 'A text must be a string.');
+                    continue;
+                }
+                if (!isset($locales[$locale])) {
+                    $warnings[] = $this->problem($keyPath . '.' . $locale, 'unknown_locale', "Locale '{$locale}' is not installed; the text is skipped.");
+                }
+            }
+        }
     }
 
     /**
-     * Fast existence map for every registered locale (loaded once per request).
+     * Whether a text key names a text the section can have: a translatable field of the style, or an item text of a
+     * structured property whose item the section's properties carry.
      *
-     * @return array<string, bool>
+     * @param array<array-key, mixed> $properties
+     * @param array<string, int> $styleFieldNames
+     * @param array<string, bool> $translatable
+     * @param list<array{path: string, code: string, message: string}> $errors
      */
-    private function getAllLocalesMap(): array
+    private function textKeyIsKnown(string $key, array $properties, string $keyPath, string $styleName, bool $knownStyle, array $styleFieldNames, array $translatable, array &$errors): bool
     {
-        $conn = $this->entityManager->getConnection();
-        $rows = $conn->executeQuery('SELECT locale FROM languages')->fetchAllAssociative();
-        $map = [];
-        foreach ($rows as $row) {
-            $map[$this->asString($row['locale'])] = true;
+        // An item text names its structured property first (`options.a`, `list_controls.status.option.open`)
+        $dot = strpos($key, '.');
+        $item = $dot === false ? null : substr($key, $dot + 1);
+        $field = $dot === false ? $key : substr($key, 0, $dot);
+
+        if (!isset($translatable[$field])) {
+            $errors[] = $this->problem($keyPath, 'unknown_field', "Field '{$field}' does not exist.");
+
+            return false;
         }
-        return $map;
+        if ($knownStyle && !isset($styleFieldNames[$field])) {
+            $errors[] = $this->problem($keyPath, 'invalid_field_for_style', "Field '{$field}' is not valid for style '{$styleName}'.");
+
+            return false;
+        }
+
+        if ($item === null) {
+            if (!$translatable[$field]) {
+                $errors[] = $this->problem($keyPath, 'property_in_texts', "Field '{$field}' is a property: it belongs under 'properties', one value for everybody.");
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if (!isset($this->structureTexts->declarations()[$field])) {
+            $errors[] = $this->problem($keyPath, 'unknown_text_key', "Field '{$field}' has no item texts.");
+
+            return false;
+        }
+        $stored = BundlePropertyValue::toStored($properties[$field] ?? null);
+        if ($stored === null || !in_array($key, $this->slotKeys($field, $stored), true)) {
+            $errors[] = $this->problem($keyPath, 'unknown_text_key', "The section's '{$field}' has no item for this text.");
+
+            return false;
+        }
+
+        return true;
     }
 
+    /**
+     * @return list<string> the keys the items of a stored structured property have a text slot for; none for a value of a wrong shape
+     */
+    private function slotKeys(string $field, string $stored): array
+    {
+        try {
+            return array_column($this->structureTexts->slots($field, $stored, false) ?? [], 'key');
+        } catch (ServiceException) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<string, bool> field name => whether it is a translatable text, for every registered field
+     */
+    private function translatableFields(): array
+    {
+        if ($this->translatableByField === null) {
+            $this->translatableByField = [];
+            $rows = $this->entityManager->getConnection()->executeQuery('SELECT name, translatable FROM fields')->fetchAllAssociative();
+            foreach ($rows as $row) {
+                $this->translatableByField[$this->asString($row['name'])] = $this->asInt($row['translatable']) === 1;
+            }
+        }
+
+        return $this->translatableByField;
+    }
+
+    /**
+     * @return array{path: string, code: string, message: string}
+     */
+    private function problem(string $path, string $code, string $message): array
+    {
+        return ['path' => $path, 'code' => $code, 'message' => $message];
+    }
 }

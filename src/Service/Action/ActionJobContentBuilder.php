@@ -7,10 +7,10 @@
 
 namespace App\Service\Action;
 
-use App\Entity\Language;
 use App\Entity\User;
 use App\Service\Auth\MailTemplateDefaults;
 use App\Service\Auth\MailTemplateService;
+use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
@@ -31,6 +31,7 @@ class ActionJobContentBuilder extends BaseService
         private readonly MailTemplateService $mailTemplateService,
         private readonly VariableResolverService $variableResolverService,
         private readonly TranslationResolver $translationResolver,
+        private readonly LiveLanguages $liveLanguages,
     ) {
     }
 
@@ -52,7 +53,7 @@ class ActionJobContentBuilder extends BaseService
 
         $content = $this->translationResolver->pick(
             $snapshot->translations[$value] ?? [],
-            (int) $recipient->getLanguage()?->getId(),
+            $this->liveLanguages->liveOrDefault($recipient->getLanguage()?->getId()),
         );
 
         return $content ?? $value;
@@ -93,10 +94,7 @@ class ActionJobContentBuilder extends BaseService
      */
     private function resolveSystemScope(User $recipient): array
     {
-        $languageId = $recipient->getLanguage()?->getId();
-        if (!is_int($languageId) || $languageId <= Language::INDEPENDENT_ID) {
-            $languageId = $this->translationResolver->effectiveDefaultLanguageId();
-        }
+        $languageId = $this->liveLanguages->liveOrDefault($recipient->getLanguage()?->getId());
 
         return $this->variableResolverService->getAllVariables(null, $languageId, true);
     }
@@ -201,7 +199,7 @@ class ActionJobContentBuilder extends BaseService
      */
     public function buildEmailConfig(ActionSnapshot $snapshot, array $notificationConfig, User $recipient, ActionTriggerContext $triggerContext): array
     {
-        // Sender identity defaults to the CMS mail config (sh-mail-config page)
+        // Sender identity defaults to the CMS mail config (tpfwb-mail-config page)
         // so admins control From/Reply-To centrally; the action may still
         // override per notification. Hardcoded fallbacks are a last resort only.
         $global = $this->mailTemplateService->resolveGlobalConfig();

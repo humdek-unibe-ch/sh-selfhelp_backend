@@ -2,7 +2,7 @@
 
 Audience: Operators and deployers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-09.
 Source of truth: Runtime configuration, environment variables, and services in this repository.
 

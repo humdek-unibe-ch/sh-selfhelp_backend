@@ -17,7 +17,7 @@ use App\Plugin\Security\PluginSignatureVerifier;
 use App\Plugin\Security\SignedPayloadBuilder;
 
 /**
- * Validates an extracted `.shplugin` staging directory.
+ * Validates an extracted `.tpfwbplugin` staging directory.
  *
  * Steps:
  *
@@ -38,7 +38,7 @@ final class PluginArchiveValidator
 {
     /**
      * @param bool $allowComposerScripts Mirrors
-     *      `SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS`. When `true`, a
+     *      `TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS`. When `true`, a
      *      standalone archive whose `backend/package/composer.json`
      *      declares a `scripts` block is accepted. The Messenger
      *      worker still passes `--no-scripts` to every `composer
@@ -297,7 +297,7 @@ final class PluginArchiveValidator
      * MUST begin with one of the recognised prefixes — `artifacts/`
      * for frontend artifacts or `backend/package/` for the standalone
      * backend slot. The publishing toolchain (`scripts/sign.mjs`,
-     * `scripts/build-shplugin.mjs`) produces canonical paths in these
+     * `scripts/build-tpfwbplugin.mjs`) produces canonical paths in these
      * forms; accepting any other layout would silently let a forged
      * archive smuggle files outside the recognised staging slots.
      *
@@ -308,7 +308,7 @@ final class PluginArchiveValidator
         foreach ($sums as $relative => $expected) {
             if (!str_starts_with($relative, 'artifacts/') && !str_starts_with($relative, 'backend/package/')) {
                 throw new PluginArchiveException(sprintf(
-                    'SHA256SUMS entry "%s" must be archive-root-relative and live under artifacts/ or backend/package/. The canonical .shplugin layout puts every signed file under one of those prefixes.',
+                    'SHA256SUMS entry "%s" must be archive-root-relative and live under artifacts/ or backend/package/. The canonical .tpfwbplugin layout puts every signed file under one of those prefixes.',
                     $relative,
                 ));
             }
@@ -457,7 +457,7 @@ final class PluginArchiveValidator
         }
 
         // Reject composer.json#scripts unless explicitly allow-listed
-        // via SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 (wired through
+        // via TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 (wired through
         // DI as `$allowComposerScripts`). Composer scripts can run
         // arbitrary shell on `composer require`. The Messenger worker
         // already passes `--no-scripts`, but layering the rejection
@@ -470,7 +470,7 @@ final class PluginArchiveValidator
         ) {
             throw new PluginArchiveException(
                 'backend/package/composer.json declares a "scripts" block. Composer scripts can execute arbitrary shell on install and are rejected for standalone archives. '
-                . 'Remove the "scripts" key from composer.json, or set SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 to opt in (advanced).',
+                . 'Remove the "scripts" key from composer.json, or set TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1 to opt in (advanced).',
             );
         }
     }

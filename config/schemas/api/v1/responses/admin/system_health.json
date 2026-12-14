@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin System Health Response",
-  "description": "Aggregated, instance-scoped health/status (mirrors @selfhelp/shared ISystemHealth). Never contains secrets.",
+  "description": "Aggregated, instance-scoped health/status (mirrors @tpfwb/shared ISystemHealth). Never contains secrets.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],
@@ -17,13 +17,13 @@
         "version": {
           "type": "object",
           "properties": {
-            "selfhelp": { "type": "string" },
+            "tpfwb": { "type": "string" },
             "backend": { "type": "string" },
             "frontend": { "type": "string" },
             "plugin_api": { "type": "string" },
             "database_migration": { "type": "string" }
           },
-          "required": ["selfhelp", "backend", "frontend", "plugin_api", "database_migration"]
+          "required": ["tpfwb", "backend", "frontend", "plugin_api", "database_migration"]
         },
         "update": {
           "type": "object",

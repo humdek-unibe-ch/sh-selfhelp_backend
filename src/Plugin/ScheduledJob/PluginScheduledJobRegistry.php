@@ -16,7 +16,7 @@ use App\Entity\ScheduledJob;
  * Indexes every tagged {@see PluginScheduledJobHandlerInterface} by
  * the job-type code it claims.
  *
- * Wired with `!tagged_iterator selfhelp.plugin.scheduled_job_handler`
+ * Wired with `!tagged_iterator tpfwb.plugin.scheduled_job_handler`
  * in `config/services.yaml`. Used by
  * {@see \App\Service\Core\ScheduledJobDispatcher::executeByType()} to
  * dispatch plugin-contributed scheduled jobs at runtime — without it

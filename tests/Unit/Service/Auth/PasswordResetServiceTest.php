@@ -31,14 +31,17 @@ final class PasswordResetServiceTest extends TestCase
     public function testResetPasswordSendsPasswordChangedEmail(): void
     {
         $user = new User();
-        $user->setEmail('qa.user@selfhelp.test');
+        $user->setEmail('qa.user@tpfwb.test');
         $user->setName('QA User');
         // Reset uses the dedicated recovery fields, not the validation token.
         $user->setPasswordResetToken('token-123');
         $user->setPasswordResetExpiresAt(
             (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('+30 minutes')
         );
-        $user->setLanguage((new Language())->setLocale('de-CH'));
+        $language = (new Language())->setLocale('de-CH');
+        $languageId = new \ReflectionProperty(Language::class, 'id');
+        $languageId->setValue($language, 1);
+        $user->setLanguage($language);
         $this->setEntityId($user, 42);
 
         $repository = $this->createMock(EntityRepository::class);
@@ -72,13 +75,13 @@ final class PasswordResetServiceTest extends TestCase
                     'user_name' => 'QA User',
                     'platform_url' => 'http://localhost:3000/',
                 ],
-                ['recipient_emails' => 'qa.user@selfhelp.test'],
+                ['recipient_emails' => 'qa.user@tpfwb.test'],
                 'de-CH'
             )
             ->willReturn([
                 'subject' => 'Password changed',
                 'body' => 'Body',
-                'recipient_emails' => 'qa.user@selfhelp.test',
+                'recipient_emails' => 'qa.user@tpfwb.test',
             ]);
 
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -88,7 +91,7 @@ final class PasswordResetServiceTest extends TestCase
                 [
                     'subject' => 'Password changed',
                     'body' => 'Body',
-                    'recipient_emails' => 'qa.user@selfhelp.test',
+                    'recipient_emails' => 'qa.user@tpfwb.test',
                 ],
                 $this->isInstanceOf(\DateTime::class),
                 42
@@ -124,7 +127,9 @@ final class PasswordResetServiceTest extends TestCase
             $passwordHasher,
             $userValidationService,
             $this->createStub(LoggerInterface::class),
-            'http://localhost:3000'
+            'http://localhost:3000',
+            $this->unusedLiveLanguages(),
+            $this->languageRepositoryReturning($language),
         );
 
         self::assertTrue($service->resetPassword(42, 'token-123', 'NewSecret123'));
@@ -137,5 +142,22 @@ final class PasswordResetServiceTest extends TestCase
     {
         $reflection = new \ReflectionProperty(User::class, 'id');
         $reflection->setValue($user, $id);
+    }
+
+    private function unusedLiveLanguages(): \App\Service\CMS\LiveLanguages
+    {
+        $preferences = $this->createStub(\App\Service\CMS\CmsPreferenceService::class);
+        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(1);
+        $preferences->method('liveLanguageIds')->willReturn([1]);
+
+        return new \App\Service\CMS\LiveLanguages($preferences);
+    }
+
+    private function languageRepositoryReturning(Language $language): \App\Repository\LanguageRepository
+    {
+        $repository = $this->createMock(\App\Repository\LanguageRepository::class);
+        $repository->method('findLive')->willReturn($language);
+
+        return $repository;
     }
 }

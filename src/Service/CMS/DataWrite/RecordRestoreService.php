@@ -97,7 +97,8 @@ class RecordRestoreService extends BaseService
         RecordWriteContext $context
     ): int {
         if ($context->expectedVersion === null || $context->expectedVersion < 1) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'expected_version_required',
                 'expected_version is required to restore a record',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'expected_version_required', 'record_id' => $recordId],
@@ -131,7 +132,8 @@ class RecordRestoreService extends BaseService
             $currentVersion = $this->writeGuard->lockAndGuard($dataRow, $context, $ownEntriesOnly)->version;
             $plan = $this->dataRestoreService->plan($recordId, $fromVersion, $fieldKeys);
             if (!$plan->isRestorable()) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'restore_blocked',
                     'Version ' . $fromVersion . ' cannot be restored as it is: some of its fields no longer fit this form.',
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     ['reason' => 'restore_blocked', 'record_id' => $recordId, 'from_version' => $fromVersion, 'blockers' => $plan->blockers]
@@ -199,7 +201,8 @@ class RecordRestoreService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_restore_record',
                 'Failed to restore record: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'recordId' => $recordId]

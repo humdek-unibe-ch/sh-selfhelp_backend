@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (the files and methods of sections 3 and 4 follow the split of `AdminUserService` and `AdminGroupService`); 2026-11-30 (a dated report of fixes; the files and methods it names still exist).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 

@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `styles`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `styles`. One statement, one row per line, ids fixed.
 INSERT INTO `styles` (`id`, `name`, `id_style_groups`, `description`, `can_have_children`) VALUES
 (1, 'login', 9, 'provides a small form where the user can enter his or her email and password to access the WebApp. It also includes a link to reset a password.', 0),
 (8, 'button', 8, 'renders a button-style link with several predefined colour schemes.', 0),
@@ -9,7 +9,7 @@ INSERT INTO `styles` (`id`, `name`, `id_style_groups`, `description`, `can_have_
 (35, 'resetPassword', 1, '', 0),
 (41, 'register', 9, 'provides a small form to allow a user to register for the WebApp. In order to register a user must provide a valid email and activation code. Activation codes can be generated in the admin section of the WebApp. The list of available codes can be exported.', 0),
 (43, 'audio', 7, 'allows to load and replay an audio source on a page.', 0),
-(60, 'version', 9, 'Add information about the DB version and for the git version of Selfhelp', 0),
+(60, 'version', 9, 'Add information about the DB version and for the git version of TPF Workbench', 0),
 (63, 'entryList', 4, 'Wrap other styles that later visualize list of entries (inserted via `formUserInput`).', 1),
 (64, 'entryRecord', 4, 'Wrap other styles that later visualize a record from the entry list', 1),
 (67, 'refContainer', 4, 'Wrap other styles that later can be used in different place. It can be used for creating resusable blocks.', 1),

@@ -131,15 +131,15 @@ final class DataTableExportService
      */
     public function zip(iterable $entries): string
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'sh_export_');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'tpfwb_export_');
         if ($tmpFile === false) {
-            throw new ServiceException('Could not create temporary file', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('temp_file_create_failed', 'Could not create temporary file', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $zip = new \ZipArchive();
         if ($zip->open($tmpFile, \ZipArchive::OVERWRITE) !== true) {
             unlink($tmpFile);
-            throw new ServiceException('Could not create ZIP archive', Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('zip_create_failed', 'Could not create ZIP archive', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         foreach ($entries as $entry) {
@@ -186,10 +186,10 @@ final class DataTableExportService
         foreach ($tableNames as $name) {
             $dataTable = $this->dataService->getDataTableByName($name);
             if (!$dataTable) {
-                throw new ServiceException("Data table not found: {$name}", Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('data_table_not_found', "Data table not found: {$name}", Response::HTTP_NOT_FOUND);
             }
             if (!$this->dataTableService->canAccessDataTable($currentUserId, (int) $dataTable->getId(), DataAccessSecurityService::PERMISSION_READ)) {
-                throw new ServiceException("Access denied for table: {$name}", Response::HTTP_FORBIDDEN);
+                throw ServiceException::withText('access_denied', "Access denied for table: {$name}", Response::HTTP_FORBIDDEN);
             }
             $tables[] = $dataTable;
         }
@@ -297,7 +297,7 @@ final class DataTableExportService
         }
         fwrite($sheet, '</sheetData></worksheet>');
 
-        $file = tempnam(sys_get_temp_dir(), 'sh_xlsx_');
+        $file = tempnam(sys_get_temp_dir(), 'tpfwb_xlsx_');
         if ($file === false) {
             throw new \RuntimeException('Could not create a temporary file for the export.');
         }

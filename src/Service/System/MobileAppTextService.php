@@ -9,69 +9,51 @@ declare(strict_types=1);
 
 namespace App\Service\System;
 
-use App\Repository\PageRepository;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Text\SystemTextResolver;
 
 /**
- * Reads the nine mobile app update texts from `sh-mobile-config` in the request
- * language through {@see TranslationResolver}, with page-scoped cache and the
- * English code defaults from {@see MobileAppTextDefaults}.
+ * The nine texts of the mobile app's update screens: the system texts `mobile.update_required.*` and
+ * `mobile.update_available.*` (`config/texts/mobile.yaml`), picked by {@see SystemTextResolver} in the request
+ * language, under the wire names the app reads.
  */
 class MobileAppTextService extends BaseService
 {
+    /** Wire name => system text key. */
+    public const WIRE_KEYS = [
+        'update_required_title' => 'mobile.update_required.title',
+        'update_required_text' => 'mobile.update_required.text',
+        'update_required_checking' => 'mobile.update_required.checking',
+        'update_required_store_button' => 'mobile.update_required.store_button',
+        'update_required_try_again_button' => 'mobile.update_required.try_again_button',
+        'update_available_title' => 'mobile.update_available.title',
+        'update_available_text' => 'mobile.update_available.text',
+        'update_available_store_button' => 'mobile.update_available.store_button',
+        'update_available_dismiss_button' => 'mobile.update_available.dismiss_button',
+    ];
+
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly PageRepository $pageRepository,
+        private readonly SystemTextResolver $systemTexts,
         private readonly CacheService $cache,
         private readonly TranslationResolver $translationResolver,
     ) {
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string> wire name => text */
     public function getTexts(int $languageId): array
     {
-        $fallback = MobileAppTextDefaults::defaults();
-        $pageId = $this->pageRepository->findOneBy(['keyword' => MobileAppTextDefaults::PAGE_KEYWORD])?->getId();
-        if ($pageId === null) {
-            return $fallback;
-        }
-
         $defaultLanguageId = $this->translationResolver->effectiveDefaultLanguageId();
-        $chain = $this->translationResolver->chain($languageId);
-        if ($chain === []) {
-            return $fallback;
-        }
 
         return $this->cache
-            ->withCategory(CacheService::CATEGORY_CMS_PREFERENCES)
-            ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, $pageId)
-            ->getItem(sprintf('mobile_app_texts_%d_d%d', $languageId, $defaultLanguageId), function () use ($pageId, $chain, $fallback): array {
-                $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-                    'SELECT f.name, t.id_languages, t.content FROM pages_fields_translation t '
-                    . 'JOIN fields f ON f.id = t.id_fields '
-                    . 'WHERE t.id_pages = :page AND f.name IN (:fields) AND t.id_languages IN (:languages)',
-                    [
-                        'page' => $pageId,
-                        'fields' => MobileAppTextDefaults::fieldNames(),
-                        'languages' => $chain,
-                    ],
-                    ['fields' => ArrayParameterType::STRING, 'languages' => ArrayParameterType::INTEGER],
-                );
-                $values = [];
-                foreach ($rows as $row) {
-                    // The CMS text editor can save inline HTML. The app displays these as plain text.
-                    $text = html_entity_decode(strip_tags($this->asString($row['content'])), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                    $values[$this->asString($row['name'])][$this->asInt($row['id_languages'])] = $text;
-                }
-
+            ->withCategory(CacheService::CATEGORY_TEXTS)
+            ->getItem(sprintf('mobile_update_texts_%d_d%d', $languageId, $defaultLanguageId), function () use ($languageId): array {
+                $resolved = $this->systemTexts->resolveMany(array_values(self::WIRE_KEYS), $languageId);
                 $texts = [];
-                foreach (MobileAppTextDefaults::FIELD_KEYS as $fieldName => $payloadKey) {
-                    $picked = TranslationResolver::pickAlong($values[$fieldName] ?? [], $chain);
-                    $texts[$payloadKey] = ($picked !== null && $picked !== '') ? $picked : $fallback[$payloadKey];
+                foreach (self::WIRE_KEYS as $wireName => $key) {
+                    // The app draws these as plain text.
+                    $texts[$wireName] = html_entity_decode(strip_tags($resolved[$key] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 }
 
                 return $texts;

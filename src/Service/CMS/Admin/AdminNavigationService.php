@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
 use App\Service\Core\BaseService;
 
 /**
@@ -31,6 +30,33 @@ class AdminNavigationService extends BaseService
     public function getMenuItemHistory(int $itemId, int $page = 1, int $pageSize = 20): array
     {
         return $this->items->getMenuItemHistory($itemId, $page, $pageSize);
+    }
+
+    /** Set the logo alt in one language (the Translations screen), {@see AdminNavigationMenuService::writeLogoAlt()}. */
+    public function writeLogoAlt(int $languageId, ?string $alt): void
+    {
+        $this->menus->writeLogoAlt($languageId, $alt);
+    }
+
+    /**
+     * The history of a menu's settings (kind `navigation_menu`), newest first.
+     *
+     * @return array<string, mixed>
+     * @throws \App\Exception\ServiceException 404 when the menu does not exist
+     */
+    public function getMenuHistory(string $menuKey, int $page = 1, int $pageSize = 20): array
+    {
+        return $this->menus->getMenuHistory($menuKey, $page, $pageSize);
+    }
+
+    /**
+     * The history of the navigation settings and the logo alt (kind `navigation_settings`), newest first.
+     *
+     * @return array<string, mixed>
+     */
+    public function getSettingsHistory(int $page = 1, int $pageSize = 20): array
+    {
+        return $this->menus->getSettingsHistory($page, $pageSize);
     }
 
     /**
@@ -60,7 +86,7 @@ class AdminNavigationService extends BaseService
      * caller has checked `admin.navigation.update`: a menu has no per-item grants.
      *
      * @param array<string, string|null> $texts `label`, `description` or `aria_label` => the new text (empty clears it)
-     * @throws \App\Exception\ServiceException 404 the item does not exist, 400 `language_independent_not_translatable`
+     * @throws \App\Exception\ServiceException 404 the item does not exist
      */
     public function writeMenuItemTexts(int $itemId, int $languageId, array $texts): void
     {
@@ -83,7 +109,7 @@ class AdminNavigationService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    public function getAdminOverview(int $languageId = Language::INDEPENDENT_ID): array
+    public function getAdminOverview(?int $languageId = null): array
     {
         return $this->menus->getAdminOverview($languageId);
     }
@@ -91,7 +117,7 @@ class AdminNavigationService extends BaseService
     /**
      * @return array<string, mixed>
      */
-    public function getMenuPreview(string $menuKey, int $languageId): array
+    public function getMenuPreview(string $menuKey, ?int $languageId): array
     {
         return $this->menus->getMenuPreview($menuKey, $languageId);
     }

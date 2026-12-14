@@ -14,6 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Tests\Support\Factories\ActionFactory;
 use App\Tests\Support\InteractsWithFormLists;
@@ -362,8 +363,8 @@ final class FormListWriteValidationTest extends QaWebTestCase
 
         $secret = $this->em->getRepository(Section::class)->findOneBy(['name' => $prefix . '_in_secret']);
         self::assertInstanceOf(Section::class, $secret);
-        $secret->setCondition(self::HIDDEN);
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
+        $this->pages->setSectionField($secret, 'condition', self::HIDDEN);
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         $user->setReceivesEmails(true);
         $this->em->flush();
@@ -393,7 +394,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
             $cells[$keys[$name]] = $value;
         }
 
-        return $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), $cells);
+        return $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), $cells);
     }
 
     private function setField(string $key, string $field, string $content): void
@@ -520,7 +521,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
                 static fn (mixed $version): string => self::coerceString($version),
                 $this->db->fetchFirstColumn('SELECT version FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             )),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM scheduled_jobs WHERE id_actions IN (' . implode(',', $ids) . ')')),
             'cells' => self::coerceInt($this->db->fetchOne('SELECT COUNT(*) FROM data_cells c JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t', ['t' => $tableId])),
         ];
@@ -534,7 +535,7 @@ final class FormListWriteValidationTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

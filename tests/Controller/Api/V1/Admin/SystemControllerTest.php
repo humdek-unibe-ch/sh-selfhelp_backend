@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Functional + security coverage for the instance-scoped system maintenance /
- * update API ({@see \App\Controller\Api\V1\Admin\SystemController}, SelfHelp
+ * update API ({@see \App\Controller\Api\V1\Admin\SystemController}, TPF Workbench
  * Manager / Docker Distribution MVP).
  *
  * Asserts the hard rules the plan mandates:
@@ -53,7 +53,7 @@ final class SystemControllerTest extends QaWebTestCase
         );
 
         foreach ([
-            'instance_id', 'selfhelp_version', 'backend_version', 'frontend_version',
+            'instance_id', 'tpfwb_version', 'backend_version', 'frontend_version',
             'mobile_preview_version', 'plugin_api_version', 'database_migration_version',
             'deployment', 'safe_mode', 'maintenance_mode', 'installed_plugins',
         ] as $key) {

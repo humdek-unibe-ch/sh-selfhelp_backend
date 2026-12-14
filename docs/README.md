@@ -3,11 +3,11 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 -->
 
-# SelfHelp Backend Documentation
+# TPF Workbench Backend Documentation
 
 Audience: Developers, technical operators, plugin authors, and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (audit of all backend docs; see the workspace `concepts/work/2026-11-30-backend-docs-audit/report.md`).
 Source of truth: Runtime backend code, migrations, JSON schemas, `AGENTS.md`, and the linked docs below.
 

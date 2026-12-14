@@ -33,8 +33,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AdminSectionReadAccessTest extends QaWebTestCase
 {
-    private const GRANTED_EMAIL = 'qa.secread.granted@selfhelp.test';
-    private const DENIED_EMAIL = 'qa.secread.denied@selfhelp.test';
+    private const GRANTED_EMAIL = 'qa.secread.granted@tpfwb.test';
+    private const DENIED_EMAIL = 'qa.secread.denied@tpfwb.test';
     private const GRANTED_ROLE = 'qa_secread_granted_role';
     private const DENIED_ROLE = 'qa_secread_denied_role';
 

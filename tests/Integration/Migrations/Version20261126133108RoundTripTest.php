@@ -27,7 +27,7 @@ final class Version20261126133108RoundTripTest extends MigrationRoundTripTestCas
     private const VERSION = 'DoctrineMigrations\Version20261126133108';
     private const TABLE = 'plugin_settings';
     private const PLUGIN = 'qa-roundtrip-plugin';
-    private const EMAIL = 'qa-settings-roundtrip@selfhelp.test';
+    private const EMAIL = 'qa-settings-roundtrip@tpfwb.test';
 
     public function testTheSettingsTableIsCreatedDroppedAndCreatedAgain(): void
     {

@@ -105,10 +105,6 @@ final class AdminPluginSourceController extends AbstractController
 
     private function respondWithError(\Throwable $e): JsonResponse
     {
-        $status = $e->getCode();
-        if (!is_int($status) || $status < 100 || $status > 599) {
-            $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-        }
-        return $this->responseFormatter->formatError($e->getMessage(), $status);
+        return $this->responseFormatter->formatThrowable($e);
     }
 }

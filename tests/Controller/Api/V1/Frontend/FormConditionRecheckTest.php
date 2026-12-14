@@ -16,7 +16,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
@@ -264,12 +263,8 @@ final class FormConditionRecheckTest extends QaWebTestCase
 
     private function setCondition(Section $section, string $condition): void
     {
-        $managed = $this->em->getRepository(Section::class)->find($section->getId());
-        self::assertInstanceOf(Section::class, $managed);
-        $managed->setCondition($condition);
-        $this->em->flush();
-        // The page tree (with each section's condition) is served from a cached hierarchy.
-        $this->pages->invalidatePageScopedCaches();
+        // The condition is a property of the section; the factory also clears the cached page tree.
+        $this->pages->setSectionField($section, 'condition', $condition);
     }
 
     private function nest(Section $parent, Section $child): void
@@ -287,20 +282,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
     {
         $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $form->getId()]);
         self::assertInstanceOf(DataTable::class, $table);
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => 'data_table']);
-        self::assertInstanceOf(Field::class, $field);
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Language::class, $language);
-        $managed = $this->em->getRepository(Section::class)->find($delete->getId());
-        self::assertInstanceOf(Section::class, $managed);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($managed);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent((string) $table->getId());
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($delete, 'data_table', (string) $table->getId());
     }
 
     private function rowCount(Section $form): int
@@ -315,7 +297,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
     {
         $value = $this->em->getConnection()->fetchOne(
             'SELECT c.value FROM data_cells c INNER JOIN data_cols col ON col.id = c.id_data_cols '
-            . 'WHERE c.id_data_rows = :row AND col.field_key = \'qa_answer\' AND c.id_languages = 1',
+            . 'WHERE c.id_data_rows = :row AND col.field_key = \'qa_answer\' AND c.id_languages IS NULL',
             ['row' => $recordId],
         );
 

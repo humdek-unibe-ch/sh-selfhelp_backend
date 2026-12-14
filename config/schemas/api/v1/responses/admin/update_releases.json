@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin Update Releases Response",
-  "description": "Core versions published in the official registry (newest first) for the admin update version picker (mirrors @selfhelp/shared IUpdateReleases). available=false means the registry could not be reached and the UI falls back to manual version entry.",
+  "description": "Core versions published in the official registry (newest first) for the admin update version picker (mirrors @tpfwb/shared IUpdateReleases). available=false means the registry could not be reached and the UI falls back to manual version entry.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

@@ -10,7 +10,6 @@ namespace App\Service\CMS\Admin;
 use App\Entity\Language;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
-use App\Entity\NavigationMenuItemTranslation;
 use App\Entity\NavigationSettings;
 use App\Entity\Page;
 use App\Exception\ServiceException;
@@ -20,12 +19,12 @@ use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Repository\LanguageRepository;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
+use App\Navigation\NavigationItemTexts;
+use App\Navigation\NavigationSettingsTexts;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\NavigationMenuService;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
@@ -43,7 +42,8 @@ class NavigationBundleExporter extends BaseService
 {
     public function __construct(
         private readonly NavigationMenuItemRepository $navigationMenuItemRepository,
-        private readonly NavigationMenuItemTranslationRepository $navigationMenuItemTranslationRepository,
+        private readonly NavigationItemTexts $navigationItemTexts,
+        private readonly NavigationSettingsTexts $settingsTextsService,
         private readonly NavigationSettingsRepository $navigationSettingsRepository,
         private readonly PageRepository $pageRepository,
         private readonly NavigationMenuDepthSupport $depthSupport,
@@ -235,7 +235,7 @@ class NavigationBundleExporter extends BaseService
             static fn (NavigationMenuItem $item): ?int => $item->getId(),
             $items,
         )));
-        $translationMap = $this->navigationMenuItemTranslationRepository->findPortableTranslationsByMenuItemIds($itemIds);
+        $translationMap = $this->navigationItemTexts->rows($itemIds);
 
         /** @var array<int, string> $idToRef */
         $idToRef = [];
@@ -270,15 +270,15 @@ class NavigationBundleExporter extends BaseService
                 'show_pager' => $item->getShowPager(),
                 'icon' => $item->getIcon(),
                 'mobile_icon' => $item->getMobileIcon(),
-                'label' => $item->getLabel(),
                 'external_url' => $item->getExternalUrl(),
                 'is_active' => $item->isActive(),
-                'translations' => $this->exportItemTranslations($translationMap[$itemId] ?? []),
+                // The texts of the item per key and locale (owner `navigation_item`)
+                'texts' => $this->exportItemTexts($translationMap[$itemId] ?? []),
             ];
 
             $page = $item->getPage();
             if ($page instanceof Page) {
-                $row['page_keyword'] = $page->getKeyword();
+                $row['page'] = BundleReferences::to(BundleReferences::PAGE, (string) $page->getKeyword());
                 $pageId = $page->getId();
                 if ($pageId !== null) {
                     $pageIds[$pageId] = $pageId;
@@ -296,26 +296,20 @@ class NavigationBundleExporter extends BaseService
     /**
      * @param list<array{language_id: int, locale: string, label: ?string, description: ?string, aria_label: ?string}> $rows
      *
-     * @return list<array<string, mixed>>
+     * @return array<string, array<string, string>> key => locale => text
      */
-    private function exportItemTranslations(array $rows): array
+    private function exportItemTexts(array $rows): array
     {
-        $out = [];
+        $texts = [];
         foreach ($rows as $row) {
-            $entry = [
-                'locale' => $row['locale'],
-                'label' => $row['label'],
-            ];
-            if ($row['description'] !== null && $row['description'] !== '') {
-                $entry['description'] = $row['description'];
+            foreach (['label', 'description', 'aria_label'] as $key) {
+                if ($row[$key] !== null && $row[$key] !== '' && $row['locale'] !== '') {
+                    $texts[$key][$row['locale']] = $row[$key];
+                }
             }
-            if ($row['aria_label'] !== null && $row['aria_label'] !== '') {
-                $entry['aria_label'] = $row['aria_label'];
-            }
-            $out[] = $entry;
         }
 
-        return $out;
+        return $texts;
     }
 
     /**
@@ -353,15 +347,35 @@ class NavigationBundleExporter extends BaseService
             'web_header_search_result_limit' => $settings->getWebHeaderSearchResultLimit(),
             'search_default_visibility' => $settings->getSearchDefaultVisibility()?->getLookupCode(),
             'search_field_policy' => $settings->getSearchFieldPolicy()?->getLookupCode(),
-            'web_guest_start_page_keyword' => $settings->getWebGuestStartPage()?->getKeyword(),
-            'web_user_start_page_keyword' => $settings->getWebUserStartPage()?->getKeyword(),
+            'web_guest_start_page' => $this->pageReference($settings->getWebGuestStartPage()),
+            'web_user_start_page' => $this->pageReference($settings->getWebUserStartPage()),
             'web_user_start_mode' => $settings->getWebUserStartMode()?->getLookupCode(),
-            'mobile_guest_start_page_keyword' => $settings->getMobileGuestStartPage()?->getKeyword(),
-            'mobile_user_start_page_keyword' => $settings->getMobileUserStartPage()?->getKeyword(),
+            'mobile_guest_start_page' => $this->pageReference($settings->getMobileGuestStartPage()),
+            'mobile_user_start_page' => $this->pageReference($settings->getMobileUserStartPage()),
             'mobile_user_start_mode' => $settings->getMobileUserStartMode()?->getLookupCode(),
             'mobile_start_page_source' => $settings->getMobileStartPageSource()?->getLookupCode(),
             'route_sync_old_route_policy' => $settings->getRouteSyncOldRoutePolicy()?->getLookupCode(),
+            // The logo alt per locale (owner `navigation_settings`)
+            'texts' => $this->settingsTexts(),
         ];
+    }
+
+    private function pageReference(?Page $page): ?string
+    {
+        return $page instanceof Page ? BundleReferences::to(BundleReferences::PAGE, (string) $page->getKeyword()) : null;
+    }
+
+    /** @return array<string, array<string, string>> */
+    private function settingsTexts(): array
+    {
+        $byLocale = [];
+        foreach ($this->settingsTextsService->rows() as $row) {
+            if ($row['locale'] !== '') {
+                $byLocale[$row['locale']] = $row['logo_alt'];
+            }
+        }
+
+        return $byLocale === [] ? [] : [NavigationSettingsTexts::LOGO_ALT => $byLocale];
     }
 
 }

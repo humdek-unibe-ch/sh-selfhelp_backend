@@ -19,11 +19,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * `selfhelp:plugin:status [pluginId]` — list installed plugins or
+ * `tpfwb:plugin:status [pluginId]` — list installed plugins or
  * print a single plugin's status.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:status',
+    name: 'tpfwb:plugin:status',
     description: 'List installed plugins or show one plugin status.',
 )]
 final class PluginStatusCommand extends Command

@@ -20,7 +20,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:check-compatibility',
+    name: 'tpfwb:plugin:check-compatibility',
     description: 'Run compatibility checks for every installed plugin against the current CMS / SDK version.',
 )]
 final class PluginCheckCompatibilityCommand extends Command

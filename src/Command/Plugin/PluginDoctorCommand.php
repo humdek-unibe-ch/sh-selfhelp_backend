@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:doctor',
+    name: 'tpfwb:plugin:doctor',
     description: 'Run plugin health + drift checks; emit a JSON or pretty report.',
 )]
 final class PluginDoctorCommand extends Command
@@ -47,7 +47,7 @@ final class PluginDoctorCommand extends Command
             return $this->resolveExit($input, $report);
         }
 
-        $io->title('SelfHelp plugin doctor');
+        $io->title('TPF Workbench plugin doctor');
         $io->section('Site checks');
         $rows = [];
         $siteChecks = $report['siteChecks'] ?? [];

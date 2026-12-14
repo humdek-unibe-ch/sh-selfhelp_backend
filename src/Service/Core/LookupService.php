@@ -11,6 +11,7 @@ namespace App\Service\Core;
 use App\Entity\Lookup;
 use App\Plugin\Event\LookupRegistryEvent;
 use App\Plugin\Lookup\LookupPolicyRegistry;
+use App\Repository\LookupCodeSql;
 use App\Repository\LookupRepository;
 use App\Service\Cache\Core\CacheService;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -297,6 +298,10 @@ final class LookupService
     public const RESOURCE_TYPES_PAGES = 'pages';
     public const RESOURCE_TYPES_ASSET = 'asset';
     public const RESOURCE_TYPES_ACTION = 'action';
+
+    // Owner kind of a text and kind of a journal item (D263); `res:<type>` rows are derived per plugin resource type
+    public const TEXT_OWNER_KINDS = LookupCodeSql::TEXT_OWNER_KINDS;
+    public const REVISION_KINDS = LookupCodeSql::REVISION_KINDS;
 
     // auditActions
     public const AUDIT_ACTIONS = 'auditActions';

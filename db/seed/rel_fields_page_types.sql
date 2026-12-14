@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `rel_fields_page_types`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `rel_fields_page_types`. One statement, one row per line, ids fixed.
 INSERT INTO `rel_fields_page_types` (`id_page_types`, `id_fields`, `default_value`, `help`, `title`) VALUES
 (2, 22, '', 'The title of the page. This field is used as\n - HTML title of the page\n - Menu name in the header', 'Page title'),
 (2, 106, NULL, 'A short description of the research project. This field will be used as `meta:description` in the HTML header. Some services use this tag to provide the user with information on the webpage (e.g. automatic link-replacement in messaging tools on smartphones use this description.)', 'Page description'),

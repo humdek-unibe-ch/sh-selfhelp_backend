@@ -48,7 +48,7 @@ class ApiVersionResolver
         
         // Check if version is specified in the Accept header
         $accept = $request->headers->get('Accept');
-        if ($accept && preg_match('#application/vnd\.selfhelp\.(\w+)\+json#', $accept, $matches)) {
+        if ($accept && preg_match('#application/vnd\.tpfwb\.(\w+)\+json#', $accept, $matches)) {
             $version = $matches[1];
             if (in_array($version, self::AVAILABLE_VERSIONS)) {
                 return $version;

@@ -31,12 +31,13 @@ class CacheStatsService extends CacheService
 {
 
     public function __construct(
-        private readonly TagAwareCacheInterface $cache,
+        TagAwareCacheInterface $cache,
         ?LoggerInterface $logger = null,
         ?RegisteredResourceTypes $resourceTypes = null,
         ?PluginCacheCategories $pluginCategories = null,
+        ?CacheCounters $counters = null,
     ) {
-        parent::__construct($cache, $logger, $resourceTypes, $pluginCategories);
+        parent::__construct($cache, $logger, $resourceTypes, $pluginCategories, $counters);
     }
 
     /**
@@ -331,11 +332,14 @@ class CacheStatsService extends CacheService
      */
     private function resetCategoryStats(string $category): void
     {
-        // Reset all stat keys for this category
-        $statTypes = ['hit', 'miss', 'set', 'invalidate'];
-        foreach ($statTypes as $statType) {
-            $key = $this->statKey($category, $statType);
-            $this->cache->delete($key);
+        $keys = [];
+        foreach (['hit', 'miss', 'set', 'invalidate'] as $statType) {
+            $keys[] = $this->statKey($category, $statType);
+        }
+        try {
+            $this->counters->delete(...$keys);
+        } catch (CacheCounterUnavailable) {
+            // stats reset is best-effort; do not fail the request
         }
     }
 }

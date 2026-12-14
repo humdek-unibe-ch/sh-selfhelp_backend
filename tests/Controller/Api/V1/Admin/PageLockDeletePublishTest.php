@@ -62,10 +62,10 @@ final class PageLockDeletePublishTest extends QaWebTestCase
         ] as $permission) {
             $roles->grantPermission($editorRole, $permission);
         }
-        $users->createUser('qa.lock.dp.editor@selfhelp.test', 'QA Lock DP Editor', roles: [$editorRole]);
+        $users->createUser('qa.lock.dp.editor@tpfwb.test', 'QA Lock DP Editor', roles: [$editorRole]);
         $this->roleEditor = (int) $editorRole->getId();
 
-        $this->tokenEditor = $this->loginAs('qa.lock.dp.editor@selfhelp.test');
+        $this->tokenEditor = $this->loginAs('qa.lock.dp.editor@tpfwb.test');
         $this->pageId = $this->createPage('qa_lock_dp_page', $this->tokenEditor);
 
         $deleteRole = $this->em->getRepository(Role::class)->findOneBy(['name' => QaBaselineFixture::QA_PAGE_DELETE_ROLE]);

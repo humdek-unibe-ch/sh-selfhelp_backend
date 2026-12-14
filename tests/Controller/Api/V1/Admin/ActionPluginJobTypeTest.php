@@ -313,7 +313,7 @@ final class ActionPluginJobTypeTest extends QaWebTestCase
      */
     private function editor(string $slug, array $permissions, ?int $viewItem = null, bool $readsTable = false, ?int $updatesAction = null): string
     {
-        $email = $slug . '@selfhelp.test';
+        $email = $slug . '@tpfwb.test';
         $user = $this->users->createUser($email, 'QA ' . $slug);
         $role = $this->roles->createRole($slug . '_role');
         foreach ($permissions as $permission) {

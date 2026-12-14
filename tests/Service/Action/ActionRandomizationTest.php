@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Action;
 
+use App\Repository\LookupCodeSql;
 use App\Tests\Support\Cli\ChildProcessEnv;
 use App\Util\ActionConfig;
 use App\Service\Action\ActionRandomizer;
@@ -266,14 +267,14 @@ final class ActionRandomizationTest extends QaKernelTestCase
         self::assertSame(self::SEED, $detail['random_seed']);
 
         $this->asAdmin()->updateAction($actionId, ['config' => $this->config(
-            array_map(fn (string $key, int $index): array => $this->block($key, [$this->emailJob('qarandjob' . $index . 'xxxxxx')]), self::BLOCKS, array_keys(self::BLOCKS)),
+            array_map(fn (string $key, int $index): array => $this->block($key, [$this->keyedEmailJob($key, 'qarandjob' . $index . 'xxxxxx')]), self::BLOCKS, array_keys(self::BLOCKS)),
             [ActionConfig::RANDOMIZE => true, ActionConfig::RANDOMIZER => [ActionConfig::RANDOMIZER_RANDOM_ELEMENTS => 2], 'randomization_mode' => 'per_trigger'],
         ), 'queued_jobs' => 'keep', 'randomization_change' => 'confirm']);
         $changed = self::asString($this->asAdminReader()->getActionById($actionId)['randomization_summary'] ?? null);
         self::assertStringContainsString('assigned 2 of them', $changed);
         self::assertStringContainsString('seeded random draw', $changed);
         self::assertStringContainsString('Mode: per trigger', $changed);
-        self::assertStringContainsString('Allocation change confirmed', self::coerceString($this->db()->fetchOne("SELECT label FROM revisions WHERE kind = 'action' AND item_id = :id AND label IS NOT NULL ORDER BY version DESC LIMIT 1", ['id' => $actionId])));
+        self::assertStringContainsString('Allocation change confirmed', self::coerceString($this->db()->fetchOne("SELECT label FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id AND label IS NOT NULL ORDER BY version DESC LIMIT 1", ['id' => $actionId])));
         self::assertStringContainsString('Allocation changes after participants were assigned: version', $changed, 'The summary lists the confirmed change.');
     }
 

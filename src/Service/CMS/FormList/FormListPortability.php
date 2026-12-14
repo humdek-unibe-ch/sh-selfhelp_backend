@@ -9,10 +9,13 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\FormList;
 
-use App\Entity\SectionsFieldsTranslation;
+use App\Entity\Field;
 use App\Repository\DataTableRepository;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextKey;
+use App\Service\Text\TextStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -23,6 +26,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * names the columns by the input names instead: the export writes the names, the
  * import looks the keys of the new inputs up again. Which fields name columns
  * and where is {@see FormListColumnReferences}.
+ *
+ * The column keys also sit in the keys of the columns' texts (`list_columns.<column>.label`), so the texts are
+ * mapped the same way: the export writes the input names into the keys, the import writes the new input keys back.
  *
  * Two details keep this honest:
  *  - the form that owns the columns is the form of the list's `data_table`,
@@ -40,62 +46,84 @@ class FormListPortability
         private readonly DataTableRepository $dataTableRepository,
         private readonly FormFieldKeyResolver $keyResolver,
         private readonly FormListConfigReader $reader,
+        private readonly PropertyStore $properties,
+        private readonly TextStore $texts,
     ) {
     }
 
     /**
-     * The exported fields of a list with the column keys replaced by input names.
-     * Fields are returned unchanged when the form of the list cannot be found
+     * The exported properties of a list with the column keys replaced by input names.
+     * Properties are returned unchanged when the form of the list cannot be found
      * (the list is bound to a table of another install).
      *
-     * @param array<array-key, mixed> $fields exported fields: field name => locale => `{content}`
-     * @return array<array-key, mixed>
+     * @param array<string, string> $properties exported properties: field name => stored text
+     * @return array<string, string>
      */
-    public function toPortableFields(int $listSectionId, array $fields): array
+    public function toPortableProperties(int $listSectionId, array $properties): array
     {
-        $touched = array_values(array_intersect(FormListColumnReferences::FIELDS, array_map('strval', array_keys($fields))));
+        $touched = array_values(array_intersect(FormListColumnReferences::FIELDS, array_map('strval', array_keys($properties))));
         if ($touched === []) {
-            return $fields;
+            return $properties;
         }
 
         $ownerId = $this->ownerFormSectionId($listSectionId);
         if ($ownerId === null) {
-            return $fields;
+            return $properties;
         }
         $this->keyResolver->forget((string) $ownerId);
         $keyToName = $this->keyResolver->getFieldKeyToName((string) $ownerId);
         if ($keyToName === []) {
-            return $fields;
+            return $properties;
         }
 
         $map = static fn (string $key): string => $keyToName[$key] ?? $key;
         foreach ($touched as $name) {
-            $entries = $fields[$name] ?? null;
-            if (!is_array($entries)) {
-                continue;
+            $rewritten = FormListColumnReferences::rewrite($name, $properties[$name], $map);
+            if ($rewritten !== null) {
+                $properties[$name] = $rewritten;
             }
-            foreach ($entries as $locale => $entry) {
-                if (!is_array($entry) || !is_string($entry['content'] ?? null)) {
-                    continue;
-                }
-                $rewritten = FormListColumnReferences::rewrite($name, $entry['content'], $map);
-                if ($rewritten !== null) {
-                    $entry['content'] = $rewritten;
-                    $entries[$locale] = $entry;
-                }
-            }
-            $fields[$name] = $entries;
         }
 
-        return $fields;
+        return $properties;
     }
 
     /**
-     * Replace the input names in the stored fields of an imported list with the
+     * The exported texts of a list with the column keys inside the text keys replaced by input names, the same names
+     * {@see self::toPortableProperties()} writes into the columns. Texts are returned unchanged when the form of the
+     * list cannot be found.
+     *
+     * @param array<string, array<string, string>> $texts exported texts: text key => locale => text
+     * @return array<string, array<string, string>>
+     */
+    public function toPortableTexts(int $listSectionId, array $texts): array
+    {
+        if ($texts === []) {
+            return $texts;
+        }
+        $ownerId = $this->ownerFormSectionId($listSectionId);
+        if ($ownerId === null) {
+            return $texts;
+        }
+        $this->keyResolver->forget((string) $ownerId);
+        $keyToName = $this->keyResolver->getFieldKeyToName((string) $ownerId);
+        if ($keyToName === []) {
+            return $texts;
+        }
+
+        $portable = [];
+        foreach ($texts as $key => $byLocale) {
+            $portable[self::rekeyed((string) $key, static fn (string $column): string => $keyToName[$column] ?? $column)] = $byLocale;
+        }
+
+        return $portable;
+    }
+
+    /**
+     * Replace the input names in the stored properties of an imported list with the
      * keys of the inputs the import has created. A list whose form cannot be
      * found yet (its table token is not resolved) is left for a later call.
      *
-     * @return bool whether a stored field changed
+     * @return bool whether a stored property changed
      */
     public function relink(int $listSectionId): bool
     {
@@ -112,24 +140,63 @@ class FormListPortability
 
         $map = static fn (string $name): string => isset($keys[$name]) ? $name : ($nameToKey[$name] ?? $name);
 
-        $changed = false;
-        foreach ($this->translationsOf($listSectionId) as $translation) {
-            $rewritten = FormListColumnReferences::rewrite(
-                (string) $translation->getField()?->getName(),
-                (string) $translation->getContent(),
-                $map,
-            );
-            if ($rewritten !== null) {
-                $translation->setContent($rewritten);
-                $this->entityManager->persist($translation);
+        $changed = $this->relinkTexts($listSectionId, $map);
+        $fields = null;
+        foreach ($this->properties->ofSections([$listSectionId], FormListColumnReferences::FIELDS)[$listSectionId] ?? [] as $name => $content) {
+            $rewritten = FormListColumnReferences::rewrite($name, $content, $map);
+            if ($rewritten === null) {
+                continue;
+            }
+            $fields ??= $this->fieldsByName();
+            if (isset($fields[$name])) {
+                $this->properties->writeSection($listSectionId, (int) $fields[$name]->getId(), $rewritten);
                 $changed = true;
             }
         }
-        if ($changed) {
-            $this->entityManager->flush();
+
+        return $changed;
+    }
+
+    /**
+     * Writes the texts of the columns of an imported list under the keys of the new inputs and removes the ones that
+     * carried the names.
+     *
+     * @param callable(string): string $map
+     * @return bool whether a text key changed
+     */
+    private function relinkTexts(int $listSectionId, callable $map): bool
+    {
+        $changed = false;
+        $texts = $this->texts->all(TextStore::OWNER_SECTION, [$listSectionId], null, null, FormListColumnReferences::FIELD_COLUMNS . '.')[$listSectionId] ?? [];
+        foreach ($texts as $key => $byLanguage) {
+            $rekeyed = self::rekeyed((string) $key, $map);
+            if ($rekeyed === $key) {
+                continue;
+            }
+            foreach ($byLanguage as $languageId => $content) {
+                $this->texts->write(TextStore::OWNER_SECTION, $listSectionId, $rekeyed, (int) $languageId, $content);
+            }
+            $this->texts->delete(TextStore::OWNER_SECTION, $listSectionId, (string) $key);
+            $changed = true;
         }
 
         return $changed;
+    }
+
+    /**
+     * The key of a column text with the column passed through `$map`; any other key stays as it is.
+     *
+     * @param callable(string): string $map
+     */
+    private static function rekeyed(string $key, callable $map): string
+    {
+        $parts = TextKey::parseItem($key);
+        if ($parts === null || $parts['property'] !== FormListColumnReferences::FIELD_COLUMNS) {
+            return $key;
+        }
+        $column = $map($parts['itemId']);
+
+        return $column === $parts['itemId'] ? $key : TextKey::item($parts['property'], $column, $parts['member']);
     }
 
     /**
@@ -139,7 +206,7 @@ class FormListPortability
      */
     private function ownerFormSectionId(int $listSectionId): ?int
     {
-        $boundTable = trim($this->reader->rawFields($listSectionId)['data_table'][1] ?? '');
+        $boundTable = trim($this->reader->rawFields($listSectionId)['data_table'][PropertyStore::NO_LANGUAGE] ?? '');
         if ($boundTable !== '') {
             if (!ctype_digit($boundTable)) {
                 return null; // an owner token that is not resolved yet
@@ -153,21 +220,15 @@ class FormListPortability
     }
 
     /**
-     * @return list<SectionsFieldsTranslation>
+     * @return array<string, Field> the fields that name columns, by field name
      */
-    private function translationsOf(int $listSectionId): array
+    private function fieldsByName(): array
     {
-        /** @var list<SectionsFieldsTranslation> $translations */
-        $translations = $this->entityManager->getRepository(SectionsFieldsTranslation::class)
-            ->createQueryBuilder('t')
-            ->join('t.field', 'f')
-            ->where('t.section = :section')
-            ->andWhere('f.name IN (:names)')
-            ->setParameter('section', $listSectionId)
-            ->setParameter('names', FormListColumnReferences::FIELDS)
-            ->getQuery()
-            ->getResult();
+        $byName = [];
+        foreach ($this->entityManager->getRepository(Field::class)->findBy(['name' => FormListColumnReferences::FIELDS]) as $field) {
+            $byName[(string) $field->getName()] = $field;
+        }
 
-        return $translations;
+        return $byName;
     }
 }

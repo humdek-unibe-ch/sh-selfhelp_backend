@@ -60,7 +60,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     /** Unique qa.-prefixed e-mail for a throwaway user created inside one test. */
     private function qaEmail(string $slug): string
     {
-        return 'qa.svc.' . $slug . '.' . uniqid('', false) . '@selfhelp.test';
+        return 'qa.svc.' . $slug . '.' . uniqid('', false) . '@tpfwb.test';
     }
 
     /**
@@ -238,7 +238,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     public function testGetUserByIdNotFoundThrowsException(): void
     {
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('User not found');
+        $this->expectExceptionMessage('user_not_found');
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
 
         $this->adminUserReader->getUserById(999999);
@@ -271,7 +271,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     public function testUpdateUserNotFoundThrowsException(): void
     {
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('User not found');
+        $this->expectExceptionMessage('user_not_found');
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
 
         $this->adminUserService->updateUser($this->adminId, 999999, ['name' => 'qa_svc_ghost']);
@@ -305,7 +305,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $this->assertTrue($this->adminUserService->deleteUser($this->adminId, $userId));
 
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('User not found');
+        $this->expectExceptionMessage('user_not_found');
         $this->adminUserReader->getUserById($userId);
     }
 
@@ -315,7 +315,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     public function testDeleteUserNotFoundThrowsException(): void
     {
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('User not found');
+        $this->expectExceptionMessage('user_not_found');
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
 
         $this->adminUserService->deleteUser($this->adminId, 999999);
@@ -337,7 +337,7 @@ class AdminUserServiceTest extends QaKernelTestCase
         $this->em->flush();
 
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('Cannot delete system users');
+        $this->expectExceptionMessage('cannot_delete_system_users');
         $this->expectExceptionCode(Response::HTTP_FORBIDDEN);
 
         $this->adminUserService->deleteUser($this->adminId, $userId);
@@ -427,7 +427,7 @@ class AdminUserServiceTest extends QaKernelTestCase
 
         $dataRow = new \App\Entity\DataRow();
         $dataRow->setDataTable($dataTable);
-        $dataRow->setIdUsers($userId);
+        $dataRow->setOwner($this->em->getReference(\App\Entity\User::class, $userId));
         $this->em->persist($dataRow);
 
         $language = $this->em->getRepository(\App\Entity\Language::class)->find(1);
@@ -545,7 +545,7 @@ class AdminUserServiceTest extends QaKernelTestCase
                     // COUNT(c.value): DataCell has a composite primary key, so
                     // Doctrine cannot count the entity alias itself.
                     'SELECT COUNT(c.value) FROM App\Entity\DataCell c WHERE c.dataRow IN ('
-                    . 'SELECT dr FROM App\Entity\DataRow dr WHERE dr.idUsers = :userId)'
+                    . 'SELECT dr FROM App\Entity\DataRow dr WHERE IDENTITY(dr.owner) = :userId)'
                 )
                 ->setParameter('userId', $userId)
                 ->getSingleScalarResult();
@@ -582,7 +582,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     public function testCleanUserDataNotFoundThrowsException(): void
     {
         $this->expectException(ServiceException::class);
-        $this->expectExceptionMessage('User not found');
+        $this->expectExceptionMessage('user_not_found');
         $this->expectExceptionCode(Response::HTTP_NOT_FOUND);
 
         $this->adminUserService->cleanUserData($this->adminId, 999999);

@@ -31,7 +31,7 @@ final class AdminAuditControllerTest extends QaWebTestCase
 {
     use PermissionMatrixProvider;
 
-    private const AUDIT_READ_EMAIL = 'qa.audit.read@selfhelp.test';
+    private const AUDIT_READ_EMAIL = 'qa.audit.read@tpfwb.test';
 
     public function testGetDataAccessLogsReturnsPaginatedEnvelope(): void
     {

@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\DataQuery;
 
-use App\Entity\Language;
+use App\Entity\DataCell;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
@@ -34,13 +34,13 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * Semantics (frozen, tested in FormListQueryTest):
  *  - Language: a cell in the requested language wins; a missing one falls back
- *    to the language-independent cell ({@see Language::INDEPENDENT_ID}), then
- *    to the effective default language (the CMS setting, else the real language
+ *    to the cell without a language (`language_key` 0, {@see DataCell::NO_LANGUAGE_KEY}), then
+ *    to the effective default language (the CMS setting, else the language
  *    with the lowest id; {@see TranslationResolver::chain()}). A cell is missing
  *    when it holds no text (NULL or empty, the meaning of "empty" in
  *    {@see DataFilter}); a stored empty text is still returned when no language
  *    of the chain holds a value, so a blank record value stays blank. A read
- *    without a language starts at the language-independent cell. Filter, sort,
+ *    without a language starts at the cell without a language. Filter, sort,
  *    search and the values of a row follow this one order. The legacy
  *    procedures returned the larger of the two texts when both existed; that
  *    is corrected here.
@@ -67,7 +67,7 @@ use Doctrine\ORM\EntityManagerInterface;
 class DataQueryEngine extends BaseService
 {
     /** Part of every cache key; raise it when the shape of a cached result changes. */
-    private const ENGINE_VERSION = 4; // 4: L → independent → effective-default cell fallback, an empty cell falls through
+    private const ENGINE_VERSION = 5; // 5: L → cell without a language → effective-default cell fallback (language_key), an empty cell falls through
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,

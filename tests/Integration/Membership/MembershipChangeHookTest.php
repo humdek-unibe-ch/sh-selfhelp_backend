@@ -13,6 +13,7 @@ use App\Entity\Group;
 use App\Entity\Role;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Core\TaskJobExecutorService;
 use App\Service\Membership\MembershipChanged;
@@ -328,7 +329,7 @@ final class MembershipChangeHookTest extends QaWebTestCase
     private function currentMembershipVersion(int $userId): int
     {
         return $this->coerceInt($this->em->getConnection()->fetchOne(
-            "SELECT COALESCE(MAX(version), 0) FROM revisions WHERE kind = 'membership' AND item_id = :id",
+            "SELECT COALESCE(MAX(version), 0) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . " AND item_id = :id",
             ['id' => $userId],
         ));
     }
@@ -348,7 +349,7 @@ final class MembershipChangeHookTest extends QaWebTestCase
         };
 
         return [
-            'revisions' => $this->coerceInt($connection->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'membership'")),
+            'revisions' => $this->coerceInt($connection->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . "")),
             'group_links' => $this->coerceInt($connection->fetchOne('SELECT COUNT(*) FROM rel_groups_users')),
             'role_links' => $this->coerceInt($connection->fetchOne('SELECT COUNT(*) FROM rel_roles_users')),
             'target_users' => $this->coerceInt($connection->fetchOne('SELECT COUNT(*) FROM users WHERE email = :email', ['email' => $email])),

@@ -29,11 +29,14 @@ final class TranslationUnitRow
     public const FORMAT_HTML = 'html';
 
     /**
-     * @param array<int, string> $values language id => stored value, real languages only (language id 1 is never a unit)
+     * @param array<int, string> $values language id => stored value, every language that holds one
      * @param string $format storage kind: {@see FORMAT_TEXT}, {@see FORMAT_MARKDOWN} or {@see FORMAT_HTML}
-     * @param int|null $pageId the page whose edit lock guards the unit (page units)
+     * @param int|null $pageId the page the unit is listed under: the page whose edit lock guards the unit (page units), for a
+     *        section text the lowest page the caller may read that shows it
      * @param int|null $expectedVersion the record's version (record units)
      * @param VariablesRef|null $variables where `{{` variables of this unit come from, or null when none
+     * @param list<int> $contextPageIds the pages a write of the unit may go through for this caller: pages that show
+     *        the section text and that the caller may update, lowest first; empty for a unit without a context
      */
     public function __construct(
         public readonly string $unitId,
@@ -50,6 +53,7 @@ final class TranslationUnitRow
         public readonly string $fieldType = 'text',
         public readonly ?string $fieldName = null,
         public readonly ?array $variables = null,
+        public readonly array $contextPageIds = [],
     ) {
     }
 

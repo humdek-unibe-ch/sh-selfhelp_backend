@@ -93,9 +93,26 @@ final class DataTableAdminAccessListener
             return;
         }
 
-        $batch = $this->pending;
+        $batch = array_values($this->pending);
         $this->pending = [];
+        $this->grantAccessForTables($batch);
+    }
 
+    /**
+     * Grant admin (and form-page editor) full CRUD on tables created outside Doctrine
+     * persist — e.g. {@see \App\Repository\DataTableRepository::insertLiveIfAbsent()} —
+     * so the Unit-of-Work listener still covers every create path (F652 / F15).
+     */
+    public function grantAccessFor(DataTable $dataTable): void
+    {
+        $this->grantAccessForTables([$dataTable]);
+    }
+
+    /**
+     * @param list<DataTable> $batch
+     */
+    private function grantAccessForTables(array $batch): void
+    {
         $adminRole = $this->entityManager->getRepository(Role::class)->findOneBy(['isSuperuser' => true]);
         if (!$adminRole instanceof Role || $adminRole->getId() === null) {
             $this->logger->warning('DataTableAdminAccessListener: admin role not found; skipping grant');

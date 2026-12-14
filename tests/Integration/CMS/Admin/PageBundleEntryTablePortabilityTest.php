@@ -247,21 +247,17 @@ final class PageBundleEntryTablePortabilityTest extends QaWebTestCase
     }
 
     /**
-     * First locale content of a bundle section's field
-     * (`fields.<name>.<locale>.content`).
+     * The value of a property of a bundle section (`properties.<name>`, one value for every language); null when the
+     * node holds none.
      *
      * @param array<string, mixed> $section
      */
     private function firstFieldContent(array $section, string $fieldName): ?string
     {
-        $field = is_array($section['fields'] ?? null) ? ($section['fields'][$fieldName] ?? null) : null;
-        foreach (is_array($field) ? $field : [] as $entry) {
-            if (is_array($entry) && is_string($entry['content'] ?? null)) {
-                return $entry['content'];
-            }
-        }
+        $properties = is_array($section['properties'] ?? null) ? $section['properties'] : [];
+        $value = $properties[$fieldName] ?? null;
 
-        return null;
+        return is_string($value) ? $value : null;
     }
 
     /**
@@ -314,9 +310,8 @@ final class PageBundleEntryTablePortabilityTest extends QaWebTestCase
     }
 
     /**
-     * Read a style field's stored content from the admin section detail
-     * endpoint (first translation), for the first section of the given style
-     * on the page.
+     * Read a style field's stored value from the admin section detail endpoint (the value of a property, else the first
+     * translation of a text), for the first section of the given style on the page.
      */
     private function sectionFieldValue(int $pageId, string $styleName, string $fieldName, string $token): ?string
     {
@@ -332,6 +327,9 @@ final class PageBundleEntryTablePortabilityTest extends QaWebTestCase
         foreach (is_array($data['fields'] ?? null) ? $data['fields'] : [] as $field) {
             if (!is_array($field) || ($field['name'] ?? null) !== $fieldName) {
                 continue;
+            }
+            if (is_string($field['value'] ?? null) && $field['value'] !== '') {
+                return $field['value'];
             }
             foreach (is_array($field['translations'] ?? null) ? $field['translations'] : [] as $translation) {
                 if (is_array($translation) && is_string($translation['content'] ?? null) && $translation['content'] !== '') {

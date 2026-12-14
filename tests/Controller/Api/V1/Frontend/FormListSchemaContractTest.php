@@ -34,7 +34,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
     use InteractsWithFormLists;
 
     /** The id of the content language en-GB. */
-    private const EN = 3;
+    private const EN = 2;
 
     protected function setUp(): void
     {
@@ -69,7 +69,7 @@ final class FormListSchemaContractTest extends QaWebTestCase
     {
         [$page, $list, $tableId] = $this->formList('qa_lc_modes', ['show_history' => '1', 'quick_actions' => $this->doneAction()]);
         $token = $this->loginAsQaUser();
-        $row = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'One', 'status' => 'open']);
+        $row = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'One', 'status' => 'open']);
 
         foreach (['', 'list.mode=create', 'list.record=' . $row, 'list.record=' . $row . '&list.mode=edit', 'list.q=On'] as $query) {
             $this->assertEnvelopeSuccess($this->state($page, $list, $query, $token));

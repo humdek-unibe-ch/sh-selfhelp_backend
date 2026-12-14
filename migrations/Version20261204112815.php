@@ -18,7 +18,7 @@ use Doctrine\Migrations\AbstractMigration;
  * `is_system` / `is_settings` from kind (F35).
  *
  * The seed does not write the five unused page types (`intern`, `maintenance`,
- * `emails`, `sh_global_css`, `sh_security_questions`), their field links, the rows of
+ * `emails`, `tpfwb_global_css`, `tpfwb_security_questions`), their field links, the rows of
  * `rel_fields_pages` or the fields `maintenance`, `maintenance_date`,
  * `maintenance_time`, so nothing deletes them here.
  *

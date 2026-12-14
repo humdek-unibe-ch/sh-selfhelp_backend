@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Certifies the `selfhelp.plugins.lock.json` lifecycle primitives the plugin
+ * Certifies the `tpfwb.plugins.lock.json` lifecycle primitives the plugin
  * orchestrators rely on (plan §"plugin certification" 8B/8C), end to end on a
  * real (temp) project dir through the REAL {@see PluginLockFileWriter} +
  * {@see PluginLockFileReader} — no DB, no kernel, no composer/npm, no clock.
@@ -49,7 +49,7 @@ final class PluginLockFileLifecycleTest extends TestCase
     protected function setUp(): void
     {
         $this->fs = new Filesystem();
-        $this->projectDir = sys_get_temp_dir() . '/sh-lockfile-' . bin2hex(random_bytes(4));
+        $this->projectDir = sys_get_temp_dir() . '/tpfwb-lockfile-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->projectDir);
         $this->writer = new PluginLockFileWriter($this->projectDir);
         $this->reader = new PluginLockFileReader($this->projectDir);

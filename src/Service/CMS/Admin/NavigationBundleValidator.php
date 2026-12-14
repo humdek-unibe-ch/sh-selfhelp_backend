@@ -7,10 +7,8 @@
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
 use App\Entity\NavigationMenu;
 use App\Entity\NavigationMenuItem;
-use App\Entity\NavigationMenuItemTranslation;
 use App\Entity\NavigationSettings;
 use App\Entity\Page;
 use App\Exception\ServiceException;
@@ -20,12 +18,10 @@ use App\Navigation\NavigationMenuItemLimitSupport;
 use App\Navigation\NavigationMenuItemTranslationSupport;
 use App\Repository\LanguageRepository;
 use App\Repository\NavigationMenuItemRepository;
-use App\Repository\NavigationMenuItemTranslationRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\NavigationSettingsRepository;
 use App\Repository\PageRepository;
 use App\Service\CMS\NavigationMenuService;
-use App\Service\CMS\Translation\TranslatableWriteGuard;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
@@ -42,7 +38,6 @@ use Symfony\Component\HttpFoundation\Response;
 class NavigationBundleValidator extends BaseService
 {
     private const ISSUE_ERROR = 'error';
-    private const ISSUE_WARNING = 'warning';
 
     public function __construct(
         private readonly PageRepository $pageRepository,
@@ -59,8 +54,9 @@ class NavigationBundleValidator extends BaseService
      */
     public function validateImport(array $bundle, array $options = []): array
     {
+        // Another format or version is no bundle of ours: a refusal, not an issue (F510).
+        BundleEnvelope::assertImportable($bundle, BundleEnvelope::FORMAT_NAVIGATION);
         $issues = [];
-        $this->validateBundleEnvelope($bundle, $issues);
 
         $keywordPrefix = $this->bundleSupport->importHintsPrefix($options, $bundle);
         $missingMode = $this->asString($options['missing_pages_mode'] ?? NavigationExportImportService::MISSING_PAGES_STRICT);
@@ -89,22 +85,6 @@ class NavigationBundleValidator extends BaseService
         }
 
         return ['valid' => !$hasError, 'issues' => $issues];
-    }
-
-    /**
-     * @param array<string, mixed> $bundle
-     * @param list<array{level: string, code: string, message: string, menu_key: ?string}> $issues
-     */
-    private function validateBundleEnvelope(array $bundle, array &$issues): void
-    {
-        $format = $this->asString($bundle['format'] ?? '');
-        if ($format !== NavigationExportImportService::BUNDLE_FORMAT) {
-            $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'invalid_format', sprintf('Expected format "%s".', NavigationExportImportService::BUNDLE_FORMAT), null);
-        }
-        $version = $this->asString($bundle['version'] ?? '');
-        if ($version !== NavigationExportImportService::BUNDLE_VERSION) {
-            $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'unsupported_version', sprintf('Bundle version "%s" is not supported; only "%s" bundles can be imported. Re-export the bundle with the current version.', $version, NavigationExportImportService::BUNDLE_VERSION), null);
-        }
     }
 
     /**
@@ -152,24 +132,6 @@ class NavigationBundleValidator extends BaseService
             $parentRef = $row['parent_ref'] ?? null;
             $parentRefByRef[$ref] = is_string($parentRef) && $parentRef !== '' ? $parentRef : null;
 
-            // C10: menu text is never stored under the language-independent locale. The item is named in the errors.
-            foreach (is_array($row['translations'] ?? null) ? $row['translations'] : [] as $translation) {
-                if (!is_array($translation) || $this->asString($translation['locale'] ?? '') !== Language::INDEPENDENT_LOCALE) {
-                    continue;
-                }
-                $text = '';
-                foreach (['label', 'description', 'aria_label'] as $textKey) {
-                    $text .= is_string($translation[$textKey] ?? null) ? $translation[$textKey] : '';
-                }
-                if (TranslatableWriteGuard::refuses(Language::INDEPENDENT_ID, $text)) {
-                    $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, TranslatableWriteGuard::CODE, sprintf(
-                        'Menu item "%s" holds text under the language-independent locale "%s". Move it to a real language.',
-                        $ref,
-                        Language::INDEPENDENT_LOCALE,
-                    ), $menuKey);
-                }
-            }
-
             if ($parentRef !== null && $parentRef !== '' && !is_string($parentRef)) {
                 $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'invalid_parent_ref', sprintf('Item "%s" has an invalid parent_ref.', $ref), $menuKey);
             } elseif (is_string($parentRef) && $parentRef !== '' && $parentRef === $ref) {
@@ -196,15 +158,15 @@ class NavigationBundleValidator extends BaseService
 
             $itemType = $this->asString($row['item_type'] ?? LookupService::NAVIGATION_ITEM_TYPE_PAGE);
             if ($itemType === LookupService::NAVIGATION_ITEM_TYPE_PAGE) {
-                $keyword = $this->bundleSupport->prefixKeyword($keywordPrefix, $this->asString($row['page_keyword'] ?? ''));
-                if ($keyword === '') {
-                    $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'missing_page_keyword', sprintf('Page item "%s" is missing page_keyword.', $ref), $menuKey);
+                $named = BundleReferences::nameOf(BundleReferences::PAGE, $row['page'] ?? null);
+                if ($named === null) {
+                    $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'missing_page_keyword', sprintf('Page item "%s" names no page (@page:<keyword>).', $ref), $menuKey);
                     continue;
                 }
+                $keyword = $this->bundleSupport->prefixKeyword($keywordPrefix, $named);
+                // An unknown page refuses the whole import (no item is skipped); `create_stubs` makes the page instead
                 if ($missingMode === NavigationExportImportService::MISSING_PAGES_STRICT && !isset($keywordToExists[$keyword])) {
-                    $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, 'missing_page', sprintf('Page "%s" is not installed and is required for menu "%s".', $keyword, $menuKey), $menuKey);
-                } elseif ($missingMode === NavigationExportImportService::MISSING_PAGES_SKIP && !isset($keywordToExists[$keyword])) {
-                    $issues[] = $this->bundleSupport->issue(self::ISSUE_WARNING, 'missing_page_skipped', sprintf('Page "%s" is missing and will be skipped on import.', $keyword), $menuKey);
+                    $issues[] = $this->bundleSupport->issue(self::ISSUE_ERROR, BundleEnvelope::CODE_REFERENCE, sprintf('@page:%s is neither in the bundle nor installed (menu "%s").', $keyword, $menuKey), $menuKey);
                 }
             }
         }
@@ -263,8 +225,8 @@ class NavigationBundleValidator extends BaseService
         }
 
         $pageBundle = [
-            'format' => PageExportImportService::BUNDLE_FORMAT,
-            'version' => PageExportImportService::BUNDLE_VERSION,
+            'format' => BundleEnvelope::FORMAT_PAGE,
+            'version' => BundleEnvelope::VERSION,
             'pages' => $embeddedPages,
         ];
         $validation = $this->pageExportImportService->validateImport(

@@ -153,10 +153,7 @@ class PageController extends AbstractController
         try {
             $path = $request->query->get('path');
             if (!is_string($path) || $path === '') {
-                return $this->responseFormatter->formatError(
-                    'Missing required query parameter: path',
-                    Response::HTTP_BAD_REQUEST
-                );
+                return $this->responseFormatter->formatError('path_required', Response::HTTP_BAD_REQUEST, messageKey: 'server.page.path_required');
             }
 
             $language_id = $request->query->get('language_id') ? (int) $request->query->get('language_id') : null;

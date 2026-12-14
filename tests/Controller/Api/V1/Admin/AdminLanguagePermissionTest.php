@@ -36,8 +36,8 @@ final class AdminLanguagePermissionTest extends QaWebTestCase
 {
     use PermissionMatrixProvider;
 
-    private const READ_ONLY_EMAIL = 'qa.lang.read@selfhelp.test';
-    private const READ_WRITE_EMAIL = 'qa.lang.write@selfhelp.test';
+    private const READ_ONLY_EMAIL = 'qa.lang.read@tpfwb.test';
+    private const READ_WRITE_EMAIL = 'qa.lang.write@tpfwb.test';
 
     public function testLanguagesListEnforcesAdminOnlyMatrix(): void
     {

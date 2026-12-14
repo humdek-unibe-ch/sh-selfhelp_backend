@@ -33,9 +33,11 @@ use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\LookupService;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use App\Exception\ServiceException;
 
 /**
  * Resolves the list a request names, and refuses everything the page itself
@@ -87,7 +89,7 @@ class FormListContextResolver extends BaseService
     {
         $page = $this->pageRepository->find($pageId);
         if (!$page) {
-            $this->throwNotFound('Page not found');
+            throw ServiceException::keyed('page_not_found', 'server.page.not_found', Response::HTTP_NOT_FOUND);
         }
         try {
             $this->pageService->assertPageReadable($page, $mode, 'select');
@@ -96,9 +98,9 @@ class FormListContextResolver extends BaseService
             // not see the page gets 404 — never 403 that reveals the page.
             if ($e->getCode() === Response::HTTP_FORBIDDEN) {
                 if ($this->userContext->getCurrentUser() === null) {
-                    throw new \App\Exception\ServiceException('Authentication required', Response::HTTP_UNAUTHORIZED);
+                    throw \App\Exception\ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
                 }
-                $this->throwNotFound('Page not found');
+                throw ServiceException::keyed('page_not_found', 'server.page.not_found', Response::HTTP_NOT_FOUND);
             }
             throw $e;
         }
@@ -109,7 +111,8 @@ class FormListContextResolver extends BaseService
         if ($route !== []) {
             $matched = $this->routes->resolveParams($pageId, $route);
             if ($matched === null) {
-                throw new \App\Exception\ServiceException(
+                throw \App\Exception\ServiceException::withText(
+                    'route_mismatch',
                     'The page has no route with these parameters.',
                     Response::HTTP_BAD_REQUEST,
                     ['reason' => 'route_mismatch', 'parameter' => 'route'],
@@ -145,7 +148,7 @@ class FormListContextResolver extends BaseService
             return $this->entryListContext($page, $effective, $sectionId, $languageId, $routeParams, $routeRequirements);
         }
         if ($style === null || !in_array($style, StyleNames::LIST_STYLE_NAMES, true)) {
-            throw new \App\Exception\ServiceException('The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
+            throw \App\Exception\ServiceException::withText('not_a_list', 'The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
         }
 
         $languageId = $this->pageService->determineLanguageId($languageId);
@@ -374,7 +377,7 @@ class FormListContextResolver extends BaseService
         $tableText = $content('data_table');
         $tableId = ctype_digit($tableText) ? (int) $tableText : null;
         if ($tableId === null || $tableId <= 0) {
-            throw new \App\Exception\ServiceException('The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
+            throw \App\Exception\ServiceException::withText('not_a_list', 'The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
         }
         $ownEntriesOnly = in_array($content('own_entries_only'), ['1', 'true', 'yes'], true);
         $fixedFilter = $this->withResolvedColumns($this->parseFixedFilterJson($content('fixed_filter')), $tableId);
@@ -437,7 +440,7 @@ class FormListContextResolver extends BaseService
         $tableText = $content('data_table');
         $tableId = ctype_digit($tableText) ? (int) $tableText : null;
         if ($tableId === null || $tableId <= 0) {
-            throw new \App\Exception\ServiceException('The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
+            throw \App\Exception\ServiceException::withText('not_a_list', 'The section is not a list.', Response::HTTP_BAD_REQUEST, ['reason' => 'not_a_list']);
         }
         $ownEntriesOnly = in_array($content('own_entries_only'), ['1', 'true', 'yes'], true);
         $fixedFilter = $this->withResolvedColumns(
@@ -488,7 +491,7 @@ class FormListContextResolver extends BaseService
      * check.
      *
      * Each field shows the visitor's language, else the effective default language's text; a property is
-     * stored once, under the language-independent row, which is why that row is part of the chain here.
+     * stored once, without a language, which is why that key (0) is part of the chain here.
      *
      * @param list<int>|null $chain the languages to read, in order; null builds it (the recursion hands it down)
      * @return list<array<string, mixed>>
@@ -500,7 +503,7 @@ class FormListContextResolver extends BaseService
             return $this->rowTemplate($effective, $sectionId, $languageId);
         }
 
-        $chain ??= $this->translations->chain($languageId, true);
+        $chain ??= [...$this->translations->chain($languageId), PropertyStore::NO_LANGUAGE];
         $childIds = $this->entityManager->getConnection()->fetchFirstColumn(
             'SELECT id_child_section FROM rel_sections_hierarchy WHERE id_parent_section = :p ORDER BY position',
             ['p' => $sectionId],
@@ -531,7 +534,7 @@ class FormListContextResolver extends BaseService
     }
 
     /**
-     * Property-language content of a section field (language 1), matching
+     * The stored value of a section property (no language), matching
      * {@see FormListConfigReader} for draft and published pages.
      *
      * @param array<string, array<int, string>> $raw
@@ -541,7 +544,7 @@ class FormListContextResolver extends BaseService
     {
         return static function (string $field) use ($raw): string {
             $stored = $raw[$field] ?? [];
-            $content = $stored[1] ?? ($stored === [] ? null : $stored[array_key_first($stored)]);
+            $content = $stored[PropertyStore::NO_LANGUAGE] ?? null;
 
             return ($content === null || $content === '') ? '' : trim($content);
         };

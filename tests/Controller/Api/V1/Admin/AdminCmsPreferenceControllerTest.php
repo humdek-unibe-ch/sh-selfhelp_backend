@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace App\Tests\Controller\Api\V1\Admin;
 
 use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Page;
 use App\Service\CMS\CmsPreferenceService;
 use App\Tests\Support\QaWebTestCase;
@@ -45,12 +44,13 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
             self::assertArrayHasKey($key, $data, "CMS preferences must expose '{$key}'");
         }
 
-        // A 200 only happens when the seeded sh-cms-preferences page anchors a
+        // A 200 only happens when the seeded tpfwb-cms-preferences page anchors a
         // non-null id (the service returns 404 otherwise).
-        self::assertNotNull($data['id'], 'CMS preferences id must resolve from the seeded sh-cms-preferences page');
+        self::assertNotNull($data['id'], 'CMS preferences id must resolve from the seeded tpfwb-cms-preferences page');
+        self::assertIsInt($data['default_language_id'], 'The default language id is an integer, as the response schema says');
     }
 
-    public function testSavingDefaultLanguageIndependentIdIsRejected(): void
+    public function testSavingADefaultLanguageThatDoesNotExistIsRejected(): void
     {
         $admin = $this->loginAsQaAdmin();
         $before = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $admin));
@@ -63,7 +63,7 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
         self::assertInstanceOf(Field::class, $field);
         $page = $em->getRepository(Page::class)->find($pageId);
         self::assertInstanceOf(Page::class, $page);
-        self::assertSame(CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD, $page->getKeyword());
+        self::assertSame(CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD, $page->getKeyword());
 
         $envelope = $this->jsonRequest(
             'PUT',
@@ -72,8 +72,7 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
                 'pageData' => new \stdClass(),
                 'fields' => [[
                     'fieldId' => (int) $field->getId(),
-                    'languageId' => Language::INDEPENDENT_ID,
-                    'content' => (string) Language::INDEPENDENT_ID,
+                    'content' => '999999',
                 ]],
             ],
             $admin,
@@ -84,7 +83,8 @@ final class AdminCmsPreferenceControllerTest extends QaWebTestCase
             $this->client->getResponse()->getStatusCode(),
             'Expected 400, got envelope: ' . json_encode($envelope)
         );
-        self::assertStringContainsString('language-independent', self::coerceString($envelope['error'] ?? ''));
+        self::assertSame('language_unknown', $envelope['error'] ?? null);
+        self::assertStringContainsString('language of the install', self::coerceString($envelope['message'] ?? ''));
 
         $after = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::URI, null, $admin));
         self::assertSame($previous, $after['default_language_id'] ?? null);

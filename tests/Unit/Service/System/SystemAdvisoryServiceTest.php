@@ -71,8 +71,8 @@ final class SystemAdvisoryServiceTest extends TestCase
         $feed = ['advisories' => [
             [
                 'id' => 'SHSA-2026-0009', 'severity' => 'high',
-                'affected' => [['kind' => 'core', 'id' => 'selfhelp-core', 'versions' => '>=0.0.1 <0.1.0']],
-                'fixed' => [['kind' => 'core', 'id' => 'selfhelp-core', 'version' => '0.1.0']],
+                'affected' => [['kind' => 'core', 'id' => 'tpfwb-core', 'versions' => '>=0.0.1 <0.1.0']],
+                'fixed' => [['kind' => 'core', 'id' => 'tpfwb-core', 'version' => '0.1.0']],
                 'recommendedAction' => 'Update.', 'blocked' => true,
             ],
         ]];
@@ -88,8 +88,8 @@ final class SystemAdvisoryServiceTest extends TestCase
         $feed = ['advisories' => [
             [
                 'id' => 'SHSA-2026-0010', 'severity' => 'critical',
-                'affected' => [['kind' => 'core', 'id' => 'selfhelp-core', 'versions' => '>=0.1.0 <0.1.1']],
-                'fixed' => [['kind' => 'core', 'id' => 'selfhelp-core', 'version' => '0.1.1']],
+                'affected' => [['kind' => 'core', 'id' => 'tpfwb-core', 'versions' => '>=0.1.0 <0.1.1']],
+                'fixed' => [['kind' => 'core', 'id' => 'tpfwb-core', 'version' => '0.1.1']],
                 'recommendedAction' => 'Update core to 0.1.1.', 'blocked' => true,
                 'detailsUrl' => 'https://example.test/advisory',
             ],
@@ -105,20 +105,20 @@ final class SystemAdvisoryServiceTest extends TestCase
         self::assertSame('https://example.test/advisory', $advisory['details_url']);
         self::assertSame(['0.1.1'], $advisory['fixed_versions']);
         self::assertSame(
-            [['kind' => 'core', 'id' => 'selfhelp-core', 'installed_version' => '0.1.0']],
+            [['kind' => 'core', 'id' => 'tpfwb-core', 'installed_version' => '0.1.0']],
             $advisory['affected'],
         );
     }
 
     public function testMatchesPluginAdvisoryByIdButNotWithoutId(): void
     {
-        $plugins = [$this->plugin('sh2-shp-survey-js', '0.2.20')];
+        $plugins = [$this->plugin('tpfwb-pl-survey_js', '0.2.20')];
 
         $matching = ['advisories' => [
             [
                 'id' => 'SHSA-2026-0011', 'severity' => 'medium',
-                'affected' => [['kind' => 'plugin', 'id' => 'sh2-shp-survey-js', 'versions' => '<0.3.0']],
-                'fixed' => [['kind' => 'plugin', 'id' => 'sh2-shp-survey-js', 'version' => '0.3.0']],
+                'affected' => [['kind' => 'plugin', 'id' => 'tpfwb-pl-survey_js', 'versions' => '<0.3.0']],
+                'fixed' => [['kind' => 'plugin', 'id' => 'tpfwb-pl-survey_js', 'version' => '0.3.0']],
                 'recommendedAction' => 'Update the plugin.', 'blocked' => false,
             ],
         ]];

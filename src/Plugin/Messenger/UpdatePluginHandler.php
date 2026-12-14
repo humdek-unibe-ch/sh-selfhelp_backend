@@ -26,13 +26,13 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Asynchronous worker for `UpdatePluginMessage`. Mirrors the install
  * handler exactly: managed-mode emits a runbook, development/trusted
  * modes run `composer require <package>:<newVersion>`, promote any
- * new `.shplugin` artifacts, then call `PluginUpdater::finalize()`.
+ * new `.tpfwbplugin` artifacts, then call `PluginUpdater::finalize()`.
  *
  * The standalone-archive flow (promote BEFORE composer + synthetic
  * path repo + dependency-policy report) is shared with
  * {@see InstallPluginHandler} via {@see StandaloneArchiveComposerHelper}.
  * Without this, updates of plugins originally installed from a
- * standalone .shplugin archive would fail at composer require because
+ * standalone .tpfwbplugin archive would fail at composer require because
  * the path repo was never set up.
  */
 #[AsMessageHandler]
@@ -253,12 +253,12 @@ final class UpdatePluginHandler
         $runbook = [
             'mode' => 'managed',
             'command' => sprintf('composer require %s:%s --no-interaction --no-scripts', $package, $version),
-            'finalize' => sprintf('php bin/console selfhelp:plugin:run-operation %d', $operation->getId()),
+            'finalize' => sprintf('php bin/console tpfwb:plugin:run-operation %d', $operation->getId()),
             'repository' => $resolved->composer['repository'] ?? null,
             'archiveStagingDir' => $resolved->archiveStagingDir,
             'archiveMode' => $resolved->kind === ResolvedSource::KIND_ARCHIVE ? $resolved->archiveMode : null,
             'archiveBackendDir' => $resolved->archiveBackendDir,
-            'note' => 'Managed update mode: a CI/CD operator must run the composer command, deploy, then call selfhelp:plugin:run-operation. Operation will stay in "running" state until finalize is called. For standalone archives the operator must first register a path repo pointing at archiveBackendDir before running composer require.',
+            'note' => 'Managed update mode: a CI/CD operator must run the composer command, deploy, then call tpfwb:plugin:run-operation. Operation will stay in "running" state until finalize is called. For standalone archives the operator must first register a path repo pointing at archiveBackendDir before running composer require.',
         ];
         $this->recorder->appendLog($operation, 'managed-runbook', ['runbook' => $runbook], 25);
     }

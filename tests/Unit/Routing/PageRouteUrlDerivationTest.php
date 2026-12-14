@@ -63,7 +63,7 @@ final class PageRouteUrlDerivationTest extends TestCase
     /**
      * @return iterable<string, array{string, string}>
      */
-    public static function selfHelpOneTokens(): iterable
+    public static function sh1Tokens(): iterable
     {
         yield 'integer token' => ['/menu/[i:nav]', '[i:nav]'];
         yield 'integer token named id' => ['/item/[i:id]', '[i:id]'];
@@ -73,16 +73,17 @@ final class PageRouteUrlDerivationTest extends TestCase
         yield 'bare name token' => ['/team/[name]', '[name]'];
     }
 
-    #[DataProvider('selfHelpOneTokens')]
-    public function testSelfHelpOneTokenIsRefusedWith400NamingTheParamSyntax(string $url, string $token): void
+    #[DataProvider('sh1Tokens')]
+    public function testTpfwbOneTokenIsRefusedWith400NamingTheParamSyntax(string $url, string $token): void
     {
         try {
             PageRouteService::buildCanonicalRouteFromUrl($url);
             self::fail('A URL with a SelfHelp 1 token must be refused.');
         } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
-            self::assertStringContainsString('{param}', $e->getMessage());
-            self::assertStringContainsString($token, $e->getMessage());
+            self::assertSame('invalid_route_pattern', $e->getMessage());
+            self::assertStringContainsString('{param}', $e->displayText());
+            self::assertStringContainsString($token, $e->displayText());
         }
     }
 

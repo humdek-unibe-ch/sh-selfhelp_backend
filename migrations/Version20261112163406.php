@@ -15,7 +15,7 @@ use Doctrine\Migrations\AbstractMigration;
 /**
  * Remove the known-dead SelfHelp 1 leftovers (finding F38, decided 2026-11-12):
  *
- * - table `libraries` (nothing in SH2 reads it; the seed no longer writes its
+ * - table `libraries` (nothing in TPF Workbench reads it; the seed no longer writes its
  *   23 SH1 rows). The "about the platform" block is generated from what is
  *   installed instead of a stored list.
  * - table `rel_sections_navigation` (0 rows, no code).

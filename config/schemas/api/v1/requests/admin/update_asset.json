@@ -14,10 +14,10 @@
       "maxLength": 255,
       "description": "New label (empty keeps the current one)"
     },
-    "alt": {
+    "translations": {
       "type": "string",
-      "maxLength": 500,
-      "description": "Default alt text (empty clears it)"
+      "maxLength": 20000,
+      "description": "JSON list of the alt text per language, `[{\"language_id\": 1, \"alt\": \"...\"}]` (owner `asset` of the text store; a section's own alt field overrides it). The list is the whole set: a language it does not carry loses its alt."
     },
     "group_ids": {
       "type": "string",

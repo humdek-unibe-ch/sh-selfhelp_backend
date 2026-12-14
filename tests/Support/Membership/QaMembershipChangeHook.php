@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Membership;
 
+use App\Repository\LookupCodeSql;
 use App\Service\Membership\MembershipChanged;
 use App\Service\Membership\MembershipChangeHook;
 use App\Service\Membership\RegistrationCompleted;
@@ -97,7 +98,7 @@ final class QaMembershipChangeHook implements MembershipChangeHook
         }
 
         $count = $this->connection->fetchOne(
-            "SELECT COUNT(*) FROM revisions WHERE kind = 'membership' AND item_id = :item AND version = :version",
+            "SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'membership'") . " AND item_id = :item AND version = :version",
             ['item' => (int) $match[1], 'version' => (int) $match[2]],
         );
 

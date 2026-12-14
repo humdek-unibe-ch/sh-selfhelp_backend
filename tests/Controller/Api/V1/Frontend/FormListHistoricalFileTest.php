@@ -81,7 +81,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
     public function testAnotherParticipantCannotDownloadTheFileOfAnEntryThatIsNotTheirs(): void
     {
         $w = $this->world('qa_lhf_other');
-        $other = $this->participant('qa.lhf.other@selfhelp.test');
+        $other = $this->participant('qa.lhf.other@tpfwb.test');
 
         [$response, $body] = $this->download($other, $w['page'], $w['list'], $w['record'], 1, $w['doc']);
 
@@ -126,12 +126,12 @@ final class FormListHistoricalFileTest extends QaWebTestCase
     public function testTheFileOfAnEntryOfSomebodyElseIsForThoseWhoMayUpdateTheTable(): void
     {
         $w = $this->world('qa_lhf_shared', ['own_entries_only' => '0']);
-        $reader = $this->participant('qa.lhf.reader@selfhelp.test');
+        $reader = $this->participant('qa.lhf.reader@tpfwb.test');
 
         [$withoutGrant] = $this->download($reader, $w['page'], $w['list'], $w['record'], 1, $w['doc']);
         self::assertSame(Response::HTTP_FORBIDDEN, $withoutGrant->getStatusCode(), 'Reading the list is not the right to see the history of its entries.');
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.lhf.reader@selfhelp.test']);
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.lhf.reader@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         $role = $this->grants->createRole('qa_lhf_updater');
         $this->grants->assignRoleToUser($user, $role);
@@ -177,7 +177,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
         $list = $w['list'];
         $version = 1;
         $field = $w['doc'];
-        $query = ['file_language' => '1', 'index' => '0'];
+        $query = ['file_language' => '0', 'index' => '0'];
         switch ($change) {
             case 'page':
                 $page = $otherPage;
@@ -205,7 +205,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
                 $query['index'] = 'first';
                 break;
             case 'language':
-                $query['file_language'] = '2';
+                $query['file_language'] = '2'; // en-GB: a file is a value without a language
                 break;
             case 'path':
                 $field = '..';
@@ -230,7 +230,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
         [$shown] = $this->download($w['token'], $w['page'], $w['list'], $w['record'], 1, $w['doc']);
         self::assertSame(Response::HTTP_OK, $shown->getStatusCode());
 
-        $input->setCondition('{"==":[1,2]}');
+        $this->pages->setSectionField($input, 'condition', '{"==":[1,2]}');
         $this->em->flush();
         $this->pages->invalidatePageScopedCaches();
         [$hidden, $body] = $this->download($w['token'], $w['page'], $w['list'], $w['record'], 1, $w['doc']);
@@ -366,7 +366,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
      * @param array<string, string> $query
      * @return array{0: Response, 1: string} the response and the body it sent (a file or an error)
      */
-    private function download(?string $token, Page $page, Section $list, int $record, int $version, string $field, array $query = ['file_language' => '1', 'index' => '0']): array
+    private function download(?string $token, Page $page, Section $list, int $record, int $version, string $field, array $query = ['file_language' => '0', 'index' => '0']): array
     {
         $this->client->request(
             'GET',

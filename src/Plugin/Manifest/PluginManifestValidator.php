@@ -55,10 +55,13 @@ use JsonSchema\Validator;
 final class PluginManifestValidator
 {
     /** First plugin API version that knows the keys of contracts C2, C22, C24 and C25. */
-    private const HOOKS_API_VERSION = '0.2.0';
+    private const HOOKS_API_VERSION = '0.1.0';
 
     /** The plugin API that added `security.requestHeaders`. */
-    private const REQUEST_HEADERS_API_VERSION = '0.4.0';
+    private const REQUEST_HEADERS_API_VERSION = '0.1.0';
+
+    /** The plugin API version that added `texts` and `settings[].translatable`. */
+    private const TEXTS_API_VERSION = '0.1.0';
 
     /**
      * Headers a plugin may not let through CORS: the core's own (the allow-list in
@@ -189,7 +192,48 @@ final class PluginManifestValidator
             $this->validateAdminPagePermissions($data),
             $this->validateHookKeys($data),
             $this->validateRequestHeaders($data),
+            $this->validateTexts($data),
         );
+    }
+
+    /**
+     * `texts` and `settings[].translatable` (plugin API 0.6.0): only for a plugin that targets 0.6.0 or newer, and a
+     * text key once per manifest. The schema checks the form; {@see validateSettings()} the translatable settings.
+     *
+     * @param array<string,mixed> $data
+     * @return list<string>
+     */
+    private function validateTexts(array $data): array
+    {
+        $errors = [];
+        $api = $data['pluginApiVersion'] ?? null;
+        if (is_string($api) && SemverHelper::compare((string) preg_replace('/[-+].*$/', '', $api), self::TEXTS_API_VERSION) < 0) {
+            $refuse = static function (string $path) use (&$errors, $api): void {
+                $errors[] = sprintf('[%s] needs pluginApiVersion %s or newer (the manifest declares %s).', $path, self::TEXTS_API_VERSION, $api);
+            };
+            if (array_key_exists('texts', $data)) {
+                $refuse('texts');
+            }
+            foreach (self::maps($data['settings'] ?? null) as $setting) {
+                if (array_key_exists('translatable', $setting)) {
+                    $refuse(sprintf('settings.%s.translatable', is_string($setting['key'] ?? null) ? $setting['key'] : ''));
+                }
+            }
+        }
+
+        $seen = [];
+        foreach (self::maps($data['texts'] ?? null) as $text) {
+            $key = $text['key'] ?? null;
+            if (!is_string($key)) {
+                continue;
+            }
+            if (isset($seen[$key])) {
+                $errors[] = sprintf('[key] "%s" is declared twice in `texts`.', $key);
+            }
+            $seen[$key] = true;
+        }
+
+        return $errors;
     }
 
     /**
@@ -207,7 +251,7 @@ final class PluginManifestValidator
         $compatibility = $data['compatibility'] ?? null;
         if (is_array($compatibility)) {
             if (array_key_exists('core', $compatibility)) {
-                $errors[] = '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.selfhelp`.';
+                $errors[] = '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.tpfwb`.';
             }
             if (array_key_exists('pluginApi', $compatibility)) {
                 $errors[] = '[compatibility.pluginApi] is the key of a registry release document, not of a manifest; declare the plugin API version as the top-level `pluginApiVersion`.';
@@ -399,8 +443,25 @@ final class PluginManifestValidator
     {
         $errors = [];
         foreach (self::maps($data['settings'] ?? null) as $setting) {
+            $key = is_string($setting['key'] ?? null) ? $setting['key'] : '';
+            if (($setting['translatable'] ?? false) === true) {
+                // One message per translatable setting: the first rule it breaks.
+                $problem = match (true) {
+                    ($setting['type'] ?? null) !== 'string' => 'must have type "string"',
+                    ($setting['secret'] ?? false) === true => 'cannot be a secret',
+                    array_key_exists('envOverride', $setting) => 'cannot have an envOverride',
+                    !is_string($setting['audience'] ?? null) => 'needs an audience',
+                    !is_string($setting['default'] ?? null) || $setting['default'] === '' => 'needs a default (the English text)',
+                    default => null,
+                };
+                if ($problem !== null) {
+                    $errors[] = sprintf('Setting "%s" is translatable and %s.', $key, $problem);
+                }
+
+                continue;
+            }
             if (($setting['secret'] ?? false) === true && array_key_exists('default', $setting)) {
-                $errors[] = sprintf('Setting "%s" is a secret and cannot have a default value.', is_string($setting['key'] ?? null) ? $setting['key'] : '');
+                $errors[] = sprintf('Setting "%s" is a secret and cannot have a default value.', $key);
             }
         }
 

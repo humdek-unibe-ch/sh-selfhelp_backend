@@ -9,13 +9,13 @@
         },
         "languageId": {
             "type": "integer",
-            "description": "ID of the language for the field content"
+            "description": "ID of the language of the text. Required when the field is translatable (a text, one per real language); ignored for any other field (a property has one value)"
         },
         "content": {
             "type": ["string", "null"],
             "description": "Content of the field"
         }
     },
-    "required": ["fieldId", "languageId", "content"],
+    "required": ["fieldId", "content"],
     "additionalProperties": false
 }

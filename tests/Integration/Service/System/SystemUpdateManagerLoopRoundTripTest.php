@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * DB-backed round-trip of the CMS <-> SelfHelp Manager update loop
+ * DB-backed round-trip of the CMS <-> TPF Workbench Manager update loop
  * ({@see SystemUpdateService}, distribution/update execution).
  *
  * The pure service logic is unit-tested with stubbed persistence in
@@ -114,7 +114,7 @@ final class SystemUpdateManagerLoopRoundTripTest extends QaKernelTestCase
             SystemUpdateOperation::STATUS_SUCCEEDED,
             100,
             $steps,
-            'Update completed by the SelfHelp Manager.'
+            'Update completed by the TPF Workbench Manager.'
         );
         self::assertSame(SystemUpdateOperation::STATUS_SUCCEEDED, $done['status']);
         self::assertSame(100, $done['progress_percent']);
@@ -126,7 +126,7 @@ final class SystemUpdateManagerLoopRoundTripTest extends QaKernelTestCase
         self::assertSame(self::TARGET, $status['target_version']);
         self::assertSame(100, $status['progress_percent']);
         self::assertSame($steps, $status['steps'], 'Steps JSON must round-trip through the database.');
-        self::assertSame('Update completed by the SelfHelp Manager.', $status['message']);
+        self::assertSame('Update completed by the TPF Workbench Manager.', $status['message']);
 
         // 5. A terminal operation is no longer claimable...
         self::assertNull(

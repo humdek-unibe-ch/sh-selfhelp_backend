@@ -22,7 +22,7 @@ require_once __DIR__ . '/SeedFilesTrait.php';
  * the CMS API under `/cms-api/v1`. Without this seed the backend boots
  * with an empty route table and every API call returns 404.
  *
- * The rows live in the SelfHelp 2 seed files `db/seed/api_routes.sql` and
+ * The rows live in the TPF Workbench seed files `db/seed/api_routes.sql` and
  * `db/seed/rel_api_routes_permissions.sql`, loaded through
  * {@see SeedFilesTrait}. They hold every route of this seed, including the ones
  * that were once added by separate route migrations (`pages_get_by_keyword`,

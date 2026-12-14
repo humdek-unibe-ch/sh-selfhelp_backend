@@ -29,8 +29,12 @@ use App\Service\CMS\FormFileUploadService;
 use App\Service\Core\LookupService;
 use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\ActionRevisionAdapter;
+use App\Service\Revision\RevisionJournal;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Security\ResourceGrantService;
+use App\Service\Text\SystemTextService;
+use App\Service\Text\TextStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -104,6 +108,10 @@ final class PluginPurger
         private readonly PluginDomainEventDispatcher $domainEvents,
         private readonly ResourceGrantService $grants,
         private readonly DataAccessSecurityService $dataAccess,
+        private readonly TextStore $texts,
+        private readonly RevisionJournal $journal,
+        private readonly ActionRevisionAdapter $actionJournal,
+        private readonly SystemTextService $systemTexts,
     ) {
     }
 
@@ -114,7 +122,7 @@ final class PluginPurger
      * row, takes the per-plugin lock, and dispatches `PurgePluginMessage`
      * onto the `plugin_ops` transport, returning immediately. The worker
      * (`PurgePluginHandler`) runs `composer remove` for dev/trusted modes,
-     * or writes a managed-mode runbook the SelfHelp Manager drains; either
+     * or writes a managed-mode runbook the TPF Workbench Manager drains; either
      * path ends in {@see finalize()}, which does the destructive DB work.
      *
      * The destructive teardown therefore NEVER runs inside the admin HTTP
@@ -124,7 +132,8 @@ final class PluginPurger
     public function request(string $pluginId, string $confirmedPluginId, bool $backupBefore = false): PluginOperation
     {
         if ($pluginId !== $confirmedPluginId) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'purge_confirmation_mismatch',
                 'Purge confirmation does not match the plugin id. Aborting.',
                 Response::HTTP_BAD_REQUEST
             );
@@ -135,7 +144,7 @@ final class PluginPurger
         try {
             $plugin = $this->plugins->findOneByPluginId($pluginId);
             if (!$plugin instanceof Plugin) {
-                throw new ServiceException(sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
+                throw ServiceException::withText('plugin_not_installed', sprintf('Plugin "%s" is not installed.', $pluginId), Response::HTTP_NOT_FOUND);
             }
 
             // C21: an enabled plugin that requires this one blocks the purge.
@@ -182,7 +191,7 @@ final class PluginPurger
 
     /**
      * Stage 2 — the destructive teardown, invoked by `PurgePluginHandler`
-     * (dev/trusted) or `selfhelp:plugin:run-operation` (managed) AFTER
+     * (dev/trusted) or `tpfwb:plugin:run-operation` (managed) AFTER
      * `composer remove` has already run. Drops plugin-owned tables, deletes
      * `id_plugins`-tagged rows, forgets the plugin's migration versions,
      * removes the `plugins` row, regenerates artefacts, and fires
@@ -339,13 +348,13 @@ final class PluginPurger
                 continue;
             }
             if (ProtectedTablesPolicy::isProtected($name)) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('protected_table', sprintf(
                     'Refusing to purge protected table "%s" declared by plugin. Manifest validation must reject this at install time.',
                     $name
                 ), Response::HTTP_CONFLICT);
             }
             if (preg_match('/^[a-z0-9_]+$/', $name) !== 1) {
-                throw new ServiceException(sprintf(
+                throw ServiceException::withText('unsafe_table_name', sprintf(
                     'Plugin-owned table name "%s" is not safe to use in DDL.',
                     $name
                 ), Response::HTTP_CONFLICT);
@@ -622,6 +631,7 @@ final class PluginPurger
         // removes what the plugin owned, history included); assignments and attention items cascade.
         $pluginActions = 'SELECT id FROM actions WHERE id_data_tables IN (SELECT id FROM data_tables WHERE id_plugins = :idp_tables)'
             . ' OR id_action_trigger_types IN (SELECT id FROM lookups WHERE id_plugins = :idp_lookups)';
+        $this->eraseTextsAndHistoryOfPlugin($idPlugins, $pluginActions);
         $this->connection->executeStatement(
             'DELETE FROM action_trigger_logs WHERE id_actions IN (SELECT id FROM (' . $pluginActions . ') plugin_actions)',
             ['idp_tables' => $idPlugins, 'idp_lookups' => $idPlugins],
@@ -633,5 +643,46 @@ final class PluginPurger
         );
 
         return array_map('strval', array_keys($fileKeys));
+    }
+
+    /**
+     * Erase the texts and the journal of what the purge hard-deletes (F644): the texts and the `action:<id>` history of
+     * the plugin's actions, the texts and history of the items of its resource types (the `res:<type>` kinds tagged with
+     * it), and its system-text overrides (keys `<plugin id>.*`, a recorded `system_texts` version, D264). The kind lookups go with the plugin's other lookup
+     * rows afterwards; their keys restrict, so anything left here would stop that delete (D263).
+     *
+     * @param string $pluginActions a sub-select of the plugin's action ids, with the parameters `idp_tables` and `idp_lookups`
+     */
+    private function eraseTextsAndHistoryOfPlugin(int $idPlugins, string $pluginActions): void
+    {
+        $actionParams = ['idp_tables' => $idPlugins, 'idp_lookups' => $idPlugins];
+        foreach ($this->connection->fetchFirstColumn($pluginActions, $actionParams) as $actionId) {
+            if (is_numeric($actionId)) {
+                $this->texts->deleteOwner(TextStore::OWNER_ACTION, (int) $actionId);
+            }
+        }
+        $this->journal->eraseItemScopes($this->actionJournal, $pluginActions, $actionParams);
+
+        foreach ($this->connection->fetchFirstColumn(
+            'SELECT lookup_code FROM lookups WHERE type_code = :type AND id_plugins = :idp',
+            ['type' => LookupService::TEXT_OWNER_KINDS, 'idp' => $idPlugins],
+        ) as $ownerKind) {
+            if (is_string($ownerKind)) {
+                $this->texts->deleteOwnerKind($ownerKind);
+            }
+        }
+        foreach ($this->connection->fetchFirstColumn(
+            'SELECT DISTINCT scope_key FROM revisions WHERE id_revision_kinds IN (SELECT id FROM lookups WHERE type_code = :type AND id_plugins = :idp)',
+            ['type' => LookupService::REVISION_KINDS, 'idp' => $idPlugins],
+        ) as $scopeKey) {
+            if (is_string($scopeKey)) {
+                $this->journal->eraseScope($scopeKey);
+            }
+        }
+
+        $pluginId = $this->connection->fetchOne('SELECT plugin_id FROM plugins WHERE id = :idp', ['idp' => $idPlugins]);
+        if (is_string($pluginId) && $pluginId !== '') {
+            $this->systemTexts->removePluginOverrides($pluginId);
+        }
     }
 }

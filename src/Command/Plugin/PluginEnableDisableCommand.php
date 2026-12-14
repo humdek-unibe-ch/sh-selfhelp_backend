@@ -19,8 +19,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Shared base for enable/disable commands. Subclasses ship the
- * `#[AsCommand]` attribute pointing at `selfhelp:plugin:enable` or
- * `selfhelp:plugin:disable` respectively.
+ * `#[AsCommand]` attribute pointing at `tpfwb:plugin:enable` or
+ * `tpfwb:plugin:disable` respectively.
  */
 abstract class PluginEnableDisableCommand extends Command
 {
@@ -34,7 +34,7 @@ abstract class PluginEnableDisableCommand extends Command
 
     protected function configure(): void
     {
-        $this->addArgument('pluginId', InputArgument::REQUIRED, 'Plugin id (e.g. sh2-shp-survey-js).');
+        $this->addArgument('pluginId', InputArgument::REQUIRED, 'Plugin id (e.g. tpfwb-pl-survey_js).');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int

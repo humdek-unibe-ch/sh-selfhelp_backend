@@ -7,6 +7,7 @@
 
 namespace App\Service\CMS\Admin;
 
+use App\Service\CMS\AssetTexts;
 use App\Entity\Asset;
 use App\Entity\AssetFolder;
 use App\Entity\Group;
@@ -41,6 +42,7 @@ class AdminAssetReader extends BaseService
         private readonly AssetAccessService $accessService,
         private readonly AssetStorageService $storage,
         private readonly RevisionHistoryService $revisionHistory,
+        private readonly AssetTexts $assetTexts,
     ) {
     }
 
@@ -66,11 +68,14 @@ class AdminAssetReader extends BaseService
             ->getList(
                 $cacheKey,
                 function () use ($page, $pageSize, $search, $groupId, $folderId, $manageable, $deleted): array {
-                    $result = $this->assetRepository->findAssetsWithPagination($page, $pageSize, $search, $groupId, $manageable, $folderId, $deleted);
-                    $roles = $this->accessService->managingRoles(array_map(static fn (Asset $asset): int => (int) $asset->getId(), $result['assets']));
+                    $altMatches = $search !== null && $search !== '' ? $this->assetTexts->ownersMatching($search) : [];
+                    $result = $this->assetRepository->findAssetsWithPagination($page, $pageSize, $search, $groupId, $manageable, $folderId, $deleted, $altMatches);
+                    $assetIds = array_map(static fn (Asset $asset): int => (int) $asset->getId(), $result['assets']);
+                    $roles = $this->accessService->managingRoles($assetIds);
+                    $alts = $this->assetTexts->rows($assetIds);
 
                     return [
-                        'assets' => array_map(fn (Asset $asset): array => $this->payload($asset, $roles[(int) $asset->getId()] ?? []), $result['assets']),
+                        'assets' => array_map(fn (Asset $asset): array => $this->payload($asset, $roles[(int) $asset->getId()] ?? [], $alts[(int) $asset->getId()] ?? []), $result['assets']),
                         'pagination' => [
                             'page' => $page,
                             'pageSize' => $pageSize,
@@ -154,9 +159,10 @@ class AdminAssetReader extends BaseService
      * every caller. Rights are added per caller by {@see withCallerRights()}.
      *
      * @param list<array{id: int, name: string}>|null $roles null = look them up
+     * @param list<array{language_id: int, locale: string, alt: string}>|null $translations the alt per language; null = look it up
      * @return array<string, mixed>
      */
-    public function payload(Asset $asset, ?array $roles = null): array
+    public function payload(Asset $asset, ?array $roles = null, ?array $translations = null): array
     {
         return [
             'id' => $asset->getId(),
@@ -168,7 +174,8 @@ class AdminAssetReader extends BaseService
             'extension' => $asset->getExtension(),
             'file_name' => $this->storage->downloadName($asset),
             'size' => $asset->getSize(),
-            'alt' => $asset->getAlt(),
+            // The alt per language (owner `asset` of the text store)
+            'translations' => $translations ?? $this->assetTexts->rows([(int) $asset->getId()])[(int) $asset->getId()] ?? [],
             'folder_id' => $asset->getFolder()?->getId(),
             'roles' => $roles ?? $this->accessService->managingRoles([(int) $asset->getId()])[(int) $asset->getId()] ?? [],
             'groups' => array_values(array_map(
@@ -185,7 +192,7 @@ class AdminAssetReader extends BaseService
         $asset = $this->assetRepository->find($id);
         // A marked asset can be read (admin, history) but not changed or deleted again: restore it first.
         if (!$asset instanceof Asset || ($asset->isDeleted() && $permission !== DataAccessSecurityService::PERMISSION_READ)) {
-            throw new ServiceException('Asset not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('asset_not_found', 'Asset not found', Response::HTTP_NOT_FOUND);
         }
 
         $this->accessService->assertCanManage($asset, $permission);

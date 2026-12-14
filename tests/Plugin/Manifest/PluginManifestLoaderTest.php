@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Plugin\Manifest;
 
+use App\Exception\ServiceException;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Manifest\PluginManifestValidator;
@@ -20,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Guards the install error contract introduced on the testing branch: a
  * client-supplied `plugin.json` that fails schema OR cross-field validation
- * must be rejected with HTTP 422 (Unprocessable Content) carried in the
- * exception code, so `AdminPluginController::respondWithError()` maps it to a
- * client error instead of a misleading 500. Runs against the real
+ * must be rejected with the code `plugin_manifest_invalid` and HTTP 422
+ * (Unprocessable Content), so the admin answer is a client error instead of a
+ * misleading 500. Runs against the real
  * `PluginManifestValidator` + canonical schema (no mocks, no kernel, no DB) so
  * it belongs to the DB-free `unit` suite like the other tests/Plugin/* tests.
  */
@@ -54,7 +55,7 @@ final class PluginManifestLoaderTest extends TestCase
             'name' => 'QA Loader Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => []],
         ];
     }
@@ -68,19 +69,45 @@ final class PluginManifestLoaderTest extends TestCase
         self::assertSame('1.0.0', $manifest->getVersion());
     }
 
+    public function testPluginIdWithUnderscoreIsAccepted(): void
+    {
+        $manifest = $this->validManifest();
+        $manifest['id'] = 'tpfwb-pl-survey_js';
+
+        $loaded = $this->loader->loadFromArray($manifest);
+
+        self::assertSame('tpfwb-pl-survey_js', $loaded->getPluginId());
+    }
+
+    public function testPluginIdWithUppercaseIsRefused(): void
+    {
+        $manifest = $this->validManifest();
+        $manifest['id'] = 'Tpfwb-x';
+
+        try {
+            $this->loader->loadFromArray($manifest);
+            self::fail('An uppercase plugin id must be refused by the schema.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+        }
+    }
+
     public function testSchemaInvalidManifestThrowsUnprocessableEntity(): void
     {
         try {
             // Missing every required field except `id`.
             $this->loader->loadFromArray(['id' => 'qa-loader-probe']);
             self::fail('A schema-invalid manifest must be rejected.');
-        } catch (\RuntimeException $e) {
+        } catch (ServiceException $e) {
             self::assertSame(
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 $e->getCode(),
                 'An invalid client-supplied manifest must map to 422, not 500.'
             );
-            self::assertStringContainsString('plugin.json is invalid', $e->getMessage());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+            self::assertStringContainsString('plugin.json is invalid', $e->displayText());
+            self::assertNotEmpty($e->getData()['errors'] ?? null);
         }
     }
 
@@ -98,9 +125,10 @@ final class PluginManifestLoaderTest extends TestCase
         try {
             $this->loader->loadFromArray($manifest);
             self::fail('A backend block without the backendBundle capability must be rejected.');
-        } catch (\RuntimeException $e) {
+        } catch (ServiceException $e) {
             self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
-            self::assertStringContainsString('backendBundle', $e->getMessage());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+            self::assertStringContainsString('backendBundle', $e->displayText());
         }
     }
 }

@@ -96,7 +96,7 @@ final class SuperuserFlagTest extends QaWebTestCase
         $em->persist($fake);
 
         $user = new User();
-        $user->setEmail('qa.fake.admin.' . bin2hex(random_bytes(3)) . '@selfhelp.test');
+        $user->setEmail('qa.fake.admin.' . bin2hex(random_bytes(3)) . '@tpfwb.test');
         $user->setName('Fake Admin');
         $user->setUserName('qa_fake_admin_' . bin2hex(random_bytes(3)));
         $user->setPassword('unused');
@@ -140,7 +140,8 @@ final class SuperuserFlagTest extends QaWebTestCase
         );
         self::assertSame(Response::HTTP_CONFLICT, $this->client->getResponse()->getStatusCode());
         $body = $this->decode($this->client->getResponse());
-        self::assertSame('This role holds full access and cannot be deleted.', $body['error'] ?? null);
+        self::assertSame('role_full_access', $body['error'] ?? null);
+        self::assertSame('This role holds full access and cannot be deleted.', $body['message'] ?? null);
     }
 
     public function testRoleUpdateRejectsIsSuperuserKey(): void

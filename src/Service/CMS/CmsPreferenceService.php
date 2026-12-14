@@ -8,7 +8,6 @@
 
 namespace App\Service\CMS;
 
-use App\Entity\Language;
 use App\Entity\Lookup;
 use App\Entity\Page;
 use App\Repository\LanguageRepository;
@@ -16,28 +15,28 @@ use App\Repository\PageRepository;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Text\PropertyStore;
 
 /**
- * Centralized service for managing CMS preferences from sh-cms-preferences page
+ * Centralized service for managing CMS preferences from tpfwb-cms-preferences page
  *
  * This service consolidates all CMS preference operations to eliminate duplication
  * between different services that need to access CMS preferences.
  */
 class CmsPreferenceService extends BaseService
 {
-    public const SH_CMS_PREFERENCES_KEYWORD = 'sh-cms-preferences';
+    public const TPFWB_CMS_PREFERENCES_KEYWORD = 'tpfwb-cms-preferences';
     private const PF_DEFAULT_LANGUAGE_ID = 'default_language_id';
     private const PF_ANONYMOUS_USERS = 'anonymous_users';
     private const PF_FIREBASE_CONFIG = 'firebase_config';
     private const PF_DEFAULT_TIMEZONE = 'default_timezone';
 
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
         private readonly PageRepository $pageRepository,
         private readonly CacheService $cache,
         private readonly LookupService $lookupService,
         private readonly LanguageRepository $languageRepository,
+        private readonly PropertyStore $properties,
     ) {
     }
 
@@ -59,11 +58,12 @@ class CmsPreferenceService extends BaseService
             ->withEntityScope(CacheService::ENTITY_SCOPE_PAGE, (int) $preferencesPage->getId())
             ->getItem($cacheKey, function () use ($preferencesPage) {
                 $fieldValues = $this->getAllPageFieldValues($preferencesPage);
+                $defaultLanguageId = $fieldValues[self::PF_DEFAULT_LANGUAGE_ID] ?? null;
                 $defaultTimezoneId = $fieldValues[self::PF_DEFAULT_TIMEZONE] ?? $this->lookupService->findByTypeAndCode($this->lookupService::TIMEZONES, 'Europe/Zurich')?->getId();
 
                 return [
                     'id' => $preferencesPage->getId(),
-                    'default_language_id' => $fieldValues[self::PF_DEFAULT_LANGUAGE_ID] ?? null,
+                    'default_language_id' => $defaultLanguageId !== null && $defaultLanguageId !== '' ? $this->asInt($defaultLanguageId) : null,
                     'anonymous_users' => $this->asInt($fieldValues[self::PF_ANONYMOUS_USERS] ?? 0),
                     'firebase_config' => $fieldValues[self::PF_FIREBASE_CONFIG] ?? null,
                     'default_timezone' => $defaultTimezoneId
@@ -84,30 +84,45 @@ class CmsPreferenceService extends BaseService
     }
 
     /**
-     * The default language as a real language: the CMS setting when it is set
-     * and not the language-independent row, else the real language with the
-     * lowest id. Never {@see Language::INDEPENDENT_ID}.
+     * The default language: the CMS setting when it names a live language, else the lowest live language id.
+     * A marked default (only possible when the database was edited by hand) falls through to the lowest live id.
      */
     public function getEffectiveDefaultLanguageId(): int
     {
         $languageId = $this->getDefaultLanguageId();
-        if ($languageId !== null && $languageId > Language::INDEPENDENT_ID) {
+        if ($languageId !== null && $languageId > 0 && in_array($languageId, $this->liveLanguageIds(), true)) {
             return $languageId;
         }
 
-        return $this->lowestRealLanguageId();
+        return $this->lowestLanguageId();
     }
 
     /**
-     * The real language with the lowest id. Every reader of a translated text asks for the effective default, so an
+     * Live language ids (D267). Cached under the languages category so every text read does not query again;
+     * LanguageService clears the category lists on create, update, mark and restore.
+     *
+     * @return list<int>
+     */
+    public function liveLanguageIds(): array
+    {
+        /** @var list<int> $ids */
+        $ids = $this->cache
+            ->withCategory(CacheService::CATEGORY_LANGUAGES)
+            ->getList('live_language_ids', fn (): array => $this->languageRepository->findLiveIds());
+
+        return $ids;
+    }
+
+    /**
+     * The live language with the lowest id. Every reader of a translated text asks for the effective default, so an
      * instance without a CMS setting would otherwise run one query per read: the answer is a list of the languages
      * cache, which the language admin clears when a language is added, changed or deleted.
      */
-    private function lowestRealLanguageId(): int
+    private function lowestLanguageId(): int
     {
         return $this->cache
             ->withCategory(CacheService::CATEGORY_LANGUAGES)
-            ->getList('lowest_real_language_id', fn (): int => $this->languageRepository->findLowestRealLanguageId());
+            ->getList('lowest_language_id', fn (): int => $this->languageRepository->findLowestLiveLanguageId());
     }
 
     /**
@@ -188,24 +203,8 @@ class CmsPreferenceService extends BaseService
     private function getAllPageFieldValues(Page $page): array
     {
         try {
-            $conn = $this->entityManager->getConnection();
-            $sql = "
-                SELECT f.name, pft.content
-                FROM pages_fields_translation pft
-                INNER JOIN fields f ON pft.id_fields = f.id
-                WHERE pft.id_pages = :pageId
-                AND pft.id_languages = '0000000001'
-            ";
-            $stmt = $conn->prepare($sql);
-            $stmt->bindValue('pageId', $page->getId(), \Doctrine\DBAL\ParameterType::INTEGER);
-            $result = $stmt->executeQuery();
-
-            $fieldValues = [];
-            while ($row = $result->fetchAssociative()) {
-                $fieldValues[$this->asString($row['name'])] = $row['content'];
-            }
-
-            return $fieldValues;
+            // The preferences are properties of the page: one value for everybody
+            return $this->properties->ofPages([(int) $page->getId()])[(int) $page->getId()] ?? [];
         } catch (\Exception $e) {
             return [];
         }
@@ -224,7 +223,7 @@ class CmsPreferenceService extends BaseService
             ->withCategory(CacheService::CATEGORY_CMS_PREFERENCES)
             ->getItem($pageIdCacheKey, function () {
                 try {
-                    $page = $this->pageRepository->findOneBy(['keyword' => self::SH_CMS_PREFERENCES_KEYWORD]);
+                    $page = $this->pageRepository->findOneBy(['keyword' => self::TPFWB_CMS_PREFERENCES_KEYWORD]);
                     return $page;
                 } catch (\Exception $e) {
                     return null;

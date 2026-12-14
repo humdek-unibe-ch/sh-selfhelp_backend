@@ -14,7 +14,7 @@
         },
         "contentFields": {
             "type": "array",
-            "description": "List of content field translations to update (display=1 fields)",
+            "description": "List of texts to update: translatable fields, one entry per field and language",
             "items": {
                 "type": "object",
                 "properties": {
@@ -38,7 +38,7 @@
         },
         "propertyFields": {
             "type": "array",
-            "description": "List of property field values to update (display=0 fields)",
+            "description": "List of property values to update: fields that are not translatable, the five settings of a section (condition, data_config, css, css_mobile, debug) included",
             "items": {
                 "type": "object",
                 "properties": {
@@ -56,33 +56,42 @@
             },
             "minItems": 0
         },
-        "globalFields": {
-            "type": "object",
-            "description": "Global section fields (condition, data_config, css, css_mobile, debug). Send empty object {} to clear all fields or omit to keep existing values.",
-            "properties": {
-                "condition": {
-                    "type": ["string", "null"],
-                    "description": "Condition logic for the section"
+        "itemTexts": {
+            "type": "array",
+            "description": "Texts of the items of structured properties (an option's label), written after the property is stored: the property's field, the lasting id of the item (an option's value), the member of the item when the item has more than one text, the language and the text. An item that the stored property does not hold answers 400 text_item_unknown.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "fieldId": {
+                        "type": "integer",
+                        "description": "ID of the structured property field (options, list_columns, ...)"
+                    },
+                    "itemId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The lasting id of the item (an option's value)"
+                    },
+                    "childId": {
+                        "type": ["string", "null"],
+                        "description": "The lasting id of a child item inside the item (a choice of a list control: its value; a field of a data source entry: its field_holder); omitted for the item itself"
+                    },
+                    "part": {
+                        "type": ["string", "null"],
+                        "description": "The text member of the item; omitted for the first (usually the only) text of the item"
+                    },
+                    "languageId": {
+                        "type": "integer",
+                        "description": "ID of the language of the text"
+                    },
+                    "value": {
+                        "type": ["string", "null"],
+                        "description": "The text; an empty text removes it"
+                    }
                 },
-                "data_config": {
-                    "type": ["string", "null"],
-                    "description": "Data configuration for the section"
-                },
-                "css": {
-                    "type": ["string", "null"],
-                    "description": "Custom CSS for the section"
-                },
-                "css_mobile": {
-                    "type": ["string", "null"],
-                    "description": "Mobile-specific CSS for the section"
-                },
-                "debug": {
-                    "type": ["boolean", "null"],
-                    "description": "Debug flag for the section"
-                }
+                "required": ["fieldId", "itemId", "languageId", "value"],
+                "additionalProperties": false
             },
-            "additionalProperties": false,
-            "required": []
+            "minItems": 0
         }
     },
     "required": ["contentFields", "propertyFields"],

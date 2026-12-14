@@ -21,11 +21,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * CMS/backend half of the contract: it reads `RegistryIndex.plugins[]` refs,
  * follows each `releaseUrl` to a signed {@see PluginRelease} document, verifies
  * the Ed25519 signature against the host's trusted keys, and (for install)
- * downloads + checksum-verifies the referenced `.shplugin` artifact.
+ * downloads + checksum-verifies the referenced `.tpfwbplugin` artifact.
  *
- * This is the backend sibling of the Manager's `RegistryClient` in `@shm/registry`. The two
+ * This is the backend sibling of the Manager's `RegistryClient` in `@tpfwb/manager-registry`. The two
  * verify the SAME signed release documents using a byte-identical canonical
- * form ({@see CanonicalJson} <-> `@shm/registry` `canonicalize`).
+ * form ({@see CanonicalJson} <-> `@tpfwb/manager-registry` `canonicalize`).
  *
  * The client never mutates state: callers decide what to cache/install.
  */
@@ -119,7 +119,7 @@ final class UnifiedRegistryClient
      *
      * ADVISORY ONLY at the CMS boundary: the backend never pulls images and
      * never runs a Docker update, so this metadata is for preflight display /
-     * plugin-compatibility checks. The SelfHelp Manager remains the trusted
+     * plugin-compatibility checks. The TPF Workbench Manager remains the trusted
      * verifier that re-resolves this document, verifies image digests, and
      * executes the update (see {@see CoreRelease}). We still verify the
      * Ed25519 signature here so a tampered advisory cannot mislead the operator.
@@ -155,7 +155,7 @@ final class UnifiedRegistryClient
      * backend reads this to compute the frontend-only update compatibility
      * verdict ({@see \App\Service\System\SystemUpdateService::getFrontendPreflight()})
      * — specifically the frontend's `backendCompatibility.requiredCoreRange`. The
-     * SelfHelp Manager remains the trusted verifier that re-resolves this
+     * TPF Workbench Manager remains the trusted verifier that re-resolves this
      * document, verifies the image digest, and swaps the container. The Ed25519
      * signature is still verified here so a tampered advisory cannot mislead the
      * operator.
@@ -190,7 +190,7 @@ final class UnifiedRegistryClient
      * the backend reads this to compute the mobile-preview update compatibility
      * verdict ({@see \App\Service\System\SystemUpdateService::getMobilePreviewPreflight()})
      * — specifically the preview's `backendCompatibility.requiredCoreRange`. The
-     * SelfHelp Manager remains the trusted verifier that re-resolves this
+     * TPF Workbench Manager remains the trusted verifier that re-resolves this
      * document, verifies the image digest, re-runs the per-plugin RN/Expo gate,
      * and swaps the container. The Ed25519 signature is still verified here so a
      * tampered advisory cannot mislead the operator.
@@ -306,7 +306,7 @@ final class UnifiedRegistryClient
     }
 
     /**
-     * Download the `.shplugin` artifact for a release into `$destinationPath`
+     * Download the `.tpfwbplugin` artifact for a release into `$destinationPath`
      * and verify it against `artifacts.sha256`. Returns the number of bytes
      * written. The downstream archive validator re-checks the archive's own
      * internal SHA256SUMS + canonical signed payload.
@@ -358,7 +358,7 @@ final class UnifiedRegistryClient
      */
     private function fetchRaw(string $url, array $headers): string
     {
-        $headers = $headers + ['User-Agent' => 'SelfHelp-Unified-Registry/1.0'];
+        $headers = $headers + ['User-Agent' => 'TPF Workbench-Unified-Registry/1.0'];
         try {
             $response = $this->httpClient->request('GET', $url, [
                 'headers' => $headers,

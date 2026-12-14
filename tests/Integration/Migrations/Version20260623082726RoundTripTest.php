@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Round-trip for the anonymous-access hardening migration: opening
- * sh-global-css/sh-global-values and removing the duplicate pages_get_one
+ * tpfwb-global-css/tpfwb-global-values and removing the duplicate pages_get_one
  * route must reverse cleanly and leave the ORM-mapped schema in sync.
  */
 #[Group('migration')]

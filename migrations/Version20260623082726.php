@@ -18,11 +18,11 @@ use Doctrine\Migrations\AbstractMigration;
  * Two cohesive changes that follow from fixing the "anonymous request is
  * treated as user id 1 (admin)" ACL bug in the service layer:
  *
- * 1. Mark the global styling pages `sh-global-css` and `sh-global-values`
+ * 1. Mark the global styling pages `tpfwb-global-css` and `tpfwb-global-values`
  *    as `is_open_access = 1`. Once anonymous callers stop inheriting the
  *    admin group's ACLs they only see open-access pages; these two pages
  *    must render for public visitors (e.g. the login screen needs global
- *    CSS/values before authentication). `sh-cms-preferences` is left
+ *    CSS/values before authentication). `tpfwb-cms-preferences` is left
  *    private on purpose.
  *
  * 2. Remove the duplicate `pages_get_one` API route
@@ -36,13 +36,13 @@ final class Version20260623082726 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Harden anonymous access: open sh-global-css/sh-global-values, remove duplicate pages_get_one route.';
+        return 'Harden anonymous access: open tpfwb-global-css/tpfwb-global-values, remove duplicate pages_get_one route.';
     }
 
     public function up(Schema $schema): void
     {
         $this->addSql(
-            "UPDATE `pages` SET `is_open_access` = 1 WHERE `keyword` IN ('sh-global-css', 'sh-global-values')"
+            "UPDATE `pages` SET `is_open_access` = 1 WHERE `keyword` IN ('tpfwb-global-css', 'tpfwb-global-values')"
         );
 
         // Remove any permission links first (defensive — this route ships
@@ -58,7 +58,7 @@ final class Version20260623082726 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->addSql(
-            "UPDATE `pages` SET `is_open_access` = 0 WHERE `keyword` IN ('sh-global-css', 'sh-global-values')"
+            "UPDATE `pages` SET `is_open_access` = 0 WHERE `keyword` IN ('tpfwb-global-css', 'tpfwb-global-values')"
         );
 
         // Restore the numeric-id page route exactly as it was seeded.

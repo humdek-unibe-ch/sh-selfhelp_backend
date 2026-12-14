@@ -11,12 +11,17 @@ namespace App\Tests\Integration\Plugin;
 
 use App\Entity\Plugin\Plugin;
 use App\Entity\Plugin\PluginOperation;
+use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueOwnership;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Lifecycle\PluginOperationRecorder;
 use App\Plugin\Lifecycle\PluginPurger;
 use App\Plugin\Manifest\PluginManifest;
+use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\Core\LookupService;
+use App\Tests\Support\Plugin\QaItemPluginFixture;
+use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 
@@ -41,6 +46,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
     private PluginCatalogueSynchronizer $synchronizer;
     private Connection $connection;
     private Plugin $plugin;
+    private bool $platformInstalled = false;
 
     protected function setUp(): void
     {
@@ -50,6 +56,14 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         $this->plugin = new Plugin(self::PLUGIN_ID, 'QA catalogue plugin', '1.0.0', '0.1.0');
         $this->em->persist($this->plugin);
         $this->em->flush();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->platformInstalled) {
+            QaPlatformPluginFixture::forgetCaches($this->service(CacheService::class), $this->service(PluginCacheInvalidator::class));
+        }
+        parent::tearDown();
     }
 
     public function testInstallWritesEveryDeclaredCatalogueRowTaggedWithThePlugin(): void
@@ -71,9 +85,9 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         );
 
         self::assertSame(
-            ['qa_catalogue_field', 'title'],
+            $this->withSettings(['qa_catalogue_field', 'title']),
             $this->styleFieldNames('qa-catalogue-style'),
-            'the style is linked to its own field and to the core title field'
+            'the style is linked to its own field, to the core title field and to the five settings every style carries'
         );
         self::assertSame('Field title', $this->connection->fetchOne(
             'SELECT rfs.title FROM rel_fields_styles rfs JOIN styles s ON s.id = rfs.id_styles '
@@ -109,7 +123,11 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
 
         self::assertSame($styleId, $this->idOf('styles', 'qa-catalogue-style-renamed'), 'the style row is renamed, not replaced');
         self::assertSame($fieldId, $this->idOf('fields', 'qa_catalogue_field_renamed'), 'the field row is renamed, so section values stay attached');
-        self::assertSame(['qa_catalogue_field_renamed'], $this->styleFieldNames('qa-catalogue-style-renamed'), 'the core field link is removed');
+        self::assertSame(
+            $this->withSettings(['qa_catalogue_field_renamed']),
+            $this->styleFieldNames('qa-catalogue-style-renamed'),
+            'the core field link is removed, the five settings stay'
+        );
         self::assertNull($this->idOf('permissions', 'qa.catalogue.manage'), 'a permission no longer declared is removed');
         self::assertSame(1, $this->rowCount(
             'SELECT COUNT(*) FROM lookups WHERE id_plugins = :p',
@@ -125,7 +143,7 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         unset($data['styleGroups'], $data['fieldTypes'], $data['fields'], $data['styles'][0]['fields'], $data['permissions'], $data['lookups']);
         $this->synchronizer->sync($this->plugin, new PluginManifest($data));
 
-        self::assertSame(['qa_catalogue_field', 'title'], $this->styleFieldNames('qa-catalogue-style'));
+        self::assertSame($this->withSettings(['qa_catalogue_field', 'title']), $this->styleFieldNames('qa-catalogue-style'));
         self::assertNotNull($this->idOf('fields', 'qa_catalogue_field'));
         self::assertNotNull($this->idOf('permissions', 'qa.catalogue.manage'), 'no `permissions` key: the plugin permissions stay');
         self::assertSame(2, $this->rowCount(
@@ -238,6 +256,23 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
         self::assertTrue($this->roleHoldsTheCatalogueRows($roleId, $lookupId), 'role permission and grant survive install');
     }
 
+    /**
+     * D263: a plugin resource type gets its text owner kind and its journal kind (`res:<type>`), tagged with the
+     * plugin; an uninstall keeps them without owner, a reinstall adopts the same rows.
+     */
+    public function testAResourceTypeGetsItsTextAndJournalKinds(): void
+    {
+        $this->platformInstalled = true;
+        $plugin = QaPlatformPluginFixture::install($this->em, $this->synchronizer, $this->service(PluginCacheInvalidator::class));
+        $installed = $this->derivedKindIds($plugin->getId());
+
+        $this->uninstall($plugin);
+        self::assertSame($installed, $this->derivedKindIds(null), 'both rows stay without owner after uninstall');
+
+        $reinstalled = QaPlatformPluginFixture::install($this->em, $this->synchronizer, $this->service(PluginCacheInvalidator::class));
+        self::assertSame($installed, $this->derivedKindIds($reinstalled->getId()), 'a reinstall adopts the same two rows');
+    }
+
     public function testARowAnotherPluginTookInTheMeantimeStaysRefused(): void
     {
         $manifest = $this->resourceManifest();
@@ -288,15 +323,37 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
      * What the uninstaller does to the catalogue: remember the plugin's rows in the uninstall
      * operation, then remove the plugin row (the database sets `id_plugins` of its rows to NULL).
      */
-    private function uninstall(): void
+    private function uninstall(?Plugin $plugin = null): void
     {
+        $plugin ??= $this->plugin;
         $recorder = $this->service(PluginOperationRecorder::class);
-        $operation = $recorder->start(self::PLUGIN_ID, PluginOperation::TYPE_UNINSTALL, Plugin::INSTALL_MODE_MANAGED, null, $this->plugin->getVersion());
-        $this->service(PluginCatalogueOwnership::class)->remember($operation, $this->plugin);
+        $operation = $recorder->start($plugin->getPluginId(), PluginOperation::TYPE_UNINSTALL, Plugin::INSTALL_MODE_MANAGED, null, $plugin->getVersion());
+        $this->service(PluginCatalogueOwnership::class)->remember($operation, $plugin);
         $recorder->succeed($operation, 'Uninstalled');
 
-        $this->em->remove($this->plugin);
+        $this->em->remove($plugin);
         $this->em->flush();
+    }
+
+    /** @return array{owner: int, revision: int} the ids of the two derived kind rows of `res:qa_item` */
+    private function derivedKindIds(?int $expectedOwner): array
+    {
+        return [
+            'owner' => $this->derivedKindId(LookupService::TEXT_OWNER_KINDS, $expectedOwner),
+            'revision' => $this->derivedKindId(LookupService::REVISION_KINDS, $expectedOwner),
+        ];
+    }
+
+    private function derivedKindId(string $group, ?int $expectedOwner): int
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, id_plugins FROM lookups WHERE type_code = :type AND lookup_code = :code',
+            ['type' => $group, 'code' => 'res:' . QaItemPluginFixture::TYPE_CODE]
+        );
+        self::assertCount(1, $rows, $group . ' has one row res:qa_item');
+        self::assertSame($expectedOwner, is_numeric($rows[0]['id_plugins']) ? (int) $rows[0]['id_plugins'] : null, $group . ' row owner');
+
+        return self::coerceInt($rows[0]['id']);
     }
 
     private function resourceTypeLookupId(): ?int
@@ -444,6 +501,21 @@ final class PluginCatalogueSynchronizerTest extends QaKernelTestCase
             }
         }
         return $names;
+    }
+
+    /**
+     * The fields a style is linked to: the ones the manifest lists and the five settings every style carries (rule 5.2a).
+     *
+     * @param list<string> $names
+     *
+     * @return list<string>
+     */
+    private function withSettings(array $names): array
+    {
+        $all = array_merge($names, SectionSettings::NAMES);
+        sort($all);
+
+        return $all;
     }
 
     private function permissionHasRole(string $permission, string $role): bool

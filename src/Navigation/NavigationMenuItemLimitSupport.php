@@ -30,14 +30,16 @@ final class NavigationMenuItemLimitSupport
         }
 
         if (!is_int($itemLimit)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_item_limit',
                 'item_limit must be null (unlimited) or an integer between 1 and ' . self::MAX_ITEM_LIMIT . '.',
                 Response::HTTP_BAD_REQUEST,
             );
         }
 
         if ($itemLimit < 1 || $itemLimit > self::MAX_ITEM_LIMIT) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'invalid_item_limit',
                 'item_limit must be null (unlimited) or an integer between 1 and ' . self::MAX_ITEM_LIMIT . '.',
                 Response::HTTP_BAD_REQUEST,
             );

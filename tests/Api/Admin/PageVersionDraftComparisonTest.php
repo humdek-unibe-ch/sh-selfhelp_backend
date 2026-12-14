@@ -57,8 +57,9 @@ final class PageVersionDraftComparisonTest extends QaWebTestCase
         );
 
         $this->assertEnvelope400($envelope);
-        self::assertIsString($envelope['error'] ?? null);
-        self::assertStringContainsStringIgnoringCase('invalid format', (string) $envelope['error']);
+        self::assertSame('invalid_format', $envelope['error'] ?? null);
+        self::assertIsString($envelope['message'] ?? null);
+        self::assertStringContainsStringIgnoringCase('invalid format', (string) $envelope['message']);
     }
 
     public function testNonExistentPageReturnsNotFound(): void

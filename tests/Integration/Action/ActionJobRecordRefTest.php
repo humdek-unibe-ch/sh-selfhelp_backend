@@ -12,6 +12,7 @@ namespace App\Tests\Integration\Action;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Action;
 use App\Entity\DataRow;
+use App\Entity\Lookup;
 use App\Entity\Revision;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
@@ -78,8 +79,10 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
         self::assertSame(['kind' => 'record', 'id' => $recordId, 'version' => 1], VersionRef::parse((string) $job->getRecordRef()));
         $row = $this->em->getRepository(DataRow::class)->find($recordId);
         self::assertInstanceOf(DataRow::class, $row);
+        $recordKind = $this->em->getRepository(Lookup::class)->findOneBy(['typeCode' => LookupService::REVISION_KINDS, 'lookupCode' => RecordRevisionAdapter::KIND]);
+        self::assertInstanceOf(Lookup::class, $recordKind);
         self::assertNotNull(
-            $this->em->getRepository(Revision::class)->findOneBy(['kind' => RecordRevisionAdapter::KIND, 'itemId' => $recordId, 'version' => 1]),
+            $this->em->getRepository(Revision::class)->findOneBy(['kind' => $recordKind, 'itemId' => $recordId, 'version' => 1]),
             'The matching revisions row exists.',
         );
 
@@ -189,7 +192,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => 'Reminder',
                 ActionConfig::BODY => 'Remind',
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ]];
@@ -220,7 +223,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => $subject,
                 ActionConfig::BODY => $body,
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ];

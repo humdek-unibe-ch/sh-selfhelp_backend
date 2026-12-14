@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Service\Action;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Util\ActionConfig;
 use App\Service\Action\ActionKeyService;
 use App\Tests\Support\InteractsWithActionPlanning;
@@ -139,7 +140,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
         self::assertCount(1, $firstArm);
         self::assertNotSame($firstArm, $secondArm, 'Even presentation: the two participants drew different blocks.');
         self::assertSame('Subject ' . self::letterOf($firstArm) . ' v1', $this->subjectOf($this->jobOf($actionId, $firstId)));
-        $versionBefore = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId]));
+        $versionBefore = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $actionId]));
 
         // The two blocks change places and both texts are rewritten; no arm lock: nothing about what a block may draw changed.
         $swapped = $this->randomizedConfig(self::BLOCK_B, self::BLOCK_A);
@@ -153,14 +154,14 @@ final class ActionStableKeysTest extends QaKernelTestCase
         self::assertSame($secondArm[0], $this->json($secondJob['position'])['block_key'] ?? null);
         self::assertSame('Subject ' . self::letterOf($firstArm) . ' v2', $this->subjectOf($firstJob), 'Each queued job got the new text of its own block.');
         self::assertSame('Subject ' . self::letterOf($secondArm) . ' v2', $this->subjectOf($secondJob));
-        self::assertGreaterThan($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId])), 'The save is a version.');
+        self::assertGreaterThan($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $actionId])), 'The save is a version.');
 
         $blocks = $this->blockKeysIn($this->asAdminReader()->getActionById($actionId));
         self::assertSame([self::BLOCK_B, self::BLOCK_A], $blocks, 'The new order is stored, the keys are the same.');
         foreach (['a', 'b'] as $key) {
             self::assertSame(
                 'Subject ' . strtoupper($key) . ' v2',
-                $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => ActionKeyService::textKey('qakeysblock' . $key . '0001', 'qakeysjob' . $key . '00001', null, 'subject')]),
+                $this->db()->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => ActionKeyService::textKey('qakeysblock' . $key . '0001', 'qakeysjob' . $key . '00001', null, 'subject')]),
                 'The translation of a block follows the key of its block.',
             );
         }
@@ -200,12 +201,12 @@ final class ActionStableKeysTest extends QaKernelTestCase
         self::assertSame($subjectKey, $notification[ActionConfig::SUBJECT], 'The text of the copy points at its own keys.');
         self::assertSame(
             'Original subject',
-            $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => $subjectKey]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => $subjectKey]),
             'The translations follow the keys: the copy has the text of the original.',
         );
         self::assertSame(
             'Original subject',
-            $this->db()->fetchOne('SELECT content FROM action_translations WHERE id_actions = :a AND translation_key = :k', ['a' => $actionId, 'k' => ActionKeyService::textKey(self::BLOCK_A, self::JOB_A, null, 'subject')]),
+            $this->db()->fetchOne("SELECT content FROM texts WHERE id_text_owner_kinds = " . LookupCodeSql::textOwnerKindId("'action'") . " AND owner_id = :a AND text_key = :k", ['a' => $actionId, 'k' => ActionKeyService::textKey(self::BLOCK_A, self::JOB_A, null, 'subject')]),
             'The original keeps its own.',
         );
     }
@@ -217,12 +218,12 @@ final class ActionStableKeysTest extends QaKernelTestCase
         $this->saveRecord($participant);
         $participantId = (int) $participant->getId();
         $assigned = $this->assignedBlocks($actionId, $participantId);
-        $versionBefore = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId]));
+        $versionBefore = self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $actionId]));
 
         $withThirdBlock = ['config' => $this->randomizedConfig(self::BLOCK_A, self::BLOCK_B, self::BLOCK_C), 'translations' => $this->allTexts('v1', 'c')];
         // The participant has a queued job: the arm lock is asked first, before the question about the queued jobs.
         $this->expectLocked(fn () => $this->asAdmin()->updateAction($actionId, $withThirdBlock), 1);
-        self::assertSame($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE kind = 'action' AND item_id = :id", ['id' => $actionId])), 'Nothing is written when the lock is asked.');
+        self::assertSame($versionBefore, self::coerceInt($this->db()->fetchOne("SELECT MAX(version) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id", ['id' => $actionId])), 'Nothing is written when the lock is asked.');
         self::assertCount(2, $this->blockKeysIn($this->asAdminReader()->getActionById($actionId)));
 
         $this->expectLocked(fn () => $this->asAdmin()->updateAction($actionId, ['config' => $this->randomizedConfig(self::BLOCK_A)]), 1);
@@ -244,7 +245,7 @@ final class ActionStableKeysTest extends QaKernelTestCase
 
         self::assertCount(3, $this->blockKeysIn($this->asAdminReader()->getActionById($actionId)));
         self::assertSame($assigned, $this->assignedBlocks($actionId, $participantId), 'Existing assignments stay.');
-        $label = self::asString($this->db()->fetchOne("SELECT label FROM revisions WHERE kind = 'action' AND item_id = :id AND label IS NOT NULL ORDER BY version DESC LIMIT 1", ['id' => $actionId]));
+        $label = self::asString($this->db()->fetchOne("SELECT label FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'action'") . " AND item_id = :id AND label IS NOT NULL ORDER BY version DESC LIMIT 1", ['id' => $actionId]));
         self::assertStringContainsString('Allocation change confirmed', $label, 'The revision records the confirmation.');
         self::assertStringContainsString('1 assigned', $label, 'And how many participants were assigned.');
         $summary = self::asString($this->asAdminReader()->getActionById($actionId)['randomization_summary'] ?? null);

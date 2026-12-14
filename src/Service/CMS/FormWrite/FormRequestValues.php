@@ -32,7 +32,7 @@ class FormRequestValues
             return (int) $value;
         }
 
-        throw new ServiceException('page_id and section_id are required', Response::HTTP_BAD_REQUEST);
+        throw ServiceException::withText('page_section_required', 'page_id and section_id are required', Response::HTTP_BAD_REQUEST);
     }
 
     /**
@@ -54,7 +54,8 @@ class FormRequestValues
             return (int) $value;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'invalid_on_behalf_of_user_id',
             'on_behalf_of_user_id must be a user number.',
             Response::HTTP_BAD_REQUEST,
             ['reason' => 'invalid_on_behalf_of_user_id'],
@@ -75,7 +76,7 @@ class FormRequestValues
             return (int) $value;
         }
 
-        throw new ServiceException('update_based_on.record_id must be a record number.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+        throw ServiceException::withText('unsupported_target_selection', 'update_based_on.record_id must be a record number.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
     }
 
     /**
@@ -98,7 +99,8 @@ class FormRequestValues
             return (int) $value;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'invalid_expected_version',
             'expected_version must be a whole number of 1 or more.',
             Response::HTTP_BAD_REQUEST,
             ['reason' => 'invalid_expected_version'],
@@ -114,7 +116,8 @@ class FormRequestValues
     public function requireVersion(?int $expectedVersion): int
     {
         if ($expectedVersion === null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'expected_version_required',
                 'The version of the entry you are changing is required (expected_version).',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'expected_version_required'],

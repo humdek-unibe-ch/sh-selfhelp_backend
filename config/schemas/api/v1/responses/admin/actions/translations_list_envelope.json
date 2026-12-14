@@ -21,11 +21,8 @@
       "items": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer" },
           "translation_key": { "type": "string" },
           "content": { "type": "string" },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" },
           "language": {
             "type": "object",
             "properties": {
@@ -37,7 +34,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["id", "translation_key", "content", "created_at", "updated_at", "language"],
+        "required": ["translation_key", "content", "language"],
         "additionalProperties": false
       }
     }

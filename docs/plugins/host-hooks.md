@@ -2,7 +2,7 @@
 
 Audience: Plugin authors.
 Status: active.
-Applies to: SelfHelp2 core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (C31 to C35, the C20 additions, the journal API, the plugin seed and the `page_ref` of a plugin write); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30, C35).
+Applies to: TPF Workbench core >= 0.1.52 for plugin API 0.2.0 (C1 to C30); core >= 0.2.0 for plugin API 0.3.0 (C31 to C35, the C20 additions, the journal API, the plugin seed and the `page_ref` of a plugin write); mobile renderer contract `MOBILE_RENDERER_VERSION` 0.4.0 (C27 to C30, C35).
 Last verified: 2026-12-03 (`holds` and `rightsOn` read the core's caller holdings; an undeclared permission throws).
 Source of truth: the contracts in task `2026-11-25-plugin-resource-hooks` and the code under `src/Plugin`, `src/Service/Sync`, `src/Service/Versioning`.
 
@@ -66,7 +66,7 @@ $n = $resources->pinnedVersion($userId, $tableId, 'surveyjs_survey', $id);
 $cache->withResourceScope('surveyjs_survey', $id)->get(/* ... */);
 $cache->invalidateResourceScope('surveyjs_survey', $id);
 // plugin category name is "<pluginId>.<name>" from cacheCategories
-$cache->withCategory('sh2-shp-survey-js.surveys')->get(/* ... */);
+$cache->withCategory('tpfwb-pl-survey_js.surveys')->get(/* ... */);
 ```
 
 Uninstall and purge clear plugin categories through `PluginCacheInvalidator`.
@@ -83,7 +83,7 @@ use App\Plugin\Render\PluginRenderContext;
 use App\Plugin\Render\PluginResolvedSection;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
-#[AutoconfigureTag('selfhelp.plugin.style_resolver')]
+#[AutoconfigureTag('tpfwb.plugin.style_resolver')]
 final class SurveyResolver implements PluginStyleResolverInterface
 {
     public function styleName(): string { return 'survey-js'; }
@@ -153,7 +153,7 @@ $id = $queue->queueNow($pluginId, 'r_script', ['script_id' => 3], $userId);
 $id = $queue->queueAt($pluginId, 'r_script', $config, new \DateTimeImmutable('+1 hour'), $userId);
 ```
 
-The scheduler waits on Redis list `selfhelp:scheduled_jobs:wake` instead of a plain sleep.
+The scheduler waits on Redis list `tpfwb:scheduled_jobs:wake` instead of a plain sleep.
 
 ## C14 — Plugin settings and secrets
 
@@ -312,7 +312,7 @@ $parts = VersionRef::parse($ref); // kind, id, version — or null
 use App\Plugin\Data\PluginDataTableInterface;
 
 // Create (or find) the table, tagged with the plugin; the roles that may edit item 12 get full rights on a new one.
-$tableId = $tables->ensure($pluginId, 'sh2_surveyjs_sv_1', 'Sleep diary', grantEditorsOfType: 'surveyjs_survey', grantEditorsOfId: 12);
+$tableId = $tables->ensure($pluginId, 'tpfwb_surveyjs_sv_1', 'Sleep diary', grantEditorsOfType: 'surveyjs_survey', grantEditorsOfId: 12);
 $tables->findId($pluginId, $tableName);          // null before the table exists
 $tables->columnNames($pluginId, $tableName);     // field keys of the data columns
 $tables->markFileColumns($pluginId, $tableName, ['photo']);
@@ -378,7 +378,7 @@ where a name alone is not enough, and never pass it on to a public route.
 
 ## C27 to C30, C35 — Mobile host services (mobile renderer 0.4.0)
 
-These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. They do not change `PLUGIN_API_VERSION`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
+These are optional members of `IMobileHostServices` (`getMobileHostServices()` from `@tpfwb/shared/plugin-sdk`), served by the mobile app (`services/pluginHostServices.ts`) and the web preview. A plugin that uses one raises `compatibility.mobile` to `>=0.4.0` and **feature-detects** it (`if (host.upload)`), because an older app binary does not have it. They do not change `PLUGIN_API_VERSION`. A plugin never imports a native module, never asks the system for a permission itself and keeps no secret on the device (rule 7.13 in `concepts/rules.md`; `concepts/plugins.md` section 2).
 
 ### C27 — Upload
 
@@ -386,7 +386,7 @@ These are optional members of `IMobileHostServices` (`getMobileHostServices()` f
 const host = getMobileHostServices();
 if (host?.upload) {
   const answer = await host.upload({
-    path: '/cms-api/v1/plugins/sh2-shp-survey-js/answers',   // relative; an absolute path is refused
+    path: '/cms-api/v1/plugins/tpfwb-pl-survey_js/answers',   // relative; an absolute path is refused
     fields: { survey_id: '12' },
     files: [{ field: 'file', name: 'answer.m4a', type: 'audio/m4a', uri }], // exactly one of uri / base64
   });
@@ -413,7 +413,7 @@ Only the app asks the system; a plugin in a WebView cannot. `granted`: allowed n
 ### C29 — Device storage
 
 ```ts
-const storage = host?.getPluginStorage?.('sh2-shp-survey-js'); // throws on an id that is not a manifest id
+const storage = host?.getPluginStorage?.('tpfwb-pl-survey_js'); // throws on an id that is not a manifest id
 await storage?.setItem('draft.12', JSON.stringify(answers));
 const draft = await storage?.getItem('draft.12'); // string | null
 await storage?.removeItem('draft.12');            // after a successful submit
@@ -425,7 +425,7 @@ A small key-value store for drafts and view state (a guest loses an unfinished s
 
 One rule, the same in the SDK comment on `IMobilePluginApi` and in `concepts/plugins.md`:
 
-- **Native React Native text:** `parseInlineRich` (inline formatting and links) and `stripHtmlToText` (plain text), both exported from `@selfhelp/shared/plugin-sdk` (with the type `IInlineNode`).
+- **Native React Native text:** `parseInlineRich` (inline formatting and links) and `stripHtmlToText` (plain text), both exported from `@tpfwb/shared/plugin-sdk` (with the type `IInlineNode`).
 - **HTML inside the plugin's own WebView:** the plugin bundles a sanitizer into the WebView runtime and keeps a strict CSP. The host offers no sanitizer on mobile.
 - **Web part:** `api.sanitizeHtml`; never bundle a sanitizer there.
 
@@ -443,7 +443,7 @@ if (ui) {
 }
 ```
 
-`ui` is the app's active adapter set (`IMobileUiAdapters` from `@selfhelp/shared/plugin-sdk`: `MobileButton`, `MobileText`, `MobileCard`, `MobileContainer`, the form controls, `MobileModal`), the same components the core styles render with. They are HeroUI Native and follow the app's theme and light/dark mode, so a plugin draws its native chrome (a loading line, an error box, a notice, a button) in the app's look instead of hard-coded colours. Use their semantic props (`emphasis`, `variant`, `size`), not raw colours. Not for content inside a plugin's WebView, which keeps its own CSS. Optional like C27 to C29: feature-detect and keep a plain fallback for an older app.
+`ui` is the app's active adapter set (`IMobileUiAdapters` from `@tpfwb/shared/plugin-sdk`: `MobileButton`, `MobileText`, `MobileCard`, `MobileContainer`, the form controls, `MobileModal`), the same components the core styles render with. They are HeroUI Native and follow the app's theme and light/dark mode, so a plugin draws its native chrome (a loading line, an error box, a notice, a button) in the app's look instead of hard-coded colours. Use their semantic props (`emphasis`, `variant`, `size`), not raw colours. Not for content inside a plugin's WebView, which keeps its own CSS. Optional like C27 to C29: feature-detect and keep a plain fallback for an older app.
 
 ## Plugin API 0.3.0 additions (December 2026 revision rework)
 

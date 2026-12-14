@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `pages`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `pages`. One statement, one row per line, ids fixed.
 INSERT INTO `pages` (`id`, `keyword`, `url`, `id_parent_page`, `is_headless`, `nav_position`, `footer_position`, `id_page_types`, `id_page_access_types`, `is_open_access`, `is_system`, `id_published_page_versions`) VALUES
 (1, 'login', '/login', NULL, 1, NULL, NULL, 2, 64, 1, 1, NULL),
 (2, 'home', '/home', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
@@ -11,6 +11,6 @@ INSERT INTO `pages` (`id`, `keyword`, `url`, `id_parent_page`, `is_headless`, `n
 (33, 'validate', '/validate/{user_id}/{token}', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
 (35, 'reset_password', '/reset', NULL, 0, NULL, NULL, 2, 64, 1, 1, NULL),
 (84, 'two-factor-authentication', '/two-factor-authentication', NULL, 1, NULL, NULL, 2, 64, 1, 1, NULL),
-(85, 'sh-global-css', NULL, NULL, 0, NULL, NULL, 10, 63, 0, 0, NULL),
-(86, 'sh-global-values', NULL, NULL, 0, NULL, NULL, 6, 64, 0, 0, NULL),
-(87, 'sh-cms-preferences', NULL, NULL, 0, NULL, NULL, 12, 63, 0, 0, NULL);
+(85, 'tpfwb-global-css', NULL, NULL, 0, NULL, NULL, 10, 63, 0, 0, NULL),
+(86, 'tpfwb-global-values', NULL, NULL, 0, NULL, NULL, 6, 64, 0, 0, NULL),
+(87, 'tpfwb-cms-preferences', NULL, NULL, 0, NULL, NULL, 12, 63, 0, 0, NULL);

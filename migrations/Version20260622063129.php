@@ -19,7 +19,7 @@ use Doctrine\Migrations\AbstractMigration;
  * grid-column, simple-grid, space, divider, scroll-area) carried most of their
  * sizing/behaviour under `web_*`, so on mobile they were barely configurable.
  * This migration promotes the portable properties to `shared_*` (read by both
- * renderers through the @selfhelp/shared mapper) and cleans up redundant fields.
+ * renderers through the @tpfwb/shared mapper) and cleans up redundant fields.
  *
  * Operations (all FK-safe; field renames are id-stable so authored content and
  * relationships survive; re-links repoint `sections_fields_translation.id_fields`

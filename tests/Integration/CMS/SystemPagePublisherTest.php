@@ -11,6 +11,7 @@ namespace App\Tests\Integration\CMS;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\PageVersionService;
 use App\Service\CMS\Admin\SystemPagePublisher;
@@ -96,7 +97,7 @@ final class SystemPagePublisherTest extends QaKernelTestCase
         self::assertFalse($this->versions->hasUnpublishedChanges($pageId), 'The page matches its live copy before the change.');
 
         // The platform published it (its actor is `system`); a content migration then changes the draft.
-        $this->db->executeStatement("UPDATE revisions SET actor_kind = 'system' WHERE kind = 'page' AND item_id = :id AND version = :version", ['id' => $pageId, 'version' => $published]);
+        $this->db->executeStatement("UPDATE revisions SET actor_kind = 'system' WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'page'") . " AND item_id = :id AND version = :version", ['id' => $pageId, 'version' => $published]);
         $this->changeTheDraft($pageId);
         self::assertTrue($this->versions->hasUnpublishedChanges($pageId));
 

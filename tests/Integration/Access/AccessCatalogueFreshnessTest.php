@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\Group;
  * The committed access files match the migrated database (F239, rules 1.5
  * and 4.14). CI runs it with the `security` group; the catalogue tests need
  * the frontend's `docs/reference/admin-screens.json` under
- * `SELFHELP_FRONTEND_DIR` (CI checks it out) or the sibling checkout.
+ * `TPFWB_FRONTEND_DIR` (CI checks it out) or the sibling checkout.
  */
 #[Group('security')]
 final class AccessCatalogueFreshnessTest extends QaKernelTestCase

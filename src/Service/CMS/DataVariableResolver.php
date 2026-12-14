@@ -12,10 +12,12 @@ use App\Entity\SectionsHierarchy;
 use App\Entity\Section;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\CMS\DataService;
 use App\Service\CMS\GlobalVariableService;
 use App\Service\Core\BaseService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -31,6 +33,7 @@ class DataVariableResolver extends BaseService
         private readonly GlobalVariableService $globalVariableService,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly SectionAccessibleRouteService $sectionAccessibleRouteService,
+        private readonly PropertyStore $properties,
     ) {
     }
 
@@ -149,14 +152,7 @@ class DataVariableResolver extends BaseService
                     return [
                         'id' => $section->getId(),
                         'name' => $section->getName(),
-                        'data_config' => $section->getDataConfig(),
-                        'global_fields' => [
-                            'condition' => $section->getCondition(),
-                            'data_config' => $section->getDataConfig(),
-                            'css' => $section->getCss(),
-                            'css_mobile' => $section->getCssMobile(),
-                            'debug' => $section->isDebug(),
-                        ]
+                        'data_config' => $this->properties->ofSections([$sectionId], [SectionSettings::DATA_CONFIG])[$sectionId][SectionSettings::DATA_CONFIG] ?? '',
                     ];
                 });
         } catch (\Exception $e) {
@@ -192,14 +188,13 @@ class DataVariableResolver extends BaseService
     {
         $variables = [];
 
-        // Check if section has global_fields with data_config
-        $globalFields = $section['global_fields'] ?? null;
-        if (!is_array($globalFields) || !isset($globalFields['data_config'])) {
+        // Check if the section has a data_config
+        if (!isset($section['data_config'])) {
             return $variables;
         }
 
         // Parse JSON data_config
-        $dataConfig = json_decode($this->asString($globalFields['data_config']), true);
+        $dataConfig = json_decode($this->asString($section['data_config']), true);
         if (!is_array($dataConfig)) {
             return $variables;
         }
@@ -290,14 +285,13 @@ class DataVariableResolver extends BaseService
     {
         $variables = [];
 
-        // Check if section has global_fields with data_config
-        $globalFields = $section['global_fields'] ?? null;
-        if (!is_array($globalFields) || !isset($globalFields['data_config'])) {
+        // Check if the section has a data_config
+        if (!isset($section['data_config'])) {
             return $variables;
         }
 
         // Parse JSON data_config
-        $dataConfig = json_decode($this->asString($globalFields['data_config']), true);
+        $dataConfig = json_decode($this->asString($section['data_config']), true);
         if (!is_array($dataConfig)) {
             return $variables;
         }
@@ -364,7 +358,7 @@ class DataVariableResolver extends BaseService
     }
 
     /**
-     * Get global variables from sh_global_values page for all languages.
+     * Get the names of the global values (texts of the owner `global` of the text store) as variable tokens.
      *
      * @return array<string, string> token => label (token doubles as label)
      */

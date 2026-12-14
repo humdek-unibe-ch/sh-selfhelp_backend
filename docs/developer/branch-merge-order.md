@@ -7,25 +7,25 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 ecosystem repositories (backend, shared, frontend, mobile, manager, plugin registry, plugin repos).
+Applies to: TPF Workbench ecosystem repositories (backend, shared, frontend, mobile, manager, plugin registry, plugin repos).
 Last verified: 2026-11-30 (workflow inventory: release workflows, `e2e-access.yml`, the frontend checkout of `backend-tests.yml`).
 Source of truth: the workflow files under each repo's `.github/workflows/` plus this document; when they disagree, the workflows win and this document must be updated.
 
 ## The problem this design solves
 
 Coordinated features touch several repositories at once. Everybody works on
-equally named feature branches (e.g. `feature/selfhelp-manager-installer` in
+equally named feature branches (e.g. `feature/tpfwb-manager-installer` in
 every repo). The old CI design hardcoded `ref: main` for every cross-repo
 checkout and compared vendored schema copies against
 `raw.githubusercontent.com/.../main/...`. The result was a circular mess:
 
-- `sh-selfhelp_shared`'s schema-parity gate failed because the new backend
+- `tpfwb-shared`'s schema-parity gate failed because the new backend
   JSON schemas existed only on the backend feature branch, not on `main`.
-- `sh2-plugin-registry`'s build failed because its vendored
+- `tpfwb-registry`'s build failed because its vendored
   `plugin-manifest.schema.json` had to stay byte-identical with the backend
   `main` copy, which did not yet allow the new `pluginApiVersion` format.
-- `sh2-shp-survey-js`'s mobile tests failed because they ran against the
-  npm-PUBLISHED `@selfhelp/shared` (SDK `1.2`) while the whole wave had
+- `tpfwb-pl-survey_js`'s mobile tests failed because they ran against the
+  npm-PUBLISHED `@tpfwb/shared` (SDK `1.2`) while the whole wave had
   already reconciled to the `0.1.0` plugin-API line on branches.
 - Nothing could merge first without breaking somebody else's gate: a circular
   dependency between PR gates, resolved manually over and over again.
@@ -68,10 +68,10 @@ do to opt in; nothing to configure, no manual ref juggling.
 
 ## Design rule 2: test against the contract you will ship with
 
-Repos that consume `@selfhelp/shared` from npm can be ahead of (or behind)
+Repos that consume `@tpfwb/shared` from npm can be ahead of (or behind)
 the published package during a wave. Wherever a CI job exercises the shared
 SDK *behaviourally* (e.g. `defineMobilePlugin()` asserting
-`PLUGIN_API_VERSION`), the job builds `@selfhelp/shared` from the
+`PLUGIN_API_VERSION`), the job builds `@tpfwb/shared` from the
 same-branch-or-main checkout, `npm pack`s it, and overrides the npm-resolved
 copy with that tarball (`npm install --no-save <tgz>`). The published package
 is never the gate for branch work; the branch contract is.
@@ -85,33 +85,33 @@ the wave instead of deadlocking it.
 ## Dependency graph (who provides what to whom)
 
 ```
-sh-selfhelp_backend  ◄── CONTRACT ANCHOR (self-contained PR gates)
+tpfwb-backend  ◄── CONTRACT ANCHOR (self-contained PR gates)
   │  provides: JSON schemas (config/schemas/api/v1), the canonical
   │  plugin-manifest.schema.json, core version line, REST API
   │
-  ├──► sh-selfhelp_shared      (schema parity: TS types must cover backend schemas)
-  ├──► sh2-plugin-registry     (vendored manifest schema must be byte-identical)
+  ├──► tpfwb-shared      (schema parity: TS types must cover backend schemas)
+  ├──► tpfwb-registry     (vendored manifest schema must be byte-identical)
   ├──► plugin repos            (plugin.json validates against the host schema)
-  ├──► sh-selfhelp_frontend    (consumes the REST API; e2e runs the real backend)
-  ├──► sh-selfhelp_mobile      (consumes the REST API)
-  └──► sh-manager              (e2e builds backend/frontend images)
+  ├──► tpfwb-frontend    (consumes the REST API; e2e runs the real backend)
+  ├──► tpfwb-mobile      (consumes the REST API)
+  └──► tpfwb-manager              (e2e builds backend/frontend images)
 
-sh-selfhelp_shared   ◄── SDK / TYPES LAYER
-  │  provides: @selfhelp/shared npm package, plugin SDK (PLUGIN_API_VERSION),
+tpfwb-shared   ◄── SDK / TYPES LAYER
+  │  provides: @tpfwb/shared npm package, plugin SDK (PLUGIN_API_VERSION),
   │  style registry, runtime helpers
   │
-  ├──► sh-selfhelp_frontend    (npm dependency)
-  ├──► sh-selfhelp_mobile      (npm dependency + style-registry parity test)
+  ├──► tpfwb-frontend    (npm dependency)
+  ├──► tpfwb-mobile      (npm dependency + style-registry parity test)
   └──► plugin repos            (plugin SDK: definePlugin/defineMobilePlugin)
 
-sh2-plugin-registry  ◄── DISTRIBUTION LAYER (static site)
-  └──► hosts + sh-manager      (runtime consumption of published releases)
+tpfwb-registry  ◄── DISTRIBUTION LAYER (static site)
+  └──► hosts + tpfwb-manager      (runtime consumption of published releases)
 
-plugin repos (e.g. sh2-shp-survey-js)  ◄── LEAF LAYER
-  └──► publish into sh2-plugin-registry on release tags
+plugin repos (e.g. tpfwb-pl-survey_js)  ◄── LEAF LAYER
+  └──► publish into tpfwb-registry on release tags
 ```
 
-`sh-manager`'s PR gate (`ci.yml`) is fully self-contained (fixture registry,
+`tpfwb-manager`'s PR gate (`ci.yml`) is fully self-contained (fixture registry,
 offline); its cross-repo needs only appear in the nightly/dispatch
 `e2e-docker.yml`.
 
@@ -160,14 +160,14 @@ providers before consumers and every post-merge run stays green.
 - Optionally dispatch `ecosystem-compat` from the backend feature branch: it
   validates backend + shared + frontend + mobile together at branch refs.
 
-**Phase 1 — `sh-selfhelp_backend` (the contract anchor, always first)**
+**Phase 1 — `tpfwb-backend` (the contract anchor, always first)**
 
 - Why first: backend PR gates are fully self-contained, and every other
   repo's gate compares against backend `main` after merging. Merging backend
   first turns everyone else's `main` comparison green.
 - Validation: `composer phpstan` (0 errors), `composer test:release`.
 
-**Phase 2 — `sh-selfhelp_shared` and `sh2-plugin-registry` (parallel)**
+**Phase 2 — `tpfwb-shared` and `tpfwb-registry` (parallel)**
 
 - shared — why after backend: its schema-parity gate needs the new backend
   schemas to exist on backend `main`.
@@ -179,23 +179,23 @@ providers before consumers and every post-merge run stays green.
   must be byte-identical with backend `main`.
   After merge: `build-registry.yml` republishes GitHub Pages automatically.
 
-**Phase 3 — `sh-selfhelp_frontend` and `sh-selfhelp_mobile` (parallel)**
+**Phase 3 — `tpfwb-frontend` and `tpfwb-mobile` (parallel)**
 
 - Why after backend: their e2e/parity gates run the real backend at `main`.
-- Why after shared: they consume `@selfhelp/shared` from npm. If the wave
+- Why after shared: they consume `@tpfwb/shared` from npm. If the wave
   added new shared types they use, bump the dependency/lock to the version
   published in Phase 2 (on the feature branch before merging, or in the
   merge PR itself).
 - Validation: `npm run test:release` (frontend), `npm run typecheck && npm
   test` (mobile).
 
-**Phase 4 — `sh-manager`**
+**Phase 4 — `tpfwb-manager`**
 
 - Why late: `ci.yml` is self-contained so it could merge anytime, but the
   nightly `e2e-docker.yml` builds backend + frontend images from `main`, so
   merging after Phases 1 and 3 keeps the nightly meaningful.
 
-**Phase 5 — plugin repos (e.g. `sh2-shp-survey-js`)**
+**Phase 5 — plugin repos (e.g. `tpfwb-pl-survey_js`)**
 
 - Why last: `validate-plugin.yml` validates `plugin.json` against the
   backend `main` schema and tests against the shared `main` SDK build; both
@@ -207,7 +207,7 @@ providers before consumers and every post-merge run stays green.
 1. backend                      (contract anchor, self-contained)
 2. shared + plugin-registry    (parallel; then publish shared to npm,
                                  registry Pages redeploys itself)
-3. frontend + mobile           (parallel; bump @selfhelp/shared if needed)
+3. frontend + mobile           (parallel; bump @tpfwb/shared if needed)
 4. manager
 5. plugin repos                (then tag + publish to the registry)
 ```
@@ -220,7 +220,7 @@ providers before consumers and every post-merge run stays green.
    against a stale `main`.
 3. Keep contract copies in sync within the wave:
    - backend `docs/plugins/plugin-manifest.schema.json` is canonical; copy
-     it byte-identically into `sh2-plugin-registry/` and every plugin repo's
+     it byte-identically into `tpfwb-registry/` and every plugin repo's
      `docs/plugins/` in the same wave when it changes.
    - new backend response/request schemas get their TS types in shared and a
      contract entry in `scripts/check-schema-parity.mjs` (shared repo) in the

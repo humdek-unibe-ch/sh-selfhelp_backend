@@ -73,7 +73,7 @@ final class RequestContextTest extends TestCase
                 'HTTP_USER_AGENT' => 'QaAgent/1.0',
                 'HTTP_X_CLIENT_TYPE' => 'mobile',
                 'HTTP_X_REFERRER_HOST' => 'qa-search.example',
-                'HTTP_HOST' => 'api.selfhelp.test',
+                'HTTP_HOST' => 'api.tpfwb.test',
             ],
             '{"qa":"body"}',
         );
@@ -86,7 +86,7 @@ final class RequestContextTest extends TestCase
         self::assertSame('POST', $context->method());
         self::assertSame('/app/index.php/cms-api/v1/pages/home', $context->path(), 'Base URL and path, never the query string.');
         self::assertSame('/cms-api/v1/pages/home', $context->pathInfo());
-        self::assertSame('api.selfhelp.test', $context->host());
+        self::assertSame('api.tpfwb.test', $context->host());
         self::assertSame('{"qa":"body"}', $context->body());
         self::assertSame('203.0.113.7', $context->clientAddress());
         self::assertSame('QaAgent/1.0', $context->userAgent());

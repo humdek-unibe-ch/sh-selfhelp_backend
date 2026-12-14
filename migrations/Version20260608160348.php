@@ -13,7 +13,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Instance-scoped system maintenance / update (SelfHelp Manager / Docker
+ * Instance-scoped system maintenance / update (TPF Workbench Manager / Docker
  * Distribution MVP).
  *
  * Creates the `system_update_operations` audit table and registers the four
@@ -28,7 +28,7 @@ use Doctrine\Migrations\AbstractMigration;
  * the write route by `admin.system.update`. Both permissions are granted to the
  * `admin` role. The CMS never controls Docker — these endpoints only read
  * version facts, compute a compatibility preflight, and record an
- * instance-scoped update request that the SelfHelp Manager performs.
+ * instance-scoped update request that the TPF Workbench Manager performs.
  *
  * `down()` fully reverses the migration: drops the table and removes the routes,
  * permission links, role grants, and the two permissions it created.
@@ -37,7 +37,7 @@ final class Version20260608160348 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Add system_update_operations table + instance-scoped /admin/system version & update routes/permissions (SelfHelp Manager MVP).';
+        return 'Add system_update_operations table + instance-scoped /admin/system version & update routes/permissions (TPF Workbench Manager MVP).';
     }
 
     public function up(Schema $schema): void

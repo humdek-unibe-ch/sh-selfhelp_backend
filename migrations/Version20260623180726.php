@@ -27,7 +27,7 @@ use Doctrine\Migrations\AbstractMigration;
  *   - GET  /admin/system/update/mobile-preview/preflight -> SystemController::getUpdateMobilePreviewPreflight
  *   - POST /admin/system/update/mobile-preview/request   -> SystemController::requestMobilePreviewUpdate
  *
- * The optional `selfhelp-mobile-preview` web image ships independently of the
+ * The optional `tpfwb-mobile-preview` web image ships independently of the
  * core: an instance already on the newest core can still update (or enable) a
  * newer compatible preview. The two reads reuse the existing `admin.system.read`
  * permission, the write `admin.system.update` (both created by

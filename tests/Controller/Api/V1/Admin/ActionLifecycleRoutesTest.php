@@ -46,8 +46,8 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
     use PermissionMatrixProvider;
 
     private const API = '/cms-api/v1/admin';
-    private const READER_EMAIL = 'qa.alr.reader@selfhelp.test';
-    private const UPDATER_EMAIL = 'qa.alr.updater@selfhelp.test';
+    private const READER_EMAIL = 'qa.alr.reader@tpfwb.test';
+    private const UPDATER_EMAIL = 'qa.alr.updater@tpfwb.test';
 
     /** Every route of this task and the one permission that guards it. */
     private const ROUTE_PERMISSIONS = [
@@ -309,7 +309,7 @@ final class ActionLifecycleRoutesTest extends QaWebTestCase
     {
         $admin = $this->loginAsQaAdmin();
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $tester = $users->createUser('qa.alr.tester@selfhelp.test', 'QA clock tester');
+        $tester = $users->createUser('qa.alr.tester@tpfwb.test', 'QA clock tester');
         $tester->setIsTest(true);
         $this->em->flush();
         $testerId = (int) $tester->getId();

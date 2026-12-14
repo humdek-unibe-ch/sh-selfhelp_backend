@@ -17,7 +17,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\User;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -110,7 +109,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
         [$page, $section] = $this->setUpFormPage('qa_editmode_strict', ownEntriesOnly: true);
         $recordId = $this->submitRecord($this->loginAsQaUser(), $page, $section, 'owner value');
 
-        $otherToken = $this->loginAsFactoryUser('qa.editmode.strict@selfhelp.test');
+        $otherToken = $this->loginAsFactoryUser('qa.editmode.strict@tpfwb.test');
         $envelope = $this->updateRecord($otherToken, $page, $section, $recordId, 'hijacked');
         $this->assertEnvelope404($envelope);
     }
@@ -122,7 +121,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
         [$page, $section] = $this->setUpFormPage('qa_editmode_shared_deny', ownEntriesOnly: false);
         $recordId = $this->submitRecord($this->loginAsQaUser(), $page, $section, 'owner value');
 
-        $otherToken = $this->loginAsFactoryUser('qa.editmode.deny@selfhelp.test');
+        $otherToken = $this->loginAsFactoryUser('qa.editmode.deny@tpfwb.test');
         $envelope = $this->updateRecord($otherToken, $page, $section, $recordId, 'no permission');
         $this->assertEnvelope403($envelope);
     }
@@ -135,7 +134,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
         // Grant the second user UPDATE data access on the form's data table
         // through a qa role (the production grant model, no admin override).
         $editor = $this->users->createUser(
-            'qa.editmode.grant@selfhelp.test',
+            'qa.editmode.grant@tpfwb.test',
             'QA Edit Grantee',
             groups: [$this->subjectGroup()],
         );
@@ -144,7 +143,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
         $this->grants->grantDataTableAccess($role, $this->tableId($section), DataAccessSecurityService::PERMISSION_UPDATE);
 
         $envelope = $this->updateRecord(
-            $this->loginAs('qa.editmode.grant@selfhelp.test'),
+            $this->loginAs('qa.editmode.grant@tpfwb.test'),
             $page,
             $section,
             $recordId,
@@ -255,18 +254,7 @@ final class FormRecordEditModeTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find(1);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content);
     }
 
     private function subjectGroup(): Group

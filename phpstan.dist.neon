@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 # SPDX-License-Identifier: MPL-2.0
 #
-# DEFAULT PHPStan configuration for the SelfHelp backend.
+# DEFAULT PHPStan configuration for the TPF Workbench backend.
 #
 # PHPStan auto-discovers this file, so the canonical quality gate runs with
 # no `--configuration` flag:
@@ -49,7 +49,7 @@ parameters:
 
     excludePaths:
         analyse:
-        # `config/selfhelp_plugin_bundles.php` is a GENERATED, git-ignored
+        # `config/tpfwb_plugin_bundles.php` is a GENERATED, git-ignored
         # artifact (written atomically by the plugin installer/updater/
         # uninstaller/doctor — see App\Plugin\Bundle\PluginBundlesFileWriter).
         # Its contents are environment-specific: it lists the bundle classes
@@ -62,7 +62,7 @@ parameters:
         # `*` makes this an fnmatch pattern so PHPStan does not fail when the
         # file is absent. This is NOT a scope reduction of core code.
         analyseAndScan:
-            - '*/config/selfhelp_plugin_bundles.php'
+            - '*/config/tpfwb_plugin_bundles.php'
 
     # Dead-code detection OFF — see the header. The detector is installed
     # (shipmonk/dead-code-detector via phpstan/extension-installer) but every

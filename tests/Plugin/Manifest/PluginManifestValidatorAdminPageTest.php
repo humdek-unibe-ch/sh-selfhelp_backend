@@ -41,7 +41,7 @@ final class PluginManifestValidatorAdminPageTest extends TestCase
             'name' => 'QA Admin Page Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => ['adminPages']],
             'permissions' => $permissions,
             'adminPages' => $adminPages,

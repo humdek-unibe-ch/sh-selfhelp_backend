@@ -218,6 +218,6 @@ final readonly class TimelineWindow
 
     private static function invalid(string $field, string $message): ServiceException
     {
-        return new ServiceException($message, Response::HTTP_BAD_REQUEST, ['field' => $field]);
+        return ServiceException::withText('invalid_timeline_window', $message, Response::HTTP_BAD_REQUEST, ['field' => $field]);
     }
 }

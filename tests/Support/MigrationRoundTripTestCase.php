@@ -32,8 +32,8 @@ use PHPUnit\Framework\TestCase;
  * QA baseline for every later test in the run. The throwaway DB name is the
  * configured db name + `_migrt`, and the `when@test` config appends `_test`
  * and the `TEST_TOKEN` of the run (`config/packages/doctrine.yaml`
- * `dbname_suffix`), so the effective database is `selfhelp_migrt_test` without
- * a token and `selfhelp_migrt_testdec9` with `TEST_TOKEN=dec9`
+ * `dbname_suffix`), so the effective database is `tpfwb_migrt_test` without
+ * a token and `tpfwb_migrt_testdec9` with `TEST_TOKEN=dec9`
  * ({@see self::throwawayDatabaseNameOf()}). It is isolated from the shared
  * test database and still satisfies the "name must contain _test" safety
  * convention.

@@ -112,7 +112,7 @@ final class TranslationImportTest extends QaKernelTestCase
         ] as $format => $filename) {
             // One fresh page per format so the first apply does not leave targets for the second.
             $world = $this->world('round_' . $format);
-            $export = $exporter->export(self::TARGET, $format, 'page', TranslationReader::STATUS_ALL);
+            $export = $exporter->export(self::TARGET, $format, null, TranslationReader::STATUS_ALL);
             self::assertGreaterThanOrEqual(2, $export['count']);
 
             $parsed = $format === TranslationExportService::FORMAT_XLIFF
@@ -201,7 +201,7 @@ final class TranslationImportTest extends QaKernelTestCase
             $newText = 'Hello after ' . $format;
 
             $entries = [];
-            foreach ($reader->readableUnits('page') as $unit) {
+            foreach ($reader->readableUnits() as $unit) {
                 if ($unit->unitId === $world['title'] || $unit->unitId === $world['text']) {
                     $entry = $reader->entryOf($unit, self::SOURCE, self::TARGET);
                     $entries[] = [
@@ -217,7 +217,7 @@ final class TranslationImportTest extends QaKernelTestCase
             $saved = $saver->save(self::TARGET, null, $entries);
             self::assertSame(2, $saved['saved'], $format . ' seed targets');
 
-            $export = $exporter->export(self::TARGET, $format, 'page', TranslationReader::STATUS_ALL);
+            $export = $exporter->export(self::TARGET, $format, null, TranslationReader::STATUS_ALL);
             $parsed = $format === TranslationExportService::FORMAT_XLIFF
                 ? (new XliffTranslationReader())->read($export['content'])
                 : (new CsvTranslationReader())->read($export['content']);
@@ -298,7 +298,7 @@ final class TranslationImportTest extends QaKernelTestCase
         $stored = "Line one\r\nLine two\r\n";
 
         $seeded = 0;
-        foreach ($reader->readableUnits('page') as $unit) {
+        foreach ($reader->readableUnits() as $unit) {
             if ($unit->unitId === $world['text']) {
                 $entry = $reader->entryOf($unit, self::SOURCE, self::TARGET);
                 $seeded = $saver->save(self::TARGET, null, [[
@@ -316,7 +316,7 @@ final class TranslationImportTest extends QaKernelTestCase
             TranslationExportService::FORMAT_XLIFF => 'unedited.xlf',
             TranslationExportService::FORMAT_CSV => 'unedited.csv',
         ] as $format => $filename) {
-            $export = $exporter->export(self::TARGET, $format, 'page', TranslationReader::STATUS_ALL);
+            $export = $exporter->export(self::TARGET, $format, null, TranslationReader::STATUS_ALL);
             $preview = $importer->preview($this->upload($export['content'], $filename));
             self::assertSame(0, $preview['counts']['changed'], $format . ': an unedited file changes nothing');
             self::assertSame(0, $preview['counts']['new'], $format . ': an unedited file fills nothing');
@@ -333,7 +333,7 @@ final class TranslationImportTest extends QaKernelTestCase
 
         // The XLIFF export keeps the stored bytes exactly.
         $parsed = (new XliffTranslationReader())->read(
-            $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, 'page', TranslationReader::STATUS_ALL)['content'],
+            $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, null, TranslationReader::STATUS_ALL)['content'],
         );
         $exported = null;
         foreach ($parsed['lines'] as $line) {
@@ -375,14 +375,14 @@ final class TranslationImportTest extends QaKernelTestCase
         $saver = $this->service(TranslationSaveService::class);
         $reader = $this->service(TranslationReader::class);
 
-        $export = $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, 'page', TranslationReader::STATUS_ALL);
+        $export = $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, null, TranslationReader::STATUS_ALL);
         $parsed = (new XliffTranslationReader())->read($export['content']);
 
         // Change the source (German) and fill a target through the screen after the export.
         $page = $this->em->find(\App\Entity\Page::class, $world['pageId']);
         self::assertInstanceOf(\App\Entity\Page::class, $page);
         $this->setPageTitle($page, self::SOURCE, 'Neuer Titel');
-        foreach ($reader->readableUnits('page') as $unit) {
+        foreach ($reader->readableUnits() as $unit) {
             if ($unit->unitId === $world['text']) {
                 $entry = $reader->entryOf($unit, self::SOURCE, self::TARGET);
                 $saver->save(self::TARGET, null, [[
@@ -455,7 +455,7 @@ final class TranslationImportTest extends QaKernelTestCase
         $export = $this->service(TranslationExportService::class)->export(
             self::TARGET,
             TranslationExportService::FORMAT_CSV,
-            'page',
+            null,
             TranslationReader::STATUS_ALL,
         );
         $parsed = (new CsvTranslationReader())->read($export['content']);
@@ -469,7 +469,7 @@ final class TranslationImportTest extends QaKernelTestCase
         $adminExport = $this->service(TranslationExportService::class)->export(
             self::TARGET,
             TranslationExportService::FORMAT_XLIFF,
-            'page',
+            null,
             TranslationReader::STATUS_ALL,
         );
         $adminParsed = (new XliffTranslationReader())->read($adminExport['content']);
@@ -502,7 +502,7 @@ final class TranslationImportTest extends QaKernelTestCase
         self::assertContains($byUnit[$other['title']]['reason'] ?? null, ['no_right', 'not_found']);
     }
 
-    public function testSafetyRefusesDtdLargeFileAndDefaultLanguage(): void
+    public function testSafetyRefusesDtdLargeFileAndAPageTextInTheDefaultLanguage(): void
     {
         $importer = $this->service(TranslationImportService::class);
 
@@ -533,18 +533,15 @@ final class TranslationImportTest extends QaKernelTestCase
         $sourceLocale = $this->localeOf(self::SOURCE);
         $csvDefault = "unit_id,kind,source,target,source_locale,target_locale\n"
             . "page:1:field:title,page,a,b,$sourceLocale,$sourceLocale\n";
-        try {
-            $importer->preview($this->upload($csvDefault, 'default.csv'));
-            self::fail('A file for the default language must be refused.');
-        } catch (ServiceException $e) {
-            self::assertSame('invalid_language', $e->getMessage());
-        }
+        // The default language is a target only for the global values: the file is read, its page line is no unit
+        $preview = $importer->preview($this->upload($csvDefault, 'default.csv'));
+        self::assertSame(['refused'], array_values(array_unique(array_column($preview['lines'], 'status'))), 'A page text in the default language is not imported here.');
 
-        $csvIndependent = "unit_id,kind,source,target,source_locale,target_locale\n"
+        $csvNoSuchLocale = "unit_id,kind,source,target,source_locale,target_locale\n"
             . "page:1:field:title,page,a,b,$sourceLocale,all\n";
         try {
-            $importer->preview($this->upload($csvIndependent, 'all.csv'));
-            self::fail('A file for language id 1 must be refused.');
+            $importer->preview($this->upload($csvNoSuchLocale, 'all.csv'));
+            self::fail('A file for a locale that is no language (the retired all row) must be refused.');
         } catch (ServiceException $e) {
             self::assertSame('invalid_language', $e->getMessage());
         }

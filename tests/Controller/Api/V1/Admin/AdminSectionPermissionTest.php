@@ -34,7 +34,7 @@ final class AdminSectionPermissionTest extends QaWebTestCase
 {
     use PermissionMatrixProvider;
 
-    private const SECTION_READ_EMAIL = 'qa.section.read@selfhelp.test';
+    private const SECTION_READ_EMAIL = 'qa.section.read@tpfwb.test';
 
     public function testSectionReadIsForbiddenForNonAdmins(): void
     {

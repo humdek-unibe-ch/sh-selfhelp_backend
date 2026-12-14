@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Archive;
 
+use App\Exception\ServiceException;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Manifest\ResolvedSource;
@@ -115,7 +116,7 @@ final class PluginArchiveInspectionService
             $capabilitiesList = array_values($manifest->getCapabilities());
             $archiveSummary = $this->buildArchiveSummary($manifestArray, $stagingDir);
         } catch (\Throwable $e) {
-            $errors[] = sprintf('plugin.json invalid: %s', $e->getMessage());
+            $errors[] = sprintf('plugin.json invalid: %s', $e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return $this->buildResult(false, 'invalid', null, false, $errors, $warnings, null, null, [], null, $archiveSummary);
         }
 
@@ -278,8 +279,8 @@ final class PluginArchiveInspectionService
      */
     private function isUnknownKeyIdFailure(string $message): bool
     {
-        return str_contains($message, 'is not in SELFHELP_PLUGIN_TRUSTED_KEYS')
-            || str_contains($message, 'No SELFHELP_PLUGIN_TRUSTED_KEYS configured');
+        return str_contains($message, 'is not in TPFWB_PLUGIN_TRUSTED_KEYS')
+            || str_contains($message, 'No TPFWB_PLUGIN_TRUSTED_KEYS configured');
     }
 
     /**
@@ -479,7 +480,7 @@ final class PluginArchiveInspectionService
             $unknownKey = [
                 'keyId' => $signatureKeyId,
                 'envSnippet' => sprintf(
-                    'SELFHELP_PLUGIN_TRUSTED_KEYS=%s=<paste-base64-here>',
+                    'TPFWB_PLUGIN_TRUSTED_KEYS=%s=<paste-base64-here>',
                     $signatureKeyId,
                 ),
             ];

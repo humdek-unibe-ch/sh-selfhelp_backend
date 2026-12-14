@@ -34,7 +34,7 @@ use Symfony\Component\HttpFoundation\Response;
  * instance already on the newest core can still update to a newer compatible
  * frontend). These exercise the pure service logic with stubbed persistence (no
  * database): the version picker, the stateless preflight (no migration/backup),
- * the instance-scoped request, and the claim DTO the SelfHelp Manager reads.
+ * the instance-scoped request, and the claim DTO the TPF Workbench Manager reads.
  */
 final class SystemUpdateServiceFrontendTest extends TestCase
 {
@@ -108,20 +108,20 @@ final class SystemUpdateServiceFrontendTest extends TestCase
         $digest = 'sha256:' . str_repeat('a', 64);
 
         return new CoreRelease(
-            id: 'selfhelp-core',
+            id: 'tpfwb-core',
             version: $version,
             channel: 'stable',
             minimumDirectUpgradeFrom: '0.1.0',
             pluginApiVersion: '0.1.0',
-            backend: new CoreImageRef('ghcr.io/selfhelp/backend', $digest),
-            worker: new CoreImageRef('ghcr.io/selfhelp/worker', $digest),
-            scheduler: new CoreImageRef('ghcr.io/selfhelp/scheduler', $digest),
+            backend: new CoreImageRef('ghcr.io/tpfwb/backend', $digest),
+            worker: new CoreImageRef('ghcr.io/tpfwb/worker', $digest),
+            scheduler: new CoreImageRef('ghcr.io/tpfwb/scheduler', $digest),
             requiredFrontendRange: $requiredFrontendRange,
             migrationRange: '>=0.1.0 <0.2.0',
             destructive: false,
             requiresBackup: true,
             manualConfirmationRequired: false,
-            security: new SignatureBlock('c2ln', 'selfhelp-dev-fixture'),
+            security: new SignatureBlock('c2ln', 'tpfwb-dev-fixture'),
             blocked: false,
             raw: [],
         );
@@ -131,14 +131,14 @@ final class SystemUpdateServiceFrontendTest extends TestCase
     private function frontendReleaseDoc(string $version, string $requiredCoreRange): FrontendRelease
     {
         return new FrontendRelease(
-            id: 'selfhelp-frontend-' . $version,
+            id: 'tpfwb-frontend-' . $version,
             version: $version,
             channel: 'stable',
-            image: 'ghcr.io/humdek-unibe-ch/selfhelp-frontend:' . $version,
+            image: 'ghcr.io/humdek-unibe-ch/tpfwb-frontend:' . $version,
             digest: 'sha256:' . str_repeat('d', 64),
             requiredCoreRange: $requiredCoreRange,
             requiredApiVersion: '0.1.0',
-            security: new SignatureBlock('c2ln', 'selfhelp-dev-fixture'),
+            security: new SignatureBlock('c2ln', 'tpfwb-dev-fixture'),
             blocked: false,
             raw: [],
         );
@@ -234,7 +234,7 @@ final class SystemUpdateServiceFrontendTest extends TestCase
         self::assertNotNull($compat, 'A frontend the running core forbids must raise a frontend_compatibility check.');
         self::assertSame('error', $compat['severity'] ?? null);
         self::assertSame('frontend', $compat['component'] ?? null);
-        self::assertSame('selfhelp-frontend', $compat['component_id'] ?? null);
+        self::assertSame('tpfwb-frontend', $compat['component_id'] ?? null);
         self::assertSame('0.1.5', $compat['current_version'] ?? null);
         self::assertSame('0.1.19', $compat['target_version'] ?? null);
         self::assertSame('>=0.1.0 <0.1.18', $compat['required_range'] ?? null);
@@ -287,7 +287,7 @@ final class SystemUpdateServiceFrontendTest extends TestCase
     {
         // getCoreRelease + getFrontendRelease both null (offline / unpublished /
         // tampered-signature). The CMS cannot see either range, so it must NOT
-        // invent a compatibility block — the SelfHelp Manager re-resolves and
+        // invent a compatibility block — the TPF Workbench Manager re-resolves and
         // enforces the running core's range from the instance LOCK (even when the
         // core release has left the registry) as the final authority.
         $registry = $this->registryWith(

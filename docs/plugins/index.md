@@ -1,8 +1,8 @@
-# SelfHelp Plugin Documentation
+# TPF Workbench Plugin Documentation
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 plugin ecosystem (backend host side).
+Applies to: TPF Workbench plugin ecosystem (backend host side).
 Last verified: 2026-12-02.
 Source of truth: Plugin layer code in `src/Plugin`, the schemas in this folder, and `AGENTS.md`.
 
@@ -29,7 +29,7 @@ This is the canonical plugin documentation area. Filenames here are preserved be
 - [install-modes.md](install-modes.md)
 - [plugin-operations-and-rollback.md](plugin-operations-and-rollback.md)
 - [lock-file.md](lock-file.md)
-- [shplugin-archive.md](shplugin-archive.md)
+- [tpfwbplugin-archive.md](tpfwbplugin-archive.md)
 - [feature-flags.md](feature-flags.md)
 - [lookups.md](lookups.md)
 

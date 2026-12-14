@@ -73,10 +73,11 @@ class DataQueryExpressions
 
     /**
      * The text of a column for each row, read along the language chain of the
-     * plan (requested language, language-independent row, effective default
+     * plan (requested language, the cell without a language, effective default
      * language): the first cell that holds text. When no cell of the chain
      * holds text, the first stored one is returned (a blank record value stays
-     * blank instead of turning into NULL). Each cell is one primary-key lookup.
+     * blank instead of turning into NULL). Each cell is one unique-key lookup
+     * on `language_key` (the language id, or 0 for a cell without a language).
      * {@see DataQueryHydrator::pickCell()} is the same rule for the values of a row.
      */
     public function cellText(QueryPlan $plan, int $columnId): string
@@ -90,11 +91,11 @@ class DataQueryExpressions
         foreach ($plan->chain as $position => $languageId) {
             $alias = 'c' . $index . 'l' . $position;
             $plan->joins[] = ' LEFT JOIN data_cells ' . $alias . ' ON ' . $alias . '.id_data_rows = r.id AND '
-                . $alias . '.id_data_cols = ' . $columnId . ' AND ' . $alias . '.id_languages = ' . $languageId;
+                . $alias . '.id_data_cols = ' . $columnId . ' AND ' . $alias . '.language_key = ' . $languageId;
             $aliases[] = $alias;
         }
 
-        // The chain always starts with a language: the requested one, or the language-independent row.
+        // The chain always has the cell without a language (key 0), so it has at least one link.
         if (count($aliases) === 1) {
             return $plan->cellExpressions[$columnId] = $aliases[0] . '.value';
         }

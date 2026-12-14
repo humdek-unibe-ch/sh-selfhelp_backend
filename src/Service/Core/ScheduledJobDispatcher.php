@@ -94,7 +94,7 @@ class ScheduledJobDispatcher
         // shadow a core type when they need to (rare but allowed —
         // e.g. a survey plugin wrapping `email` with extra
         // pre/post hooks). The registry is built from services tagged
-        // `selfhelp.plugin.scheduled_job_handler` so it stays empty on
+        // `tpfwb.plugin.scheduled_job_handler` so it stays empty on
         // hosts that have no plugin contributions. A plugin handler answers a
         // bool (the plugin job contract); the bool is wrapped into a typed result here.
         $pluginHandler = $this->pluginScheduledJobs->get($jobType);

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\Revision;
 
 use App\Exception\ServiceException;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\Connection;
@@ -110,7 +111,8 @@ final class RevisionJournalWriter extends BaseService
         $this->assertInTransaction();
 
         return (int) $this->connection()->executeStatement(
-            'UPDATE revisions SET hidden_at = :at WHERE kind = :kind AND item_id = :item AND version = :version AND hidden_at IS NULL',
+            'UPDATE revisions SET hidden_at = :at WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind')
+            . ' AND item_id = :item AND version = :version AND hidden_at IS NULL',
             [
                 'at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
                 'kind' => $kind,
@@ -124,10 +126,10 @@ final class RevisionJournalWriter extends BaseService
     {
         $trace = $draft->trace;
         $this->connection()->executeStatement(
-            'INSERT INTO revisions (kind, item_id, version, scope_key, created_at, id_users, id_impersonating_users, actor_kind,'
+            'INSERT INTO revisions (id_revision_kinds, item_id, version, scope_key, created_at, id_users, id_impersonating_users, actor_kind,'
             . ' id_owner_users, id_sources, id_operations, id_transactions, id_scheduled_jobs, writer, content_ref, page_ref,'
             . ' membership_ref, random_seed, restored_from_version, is_checkpoint, label, published_at)'
-            . ' VALUES (:kind, :item, :version, :scope, :at, :actor, :impersonator, :actorKind, :owner, :source, :operation,'
+            . ' VALUES (' . LookupCodeSql::revisionKindId(':kind') . ', :item, :version, :scope, :at, :actor, :impersonator, :actorKind, :owner, :source, :operation,'
             . ' :tx, :job, :writer, :contentRef, :pageRef, :membershipRef, :seed, :restored, :checkpoint, :label, :published)',
             [
                 'kind' => $draft->kind,
@@ -227,7 +229,7 @@ final class RevisionJournalWriter extends BaseService
     {
         $id = $this->lookupService->getLookupIdByCode($type, $code);
         if ($id === null) {
-            throw new ServiceException("Lookup $type/$code is missing", Response::HTTP_INTERNAL_SERVER_ERROR);
+            throw ServiceException::withText('lookup_missing', "Lookup $type/$code is missing", Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return $this->asInt($id);

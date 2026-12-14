@@ -59,8 +59,9 @@ final class AdminMobilePreviewController extends AbstractController
             $currentUser = $this->userContextService->getCurrentUser();
             if ($currentUser === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 

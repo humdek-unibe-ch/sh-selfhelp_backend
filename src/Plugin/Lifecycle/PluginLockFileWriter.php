@@ -14,10 +14,10 @@ use App\Entity\Plugin\Plugin;
 use App\Plugin\Manifest\PluginManifest;
 
 /**
- * Atomically writes `selfhelp.plugins.lock.json`.
+ * Atomically writes `tpfwb.plugins.lock.json`.
  *
  * Atomic-rename strategy: write the new content to
- * `selfhelp.plugins.lock.json.tmp`, then `rename()` over the original
+ * `tpfwb.plugins.lock.json.tmp`, then `rename()` over the original
  * path. POSIX renames are atomic, so a process that reads the lock
  * file concurrently never sees a partially written document.
  *
@@ -35,7 +35,7 @@ final class PluginLockFileWriter
 
     private function lockPath(): string
     {
-        return rtrim($this->projectDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'selfhelp.plugins.lock.json';
+        return rtrim($this->projectDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'tpfwb.plugins.lock.json';
     }
 
     public function write(PluginLockFile $lock): void
@@ -185,7 +185,7 @@ final class PluginLockFileWriter
                 'signature' => $plugin->getSignatureEd25519(),
             ],
             'compatibility' => [
-                'selfhelp' => $manifest->getCmsCompatibilityRange(),
+                'tpfwb' => $manifest->getCmsCompatibilityRange(),
             ],
             'migrations' => $this->collectMigrationHashes($manifest),
             'updatedAt' => $plugin->getUpdatedAt()->format(DATE_ATOM),

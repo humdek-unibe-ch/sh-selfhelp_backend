@@ -20,9 +20,9 @@ require_once __DIR__ . '/SeedFilesTrait.php';
  *
  * Materializes the system pages the frontend resolves at boot (login,
  * two-factor-authentication, reset_password, validate, home, missing,
- * no_access, no_access_guest, agb, impressum, disclaimer, sh-global-css,
- * sh-global-values, sh-cms-preferences) plus their sections and the default
- * group ACL rows (admin/therapist/subject). The rows live in the SelfHelp 2
+ * no_access, no_access_guest, agb, impressum, disclaimer, tpfwb-global-css,
+ * tpfwb-global-values, tpfwb-cms-preferences) plus their sections and the default
+ * group ACL rows (admin/therapist/subject). The rows live in the TPF Workbench
  * seed files `db/seed/<table>.sql`, loaded through {@see SeedFilesTrait}.
  *
  * The `profile` page is not seeded here: `Version20260520120000` creates it.

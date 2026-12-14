@@ -56,7 +56,7 @@ class AdminUserBatchService
                 // Guard the caller's own account: deleting yourself mid-session
                 // is unrecoverable and never intentional in a bulk selection.
                 if ($userId === $currentUserId) {
-                    throw new ServiceException('Cannot delete your own account', Response::HTTP_FORBIDDEN);
+                    throw ServiceException::withText('cannot_delete_own_account', 'Cannot delete your own account', Response::HTTP_FORBIDDEN);
                 }
 
                 $this->users->deleteUser($currentUserId, $userId);
@@ -146,12 +146,12 @@ class AdminUserBatchService
             $userIds,
             function (int $userId) use ($currentUserId): void {
                 if (!$this->guard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-                    throw new ServiceException('Insufficient permissions to update user', Response::HTTP_FORBIDDEN);
+                    throw ServiceException::withText('access_denied', 'Insufficient permissions to update user', Response::HTTP_FORBIDDEN);
                 }
 
                 $user = $this->reader->findUserOrThrow($userId);
                 if ($user->getStatus()?->getLookupCode() === LookupService::USER_STATUS_ACTIVE) {
-                    throw new ServiceException('User is already active', Response::HTTP_BAD_REQUEST);
+                    throw ServiceException::withText('user_already_active', 'User is already active', Response::HTTP_BAD_REQUEST);
                 }
 
                 $this->activation->sendActivationMail($userId);
@@ -189,11 +189,11 @@ class AdminUserBatchService
             try {
                 $email = trim($row['email'] ?? '');
                 if ($email === '') {
-                    throw new ServiceException('Email is required', Response::HTTP_BAD_REQUEST);
+                    throw ServiceException::withText('email_required', 'Email is required', Response::HTTP_BAD_REQUEST);
                 }
 
                 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    throw new ServiceException('Invalid email address', Response::HTTP_BAD_REQUEST);
+                    throw ServiceException::withText('invalid_email_address', 'Invalid email address', Response::HTTP_BAD_REQUEST);
                 }
 
                 // An existing email is a skip, not an error: re-importing a
@@ -262,7 +262,7 @@ class AdminUserBatchService
     private function describeFailure(\Exception $e): string
     {
         if ($e instanceof ServiceException) {
-            return $e->getMessage();
+            return $e->displayText();
         }
 
         $this->logger->error('Unexpected failure during bulk user operation', [
@@ -303,7 +303,8 @@ class AdminUserBatchService
 
         $missing = array_values(array_diff($names, array_keys($idsByName)));
         if (!empty($missing)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'unknown_group_name',
                 'Unknown group name(s): ' . implode(', ', $missing),
                 Response::HTTP_BAD_REQUEST
             );

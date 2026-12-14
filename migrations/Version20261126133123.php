@@ -26,7 +26,7 @@ final class Version20261126133123 extends AbstractMigration
 {
     private const VERSION = 'v1';
 
-    private const PLUGIN_ID_REQUIREMENT = '{"pluginId":"[a-z][a-z0-9-]*"}';
+    private const PLUGIN_ID_REQUIREMENT = '{"pluginId":"[a-z][a-z0-9_-]*"}';
 
     /**
      * @return list<array{route: string, path: string, controller: string, method: string, permission: string, requirements: string|null, params: string|null}>

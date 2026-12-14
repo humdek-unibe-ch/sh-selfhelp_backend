@@ -1,8 +1,8 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://selfhelp.app/schemas/plugin-lock.schema.json",
-    "title": "SelfHelp Plugin Lock File",
-    "description": "Schema for `selfhelp.plugins.lock.json` at the project root. Written atomically by the plugin installer/updater/uninstaller. Source of truth for backend + frontend + mobile across all hosts.",
+    "$id": "https://tpfwb.app/schemas/plugin-lock.schema.json",
+    "title": "TPF Workbench Plugin Lock File",
+    "description": "Schema for `tpfwb.plugins.lock.json` at the project root. Written atomically by the plugin installer/updater/uninstaller. Source of truth for backend + frontend + mobile across all hosts.",
     "type": "object",
     "required": ["lockfileVersion", "generatedAt", "sdk", "plugins"],
     "additionalProperties": false,
@@ -33,7 +33,7 @@
         "plugins": {
             "type": "object",
             "patternProperties": {
-                "^[a-z][a-z0-9-]*$": {"$ref": "#/$defs/lockedPlugin"}
+                "^[a-z][a-z0-9_-]*$": {"$ref": "#/$defs/lockedPlugin"}
             },
             "additionalProperties": false
         }
@@ -130,7 +130,7 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                        "selfhelp": {
+                        "tpfwb": {
                             "type": "object",
                             "additionalProperties": {"type": "string"},
                             "description": "Per-target version range: backend, frontend, shared, mobile."

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Entity\NavigationMenuItem;
+use App\Navigation\NavigationItemTexts;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\NavigationItemRevisionAdapter;
 use App\Service\Revision\RevisionRecorder;
@@ -29,6 +30,7 @@ final class NavigationItemJournal
         private readonly RevisionRecorder $recorder,
         private readonly NavigationItemRevisionAdapter $adapter,
         private readonly EntityManagerInterface $entityManager,
+        private readonly NavigationItemTexts $itemTexts,
     ) {
     }
 
@@ -127,6 +129,8 @@ final class NavigationItemJournal
                 $this->entityManager->remove($item);
             }
             $this->entityManager->flush();
+            // The texts of the removed items (and of the items below them, which the database removes with them)
+            $this->itemTexts->deleteItems($ids);
             $this->finish($scopes, LookupService::DATA_REVISION_OPERATIONS_DELETE, $source);
             if ($ownTransaction) {
                 $connection->commit();

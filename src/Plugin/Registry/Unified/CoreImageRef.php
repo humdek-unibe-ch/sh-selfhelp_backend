@@ -12,7 +12,7 @@ namespace App\Plugin\Registry\Unified;
 /**
  * One Docker image reference inside a {@see CoreRelease} (the backend, worker
  * or scheduler image). `digest` is the immutable `sha256:<64 hex>` content
- * digest the SelfHelp Manager pins when it pulls + runs the image.
+ * digest the TPF Workbench Manager pins when it pulls + runs the image.
  *
  * The backend only ever reads these for advisory preflight display; the
  * Manager is the trusted party that actually verifies the digest before it

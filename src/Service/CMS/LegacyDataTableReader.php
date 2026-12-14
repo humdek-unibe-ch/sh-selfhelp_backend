@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\CMS;
 
-use App\Entity\Language;
 use App\Repository\DataTableRepository;
 use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\DataQuery\AnalysisScope;
@@ -57,7 +56,7 @@ class LegacyDataTableReader
         int $userId,
         string $filter,
         bool $excludeDeleted,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         string $timezoneCode = 'UTC',
         string $selectedColumns = '',
         ?AnalysisScope $analysis = null,
@@ -83,7 +82,7 @@ class LegacyDataTableReader
      * @return list<array<string, mixed>>
      * @throws \App\Service\CMS\DataQuery\DataQueryException when the filter cannot be read as a structured filter
      */
-    public function getDataTableWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC', ?AnalysisScope $analysis = null): array
+    public function getDataTableWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = DataQuery::NO_LANGUAGE, string $timezoneCode = 'UTC', ?AnalysisScope $analysis = null): array
     {
         return $this->read($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false, $analysis);
     }
@@ -124,7 +123,7 @@ class LegacyDataTableReader
         int $userId,
         string $filter,
         bool $excludeDeleted,
-        int $languageId = Language::INDEPENDENT_ID,
+        int $languageId = DataQuery::NO_LANGUAGE,
         string $timezoneCode = 'UTC',
         string $selectedColumns = '',
         int $batchSize = 500,
@@ -183,7 +182,7 @@ class LegacyDataTableReader
      * @return \Generator<int, list<array<string, mixed>>>
      * @throws \App\Service\CMS\DataQuery\DataQueryException when the filter cannot be read as a structured filter
      */
-    public function batchesWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = Language::INDEPENDENT_ID, string $timezoneCode = 'UTC', int $batchSize = 500, ?AnalysisScope $analysis = null): \Generator
+    public function batchesWithUserGroupFilter(int $tableId, int $currentUserId, string $filter, bool $excludeDeleted, int $languageId = DataQuery::NO_LANGUAGE, string $timezoneCode = 'UTC', int $batchSize = 500, ?AnalysisScope $analysis = null): \Generator
     {
         $query = $this->queryFor($tableId, DataQuery::OWNER_GROUPS, $currentUserId, $filter, $excludeDeleted, $languageId, $timezoneCode, '', false, $analysis);
         if ($query === null) {

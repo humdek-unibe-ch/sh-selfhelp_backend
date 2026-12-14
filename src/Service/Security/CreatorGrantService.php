@@ -126,7 +126,8 @@ final class CreatorGrantService
 
         $resourceTypeId = $this->lookupService->getLookupIdByCode(LookupService::RESOURCE_TYPES, $resourceTypeCode);
         if ($resourceTypeId === null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'unknown_resource_type',
                 sprintf('Unknown resource type "%s"', $resourceTypeCode),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
             );
@@ -134,7 +135,7 @@ final class CreatorGrantService
 
         foreach ($roleIds as $roleId) {
             if (!$this->entityManager->find(Role::class, $roleId) instanceof Role) {
-                throw new ServiceException('Unknown role id for creator grant', Response::HTTP_BAD_REQUEST);
+                throw ServiceException::withText('unknown_role', 'Unknown role id for creator grant', Response::HTTP_BAD_REQUEST);
             }
         }
 

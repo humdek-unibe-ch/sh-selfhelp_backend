@@ -32,7 +32,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *   2. the Manager half resolves + signature-verifies a core Docker release
  *      (image + digest metadata present, advisory at the CMS boundary);
  *   3. the backend half resolves a plugin release from the SAME registry via
- *      `releaseUrl` -> signed `PluginRelease` -> `.shplugin` artifact;
+ *      `releaseUrl` -> signed `PluginRelease` -> `.tpfwbplugin` artifact;
  *   4. the newest COMPATIBLE plugin version is selected by default;
  *   5. an incompatible plugin version is shown + blocked with a visible reason;
  *   6. an installed plugin stays compatible across an allowed core patch update;
@@ -45,7 +45,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[Group('plugin')]
 final class CrossInstallerArchitectureSmokeTest extends TestCase
 {
-    private const BASE_URL = 'https://registry.selfhelp.test';
+    private const BASE_URL = 'https://registry.tpfwb.test';
 
     private function fixtureDir(): string
     {
@@ -54,12 +54,12 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
 
     private function trustedVerifier(): PluginSignatureVerifier
     {
-        $seed = hash('sha256', 'selfhelp-dev-registry-signing-key-v1', true);
+        $seed = hash('sha256', 'tpfwb-dev-registry-signing-key-v1', true);
         $keypair = sodium_crypto_sign_seed_keypair($seed);
         $publicKey = sodium_crypto_sign_publickey($keypair);
 
         return new PluginSignatureVerifier(
-            ['selfhelp-dev-fixture' => base64_encode($publicKey)],
+            ['tpfwb-dev-fixture' => base64_encode($publicKey)],
             true,
             new NullLogger(),
             'test',
@@ -97,7 +97,7 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
         // (2) Manager half: resolve + signature-verify the core Docker release.
         $coreRef = $index->coreRefsSorted()[0];
         $core = $client->fetchCoreRelease($index->resolveUrl($coreRef->releaseUrl), [], $coreRef);
-        self::assertSame('selfhelp-core', $core->id);
+        self::assertSame('tpfwb-core', $core->id);
         self::assertSame('0.1.0', $core->version);
         self::assertSame('0.1.0', $core->pluginApiVersion);
         self::assertStringStartsWith('sha256:', $core->backend->digest, 'backend image digest present');
@@ -109,8 +109,8 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
 
         // (3) Backend half: resolve plugin releases from the SAME registry.
         $byId = $client->fetchPluginReleases($index);
-        self::assertArrayHasKey('sh2-shp-survey-js', $byId);
-        $releases = $byId['sh2-shp-survey-js'];
+        self::assertArrayHasKey('tpfwb-pl-survey_js', $byId);
+        $releases = $byId['tpfwb-pl-survey_js'];
         self::assertSame(['0.2.0', '0.1.0'], array_map(static fn (PluginRelease $r): string => $r->version, $releases));
 
         // (4) Newest COMPATIBLE selected by default on core 0.1.0: 0.1.0 (not 0.2.0).
@@ -150,14 +150,14 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
 
         // The dedicated core-preflight factory produces the same standardized shape.
         $preflightError = CompatibilityError::coreUpdateBlockedByPlugin(
-            pluginId: 'sh2-shp-survey-js',
+            pluginId: 'tpfwb-pl-survey_js',
             currentCoreVersion: '0.1.0',
             coreTargetVersion: '0.2.0',
             requiredCoreRange: '>=0.1.0 <0.2.0',
         );
         $shape = $preflightError->toArray();
         self::assertSame('plugin', $shape['component']);
-        self::assertSame('sh2-shp-survey-js', $shape['component_id']);
+        self::assertSame('tpfwb-pl-survey_js', $shape['component_id']);
         self::assertSame('0.1.0', $shape['current_version']);
         self::assertSame('0.2.0', $shape['target_version']);
         self::assertSame('>=0.1.0 <0.2.0', $shape['required_range']);
@@ -168,7 +168,7 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
     {
         $client = $this->client();
         $index = $client->fetchIndex(self::BASE_URL . '/registry.json');
-        $releases = $client->fetchPluginReleases($index)['sh2-shp-survey-js'];
+        $releases = $client->fetchPluginReleases($index)['tpfwb-pl-survey_js'];
 
         $resolver = new PluginReleaseResolver();
         // On core 0.1.0, explicitly requesting 0.2.0 must be blocked (not silently
@@ -186,7 +186,7 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
     public function testTamperedCoreReleaseFailsAdvisoryVerificationAtCmsBoundary(): void
     {
         $dir = $this->fixtureDir();
-        $original = (string) file_get_contents($dir . '/releases/core/selfhelp-core-0.1.0.json');
+        $original = (string) file_get_contents($dir . '/releases/core/tpfwb-core-0.1.0.json');
         $decoded = json_decode($original, true);
         self::assertIsArray($decoded);
         // Bump the advisory php version but keep the original signature -> the
@@ -200,7 +200,7 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
 
         $http = new MockHttpClient(static function (string $method, string $url) use ($dir, $tampered): MockResponse {
             $path = ltrim(substr($url, \strlen(self::BASE_URL)), '/');
-            if ($path === 'releases/core/selfhelp-core-0.1.0.json') {
+            if ($path === 'releases/core/tpfwb-core-0.1.0.json') {
                 return new MockResponse($tampered);
             }
             $file = $dir . '/' . $path;
@@ -211,6 +211,6 @@ final class CrossInstallerArchitectureSmokeTest extends TestCase
 
         $this->expectException(\App\Plugin\Registry\Unified\MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/signature verification failed/');
-        $client->fetchCoreRelease(self::BASE_URL . '/releases/core/selfhelp-core-0.1.0.json');
+        $client->fetchCoreRelease(self::BASE_URL . '/releases/core/tpfwb-core-0.1.0.json');
     }
 }

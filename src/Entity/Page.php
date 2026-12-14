@@ -66,7 +66,7 @@ class Page
      * explicitly, there is no "no type means web".
      */
     #[ORM\ManyToOne(targetEntity: Lookup::class)]
-    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_page_access_types', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private ?Lookup $pageAccessType = null;
 
     /**

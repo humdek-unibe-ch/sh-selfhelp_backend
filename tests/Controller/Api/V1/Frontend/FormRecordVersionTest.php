@@ -12,6 +12,7 @@ namespace App\Tests\Controller\Api\V1\Frontend;
 use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
@@ -93,7 +94,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         self::assertTrue($this->isDeleted($recordId));
 
         $operations = $this->em->getConnection()->fetchFirstColumn(
-            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+            "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
             ['id' => $recordId],
         );
         self::assertSame(['create', 'update', 'update', 'delete'], $operations);
@@ -109,11 +110,11 @@ final class FormRecordVersionTest extends QaWebTestCase
         $row = $this->em->getConnection()->fetchAssociative(
             'SELECT r.id_users, u.email, src.lookup_code AS source FROM revisions r'
             . ' JOIN lookups src ON src.id = r.id_sources LEFT JOIN users u ON u.id = r.id_users'
-            . " WHERE r.kind = 'record' AND r.item_id = :id AND r.version = 1",
+            . " WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version = 1",
             ['id' => $recordId],
         );
         self::assertIsArray($row);
-        self::assertSame('qa.user@selfhelp.test', $row['email']);
+        self::assertSame('qa.user@tpfwb.test', $row['email']);
         self::assertSame('form', $row['source']);
     }
 
@@ -274,19 +275,7 @@ final class FormRecordVersionTest extends QaWebTestCase
         $seed = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, 'seed'));
         self::assertIsInt($seed['record_id'] ?? null);
         $tableId = self::coerceInt($this->em->getConnection()->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => (string) $form->getId()]));
-        $field = $this->em->getRepository(\App\Entity\Field::class)->findOneBy(['name' => 'data_table']);
-        $language = $this->em->getRepository(\App\Entity\Language::class)->find(1);
-        self::assertInstanceOf(\App\Entity\Field::class, $field);
-        self::assertInstanceOf(\App\Entity\Language::class, $language);
-        $translation = new \App\Entity\SectionsFieldsTranslation();
-        $managed = $this->em->getRepository(Section::class)->find($delete->getId());
-        self::assertInstanceOf(Section::class, $managed);
-        $translation->setSection($managed);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent((string) $tableId);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($delete, 'data_table', (string) $tableId);
 
         return [$page, $form, $delete];
     }
@@ -341,7 +330,7 @@ final class FormRecordVersionTest extends QaWebTestCase
     private function cellValue(int $recordId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => 'qa_answer'],
         );
 

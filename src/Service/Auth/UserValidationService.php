@@ -12,6 +12,8 @@ namespace App\Service\Auth;
 use App\Entity\ScheduledJob;
 use App\Entity\User;
 use App\Exception\ServiceException;
+use App\Repository\LanguageRepository;
+use App\Service\CMS\LiveLanguages;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
@@ -46,6 +48,8 @@ class UserValidationService extends BaseService
         private readonly LookupService $lookupService,
         private readonly MailTemplateService $mailTemplateService,
         private readonly string $frontendBaseUrl,
+        private readonly LiveLanguages $liveLanguages,
+        private readonly LanguageRepository $languageRepository,
     ) {
     }
 
@@ -59,7 +63,7 @@ class UserValidationService extends BaseService
     public function setupUserValidation(User $user, array $emailConfig = []): array
     {
         if ($user->getStatus()?->getLookupCode() === LookupService::USER_STATUS_ACTIVE) {
-            return ['success' => false, 'error' => 'Account is already active.'];
+            return ['success' => false, 'error' => 'Account is already active.', 'message_key' => 'server.validation.already_active'];
         }
 
         try {
@@ -109,11 +113,11 @@ class UserValidationService extends BaseService
     {
         $user = $this->entityManager->getRepository(User::class)->find($userId);
         if (!$user) {
-            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_NOT_FOUND);
         }
 
         if ($user->getToken() !== $token) {
-            throw new ServiceException('Invalid validation token', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::keyed('invalid_token', 'server.validation.invalid_token', Response::HTTP_BAD_REQUEST);
         }
 
         return $user;
@@ -137,6 +141,7 @@ class UserValidationService extends BaseService
                 return [
                     'success' => false,
                     'error' => 'User not found',
+                    'message_key' => 'server.auth.user_not_found',
                 ];
             }
 
@@ -146,6 +151,7 @@ class UserValidationService extends BaseService
                 return [
                     'success' => false,
                     'error' => 'Account is already active.',
+                    'message_key' => 'server.validation.already_active',
                 ];
             }
 
@@ -154,6 +160,7 @@ class UserValidationService extends BaseService
                 return [
                     'success' => false,
                     'error' => 'Invalid validation token',
+                    'message_key' => 'server.validation.invalid_token',
                 ];
             }
 
@@ -200,6 +207,7 @@ class UserValidationService extends BaseService
             return [
                 'success' => false,
                 'error' => 'Validation failed due to system error',
+                'message_key' => 'server.validation.system_error',
             ];
         }
     }
@@ -223,7 +231,7 @@ class UserValidationService extends BaseService
             }
 
             if ($user->getStatus()?->getLookupCode() === LookupService::USER_STATUS_ACTIVE) {
-                return ['success' => false, 'error' => 'Account is already active.'];
+                return ['success' => false, 'error' => 'Account is already active.', 'message_key' => 'server.validation.already_active'];
             }
 
             $token = $this->generateValidationToken();
@@ -410,7 +418,10 @@ class UserValidationService extends BaseService
 
     private function resolveUserMailLocale(User $user): ?string
     {
-        $locale = $user->getLanguage()?->getLocale();
+        $language = $this->languageRepository->findLive(
+            $this->liveLanguages->liveOrDefault($user->getLanguage()?->getId())
+        );
+        $locale = $language?->getLocale();
         if (!is_string($locale)) {
             return null;
         }

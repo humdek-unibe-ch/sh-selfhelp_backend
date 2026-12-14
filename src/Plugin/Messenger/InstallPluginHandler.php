@@ -29,12 +29,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *   1. Re-attach the `plugin_operations` row from the message id.
  *   2. In `managed` install mode → write a runbook line into the
  *      operation log and exit. The operator then runs
- *      `selfhelp:plugin:run-operation` from CI to finalize.
+ *      `tpfwb:plugin:run-operation` from CI to finalize.
  *   3. In `development` / `trusted` install modes → run
  *      `composer require <package>:<version>` (optionally registering
  *      a temporary repo if the resolved source declares one) and
  *      stream the output into the operation log + Mercure topic.
- *   4. Promote .shplugin staging artifacts to public/plugin-artifacts/
+ *   4. Promote .tpfwbplugin staging artifacts to public/plugin-artifacts/
  *      (when the source kind is `archive`) and rewrite the runtime
  *      URLs on the manifest array before finalize.
  *   5. Call `PluginInstaller::finalize($op, $manifest)`.
@@ -190,7 +190,7 @@ final class InstallPluginHandler
             // The host then serves the bundle from its own origin —
             // mandatory because plugin bundles import host-only paths
             // such as /api/plugins/runtime-shim/* which only resolve
-            // when same-origin with the SelfHelp host. Archive installs
+            // when same-origin with the TPF Workbench host. Archive installs
             // (registry installs are archives) already wrote the same
             // files above; paste installs use a dev server and never hit
             // the artifact URL.
@@ -287,12 +287,12 @@ final class InstallPluginHandler
         $runbook = [
             'mode' => 'managed',
             'command' => sprintf('composer require %s:%s --no-interaction --no-scripts', $package, $version),
-            'finalize' => sprintf('php bin/console selfhelp:plugin:run-operation %d', $operation->getId()),
+            'finalize' => sprintf('php bin/console tpfwb:plugin:run-operation %d', $operation->getId()),
             'repository' => $resolved->composer['repository'] ?? null,
             'archiveStagingDir' => $resolved->archiveStagingDir,
             'archiveMode' => $resolved->kind === ResolvedSource::KIND_ARCHIVE ? $resolved->archiveMode : null,
             'archiveBackendDir' => $resolved->archiveBackendDir,
-            'note' => 'Managed install mode: a CI/CD operator must run the composer command, deploy, then call selfhelp:plugin:run-operation. Operation will stay in "running" state until finalize is called. For standalone archives the operator must first register a path repo pointing at archiveBackendDir before running composer require.',
+            'note' => 'Managed install mode: a CI/CD operator must run the composer command, deploy, then call tpfwb:plugin:run-operation. Operation will stay in "running" state until finalize is called. For standalone archives the operator must first register a path repo pointing at archiveBackendDir before running composer require.',
         ];
         $this->recorder->appendLog($operation, 'managed-runbook', ['runbook' => $runbook], 25);
         // Operation intentionally stays running — it is waiting for the

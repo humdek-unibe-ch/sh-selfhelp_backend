@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `permissions`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `permissions`. One statement, one row per line, ids fixed.
 INSERT INTO `permissions` (`id`, `name`, `description`) VALUES
 (1, 'admin.access', 'Can view and enter the admin/backend area'),
 (2, 'admin.page.read', 'Can read existing pages'),

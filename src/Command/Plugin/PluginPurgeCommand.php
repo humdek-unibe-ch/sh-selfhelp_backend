@@ -23,7 +23,7 @@ use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:purge',
+    name: 'tpfwb:plugin:purge',
     description: 'Destructively remove a plugin (drops plugin-owned tables; deletes plugin-tagged data).',
 )]
 final class PluginPurgeCommand extends Command
@@ -91,12 +91,12 @@ final class PluginPurgeCommand extends Command
         ));
         if ($operation['installMode'] === 'managed') {
             $io->note(sprintf(
-                'Managed mode: the worker recorded a runbook (composer remove). After the operator deploys the change, call selfhelp:plugin:run-operation %d to DROP plugin-owned tables, delete plugin-tagged data, and remove the plugin row (irreversible).',
+                'Managed mode: the worker recorded a runbook (composer remove). After the operator deploys the change, call tpfwb:plugin:run-operation %d to DROP plugin-owned tables, delete plugin-tagged data, and remove the plugin row (irreversible).',
                 (int) $operation['id'],
             ));
         } else {
             $io->note(sprintf(
-                'The Messenger worker is now running composer remove + the destructive finalize for operation #%d. Monitor with `selfhelp:plugin:status` or the Mercure stream.',
+                'The Messenger worker is now running composer remove + the destructive finalize for operation #%d. Monitor with `tpfwb:plugin:status` or the Mercure stream.',
                 (int) $operation['id'],
             ));
         }

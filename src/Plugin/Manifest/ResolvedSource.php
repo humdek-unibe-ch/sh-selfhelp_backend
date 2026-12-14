@@ -16,7 +16,7 @@ namespace App\Plugin\Manifest;
  * `url`, `paste`, `archive`) into the same shape so every downstream
  * code path (installer, updater, Messenger handlers, lock-file writer,
  * promoter) treats them identically. A `registry` install follows the signed
- * release document to its `.shplugin` and resolves to an `archive`.
+ * release document to its `.tpfwbplugin` and resolves to an `archive`.
  *
  *   - `kind`              one of url | paste | archive
  *   - `sourceName`        registry name (when applicable) or null
@@ -31,7 +31,7 @@ namespace App\Plugin\Manifest;
  *                         raw manifest — defends against publishers
  *                         who forget to align the two)
  *   - `runtime`           runtime URL block from canonical payload
- *   - `archiveStagingDir` extracted .shplugin staging dir or null
+ *   - `archiveStagingDir` extracted .tpfwbplugin staging dir or null
  *   - `archiveMode`       "connected" (default) or "standalone".
  *                         Standalone archives carry the backend
  *                         Composer package under backend/package/ and

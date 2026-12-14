@@ -17,7 +17,7 @@ use App\Plugin\Manifest\ResolvedSource;
 use App\Plugin\Security\PluginDependencyPolicy;
 
 /**
- * Shared helper for the "standalone .shplugin archive" flow.
+ * Shared helper for the "standalone .tpfwbplugin archive" flow.
  *
  * A standalone archive carries its own backend Composer package under
  * `backend/package/`. Both install AND update workers must:
@@ -48,7 +48,7 @@ final class StandaloneArchiveComposerHelper
     }
 
     /**
-     * True when the resolved source is a standalone `.shplugin` archive
+     * True when the resolved source is a standalone `.tpfwbplugin` archive
      * with a staging dir on disk (the only case where the standalone
      * promotion flow applies).
      */

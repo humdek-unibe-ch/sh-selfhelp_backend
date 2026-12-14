@@ -16,6 +16,7 @@ use App\Service\CMS\DataService;
 use App\Service\CMS\LegacyDataTableReader;
 use App\Tests\Support\Factories\DataTableFactory;
 use App\Tests\Support\QaKernelTestCase;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
  * Integration coverage for {@see DataTableRepository} (the id by name) and for the legacy reads of the
@@ -53,8 +54,35 @@ final class DataTableRepositoryTest extends QaKernelTestCase
 
         $rows = $this->reader->getDataTableWithFilter((int) $table->getId(), $userId, '', true);
 
-        self::assertNotEmpty($rows, 'The seeded row must be readable through the stored procedure.');
+        self::assertNotEmpty($rows, 'The seeded row must be readable through the data query engine.');
         self::assertStringContainsString('qa-repo-value', $this->flatten($rows));
+    }
+
+    public function testInsertLiveIfAbsentReturnsTheSameTableTwice(): void
+    {
+        $first = $this->repository->insertLiveIfAbsent('qa_dbf_table', null);
+        $second = $this->repository->insertLiveIfAbsent('qa_dbf_table', null);
+
+        self::assertTrue($first['created']);
+        self::assertFalse($second['created']);
+        self::assertSame($first['id'], $second['id']);
+        self::assertSame(
+            1,
+            self::coerceInt($this->em->getConnection()->fetchOne(
+                'SELECT COUNT(*) FROM data_tables WHERE name_live = :n',
+                ['n' => 'qa_dbf_table'],
+            )),
+        );
+    }
+
+    public function testTheUniqueKeyRefusesASecondLiveName(): void
+    {
+        $this->repository->insertLiveIfAbsent('qa_dbf_table2', null);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $this->em->getConnection()->executeStatement(
+            "INSERT INTO data_tables (name, timestamp) VALUES ('qa_dbf_table2', UTC_TIMESTAMP())"
+        );
     }
 
     public function testExcludeDeletedHidesSoftDeletedRows(): void

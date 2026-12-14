@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Command\Plugin;
 
+use App\Exception\ServiceException;
 use App\Plugin\Lifecycle\InstallModeResolver;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Service\PluginAdminService;
@@ -22,7 +23,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:update',
+    name: 'tpfwb:plugin:update',
     description: 'Update an installed plugin from a new plugin.json manifest.',
 )]
 final class PluginUpdateCommand extends Command
@@ -60,7 +61,7 @@ final class PluginUpdateCommand extends Command
         try {
             $manifest = $this->manifestLoader->loadFromFile($path);
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
+            $io->error($e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return Command::FAILURE;
         }
 
@@ -84,7 +85,7 @@ final class PluginUpdateCommand extends Command
 
             if ($mode === 'managed') {
                 $io->note(sprintf(
-                    'Managed mode: run composer + migrations from the recorded runbook, then call selfhelp:plugin:run-operation %d.',
+                    'Managed mode: run composer + migrations from the recorded runbook, then call tpfwb:plugin:run-operation %d.',
                     $operationId,
                 ));
             } else {
@@ -94,7 +95,7 @@ final class PluginUpdateCommand extends Command
                 ));
             }
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
+            $io->error($e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return Command::FAILURE;
         }
 

@@ -32,7 +32,7 @@ final class PlatformAboutServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->projectDir = sys_get_temp_dir() . '/sh_about_' . bin2hex(random_bytes(6));
+        $this->projectDir = sys_get_temp_dir() . '/tpfwb_about_' . bin2hex(random_bytes(6));
         mkdir($this->projectDir . '/vendor/composer', 0777, true);
     }
 
@@ -89,10 +89,10 @@ final class PlatformAboutServiceTest extends TestCase
         $this->writeComposerJson(['acme/alpha' => '^1.0']);
         $this->writeInstalledJson([['name' => 'acme/alpha', 'version' => '1.2.3', 'license' => ['MIT']]]);
 
-        $about = $this->service(plugins: [$this->plugin('sh2-shp-demo', '2.3.4', ['license' => 'MPL-2.0'])])->about(false);
+        $about = $this->service(plugins: [$this->plugin('tpfwb-pl-demo', '2.3.4', ['license' => 'MPL-2.0'])])->about(false);
 
         self::assertFalse($about['detail']);
-        self::assertSame(['name' => 'SelfHelp', 'version' => '0.1.43'], $about['product'], 'the product version is always shown');
+        self::assertSame(['name' => 'TPF Workbench', 'version' => '0.1.43'], $about['product'], 'the product version is always shown');
         self::assertSame(['PHP', 'Symfony', 'MySQL', 'Redis'], array_column($about['frameworks'], 'name'));
         foreach ([...$about['frameworks'], ...$about['plugins'], ...$about['libraries']] as $item) {
             self::assertNull($item['version'], sprintf('%s must not show a version', $item['name']));
@@ -108,7 +108,7 @@ final class PlatformAboutServiceTest extends TestCase
         $this->writeInstalledJson([['name' => 'acme/alpha', 'version' => 'v1.2.3', 'license' => ['MIT']]]);
 
         $about = $this->service(
-            plugins: [$this->plugin('sh2-shp-demo', '2.3.4', [])],
+            plugins: [$this->plugin('tpfwb-pl-demo', '2.3.4', [])],
             redis: $this->redis(['redis_version' => '7.2.4', 'os' => 'Linux']),
             databaseVersion: '8.0.36',
         )->about(true);
@@ -119,7 +119,7 @@ final class PlatformAboutServiceTest extends TestCase
         self::assertSame(Kernel::VERSION, $frameworks['Symfony']);
         self::assertSame('8.0.36', $frameworks['MySQL']);
         self::assertSame('7.2.4', $frameworks['Redis']);
-        self::assertSame([['name' => 'sh2-shp-demo', 'version' => '2.3.4', 'license' => null]], $about['plugins']);
+        self::assertSame([['name' => 'tpfwb-pl-demo', 'version' => '2.3.4', 'license' => null]], $about['plugins']);
         self::assertSame('1.2.3', $about['libraries'][0]['version']);
     }
 
@@ -187,12 +187,12 @@ final class PlatformAboutServiceTest extends TestCase
     public function testPluginsAreSortedByIdAndLicenceNeedsAStringInTheManifest(): void
     {
         $about = $this->service(plugins: [
-            $this->plugin('sh2-shp-zeta', '1.0.0', ['license' => 'MIT']),
-            $this->plugin('sh2-shp-alpha', '1.0.0', ['license' => 123]),
-            $this->plugin('sh2-shp-mid', '1.0.0', ['license' => '  ']),
+            $this->plugin('tpfwb-pl-zeta', '1.0.0', ['license' => 'MIT']),
+            $this->plugin('tpfwb-pl-alpha', '1.0.0', ['license' => 123]),
+            $this->plugin('tpfwb-pl-mid', '1.0.0', ['license' => '  ']),
         ])->plugins(true);
 
-        self::assertSame(['sh2-shp-alpha', 'sh2-shp-mid', 'sh2-shp-zeta'], array_column($about, 'name'));
+        self::assertSame(['tpfwb-pl-alpha', 'tpfwb-pl-mid', 'tpfwb-pl-zeta'], array_column($about, 'name'));
         self::assertSame([null, null, 'MIT'], array_column($about, 'license'));
     }
 

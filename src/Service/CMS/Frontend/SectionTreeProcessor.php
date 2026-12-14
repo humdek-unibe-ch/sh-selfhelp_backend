@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Frontend;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
@@ -64,7 +63,7 @@ class SectionTreeProcessor extends BaseService
      * @param int $languageId Language ID for data retrieval
      * @return list<array<string, mixed>> Processed sections that pass conditions
      */
-    public function processSectionsRecursively(array $sections, array $parentData = [], ?int $userId = null, int $languageId = Language::INDEPENDENT_ID, bool $rowTemplate = false, int $pageId = 0): array
+    public function processSectionsRecursively(array $sections, array $parentData = [], ?int $userId = null, int $languageId = 0, bool $rowTemplate = false, int $pageId = 0): array
     {
         $processedSections = [];
 
@@ -195,7 +194,7 @@ class SectionTreeProcessor extends BaseService
                 // interpolation pass that just ran on this section. Once we're
                 // here every `{{var}}` in `content`/`css`/etc has been
                 // substituted, so the field has no FE consumer (verified by
-                // ripgrep against `sh-selfhelp_frontend/src` — zero hits) and
+                // ripgrep against `tpfwb-frontend/src` — zero hits) and
                 // payload bloat is real for list widgets that load hundreds of
                 // rows. Keep it only for sections that explicitly opt into
                 // debug mode so the admin inspector can still show the data
@@ -505,7 +504,7 @@ class SectionTreeProcessor extends BaseService
      *                        sections of a record template only (the condition of any other section is left as it is)
      * @return array{passes: bool, debug?: array<string, mixed>} Result with 'passes' boolean and optional 'debug' info
      */
-    private function evaluateSectionCondition(array $section, ?int $userId, int $languageId = Language::INDEPENDENT_ID, ?array $tokenData = null): array
+    private function evaluateSectionCondition(array $section, ?int $userId, int $languageId = 0, ?array $tokenData = null): array
     {
         if (!isset($section['condition']) || empty($section['condition'])) {
             return ['passes' => true];

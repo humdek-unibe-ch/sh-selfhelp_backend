@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (generation and statistics counters use Redis `INCR` through `CacheCounters`, task `2026-12-11-database-fixes` P3); 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `CacheService` (`src/Service/Cache/Core/CacheService.php`; its docblocks describe each method, this page is the usage guide). This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
+The TPF Workbench Symfony Backend implements an advanced generation-based cache system built around the `CacheService` (`src/Service/Cache/Core/CacheService.php`; its docblocks describe each method, this page is the usage guide). This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
 
 ## Architecture
 
@@ -16,16 +16,18 @@ The SelfHelp Symfony Backend implements an advanced generation-based cache syste
 
 ```
 src/Service/Cache/Core/
-└── CacheService.php          # MAIN CACHE SERVICE: Generation-based caching
+├── CacheService.php              # MAIN CACHE SERVICE: Generation-based caching
+├── CacheCounters.php             # Atomic Redis INCR/GET/DEL for generations and stats
+└── CacheCounterUnavailable.php   # Thrown when Redis cannot serve a counter
 ```
 
 ### Key Features
 
 1. **CacheService** - Advanced tag-based cache service with generation-based invalidation
 2. **Builder Pattern** - Immutable service instances with `withCategory()` and `withPrefix()` methods
-3. **Generation-Based Invalidation** - O(1) cache invalidation using generation counters
+3. **Generation-Based Invalidation** - O(1) cache invalidation using generation counters on Redis (`CacheCounters`, atomic `INCR`)
 4. **Dual Cache Types** - Separate handling for lists (collections) and items (individual entities)
-5. **Automatic Statistics** - Built-in hit/miss/set/invalidate tracking per category
+5. **Automatic Statistics** - Built-in hit/miss/set/invalidate tracking per category (same counters)
 6. **Tag-Based Operations** - Fine-grained invalidation using cache tags
 
 ### Architecture Benefits
@@ -42,7 +44,18 @@ Categories are constants on `CacheService` (`CATEGORY_*`): `pages`, `users`, `se
 
 ### Cache Configuration
 
-`CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`) and the plugin cache categories. Services inject `CacheService` by autowiring; nothing has to be configured per service.
+`CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`), the plugin cache categories, and `CacheCounters` (last argument; Redis-backed in the container, in-memory when unit tests `new` the service). Services inject `CacheService` by autowiring; nothing has to be configured per service.
+
+Generation and statistics counters live on the same Redis as the application cache, under the key prefix `tpfwb.cache_counters.prefix` (`tpfwb:cache_counters:`; under `when@test` it becomes `tpfwb:cache_counters:test{TEST_TOKEN}:` so parallel test databases never share counters). They are not a second cache: only integer `INCR` / `GET` / `DEL`.
+
+### Redis outage (counters)
+
+There is no in-process fallback for counters (a value kept in one PHP process would disagree with the others about a generation).
+
+- **Invalidation** (`incr`): on `CacheCounterUnavailable`, log `error` `cache_invalidation_lost` with the key and return. The caller's write already committed; a request never fails on the cache.
+- **Reads** (`getItem` / `getList`): when a generation cannot be read, bypass the cache — run the callback, return its value, store nothing, log `warning` `cache_bypassed` once per request.
+- **Statistics**: on outage drop the event silently.
+- **Stated limit:** an entry stored *before* an outage, whose invalidation was lost *during* it, can be served after Redis returns until its category lifetime ends (30 minutes for data tables, 1 hour by default). This matches today's behaviour when a PSR save of the bump failed; `cache_invalidation_lost` names the key. Removing that window would need a second durable store, which rule 3 forbids.
 
 ## Usage
 

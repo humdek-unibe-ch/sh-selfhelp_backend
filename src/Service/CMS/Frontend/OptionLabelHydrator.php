@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Frontend;
 
-use App\Entity\Language;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\Translation\TranslationResolver;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\StructureTexts;
+use App\Service\Text\TextStore;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
@@ -20,6 +22,8 @@ use Doctrine\DBAL\Connection;
  *
  * Persisted data remains code-only. The generated `_..._label(s)` keys exist
  * solely during page hydration and are available to interpolation templates.
+ * The labels are the texts of the catalogue's items in the text store (`options.<value>`, see
+ * {@see StructureTexts}), along the translation chain; an option with no text shows its code.
  */
 final class OptionLabelHydrator
 {
@@ -49,6 +53,9 @@ final class OptionLabelHydrator
         private readonly Connection $connection,
         private readonly TranslationResolver $translationResolver,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
+        private readonly PropertyStore $properties,
+        private readonly TextStore $texts,
+        private readonly StructureTexts $structures,
     ) {
     }
 
@@ -144,18 +151,10 @@ final class OptionLabelHydrator
      */
     private function resolveFieldDefinitions(int $ownerSectionId, int $languageId): array
     {
-        // The labels follow the translation chain (requested language, effective default language);
-        // the language-independent row is read as a compatibility step after the chain.
+        // The labels follow the translation chain: the requested language, then the effective default language.
         $chain = $this->translationResolver->chain($languageId);
-        $languageIds = array_values(array_unique([Language::INDEPENDENT_ID, ...$chain]));
-        $fieldNames = ['name', 'option_labels'];
-        foreach (self::OPTION_STYLES as $style) {
-            $fieldNames[] = $style['catalog'];
-            if (isset($style['multiple'])) {
-                $fieldNames[] = $style['multiple'];
-            }
-        }
 
+        // The option sections of the form's section tree
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
 WITH RECURSIVE section_tree AS (
@@ -166,54 +165,52 @@ WITH RECURSIVE section_tree AS (
     JOIN section_tree tree ON tree.id = rel.id_parent_section
 )
 SELECT s.id AS section_id,
-       styles.name AS style_name,
-       fields.name AS field_name,
-       translations.id_languages AS language_id,
-       translations.content
+       styles.name AS style_name
 FROM section_tree tree
 JOIN sections s ON s.id = tree.id
 JOIN styles ON styles.id = s.id_styles
-JOIN sections_fields_translation translations ON translations.id_sections = s.id
-JOIN fields ON fields.id = translations.id_fields
 WHERE styles.name IN (:style_names)
-  AND fields.name IN (:field_names)
-  AND translations.id_languages IN (:language_ids)
 SQL,
             [
                 'owner_section_id' => $ownerSectionId,
                 'style_names' => array_keys(self::OPTION_STYLES),
-                'field_names' => array_values(array_unique($fieldNames)),
-                'language_ids' => $languageIds,
             ],
             [
                 'style_names' => ArrayParameterType::STRING,
-                'field_names' => ArrayParameterType::STRING,
-                'language_ids' => ArrayParameterType::INTEGER,
             ]
         );
 
-        /** @var array<int, array{style: string, fields: array<string, array<int, string>>}> $bySection */
-        $bySection = [];
+        /** @var array<int, string> $styleBySection */
+        $styleBySection = [];
         foreach ($rows as $row) {
             $sectionId = is_numeric($row['section_id'] ?? null) ? (int) $row['section_id'] : 0;
             $styleName = is_string($row['style_name'] ?? null) ? $row['style_name'] : '';
-            $fieldName = is_string($row['field_name'] ?? null) ? $row['field_name'] : '';
-            $content = is_string($row['content'] ?? null) ? $row['content'] : null;
-            $fieldLanguageId = is_numeric($row['language_id'] ?? null) ? (int) $row['language_id'] : 0;
-            if ($sectionId <= 0 || !isset(self::OPTION_STYLES[$styleName]) || $fieldName === '' || $content === null) {
-                continue;
+            if ($sectionId > 0 && isset(self::OPTION_STYLES[$styleName])) {
+                $styleBySection[$sectionId] = $styleName;
             }
-
-            $bySection[$sectionId]['style'] = $styleName;
-            $bySection[$sectionId]['fields'][$fieldName][$fieldLanguageId] = $content;
+        }
+        if ($styleBySection === []) {
+            return [];
         }
 
+        // The name, the catalogue and the multiple flag are properties; the labels are texts of the catalogue's items
+        $fieldNames = ['name'];
+        foreach (self::OPTION_STYLES as $style) {
+            $fieldNames[] = $style['catalog'];
+            if (isset($style['multiple'])) {
+                $fieldNames[] = $style['multiple'];
+            }
+        }
+        $sectionIds = array_keys($styleBySection);
+        $properties = $this->properties->ofSections($sectionIds, array_values(array_unique($fieldNames)));
+        $texts = $this->texts->resolved(TextStore::OWNER_SECTION, $sectionIds, $chain);
+
         $definitions = [];
-        foreach ($bySection as $section) {
-            $style = self::OPTION_STYLES[$section['style']];
-            $fields = $section['fields'];
-            $name = $this->resolveBaseValue($fields['name'] ?? [], $chain);
-            $catalogRaw = $this->resolveBaseValue($fields[$style['catalog']] ?? [], $chain);
+        foreach ($styleBySection as $sectionId => $styleName) {
+            $style = self::OPTION_STYLES[$styleName];
+            $fields = $properties[$sectionId] ?? [];
+            $name = $fields['name'] ?? null;
+            $catalogRaw = $fields[$style['catalog']] ?? null;
             if ($name === null || trim($name) === '' || $catalogRaw === null) {
                 continue;
             }
@@ -223,12 +220,6 @@ SQL,
                 continue;
             }
 
-            /** @var array<int, array<string, string>> $labelMaps code => label of each language of the chain */
-            $labelMaps = [];
-            foreach ($chain as $chainLanguageId) {
-                $labelMaps[$chainLanguageId] = $this->decodeLabelMap($fields['option_labels'][$chainLanguageId] ?? null);
-            }
-            $allLanguageLabels = $this->decodeLabelMap($fields['option_labels'][Language::INDEPENDENT_ID] ?? null);
             $labels = [];
             foreach ($catalog as $option) {
                 if (!is_array($option) || !isset($option['value']) || !is_scalar($option['value'])) {
@@ -240,16 +231,9 @@ SQL,
                     continue;
                 }
 
-                $legacyLabel = $option['label'] ?? $option['text'] ?? null;
-                $labelsOfCode = [];
-                foreach ($labelMaps as $chainLanguageId => $labelMap) {
-                    $labelsOfCode[$chainLanguageId] = $labelMap[$code] ?? null;
-                }
-                // Chain first, then the language-independent compatibility labels, the catalog's own label, the code.
-                $label = TranslationResolver::pickAlong($labelsOfCode, $chain)
-                    ?? $allLanguageLabels[$code]
-                    ?? (is_string($legacyLabel) && trim($legacyLabel) !== '' ? trim($legacyLabel) : $code);
-                $labels[$code] = $label;
+                // The label is the item's text along the chain; an item with none shows its code
+                $key = $this->structures->keyFor($style['catalog'], (string) $option['value'], null);
+                $labels[$code] = $texts[$sectionId][$key] ?? $code;
             }
             if ($labels === []) {
                 continue;
@@ -257,7 +241,7 @@ SQL,
 
             $multiple = false;
             if (isset($style['multiple'])) {
-                $multipleRaw = $this->resolveBaseValue($fields[$style['multiple']] ?? [], $chain);
+                $multipleRaw = $fields[$style['multiple']] ?? null;
                 $multiple = in_array(strtolower((string) $multipleRaw), ['1', 'true', 'on'], true);
             }
 
@@ -268,43 +252,6 @@ SQL,
         }
 
         return $definitions;
-    }
-
-    /**
-     * Property fields are stored on the language-independent row. The chain that
-     * follows retains compatibility with pre-migration translatable option catalogs.
-     *
-     * @param array<int, string> $values
-     * @param list<int> $chain
-     */
-    private function resolveBaseValue(array $values, array $chain): ?string
-    {
-        return $values[Language::INDEPENDENT_ID] ?? TranslationResolver::pickAlong($values, $chain);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function decodeLabelMap(?string $raw): array
-    {
-        if ($raw === null || trim($raw) === '') {
-            return [];
-        }
-
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
-            return [];
-        }
-
-        $labels = [];
-        foreach ($decoded as $code => $label) {
-            if (!is_string($code) || !is_string($label) || trim($label) === '') {
-                continue;
-            }
-            $labels[$code] = trim($label);
-        }
-
-        return $labels;
     }
 
     /**

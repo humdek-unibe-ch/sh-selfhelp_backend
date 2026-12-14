@@ -27,12 +27,12 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *   2. In `managed` install mode → write a runbook entry into the
  *      operation log and exit. The operator runs `composer remove`
  *      themselves and then triggers
- *      `selfhelp:plugin:run-operation <id>` to invoke
+ *      `tpfwb:plugin:run-operation <id>` to invoke
  *      {@see PluginUninstaller::finalize()}.
  *   3. In `development` / `trusted` install modes → run
  *      `composer remove <package>` and stream the output into the
  *      operation log, then call `PluginUninstaller::finalize()` to
- *      delete the plugin row, regenerate `selfhelp_plugin_bundles.php`,
+ *      delete the plugin row, regenerate `tpfwb_plugin_bundles.php`,
  *      update the lock file, and dispatch `PluginUninstalledEvent`.
  */
 #[AsMessageHandler]
@@ -73,8 +73,8 @@ final class UninstallPluginHandler
                         'command' => $package !== null && $package !== ''
                             ? sprintf('composer remove %s --no-interaction --no-scripts', $package)
                             : 'No composer package to remove (frontend-only plugin).',
-                        'finalize' => sprintf('php bin/console selfhelp:plugin:run-operation %d', $operation->getId()),
-                        'note' => 'Managed uninstall: the operator runs composer remove, deploys, then calls selfhelp:plugin:run-operation to delete the plugin row + regenerate the lock file.',
+                        'finalize' => sprintf('php bin/console tpfwb:plugin:run-operation %d', $operation->getId()),
+                        'note' => 'Managed uninstall: the operator runs composer remove, deploys, then calls tpfwb:plugin:run-operation to delete the plugin row + regenerate the lock file.',
                     ],
                 ], 25);
                 // Operation stays running until the operator finalizes.

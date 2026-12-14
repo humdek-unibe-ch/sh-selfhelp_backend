@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `sections_fields_translation`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `sections_fields_translation`. One statement, one row per line, ids fixed.
 INSERT INTO `sections_fields_translation` (`id_sections`, `id_fields`, `id_languages`, `content`) VALUES
 (28, 3, 2, 'Zum Login'),
 (28, 3, 3, 'To Login'),

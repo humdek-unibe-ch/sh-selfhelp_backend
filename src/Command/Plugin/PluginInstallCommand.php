@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Command\Plugin;
 
+use App\Exception\ServiceException;
 use App\Plugin\Manifest\PluginManifestLoader;
 use App\Plugin\Service\PluginAdminService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -20,13 +21,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * `selfhelp:plugin:install <manifestPath>` — install a plugin from a
+ * `tpfwb:plugin:install <manifestPath>` — install a plugin from a
  * local plugin.json file. In development / trusted modes the same
  * command also finalizes the install in-process; in managed mode it
  * only records the operation and prints the next CLI step.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:install',
+    name: 'tpfwb:plugin:install',
     description: 'Install a plugin from a plugin.json manifest path.',
 )]
 final class PluginInstallCommand extends Command
@@ -51,7 +52,7 @@ final class PluginInstallCommand extends Command
         try {
             $manifest = $this->manifestLoader->loadFromFile($path);
         } catch (\Throwable $e) {
-            $io->error('Manifest load failed: ' . $e->getMessage());
+            $io->error('Manifest load failed: ' . ($e instanceof ServiceException ? $e->displayText() : $e->getMessage()));
             return Command::FAILURE;
         }
 
@@ -62,7 +63,7 @@ final class PluginInstallCommand extends Command
                 'registryEntry' => $this->loadAdjacentSignature($path),
             ]);
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
+            $io->error($e instanceof ServiceException ? $e->displayText() : $e->getMessage());
             return Command::FAILURE;
         }
 
@@ -79,12 +80,12 @@ final class PluginInstallCommand extends Command
 
         if ($installMode === 'managed') {
             $io->note(sprintf(
-                'Managed mode: the worker recorded a runbook. Run composer + migrations from the runbook, then call selfhelp:plugin:run-operation %d.',
+                'Managed mode: the worker recorded a runbook. Run composer + migrations from the runbook, then call tpfwb:plugin:run-operation %d.',
                 $operationId,
             ));
         } else {
             $io->note(sprintf(
-                'The Messenger worker is now running composer + finalize for operation #%d. Monitor with `selfhelp:plugin:status` or the Mercure stream.',
+                'The Messenger worker is now running composer + finalize for operation #%d. Monitor with `tpfwb:plugin:status` or the Mercure stream.',
                 $operationId,
             ));
         }

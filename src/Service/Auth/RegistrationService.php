@@ -23,6 +23,8 @@ use App\Service\Core\TransactionService;
 use App\Service\Membership\MembershipRecorder;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Exception\ServiceException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Handles self-registration of new users.
@@ -69,7 +71,7 @@ class RegistrationService extends BaseService
      * @param int         $pageId ID of the CMS register page (used to locate the register section and read policy fields).
      * @param string      $email  User's email address.
      * @param string|null $code   Registration code (required when open_registration = 0; ignored when open_registration = 1).
-     * @throws \InvalidArgumentException On validation failure.
+     * @throws \App\Exception\ServiceException 400 on validation failure (a keyed visitor message).
      * @throws \RuntimeException On system failure.
      */
     public function register(
@@ -97,7 +99,7 @@ class RegistrationService extends BaseService
 
             if (!$openRegistration) {
                 if ($normalizedCode === null || $normalizedCode === '') {
-                    throw new \InvalidArgumentException('A registration code is required.');
+                    throw ServiceException::keyed('code_required', 'server.registration.code_required', Response::HTTP_BAD_REQUEST);
                 }
 
                 // Atomically claim the code: the row is locked FOR UPDATE so a
@@ -110,7 +112,7 @@ class RegistrationService extends BaseService
                 // user into the UNION of both sets (deduplicated by id).
                 $codeGroups = $this->resolveCodeGroups($vc);
                 if ($codeGroups === []) {
-                    throw new \InvalidArgumentException('Registration code has no group assigned.');
+                    throw ServiceException::keyed('code_without_group', 'server.registration.code_without_group', Response::HTTP_BAD_REQUEST);
                 }
                 $groups = $this->mergeGroups($codeGroups, $sectionGroups);
             } else {
@@ -244,19 +246,19 @@ class RegistrationService extends BaseService
         );
 
         if ($sectionId === false) {
-            throw new \InvalidArgumentException('No register section found for this page.');
+            throw ServiceException::keyed('no_section', 'server.registration.no_section', Response::HTTP_BAD_REQUEST);
         }
 
         $section = $this->entityManager->getRepository(Section::class)->find(is_numeric($sectionId) ? (int) $sectionId : 0);
         if ($section === null) {
-            throw new \InvalidArgumentException('Register section could not be loaded.');
+            throw ServiceException::keyed('section_not_loaded', 'server.registration.section_not_loaded', Response::HTTP_BAD_REQUEST);
         }
 
         $openRegistration = $this->readSectionField($section, 'open_registration');
         $groupValue       = $this->readSectionField($section, 'group');
 
         if ($groupValue === null || trim($groupValue) === '') {
-            throw new \InvalidArgumentException('Registration group is not configured for this section.');
+            throw ServiceException::keyed('group_missing', 'server.registration.group_missing', Response::HTTP_BAD_REQUEST);
         }
 
         // Separator-agnostic: pull every integer ID out of the stored value so
@@ -269,7 +271,7 @@ class RegistrationService extends BaseService
         )));
 
         if ($groupIds === []) {
-            throw new \InvalidArgumentException('Registration group is not configured for this section.');
+            throw ServiceException::keyed('group_missing', 'server.registration.group_missing', Response::HTTP_BAD_REQUEST);
         }
 
         return [
@@ -287,7 +289,7 @@ class RegistrationService extends BaseService
 
         $value = $conn->fetchOne(
             'SELECT sft.content
-               FROM sections_fields_translation sft
+               FROM section_properties sft
                JOIN fields f ON f.id = sft.id_fields
               WHERE sft.id_sections = :sectionId
                 AND f.name = :fieldName
@@ -322,7 +324,7 @@ class RegistrationService extends BaseService
     {
         $existing = $this->entityManager->getRepository(User::class)->findOneBy(['email' => $email]);
         if ($existing !== null) {
-            throw new \InvalidArgumentException('An account with this email address already exists.');
+            throw ServiceException::keyed('email_taken', 'server.registration.email_taken', Response::HTTP_BAD_REQUEST);
         }
     }
 
@@ -330,7 +332,7 @@ class RegistrationService extends BaseService
     {
         $group = $this->entityManager->getRepository(Group::class)->find($groupId);
         if ($group === null || $group->isDeleted()) {
-            throw new \InvalidArgumentException('Invalid registration group configuration.');
+            throw ServiceException::keyed('invalid_group', 'server.registration.invalid_group', Response::HTTP_BAD_REQUEST);
         }
         return $group;
     }
@@ -413,11 +415,11 @@ class RegistrationService extends BaseService
         $vc = $this->entityManager->find(ValidationCode::class, $code, LockMode::PESSIMISTIC_WRITE);
 
         if ($vc === null) {
-            throw new \InvalidArgumentException('Invalid registration code.');
+            throw ServiceException::keyed('invalid_code', 'server.registration.invalid_code', Response::HTTP_BAD_REQUEST);
         }
 
         if ($vc->getConsumed() !== null) {
-            throw new \InvalidArgumentException('This registration code has already been used.');
+            throw ServiceException::keyed('code_used', 'server.registration.code_used', Response::HTTP_BAD_REQUEST);
         }
 
         return $vc;

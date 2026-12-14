@@ -18,7 +18,7 @@ use Doctrine\Migrations\AbstractMigration;
  * The frontend ships independently of the core, so an instance already on the
  * newest core can still update to a newer compatible frontend. A frontend-only
  * operation is a stateless container swap (no migration, no backup) performed by
- * the SelfHelp Manager. Two columns capture it:
+ * the TPF Workbench Manager. Two columns capture it:
  *
  *   - `kind`                    : 'core' or 'frontend'; every operation names it
  *                                 (no column default, nothing infers a kind).

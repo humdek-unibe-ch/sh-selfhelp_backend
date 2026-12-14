@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\FormList;
 
-use App\Entity\Language;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\Effective\EffectivePage;
 use App\Service\CMS\DataQuery\DataFilterGroup;
@@ -20,7 +19,9 @@ use App\Service\CMS\DataQuery\DataQueryLimits;
 use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\BaseService;
-use Doctrine\DBAL\ArrayParameterType;
+use App\Service\Text\FieldValueStore;
+use App\Service\Text\PropertyStore;
+use App\Service\Text\TextKey;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,10 +50,11 @@ class FormListConfigReader extends BaseService
     private const MAX_WHEN_NODES = 10;
     private const MAX_WHEN_DEPTH = 2;
 
-    private const COLUMN_KEYS = ['field', 'label', 'sortable', 'searchable', 'format'];
+    private const COLUMN_KEYS = ['field', 'sortable', 'searchable', 'format'];
     private const SORT_KEYS = ['field', 'direction'];
-    private const CONTROL_KEYS = ['id', 'type', 'field', 'label', 'options', 'options_from', 'match'];
-    private const ACTION_KEYS = ['id', 'label', 'confirm', 'set', 'when'];
+    /** The members of a control and of a quick action; their labels (and a confirm text) are texts of the item. */
+    private const CONTROL_KEYS = ['id', 'type', 'field', 'options', 'options_from', 'match'];
+    private const ACTION_KEYS = ['id', 'set', 'when'];
 
     /**
      * Row fields a list may show or offer a control on: the date of an entry. The others
@@ -68,6 +70,8 @@ class FormListConfigReader extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly TranslationResolver $translations,
+        private readonly FieldValueStore $fieldValues,
+        private readonly PropertyStore $properties,
     ) {
     }
 
@@ -86,26 +90,14 @@ class FormListConfigReader extends BaseService
     }
 
     /**
-     * Stored content of every field of a section: field name => language id => content.
+     * Stored content of every field of a section: field name (or text key of an item of a structured property) =>
+     * language key => content; a property is under {@see PropertyStore::NO_LANGUAGE}.
      *
      * @return array<string, array<int, string>>
      */
     public function rawFields(int $sectionId): array
     {
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT f.name AS name, t.id_languages AS language_id, t.content AS content'
-            . ' FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections = :section',
-            ['section' => $sectionId],
-            ['section' => ParameterType::INTEGER],
-        );
-
-        $raw = [];
-        foreach ($rows as $row) {
-            $raw[$this->asString($row['name'])][$this->asInt($row['language_id'])] = $this->asString($row['content'] ?? '');
-        }
-
-        return $raw;
+        return $this->fieldValues->rawOfSection($sectionId);
     }
 
     /**
@@ -120,18 +112,11 @@ class FormListConfigReader extends BaseService
         if ($sectionIds === []) {
             return [];
         }
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT t.id_sections AS section_id, t.content AS content'
-            . ' FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE f.name = :name AND t.id_languages = :language AND t.id_sections IN (:ids)',
-            ['name' => 'list_key', 'language' => Language::INDEPENDENT_ID, 'ids' => $sectionIds],
-            ['name' => ParameterType::STRING, 'language' => ParameterType::INTEGER, 'ids' => ArrayParameterType::INTEGER],
-        );
         $stored = [];
-        foreach ($rows as $row) {
-            $content = trim($this->asString($row['content'] ?? ''));
+        foreach ($this->properties->ofSections($sectionIds, ['list_key']) as $sectionId => $byName) {
+            $content = trim($byName['list_key'] ?? '');
             if ($content !== '') {
-                $stored[$this->asInt($row['section_id'])] = $content;
+                $stored[$sectionId] = $content;
             }
         }
 
@@ -177,7 +162,7 @@ class FormListConfigReader extends BaseService
         $default = FormListConfig::defaultsFor(StyleNames::STYLE_ENTRY_FORM_LIST)['list_key'];
         $keys = [];
         foreach ($sectionIds as $id) {
-            $stored = trim($page->rawFields($id)['list_key'][Language::INDEPENDENT_ID] ?? '');
+            $stored = trim($page->fieldContent($id, 'list_key'));
             $keys[$id] = $stored !== '' ? $stored : $default;
         }
 
@@ -210,7 +195,7 @@ class FormListConfigReader extends BaseService
     /**
      * Build the configuration from stored field content.
      *
-     * @param array<string, array<int, string>> $raw field name => language id => content
+     * @param array<string, array<int, string>> $raw field name (or text key) => language key => content; a property under {@see PropertyStore::NO_LANGUAGE}
      * @throws FormListConfigException with every problem found, status 400
      */
     public function parse(int $sectionId, string $style, array $raw, int $languageId, string $locale = 'en'): FormListConfig
@@ -220,16 +205,20 @@ class FormListConfigReader extends BaseService
         $isList = $style === StyleNames::STYLE_ENTRY_FORM_LIST;
 
         // A translatable field (the labels) follows the translation chain; the style's own default is the last
-        // resort when no language of the chain holds a text. A property is stored once, under the independent row.
+        // resort when no language of the chain holds a text. A property is stored once, without a language.
         $chain = $this->translations->chain($languageId);
         $value = static function (string $field, bool $translated = false) use ($raw, $defaults, $chain): string {
             $stored = $raw[$field] ?? [];
             $content = $translated
                 ? TranslationResolver::pickAlong($stored, $chain)
-                : ($stored[Language::INDEPENDENT_ID] ?? ($stored === [] ? null : $stored[array_key_first($stored)]));
+                : ($stored[PropertyStore::NO_LANGUAGE] ?? null);
 
             return ($content === null || $content === '') ? ($defaults[$field] ?? '') : $content;
         };
+        // The label of a column is the text of that item of `list_columns`, read along the same chain
+        $columnLabel = static fn (string $field): string => TranslationResolver::pickAlong($raw[TextKey::item('list_columns', $field)] ?? [], $chain) ?? '';
+        // Every other text of an item (a control's label and choices, a quick action's label and confirm) the same way
+        $text = static fn (string $key): string => TranslationResolver::pickAlong($raw[$key] ?? [], $chain) ?? '';
         $flag = function (string $field) use ($value, &$errors): bool {
             $text = strtolower(trim($value($field)));
             if (in_array($text, ['1', 'true', 'yes', 'on'], true)) {
@@ -291,11 +280,11 @@ class FormListConfigReader extends BaseService
             $pageSize = 25;
         }
 
-        $columns = $this->parseColumns($value('list_columns'), $locale, $errors);
+        $columns = $this->parseColumns($value('list_columns'), $columnLabel, $errors);
         $sorts = $this->parseSorts($value('list_sort'), $errors);
-        $controls = $this->parseControls($value('list_controls'), $locale, $errors);
+        $controls = $this->parseControls($value('list_controls'), $text, $errors);
         $fixedFilter = $this->parseFilter($value('list_fixed_filter'), 'list_fixed_filter', $errors);
-        $quickActions = $isList ? $this->parseQuickActions($value('quick_actions'), $locale, $errors) : [];
+        $quickActions = $isList ? $this->parseQuickActions($value('quick_actions'), $text, $errors) : [];
 
         $detailUrl = null;
         if (!$isList) {
@@ -421,10 +410,11 @@ class FormListConfigReader extends BaseService
     }
 
     /**
+     * @param \Closure(string): string $labelOf the label of a column by its field, along the visitor's chain
      * @param list<array{field: string, message: string}> $errors
      * @return list<FormListColumn>
      */
-    private function parseColumns(string $text, string $locale, array &$errors): array
+    private function parseColumns(string $text, \Closure $labelOf, array &$errors): array
     {
         $items = $this->decodeList($text, 'list_columns', FormListConfig::MAX_COLUMNS, $errors);
         $columns = [];
@@ -458,7 +448,7 @@ class FormListConfigReader extends BaseService
             }
             $columns[] = new FormListColumn(
                 $field,
-                $this->label($item['label'] ?? '', $locale, 'list_columns', $errors),
+                $this->limit($labelOf($field), self::MAX_LABEL_LENGTH),
                 $this->boolOf($item['sortable'] ?? false, 'list_columns', $errors),
                 $this->boolOf($item['searchable'] ?? false, 'list_columns', $errors),
                 $format,
@@ -501,9 +491,10 @@ class FormListConfigReader extends BaseService
 
     /**
      * @param list<array{field: string, message: string}> $errors
+     * @param callable(string): string $textOf the resolved text of a key
      * @return list<FormListControl>
      */
-    private function parseControls(string $text, string $locale, array &$errors): array
+    private function parseControls(string $text, callable $textOf, array &$errors): array
     {
         $items = $this->decodeList($text, 'list_controls', FormListConfig::MAX_CONTROLS, $errors);
         $controls = [];
@@ -552,12 +543,12 @@ class FormListConfigReader extends BaseService
                 $fromData = true;
             }
             if (array_key_exists('options', $item)) {
-                $options = $this->parseOptions($item['options'], $locale, $errors);
+                $options = $this->parseOptions($item['options'], $id, $textOf, $errors);
                 if ($options === null) {
                     return [];
                 }
             }
-            $control = new FormListControl($id, $type, $field, $this->label($item['label'] ?? '', $locale, 'list_controls', $errors), $options, $fromData, $match);
+            $control = new FormListControl($id, $type, $field, $this->limit($textOf(TextKey::item('list_controls', $id)), self::MAX_LABEL_LENGTH), $options, $fromData, $match);
             if (!$control->usesChoices() && ($options !== null || $fromData)) {
                 $errors[] = ['field' => 'list_controls', 'message' => sprintf('Only select controls have choices ("%s").', $id)];
 
@@ -571,9 +562,10 @@ class FormListConfigReader extends BaseService
 
     /**
      * @param list<array{field: string, message: string}> $errors
+     * @param callable(string): string $textOf the resolved text of a key
      * @return list<array{value: string, label: string}>|null
      */
-    private function parseOptions(mixed $raw, string $locale, array &$errors): ?array
+    private function parseOptions(mixed $raw, string $controlId, callable $textOf, array &$errors): ?array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > FormListConfig::MAX_CHOICES) {
             $errors[] = ['field' => 'list_controls', 'message' => sprintf('Choices are a list of at most %d entries.', FormListConfig::MAX_CHOICES)];
@@ -582,8 +574,8 @@ class FormListConfigReader extends BaseService
         }
         $options = [];
         foreach ($raw as $option) {
-            if (!is_array($option) || !is_scalar($option['value'] ?? null) || !$this->onlyKeys($option, ['value', 'label'], 'list_controls', $errors)) {
-                $errors[] = ['field' => 'list_controls', 'message' => 'A choice has a value and an optional label.'];
+            if (!is_array($option) || !is_scalar($option['value'] ?? null) || !$this->onlyKeys($option, ['value'], 'list_controls', $errors)) {
+                $errors[] = ['field' => 'list_controls', 'message' => 'A choice has a value (its label is a text of the choice).'];
 
                 return null;
             }
@@ -593,7 +585,7 @@ class FormListConfigReader extends BaseService
 
                 return null;
             }
-            $label = $this->label($option['label'] ?? '', $locale, 'list_controls', $errors);
+            $label = $this->limit($textOf(TextKey::item('list_controls', $controlId) . '.option.' . TextKey::segment($optionValue)), self::MAX_LABEL_LENGTH);
             $options[] = ['value' => $optionValue, 'label' => $label === '' ? $optionValue : $label];
         }
 
@@ -602,9 +594,10 @@ class FormListConfigReader extends BaseService
 
     /**
      * @param list<array{field: string, message: string}> $errors
+     * @param callable(string): string $textOf the resolved text of a key
      * @return list<FormListQuickAction>
      */
-    private function parseQuickActions(string $text, string $locale, array &$errors): array
+    private function parseQuickActions(string $text, callable $textOf, array &$errors): array
     {
         $items = $this->decodeList($text, 'quick_actions', FormListConfig::MAX_QUICK_ACTIONS, $errors);
         $actions = [];
@@ -626,15 +619,15 @@ class FormListConfigReader extends BaseService
             }
             $seen[$id] = true;
 
-            $label = $this->label($item['label'] ?? '', $locale, 'quick_actions', $errors);
+            // The label is a text of the item; a language without one shows the id, as a choice shows its value
+            $label = $this->limit($textOf(TextKey::item('quick_actions', $id)), self::MAX_LABEL_LENGTH);
             if ($label === '') {
-                $errors[] = ['field' => 'quick_actions', 'message' => sprintf('The quick action "%s" needs a label.', $id)];
-
-                return [];
+                $label = $id;
             }
             $confirm = null;
-            if (isset($item['confirm']) && $item['confirm'] !== '') {
-                $confirm = $this->limit($this->label($item['confirm'], $locale, 'quick_actions', $errors), self::MAX_CONFIRM_LENGTH);
+            $confirmText = $textOf(TextKey::item('quick_actions', $id, 'confirm'));
+            if ($confirmText !== '') {
+                $confirm = $this->limit($confirmText, self::MAX_CONFIRM_LENGTH);
             }
 
             $set = $item['set'] ?? null;
@@ -665,7 +658,7 @@ class FormListConfigReader extends BaseService
                 try {
                     $when = DataFilterJson::parse($item['when']);
                 } catch (DataQueryException $e) {
-                    $errors[] = ['field' => 'quick_actions', 'message' => sprintf('The condition of "%s": %s', $id, $e->getMessage())];
+                    $errors[] = ['field' => 'quick_actions', 'message' => sprintf('The condition of "%s": %s', $id, $e->displayText())];
 
                     return [];
                 }
@@ -698,7 +691,7 @@ class FormListConfigReader extends BaseService
         try {
             $group = DataFilterJson::parse($decoded);
         } catch (DataQueryException $e) {
-            $errors[] = ['field' => $field, 'message' => $e->getMessage()];
+            $errors[] = ['field' => $field, 'message' => $e->displayText()];
 
             return new DataFilterGroup();
         }
@@ -728,34 +721,6 @@ class FormListConfigReader extends BaseService
         return !DataQueryExpressions::isRowField($field) || in_array($field, self::VISIBLE_ROW_FIELDS, true);
     }
 
-    /**
-     * A text that is either one string or a map from language code to string.
-     *
-     * @param list<array{field: string, message: string}> $errors
-     */
-    private function label(mixed $raw, string $locale, string $field, array &$errors): string
-    {
-        if (is_string($raw)) {
-            return $this->limit($raw, self::MAX_LABEL_LENGTH);
-        }
-        if (is_array($raw) && $raw !== [] && !array_is_list($raw)) {
-            $language = strtolower((string) preg_replace('/[-_].*$/', '', $locale));
-            $candidates = [$locale, strtolower($locale), $language, 'en'];
-            foreach ($candidates as $candidate) {
-                if (isset($raw[$candidate]) && is_string($raw[$candidate])) {
-                    return $this->limit($raw[$candidate], self::MAX_LABEL_LENGTH);
-                }
-            }
-            $first = reset($raw);
-
-            return is_string($first) ? $this->limit($first, self::MAX_LABEL_LENGTH) : '';
-        }
-        if ($raw !== null && $raw !== []) {
-            $errors[] = ['field' => $field, 'message' => 'A label is a text or a text per language.'];
-        }
-
-        return '';
-    }
 
     /**
      * @param list<array{field: string, message: string}> $errors

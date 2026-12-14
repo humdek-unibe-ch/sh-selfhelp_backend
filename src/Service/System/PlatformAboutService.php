@@ -53,11 +53,11 @@ class PlatformAboutService
     /** The permission that unlocks exact versions. */
     public const DETAIL_PERMISSION = 'admin.system.read';
 
-    private const PRODUCT_NAME = 'SelfHelp';
+    private const PRODUCT_NAME = 'TPF Workbench';
 
     /**
      * @param string $symfonyVersion the version of the running Symfony framework (the container parameter
-     *                               `selfhelp.symfony_version`, set from the framework's own constant)
+     *                               `tpfwb.symfony_version`, set from the framework's own constant)
      * @param object|null $redis the Redis connection the cache already uses
      *                           (`\Redis`, a Predis client, ...); only asked for `INFO server`
      */
@@ -69,7 +69,7 @@ class PlatformAboutService
         private readonly LoggerInterface $logger,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
-        #[Autowire('%selfhelp.symfony_version%')]
+        #[Autowire('%tpfwb.symfony_version%')]
         private readonly string $symfonyVersion,
         #[Autowire(service: 'cache.default_redis_provider')]
         private readonly ?object $redis = null,

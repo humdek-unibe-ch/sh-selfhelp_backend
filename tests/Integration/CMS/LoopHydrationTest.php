@@ -14,7 +14,6 @@ use App\Entity\Group;
 use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Entity\SectionsHierarchy;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
@@ -93,15 +92,15 @@ final class LoopHydrationTest extends QaWebTestCase
         $loopSection = $this->pages->createSection($keyword . '_holder', 'loop');
         $this->pages->linkSectionToPage($page, $loopSection, 10);
         if ($loopJson !== '') {
-            // `loop` is a property field (display=0), stored under language 1.
+            // `loop` is a property field (not translatable): one value, the language does not matter.
             $this->setSectionField($loopSection, 'loop', $loopJson, 1);
         }
 
         $itemSection = $this->pages->createSection($keyword . '_item', 'text');
         $this->linkChild($loopSection, $itemSection);
         // `text` is a content field; cover both seeded content languages.
+        $this->setSectionField($itemSection, 'text', '{{title}}', 1);
         $this->setSectionField($itemSection, 'text', '{{title}}', 2);
-        $this->setSectionField($itemSection, 'text', '{{title}}', 3);
 
         $this->pages->invalidatePageScopedCaches();
 
@@ -169,18 +168,7 @@ final class LoopHydrationTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content, int $languageId): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find($languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content, $languageId);
     }
 
     private function subjectGroup(): Group

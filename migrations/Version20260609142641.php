@@ -65,7 +65,7 @@ final class Version20260609142641 extends AbstractMigration
                 addslashes($route['route_name']),
                 addslashes($route['path']),
                 $route['controller'],
-                "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')",
+                "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')",
             ));
             $this->addSql(sprintf(
                 "INSERT IGNORE INTO `rel_api_routes_permissions` (`id_api_routes`, `id_permissions`) SELECT ar.id, p.id FROM `api_routes` ar JOIN `permissions` p ON p.name = 'admin.plugins.execute' WHERE ar.route_name = '%s' AND ar.version = 'v1'",

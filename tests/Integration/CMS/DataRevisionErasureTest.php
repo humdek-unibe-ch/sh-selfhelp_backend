@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS;
 
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\DataRevision\DataRevisionErasureService;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -138,11 +139,11 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         // ... and the third person's record keeps its content and history, only the name is detached.
         self::assertSame(2, $this->revisionCount($otherRecord));
         self::assertSame(2, $this->versionOf($otherRecord));
-        $edit = $this->db->fetchAssociative("SELECT id_users, id_impersonating_users FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 2", ['id' => $otherRecord]);
+        $edit = $this->db->fetchAssociative("SELECT id_users, id_impersonating_users FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = 2", ['id' => $otherRecord]);
         self::assertIsArray($edit);
         self::assertNull($edit['id_users'], 'The erased person is no longer named on the history of somebody else\'s record.');
-        self::assertSame('other, edited by the owner', $this->revisions->stateAt($otherRecord, 2)['title|1']->value, 'What they wrote stays: it belongs to the other record.');
-        self::assertSame('other', $this->revisions->stateAt($otherRecord, 1)['title|1']->value);
+        self::assertSame('other, edited by the owner', $this->revisions->stateAt($otherRecord, 2)['title|0']->value, 'What they wrote stays: it belongs to the other record.');
+        self::assertSame('other', $this->revisions->stateAt($otherRecord, 1)['title|0']->value);
     }
 
     public function testAFileThatASurvivingValueStillNamesIsNotDeleted(): void
@@ -222,8 +223,8 @@ final class DataRevisionErasureTest extends QaKernelTestCase
         self::assertSame(2, $this->versionOf($recordId));
         self::assertNull($this->revisionActor($recordId, 2));
         self::assertSame('by editor', $this->currentValue($recordId, 'title'));
-        self::assertSame('by editor', $this->revisions->stateAt($recordId, 2)['title|1']->value);
-        self::assertSame('by owner', $this->revisions->stateAt($recordId, 1)['title|1']->value);
+        self::assertSame('by editor', $this->revisions->stateAt($recordId, 2)['title|0']->value);
+        self::assertSame('by owner', $this->revisions->stateAt($recordId, 1)['title|0']->value);
     }
 
     public function testDeletingATableKeepsItsHistoryAndFilesAndErasingItRemovesThemAndNothingOfOtherTables(): void
@@ -323,7 +324,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
      */
     private function newUser(string $name): array
     {
-        $email = sprintf('qa.erase.%s@selfhelp.test', $name);
+        $email = sprintf('qa.erase.%s@tpfwb.test', $name);
         $user = $this->users->createUser($email, 'qa_erase_' . $name);
 
         return [(int) $user->getId(), $email];
@@ -417,13 +418,13 @@ final class DataRevisionErasureTest extends QaKernelTestCase
 
     private function revisionCount(int $recordId): int
     {
-        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId]);
+        return $this->scalarCount("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId]);
     }
 
     private function changeCount(int $recordId): int
     {
         return $this->scalarCount(
-            "SELECT COUNT(*) FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions WHERE rv.kind = 'record' AND rv.item_id = :id",
+            "SELECT COUNT(*) FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions WHERE rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND rv.item_id = :id",
             ['id' => $recordId],
         );
     }
@@ -432,7 +433,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
     {
         return $this->scalarCount(
             'SELECT COUNT(*) FROM revision_changes ch JOIN revisions rv ON rv.id = ch.id_revisions'
-            . " WHERE rv.kind = 'record' AND rv.item_id = :id AND ch.path = :key",
+            . " WHERE rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND rv.item_id = :id AND ch.path = :key",
             ['id' => $recordId, 'key' => $fieldKey],
         );
     }
@@ -444,7 +445,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
 
     private function revisionActor(int $recordId, int $version): ?int
     {
-        $actor = $this->db->fetchOne("SELECT id_users FROM revisions WHERE kind = 'record' AND item_id = :id AND version = :v", ['id' => $recordId, 'v' => $version]);
+        $actor = $this->db->fetchOne("SELECT id_users FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = :v", ['id' => $recordId, 'v' => $version]);
 
         return $actor === null || $actor === false ? null : $this->asInt($actor);
     }
@@ -452,7 +453,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
     private function currentValue(int $recordId, string $fieldKey): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols dc ON dc.id = c.id_data_cols WHERE c.id_data_rows = :id AND dc.field_key = :k AND c.id_languages IS NULL',
             ['id' => $recordId, 'k' => $fieldKey],
         );
 

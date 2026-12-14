@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * A plugin's listener for the read-only domain events of contract C24
  * (`record.saved`, `record.deleted`, `user.created`, `user.deleted`,
  * `page.published`). A service that implements it is tagged
- * `selfhelp.plugin.domain_event_listener` automatically.
+ * `tpfwb.plugin.domain_event_listener` automatically.
  *
  * {@see PluginDomainEventDispatcher} calls {@see handle()} once per change,
  * after the commit, and only when the plugin is enabled and its manifest
@@ -34,7 +34,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 interface PluginDomainEventListenerInterface
 {
     /** The container tag the dispatcher collects. */
-    public const TAG = 'selfhelp.plugin.domain_event_listener';
+    public const TAG = 'tpfwb.plugin.domain_event_listener';
 
     /** The manifest id of the plugin this listener belongs to. */
     public function pluginId(): string;

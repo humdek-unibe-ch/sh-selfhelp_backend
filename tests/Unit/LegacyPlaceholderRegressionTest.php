@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  *   - `docs/archive/` is allowed to keep historical references (including this
  *     plan), and `migrations/` seed copy is the install baseline (changed only
  *     via a follow-up migration, not policed here).
- *   - `@link` / `@param` PHPDoc tags and `@media` / `@selfhelp/*` are never
+ *   - `@link` / `@param` PHPDoc tags and `@media` / `@tpfwb/*` are never
  *     matched because they are not in the token alternation.
  */
 final class LegacyPlaceholderRegressionTest extends TestCase

@@ -16,6 +16,7 @@ use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\InteractsWithActionPlanning;
 use App\Tests\Support\InteractsWithTranslations;
 use App\Tests\Support\QaKernelTestCase;
+use App\Util\ActionConfig;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -187,8 +188,8 @@ final class TranslationReaderTest extends QaKernelTestCase
             $units[] = $entry['unit_id'];
         }
 
-        self::assertSame(['action', 'action', 'navigation_item', 'page', 'page', 'page', 'page', 'record'], $kinds, 'Alphabetical by kind.');
-        self::assertSame(['qa_tf_rd_ord', 'qa_tf_rd_ord', 'qa_tf_rd_ord_a', 'qa_tf_rd_ord_a'], $pageLabels, 'Within a kind by item label.');
+        self::assertSame(['action', 'action', 'navigation_item', 'page', 'page', 'record', 'section', 'section'], $kinds, 'Alphabetical by kind.');
+        self::assertSame(['qa_tf_rd_ord', 'qa_tf_rd_ord_a'], $pageLabels, 'Within a kind by item label.');
         self::assertCount(8, array_unique($units));
 
         $again = [];
@@ -224,7 +225,8 @@ final class TranslationReaderTest extends QaKernelTestCase
         $this->worlds('flt');
 
         $pages = $this->marked('all', 'page');
-        self::assertSame(2, $pages['total']);
+        self::assertSame(1, $pages['total'], 'A page has its title; the text of its section is a section text.');
+        self::assertSame(1, $this->marked('all', 'section')['total']);
         $perPage = $this->marked('all', null, 2, 2);
         self::assertSame(6, $perPage['total'], 'The total is the number of matching texts, not of the page.');
         self::assertSame(2, $perPage['page']);
@@ -232,7 +234,7 @@ final class TranslationReaderTest extends QaKernelTestCase
         self::assertCount(2, $perPage['entries']);
 
         $byLabel = $this->reader()->entries(self::TARGET, 'page', 'all', 'qa_tf_rd_flt', 1, 100);
-        self::assertSame(2, $byLabel['total'], 'The query also matches the label of the item.');
+        self::assertSame(1, $byLabel['total'], 'The query also matches the label of the item.');
         $none = $this->reader()->entries(self::TARGET, null, 'all', 'qa-no-such-text', 1, 100);
         self::assertSame(0, $none['total']);
         self::assertSame([], $none['entries']);
@@ -250,9 +252,15 @@ final class TranslationReaderTest extends QaKernelTestCase
         self::assertSame([], $this->byUnit($this->marked()), 'A page or a record that is marked deleted has no texts to translate.');
     }
 
-    public function testTheTargetMustBeARealLanguageThatIsNotTheDefault(): void
+    public function testTheTargetMustBeARealLanguageAndTheDefaultLanguageListsOnlyTheGlobalValuesAndTheSystemTexts(): void
     {
-        foreach ([1, self::SOURCE, 99999] as $languageId) {
+        $this->pageWorld('qa_tf_rd_default', 'Seite ' . self::MARK, 'Text ' . self::MARK);
+        $default = $this->reader()->entries(self::SOURCE, null, 'all', null, 1, 200);
+        foreach ($default['entries'] as $entry) {
+            self::assertContains($entry['kind'], ['global', 'system'], 'The default language is a target only for the global values and the system texts.');
+        }
+
+        foreach ([0, 99999] as $languageId) {
             try {
                 $this->reader()->entries($languageId, null, 'missing', null, 1, 25);
                 self::fail('Language ' . $languageId . ' must be refused.');
@@ -315,6 +323,43 @@ final class TranslationReaderTest extends QaKernelTestCase
         $entries = $this->byUnit($this->marked());
         self::assertEqualsCanonicalizing([$other['title'], $other['text']], array_keys($entries));
         self::assertFalse($entries[$other['title']]['can_update'], 'The grant on the page says read only.');
+    }
+
+    public function testTheTextsOfARandomizedActionAreHiddenFromACallerWhoMayNotSeeItsArms(): void
+    {
+        $blocks = [];
+        $texts = [];
+        foreach (['a', 'b'] as $letter) {
+            $block = 'qarblindblk' . $letter . '0001';
+            $job = 'qarblindjob' . $letter . '0001';
+            $blocks[] = $this->block($block, [$this->keyedEmailJob($block, $job)]);
+            $texts = [...$texts, ...$this->texts($block, $job, 'Betreff ' . self::MARK . ' ' . $letter, 'Text ' . self::MARK . ' ' . $letter)];
+        }
+        $created = $this->asAdmin()->createAction([
+            'name' => 'qa_tf_rd_blind',
+            'id_action_trigger_types' => $this->triggerTypeId('finished'),
+            'id_data_tables' => $this->tableId(),
+            'config' => $this->config($blocks, [
+                ActionConfig::RANDOMIZE => true,
+                ActionConfig::RANDOMIZER => [ActionConfig::RANDOMIZER_RANDOM_ELEMENTS => 1],
+            ]),
+            'translations' => $texts,
+        ]);
+        $actionId = self::coerceInt($created['id']);
+
+        $permissions = ['admin.access', 'admin.action.read'];
+        $blind = $this->persona('tf_blind', $permissions);
+        $sighted = $this->persona('tf_sighted', [...$permissions, 'admin.action.arms.read']);
+        foreach ([$blind, $sighted] as $persona) {
+            $this->grants()->grantActionAccess($persona['role'], $actionId, DataAccessSecurityService::PERMISSION_READ);
+            $this->service(DataAccessSecurityService::class)->invalidateUserPermissions((int) $persona['user']->getId());
+        }
+
+        $this->actAs($blind['user']);
+        self::assertSame([], $this->marked()['entries'], 'Without admin.action.arms.read the texts of the arms are not listed.');
+
+        $this->actAs($sighted['user']);
+        self::assertCount(4, $this->marked()['entries'], 'With the right the subject and the body of both arms are listed.');
     }
 
     public function testTheHashOfAValueIsTheSha256OfItsExactBytes(): void

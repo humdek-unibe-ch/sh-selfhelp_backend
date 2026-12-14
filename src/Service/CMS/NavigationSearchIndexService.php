@@ -10,6 +10,7 @@ namespace App\Service\CMS;
 use App\Entity\Page;
 use App\Entity\PageSearchIndex;
 use App\Repository\LanguageRepository;
+use App\Repository\LookupCodeSql;
 use App\Repository\PageRepository;
 use App\Repository\PageSearchIndexRepository;
 use App\Service\Core\BaseService;
@@ -54,7 +55,7 @@ class NavigationSearchIndexService extends BaseService
             return;
         }
 
-        $languages = $this->languageRepository->findAll();
+        $languages = $this->languageRepository->findLiveLanguages();
         foreach ($languages as $language) {
             $languageId = (int) $language->getId();
             $projection = $this->buildProjectionForPage($pageId, $languageId);
@@ -207,27 +208,28 @@ class NavigationSearchIndexService extends BaseService
     {
         $connection = $this->entityManager->getConnection();
 
-        $titleSql = <<<'SQL'
-            SELECT pft.content
-            FROM pages_fields_translation pft
-            INNER JOIN fields f ON f.id = pft.id_fields
-            WHERE pft.id_pages = :pageId
-              AND pft.id_languages = :langId
-              AND f.display = 1
-              AND f.name IN ('title', 'name')
-            ORDER BY FIELD(f.name, 'title', 'name')
+        $pageKind = LookupCodeSql::textOwnerKindId("'page'");
+        $sectionKind = LookupCodeSql::textOwnerKindId("'section'");
+
+        $titleSql = <<<SQL
+            SELECT t.content
+            FROM texts t
+            WHERE t.id_text_owner_kinds = {$pageKind}
+              AND t.owner_id = :pageId
+              AND t.id_languages = :langId
+              AND t.text_key IN ('title', 'name')
+            ORDER BY FIELD(t.text_key, 'title', 'name')
             LIMIT 1
             SQL;
         $title = $connection->fetchOne($titleSql, ['pageId' => $pageId, 'langId' => $languageId]);
 
-        $descriptionSql = <<<'SQL'
-            SELECT pft.content
-            FROM pages_fields_translation pft
-            INNER JOIN fields f ON f.id = pft.id_fields
-            WHERE pft.id_pages = :pageId
-              AND pft.id_languages = :langId
-              AND f.display = 1
-              AND f.name IN ('description', 'meta_description')
+        $descriptionSql = <<<SQL
+            SELECT t.content
+            FROM texts t
+            WHERE t.id_text_owner_kinds = {$pageKind}
+              AND t.owner_id = :pageId
+              AND t.id_languages = :langId
+              AND t.text_key IN ('description', 'meta_description')
             LIMIT 1
             SQL;
         $description = $connection->fetchOne($descriptionSql, ['pageId' => $pageId, 'langId' => $languageId]);
@@ -238,17 +240,15 @@ class NavigationSearchIndexService extends BaseService
         ));
 
         $bodySql = <<<SQL
-            SELECT sft.content
-            FROM sections_fields_translation sft
-            INNER JOIN fields f ON f.id = sft.id_fields
-            INNER JOIN sections s ON s.id = sft.id_sections
-            INNER JOIN rel_pages_sections ps ON ps.id_sections = s.id
-            WHERE ps.id_pages = :pageId
-              AND sft.id_languages = :langId
-              AND f.display = 1
-              AND f.name NOT IN ({$excluded})
-              AND sft.content IS NOT NULL
-              AND TRIM(sft.content) <> ''
+            SELECT t.content
+            FROM texts t
+            INNER JOIN rel_pages_sections ps ON ps.id_sections = t.owner_id
+            WHERE t.id_text_owner_kinds = {$sectionKind}
+              AND ps.id_pages = :pageId
+              AND t.id_languages = :langId
+              AND t.text_key NOT IN ({$excluded})
+              AND t.content IS NOT NULL
+              AND TRIM(t.content) <> ''
             SQL;
         /** @var list<scalar|null> $bodyRows */
         $bodyRows = $connection->fetchFirstColumn($bodySql, ['pageId' => $pageId, 'langId' => $languageId]);

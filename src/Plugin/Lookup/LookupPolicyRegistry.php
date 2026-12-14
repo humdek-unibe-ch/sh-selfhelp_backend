@@ -56,6 +56,9 @@ final class LookupPolicyRegistry
         LookupService::ACTION_TRIGGER_TYPES => LookupExtensionPolicy::CLOSED,
         LookupService::AUDIT_ACTIONS => LookupExtensionPolicy::CLOSED,
         LookupService::PERMISSION_RESULTS => LookupExtensionPolicy::CLOSED,
+        // The host derives the `res:<type>` rows from a plugin's resource types; a manifest never declares them
+        LookupService::TEXT_OWNER_KINDS => LookupExtensionPolicy::CLOSED,
+        LookupService::REVISION_KINDS => LookupExtensionPolicy::CLOSED,
 
         // --- Core, plugin-extendable ---
         // A plugin adds its own data-access resource type (e.g. a survey) so roles

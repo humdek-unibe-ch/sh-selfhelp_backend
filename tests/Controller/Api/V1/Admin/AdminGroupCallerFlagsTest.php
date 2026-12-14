@@ -29,8 +29,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AdminGroupCallerFlagsTest extends QaWebTestCase
 {
-    private const FULL_EMAIL = 'qa.group.flags.full@selfhelp.test';
-    private const READ_ONLY_RIGHTS_EMAIL = 'qa.group.flags.readrights@selfhelp.test';
+    private const FULL_EMAIL = 'qa.group.flags.full@tpfwb.test';
+    private const READ_ONLY_RIGHTS_EMAIL = 'qa.group.flags.readrights@tpfwb.test';
     private const GROUPS_URI = '/cms-api/v1/admin/groups?pageSize=100&search=qa_group_flags_';
 
     protected function setUp(): void

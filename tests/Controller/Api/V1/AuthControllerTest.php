@@ -15,6 +15,10 @@ use App\Entity\User;
 use App\Entity\Users2faCode;
 use App\Entity\UsersGroup;
 use App\Security\JWTService;
+use App\Service\Auth\UserDataService;
+use App\Service\Cache\Core\CacheService;
+use App\Service\Text\TextStore;
+use App\Tests\Support\InteractsWithCmsDefaultLanguage;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
@@ -38,6 +42,11 @@ use Symfony\Contracts\Cache\CacheInterface;
 #[TestGroup('security')]
 final class AuthControllerTest extends QaWebTestCase
 {
+    use InteractsWithCmsDefaultLanguage;
+
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
+
     /**
      * A token blacklisted by a logout test escapes the DAMA transaction (the
      * blacklist lives in the Redis-backed cache.app pool). Because two logins
@@ -58,6 +67,7 @@ final class AuthControllerTest extends QaWebTestCase
             }
             $this->tokenToUnblacklist = null;
         }
+        $this->forgetCmsDefaultLanguageCaches();
 
         parent::tearDown();
     }
@@ -167,7 +177,86 @@ final class AuthControllerTest extends QaWebTestCase
 
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
         $this->assertEnvelope401($verify);
-        self::assertSame('Invalid or expired verification code', $this->coerceString($verify['error'] ?? ''));
+        self::assertSame('invalid_verification_code', $this->coerceString($verify['error'] ?? ''));
+        self::assertSame('Invalid or expired verification code', $this->coerceString($verify['message'] ?? ''));
+    }
+
+    public function testLoginRefusedInRequestedLanguage(): void
+    {
+        $this->overrideInvalidCredentialsInGerman();
+
+        $envelope = $this->jsonRequest('POST', '/cms-api/v1/auth/login?language_id=' . self::GERMAN, [
+            'email' => QaBaselineFixture::QA_ADMIN_EMAIL,
+            'password' => 'definitely-not-the-qa-password',
+        ]);
+
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+        self::assertSame('invalid_credentials', $envelope['error'] ?? null);
+        self::assertSame('Ungültige Anmeldedaten', $envelope['message'] ?? null);
+        self::assertSame('server.auth.invalid_credentials', $this->asArray($envelope['meta'] ?? [])['message_key'] ?? null);
+    }
+
+    public function testLoginRefusedInDefaultLanguage(): void
+    {
+        $this->overrideInvalidCredentialsInGerman();
+
+        $envelope = $this->jsonRequest('POST', '/cms-api/v1/auth/login', [
+            'email' => QaBaselineFixture::QA_ADMIN_EMAIL,
+            'password' => 'definitely-not-the-qa-password',
+        ]);
+
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+        self::assertSame('invalid_credentials', $envelope['error'] ?? null);
+        self::assertSame('Invalid credentials', $envelope['message'] ?? null);
+    }
+
+    public function testRefusedFormSaveIsInTheSignedInUsersLanguage(): void
+    {
+        $this->writeCmsDefaultLanguage(self::ENGLISH);
+        $texts = static::getContainer()->get(TextStore::class);
+        self::assertInstanceOf(TextStore::class, $texts);
+        $texts->write(TextStore::OWNER_SYSTEM, 0, 'server.page.not_found', self::GERMAN, 'Seite nicht gefunden');
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $user = $em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_USER_EMAIL]);
+        self::assertInstanceOf(User::class, $user);
+        $userId = (int) $user->getId();
+        $userData = static::getContainer()->get(UserDataService::class);
+        self::assertInstanceOf(UserDataService::class, $userData);
+        $cache = static::getContainer()->get(CacheService::class);
+        self::assertInstanceOf(CacheService::class, $cache);
+
+        try {
+            // A signed-in request first caches the user, as earlier requests of a session do.
+            $token = $this->loginAsQaUser();
+            $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/auth/user-data', null, $token));
+
+            // The signed-in user is read from the user cache: change the language through the service that clears it.
+            $userData->setUserLanguage($user, self::GERMAN);
+
+            $envelope = $this->jsonRequest('POST', '/cms-api/v1/forms/submit', [
+                'page_id' => 999999,
+                'section_id' => 999999,
+                'form_data' => ['qa_field' => 'qa value'],
+            ], $token);
+
+            self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+            self::assertSame('page_not_found', $envelope['error'] ?? null);
+            self::assertSame('Seite nicht gefunden', $envelope['message'] ?? null, 'No language_id: the user\'s language.');
+            self::assertSame('server.page.not_found', $this->asArray($envelope['meta'] ?? [])['message_key'] ?? null);
+        } finally {
+            // The rollback restores the row, not the cache: later tests must not read the German user.
+            $cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
+        }
+    }
+
+    private function overrideInvalidCredentialsInGerman(): void
+    {
+        $this->writeCmsDefaultLanguage(self::ENGLISH);
+        $texts = static::getContainer()->get(TextStore::class);
+        self::assertInstanceOf(TextStore::class, $texts);
+        $texts->write(TextStore::OWNER_SYSTEM, 0, 'server.auth.invalid_credentials', self::GERMAN, 'Ungültige Anmeldedaten');
     }
 
     #[TestGroup('refresh_token')]
@@ -262,22 +351,22 @@ final class AuthControllerTest extends QaWebTestCase
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $this->assertEnvelope400($envelope);
-        self::assertStringContainsString('Invalid language ID', $this->coerceString($envelope['error'] ?? ''));
+        self::assertSame('invalid_language', $this->coerceString($envelope['error'] ?? ''));
+        self::assertSame('Invalid language ID', $this->coerceString($envelope['message'] ?? ''));
     }
 
-    public function testSetLanguageIndependentIdIsRejected(): void
+    public function testSetLanguageBelowOneIsRejectedAndTheLanguageStays(): void
     {
         $token = $this->loginAsQaAdmin();
         $before = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/auth/user-data', null, $token));
         $language = is_array($before['language'] ?? null) ? $before['language'] : [];
         $previous = self::coerceInt($language['id'] ?? null);
-        self::assertNotSame(1, $previous);
+        self::assertGreaterThan(0, $previous);
 
-        $envelope = $this->jsonRequest('POST', '/cms-api/v1/auth/set-language', ['language_id' => 1], $token);
+        $envelope = $this->jsonRequest('POST', '/cms-api/v1/auth/set-language', ['language_id' => 0], $token);
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
         $this->assertEnvelope400($envelope);
-        self::assertStringContainsString('language-independent', $this->coerceString($envelope['error'] ?? ''));
 
         $after = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/auth/user-data', null, $token));
         $afterLanguage = is_array($after['language'] ?? null) ? $after['language'] : [];

@@ -177,6 +177,12 @@ final class ChangeNoticeService
         $this->notifier->notify([$this->topics->syncPublicTopic()], [SyncTag::GLOBAL_VALUES]);
     }
 
+    /** The system texts changed for everybody: clients refetch `GET /texts/{audience}`. */
+    public function systemTextsChanged(): void
+    {
+        $this->notifier->notify([$this->topics->syncPublicTopic()], [SyncTag::TEXTS]);
+    }
+
     /** An asset was changed or removed (F121): the people who manage it. */
     public function assetChanged(int $assetId): void
     {

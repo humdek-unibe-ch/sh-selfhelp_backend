@@ -57,9 +57,9 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         $jobId = $this->scheduler->scheduleDirectEmailJob(
             [
                 'subject' => 'qa_direct_email_subject',
-                'from_email' => 'qa_from@selfhelp.test',
+                'from_email' => 'qa_from@tpfwb.test',
                 'from_name' => 'QA',
-                'recipient_emails' => ['qa_to@selfhelp.test'],
+                'recipient_emails' => ['qa_to@tpfwb.test'],
                 'body' => 'qa direct email body',
                 'is_html' => false,
                 'attachments' => [],
@@ -148,7 +148,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
                 'recipient_emails' => (string) $user->getEmail(),
                 'subject' => 'QA required system email',
                 'body' => 'QA required system body',
-                'from_email' => 'qa-noreply@selfhelp.test',
+                'from_email' => 'qa-noreply@tpfwb.test',
                 'from_name' => 'QA',
                 'is_html' => false,
                 'delivery_policy' => LookupService::SCHEDULED_JOB_DELIVERY_POLICY_REQUIRED_SYSTEM,
@@ -167,7 +167,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
     }
 
     /**
-     * Issue #29: an external recipient with no linked SelfHelp user has no
+     * Issue #29: an external recipient with no linked TPF Workbench user has no
      * stored preference, so the mail is delivered (status DONE).
      */
     public function testExternalEmailWithNoLinkedUserIsSent(): void
@@ -179,10 +179,10 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
             new \DateTime('now', new \DateTimeZone('UTC')),
             'qa_pref_external_email_job',
             ['email' => [
-                'recipient_emails' => 'qa_external_mailbox@selfhelp.test',
+                'recipient_emails' => 'qa_external_mailbox@tpfwb.test',
                 'subject' => 'QA external email',
                 'body' => 'QA external body',
-                'from_email' => 'qa-noreply@selfhelp.test',
+                'from_email' => 'qa-noreply@tpfwb.test',
                 'from_name' => 'QA',
                 'is_html' => false,
             ]],
@@ -195,7 +195,7 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
         self::assertSame(
             LookupService::SCHEDULED_JOBS_STATUS_DONE,
             $job->getStatus()->getLookupCode(),
-            'An external recipient with no SelfHelp user has no stored preference and must be delivered.'
+            'An external recipient with no TPF Workbench user has no stored preference and must be delivered.'
         );
     }
 
@@ -295,10 +295,10 @@ final class JobSchedulerServiceTest extends QaKernelTestCase
             new \DateTime('now', new \DateTimeZone('UTC')),
             'qa_attachment_email_job',
             ['email' => [
-                'recipient_emails' => 'qa_attachment_mailbox@selfhelp.test',
+                'recipient_emails' => 'qa_attachment_mailbox@tpfwb.test',
                 'subject' => 'QA attachment email',
                 'body' => 'QA attachment body',
-                'from_email' => 'qa-noreply@selfhelp.test',
+                'from_email' => 'qa-noreply@tpfwb.test',
                 'from_name' => 'QA',
                 'is_html' => false,
                 'attachments' => $attachments,

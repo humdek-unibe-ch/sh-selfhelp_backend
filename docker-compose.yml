@@ -32,7 +32,7 @@ services:
   # See README.md "Cache (Redis)" for the full operational guide.
   redis:
     image: redis:7-alpine
-    container_name: selfhelp_redis
+    container_name: tpfwb_redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -51,7 +51,7 @@ services:
     build:
       context: .
       dockerfile: docker/scheduler/Dockerfile
-    container_name: selfhelp_scheduler
+    container_name: tpfwb_scheduler
     restart: unless-stopped
     working_dir: /app
     depends_on:
@@ -112,7 +112,7 @@ services:
   # See README.md "Real-time push (Mercure)" for the full operational guide.
   mercure:
     image: dunglas/mercure:v0.16
-    container_name: selfhelp_mercure
+    container_name: tpfwb_mercure
     restart: unless-stopped
     environment:
       # Caddyfile entry point.

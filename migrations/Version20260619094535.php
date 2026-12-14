@@ -18,7 +18,7 @@ use Doctrine\Migrations\AbstractMigration;
  * missing). Decision register:
  * docs/reference/styles/style-refactoring-recommendations.md (RF-22, RF-23).
  *
- * Every field seeded here is already declared in `@selfhelp/shared` AND read by
+ * Every field seeded here is already declared in `@tpfwb/shared` AND read by
  * a renderer with the exact default copy below, so this is purely additive: it
  * surfaces the fields in the CMS editor (with sensible defaults) without any
  * coupled shared / web / mobile code change.

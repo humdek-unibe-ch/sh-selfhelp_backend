@@ -21,7 +21,7 @@ require_once __DIR__ . '/SeedFilesTrait.php';
  * Inserts the small, low-churn reference rows that everything else
  * depends on (lookup categories, languages, field types, style groups,
  * permissions, roles, role/permission links, page types, groups). The rows
- * live in the SelfHelp 2 seed files `db/seed/<table>.sql`, loaded through
+ * live in the TPF Workbench seed files `db/seed/<table>.sql`, loaded through
  * {@see SeedFilesTrait}.
  *
  * Order rationale:

@@ -12,6 +12,7 @@ namespace App\Service\CMS\Effective;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\LookupService;
+use App\Service\Text\PropertyStore;
 
 /**
  * Builds the {@see EffectiveForm} of a form section from an {@see EffectivePage}:
@@ -214,7 +215,7 @@ class EffectiveFormFactory
     }
 
     /**
-     * The stored content of a field: the property language first, then any language.
+     * The stored value of a property (one value for everybody, no language); empty when it is not set.
      *
      * @param array<string, array<int, string>> $raw
      */
@@ -225,7 +226,7 @@ class EffectiveFormFactory
             return '';
         }
 
-        return $stored[1] ?? $stored[array_key_first($stored)];
+        return $stored[PropertyStore::NO_LANGUAGE] ?? '';
     }
 
     private function number(string $text): ?float

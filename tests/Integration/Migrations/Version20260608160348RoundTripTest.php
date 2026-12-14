@@ -13,7 +13,7 @@ use App\Tests\Support\MigrationRoundTripTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Per-migration round-trip for `Version20260608160348` (SelfHelp Manager MVP):
+ * Per-migration round-trip for `Version20260608160348` (TPF Workbench Manager MVP):
  * creates the `system_update_operations` table, the two `admin.system.*`
  * permissions, the admin role grants, and the four `/admin/system` `api_routes`
  * rows + permission links.

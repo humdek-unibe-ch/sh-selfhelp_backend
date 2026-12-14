@@ -1,0 +1,1093 @@
+# SPDX-FileCopyrightText: 2026 Humdek, University of Bern
+# SPDX-License-Identifier: MPL-2.0
+#
+# Built-in labels the web client draws itself (visitor side). The admin CMS stays English.
+texts:
+  - key: web.form_list.add
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Add entry"
+  - key: web.form_list.empty
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries yet."
+  - key: web.form_list.empty_filtered
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries match your search or filters."
+  - key: web.form_list.search
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Search"
+  - key: web.form_list.search_short
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Type at least 2 characters to search."
+  - key: web.form_list.clear_search
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Clear search"
+  - key: web.form_list.filter_any
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Any"
+  - key: web.form_list.reset_filters
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reset search and filters"
+  - key: web.form_list.confirm_delete
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete this entry? This cannot be undone."
+  - key: web.form_list.loading
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Loading entries"
+  - key: web.form_list.load_failed
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The list could not be loaded."
+  - key: web.form_list.refresh_failed
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The list could not be refreshed. The entries shown may be out of date."
+  - key: web.form_list.retry
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Try again"
+  - key: web.form_list.back_to_list
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Back to the list"
+  - key: web.form_list.view
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "View"
+  - key: web.form_list.edit
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit"
+  - key: web.form_list.delete
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete"
+  - key: web.form_list.history
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "History"
+  - key: web.form_list.details
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Details"
+  - key: web.form_list.cancel
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cancel"
+  - key: web.form_list.close
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Close"
+  - key: web.form_list.entry
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry"
+  - key: web.form_list.edit_title
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit entry"
+  - key: web.form_list.view_title
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry"
+  - key: web.form_list.saved
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry saved."
+  - key: web.form_list.created
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry created."
+  - key: web.form_list.deleted
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Entry deleted."
+  - key: web.form_list.action_done
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Done."
+  - key: web.form_list.discard_title
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Discard your changes?"
+  - key: web.form_list.discard_body
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You have changes that are not saved. If you leave now they are lost."
+  - key: web.form_list.discard_confirm
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Discard changes"
+  - key: web.form_list.keep_editing
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Keep editing"
+  - key: web.form_list.not_found
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This entry no longer exists or you may not open it."
+  - key: web.form_list.no_form
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list has no form to create or edit entries."
+  - key: web.form_list.not_configured
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list is not configured yet."
+  - key: web.form_list.cannot_edit
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not edit this entry."
+  - key: web.form_list.conflict_title
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Someone else changed this entry"
+  - key: web.form_list.conflict_body
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your changes were not saved, and what you typed is still in the form."
+  - key: web.form_list.conflict_review
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Review what changed"
+  - key: web.form_list.conflict_keep
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Keep my changes and save over theirs"
+  - key: web.form_list.conflict_reload
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Load the latest version"
+  - key: web.form_list.conflict_keep_hint
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your changes will replace the newer version when you press save."
+  - key: web.form_list.conflict_delete_body
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This entry was changed by someone else, so it was not deleted. Reload the list to see the latest version."
+  - key: web.form_list.conflict_reload_list
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reload the list"
+  - key: web.form_list.login_required
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in to see your entries."
+  - key: web.form_list.forbidden
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "You may not use this list."
+  - key: web.form_list.invalid_link
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This link does not describe a valid list state."
+  - key: web.form_list.show_all
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Show the whole list"
+  - key: web.form_list.sort_by
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sort by"
+  - key: web.form_list.previous
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Previous"
+  - key: web.form_list.next
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Next"
+  - key: web.form_list.history_empty
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No earlier versions are available."
+  - key: web.form_list.history_current
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Current version"
+  - key: web.form_list.history_compare
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Compare selected"
+  - key: web.form_list.history_compare_current
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Compare with current"
+  - key: web.form_list.history_restore
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore this version"
+  - key: web.form_list.history_restore_preview
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "What a restore would change"
+  - key: web.form_list.history_restore_confirm
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore"
+  - key: web.form_list.history_restore_only_possible
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Restore only what can be restored"
+  - key: web.form_list.history_blocked_title
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Some fields cannot be restored"
+  - key: web.form_list.history_nothing_to_restore
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The entry already matches this version."
+  - key: web.form_list.history_checks
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Select two versions to compare"
+  - key: web.form_list.history_available_no
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "file no longer available"
+  - key: web.form_list.history_denied
+    format: text
+    audience: web
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The history of this entry is not available to you."
+  - key: web.on_behalf.label
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Enter for a participant"
+  - key: web.on_behalf.myself
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Myself"
+  - key: web.on_behalf.saving_for
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: [name]
+    required_placeholders: []
+    defaults:
+      en-GB: "Saving for {{name}}"
+  - key: web.on_behalf.saved_for
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: [name]
+    required_placeholders: []
+    defaults:
+      en-GB: "Saved for {{name}}."
+  - key: web.on_behalf.empty
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No participants found"
+  - key: web.on_behalf.load_more
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Load more"
+  - key: web.on_behalf.choose_again
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Choose again"
+  - key: web.on_behalf.result_count
+    format: text
+    audience: web
+    group: on_behalf
+    placeholders: [shown, total]
+    required_placeholders: []
+    defaults:
+      en-GB: "{{shown}} of {{total}} participants"
+  - key: web.form_style.alert_success_title
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Success"
+  - key: web.form_style.alert_error_title
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Error"
+  - key: web.form_style.confirm_message
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Are you sure you want to submit?"
+  - key: web.form_style.save
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Save"
+  - key: web.form_style.update
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Update"
+  - key: web.form_style.cancel
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Cancel"
+  - key: web.form_style.field
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Field"
+  - key: web.form_style.missing_required
+    format: text
+    audience: web
+    group: form_style
+    placeholders: [fields]
+    required_placeholders: []
+    defaults:
+      en-GB: "Please fill in the following required fields: {{fields}}"
+  - key: web.form_style.invalid_emails
+    format: text
+    audience: web
+    group: form_style
+    placeholders: [fields]
+    required_placeholders: []
+    defaults:
+      en-GB: "Please enter valid email addresses for: {{fields}}"
+  - key: web.form_style.page_id_required
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Page ID is required for form submission"
+  - key: web.form_style.version_missing
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This entry cannot be saved because the page did not say which version of it you are editing. Reload the page and try again."
+  - key: web.form_style.participant_not_saved
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The participant could not be saved."
+  - key: web.form_style.submit_failed
+    format: text
+    audience: web
+    group: form_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Failed to submit form. Please try again."
+  - key: web.login_style.label_user
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Email/Username"
+  - key: web.login_style.label_password
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Password"
+  - key: web.login_style.label_login
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in"
+  - key: web.login_style.label_password_reset
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Forgot password?"
+  - key: web.login_style.label_register
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Create account"
+  - key: web.login_style.alert_fail
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Invalid email or password."
+  - key: web.login_style.title
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Welcome back!"
+  - key: web.login_style.two_factor_title
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Two-Factor Authentication"
+  - key: web.login_style.two_factor_message
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Please verify your identity"
+  - key: web.login_style.success_title
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Success"
+  - key: web.login_style.success_message
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Successfully logged in"
+  - key: web.login_style.error_title
+    format: text
+    audience: web
+    group: login_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Error"
+  - key: web.not_found_style.title
+    format: text
+    audience: web
+    group: not_found_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Page not found"
+  - key: web.not_found_style.message
+    format: text
+    audience: web
+    group: not_found_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The page you are looking for does not exist or has been moved."
+  - key: web.not_found_style.button_label
+    format: text
+    audience: web
+    group: not_found_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Back to home"
+  - key: web.not_found_style.login_label
+    format: text
+    audience: web
+    group: not_found_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Sign in"
+  - key: web.header_brand.logo_alt
+    format: text
+    audience: web
+    group: header_brand
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your Logo"
+  - key: web.entry_table_style.empty
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries found."
+  - key: web.entry_table_style.date
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Date"
+  - key: web.entry_table_style.sort_by
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: [column]
+    required_placeholders: []
+    defaults:
+      en-GB: "Sort by {{column}}"
+  - key: web.entry_table_style.actions
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Actions"
+  - key: web.entry_table_style.edit_record
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: [id]
+    required_placeholders: []
+    defaults:
+      en-GB: "Edit record {{id}}"
+  - key: web.entry_table_style.delete_record
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: [id]
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete record {{id}}"
+  - key: web.entry_table_style.delete_title
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Delete entry"
+  - key: web.entry_table_style.delete_body
+    format: text
+    audience: web
+    group: entry_table_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This action cannot be undone."
+  - key: web.form_list_style.no_entries
+    format: text
+    audience: web
+    group: form_list_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "No entries."
+  - key: web.form_list_style.version_restored
+    format: text
+    audience: web
+    group: form_list_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Version restored."
+  - key: web.form_list_style.page
+    format: text
+    audience: web
+    group: form_list_style
+    placeholders: [page]
+    required_placeholders: []
+    defaults:
+      en-GB: "Page {{page}}"
+  - key: web.form_list_style.first_page
+    format: text
+    audience: web
+    group: form_list_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "First page"
+  - key: web.form_list_style.last_page
+    format: text
+    audience: web
+    group: form_list_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Last page"
+  - key: web.reset_password_style.label_pw_reset
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Send reset link"
+  - key: web.reset_password_style.alert_success
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "If an account exists for that email, a reset link is on its way. Check your inbox (and your spam folder)."
+  - key: web.reset_password_style.placeholder
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Enter your email address"
+  - key: web.reset_password_style.reset_title
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Set a new password"
+  - key: web.reset_password_style.reset_label_pw
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "New password"
+  - key: web.reset_password_style.reset_pw_placeholder
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Choose a new password"
+  - key: web.reset_password_style.reset_label_pw_confirm
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Confirm new password"
+  - key: web.reset_password_style.reset_pw_confirm_placeholder
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Repeat your new password"
+  - key: web.reset_password_style.reset_label_submit
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Set new password"
+  - key: web.reset_password_style.reset_success_title
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Password updated"
+  - key: web.reset_password_style.reset_alert_success
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your password has been reset."
+  - key: web.reset_password_style.reset_redirect_text
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: [seconds]
+    required_placeholders: []
+    defaults:
+      en-GB: "Redirecting to sign in in {{seconds}}s..."
+  - key: web.reset_password_style.reset_error_invalid_token
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This reset link is invalid or has expired. Please request a new one."
+  - key: web.reset_password_style.reset_error_pw_short
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Your new password must be at least 8 characters long."
+  - key: web.reset_password_style.reset_error_pw_mismatch
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The two passwords do not match."
+  - key: web.reset_password_style.request_title
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Reset password"
+  - key: web.reset_password_style.request_subtitle
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Enter your email address and we will send you a reset link."
+  - key: web.reset_password_style.request_label_email
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Email Address"
+  - key: web.reset_password_style.request_success_title
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Email Sent"
+  - key: web.reset_password_style.label_back_home
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Back to home"
+  - key: web.reset_password_style.label_back_to_login
+    format: text
+    audience: web
+    group: reset_password_style
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "Back to sign in"

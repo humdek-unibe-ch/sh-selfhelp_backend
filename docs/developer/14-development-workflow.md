@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Getting Started
 
-This guide outlines the development workflow for adding features, fixing bugs, and maintaining the SelfHelp Symfony Backend.
+This guide outlines the development workflow for adding features, fixing bugs, and maintaining the TPF Workbench Symfony Backend.
 
 ## Development Process Overview
 
@@ -616,4 +616,4 @@ php bin/console doctrine:migrations:migrate
 
 ---
 
-This development workflow ensures consistency, maintainability, and quality across the SelfHelp Symfony Backend codebase. Always refer to existing implementations for patterns and follow the established conventions.
+This development workflow ensures consistency, maintainability, and quality across the TPF Workbench Symfony Backend codebase. Always refer to existing implementations for patterns and follow the established conventions.

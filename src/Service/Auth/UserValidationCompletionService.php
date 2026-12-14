@@ -49,14 +49,15 @@ class UserValidationCompletionService
         // Validate the token first
         $validationResult = $this->userValidationService->validateToken($userId, $token);
         if (!$validationResult['success']) {
-            $error = $validationResult['error'] ?? null;
+            $messageKey = $validationResult['message_key'] ?? null;
+            $messageKey = is_string($messageKey) ? $messageKey : 'server.validation.token_failed';
 
-            throw new ServiceException(is_scalar($error) ? (string) $error : 'Token validation failed', Response::HTTP_BAD_REQUEST);
+            throw ServiceException::keyed(substr($messageKey, strrpos($messageKey, '.') + 1), $messageKey, Response::HTTP_BAD_REQUEST);
         }
 
         $user = $this->entityManager->getRepository(User::class)->find($userId);
         if (!$user) {
-            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_NOT_FOUND);
         }
 
         $this->entityManager->beginTransaction();

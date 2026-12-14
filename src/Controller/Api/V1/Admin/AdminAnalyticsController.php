@@ -47,8 +47,9 @@ class AdminAnalyticsController extends AbstractController
             return $this->responseFormatter->formatSuccess($summary, 'responses/admin/analytics/analytics_summary');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatError(
-                'Failed to retrieve analytics summary: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_analytics_summary',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve analytics summary: ' . $e->getMessage(),
             );
         }
     }
@@ -70,8 +71,9 @@ class AdminAnalyticsController extends AbstractController
             );
         } catch (\Exception $e) {
             return $this->responseFormatter->formatError(
-                'Failed to retrieve today\'s operations: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_today_operations',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve today\'s operations: ' . $e->getMessage(),
             );
         }
     }

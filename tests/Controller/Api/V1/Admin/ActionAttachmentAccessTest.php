@@ -35,7 +35,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class ActionAttachmentAccessTest extends QaWebTestCase
 {
-    private const AUTHOR_EMAIL = 'qa.att.author@selfhelp.test';
+    private const AUTHOR_EMAIL = 'qa.att.author@tpfwb.test';
     private const ACTIONS_URI = '/cms-api/v1/admin/actions';
 
     private int $dataTableId;
@@ -123,7 +123,8 @@ final class ActionAttachmentAccessTest extends QaWebTestCase
         foreach (['/etc/passwd', 'C:\\Windows\\win.ini', 'var/assets/' . $this->publicUuid, '../.env', $this->publicUuid] as $path) {
             $envelope = $this->jsonRequest('POST', self::ACTIONS_URI, $this->payload('qa_att_path', [$path]), $token);
             $this->assertEnvelope400($envelope);
-            self::assertStringContainsString('not an uploaded asset', $this->asString($envelope['error'] ?? $envelope['message'] ?? ''), $path);
+            self::assertSame('bad_request', $envelope['error'] ?? null, $path);
+            self::assertStringContainsString('not an uploaded asset', $this->asString($envelope['message'] ?? ''), $path);
         }
 
         self::assertNull($this->findAction('qa_att_path'), 'A refused save stores nothing');

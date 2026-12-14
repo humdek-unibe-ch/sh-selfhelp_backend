@@ -1,8 +1,8 @@
-# SurveyJS Plugin (`sh2-shp-survey-js`)
+# SurveyJS Plugin (`tpfwb-pl-survey_js`)
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: `sh2-shp-survey-js` on plugin API 0.3.0 (core 0.2.0, `compatibility.selfhelp` `>=0.2.0`), mobile renderer 0.4.0.
+Applies to: `tpfwb-pl-survey_js` on plugin API 0.6.0 (core 0.3.0, `compatibility.tpfwb` `>=0.3.0`), mobile renderer 0.4.0.
 Last verified: 2026-12-02.
 Source of truth: the plugin repository (`plugin.json` and its `docs/`); [host-hooks.md](host-hooks.md) for the host side.
 
@@ -16,10 +16,10 @@ The SurveyJS plugin is the reference plugin: a Symfony bundle, a web part on Man
 | Resource type | `surveyjs_survey` (roles get rights per survey on the role screen) |
 | Styles | `surveyjs` (field `survey_id` bound to `surveyjs_survey` through `resourceFields`), `gpx-map` |
 | Own tables | `surveys`, `survey_versions` (no user data) |
-| Data tables | `sh2_surveyjs_<survey id>`, one row per response (`ownedDataTablePrefix` `sh2_surveyjs_`) |
+| Data tables | `tpfwb_surveyjs_<survey id>`, one row per response (`ownedDataTablePrefix` `tpfwb_surveyjs_`) |
 | Settings | `license_key` (secret, `envOverride` `SURVEYJS_LICENSE_KEY`) |
 | Realtime topics | `surveys/{surveyId}/responses` (read), `surveys/{surveyId}/editing` (update) |
-| Routes | admin under `/cms-api/v1/admin/plugins/sh2-shp-survey-js/`; participant routes under `/cms-api/v1/plugins/sh2-shp-survey-js/published/{key}/…` and the signed file download, all `"public": true`: the page and section check decides (rule 7.7) |
+| Routes | admin under `/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/`; participant routes under `/cms-api/v1/plugins/tpfwb-pl-survey_js/published/{key}/…` and the signed file download, all `"public": true`: the page and section check decides (rule 7.7) |
 
 ## Host hooks it uses
 

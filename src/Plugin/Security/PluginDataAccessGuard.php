@@ -99,7 +99,7 @@ final class PluginDataAccessGuard
             return;
         }
 
-        // Owned data_table prefix (sh2_surveyjs_*).
+        // Owned data_table prefix (tpfwb_surveyjs_*).
         if ($this->matchesOwnedDataTablePrefix($pluginId, $table)) {
             return;
         }

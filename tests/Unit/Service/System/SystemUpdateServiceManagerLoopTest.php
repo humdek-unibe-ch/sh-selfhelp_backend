@@ -284,20 +284,20 @@ final class SystemUpdateServiceManagerLoopTest extends TestCase
         $digest = 'sha256:' . str_repeat('b', 64);
 
         return new CoreRelease(
-            id: 'selfhelp-core',
+            id: 'tpfwb-core',
             version: '0.1.1',
             channel: 'stable',
             minimumDirectUpgradeFrom: '0.1.0',
             pluginApiVersion: '0.1.0',
-            backend: new CoreImageRef('ghcr.io/selfhelp/backend', $digest),
-            worker: new CoreImageRef('ghcr.io/selfhelp/worker', $digest),
-            scheduler: new CoreImageRef('ghcr.io/selfhelp/scheduler', $digest),
+            backend: new CoreImageRef('ghcr.io/tpfwb/backend', $digest),
+            worker: new CoreImageRef('ghcr.io/tpfwb/worker', $digest),
+            scheduler: new CoreImageRef('ghcr.io/tpfwb/scheduler', $digest),
             requiredFrontendRange: '>=0.1.0 <0.2.0',
             migrationRange: '>0.1.0 <=0.1.1',
             destructive: $destructive,
             requiresBackup: true,
             manualConfirmationRequired: $destructive,
-            security: new SignatureBlock('c2ln', 'selfhelp-dev-fixture'),
+            security: new SignatureBlock('c2ln', 'tpfwb-dev-fixture'),
             blocked: false,
             raw: [],
         );

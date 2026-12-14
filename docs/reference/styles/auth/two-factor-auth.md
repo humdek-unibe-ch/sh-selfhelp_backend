@@ -2,9 +2,9 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 (auth two-factor flow, `@selfhelp/shared`, frontend renderer).
-Last verified: 2026-10-27.
-Source of truth: `ITwoFactorAuthStyle` in `@selfhelp/shared`, `TwoFactorAuthStyle.tsx`, and `AuthController::twoFactorVerify`.
+Applies to: TPF Workbench (auth two-factor flow, `@tpfwb/shared`, frontend renderer).
+Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
+Source of truth: `ITwoFactorAuthStyle` in `@tpfwb/shared`, `TwoFactorAuthStyle.tsx`, and `AuthController::twoFactorVerify`.
 
 ## Summary
 
@@ -14,8 +14,8 @@ to enter it. On success they receive their session tokens.
 
 - **Category:** auth
 - **Can have children:** no
-- **Renderer:** `sh-selfhelp_frontend/src/app/components/frontend/styles/TwoFactorAuthStyle.tsx`
-- **Shared type:** `sh-selfhelp_shared/src/types/styles/auth.ts` (`ITwoFactorAuthStyle`)
+- **Renderer:** `tpfwb-frontend/src/app/components/frontend/styles/TwoFactorAuthStyle.tsx`
+- **Shared type:** `tpfwb-shared/src/types/styles/auth.ts` (`ITwoFactorAuthStyle`)
 - **Backend endpoint:** `App\Controller\Api\V1\Auth\AuthController::twoFactorVerify`
 
 ## For administrators
@@ -40,10 +40,10 @@ text instead of `alert_fail`, with `{minutes}` filled from `data.retry_after`
 
 ## Fields
 
-`display`: `1` = translatable content, `0` = internal config. Exact defaults
+`translatable`: `1` = translatable content, `0` = internal config. Exact defaults
 live in the DB / `admin/styles/schema` endpoint.
 
-| Field | Type | `display` | Purpose |
+| Field | Type | `translatable` | Purpose |
 |-------|------|-----------|---------|
 | `title` | text | 1 | Form heading. |
 | `text_md` | markdown | 1 | Instructions shown above the input. |
@@ -59,7 +59,7 @@ live in the DB / `admin/styles/schema` endpoint.
 | File | Purpose |
 |------|---------|
 | `src/Controller/Api/V1/Auth/AuthController.php` | `twoFactorVerify` endpoint. |
-| `sh-selfhelp_frontend/.../styles/TwoFactorAuthStyle.tsx` | Code-entry renderer. |
+| `tpfwb-frontend/.../styles/TwoFactorAuthStyle.tsx` | Code-entry renderer. |
 
 ## Related references
 

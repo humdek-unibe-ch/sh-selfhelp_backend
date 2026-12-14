@@ -38,7 +38,7 @@ final class ApiVersionResolverTest extends TestCase
     public function testVersionIsResolvedFromTheAcceptHeader(): void
     {
         $request = Request::create('/cms-api/anything');
-        $request->headers->set('Accept', 'application/vnd.selfhelp.v1+json');
+        $request->headers->set('Accept', 'application/vnd.tpfwb.v1+json');
 
         self::assertSame('v1', $this->resolver->getVersion($request));
     }

@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-04 (`ApiRouteLoader` uses the stored controller string as is, no rewrite of flat names; `cache:clear-api-routes` and the migration listener also clear the compiled router; F473).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend uses a revolutionary database-driven routing system that loads all API routes dynamically from the database instead of traditional YAML or PHP route definitions. This provides unprecedented flexibility for runtime route management.
+The TPF Workbench Symfony Backend uses a revolutionary database-driven routing system that loads all API routes dynamically from the database instead of traditional YAML or PHP route definitions. This provides unprecedented flexibility for runtime route management.
 
 ## Architecture Components
 
@@ -162,7 +162,7 @@ is kept correct by the migrations and the seed, a plugin row is checked by `Plug
 
 There is no custom dispatcher. The DB route stores a `_controller` value
 (`Class::method`); Symfony's standard kernel resolves and invokes it. The
-only SelfHelp-specific step is **`ApiSecurityListener`**, which runs on the
+only TPF Workbench-specific step is **`ApiSecurityListener`**, which runs on the
 `kernel.controller` event (priority 10), *after* `JWTTokenAuthenticator` has
 decoded the bearer token onto the request attributes:
 

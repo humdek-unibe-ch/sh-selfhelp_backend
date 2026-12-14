@@ -96,7 +96,8 @@ final class AssetFileTypeTest extends QaWebTestCase
         foreach ($disguised as $case => $file) {
             $envelope = $this->uploadRaw($admin, $file);
             $this->assertEnvelope400($envelope);
-            self::assertSame('The file content does not match its extension', $envelope['error'], $case);
+            self::assertSame('file_content_mismatch', $envelope['error'], $case);
+            self::assertSame('The file content does not match its extension', $envelope['message'], $case);
         }
 
         foreach (['qa_run.exe', 'qa_page.php', 'qa_page.html', 'qa_noextension', 'qa_archive.exe.txt.bat'] as $name) {

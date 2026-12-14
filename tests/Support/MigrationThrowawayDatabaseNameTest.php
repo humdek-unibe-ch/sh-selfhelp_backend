@@ -19,19 +19,19 @@ final class MigrationThrowawayDatabaseNameTest extends TestCase
 {
     public function testDifferentTokensDeriveDifferentThrowawayNames(): void
     {
-        $dec = MigrationRoundTripTestCase::throwawayDatabaseNameOf('selfhelp_ci', 'dec');
-        $dec9 = MigrationRoundTripTestCase::throwawayDatabaseNameOf('selfhelp_ci', 'dec9');
+        $dec = MigrationRoundTripTestCase::throwawayDatabaseNameOf('tpfwb_ci', 'dec');
+        $dec9 = MigrationRoundTripTestCase::throwawayDatabaseNameOf('tpfwb_ci', 'dec9');
 
-        self::assertSame('selfhelp_ci_migrt_testdec', $dec);
-        self::assertSame('selfhelp_ci_migrt_testdec9', $dec9);
+        self::assertSame('tpfwb_ci_migrt_testdec', $dec);
+        self::assertSame('tpfwb_ci_migrt_testdec9', $dec9);
         self::assertNotSame($dec, $dec9);
     }
 
     public function testEmptyTokenKeepsThePlainTestSuffix(): void
     {
         self::assertSame(
-            'selfhelp_ci_migrt_test',
-            MigrationRoundTripTestCase::throwawayDatabaseNameOf('selfhelp_ci', ''),
+            'tpfwb_ci_migrt_test',
+            MigrationRoundTripTestCase::throwawayDatabaseNameOf('tpfwb_ci', ''),
         );
     }
 }

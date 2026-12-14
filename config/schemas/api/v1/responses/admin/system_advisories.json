@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin System Advisories Response",
-  "description": "Security advisories from the registry feed, filtered to the components installed on the current instance (mirrors @selfhelp/shared ISystemAdvisories).",
+  "description": "Security advisories from the registry feed, filtered to the components installed on the current instance (mirrors @tpfwb/shared ISystemAdvisories).",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

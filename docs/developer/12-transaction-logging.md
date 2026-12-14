@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements comprehensive transaction logging to track all create, update, and delete operations throughout the application. This provides a complete audit trail of changes made to the system, enhancing security, accountability, and debugging capabilities.
+The TPF Workbench Symfony Backend implements comprehensive transaction logging to track all create, update, and delete operations throughout the application. This provides a complete audit trail of changes made to the system, enhancing security, accountability, and debugging capabilities.
 
 ## Transaction Logging Architecture
 

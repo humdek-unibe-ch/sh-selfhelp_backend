@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\CMS;
 
+use App\Repository\LookupCodeSql;
 use App\Tests\Support\Cli\ChildProcessEnv;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\QaKernelTestCase;
@@ -206,6 +207,6 @@ final class DataRevisionRaceTest extends QaKernelTestCase
 
     private function revisionCount(): int
     {
-        return $this->asInt($this->committed->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $this->recordId]));
+        return $this->asInt($this->committed->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $this->recordId]));
     }
 }

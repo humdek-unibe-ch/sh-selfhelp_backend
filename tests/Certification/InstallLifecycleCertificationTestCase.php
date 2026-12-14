@@ -29,9 +29,9 @@ use Symfony\Component\HttpFoundation\Response;
  * environment (see {@see \App\Plugin\Lifecycle\InstallModeResolver}: the
  * `development`/inline mode is refused unless `APP_ENV=dev`). In managed
  * mode the admin API only *records* the operation — a CLI/CI worker
- * (`selfhelp:plugin:run-operation`) later runs composer + npm + Doctrine
+ * (`tpfwb:plugin:run-operation`) later runs composer + npm + Doctrine
  * migrations and calls `PluginInstaller::finalize()`, which **writes to disk**
- * (`selfhelp.plugins.lock.json` and `config/selfhelp_plugin_bundles.php`).
+ * (`tpfwb.plugins.lock.json` and `config/tpfwb_plugin_bundles.php`).
  * Those writes are non-transactional and would pollute the working tree, so
  * finalize is deliberately a deployment step and is NOT exercised here. The
  * automated certification therefore proves the part that is safe + observable
@@ -48,11 +48,11 @@ use Symfony\Component\HttpFoundation\Response;
  * compatibility checks, and capability/trust validation — the gauntlet a
  * real plugin must clear. Full composer/migration finalize + enable/disable +
  * purge run-through is covered by the deployment-side CLI smoke
- * (`selfhelp:plugin:*`), never inside the WebTestCase DB transaction.
+ * (`tpfwb:plugin:*`), never inside the WebTestCase DB transaction.
  *
  * ## Environment expectations
  *
- *   - Signature: the test relaxes `SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false`
+ *   - Signature: the test relaxes `TPFWB_PLUGIN_REQUIRE_SIGNATURE=false`
  *     for its own duration so an unsigned `untrusted` fixture installs (the
  *     verifier's documented dev/test opt-out). Production stays strict=true.
  *   - Lock: the test env uses an in-process `flock` store. Because finalize
@@ -86,10 +86,10 @@ abstract class InstallLifecycleCertificationTestCase extends BaseControllerTest
         // lifecycle is certifiable without signing infrastructure. This is the
         // verifier's documented dev/test opt-out (PluginSignatureVerifier) — it
         // does NOT change production behaviour (the default stays strict=true).
-        $this->previousRequireSignature = getenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE') ?: null;
-        putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false');
-        $_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
-        $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
+        $this->previousRequireSignature = getenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE') ?: null;
+        putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE=false');
+        $_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
+        $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
 
         parent::setUp();
         // Reuse one kernel/container for every request in a test so the
@@ -108,12 +108,12 @@ abstract class InstallLifecycleCertificationTestCase extends BaseControllerTest
         parent::tearDown();
 
         if ($this->previousRequireSignature === null) {
-            putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE');
-            unset($_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'], $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE']);
+            putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE');
+            unset($_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'], $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE']);
         } else {
-            putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE=' . $this->previousRequireSignature);
-            $_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
-            $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
+            putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE=' . $this->previousRequireSignature);
+            $_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
+            $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
         }
     }
 

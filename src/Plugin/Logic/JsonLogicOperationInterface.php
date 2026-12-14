@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 /**
  * An operation a plugin adds to JSON Logic conditions (contract C16): section
  * conditions, action conditions, reminders and job conditions all run on it.
- * A service that implements it is tagged `selfhelp.plugin.json_logic_operation`
+ * A service that implements it is tagged `tpfwb.plugin.json_logic_operation`
  * automatically.
  *
  * Declaring is a second step: the plugin's manifest names the operation in
@@ -40,7 +40,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 interface JsonLogicOperationInterface
 {
     /** The container tag the registrar collects. */
-    public const TAG = 'selfhelp.plugin.json_logic_operation';
+    public const TAG = 'tpfwb.plugin.json_logic_operation';
 
     /** The operation as the manifest's `jsonLogicOperations[].name` declares it: `<namespace>.<operation>`. */
     public function name(): string;

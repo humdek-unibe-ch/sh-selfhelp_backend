@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Admin;
 
-use App\Entity\Language;
 use App\Exception\ServiceException;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataRevision\DataRecordHistoryService;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
@@ -102,7 +102,8 @@ class AdminDataHistoryService extends BaseService
         // A restore writes: it needs the live table, a table marked deleted takes no writes.
         $access = $this->assertAccess($tableName, $recordId, $userId, DataAccessSecurityService::PERMISSION_UPDATE, $version, true);
         if (!$dryRun && ($expectedVersion === null || $expectedVersion < 1)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'expected_version_required',
                 'The version of the entry you are changing is required (expected_version).',
                 Response::HTTP_BAD_REQUEST,
                 ['reason' => 'expected_version_required', 'record_id' => $recordId],
@@ -150,7 +151,7 @@ class AdminDataHistoryService extends BaseService
         $this->assertCanRead($tableName, $recordId, $userId, $version);
         $file = $this->history->historicalFile($recordId, $version, $fieldKey, $languageId, $index);
         if ($file === null) {
-            throw new ServiceException('File not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('file_not_found', 'File not found', Response::HTTP_NOT_FOUND);
         }
 
         return $file;
@@ -165,16 +166,16 @@ class AdminDataHistoryService extends BaseService
         // (a restore) needs the live table.
         $table = $writes ? $this->dataService->getDataTableByName($tableName) : $this->dataService->getDataTableByNameForHistory($tableName);
         if ($table === null) {
-            throw new ServiceException('Data table not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
         }
         $tableId = (int) $table->getId();
         $recordRef = $version === null ? null : VersionRef::record($recordId, $version);
         if (!$this->security->hasPermission($userId, 'data_table', $tableId, $permission, $recordRef)) {
-            throw new ServiceException('Forbidden', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('access_denied', 'Forbidden', Response::HTTP_FORBIDDEN);
         }
         $row = $this->dataService->findRecordInTable($tableId, $recordId);
         if ($row === null) {
-            throw new ServiceException('Record not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('record_not_found', 'Record not found', Response::HTTP_NOT_FOUND);
         }
 
         return ['table_id' => $tableId, 'record_id' => $recordId];
@@ -225,7 +226,7 @@ class AdminDataHistoryService extends BaseService
             $entry = $field;
             if (($entry['kind'] ?? '') === 'file' && is_array($entry['files'] ?? null)) {
                 $fieldKey = $this->asString($entry['field_key'] ?? '');
-                $languageId = $this->asInt($entry['language_id'] ?? Language::INDEPENDENT_ID);
+                $languageId = $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE);
                 $entry['files'] = $this->attachUrls($tableName, $recordId, $fieldKey, $languageId, $entry['files'], $version);
             }
             $out[] = $entry;
@@ -249,7 +250,7 @@ class AdminDataHistoryService extends BaseService
             $entry = $item;
             $version = $this->asInt($entry['version'] ?? $defaultVersion ?? 0);
             $fieldKey = $this->asString($entry['field_key'] ?? '');
-            $languageId = $this->asInt($entry['language_id'] ?? Language::INDEPENDENT_ID);
+            $languageId = $this->asInt($entry['language_id'] ?? DataQuery::NO_LANGUAGE);
             foreach (['before_files', 'after_files', 'files'] as $filesKey) {
                 $files = $entry[$filesKey] ?? null;
                 if (!is_array($files) || $version < 1) {

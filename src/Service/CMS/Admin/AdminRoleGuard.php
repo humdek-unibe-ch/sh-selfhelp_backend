@@ -32,7 +32,7 @@ class AdminRoleGuard
     public function assertMayChangePermissionList(int $callerId): void
     {
         if (!$this->callerHoldings->holdsPermission($callerId, self::PERM_ROLE_PERMISSIONS)) {
-            throw new ServiceException(self::MSG_NEEDS_PERMISSIONS, Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('role_permissions_required', self::MSG_NEEDS_PERMISSIONS, Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -43,7 +43,7 @@ class AdminRoleGuard
         }
 
         if ($role->isSuperuser() || !$this->callerHoldings->fullyHoldsRole($callerId, $role)) {
-            throw new ServiceException(self::MSG_CHANGE_OR_DELETE, Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('role_not_fully_held', self::MSG_CHANGE_OR_DELETE, Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -57,7 +57,8 @@ class AdminRoleGuard
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'rights_not_held',
             self::MSG_GIVE_RIGHTS . implode(', ', $missing),
             Response::HTTP_FORBIDDEN
         );
@@ -73,7 +74,8 @@ class AdminRoleGuard
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'rights_not_held',
             self::MSG_GIVE_RIGHTS . implode(', ', $missing),
             Response::HTTP_FORBIDDEN
         );

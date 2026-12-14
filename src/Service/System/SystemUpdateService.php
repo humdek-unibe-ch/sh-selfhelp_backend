@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
  * The CMS NEVER controls Docker. Its role is to:
  *   1. compute a compatibility preflight (registry metadata + installed plugins
  *      + current version) — resource/Docker checks are explicitly delegated to
- *      the SelfHelp Manager;
+ *      the TPF Workbench Manager;
  *   2. record an instance-scoped update REQUEST (the manager performs it);
  *   3. expose the status the manager writes back.
  *
@@ -48,7 +48,7 @@ class SystemUpdateService
      * A FRONTEND-only update target that the registry-known frontend ⇄ core
      * compatibility rule rejects (the running core forbids this frontend, or this
      * frontend requires a different core). Carries the standardized
-     * {@see CompatibilityError} shape. Mirrors the SelfHelp Manager's resolver
+     * {@see CompatibilityError} shape. Mirrors the TPF Workbench Manager's resolver
      * verdict so the CMS preflight is consistent with what the manager enforces.
      */
     public const CHECK_FRONTEND_COMPATIBILITY = 'frontend_compatibility';
@@ -56,7 +56,7 @@ class SystemUpdateService
      * A MOBILE-PREVIEW update target that the registry-known preview ⇄ core
      * compatibility rule rejects (the target preview requires a different core).
      * Carries the standardized {@see CompatibilityError} shape. Mirrors the
-     * SelfHelp Manager's resolver verdict so the CMS preflight is consistent with
+     * TPF Workbench Manager's resolver verdict so the CMS preflight is consistent with
      * what the manager enforces.
      */
     public const CHECK_MOBILE_PREVIEW_COMPATIBILITY = 'mobile_preview_compatibility';
@@ -105,7 +105,8 @@ class SystemUpdateService
             'actual_user_id' => $this->userContext->getActualUserId(),
         ]);
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'cross_instance_update',
             'Cross-instance update requests are not permitted. Update management is scoped to the current instance.',
             Response::HTTP_FORBIDDEN
         );
@@ -154,7 +155,7 @@ class SystemUpdateService
     /**
      * Mobile-preview image versions published in the official registry, for the
      * admin "Update mobile preview" version picker. The optional
-     * `selfhelp-mobile-preview` web image ships independently of the core, so
+     * `tpfwb-mobile-preview` web image ships independently of the core, so
      * this is a separate list from {@see getAvailableReleases()} and reports the
      * current PREVIEW version (or `unknown` when the manager has not stamped one,
      * which the UI presents as "install/enable"). Fail-soft like the core list.
@@ -180,7 +181,7 @@ class SystemUpdateService
      * failure.
      *
      * Frontend ⇄ core compatibility IS checked here, against the SAME signed
-     * registry metadata the SelfHelp Manager resolves, so the CMS verdict is
+     * registry metadata the TPF Workbench Manager resolves, so the CMS verdict is
      * consistent with what the manager enforces at execution (no more "preflight
      * OK" for a frontend the running core forbids). The rule is bidirectional:
      *   - the running core's `requiredFrontendRange` must admit the target frontend;
@@ -201,13 +202,13 @@ class SystemUpdateService
     /**
      * Compute the compatibility preflight for a MOBILE-PREVIEW update to
      * $targetVersion. Mirrors {@see getFrontendPreflight()}: the optional
-     * `selfhelp-mobile-preview` web image is stateless, so there are no
+     * `tpfwb-mobile-preview` web image is stateless, so there are no
      * destructive-migration, backup-required, or plugin-compatibility (core-axis)
      * checks — the manager swaps only the preview container, re-runs the
      * per-plugin RN/Expo twin-axis gate, and rolls it back on failure.
      *
      * Preview ⇄ core compatibility IS checked here, against the SAME signed
-     * registry metadata the SelfHelp Manager resolves, so the CMS verdict is
+     * registry metadata the TPF Workbench Manager resolves, so the CMS verdict is
      * consistent (no "preflight OK" for a preview the running core cannot back).
      * Only ONE direction exists (the core declares no required-preview range, the
      * preview being optional/auxiliary): the target preview's
@@ -253,7 +254,8 @@ class SystemUpdateService
 
         $preflight = $this->getPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -262,7 +264,8 @@ class SystemUpdateService
         $database = $preflight['database'];
         $destructive = is_array($database) && ($database['destructive'] ?? false) === true;
         if ($destructive && !$acceptedRisk) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'migration_risk_not_accepted',
                 'This update includes destructive database migrations; you must accept the migration risk to proceed.',
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -287,7 +290,7 @@ class SystemUpdateService
             ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
             ->setProgressPercent(0)
             ->setStepsJson([
-                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Update requested from the CMS; awaiting the SelfHelp Manager.'],
+                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Update requested from the CMS; awaiting the TPF Workbench Manager.'],
             ]);
 
         $this->entityManager->persist($operation);
@@ -327,7 +330,8 @@ class SystemUpdateService
 
         $preflight = $this->getFrontendPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Frontend update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -352,7 +356,7 @@ class SystemUpdateService
             ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
             ->setProgressPercent(0)
             ->setStepsJson([
-                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Frontend update requested from the CMS; awaiting the SelfHelp Manager.'],
+                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Frontend update requested from the CMS; awaiting the TPF Workbench Manager.'],
             ]);
 
         $this->entityManager->persist($operation);
@@ -384,8 +388,8 @@ class SystemUpdateService
      * version) stays consistent with the core flow.
      *
      * Requesting a preview onto an instance that has none yet (current version
-     * `unknown`) is also the ENABLE/BOOTSTRAP path: the SelfHelp Manager
-     * provisions the `selfhelp-mobile-preview` container from the rewritten
+     * `unknown`) is also the ENABLE/BOOTSTRAP path: the TPF Workbench Manager
+     * provisions the `tpfwb-mobile-preview` container from the rewritten
      * compose.
      *
      * @param array<array-key,mixed> $data validated request body
@@ -398,7 +402,8 @@ class SystemUpdateService
 
         $preflight = $this->getMobilePreviewPreflight($targetVersion);
         if ($preflight['status'] === self::STATUS_BLOCKED) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'update_blocked',
                 'Mobile-preview update is blocked by preflight checks: ' . $this->firstErrorMessage($preflight),
                 Response::HTTP_UNPROCESSABLE_ENTITY
             );
@@ -423,7 +428,7 @@ class SystemUpdateService
             ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
             ->setProgressPercent(0)
             ->setStepsJson([
-                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Mobile-preview update requested from the CMS; awaiting the SelfHelp Manager.'],
+                ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Mobile-preview update requested from the CMS; awaiting the TPF Workbench Manager.'],
             ]);
 
         $this->entityManager->persist($operation);
@@ -472,7 +477,7 @@ class SystemUpdateService
 
     /**
      * Claim the next pending operation for THIS instance on behalf of the
-     * SelfHelp Manager. Returns null when nothing is claimable. Instance-scoped:
+     * TPF Workbench Manager. Returns null when nothing is claimable. Instance-scoped:
      * the manager can only ever see this instance's operations.
      *
      * @return array<string,mixed>|null

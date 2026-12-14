@@ -10,7 +10,7 @@ namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: \App\Repository\FieldRepository::class)]
 #[ORM\Table(name: 'fields')]
 #[ORM\UniqueConstraint(name: 'uq_fields_name', columns: ['name'])]
 #[ORM\Index(name: 'idx_fields_id_field_types', columns: ['id_field_types'])]
@@ -37,8 +37,13 @@ class Field
     #[ORM\JoinColumn(name: 'id_field_types', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?FieldType $type = null;
 
-    #[ORM\Column(name: 'display', type: 'boolean')]
-    private bool $display = true;
+    /**
+     * A translatable field holds a text a person reads in a language (stored in `texts`, one row per language). A
+     * field that is not translatable holds a property: one value for everybody (`section_properties`,
+     * `page_properties`).
+     */
+    #[ORM\Column(name: 'translatable', type: 'boolean')]
+    private bool $translatable = true;
 
     /** @var array<string, mixed>|null */
     #[ORM\Column(name: 'config', type: 'json', nullable: true)]
@@ -120,14 +125,14 @@ class Field
         return $this;
     }
 
-    public function isDisplay(): ?bool
+    public function isTranslatable(): bool
     {
-        return $this->display;
+        return $this->translatable;
     }
 
-    public function setDisplay(bool $display): static
+    public function setTranslatable(bool $translatable): static
     {
-        $this->display = $display;
+        $this->translatable = $translatable;
 
         return $this;
     }

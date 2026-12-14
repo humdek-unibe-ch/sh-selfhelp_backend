@@ -2,7 +2,7 @@
 
 Audience: Operators, release engineers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend production images.
+Applies to: TPF Workbench Symfony backend production images.
 Last verified: 2026-11-30 (scheduler loop command).
 Source of truth: `docker/Dockerfile`, `docker/.env.image-defaults`, `.github/workflows/docker-release.yml`, `docker/license-policy.json`, `scripts/check-license-policy.php`.
 
@@ -14,25 +14,25 @@ published, scanned, SBOM'd, license-checked, and signed by one CI workflow.
 
 | Target | Published name | Role | Default command |
 | --- | --- | --- | --- |
-| `backend` | `ghcr.io/<owner>/selfhelp-backend` | Web app (FrankenPHP, port `8080`) | FrankenPHP serves `public/` |
-| `worker` | `ghcr.io/<owner>/selfhelp-worker` | Messenger consumer | `messenger:consume plugin_ops` |
-| `scheduler` | `ghcr.io/<owner>/selfhelp-scheduler` | Due-jobs loop | `/usr/local/bin/selfhelp-scheduler` (`docker/scheduler/prod-entrypoint.sh`): `app:scheduled-jobs:execute-due --concurrency=$SCHEDULED_JOBS_CONCURRENCY` (default 4), then `app:scheduled-jobs:wait` up to `$SCHEDULED_JOBS_TICK_SECONDS` (default 60) |
+| `backend` | `ghcr.io/<owner>/tpfwb-backend` | Web app (FrankenPHP, port `8080`) | FrankenPHP serves `public/` |
+| `worker` | `ghcr.io/<owner>/tpfwb-worker` | Messenger consumer | `messenger:consume plugin_ops` |
+| `scheduler` | `ghcr.io/<owner>/tpfwb-scheduler` | Due-jobs loop | `/usr/local/bin/tpfwb-scheduler` (`docker/scheduler/prod-entrypoint.sh`): `app:scheduled-jobs:execute-due --concurrency=$SCHEDULED_JOBS_CONCURRENCY` (default 4), then `app:scheduled-jobs:wait` up to `$SCHEDULED_JOBS_TICK_SECONDS` (default 60) |
 
 All three share the same `base` (FrankenPHP + `intl`, `pdo_mysql`, `zip`, `opcache`)
 and `vendor` (`composer install --no-dev --classmap-authoritative`) stages, so the
 source + dependencies are identical across them.
 
 The web image is served by FrankenPHP (Caddy + PHP). Operators never write nginx or
-Caddy config; the SelfHelp Manager's Traefik proxy terminates TLS and routes to port
+Caddy config; the TPF Workbench Manager's Traefik proxy terminates TLS and routes to port
 `8080`. The image `HEALTHCHECK` polls the public readiness probe
 `GET /cms-api/v1/health`.
 
 ## Build locally
 
 ```bash
-docker build --target backend   -f docker/Dockerfile -t selfhelp-backend   .
-docker build --target worker    -f docker/Dockerfile -t selfhelp-worker    .
-docker build --target scheduler -f docker/Dockerfile -t selfhelp-scheduler .
+docker build --target backend   -f docker/Dockerfile -t tpfwb-backend   .
+docker build --target worker    -f docker/Dockerfile -t tpfwb-worker    .
+docker build --target scheduler -f docker/Dockerfile -t tpfwb-scheduler .
 ```
 
 Runtime configuration (`APP_SECRET`, `DATABASE_URL`, `REDIS_URL`, `MERCURE_*`,
@@ -91,6 +91,6 @@ warns on review-required licenses, and fails on blocked or undeclared licenses.
 ## After a release
 
 The core release JSON in the unified registry
-(`releases/core/selfhelp-core-<version>.json`) pins each image by `image` +
+(`releases/core/tpfwb-core-<version>.json`) pins each image by `image` +
 `digest`. Copy the digests from the workflow job summary into that record and
 re-sign it, so installs pull exactly the audited, signed images.

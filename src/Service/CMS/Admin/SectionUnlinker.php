@@ -23,6 +23,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\FieldValueStore;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -42,6 +43,7 @@ class SectionUnlinker extends BaseService
         private readonly SectionRepository $sectionRepository,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly SectionRelationshipSupport $relationshipSupport,
+        private readonly FieldValueStore $fieldValues,
     ) {
     }
 
@@ -121,7 +123,7 @@ class SectionUnlinker extends BaseService
             $this->relationshipSupport->invalidateSharedSectionPages($sectionId);
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException('Failed to remove section from page: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
+            throw $e instanceof ServiceException ? $e : ServiceException::withText('failed_remove_section_page', 'Failed to remove section from page: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
         }
     }
 
@@ -214,7 +216,8 @@ class SectionUnlinker extends BaseService
             }
 
             if ($errors !== []) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'bulk_remove_invalid',
                     'Bulk remove sections failed validation',
                     Response::HTTP_BAD_REQUEST,
                     [
@@ -287,7 +290,8 @@ class SectionUnlinker extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'bulk_remove_failed',
                 'Bulk remove failed: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e]
@@ -380,7 +384,7 @@ class SectionUnlinker extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException('Failed to remove section from section: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
+            throw $e instanceof ServiceException ? $e : ServiceException::withText('failed_remove_section_section', 'Failed to remove section from section: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
         }
     }
 
@@ -416,7 +420,7 @@ class SectionUnlinker extends BaseService
             $this->entityManager->commit();
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
-            throw $e instanceof ServiceException ? $e : new ServiceException('Failed to delete section: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
+            throw $e instanceof ServiceException ? $e : ServiceException::withText('failed_delete_section', 'Failed to delete section: ' . $e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR, ['previous' => $e]);
         }
 
         // Invalidate every page that referenced this section (captured above)
@@ -442,6 +446,8 @@ class SectionUnlinker extends BaseService
         );
 
         $this->removeAllSectionRelationships($section, $this->entityManager);
+        // The texts of a section have no foreign key to it (the text store holds many kinds of owners): remove them with it
+        $this->fieldValues->deleteSection((int) $section->getId());
         $this->entityManager->remove($section);
         $this->entityManager->flush();
     }

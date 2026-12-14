@@ -19,8 +19,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:repair',
-    description: 'Regenerate config/selfhelp_plugin_bundles.php + selfhelp.plugins.lock.json from DB state.',
+    name: 'tpfwb:plugin:repair',
+    description: 'Regenerate config/tpfwb_plugin_bundles.php + tpfwb.plugins.lock.json from DB state.',
 )]
 final class PluginRepairCommand extends Command
 {

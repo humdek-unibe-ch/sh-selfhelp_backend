@@ -12,7 +12,7 @@ namespace App\Plugin\Health;
 
 /**
  * Plugins that ship a health endpoint implement this interface and
- * register the service with the tag `selfhelp.plugin.health_check`.
+ * register the service with the tag `tpfwb.plugin.health_check`.
  *
  * The host's `PluginHealthService` aggregates results from every
  * registered check and the doctor command consults them at the end of

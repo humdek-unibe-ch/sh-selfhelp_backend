@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (`SystemUpdateService` split: preflight in `SystemUpdatePreflight`, manager side in `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-10 (mobile minimum and recommended defaults `0.3.0`); 2026-12-08 (`SystemUpdateService` split: preflight in `SystemUpdatePreflight`, manager side in `SystemUpdateManagerLoop`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (an update operation always has a `kind`, no default and no `approved` / `running` status); 2026-12-03 (mobile app version configuration).
 Source of truth: `src/Entity/System/`, `src/Service/System/`, `src/Controller/Api/V1/Admin/SystemController.php`, `src/Controller/Api/V1/Manager/SystemManagerController.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, and `config/schemas/api/v1`.
 
 The **system layer** lets a CMS admin view this instance's version and health,
 run an update **compatibility preflight**, and **request** a connected, signed
-update — and lets the SelfHelp Manager (`sh-manager`) drive that update and write
+update — and lets the TPF Workbench Manager (`tpfwb-manager`) drive that update and write
 its progress back. It is the backend half of the connected install/update model
 whose design lives in `docs/archive/core-installation-and-distribution-plan.md`;
 this page documents the **shipped** implementation.
@@ -16,7 +16,7 @@ this page documents the **shipped** implementation.
 ## Core principle: the CMS never controls Docker
 
 The CMS **records intent and surfaces status**. It never runs Docker, backups,
-migrations, or image pulls. The SelfHelp Manager owns Docker and performs the
+migrations, or image pulls. The TPF Workbench Manager owns Docker and performs the
 work. Two hard rules follow and are enforced in code:
 
 1. **The instance id is always server-derived, never client-supplied.** Every
@@ -33,12 +33,12 @@ work. Two hard rules follow and are enforced in code:
 | --- | --- | --- |
 | Entity | `App\Entity\System\SystemUpdateOperation` | Instance-scoped audit trail of update operations. |
 | Repository | `App\Repository\System\SystemUpdateOperationRepository` | Queries scoped by instance id / status. |
-| Service | `SystemVersionService` | Current version facts (SelfHelp/backend/frontend/plugin-API/DB migration) + installed-plugin compatibility. |
+| Service | `SystemVersionService` | Current version facts (TPF Workbench/backend/frontend/plugin-API/DB migration) + installed-plugin compatibility. |
 | Service | `SystemHealthService` | Aggregated, instance-scoped health/status of components. |
 | Service | `SystemUpdateService` | Entry point of the admin and manager controllers: cross-instance guard, release lists, update requests; hands preflight and manager calls to the two classes below. |
 | Service | `SystemUpdatePreflight` | Compatibility preflight of a core, frontend or mobile-preview update (registry metadata, installed plugins, running versions). The check codes and statuses are `SystemUpdateService` constants. |
 | Service | `SystemUpdateManagerLoop` | Status of the latest operation, manager-loop facts (last seen, stale request), claim of a pending operation, manager status write-back. Holds the manager token (`config/services.yaml`). |
-| Service | `MaintenanceModeService` | Maintenance-mode state + the `SELFHELP_MAINTENANCE_MODE` env hard switch. |
+| Service | `MaintenanceModeService` | Maintenance-mode state + the `TPFWB_MAINTENANCE_MODE` env hard switch. |
 | Service | `SystemInstanceService` | Server-derived instance identity + read-only safe-mode flag. |
 | Service | `SystemAdvisoryService` | Filters the registry advisory feed to advisories affecting installed components. |
 | Reader | `SystemRegistryReader` | The ONE registry reader for the system layer: a fail-soft adapter over the **signed** `UnifiedRegistryClient` (the same client the plugin install/Available flow uses). Core release metadata for the preflight is Ed25519-verified before it is trusted; an unsigned/tampered release degrades to `null`. The earlier unsigned `HttpSystemRegistryGateway` has been removed. |
@@ -76,7 +76,7 @@ manager-writable status, so the manager loop can never produce it.
 Every backend "can this plugin run on this core?" decision (version summary,
 core-update preflight, registry resolver, manifest validator) goes through the
 single helper `App\Plugin\Versioning\PluginCompatibility`. The exact rules for
-`compatibility.selfhelp` / `compatibility.core`, `pluginApiVersion` /
+`compatibility.tpfwb` / `compatibility.core`, `pluginApiVersion` /
 `compatibility.pluginApi`, the `blocked` flag, and advisories are documented in
 [26-plugin-compatibility-rules.md](26-plugin-compatibility-rules.md).
 
@@ -106,15 +106,15 @@ Notes:
 - `requestUpdate()` runs the **cross-instance guard first**: any `instance_id` in
   the body is denied before validation.
 - `setMaintenance()` refuses to disable while the env hard switch
-  `SELFHELP_MAINTENANCE_MODE` is set, returning **409 Conflict** with a clear
+  `TPFWB_MAINTENANCE_MODE` is set, returning **409 Conflict** with a clear
   message (clear it in the instance environment instead).
 - Safe mode is **read-only** from the web. It is toggled by the operator via
-  `SELFHELP_DISABLE_PLUGINS` or the `selfhelp:safe-mode` CLI; the system layer
+  `TPFWB_DISABLE_PLUGINS` or the `tpfwb:safe-mode` CLI; the system layer
   only surfaces it.
 
 ## Manager loop API (manager-to-CMS, token-gated)
 
-`Api\V1\Manager\SystemManagerController` is how the SelfHelp Manager drives an
+`Api\V1\Manager\SystemManagerController` is how the TPF Workbench Manager drives an
 operation. These routes are registered **without permission rows** (so the
 JWT/ACL pipeline treats them as public) and are instead gated by a **per-instance
 manager bearer token** verified in-controller with a constant-time comparison
@@ -125,23 +125,23 @@ manager bearer token** verified in-controller with a constant-time comparison
 | `GET /manager/system/update/pending` | Claim the next pending operation for THIS instance. **404** when there is nothing claimable (so "no work" and "wrong instance" look identical). | `responses/manager/update_pending` |
 | `POST /manager/system/update/{operationId}/status` | Write a lifecycle status/progress/steps update for an operation owned by THIS instance. | `requests/manager/update_status` → `responses/manager/update_status_ack` |
 
-The token comes from `SELFHELP_MANAGER_TOKEN`. When it is empty the manager loop
+The token comes from `TPFWB_MANAGER_TOKEN`. When it is empty the manager loop
 is **disabled** and every call is denied — an unconfigured instance can never be
 driven by an anonymous caller. The manager generates this token per instance
 (`secrets.env`) and injects it into the backend container; instances installed
 before the token existed get it backfilled on `instance update` / repair.
 
-The default transport is **exec-based**: `sh-manager instance process-operations <id>`
+The default transport is **exec-based**: `tpfwb-manager instance process-operations <id>`
 runs a PHP one-liner inside the backend container via `docker compose exec`,
 calling `http://localhost:8080/cms-api/v1/manager/system/update/*` with the
-container's own `$SELFHELP_MANAGER_TOKEN`. No published ports, no host-side token
+container's own `$TPFWB_MANAGER_TOKEN`. No published ports, no host-side token
 handling. `--backend-url ... --token ...` remains for remote/advanced setups.
 
 `process-operations` drains the queue **once** and exits. The persistent-mode
 manager web UI runs a background poller that drains all inventory instances on
 an interval (default 15s), so on a managed host no extra scheduling is needed.
 For headless setups, a supervised trigger (systemd timer + cron recipe + a
-`--watch` long-running loop) is documented in the `sh-manager` repository's
+`--watch` long-running loop) is documented in the `tpfwb-manager` repository's
 `docs/operator/operations-runbook.md` (and its `deploy/` folder). Without either, a
 CMS-requested update stays in `requested` forever. The backend deliberately does
 not run it — the CMS never controls Docker.
@@ -151,7 +151,7 @@ not run it — the CMS never controls Docker.
 So that "requested but nothing happens" is diagnosable from the CMS:
 
 - `SystemUpdateManagerLoop` records a **manager last-seen** timestamp (cache key
-  `selfhelp_manager_last_seen_at`) on every authenticated manager call (claim
+  `tpfwb_manager_last_seen_at`) on every authenticated manager call (claim
   or status write-back).
 - `GET /admin/system/health` includes a `manager_loop` component:
   `not_configured` (token empty — informational, CLI-managed instances still
@@ -198,11 +198,11 @@ restore performed by the manager.
 
 | Env var | Purpose |
 | --- | --- |
-| `SELFHELP_MANAGER_TOKEN` | Per-instance bearer token for the manager loop. Empty = loop disabled. |
-| `SELFHELP_MAINTENANCE_MODE` | Hard switch that forces maintenance mode on; cannot be cleared from the web. |
-| `SELFHELP_MOBILE_APP_MINIMUM_VERSION` | Raises the minimum supported mobile release above the backend default of `0.2.0`. |
-| `SELFHELP_MOBILE_APP_RECOMMENDED_VERSION` | Raises the recommended mobile release above the backend default of `0.2.0`. The effective recommendation is at least the effective minimum. |
-| `SELFHELP_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via `selfhelp:safe-mode`). |
+| `TPFWB_MANAGER_TOKEN` | Per-instance bearer token for the manager loop. Empty = loop disabled. |
+| `TPFWB_MAINTENANCE_MODE` | Hard switch that forces maintenance mode on; cannot be cleared from the web. |
+| `TPFWB_MOBILE_APP_MINIMUM_VERSION` | Raises the minimum supported mobile release above the backend default of `0.3.0`. |
+| `TPFWB_MOBILE_APP_RECOMMENDED_VERSION` | Raises the recommended mobile release above the backend default of `0.3.0`. The effective recommendation is at least the effective minimum. |
+| `TPFWB_DISABLE_PLUGINS` | Operator-only system safe-mode switch (also via `tpfwb:safe-mode`). |
 
 Leave either mobile version variable empty to use its backend default. Both accept
 `MAJOR.MINOR.PATCH` with an optional SemVer prerelease. An invalid value is logged at
@@ -237,11 +237,11 @@ their rows when changing these routes (see
 
 ## Related
 
-- The SelfHelp Manager performs the Docker work — see the `sh-manager`
+- The TPF Workbench Manager performs the Docker work — see the `tpfwb-manager`
   repository's `docs/operator/update.md` and `docs/architecture.md`.
 - Rehearse the whole CMS-driven update safely (disposable instance, `test`
-  channel): `sh-manager` →
+  channel): `tpfwb-manager` →
   `docs/operator/rehearsal-publish-install-update.md`.
-- Frontend admin screen: `sh-selfhelp_frontend` →
+- Frontend admin screen: `tpfwb-frontend` →
   `docs/developer/system-maintenance-admin.md`.
 - Design background: `docs/archive/core-installation-and-distribution-plan.md`.

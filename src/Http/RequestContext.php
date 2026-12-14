@@ -115,6 +115,18 @@ final class RequestContext
         return $this->header(self::CLIENT_TYPE_HEADER);
     }
 
+    /**
+     * The language the caller asked for: the `language_id` query parameter as a positive whole number, else null
+     * (no request, no parameter, or not a positive whole number).
+     */
+    public function requestedLanguageId(): ?int
+    {
+        $value = $this->current()?->query->all()['language_id'] ?? null;
+        $id = filter_var($value, FILTER_VALIDATE_INT);
+
+        return ($id !== false && $id > 0) ? $id : null;
+    }
+
     /** The `X-Referrer-Host` header as sent. */
     public function referrerHost(): ?string
     {

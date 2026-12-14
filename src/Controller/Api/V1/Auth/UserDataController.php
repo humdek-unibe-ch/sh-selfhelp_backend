@@ -42,10 +42,7 @@ class UserDataController extends AbstractController
             $currentUser = $this->userContextService->getCurrentUser();
             
             if (!$currentUser) {
-                return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
-                );
+                return $this->responseFormatter->formatError('not_authenticated', Response::HTTP_UNAUTHORIZED, messageKey: 'server.auth.not_authenticated');
             }
 
             $userData = $this->userDataService->getUserData($currentUser);

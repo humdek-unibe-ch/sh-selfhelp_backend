@@ -9,11 +9,14 @@
 namespace App\Controller\Api\V1\Admin;
 
 use App\Controller\Trait\RequestValidatorTrait;
+use App\Service\Auth\UserContextService;
 use App\Service\CMS\LanguageService;
 use App\Service\Core\ApiResponseFormatter;
+use App\Service\Security\DeletedListAccess;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Controller for managing languages in the admin API
@@ -21,74 +24,119 @@ use Symfony\Component\HttpFoundation\Request;
 class AdminLanguageController extends AbstractController
 {
     use RequestValidatorTrait;
-    
+
     public function __construct(
         private readonly LanguageService $languageService,
-        private readonly ApiResponseFormatter $apiResponseFormatter
+        private readonly ApiResponseFormatter $apiResponseFormatter,
+        private readonly UserContextService $userContextService,
+        private readonly DeletedListAccess $deletedLists,
     ) {
     }
-    
-     /**Add commentMore actions
-     * Get all languages
-     * 
-     * @return JsonResponse
+
+    /**
+     * Get all languages (live by default; `deleted=include|only` needs `admin.language.update`)
      */
-    public function getAllLanguages(): JsonResponse
+    public function getAllLanguages(Request $request): JsonResponse
     {
-        $languages = $this->languageService->getRealLanguages();
-        return $this->apiResponseFormatter->formatSuccess($languages, 'responses/languages/get_languages');
+        try {
+            $filter = $this->deletedLists->filterFor($request->query->get('deleted'), 'admin.language.update');
+            $languages = $this->languageService->getAllLanguages($filter);
+
+            return $this->apiResponseFormatter->formatSuccess($languages, 'responses/languages/get_languages');
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
     }
 
     /**
      * Get a language by ID
-     * 
-     * @param int $id
-     * @return JsonResponse
      */
     public function getLanguage(int $id): JsonResponse
     {
-        $language = $this->languageService->getLanguageById($id);
-        return $this->apiResponseFormatter->formatSuccess($language, 'responses/languages/language');
+        try {
+            $language = $this->languageService->getLanguageById($id);
+
+            return $this->apiResponseFormatter->formatSuccess($language, 'responses/languages/language');
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
     }
 
     /**
      * Create a new language
-     * 
-     * @param Request $request
-     * @return JsonResponse
      */
     public function createLanguage(Request $request): JsonResponse
     {
-        $data = json_decode($request->getContent(), true);
-        $language = $this->languageService->createLanguage($this->toAssocArray($data));
-        return $this->apiResponseFormatter->formatSuccess($language);
+        try {
+            $data = json_decode($request->getContent(), true);
+            $language = $this->languageService->createLanguage($this->toAssocArray($data));
+
+            return $this->apiResponseFormatter->formatSuccess($language);
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
     }
 
     /**
      * Update an existing language
-     * 
-     * @param int $id
-     * @param Request $request
-     * @return JsonResponse
      */
     public function updateLanguage(int $id, Request $request): JsonResponse
     {
-        $data = json_decode($request->getContent(), true);
-        $language = $this->languageService->updateLanguage($id, $this->toAssocArray($data));
-        return $this->apiResponseFormatter->formatSuccess($language, 'responses/languages/language');
+        try {
+            $data = json_decode($request->getContent(), true);
+            $language = $this->languageService->updateLanguage($id, $this->toAssocArray($data));
+
+            return $this->apiResponseFormatter->formatSuccess($language, 'responses/languages/language');
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
     }
 
     /**
-     * Delete a language
-     * 
-     * @param int $id
-     * @return JsonResponse
+     * Mark a language deleted
      */
     public function deleteLanguage(int $id): JsonResponse
     {
-        $language = $this->languageService->deleteLanguage($id);
-        return $this->apiResponseFormatter->formatSuccess($language, 'responses/languages/language');
+        try {
+            $this->languageService->deleteLanguage($this->requireCallerId(), $id);
+
+            return $this->apiResponseFormatter->formatSuccess(
+                ['deleted' => true],
+                'responses/admin/languages/delete_language'
+            );
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
     }
 
+    /**
+     * Restore a language that was marked deleted
+     *
+     * @route /admin/languages/{id}/restore
+     * @method POST
+     */
+    public function restoreLanguage(int $id): JsonResponse
+    {
+        try {
+            $this->languageService->restoreLanguage($id);
 
+            return $this->apiResponseFormatter->formatSuccess(['restored' => true], 'responses/admin/restored');
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
+    }
+
+    private function requireCallerId(): int
+    {
+        $userId = $this->userContextService->getCurrentUser()?->getId();
+        if ($userId === null) {
+            throw \App\Exception\ServiceException::withText(
+                'user_not_authenticated',
+                'User not authenticated',
+                Response::HTTP_UNAUTHORIZED
+            );
+        }
+
+        return $userId;
+    }
 }

@@ -393,7 +393,7 @@ final class LegacyRecordVersionTest extends QaWebTestCase
     private function cellValue(int $recordId): ?string
     {
         $value = $this->em->getConnection()->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => 'qa_answer'],
         );
 

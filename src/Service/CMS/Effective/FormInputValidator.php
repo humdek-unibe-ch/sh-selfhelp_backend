@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Effective;
 
-use App\Entity\Language;
+use App\Entity\DataCell;
 use App\Exception\ServiceException;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataQuery\DataColValueType;
@@ -17,6 +17,7 @@ use App\Service\CMS\DataRevision\RestorePlan;
 use App\Service\Core\LookupService;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
+use App\Service\Text\MessageText;
 
 /**
  * The one place that decides whether a payload may be written into a form's table.
@@ -126,18 +127,10 @@ class FormInputValidator
         }
 
         if ($protected !== []) {
-            throw new ServiceException(
-                sprintf('The field "%s" is not a value a form can set.', $protected[0]),
-                Response::HTTP_BAD_REQUEST,
-                ['reason' => 'protected_field', 'fields' => $protected],
-            );
+            throw ServiceException::keyed('protected_field', 'server.form.protected_field', Response::HTTP_BAD_REQUEST, ['reason' => 'protected_field', 'fields' => $protected], ['field' => (string) $protected[0]]);
         }
         if ($badFiles !== []) {
-            throw new ServiceException(
-                sprintf('The file field "%s" takes an uploaded file, not a value.', $badFiles[0]),
-                Response::HTTP_BAD_REQUEST,
-                ['reason' => 'invalid_file_value', 'fields' => $badFiles],
-            );
+            throw ServiceException::keyed('invalid_file_value', 'server.form.invalid_file_value', Response::HTTP_BAD_REQUEST, ['reason' => 'invalid_file_value', 'fields' => $badFiles], ['field' => (string) $badFiles[0]]);
         }
 
         /** @var array<string, list<UploadedFile>> $files */
@@ -155,11 +148,7 @@ class FormInputValidator
             $files[$input->key] = $list;
         }
         if ($unknown !== []) {
-            throw new ServiceException(
-                sprintf('The field "%s" is not an input of this form.', $unknown[0]),
-                Response::HTTP_BAD_REQUEST,
-                ['reason' => 'unknown_field', 'fields' => $unknown],
-            );
+            throw ServiceException::keyed('unknown_field', 'server.form.unknown_field', Response::HTTP_BAD_REQUEST, ['reason' => 'unknown_field', 'fields' => $unknown], ['field' => (string) $unknown[0]]);
         }
 
         $errors = [];
@@ -169,11 +158,11 @@ class FormInputValidator
                 continue; // a plain key of a form without inputs
             }
             if (!$input->visible) {
-                $errors[] = $this->error($input, 'not_available', 'This field is not available.');
+                $errors[] = $this->error($input, 'not_available', 'server.form.not_available');
                 continue;
             }
             if (!$input->writable) {
-                $errors[] = $this->error($input, 'read_only', 'This field cannot be changed.');
+                $errors[] = $this->error($input, 'read_only', 'server.form.read_only');
                 continue;
             }
             array_push($errors, ...$this->valueErrors($input, $value, true));
@@ -185,11 +174,11 @@ class FormInputValidator
                 continue;
             }
             if (!$input->visible) {
-                $errors[] = $this->error($input, 'not_available', 'This field is not available.');
+                $errors[] = $this->error($input, 'not_available', 'server.form.not_available');
                 continue;
             }
             if (!$input->writable) {
-                $errors[] = $this->error($input, 'read_only', 'This field cannot be changed.');
+                $errors[] = $this->error($input, 'read_only', 'server.form.read_only');
                 continue;
             }
             array_push($errors, ...$this->fileErrors($input, $list));
@@ -204,7 +193,7 @@ class FormInputValidator
                     ? ($files[$key] ?? []) !== []
                     : array_key_exists($key, $data) && !$this->isEmpty($data[$key]);
                 if (!$present) {
-                    $errors[] = $this->error($input, 'required', 'This field is required.');
+                    $errors[] = $this->error($input, 'required', 'server.form.required');
                 }
             }
         }
@@ -297,7 +286,7 @@ class FormInputValidator
      * The blockers have the shape of the other restore blockers ({@see RestorePlan::$blockers}) with the reason
      * `invalid_value` and the broken rule in `detail`, so every client already shows them.
      *
-     * @return list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: ?string}>
+     * @return list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: string|\App\Service\Text\MessageText|null}>
      */
     public function restoreBlockers(EffectiveForm $form, RestorePlan $plan): array
     {
@@ -310,13 +299,13 @@ class FormInputValidator
 
             $details = [];
             if (!$input->visible) {
-                $details[] = 'This field is not available.';
+                $details[] = new MessageText('server.form.not_available');
             } elseif (!$input->writable) {
-                $details[] = 'This field cannot be changed.';
+                $details[] = new MessageText('server.form.read_only');
             } elseif (!$input->isFile) {
                 if ($change['action'] === 'remove') {
-                    if ($input->required && $change['language_id'] === Language::INDEPENDENT_ID) {
-                        $details[] = 'This field is required now, so the earlier version without it cannot be restored.';
+                    if ($input->required && $change['language_id'] === DataCell::NO_LANGUAGE_KEY) {
+                        $details[] = new MessageText('server.form.required_now');
                     }
                 } else {
                     foreach ($this->valueErrors($input, $change['after'] ?? '', true) as $error) {
@@ -346,22 +335,24 @@ class FormInputValidator
     {
         $blockers = $this->restoreBlockers($form, $plan);
         if ($blockers !== []) {
-            throw new ServiceException(
-                sprintf('Version %d cannot be restored as it is: some of its values no longer fit this form.', $plan->fromVersion),
+            throw ServiceException::keyed(
+                'restore_blocked',
+                'server.form_list.restore_blocked',
                 Response::HTTP_UNPROCESSABLE_ENTITY,
                 ['reason' => 'restore_blocked', 'record_id' => $plan->recordId, 'from_version' => $plan->fromVersion, 'blockers' => $blockers],
+                ['version' => $plan->fromVersion],
             );
         }
     }
 
     /**
-     * @return list<array{field: string, key: string, rule: string, message: string}>
+     * @return list<array{field: string, key: string, rule: string, message: MessageText}>
      */
     private function valueErrors(EffectiveFormInput $input, mixed $value, bool $checkRequired): array
     {
         $parsed = $this->itemsOf($input, $value);
         if ($parsed === null) {
-            return [$this->error($input, 'invalid', 'This value is not valid.')];
+            return [$this->error($input, 'invalid', 'server.form.invalid')];
         }
         $items = $parsed['items'];
 
@@ -369,17 +360,17 @@ class FormInputValidator
         $nonEmpty = array_values(array_filter($items, static fn (string $item): bool => $item !== ''));
         if ($nonEmpty === []) {
             if ($checkRequired && $input->required) {
-                $errors[] = $this->error($input, 'required', 'This field is required.');
+                $errors[] = $this->error($input, 'required', 'server.form.required');
             }
 
             return $errors;
         }
 
         if ($input->maxSelections !== null && count($nonEmpty) > $input->maxSelections) {
-            $errors[] = $this->error($input, 'too_many', sprintf('Choose at most %d.', $input->maxSelections));
+            $errors[] = $this->error($input, 'too_many', 'server.form.too_many_choices', ['max' => $input->maxSelections]);
         }
         if (!$input->multiple && !$parsed['translations'] && count($nonEmpty) > 1) {
-            $errors[] = $this->error($input, 'too_many', 'Only one value is allowed.');
+            $errors[] = $this->error($input, 'too_many', 'server.form.only_one');
         }
 
         foreach ($nonEmpty as $item) {
@@ -390,7 +381,7 @@ class FormInputValidator
     }
 
     /**
-     * @return list<array{field: string, key: string, rule: string, message: string}>
+     * @return list<array{field: string, key: string, rule: string, message: MessageText}>
      */
     private function itemErrors(EffectiveFormInput $input, string $item): array
     {
@@ -406,31 +397,31 @@ class FormInputValidator
         if (($input->min !== null || $input->max !== null) && is_numeric($item)) {
             $number = (float) $item;
             if ($input->min !== null && $number < $input->min) {
-                $errors[] = $this->error($input, 'min', sprintf('The value must be at least %s.', $this->numberText($input->min)));
+                $errors[] = $this->error($input, 'min', 'server.form.min', ['min' => $this->numberText($input->min)]);
             }
             if ($input->max !== null && $number > $input->max) {
-                $errors[] = $this->error($input, 'max', sprintf('The value must be at most %s.', $this->numberText($input->max)));
+                $errors[] = $this->error($input, 'max', 'server.form.max', ['max' => $this->numberText($input->max)]);
             }
         }
         if ($input->maxLength !== null && mb_strlen($item) > $input->maxLength) {
-            $errors[] = $this->error($input, 'max_length', sprintf('At most %d characters.', $input->maxLength));
+            $errors[] = $this->error($input, 'max_length', 'server.form.max_length', ['max' => $input->maxLength]);
         }
         if ($input->format === 'email' && filter_var($item, FILTER_VALIDATE_EMAIL) === false) {
-            $errors[] = $this->error($input, 'format', 'This is not an email address.');
+            $errors[] = $this->error($input, 'format', 'server.form.format_email');
         }
         if ($input->format === 'url' && filter_var($item, FILTER_VALIDATE_URL) === false) {
-            $errors[] = $this->error($input, 'format', 'This is not a web address.');
+            $errors[] = $this->error($input, 'format', 'server.form.format_url');
         }
         if ($input->options !== null && !$input->creatable && !in_array($item, $input->options, true)) {
-            $errors[] = $this->error($input, 'option', 'This is not one of the offered choices.');
+            $errors[] = $this->error($input, 'option', 'server.form.option');
         }
         if (($input->minDate !== null || $input->maxDate !== null) && strlen($item) >= 10) {
             $day = substr($item, 0, 10);
             if ($input->minDate !== null && $day < $input->minDate) {
-                $errors[] = $this->error($input, 'min_date', sprintf('The date must not be before %s.', $input->minDate));
+                $errors[] = $this->error($input, 'min_date', 'server.form.min_date', ['date' => (string) $input->minDate]);
             }
             if ($input->maxDate !== null && $day > $input->maxDate) {
-                $errors[] = $this->error($input, 'max_date', sprintf('The date must not be after %s.', $input->maxDate));
+                $errors[] = $this->error($input, 'max_date', 'server.form.max_date', ['date' => (string) $input->maxDate]);
             }
         }
 
@@ -439,18 +430,18 @@ class FormInputValidator
 
     /**
      * @param list<UploadedFile> $files
-     * @return list<array{field: string, key: string, rule: string, message: string}>
+     * @return list<array{field: string, key: string, rule: string, message: MessageText}>
      */
     private function fileErrors(EffectiveFormInput $input, array $files): array
     {
         $errors = [];
         if ($input->maxFiles !== null && count($files) > $input->maxFiles) {
-            $errors[] = $this->error($input, 'too_many', sprintf('At most %d files.', $input->maxFiles));
+            $errors[] = $this->error($input, 'too_many', 'server.form.too_many_files', ['max' => $input->maxFiles]);
         }
         if ($input->accept !== null) {
             foreach ($files as $file) {
                 if (!$this->accepted($file, $input->accept)) {
-                    $errors[] = $this->error($input, 'file_type', 'This type of file is not accepted here.');
+                    $errors[] = $this->error($input, 'file_type', 'server.form.file_type');
                     break;
                 }
             }
@@ -598,11 +589,11 @@ class FormInputValidator
     private function typeMessage(string $valueType): string
     {
         return match ($valueType) {
-            LookupService::DATA_COL_VALUE_TYPES_NUMBER => 'This is not a number.',
-            LookupService::DATA_COL_VALUE_TYPES_DATE => 'This is not a valid date (YYYY-MM-DD).',
-            LookupService::DATA_COL_VALUE_TYPES_DATETIME => 'This is not a valid date and time.',
-            LookupService::DATA_COL_VALUE_TYPES_BOOLEAN => 'This is not a yes/no value.',
-            default => 'This value is not valid.',
+            LookupService::DATA_COL_VALUE_TYPES_NUMBER => 'server.form.type_number',
+            LookupService::DATA_COL_VALUE_TYPES_DATE => 'server.form.type_date',
+            LookupService::DATA_COL_VALUE_TYPES_DATETIME => 'server.form.type_datetime',
+            LookupService::DATA_COL_VALUE_TYPES_BOOLEAN => 'server.form.type_boolean',
+            default => 'server.form.invalid',
         };
     }
 
@@ -612,22 +603,27 @@ class FormInputValidator
     }
 
     /**
-     * @return array{field: string, key: string, rule: string, message: string}
+     * A field error; its `message` is a system text, resolved in the caller's language by the response layer.
+     *
+     * @param array<string, string|int|float> $params
+     * @return array{field: string, key: string, rule: string, message: MessageText}
      */
-    private function error(EffectiveFormInput $input, string $rule, string $message): array
+    private function error(EffectiveFormInput $input, string $rule, string $messageKey, array $params = []): array
     {
-        return ['field' => $input->name, 'key' => $input->key, 'rule' => $rule, 'message' => $message];
+        return ['field' => $input->name, 'key' => $input->key, 'rule' => $rule, 'message' => new MessageText($messageKey, $params)];
     }
 
     /**
-     * @param list<array{field: string, key: string, rule: string, message: string}> $errors
+     * @param list<array{field: string, key: string, rule: string, message: MessageText}> $errors
      */
     private function invalid(array $errors): ServiceException
     {
-        return new ServiceException(
-            'The entry could not be saved: ' . $errors[0]['field'] . ': ' . $errors[0]['message'],
+        return ServiceException::keyed(
+            'invalid_form_data',
+            'server.form.invalid_form_data',
             Response::HTTP_UNPROCESSABLE_ENTITY,
             ['reason' => 'invalid_form_data', 'errors' => $errors],
+            ['field' => $errors[0]['field'], 'message' => $errors[0]['message']],
         );
     }
 }

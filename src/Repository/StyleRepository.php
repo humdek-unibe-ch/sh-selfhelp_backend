@@ -167,8 +167,8 @@ class StyleRepository extends ServiceEntityRepository
      *       'fields' => [
      *         'fieldName' => [
      *           'type' => string,
-     *           'scope' => string,         // 'content' | 'common' | 'web' | 'mobile' (display + prefix)
-     *           'display' => int,          // 0 = internal/property (locale "all"), 1 = translatable/content (real locale)
+     *           'scope' => string,         // 'content' | 'common' | 'web' | 'mobile' (translatable + prefix)
+     *           'translatable' => bool,    // false = a property (one value for everybody), true = a text per language
      *           'default_value' => string|null,
      *           'help' => string|null,
      *           'title' => string|null,
@@ -201,7 +201,7 @@ class StyleRepository extends ServiceEntityRepository
                 sg.name            AS style_group,
                 f.id               AS field_id,
                 f.name             AS field_name,
-                f.display          AS field_display,
+                f.translatable     AS field_translatable,
                 f.config           AS field_config,
                 ft.name            AS field_type,
                 sf.default_value   AS default_value,
@@ -217,7 +217,7 @@ class StyleRepository extends ServiceEntityRepository
             LEFT JOIN field_types ft ON ft.id = f.id_field_types
             ORDER BY s.name ASC, f.name ASC
         ')->fetchAllAssociative();
-        /** @var list<array{style_id: int|string, style_name: string, style_description: string|null, can_have_children: int|string, render_target: string, style_group: string, field_id: int|string|null, field_name: string|null, field_display: int|string|null, field_config: string|null, field_type: string|null, default_value: string|null, help: string|null, title: string|null, disabled: int|string|null, hidden: int|string|null}> $rows */
+        /** @var list<array{style_id: int|string, style_name: string, style_description: string|null, can_have_children: int|string, render_target: string, style_group: string, field_id: int|string|null, field_name: string|null, field_translatable: int|string|null, field_config: string|null, field_type: string|null, default_value: string|null, help: string|null, title: string|null, disabled: int|string|null, hidden: int|string|null}> $rows */
 
         // Group into styleName => { ...meta, fields: { fieldName => fieldMeta } }
         $schema = [];
@@ -240,8 +240,8 @@ class StyleRepository extends ServiceEntityRepository
                 [$options, $placeholder] = $this->parseFieldConfig($row['field_config']);
                 $schema[$styleName]['fields'][$row['field_name']] = [
                     'type' => $row['field_type'],
-                    'scope' => self::deriveFieldScope($row['field_name'], (int) $row['field_display']),
-                    'display' => (int) $row['field_display'],
+                    'scope' => self::deriveFieldScope($row['field_name'], (bool) $row['field_translatable']),
+                    'translatable' => (bool) $row['field_translatable'],
                     'default_value' => $row['default_value'],
                     'help' => $row['help'],
                     'title' => $row['title'],
@@ -299,20 +299,20 @@ class StyleRepository extends ServiceEntityRepository
 
     /**
      * Derive a field's scope from its two independent dimensions — translatability
-     * (`display`) and platform prefix. This is the single backend source of truth
+     * (`translatable`) and platform prefix. This is the single backend source of truth
      * for field scope (mobile rendering plan, section 6.4); the CMS frontend must
      * consume the emitted `scope` and must not re-derive it from the field name,
-     * `display`, or a prefix.
+     * `translatable`, or a prefix.
      *
-     * Translatability wins first: a translatable field (`display === 1`) is always
+     * Translatability wins first: a translatable field is always
      * authored content, regardless of any prefix, so it is grouped in the
-     * Content/Translations card. Property fields (`display === 0`) are then split
+     * Content/Translations card. Property fields (not translatable) are then split
      * by platform prefix:
      *
-     *   `display === 1`            -> content (translatable, locale-scoped copy)
-     *   `display === 0`, `web_*`   -> web     (Mantine / browser presentation)
-     *   `display === 0`, `mobile_*`-> mobile  (HeroUI Native / native presentation)
-     *   `display === 0`, otherwise -> common  (cross-platform behavior/data/visuals)
+     *   translatable                  -> content (a text per language)
+     *   property, `web_*`             -> web     (Mantine / browser presentation)
+     *   property, `mobile_*`          -> mobile  (HeroUI Native / native presentation)
+     *   property, otherwise           -> common  (cross-platform behavior/data/visuals)
      *
      * The `shared_*` prefix was retired (migration Version20260622165615): an
      * unprefixed property field already means "applies to both platforms", so the
@@ -320,10 +320,10 @@ class StyleRepository extends ServiceEntityRepository
      *
      * @return 'content'|'common'|'web'|'mobile'
      */
-    public static function deriveFieldScope(string $fieldName, int $display): string
+    public static function deriveFieldScope(string $fieldName, bool $translatable): string
     {
         // Dimension 1 — translatable content always groups as content.
-        if ($display === 1) {
+        if ($translatable) {
             return 'content';
         }
         // Dimension 2 — property platform scope by canonical prefix. No prefix =

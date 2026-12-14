@@ -14,12 +14,15 @@ use App\Exception\ServiceException;
 use App\Repository\NavigationMenuItemRepository;
 use App\Repository\NavigationMenuRepository;
 use App\Repository\PageRepository;
+use App\Service\CMS\Admin\BundleEnvelope;
+use App\Service\CMS\Admin\BundleReferences;
 use App\Service\CMS\Admin\NavigationExportImportService;
 use App\Service\CMS\Admin\PageExportImportService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\HttpFoundation\Response;
 
 #[Group('integration')]
@@ -133,8 +136,9 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
         self::assertIsArray($items);
         foreach ($items as &$item) {
             self::assertIsArray($item);
-            if (is_string($item['page_keyword'] ?? null) && $item['page_keyword'] !== '') {
-                $item['page_keyword'] = $item['page_keyword'] . '_imp';
+            $named = BundleReferences::nameOf(BundleReferences::PAGE, $item['page'] ?? null);
+            if ($named !== null) {
+                $item['page'] = BundleReferences::to(BundleReferences::PAGE, $named . '_imp');
             }
         }
         unset($item);
@@ -192,7 +196,7 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                             'item_type' => 'page',
                             'position' => 10,
                             'is_active' => true,
-                            'page_keyword' => $keyword,
+                            'page' => BundleReferences::to(BundleReferences::PAGE, $keyword),
                         ],
                     ],
                 ],
@@ -208,8 +212,8 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                     'sections' => [
                         [
                             'style_name' => 'title',
-                            'fields' => [
-                                'content' => ['en-GB' => ['content' => 'Embedded page']],
+                            'texts' => [
+                                'content' => ['en-GB' => 'Embedded page'],
                             ],
                         ],
                     ],
@@ -270,7 +274,7 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                             'item_type' => 'page',
                             'position' => 10,
                             'is_active' => true,
-                            'page_keyword' => $keyword,
+                            'page' => BundleReferences::to(BundleReferences::PAGE, $keyword),
                         ],
                     ],
                 ],
@@ -294,8 +298,8 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                     'sections' => [
                         [
                             'style_name' => 'title',
-                            'fields' => [
-                                'content' => ['en-GB' => ['content' => 'Access group test']],
+                            'texts' => [
+                                'content' => ['en-GB' => 'Access group test'],
                             ],
                         ],
                     ],
@@ -531,7 +535,7 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                             'item_type' => 'page',
                             'position' => 10,
                             'is_active' => true,
-                            'page_keyword' => 'qa-rollback-page',
+                            'page' => BundleReferences::to(BundleReferences::PAGE, 'qa-rollback-page'),
                         ],
                     ],
                 ],
@@ -558,8 +562,8 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
                     'sections' => [
                         [
                             'style_name' => 'title',
-                            'fields' => [
-                                'content' => ['en-GB' => ['content' => 'Rollback test']],
+                            'texts' => [
+                                'content' => ['en-GB' => 'Rollback test'],
                             ],
                         ],
                     ],
@@ -587,33 +591,84 @@ final class NavigationBundleExportImportTest extends QaWebTestCase
         self::assertNull($pageRepo->findOneBy(['keyword' => $pageKeyword]));
     }
 
-    public function testLegacyV1BundleIsRejectedWithClearError(): void
+    #[TestDox('A menu bundle of version 1.0 or 2.0 is refused with 400 bundle_version, on the validation and on the import')]
+    public function testABundleOfAnotherVersionIsRefusedWithBundleVersion(): void
     {
         /** @var NavigationExportImportService $navExportImport */
         $navExportImport = self::getContainer()->get(NavigationExportImportService::class);
 
-        $legacyBundle = [
-            'format' => NavigationExportImportService::BUNDLE_FORMAT,
-            'version' => '1.0',
+        foreach (['1.0', '2.0'] as $version) {
+            $legacyBundle = [
+                'format' => NavigationExportImportService::BUNDLE_FORMAT,
+                'version' => $version,
+                'menus' => [
+                    LookupService::NAVIGATION_MENU_KEY_WEB_HEADER => ['items' => []],
+                ],
+            ];
+            $attempts = [
+                'validateImport' => static fn (): array => $navExportImport->validateImport($legacyBundle, []),
+                'importBundle' => static fn (): array => $navExportImport->importBundle($legacyBundle, []),
+            ];
+
+            foreach ($attempts as $name => $attempt) {
+                try {
+                    $attempt();
+                    self::fail(sprintf('%s must refuse a bundle of version %s', $name, $version));
+                } catch (ServiceException $e) {
+                    self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
+                    self::assertSame(BundleEnvelope::CODE_VERSION, $e->getMessage());
+                    self::assertSame($version, ($e->getData() ?? [])['received'] ?? null);
+                }
+            }
+        }
+    }
+
+    #[TestDox('A menu bundle with one item pointing at an unknown @page: answers 400 bundle_reference and changes no menu')]
+    public function testAnItemPointingAtAnUnknownPageRefusesTheWholeImport(): void
+    {
+        $admin = $this->loginAsQaAdmin();
+        $menu = LookupService::NAVIGATION_MENU_KEY_WEB_HEADER;
+        $before = $this->menuItemIds();
+
+        $bundle = [
+            'format' => BundleEnvelope::FORMAT_NAVIGATION,
+            'version' => BundleEnvelope::VERSION,
             'menus' => [
-                LookupService::NAVIGATION_MENU_KEY_WEB_HEADER => ['items' => []],
+                $menu => [
+                    'items' => [
+                        ['ref' => 'qa-link', 'parent_ref' => null, 'item_type' => 'external_url', 'external_url' => 'https://example.test/qa-unknown-page', 'position' => 10, 'is_active' => true],
+                        ['ref' => 'qa-absent', 'parent_ref' => null, 'item_type' => 'page', 'position' => 20, 'is_active' => true, 'page' => BundleReferences::to(BundleReferences::PAGE, 'qa_nav_absent_page')],
+                    ],
+                ],
             ],
         ];
 
-        $validation = $navExportImport->validateImport($legacyBundle, []);
-        self::assertFalse($validation['valid']);
-        $versionIssues = array_values(array_filter(
-            $validation['issues'],
-            static fn (array $issue): bool => $issue['code'] === 'unsupported_version',
-        ));
-        self::assertCount(1, $versionIssues);
-        self::assertStringContainsString(
-            'only "2.0" bundles can be imported',
-            $versionIssues[0]['message'],
-        );
+        // Replace would remove the items of the menu first: nothing of it may happen.
+        $answer = $this->jsonRequest('POST', '/cms-api/v1/admin/navigation/import', [
+            'bundle' => $bundle,
+            'options' => ['menu_policies' => [$menu => NavigationExportImportService::POLICY_REPLACE]],
+        ], $admin);
 
-        $this->expectException(ServiceException::class);
-        $navExportImport->importBundle($legacyBundle, []);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $answer['status'] ?? null, (string) json_encode($answer));
+        self::assertSame(BundleEnvelope::CODE_REFERENCE, $answer['error'] ?? null);
+        $data = is_array($answer['data'] ?? null) ? $answer['data'] : [];
+        self::assertSame(BundleEnvelope::CODE_REFERENCE, $data['code'] ?? null);
+        $errors = is_array($data['errors'] ?? null) ? $data['errors'] : [];
+        self::assertCount(1, $errors, 'Only the item of the unknown page is a problem.');
+        $error = is_array($errors[0] ?? null) ? $errors[0] : [];
+        self::assertSame(BundleEnvelope::CODE_REFERENCE, $error['code'] ?? null);
+        self::assertStringContainsString('@page:qa_nav_absent_page', self::asString($error['message'] ?? null));
+        self::assertSame($before, $this->menuItemIds(), 'No menu item was created and none was removed.');
+    }
+
+    /**
+     * @return list<int> the ids of every menu item, in order
+     */
+    private function menuItemIds(): array
+    {
+        $connection = $this->service(EntityManagerInterface::class)->getConnection();
+
+        return array_map(static fn (mixed $id): int => self::coerceInt($id), $connection->fetchFirstColumn('SELECT id FROM navigation_menu_items ORDER BY id'));
     }
 
     public function testTopLayerRoundTripsThroughExportImport(): void

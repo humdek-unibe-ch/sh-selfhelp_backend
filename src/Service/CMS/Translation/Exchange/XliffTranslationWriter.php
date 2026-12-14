@@ -9,15 +9,16 @@ declare(strict_types=1);
 
 namespace App\Service\CMS\Translation\Exchange;
 
+use App\Service\CMS\Translation\TranslationKind;
 use App\Service\CMS\Translation\TranslationUnitId;
 
 /**
- * Writes an XLIFF 1.2 file of translation units (contract C11). One `<file>` with the SelfHelp namespace; one
+ * Writes an XLIFF 1.2 file of translation units (contract C11). One `<file>` with the TPF Workbench namespace; one
  * `<group>` per item; one `<trans-unit>` per text. Formatting tags become `<g>` / `<x/>` and variables `<ph>` (K2).
  */
 final class XliffTranslationWriter
 {
-    public const NAMESPACE = 'urn:selfhelp:xliff:1';
+    public const NAMESPACE = 'urn:tpfwb:xliff:1';
 
     /**
      * @param list<TranslationExchangeLine> $lines
@@ -27,7 +28,7 @@ final class XliffTranslationWriter
         $out = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         $out .= '<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sh="'
             . self::NAMESPACE . '">' . "\n";
-        $out .= '  <file original="selfhelp" source-language="' . self::escAttr($sourceLocale)
+        $out .= '  <file original="tpfwb" source-language="' . self::escAttr($sourceLocale)
             . '" target-language="' . self::escAttr($targetLocale) . '" datatype="plaintext">' . "\n";
         $out .= '    <body>' . "\n";
 
@@ -62,7 +63,7 @@ final class XliffTranslationWriter
                 . self::escAttr($line->targetHash) . '">' . "\n";
             $out .= '          <source>' . $sourceInline . '</source>' . "\n";
             $out .= '          <target state="' . $state . '">' . $targetInline . '</target>' . "\n";
-            $out .= '          <note from="selfhelp">' . self::escText($line->context) . '</note>' . "\n";
+            $out .= '          <note from="tpfwb">' . self::escText($line->context) . '</note>' . "\n";
             $out .= '        </trans-unit>' . "\n";
         }
         if ($currentGroup !== null) {
@@ -83,7 +84,7 @@ final class XliffTranslationWriter
             return $line->kind . ':0';
         }
 
-        return $parsed->kind . ':' . $parsed->itemId;
+        return $parsed->kind === TranslationKind::RESOURCE ? $parsed->itemKey() : $parsed->kind . ':' . $parsed->itemId;
     }
 
     /**

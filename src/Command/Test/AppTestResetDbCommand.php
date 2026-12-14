@@ -62,9 +62,9 @@ final class AppTestResetDbCommand extends Command
         private readonly string $appEnv,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
-        #[Autowire('%selfhelp.form_file_storage_dir%')]
+        #[Autowire('%tpfwb.form_file_storage_dir%')]
         private readonly string $formFileStorageDir,
-        #[Autowire('%selfhelp.asset_storage_dir%')]
+        #[Autowire('%tpfwb.asset_storage_dir%')]
         private readonly string $assetStorageDir,
     ) {
         parent::__construct();

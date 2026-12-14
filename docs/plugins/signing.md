@@ -7,12 +7,12 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (trusted-keys format).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every plugin install — whether it arrives via a public registry, a
-direct manifest URL, a `.shplugin` archive upload, or a paste-JSON
+direct manifest URL, a `.tpfwbplugin` archive upload, or a paste-JSON
 developer flow — passes through the same signature verification
 pipeline. The signature attests that a specific canonical payload
 (plugin id + version + composer coordinates + runtime URLs +
@@ -22,19 +22,19 @@ checksums + compatibility) was approved by the publisher's CI.
 
 - **Algorithm**: Ed25519 (libsodium `crypto_sign_detached`).
 - **Key storage**: every host environment lists trusted publisher
-  public keys in `SELFHELP_PLUGIN_TRUSTED_KEYS` as `<keyId>=<base64-public-key>` pairs separated by `;`.
+  public keys in `TPFWB_PLUGIN_TRUSTED_KEYS` as `<keyId>=<base64-public-key>` pairs separated by `;`.
 - **Key rotation**: the registry-entry schema includes `keyId`. Hosts
   may trust multiple key ids simultaneously, so rotation is a matter
-  of adding the new key to `SELFHELP_PLUGIN_TRUSTED_KEYS`, switching
+  of adding the new key to `TPFWB_PLUGIN_TRUSTED_KEYS`, switching
   CI to sign with the new key, and (after a grace period) removing
   the old key.
 - **CI-only signing**: plugin authors never run signing locally for
   production releases. The publish workflow pulls
-  `SELFHELP_SIGNING_KEY` and `SELFHELP_SIGNING_KEY_ID`
-  from GitHub Actions secrets and runs `scripts/build-shplugin.mjs`
+  `TPFWB_SIGNING_KEY` and `TPFWB_SIGNING_KEY_ID`
+  from GitHub Actions secrets and runs `scripts/build-tpfwbplugin.mjs`
   + `scripts/publish-to-registry.mjs` (single cross-platform Node
   scripts; no `.sh` / `.ps1` wrappers). Local dev uses
-  `SELFHELP_PLUGIN_DEV_SIGNING_KEY`, which always emits `keyId=dev`;
+  `TPFWB_PLUGIN_DEV_SIGNING_KEY`, which always emits `keyId=dev`;
   the host rejects `keyId=dev` on the `official` channel.
 - **Local `.env` files**: every plugin ships a gitignored
   `<plugin>/.env` plus a checked-in `.env.example`. The Node scripts
@@ -63,7 +63,7 @@ containing:
     "frontendEsm": "<sha256-hex>",
     "frontendCss": "<sha256-hex>?"      // optional
   },
-  "compatibility": { "selfhelp": "...", "php": "...", … },
+  "compatibility": { "tpfwb": "...", "php": "...", … },
   "composer": {
     "package": "humdek/<id>",
     "version": "1.0.0",
@@ -100,7 +100,7 @@ Rules:
   the recomputed hash and rejects the archive at validate time.
 
 The PHP implementation (`src/Plugin/Security/SignedPayloadBuilder.php`)
-and the Node implementation (`sh2-plugin-registry/scripts/sign.mjs
+and the Node implementation (`tpfwb-registry/scripts/sign.mjs
 build-payload`) produce **byte-identical** output. The cross-impl
 fixture test in `tests/Plugin/Security/SignedPayloadBuilderTest.php`
 enforces parity for every published plugin shape.
@@ -116,7 +116,7 @@ When the host receives an install/update request:
    `signedPayload` shipped on the entry.
 3. `PluginSignatureVerifier::verify($signedPayload, $signature,
    $keyId)` looks up `$keyId` in
-   `SELFHELP_PLUGIN_TRUSTED_KEYS`, base64-decodes the matching public
+   `TPFWB_PLUGIN_TRUSTED_KEYS`, base64-decodes the matching public
    key, and calls
    `sodium_crypto_sign_verify_detached($signature,$signedPayload,$key)`.
 4. On failure: 400 with the specific reason (unknown keyId,
@@ -139,7 +139,7 @@ A plugin may pin its expected signing posture in
 
 - `required` — when `true`, the host refuses to install without a
   verified signature, even if the env-wide
-  `SELFHELP_PLUGIN_REQUIRE_SIGNATURE=0`.
+  `TPFWB_PLUGIN_REQUIRE_SIGNATURE=0`.
 - `acceptedKeyIds` — when non-empty, only signatures issued by one
   of these `keyId`s are accepted. Useful for self-managed private
   plugins that should not be accepted from the public Humdek key.
@@ -148,9 +148,9 @@ A plugin may pin its expected signing posture in
 
 | Scenario                                         | Action                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| First-time host setup                            | Seed `SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod=<base64-public-key>` from the registry repo.|
+| First-time host setup                            | Seed `TPFWB_PLUGIN_TRUSTED_KEYS=humdek-prod=<base64-public-key>` from the registry repo.|
 | Rotate signing key                               | Add new `keyId=<base64>` entry. Switch CI secret. After 30 days, remove old entry.        |
-| Allow developer-mode unsigned installs           | Set `SELFHELP_PLUGIN_REQUIRE_SIGNATURE=0` + use `paste` source. Never do this in prod.    |
-| Build a `.shplugin` locally (dev key)            | `export SELFHELP_PLUGIN_DEV_SIGNING_KEY=<base64>` then `node scripts/build-shplugin.mjs`. |
-| Install a dev-signed `.shplugin` on an `official` plugin | The host accepts `keyId="dev"` for any trust level **only** when `APP_ENV=dev`. Add `dev=<base64-public>` to `SELFHELP_PLUGIN_TRUSTED_KEYS` first. `APP_ENV=prod`/`test` always refuse `keyId="dev"` on `official`/`reviewed` plugins. |
-| Generate a new keypair                           | `cd sh2-plugin-registry && npm run keygen`. Store the private key as a GH secret.         |
+| Allow developer-mode unsigned installs           | Set `TPFWB_PLUGIN_REQUIRE_SIGNATURE=0` + use `paste` source. Never do this in prod.    |
+| Build a `.tpfwbplugin` locally (dev key)            | `export TPFWB_PLUGIN_DEV_SIGNING_KEY=<base64>` then `node scripts/build-tpfwbplugin.mjs`. |
+| Install a dev-signed `.tpfwbplugin` on an `official` plugin | The host accepts `keyId="dev"` for any trust level **only** when `APP_ENV=dev`. Add `dev=<base64-public>` to `TPFWB_PLUGIN_TRUSTED_KEYS` first. `APP_ENV=prod`/`test` always refuse `keyId="dev"` on `official`/`reviewed` plugins. |
+| Generate a new keypair                           | `cd tpfwb-registry && npm run keygen`. Store the private key as a GH secret.         |

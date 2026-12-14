@@ -14,7 +14,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Style polish wave — accordion + accordion-item. Decisions taken in the /style
- * approval gate (2026-06-19). Pairs with the coupled `@selfhelp/shared` + web +
+ * approval gate (2026-06-19). Pairs with the coupled `@tpfwb/shared` + web +
  * mobile renderer reads. Pre-1.0: nothing here is backward compatible.
  *
  *   - accordion       promote the variant control to a cross-platform shared

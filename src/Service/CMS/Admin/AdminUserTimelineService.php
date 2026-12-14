@@ -79,7 +79,7 @@ final class AdminUserTimelineService
     {
         $subject = $this->subject($userId);
         if ($subject === null || !$this->userGuard->canAccessUser($callerId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-            throw new ServiceException('User not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('user_not_found', 'User not found', Response::HTTP_NOT_FOUND);
         }
 
         $viewer = new TimelineViewer(

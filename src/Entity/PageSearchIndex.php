@@ -28,7 +28,7 @@ class PageSearchIndex
     private ?Page $page = null;
 
     #[ORM\ManyToOne(targetEntity: Language::class)]
-    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'id_languages', referencedColumnName: 'id', nullable: false, onDelete: 'RESTRICT')]
     private ?Language $language = null;
 
     #[ORM\Column(name: 'title_text', type: 'text', nullable: true)]

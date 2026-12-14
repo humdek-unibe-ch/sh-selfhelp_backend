@@ -30,7 +30,7 @@ use Doctrine\Migrations\AbstractMigration;
  * skipped.
  *
  * down() removes `impressum-sys-about` only. The SH1 text is not restored: it
- * listed versions that were never true for SelfHelp 2.
+ * listed versions that were never true for TPF Workbench.
  */
 final class Version20261112164932 extends AbstractMigration
 {

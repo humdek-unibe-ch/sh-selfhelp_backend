@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Manager Update Status Write-Back",
-  "description": "Lifecycle status/progress written back by the SelfHelp Manager for an update operation owned by the current instance. Only manager-writable lifecycle states are accepted; the backend rejects CMS-owned states (requested) and unknown values.",
+  "description": "Lifecycle status/progress written back by the TPF Workbench Manager for an update operation owned by the current instance. Only manager-writable lifecycle states are accepted; the backend rejects CMS-owned states (requested) and unknown values.",
   "type": "object",
   "properties": {
     "status": {

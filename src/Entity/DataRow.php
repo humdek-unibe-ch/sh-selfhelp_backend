@@ -50,8 +50,10 @@ class DataRow
     #[ORM\Column(name: 'timestamp', type: 'datetime_immutable')]
     private \DateTimeImmutable $timestamp;
 
-    #[ORM\Column(name: 'id_users', type: 'integer', nullable: true)]
-    private ?int $idUsers = null;
+    /** The owner; NULL for an anonymous submission. A user is removed only after UserDataCleanerService removed their rows (rule 2.11). */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
+    private ?User $owner = null;
 
     #[ORM\Column(name: 'id_action_trigger_types', type: 'integer', nullable: true)]
     private ?int $idActionTriggerTypes = null;
@@ -160,12 +162,17 @@ class DataRow
 
     public function getIdUsers(): ?int
     {
-        return $this->idUsers;
+        return $this->owner?->getId();
     }
 
-    public function setIdUsers(?int $idUsers): static
+    public function getOwner(): ?User
     {
-        $this->idUsers = $idUsers;
+        return $this->owner;
+    }
+
+    public function setOwner(?User $owner): static
+    {
+        $this->owner = $owner;
 
         return $this;
     }

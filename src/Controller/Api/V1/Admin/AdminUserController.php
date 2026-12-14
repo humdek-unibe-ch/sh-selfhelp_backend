@@ -293,8 +293,9 @@ class AdminUserController extends AbstractController
 
             if (!$file instanceof UploadedFile) {
                 return $this->responseFormatter->formatError(
-                    'A CSV file is required in the "file" field',
-                    Response::HTTP_BAD_REQUEST
+                    'file_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'A CSV file is required in the "file" field',
                 );
             }
 
@@ -324,7 +325,7 @@ class AdminUserController extends AbstractController
             // Admin users bypass permission checks
             if (!$this->dataAccessSecurityService->userHasAdminRole($currentUserId)) {
                 if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-                    return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                    return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
                 }
             }
 
@@ -418,7 +419,7 @@ class AdminUserController extends AbstractController
 
             // Check if user has UPDATE permission for this specific user
             if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_UPDATE)) {
-                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
             }
 
             // Require an explicit boolean: previously a missing/invalid body
@@ -427,8 +428,9 @@ class AdminUserController extends AbstractController
             $data = json_decode($request->getContent(), true);
             if (!is_array($data) || !array_key_exists('blocked', $data) || !is_bool($data['blocked'])) {
                 return $this->responseFormatter->formatError(
-                    "Validation failed: 'blocked' must be provided as a boolean",
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_blocked',
+                    Response::HTTP_BAD_REQUEST,
+                    message: "Validation failed: 'blocked' must be provided as a boolean",
                 );
             }
 
@@ -454,7 +456,7 @@ class AdminUserController extends AbstractController
 
             // Check if user has permission to view this user's groups
             if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
             }
 
             $groups = $this->adminUserReader->getUserGroups($userId);
@@ -476,7 +478,7 @@ class AdminUserController extends AbstractController
             $currentUserId = $this->requireCallerId();
 
             if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
             }
 
             // A change made by a job of a randomized action shows the neutral text to a caller who may not see arms (C19).
@@ -504,7 +506,7 @@ class AdminUserController extends AbstractController
 
             // Check if user has permission to view this user's roles
             if (!$this->adminUserGuard->canAccessUser($currentUserId, $userId, DataAccessSecurityService::PERMISSION_READ)) {
-                return $this->responseFormatter->formatError('Access denied', Response::HTTP_FORBIDDEN);
+                return $this->responseFormatter->formatError('access_denied', Response::HTTP_FORBIDDEN, message: 'Access denied');
             }
 
             $roles = $this->adminUserReader->getUserRoles($userId);
@@ -531,8 +533,9 @@ class AdminUserController extends AbstractController
 
             if (!is_array($groupIds) || empty($groupIds)) {
                 return $this->responseFormatter->formatError(
-                    'group_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'group_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'group_ids array is required',
                 );
             }
 
@@ -561,8 +564,9 @@ class AdminUserController extends AbstractController
             
             if (!is_array($groupIds) || empty($groupIds)) {
                 return $this->responseFormatter->formatError(
-                    'group_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'group_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'group_ids array is required',
                 );
             }
             
@@ -595,8 +599,9 @@ class AdminUserController extends AbstractController
             
             if (!is_array($roleIds) || empty($roleIds)) {
                 return $this->responseFormatter->formatError(
-                    'role_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'role_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'role_ids array is required',
                 );
             }
             
@@ -629,8 +634,9 @@ class AdminUserController extends AbstractController
             
             if (!is_array($roleIds) || empty($roleIds)) {
                 return $this->responseFormatter->formatError(
-                    'role_ids array is required',
-                    Response::HTTP_BAD_REQUEST
+                    'role_ids_array_required',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'role_ids array is required',
                 );
             }
             
@@ -698,8 +704,9 @@ class AdminUserController extends AbstractController
             $currentUser = $this->userContextService->getCurrentUser();
             if ($currentUser === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -730,8 +737,9 @@ class AdminUserController extends AbstractController
             $currentUser = $this->userContextService->getCurrentUser();
             if ($currentUser === null) {
                 return $this->responseFormatter->formatError(
-                    'User not authenticated',
-                    Response::HTTP_UNAUTHORIZED
+                    'user_not_authenticated',
+                    Response::HTTP_UNAUTHORIZED,
+                    message: 'User not authenticated',
                 );
             }
 
@@ -758,8 +766,9 @@ class AdminUserController extends AbstractController
 
             if ($adminUserId <= 0) {
                 return $this->responseFormatter->formatError(
-                    'Invalid impersonation token',
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_impersonation_token',
+                    Response::HTTP_BAD_REQUEST,
+                    message: 'Invalid impersonation token',
                 );
             }
 
@@ -789,7 +798,7 @@ class AdminUserController extends AbstractController
     {
         $userId = $this->userContextService->getCurrentUser()?->getId();
         if ($userId === null) {
-            throw new ServiceException('User not authenticated', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('user_not_authenticated', 'User not authenticated', Response::HTTP_UNAUTHORIZED);
         }
 
         return $userId;

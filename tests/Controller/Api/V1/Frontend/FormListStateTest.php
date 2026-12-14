@@ -185,8 +185,8 @@ final class FormListStateTest extends QaWebTestCase
     public function testAnOwnEntriesListNeedsASignedInVisitorAndShowsOnlyTheirRecords(): void
     {
         [$page, $list, $tableId, $form] = $this->formList('qa_lv_own');
-        $user = $this->userId('qa.user@selfhelp.test');
-        $admin = $this->userId('qa.admin@selfhelp.test');
+        $user = $this->userId('qa.user@tpfwb.test');
+        $admin = $this->userId('qa.admin@tpfwb.test');
         $mine = $this->grid->row($tableId, $user, ['title' => 'Mine', 'status' => 'open']);
         $this->grid->row($tableId, $admin, ['title' => 'Theirs', 'status' => 'open']);
         $this->grid->row($tableId, $user, ['title' => 'Mine too', 'status' => 'done']);
@@ -232,7 +232,7 @@ final class FormListStateTest extends QaWebTestCase
 
         // Nobody has submitted a status yet, so the table has a column for the title only.
         $this->grid->column($tableId, $titleKey);
-        $user = $this->userId('qa.user@selfhelp.test');
+        $user = $this->userId('qa.user@tpfwb.test');
         $this->grid->row($tableId, $user, [$titleKey => 'Alpha']);
         $this->grid->row($tableId, $user, [$titleKey => 'Beta']);
         $token = $this->loginAsQaUser();
@@ -261,7 +261,7 @@ final class FormListStateTest extends QaWebTestCase
     public function testModesAndTheOpenRecordAreServedAndGatedByWhatTheListAllows(): void
     {
         [$page, $list, $tableId] = $this->formList('qa_lv_modes', ['allow_update' => '0']);
-        $user = $this->userId('qa.user@selfhelp.test');
+        $user = $this->userId('qa.user@tpfwb.test');
         $row = $this->grid->row($tableId, $user, ['title' => 'One', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
@@ -286,7 +286,7 @@ final class FormListStateTest extends QaWebTestCase
             'list_columns' => '[{"field":"title","label":"Title"}]',
             'list_fixed_filter' => '{"mode":"and","children":[{"column":"status","operator":"eq","value":"open"}]}',
         ]);
-        $admin = $this->userId('qa.admin@selfhelp.test');
+        $admin = $this->userId('qa.admin@tpfwb.test');
         $this->grid->row($tableId, $admin, ['title' => 'Visible', 'status' => 'open']);
         $hidden = $this->grid->row($tableId, $admin, ['title' => 'Hidden', 'status' => 'closed']);
         $token = $this->loginAsQaUser();

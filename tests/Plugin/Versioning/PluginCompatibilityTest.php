@@ -48,34 +48,35 @@ final class PluginCompatibilityTest extends TestCase
 
     /**
      * R1-D2: a bare `pluginApiVersion` is a minimum within the same major, as `isPluginApiCompatible` of
-     * `@selfhelp/shared` reads it in the web runtime; an explicit range keeps its semver meaning.
+     * `@tpfwb/shared` reads it in the web runtime; an explicit range keeps its semver meaning.
      *
      * @return iterable<string, array{string, string, bool}> host, declared, accepted
      */
     public static function pluginApiDeclarations(): iterable
     {
+        // Rule 7.20 on the rebrand host line (plugin API 0.1.0).
+        yield 'host 0.1.0: the same version' => ['0.1.0', '0.1.0', true];
+        yield 'host 0.1.0: a newer patch than the host' => ['0.1.0', '0.1.1', false];
+        yield 'host 0.1.0: a newer minor than the host' => ['0.1.0', '0.2.0', false];
+        yield 'host 0.1.0: another major' => ['0.1.0', '1.0.0', false];
+        yield 'host 0.1.0: empty declaration' => ['0.1.0', '', true];
+        yield 'host 0.1.0: greater-or-equal range' => ['0.1.0', '>=0.1.0', true];
+
+        // Algorithm cases on other host lines (not the product floor).
         yield 'bare, older minor on a 0.x host' => ['0.2.0', '0.1.0', true];
         yield 'bare, the same version' => ['0.2.0', '0.2.0', true];
         yield 'bare, a newer minor than the host' => ['0.2.0', '0.3.0', false];
         yield 'bare, a newer patch than the host' => ['0.2.0', '0.2.1', false];
         yield 'bare, another major' => ['0.2.0', '1.0.0', false];
         yield 'caret range keeps its meaning' => ['0.2.0', '^0.1.0', false];
-        yield 'greater-or-equal range' => ['0.2.0', '>=0.1.0', true];
-        yield 'empty declaration' => ['0.2.0', '', true];
+        yield 'or range keeps its meaning' => ['0.2.0', '0.1.0 || 0.3.0', false];
         yield 'bare, older minor, same major 1' => ['1.4.0', '1.2.0', true];
         yield 'bare, next major' => ['1.4.0', '2.0.0', false];
         yield 'bare, older major' => ['1.4.0', '0.9.0', false];
-        yield 'or range keeps its meaning' => ['0.2.0', '0.1.0 || 0.3.0', false];
-
-        // The host of core 0.2.0 speaks plugin API 0.3.0 (F332, F363): the patch counts, in both directions.
         yield 'host 0.3.0: the same version' => ['0.3.0', '0.3.0', true];
         yield 'host 0.3.0: an older minor' => ['0.3.0', '0.2.0', true];
-        yield 'host 0.3.0: an older minor with a high patch' => ['0.3.0', '0.2.9', true];
         yield 'host 0.3.0: a newer patch than the host' => ['0.3.0', '0.3.1', false];
-        yield 'host 0.3.0: a newer minor than the host' => ['0.3.0', '0.4.0', false];
-        yield 'host 0.3.0: another major' => ['0.3.0', '1.0.0', false];
         yield 'host 0.3.1: the patch below it' => ['0.3.1', '0.3.0', true];
-        yield 'host 0.3.1: the same patch' => ['0.3.1', '0.3.1', true];
         yield 'host 0.3.1: the next patch' => ['0.3.1', '0.3.2', false];
     }
 
@@ -85,12 +86,12 @@ final class PluginCompatibilityTest extends TestCase
         self::assertSame($accepted, PluginCompatibility::pluginApiSatisfied($host, $declared));
     }
 
-    public function testManifestCoreRangeReadsCompatibilitySelfhelpOnly(): void
+    public function testManifestCoreRangeReadsCompatibilityTpfwbOnly(): void
     {
         self::assertSame(
             '>=0.1.0 <0.2.0',
-            PluginCompatibility::manifestCoreRange(['compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0']]),
-            'the manifest field compatibility.selfhelp',
+            PluginCompatibility::manifestCoreRange(['compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0']]),
+            'the manifest field compatibility.tpfwb',
         );
         self::assertNull(
             PluginCompatibility::manifestCoreRange(['compatibility' => ['core' => '>=0.1.0 <0.3.0']]),
@@ -99,9 +100,9 @@ final class PluginCompatibilityTest extends TestCase
         self::assertSame(
             '>=0.1.0 <0.2.0',
             PluginCompatibility::manifestCoreRange([
-                'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'core' => '>=0.1.0 <0.9.0'],
+                'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'core' => '>=0.1.0 <0.9.0'],
             ]),
-            'selfhelp alone counts when both are present',
+            'tpfwb alone counts when both are present',
         );
         self::assertNull(PluginCompatibility::manifestCoreRange([]));
         self::assertNull(PluginCompatibility::manifestCoreRange(['compatibility' => ['pluginApi' => '>=0.1.0']]));
@@ -109,7 +110,7 @@ final class PluginCompatibilityTest extends TestCase
 
     public function testIsManifestCoreCompatibleCombinesResolutionAndRangeCheck(): void
     {
-        $manifest = ['compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0']];
+        $manifest = ['compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0']];
 
         self::assertTrue(PluginCompatibility::isManifestCoreCompatible($manifest, '0.1.9'));
         self::assertFalse(PluginCompatibility::isManifestCoreCompatible($manifest, '0.2.0'));

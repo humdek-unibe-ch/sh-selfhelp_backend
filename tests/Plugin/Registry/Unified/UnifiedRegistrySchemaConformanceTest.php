@@ -57,8 +57,8 @@ final class UnifiedRegistrySchemaConformanceTest extends TestCase
 
         $this->assertValidAgainst($fx . '/registry.json', $schemas . '/registry-index.schema.json');
         $this->assertValidAgainst($fx . '/registry.json', $root . '/docs/plugins/plugin-registry.schema.json');
-        $this->assertValidAgainst($fx . '/releases/core/selfhelp-core-0.1.0.json', $schemas . '/core-release.schema.json');
-        $this->assertValidAgainst($fx . '/releases/plugins/sh2-shp-survey-js-0.1.0.json', $schemas . '/plugin-release.schema.json');
-        $this->assertValidAgainst($fx . '/releases/plugins/sh2-shp-survey-js-0.2.0.json', $schemas . '/plugin-release.schema.json');
+        $this->assertValidAgainst($fx . '/releases/core/tpfwb-core-0.1.0.json', $schemas . '/core-release.schema.json');
+        $this->assertValidAgainst($fx . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json', $schemas . '/plugin-release.schema.json');
+        $this->assertValidAgainst($fx . '/releases/plugins/tpfwb-pl-survey_js-0.2.0.json', $schemas . '/plugin-release.schema.json');
     }
 }

@@ -141,11 +141,11 @@ final class DataQueryPreviewServiceTest extends TestCase
             'fields' => [
                 [
                     'name' => 'data_table',
-                    'translations' => [['language_id' => 1, 'content' => '9']],
+                    'value' => '9',
                 ],
                 [
                     'name' => 'filter',
-                    'translations' => [['language_id' => 1, 'content' => 'AND record_id = {{route.record_id}}']],
+                    'value' => 'AND record_id = {{route.record_id}}',
                 ],
             ],
         ]);

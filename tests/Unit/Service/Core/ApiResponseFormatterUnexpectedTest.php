@@ -53,7 +53,8 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
 
         self::assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $response->getStatusCode());
         $payload = self::asArray(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
-        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $payload['error'] ?? null);
+        self::assertSame(ApiResponseFormatter::ERROR_INTERNAL, $payload['error'] ?? null);
+        self::assertSame(ApiResponseFormatter::GENERIC_UNEXPECTED_ERROR, $payload['message'] ?? null);
         self::assertStringNotContainsString('LEAKED_DB_DETAIL', (string) $response->getContent());
     }
 
@@ -69,12 +70,13 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
         );
 
         $response = $formatter->formatThrowable(
-            new ServiceException('Field x is required', Response::HTTP_BAD_REQUEST)
+            ServiceException::withText('field_required', 'Field x is required', Response::HTTP_BAD_REQUEST)
         );
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $payload = self::asArray(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
-        self::assertSame('Field x is required', $payload['error'] ?? null);
+        self::assertSame('field_required', $payload['error'] ?? null);
+        self::assertSame('Field x is required', $payload['message'] ?? null);
     }
 
     public function testHttpException4xxKeepsMessage(): void
@@ -91,6 +93,7 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
         $response = $formatter->formatThrowable(new BadRequestHttpException('Bad payload shape'));
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $payload = self::asArray(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
-        self::assertSame('Bad payload shape', $payload['error'] ?? null);
+        self::assertSame('bad_request', $payload['error'] ?? null);
+        self::assertSame('Bad payload shape', $payload['message'] ?? null);
     }
 }

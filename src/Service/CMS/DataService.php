@@ -12,11 +12,11 @@ use App\Entity\DataTable;
 use App\Exception\ServiceException;
 use App\Plugin\Event\Domain\RecordDeletedEvent;
 use App\Repository\DataTableRepository;
-use App\Repository\SectionRepository;
 use App\Service\Action\ActionPlanQueue;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\Common\SectionSettings;
 use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -29,7 +29,9 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
+use App\Service\Text\PropertyStore;
 use App\Service\Versioning\VersionRef;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -59,7 +61,7 @@ class DataService extends BaseService
         private readonly UserContextService $userContextService,
         private readonly UserContextAwareService $userContextAwareService,
         private readonly CacheService $cache,
-        private readonly SectionRepository $sectionRepository,
+        private readonly PropertyStore $properties,
         private readonly ActionPlanQueue $actionPlanQueue,
         private readonly DataColumnService $dataColumnService,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
@@ -116,7 +118,7 @@ class DataService extends BaseService
             // those to the immutable storage key (`section_<input section id>`) so a
             // later rename only updates the column's display_name instead of forking
             // a new column (issue #56). The human name travels along as the auto
-            // display label. Non-form tables (SurveyJS `sh2_surveyjs_*`,
+            // display label. Non-form tables (SurveyJS `tpfwb_surveyjs_*`,
             // `user_validation_inputs`) are left untouched and keep their own keys.
             // An interactive caller resolved the names against the effective form already.
             [$data, $derivedLabels] = $this->mapFormFieldKeys($tableName, $data);
@@ -140,8 +142,9 @@ class DataService extends BaseService
 
         try {
             // Ensure user ID is set. Anonymous submissions store NULL (the
-            // column is nullable and carries no FK) instead of the admin's
-            // id 1 — attributing guest data to the admin was a security bug.
+            // column is nullable; its FK fk_data_rows_id_users allows NULL)
+            // instead of the admin's id 1 — attributing guest data to the admin
+            // was a security bug.
             // Remember whether the caller provided the owner explicitly: on
             // UPDATE the auto-seeded acting user must never reassign the row
             // owner (a foreign editor updating a shared record would silently
@@ -175,7 +178,7 @@ class DataService extends BaseService
                         // Check ownership if required
                         if ($ownEntriesOnly) {
                             if ($scopeOwnerId === null || $dataRow->getIdUsers() !== $scopeOwnerId) {
-                                throw new ServiceException('Access denied to this record', Response::HTTP_FORBIDDEN);
+                                throw ServiceException::withText('access_denied', 'Access denied to this record', Response::HTTP_FORBIDDEN);
                             }
                         }
 
@@ -217,7 +220,7 @@ class DataService extends BaseService
 
                     if ($filter === '' && $context->interactive) {
                         // Never "the first record of the table": a selection the predicate builder refuses selects nothing.
-                        throw new ServiceException('The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
+                        throw ServiceException::withText('unsupported_target_selection', 'The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
                     }
 
                     $existingRecord = $this->dataRead->getData((int) $dataTable->getId(), $filter, $ownEntriesOnly, $scopeOwnerId, true);
@@ -271,7 +274,8 @@ class DataService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_save_form_data',
                 'Failed to save form data: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'tableName' => $tableName]
@@ -384,7 +388,8 @@ class DataService extends BaseService
             throw $e;
         } catch (\Throwable $e) {
             $this->rollbackQuietly();
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'failed_delete_record',
                 'Failed to delete record: ' . $e->getMessage(),
                 Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['previous' => $e, 'recordId' => $recordId]
@@ -487,17 +492,32 @@ class DataService extends BaseService
     private function getOrCreateDataTable(string $tableName): DataTable
     {
         // A table marked deleted takes no writes: a submission to its name creates a new table (names are unique
-        // among live tables).
+        // among live tables). Under REPEATABLE READ a plain SELECT after losing a creation race would miss the
+        // winner; insertLiveIfAbsent + a locking read see the committed row (F652).
+        // Under REPEATABLE READ a plain find can still see a row another session hard-deleted
+        // (or miss one it committed). Confirm with a locking read; otherwise insertLiveIfAbsent.
         $dataTable = $this->dataTableRepository->findOneBy(['name' => $tableName, 'deletedAt' => null]);
+        if ($dataTable instanceof DataTable) {
+            $visible = $this->entityManager->getConnection()->fetchOne(
+                'SELECT id FROM data_tables WHERE id = :id AND deleted_at IS NULL FOR SHARE',
+                ['id' => $dataTable->getId()],
+            );
+            if ($visible === false || $visible === null) {
+                $this->entityManager->detach($dataTable);
+                $dataTable = null;
+            }
+        }
 
-        if (!$dataTable) {
-            $dataTable = new DataTable();
-            $dataTable->setName($tableName);
-            // DataTable constructor already sets UTC timestamp, but override if needed
-            $dataTable->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
-
-            $this->entityManager->persist($dataTable);
-            $this->entityManager->flush(); // Flush to get the ID
+        if (!$dataTable instanceof DataTable) {
+            ['id' => $id, 'created' => $created] = $this->dataTableRepository->insertLiveIfAbsent($tableName, null);
+            $dataTable = $this->entityManager->find(DataTable::class, $id, LockMode::PESSIMISTIC_READ);
+            if (!$dataTable instanceof DataTable) {
+                throw new \RuntimeException(sprintf('No data table id for "%s"', $tableName));
+            }
+            if ($created) {
+                // Raw INSERT bypasses DataTableAdminAccessListener::onFlush (F652 / F15).
+                $this->dataTableService->grantAccessAfterRawCreate($dataTable);
+            }
         }
 
         $this->dataTableService->backfillAutoDisplayNameFromOwningSection($dataTable);
@@ -617,11 +637,8 @@ class DataService extends BaseService
 
                 // Find all sections that reference this data table
                 // We need to search through all sections to find data_config that references this table
-                $allSections = $this->sectionRepository->findAll();
-
-                foreach ($allSections as $section) {
-                    $dataConfig = $section->getDataConfig();
-                    if (!$dataConfig) {
+                foreach ($this->properties->ofFieldInAllSections(SectionSettings::DATA_CONFIG) as $dataConfig) {
+                    if ($dataConfig === '') {
                         continue;
                     }
 

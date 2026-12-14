@@ -67,10 +67,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_CREATED
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -96,10 +93,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -122,10 +116,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -168,10 +159,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -213,10 +201,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -241,8 +226,9 @@ class PageVersionController extends AbstractController
             $validFormats = ['unified', 'side_by_side', 'json_patch', 'summary'];
             if (!in_array($format, $validFormats)) {
                 return $this->responseFormatter->formatError(
-                    "Invalid format. Must be one of: " . implode(', ', $validFormats),
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_format',
+                    Response::HTTP_BAD_REQUEST,
+                    message: "Invalid format. Must be one of: " . implode(', ', $validFormats),
                 );
             }
 
@@ -258,10 +244,7 @@ class PageVersionController extends AbstractController
                 $includePageJson
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -285,10 +268,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -317,8 +297,9 @@ class PageVersionController extends AbstractController
             $validFormats = ['unified', 'side_by_side', 'json_patch', 'summary'];
             if (!in_array($format, $validFormats)) {
                 return $this->responseFormatter->formatError(
-                    "Invalid format. Must be one of: " . implode(', ', $validFormats),
-                    Response::HTTP_BAD_REQUEST
+                    'invalid_format',
+                    Response::HTTP_BAD_REQUEST,
+                    message: "Invalid format. Must be one of: " . implode(', ', $validFormats),
                 );
             }
 
@@ -334,10 +315,7 @@ class PageVersionController extends AbstractController
                 $includePageJson
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -373,10 +351,7 @@ class PageVersionController extends AbstractController
                 Response::HTTP_OK
             );
         } catch (\Throwable $e) {
-            $statusCode = (is_int($e->getCode()) && $e->getCode() >= 100 && $e->getCode() <= 599) 
-                ? $e->getCode() 
-                : Response::HTTP_INTERNAL_SERVER_ERROR;
-            return $this->responseFormatter->formatError($e->getMessage(), $statusCode);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 }

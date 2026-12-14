@@ -61,7 +61,8 @@ final class NavigationMenuDepthSupport
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'navigation_depth_exceeded',
             'Navigation menus support at most three levels (top-level items, children, and grandchildren).',
             Response::HTTP_BAD_REQUEST,
         );

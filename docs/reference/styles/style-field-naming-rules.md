@@ -1,10 +1,10 @@
 # Style field naming rules and lifecycle
 
-Audience: Developers and maintainers (backend, `@selfhelp/shared`, frontend, mobile).
+Audience: Developers and maintainers (backend, `@tpfwb/shared`, frontend, mobile).
 Status: active (architecture contract — drives the planned field refactor).
-Applies to: SelfHelp2 CMS style catalog (`styles` / `fields` / `rel_fields_styles`), `@selfhelp/shared` style types + semantic mapper, the web (Mantine) renderer, and the mobile (HeroUI Native / React Native) renderer.
-Last verified: 2026-11-30 (the `mobile.md` plan it cites is gone; field rules unchanged).
-Source of truth: the live DB catalog (`GET /cms-api/v1/admin/styles/schema`), `StyleRepository::deriveFieldScope()`, `@selfhelp/shared` (`theme/semantic.ts`, `registry/styles.registry.ts`, `types/styles/*`), the frontend `BasicStyle` dispatcher, and the mobile `BasicStyle` + `mobileStyleProps`.
+Applies to: TPF Workbench CMS style catalog (`styles` / `fields` / `rel_fields_styles`), `@tpfwb/shared` style types + semantic mapper, the web (Mantine) renderer, and the mobile (HeroUI Native / React Native) renderer.
+Last verified: 2026-12-09 (the flag is `translatable` (was `display`)); 2026-11-30 (the `mobile.md` plan it cites is gone; field rules unchanged).
+Source of truth: the live DB catalog (`GET /cms-api/v1/admin/styles/schema`), `StyleRepository::deriveFieldScope()`, `@tpfwb/shared` (`theme/semantic.ts`, `registry/styles.registry.ts`, `types/styles/*`), the frontend `BasicStyle` dispatcher, and the mobile `BasicStyle` + `mobileStyleProps`.
 
 > This is the **field naming contract** for the style system. It is the rulebook
 > the audit ([`style-field-audit.md`](./style-field-audit.md)) checks against and
@@ -19,19 +19,19 @@ Do **not** map Mantine props directly to HeroUI Native props. The CMS owns its o
 
 ```
 DB style + fields                 ← source of truth (this repo)
-  → shared semantic style contract  (@selfhelp/shared: scope + unprefixed common fields + mapper)
+  → shared semantic style contract  (@tpfwb/shared: scope + unprefixed common fields + mapper)
       → Web renderer adapter         (Mantine)
       → Mobile renderer adapter      (HeroUI Native / React Native)
 ```
 
 Consequences of this layering:
 
-- A field exists because **SelfHelp** needs the concept, never because one UI
+- A field exists because **TPF Workbench** needs the concept, never because one UI
   library happens to expose a prop. There are no `mantine_*` or `heroui_*`
   fields (the legacy `mantine_*` names were migrated away in
   `Version20260618143216`).
 - When a property is portable, it lives once as a single **unprefixed**
-  `common`-scope field and the `@selfhelp/shared` mapper (`theme/semantic.ts`)
+  `common`-scope field and the `@tpfwb/shared` mapper (`theme/semantic.ts`)
   translates it to each platform. Replacing Mantine or HeroUI Native later is an
   adapter change, not a DB change.
 - Genuinely platform-specific presentation lives under `web_*` / `mobile_*` and is
@@ -41,15 +41,15 @@ Consequences of this layering:
 
 Field scope is **two independent dimensions** collapsed into one value:
 
-1. **Translatability** — the DB `display` flag (`1` = translatable content, `0` =
+1. **Translatability** — the DB `translatable` flag (`1` = translatable content, `0` =
    single-value property).
 2. **Platform** — the field-name prefix.
 
 The backend derives one `scope` from both in a single helper
-(`StyleRepository::deriveFieldScope($name, $display)`); the frontend consumes the
-emitted `scope` and must never re-derive it from the name or `display`.
+(`StyleRepository::deriveFieldScope($name, $translatable)`); the frontend consumes the
+emitted `scope` and must never re-derive it from the name or `translatable`.
 
-| Category | Naming | `display` | `scope` | Examples | Read by |
+| Category | Naming | `translatable` | `scope` | Examples | Read by |
 |----------|--------|-----------|---------|----------|---------|
 | Translatable content | unprefixed | `1` | `content` | `label`, `title`, `content`, `placeholder`, `alert_*` copy | both platforms |
 | Cross-platform behaviour, data **and** presentation | unprefixed | `0` | `common` | `value`, `is_required`, `url`, `name`, `size`, `radius`, `color`, `spacing`, `gap`, `variant` | both platforms |
@@ -66,15 +66,15 @@ because the bare names already exist as page-type fields (`common`-scope still).
 Derivation (the backend's single source of truth):
 
 ```text
-display === 1               -> content   (translatable copy, any prefix)
-display === 0 & web_*        -> web
-display === 0 & mobile_*     -> mobile
-display === 0 & (unprefixed) -> common    (behaviour, data, AND cross-platform presentation)
+translatable === true                -> content   (translatable copy, any prefix)
+translatable === false & web_*        -> web
+translatable === false & mobile_*     -> mobile
+translatable === false & (unprefixed) -> common    (behaviour, data, AND cross-platform presentation)
 ```
 
 ### 2.1 Rules
 
-- **Content fields are shared by default.** Translatable copy (`display = 1`) is
+- **Content fields are shared by default.** Translatable copy (`translatable = 1`) is
   read by both platforms, so it stays **unprefixed** (`content`, `title`,
   `label`). Do *not* prefix copy with `web_`/`mobile_`. (Today `alert.web_alert_title`
   violates this — see the audit.) Only add a `mobile_*` copy field when mobile
@@ -112,7 +112,7 @@ display === 0 & (unprefixed) -> common    (behaviour, data, AND cross-platform p
 These unprefixed `common`-scope values are the **true cross-platform common
 denominator**. HeroUI Native has no `xs`/`xl`, so the scales are intentionally
 narrower than the Mantine `web_*` scales and map 1:1 with no clamping
-(`@selfhelp/shared` `theme/semantic.ts`). They were unprefixed from `shared_*` in
+(`@tpfwb/shared` `theme/semantic.ts`). They were unprefixed from `shared_*` in
 `Version20260622165615`:
 
 | Field | Allowed values | Web (Mantine) | Mobile (HeroUI Native / RN) |
@@ -165,7 +165,7 @@ Every field documented in this reference should be describable by this template
 
 ```text
 field:          radius
-db column/key:  fields.name = 'radius' (display 0), rel_fields_styles default
+db column/key:  fields.name = 'radius' (translatable 0), rel_fields_styles default
 type (editor):  slider  (options none|sm|md|lg|full)
 scope:          common   (unprefixed = both platforms)
 translatable:   no
@@ -181,7 +181,7 @@ For a content field the same template reads, e.g. for `alert.content`:
 ```text
 field:          content
 type (editor):  textarea
-scope:          content   (display 1, translatable)
+scope:          content   (translatable 1)
 used by web:    yes  → Mantine Alert children/body
 used by mobile: yes  → HeroUI Native Alert.Description
 status:         active

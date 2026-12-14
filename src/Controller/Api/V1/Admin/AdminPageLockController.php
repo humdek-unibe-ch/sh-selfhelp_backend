@@ -95,7 +95,7 @@ class AdminPageLockController extends AbstractController
             }
             $user = $this->userContext->getCurrentUser();
             if (!$user instanceof User) {
-                return $this->responseFormatter->formatError('User not authenticated', Response::HTTP_UNAUTHORIZED);
+                return $this->responseFormatter->formatError('user_not_authenticated', Response::HTTP_UNAUTHORIZED, message: 'User not authenticated');
             }
 
             return $this->responseFormatter->formatSuccess($action($user), 'responses/admin/pages/page_lock');

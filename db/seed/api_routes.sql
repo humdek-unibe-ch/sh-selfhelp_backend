@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `api_routes`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `api_routes`. One statement, one row per line, ids fixed.
 INSERT INTO `api_routes` (`id`, `route_name`, `version`, `path`, `controller`, `methods`, `requirements`, `params`) VALUES
 (1, 'auth_login', 'v1', '/auth/login', 'App\\Controller\\Api\\V1\\Auth\\AuthController::login', 'POST', NULL, NULL),
 (2, 'auth_2fa_verify', 'v1', '/auth/two-factor-verify', 'App\\Controller\\Api\\V1\\Auth\\AuthController::twoFactorVerify', 'POST', NULL, NULL),

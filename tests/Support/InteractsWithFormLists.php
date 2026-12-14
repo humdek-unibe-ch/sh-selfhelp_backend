@@ -13,6 +13,7 @@ use App\Entity\Group;
 use App\Entity\Page;
 use App\Entity\PageRoute;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\FormFileUploadService;
@@ -197,7 +198,7 @@ trait InteractsWithFormLists
 
     /**
      * The template of one record of a data view: a card holding a title, a line of text and a button
-     * that carry tokens. The texts exist in the languages 2 (de-CH) and 3 (en-GB).
+     * that carry tokens. The texts exist in the languages 1 (de-CH) and 2 (en-GB).
      *
      * @param bool $withHiddenColumn whether the line also uses `{{note}}`, a column the data view does not list
      */
@@ -205,26 +206,25 @@ trait InteractsWithFormLists
     {
         $card = $this->pages->createSection($prefix . '_card', 'container');
         $this->pages->linkSectionToParent($view, $card, 10);
-        $card->setCss('qa-card p-4');
-        $this->em->flush();
+        $this->pages->setSectionField($card, 'css', 'qa-card p-4');
 
         $title = $this->pages->createSection($prefix . '_title', 'title');
         $this->pages->linkSectionToParent($card, $title, 10);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($title, 'content', '{{title}}', $languageId);
         }
 
         $text = $this->pages->createSection($prefix . '_text', 'text');
         $this->pages->linkSectionToParent($card, $text, 20);
         $line = '{{city}} | #{{record_id}} | row {{_index}}' . ($withHiddenColumn ? ' | {{note}}' : '');
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($text, 'text', $line, $languageId);
         }
 
         $button = $this->pages->createSection($prefix . '_button', 'button');
         $this->pages->linkSectionToParent($card, $button, 30);
-        $this->pages->setSectionField($button, 'label', 'Open', 3);
-        $this->pages->setSectionField($button, 'label', 'Öffnen', 2);
+        $this->pages->setSectionField($button, 'label', 'Open', 2);
+        $this->pages->setSectionField($button, 'label', 'Öffnen', 1);
         $this->pages->setSectionField($button, 'url', '/events/{{record_id}}');
 
         return $card;
@@ -232,17 +232,18 @@ trait InteractsWithFormLists
 
     /**
      * A text section inside a record template that is drawn only for the records its condition holds for (always,
-     * when the condition is empty). The text exists in the languages 2 (de-CH) and 3 (en-GB).
+     * when the condition is empty). The text exists in the languages 1 (de-CH) and 2 (en-GB).
      */
     private function conditionalText(Section $parent, string $name, string $text, string $condition, int $position): Section
     {
         $section = $this->pages->createSection($name, 'text');
         $this->pages->linkSectionToParent($parent, $section, $position);
-        foreach ([2, 3] as $languageId) {
+        foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($section, 'text', $text, $languageId);
         }
-        $section->setCondition($condition === '' ? null : $condition);
-        $this->em->flush();
+        if ($condition !== '') {
+            $this->pages->setSectionField($section, 'condition', $condition);
+        }
 
         return $section;
     }
@@ -376,7 +377,7 @@ trait InteractsWithFormLists
      */
     private function watchTable(int $tableId, string $prefix): array
     {
-        $user = $this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
+        $user = $this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'qa.user@tpfwb.test']);
         self::assertInstanceOf(\App\Entity\User::class, $user);
         $user->setReceivesEmails(true);
         $this->em->flush();
@@ -413,7 +414,7 @@ trait InteractsWithFormLists
         return [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),
             'cells' => $this->db->fetchAllAssociative('SELECT c.id_data_rows, col.field_key, c.id_languages, c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols JOIN data_rows r ON r.id = c.id_data_rows WHERE r.id_data_tables = :t ORDER BY c.id_data_rows, col.field_key, c.id_languages', ['t' => $tableId]),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.kind = 'record' AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions rv JOIN data_rows r ON rv.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.id = rv.item_id WHERE r.id_data_tables = :t", ['t' => $tableId])),
             'jobs' => $this->scheduledJobs($watchers),
         ];
     }

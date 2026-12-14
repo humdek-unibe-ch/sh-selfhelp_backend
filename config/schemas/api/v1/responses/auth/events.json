@@ -17,12 +17,12 @@
                 "impersonationTopic": {
                     "type": ["string", "null"],
                     "format": "uri",
-                    "description": "Per-user impersonation-lifecycle topic IRI, null for a guest (e.g. https://selfhelp.app/users/{id}/impersonation). Receives `impersonation-status` events when an admin starts or stops impersonating this user. Topics are opaque identifiers — never dereferenced. All topics share the same subscriber JWT in the `token` field."
+                    "description": "Per-user impersonation-lifecycle topic IRI, null for a guest (e.g. https://tpfwb.app/users/{id}/impersonation). Receives `impersonation-status` events when an admin starts or stops impersonating this user. Topics are opaque identifiers — never dereferenced. All topics share the same subscriber JWT in the `token` field."
                 },
                 "systemUpdateTopic": {
                     "type": ["string", "null"],
                     "format": "uri",
-                    "description": "Per-user system-update progress topic IRI, null for a guest (e.g. https://selfhelp.app/users/{id}/system-update). Receives `system-update` events when an update operation this user requested changes state (CMS request or manager write-back), so the System Maintenance page tracks progress live instead of polling. Shares the same subscriber JWT in the `token` field."
+                    "description": "Per-user system-update progress topic IRI, null for a guest (e.g. https://tpfwb.app/users/{id}/system-update). Receives `system-update` events when an update operation this user requested changes state (CMS request or manager write-back), so the System Maintenance page tracks progress live instead of polling. Shares the same subscriber JWT in the `token` field."
                 },
                 "syncTopics": {
                     "type": "array",

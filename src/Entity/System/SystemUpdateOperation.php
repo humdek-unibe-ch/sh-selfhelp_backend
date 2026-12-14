@@ -16,10 +16,10 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Instance-scoped audit trail of CMS-initiated SelfHelp update requests.
+ * Instance-scoped audit trail of CMS-initiated TPF Workbench update requests.
  *
  * The CMS admin UI can REQUEST an update for the CURRENT instance only; the
- * actual Docker work is performed by the SelfHelp Manager (`sh-manager`), which
+ * actual Docker work is performed by the TPF Workbench Manager (`tpfwb-manager`), which
  * owns Docker access. The CMS never controls Docker — it records the operator's
  * intent here (status `requested`) and exposes the status the manager writes
  * back. `instanceId` is always the server-derived trusted identity, never a
@@ -38,8 +38,8 @@ class SystemUpdateOperation
      * What the operation updates. `core` updates the core stack and its
      * compatible frontend; `frontend` is the lightweight, stateless
      * frontend-only swap; `mobile-preview` is the equally lightweight, stateless
-     * swap of the optional `selfhelp-mobile-preview` web image. Both lightweight
-     * kinds are performed by the SelfHelp Manager. Every operation names its
+     * swap of the optional `tpfwb-mobile-preview` web image. Both lightweight
+     * kinds are performed by the TPF Workbench Manager. Every operation names its
      * kind when it is created: nothing infers one.
      */
     public const KIND_CORE = 'core';
@@ -68,7 +68,7 @@ class SystemUpdateOperation
     public const STATUS_ROLLBACK_FAILED = 'rollback_failed';
 
     /**
-     * Statuses the SelfHelp Manager is allowed to write back through the
+     * Statuses the TPF Workbench Manager is allowed to write back through the
      * manager loop. The CMS-only `requested` state is intentionally excluded so
      * the manager can never re-open an operation as a fresh request.
      *

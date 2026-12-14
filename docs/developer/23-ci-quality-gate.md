@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (Deptrac step added to `core-backend-check`; this doc's plugin-host steps unchanged).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -44,7 +44,7 @@ database-backed checks.
 | 14 | `doctrine:schema:validate` (mapping **and** live-DB sync) | strict | **yes** |
 | 15 | Plugin CLI smoke (every required command + `--help`) | strict | yes (kernel) |
 | 16 | Plugin DI autowiring (key services wireable) | strict | yes (kernel) |
-| 17 | `selfhelp:plugin:doctor --ci` | strict (error-only) | **yes** |
+| 17 | `tpfwb:plugin:doctor --ci` | strict (error-only) | **yes** |
 
 > **PHPStan and Deptrac are not run here.** Static analysis is the separate,
 > strict [`core-backend-check`](./24-core-phpstan-gate.md) gate, which runs
@@ -79,9 +79,9 @@ doctor steps behind `|| true`. The fix:
 3. `lexik:jwt:generate-keypair --skip-if-exists` writes the gitignored
    JWT keypair so the kernel is fully bootable.
 
-`DATABASE_URL` points at the MySQL service with database `selfhelp_ci`.
+`DATABASE_URL` points at the MySQL service with database `tpfwb_ci`.
 The `when@test` Doctrine config appends `_test`, so the **effective**
-database is `selfhelp_ci_test`; `doctrine:database:create` creates that
+database is `tpfwb_ci_test`; `doctrine:database:create` creates that
 name automatically.
 
 `MERCURE_PUBLIC_URL` is intentionally empty so `plugin:doctor` skips its
@@ -99,7 +99,7 @@ Mercure hub reachability probe (no hub runs in CI).
 
 ## Plugin doctor CI contract
 
-`selfhelp:plugin:doctor --ci` exits:
+`tpfwb:plugin:doctor --ci` exits:
 
 - **0** when there are no `error`-level findings (warnings and
   informational notices are printed but do not fail CI), and
@@ -133,7 +133,7 @@ with `composer phpstan` and `composer deptrac`.
 The status-check name GitHub matches is the **workflow `name:`** (or the job
 name when a workflow has multiple jobs). The names below are the workflow names.
 
-### Backend (`sh-selfhelp_backend`)
+### Backend (`tpfwb-backend`)
 
 | Check | Workflow | Gate | Required on |
 |-------|----------|------|-------------|
@@ -144,14 +144,14 @@ name when a workflow has multiple jobs). The names below are the workflow names.
 | `ecosystem-compat` | `ecosystem-compat.yml` | cross-repo nightly compatibility | **not a merge gate** (nightly + manual) |
 | `post-deploy-smoke` | `post-deploy-smoke.yml` | post-deploy health/login/page/job/Mercure | **not a merge gate** (runs after deploy) |
 
-### Shared (`sh-selfhelp_shared`)
+### Shared (`tpfwb-shared`)
 
 | Check | Workflow | Gate | Required on |
 |-------|----------|------|-------------|
 | `shared-tests` | `shared-tests.yml` | type-check + Vitest + **blocking coverage gate** + `check:schemas` (schema parity) | `main`, `release/*` |
 | `plugin-sdk-check` | `plugin-sdk-check.yml` | plugin SDK contract validation | `main`, `release/*` |
 
-### Frontend (`sh-selfhelp_frontend`)
+### Frontend (`tpfwb-frontend`)
 
 | Check | Workflow | Gate | Required on |
 |-------|----------|------|-------------|
@@ -161,7 +161,7 @@ name when a workflow has multiple jobs). The names below are the workflow names.
 | `publish-verify` | `publish-verify.yml` | build/publish verification | `release/*` |
 | `lighthouse`, `visual-snapshots` | resp. workflows | performance / visual regression | **advisory** (promote when stable) |
 
-### Mobile (`sh-selfhelp_mobile`)
+### Mobile (`tpfwb-mobile`)
 
 | Check | Workflow | Gate | Required on |
 |-------|----------|------|-------------|
@@ -247,9 +247,9 @@ export APP_ENV=test
 php bin/console doctrine:database:create --if-not-exists
 php bin/console doctrine:migrations:migrate --no-interaction
 php bin/console doctrine:schema:validate
-php bin/console list selfhelp:plugin
+php bin/console list tpfwb:plugin
 php bin/console debug:autowiring 'App\Plugin' --all
-MERCURE_PUBLIC_URL= php bin/console selfhelp:plugin:doctor --ci
+MERCURE_PUBLIC_URL= php bin/console tpfwb:plugin:doctor --ci
 ```
 
 JSON Schema validation needs Node:
@@ -270,7 +270,7 @@ npx ajv compile -s docs/plugins/plugin-manifest.schema.json --strict=false
     SurveyJS plugin is installed. Those are owned by the plugin bundle
     and are **not** present in CI (a fresh checkout has no plugin bundles),
     so CI validates the host schema only.
-- **Plugin CLI smoke fails** — a `selfhelp:plugin:*` command was removed
+- **Plugin CLI smoke fails** — a `tpfwb:plugin:*` command was removed
   or its service wiring broke. Update the `required` list in the workflow
   if the command was intentionally renamed/removed.
 - **`plugin:doctor --ci` exits 1** — a site check or plugin compatibility

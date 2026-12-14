@@ -157,7 +157,7 @@ class AdminScheduledJobService extends BaseService
                 $job = $this->scheduledJobRepository->findScheduledJobById($jobId);
 
                 if (!$job) {
-                    throw new ServiceException('Scheduled job not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('scheduled_job_not_found', 'Scheduled job not found', Response::HTTP_NOT_FOUND);
                 }
 
                 return $this->formatter->formatScheduledJobForDetail($job);
@@ -192,7 +192,7 @@ class AdminScheduledJobService extends BaseService
     {
         $job = $this->scheduledJobRepository->find($jobId);
         if (!$job instanceof ScheduledJob) {
-            throw new ServiceException('Scheduled job not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('scheduled_job_not_found', 'Scheduled job not found', Response::HTTP_NOT_FOUND);
         }
         $actionId = $job->getAction()?->getId();
         if ($actionId !== null) {

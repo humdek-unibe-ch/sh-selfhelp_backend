@@ -10,13 +10,11 @@ declare(strict_types=1);
 
 namespace App\Controller\Api\V1\Admin\Plugin;
 
-use App\Exception\ServiceException;
 use App\Plugin\Health\PluginHealthService;
 use App\Plugin\Service\PluginAdminService;
 use App\Service\Core\ApiResponseFormatter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  *   GET  /admin/plugins/{pluginId}/health
@@ -95,13 +93,6 @@ final class AdminPluginHealthController extends AbstractController
 
     private function respondWithError(\Throwable $e): JsonResponse
     {
-        $status = $e->getCode();
-        if (!is_int($status) || $status < 100 || $status > 599) {
-            $status = Response::HTTP_INTERNAL_SERVER_ERROR;
-        }
-        // A ServiceException may carry data the caller needs (for example the dependents of a 409).
-        $data = $e instanceof ServiceException ? $e->getData() : null;
-
-        return $this->responseFormatter->formatError($e->getMessage(), $status, $data);
+        return $this->responseFormatter->formatThrowable($e);
     }
 }

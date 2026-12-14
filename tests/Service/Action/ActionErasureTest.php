@@ -49,7 +49,7 @@ final class ActionErasureTest extends QaKernelTestCase
     use ClearsCacheServiceCategories;
 
     private const SECRET = 'qa-secret-score-4711';
-    private const MAILBOX = 'qa.external.mailbox@selfhelp.test';
+    private const MAILBOX = 'qa.external.mailbox@tpfwb.test';
 
     protected function tearDown(): void
     {
@@ -440,7 +440,7 @@ final class ActionErasureTest extends QaKernelTestCase
     {
         $count = 0;
         foreach (self::getMailerEvents() as $event) {
-            if (!$event->isQueued() && $event->getMessage() instanceof Email && $event->getMessage()->getHeaders()->has('X-SelfHelp-Job')) {
+            if (!$event->isQueued() && $event->getMessage() instanceof Email && $event->getMessage()->getHeaders()->has('X-TPF Workbench-Job')) {
                 ++$count;
             }
         }

@@ -13,8 +13,8 @@
         },
         "message": {
             "type": "string",
-            "enum": ["Internal Server Error"],
-            "description": "Standard message for 500 errors."
+            "minLength": 1,
+            "description": "The text to show, in the request language; the HTTP reason phrase only when the refusal has no text of its own."
         }
     }
 }

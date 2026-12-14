@@ -18,8 +18,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Security\DataAccessSecurityService;
-use Doctrine\DBAL\ParameterType;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Text\FieldValueStore;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -52,7 +51,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
         private readonly UserContextAwareService $userContext,
         private readonly UserPermissionService $userPermissions,
         private readonly DataAccessSecurityService $dataAccess,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly FieldValueStore $fieldValues,
         private readonly TranslationResolver $translations,
     ) {
     }
@@ -83,7 +82,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
 
         $user = $this->userContext->getCurrentUser();
         if ($user === null) {
-            throw new ServiceException('Authentication required to preview unpublished drafts', Response::HTTP_UNAUTHORIZED);
+            throw ServiceException::withText('authentication_required', 'Authentication required to preview unpublished drafts', Response::HTTP_UNAUTHORIZED);
         }
 
         $userId = (int) $user->getId();
@@ -93,7 +92,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
 
         $permissions = $this->userPermissions->getUserPermissions($user);
         if (!in_array(self::PREVIEW_PERMISSION, $permissions, true)) {
-            throw new ServiceException('Edit rights are required to preview unpublished drafts', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('edit_rights_required', 'Edit rights are required to preview unpublished drafts', Response::HTTP_FORBIDDEN);
         }
 
         $pageId = (int) $page->getId();
@@ -103,7 +102,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
             $pageId,
             DataAccessSecurityService::PERMISSION_UPDATE,
         )) {
-            throw new ServiceException('Edit rights are required to preview unpublished drafts', Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('edit_rights_required', 'Edit rights are required to preview unpublished drafts', Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -153,7 +152,7 @@ class EffectivePageResolver extends BaseService implements ResetInterface
         return $this->memo[$memoKey] = EffectivePage::draft(
             $pageId,
             $rows,
-            fn (int $sectionId): array => $this->liveFields($sectionId),
+            fn (array $sectionIds): array => $this->fieldValues->rawOfSections($sectionIds),
             $this->translations,
         );
     }
@@ -165,26 +164,5 @@ class EffectivePageResolver extends BaseService implements ResetInterface
     public function reset(): void
     {
         $this->memo = [];
-    }
-
-    /**
-     * @return array<string, array<int, string>> field name => language id => stored content
-     */
-    private function liveFields(int $sectionId): array
-    {
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT f.name AS name, t.id_languages AS language_id, t.content AS content'
-            . ' FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections = :section',
-            ['section' => $sectionId],
-            ['section' => ParameterType::INTEGER],
-        );
-
-        $raw = [];
-        foreach ($rows as $row) {
-            $raw[$this->asString($row['name'])][$this->asInt($row['language_id'])] = $this->asString($row['content'] ?? '');
-        }
-
-        return $raw;
     }
 }

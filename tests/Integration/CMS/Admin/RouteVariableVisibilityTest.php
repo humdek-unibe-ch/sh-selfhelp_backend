@@ -14,7 +14,6 @@ use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageRoute;
 use App\Entity\Section;
-use App\Entity\SectionsFieldsTranslation;
 use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\DataService;
@@ -139,7 +138,7 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
             $this->grants->grantPageAccess($role, (int) $page->getId(), DataAccessSecurityService::PERMISSION_READ);
         }
 
-        $email = 'qa.route.vis.' . $suffix . '@selfhelp.test';
+        $email = 'qa.route.vis.' . $suffix . '@tpfwb.test';
         $user = $this->users->createUser($email, 'QA Route Visibility', roles: [$role]);
         $this->grants->assignRoleToUser($user, $role);
 
@@ -162,17 +161,6 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
 
     private function setSectionField(Section $section, string $fieldName, string $content, int $languageId): void
     {
-        $field = $this->em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
-        self::assertInstanceOf(Field::class, $field, sprintf('Missing seeded field "%s".', $fieldName));
-        $language = $this->em->getRepository(Language::class)->find($languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $translation = new SectionsFieldsTranslation();
-        $translation->setSection($section);
-        $translation->setField($field);
-        $translation->setLanguage($language);
-        $translation->setContent($content);
-        $this->em->persist($translation);
-        $this->em->flush();
+        $this->pages->setSectionField($section, $fieldName, $content, $languageId);
     }
 }

@@ -1,4 +1,4 @@
--- SelfHelp 2 seed: table `rel_permissions_roles`. One statement, one row per line, ids fixed.
+-- TPF Workbench seed: table `rel_permissions_roles`. One statement, one row per line, ids fixed.
 INSERT INTO `rel_permissions_roles` (`id_permissions`, `id_roles`) VALUES
 (1, 1),
 (2, 1),

@@ -40,16 +40,16 @@ final class Version20261118115252RoundTripTest extends MigrationRoundTripTestCas
         $lookup = '(SELECT id FROM lookups ORDER BY id LIMIT 1)';
         $this->execSql(
             "INSERT INTO users (email, name, id_status, id_user_types) VALUES"
-            . " ('qa.migration-system@selfhelp.test', 'tpf', {$lookup}, {$lookup}),"
-            . " ('qa.migration-plain@selfhelp.test', 'qa_migration_plain', {$lookup}, {$lookup})"
+            . " ('qa.migration-system@tpfwb.test', 'tpf', {$lookup}, {$lookup}),"
+            . " ('qa.migration-plain@tpfwb.test', 'qa_migration_plain', {$lookup}, {$lookup})"
         );
 
         $this->migrate(self::VERSION);
         self::assertSame(3, $this->queryInt(self::FLAG_COLUMNS), 'up() must add the three flag columns.');
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM roles WHERE name = 'admin' AND is_superuser = 1"), 'up() must flag the role named admin.');
         self::assertSame(1, $this->queryInt('SELECT COUNT(*) FROM roles WHERE is_superuser = 1'), 'Exactly one superuser role.');
-        self::assertSame(1, $this->queryInt("SELECT is_system FROM users WHERE email = 'qa.migration-system@selfhelp.test'"), 'up() must flag the system user.');
-        self::assertSame(0, $this->queryInt("SELECT is_system FROM users WHERE email = 'qa.migration-plain@selfhelp.test'"), 'A plain user stays unflagged.');
+        self::assertSame(1, $this->queryInt("SELECT is_system FROM users WHERE email = 'qa.migration-system@tpfwb.test'"), 'up() must flag the system user.');
+        self::assertSame(0, $this->queryInt("SELECT is_system FROM users WHERE email = 'qa.migration-plain@tpfwb.test'"), 'A plain user stays unflagged.');
         self::assertGreaterThan(0, $this->queryInt('SELECT COUNT(*) FROM api_routes WHERE is_public = 1'), 'up() must seed the public routes.');
 
         $this->migrate('latest');

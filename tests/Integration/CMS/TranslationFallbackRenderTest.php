@@ -10,9 +10,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\CMS;
 
 use App\Entity\Field;
-use App\Entity\Language;
 use App\Entity\Page;
-use App\Entity\PagesFieldsTranslation;
 use App\Entity\Section;
 use App\Repository\PageRepository;
 use App\Service\ACL\ACLService;
@@ -32,15 +30,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * One fallback rule for the text of a page (contract C1, `TranslationResolver`): the visitor's language, then the
- * effective default language (the CMS setting, else the lowest real language), and nothing else. An empty value counts as
+ * effective default language (the CMS setting, else the lowest language), and nothing else. An empty value counts as
  * missing. The chain is applied when the page is rendered, so the published copy keeps every language as it was written.
  *
  * - P1-A2: the draft and the published page show the effective default's text for a field the visitor's language does not
  *   have, with the CMS setting set and unset. Text of a language that is neither the visitor's nor the default is never shown.
  * - P1-A3: after `default_language_id` changes a published page shows the new default's text without being published again,
  *   and a cached draft is one miss and then hits, because the effective default is part of its cache key.
- * - P1-A4: `EffectivePage::fieldContent()` follows the same chain for a real language and reads the language-independent
- *   row only for the independent language.
+ * - P1-A4: `EffectivePage::fieldContent()` follows the same chain for a language and reads a property when it is asked for
+ *   no language.
  * - A copy published before the chain moved to render time, which carries the default's text baked into the section, still renders.
  * - The chain reads the translation rows of a page with a query that does not follow the number of sections.
  */
@@ -52,9 +50,9 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
     private const KEYWORD = 'qa_tfr_page';
     private const SECTION_PREFIX = 'qa_tfr_';
 
-    /** The real languages of the test CMS (id 1 is the language-independent row, never a language). */
-    private const GERMAN = 2;
-    private const ENGLISH = 3;
+    /** The languages of the test CMS: German is the first (the default when the CMS names none), English the second. */
+    private const GERMAN = 1;
+    private const ENGLISH = 2;
 
     private PageSectionFactory $pages;
 
@@ -75,8 +73,8 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
 
         self::assertSame(
             [self::GERMAN => 'de-CH', self::ENGLISH => 'en-GB'],
-            $em->getConnection()->fetchAllKeyValue('SELECT id, locale FROM languages WHERE id IN (2, 3)'),
-            'The test CMS has de-CH as language 2 and en-GB as language 3.',
+            $em->getConnection()->fetchAllKeyValue('SELECT id, locale FROM languages WHERE id IN (1, 2)'),
+            'The test CMS has de-CH as language 1 and en-GB as language 2.',
         );
     }
 
@@ -140,7 +138,7 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
         $version = $this->publishedVersionOf($pageId);
         self::assertNotNull($version);
 
-        // No setting: the lowest real language, German, is the default. The English-only text is not for a German visitor.
+        // No setting: the lowest language, German, is the default. The English-only text is not for a German visitor.
         $this->assertText('', $this->textsOf($this->pageOf(self::KEYWORD, self::GERMAN))['only_en'] ?? '', 'German is the default and has no text here');
         self::assertSame('Only DE', $this->textsOf($this->pageOf(self::KEYWORD, self::ENGLISH))['only_de'] ?? null, 'An English visitor reads the default (German) text');
 
@@ -185,9 +183,9 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
     // -- P1-A4 --------------------------------------------------------------------------------------------------------
 
     /**
-     * The stored text of a field in one language, as the editor and the scanners read it. A real language follows the
-     * chain (that language, then the effective default; an empty value is missing); the independent language reads the
-     * language-independent row only. Another language's text is never read in place of a missing one.
+     * The stored text of a field in one language, as the editor and the scanners read it. A language follows the
+     * chain (that language, then the effective default; an empty value is missing); no language reads a property only.
+     * Another language's text is never read in place of a missing one.
      */
     #[DataProvider('draftAndPublished')]
     public function testFieldContentFollowsTheChainAndNeverReadsAnotherLanguage(bool $published): void
@@ -213,11 +211,10 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
         self::assertSame('', $effective->fieldContent($onlyEnglish, 'text', self::GERMAN), 'German is the default and has none: not the English text.');
         self::assertSame('Blank DE', $effective->fieldContent($blankEnglish, 'text', self::ENGLISH), 'An empty rich-text wrapper counts as missing.');
 
-        // The independent language reads the independent row only; a translatable field has nothing there.
+        // Asked for no language, a property is read as it is stored and a text is nothing (never "the first stored language").
         self::assertSame('', $effective->fieldContent($both, 'text'), 'Not the first stored language.');
-        self::assertSame('', $effective->fieldContent($onlyGerman, 'text', Language::INDEPENDENT_ID));
-        self::assertSame('violet', $effective->fieldContent($both, 'color'), 'A property is stored in the independent row.');
-        self::assertSame('violet', $effective->fieldContent($both, 'color', Language::INDEPENDENT_ID));
+        self::assertSame('', $effective->fieldContent($onlyGerman, 'text'));
+        self::assertSame('violet', $effective->fieldContent($both, 'color'), 'A property is stored once, for everybody.');
         self::assertSame('', $effective->fieldContent($both, 'no_such_field', self::ENGLISH));
 
         // English is the default now.
@@ -351,7 +348,7 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
     {
         $page = $this->pages->createPage(self::KEYWORD, true);
         $both = $this->textSection($page, 'both', 10, [self::GERMAN => 'Both DE', self::ENGLISH => 'Both EN']);
-        $this->pages->setSectionField($both, 'color', 'violet', Language::INDEPENDENT_ID);
+        $this->pages->setSectionField($both, 'color', 'violet');
         $this->textSection($page, 'only_de', 20, [self::GERMAN => 'Only DE']);
         $this->textSection($page, 'only_en', 30, [self::ENGLISH => 'Only EN']);
         $this->textSection($page, 'blank_en', 40, [self::GERMAN => 'Blank DE', self::ENGLISH => '<p></p>']);
@@ -408,21 +405,11 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
      */
     private function pageText(Page $page, string $fieldName, int $languageId, string $content): void
     {
-        $em = $this->service(EntityManagerInterface::class);
-        $field = $em->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
+        $field = $this->service(EntityManagerInterface::class)->getRepository(Field::class)->findOneBy(['name' => $fieldName]);
         self::assertInstanceOf(Field::class, $field);
-        self::assertTrue($field->isDisplay(), $fieldName . ' is a translatable page field.');
+        self::assertTrue($field->isTranslatable(), $fieldName . ' is a translatable page field.');
 
-        $language = $em->find(Language::class, $languageId);
-        self::assertInstanceOf(Language::class, $language);
-
-        $row = new PagesFieldsTranslation();
-        $row->setPage($page);
-        $row->setField($field);
-        $row->setLanguage($language);
-        $row->setContent($content);
-        $em->persist($row);
-        $em->flush();
+        $this->pages->setPageField($page, $fieldName, $content, $languageId);
     }
 
     private function publish(int $pageId): void
@@ -537,7 +524,7 @@ final class TranslationFallbackRenderTest extends QaWebTestCase
             'queries' => count($sql),
             'sectionTranslationQueries' => count(array_filter(
                 $sql,
-                static fn (string $query): bool => str_contains($query, 'sections_fields_translation'),
+                static fn (string $query): bool => str_contains($query, 'FROM texts'),
             )),
             'texts' => $this->textsOf($page),
         ];

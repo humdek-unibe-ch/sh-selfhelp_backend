@@ -19,7 +19,7 @@ use Doctrine\Migrations\AbstractMigration;
  *
  * 1. Inline rich-text (Ctrl+B / I / U + link) is enabled for list items and
  *    blockquotes so a bold word authored on the web carries to the mobile app
- *    (parsed by `@selfhelp/shared` `parseInlineRich`, rendered by the web
+ *    (parsed by `@tpfwb/shared` `parseInlineRich`, rendered by the web
  *    `html-react-parser` path and the mobile `<InlineText>`):
  *      - `list_item_content` is used only by `list-item`, so it is converted in
  *        place from `textarea` to `markdown-inline`.

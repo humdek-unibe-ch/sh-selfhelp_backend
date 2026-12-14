@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Common;
 
-use App\Entity\Language;
 use App\Entity\Section;
 use App\Repository\StylesFieldRepository;
 
@@ -27,10 +26,10 @@ class SectionNestBuilder
      *
      * @param list<array<string, mixed>> $sections Flat array of sections with path and level information
      * @param bool $applyData Whether to apply data to sections
-     * @param int $languageId Language ID for data retrieval
+     * @param int $languageId Language ID for data retrieval (0 = no language: the tree is not for one reader)
      * @return list<array<string, mixed>> Hierarchical structure of sections
      */
-    public function buildNestedSections(array $sections, bool $applyData = false, int $languageId = Language::INDEPENDENT_ID): array
+    public function buildNestedSections(array $sections, bool $applyData = false, int $languageId = 0): array
     {
         // Create a map of sections by ID for quick lookup
         $sectionsById = [];
@@ -119,7 +118,7 @@ class SectionNestBuilder
      * @param list<array<string, mixed>> &$sections The sections to apply translations to (passed by reference)
      * @param array<int|string, array<string, mixed>> $translations The translations keyed by section ID
      * @param array<int|string, array<string, mixed>> $defaultTranslations Default language translations for fallback
-     * @param array<int|string, array<string, mixed>> $propertyTranslations Property translations (language ID 1) for fields of type 1
+     * @param array<int|string, array<string, mixed>> $propertyTranslations Property values (no language) by section ID and field name
      */
     public function applySectionTranslations(
         array &$sections,
@@ -182,7 +181,7 @@ class SectionNestBuilder
      * @param list<array<string, mixed>> &$sections The sections to apply translations to (passed by reference)
      * @param array<int|string, array<string, mixed>> $translations The translations keyed by section ID
      * @param array<int|string, array<string, mixed>> $defaultTranslations Default language translations for fallback
-     * @param array<int|string, array<string, mixed>> $propertyTranslations Property translations (language ID 1) for fields of type 1
+     * @param array<int|string, array<string, mixed>> $propertyTranslations Property values (no language) by section ID and field name
      * @param array<int|string, array<string, mixed>> $defaultValuesByStyle Pre-fetched default values organized by style ID
      */
     private function applySectionTranslationsRecursive(
@@ -220,6 +219,10 @@ class SectionNestBuilder
 
                     // Apply default values for fields that don't have translations
                     foreach ($stylesFields as $fieldName => $defaultValue) {
+                        // The five settings stay flat on the section; they have no `{content}` entry or default
+                        if (SectionSettings::isSetting((string) $fieldName)) {
+                            continue;
+                        }
                         // Only apply default value if the field doesn't already have a value
                         // Check for null or empty string, not empty() which considers '0' as empty
                         if (!isset($section[$fieldName]) ||

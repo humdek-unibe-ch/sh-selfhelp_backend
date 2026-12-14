@@ -44,9 +44,9 @@ use Doctrine\Migrations\AbstractMigration;
  * step that lived here has also been removed.
  *
  * The new install/update routes accept either JSON (registry|url|paste)
- * or multipart/form-data (.shplugin upload) and dispatch a single
+ * or multipart/form-data (.tpfwbplugin upload) and dispatch a single
  * Messenger message. Finalize lives internal-only on
- * `selfhelp:plugin:run-operation` for managed mode.
+ * `tpfwb:plugin:run-operation` for managed mode.
  *
  * Permissions:
  *   - read-only routes (`inspect-archive`) require `admin.plugins.manage`,
@@ -103,7 +103,7 @@ final class Version20260523141331 extends AbstractMigration
                 'methods' => 'POST',
                 'path' => '/admin/plugins/{pluginId}/update',
                 'controller' => 'App\\\\Controller\\\\Api\\\\V1\\\\Admin\\\\Plugin\\\\AdminPluginController::update',
-                'requirements' => "JSON_OBJECT('pluginId', '[a-z][a-z0-9-]*')",
+                'requirements' => "JSON_OBJECT('pluginId', '[a-z][a-z0-9_-]*')",
                 'permission' => 'admin.plugins.execute',
             ],
             [

@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend (SelfHelp Manager / Docker Distribution MVP).
+Applies to: TPF Workbench Symfony backend (TPF Workbench Manager / Docker Distribution MVP).
 Last verified: 2026-12-04 (an update operation always has a `kind` and the unused statuses `approved` and `running` are gone; routes checked 2026-11-30; advisories, health and maintenance are listed in the developer page).
 Source of truth: `src/Controller/Api/V1/Admin/SystemController.php`, `src/Service/System/*`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/`, and the `api_routes` rows seeded by `migrations/Version20260608160348.php` (plus `migrations/Version20260610124237.php` for `update/releases`, `migrations/Version20260615130915.php` for the `update/frontend/*` routes, and `migrations/Version20260623180726.php` for the `update/mobile-preview/*` routes; the `kind` + `target_frontend_version` columns come from `migrations/Version20260615130842.php`, and `target_mobile_preview_version` from `migrations/Version20260623180726.php`).
 
@@ -17,7 +17,7 @@ Hard rules (enforced server-side):
 
 - **The CMS never controls Docker.** These endpoints only read version facts,
   compute a compatibility verdict, and record an update request. The
-  **SelfHelp Manager** (which owns Docker access) performs the actual pull,
+  **TPF Workbench Manager** (which owns Docker access) performs the actual pull,
   migration, and restart, then writes progress back.
 - **Instance-scoped only.** Every call applies to the *current* instance. The
   backend derives and verifies the instance identity from server configuration
@@ -71,8 +71,8 @@ Response `data` (schema: `responses/admin/system_version.json`):
 
 ```json
 {
-  "instance_id": "selfhelp-prod-01",
-  "selfhelp_version": "0.1.0",
+  "instance_id": "tpfwb-prod-01",
+  "tpfwb_version": "0.1.0",
   "backend_version": "0.1.0",
   "frontend_version": "0.1.0",
   "mobile_preview_version": "0.1.0",
@@ -82,24 +82,24 @@ Response `data` (schema: `responses/admin/system_version.json`):
   "safe_mode": false,
   "maintenance_mode": false,
   "installed_plugins": [
-    { "id": "sh2-shp-survey-js", "version": "0.1.0", "compatible": true }
+    { "id": "tpfwb-pl-survey_js", "version": "0.1.0", "compatible": true }
   ]
 }
 ```
 
 Version sources (why dev setups show `unknown`/`source`):
 
-- `frontend_version` comes from the `SELFHELP_FRONTEND_VERSION` env var. The
-  SelfHelp Manager injects it into managed installs; a source/dev backend has
+- `frontend_version` comes from the `TPFWB_FRONTEND_VERSION` env var. The
+  TPF Workbench Manager injects it into managed installs; a source/dev backend has
   no way to know which frontend build is running, so it reports `unknown` and
   the admin UI falls back to the frontend's own build-time package version
   (labelled "self-reported").
-- `mobile_preview_version` comes from the `SELFHELP_MOBILE_PREVIEW_VERSION` env
-  var, injected by the SelfHelp Manager exactly like `SELFHELP_FRONTEND_VERSION`.
+- `mobile_preview_version` comes from the `TPFWB_MOBILE_PREVIEW_VERSION` env
+  var, injected by the TPF Workbench Manager exactly like `TPFWB_FRONTEND_VERSION`.
   The mobile preview is an **optional** image, so an instance without it (or a
   source/dev backend) reports `unknown`, which the admin UI renders as
   "Not installed". New installs provision it by default.
-- `deployment` comes from `SELFHELP_DEPLOYMENT`: the production Docker images
+- `deployment` comes from `TPFWB_DEPLOYMENT`: the production Docker images
   bake `docker` (see `docker/Dockerfile`); anything else (composer dev,
   bare-metal checkout) defaults to `source`.
 
@@ -129,7 +129,7 @@ Response `data` (schema: `responses/admin/update_releases.json`):
 
 ### GET /admin/system/update/preflight
 
-Query parameter: `target` (required) — the target SelfHelp version. A missing
+Query parameter: `target` (required) — the target TPF Workbench version. A missing
 `target` returns `400`.
 
 Computes a verdict without touching Docker. `status` is:
@@ -149,11 +149,11 @@ Response `data` (schema: `responses/admin/update_preflight.json`):
 {
   "preflight_id": "pf_0a1b2c3d",
   "status": "warning",
-  "instance_id": "selfhelp-prod-01",
+  "instance_id": "tpfwb-prod-01",
   "current_version": "0.1.0",
   "target_version": "0.1.1",
   "checks": [
-    { "code": "resource_checks", "severity": "info", "message": "Disk, CPU, memory and Docker checks are performed by the SelfHelp Manager before execution." },
+    { "code": "resource_checks", "severity": "info", "message": "Disk, CPU, memory and Docker checks are performed by the TPF Workbench Manager before execution." },
     { "code": "registry_unreachable", "severity": "warning", "message": "The registry could not be reached; compatibility was computed from local facts only." }
   ],
   "options": [],
@@ -188,7 +188,7 @@ Request body (schema: `requests/admin/update_request.json`,
 Response `data` (schema: `responses/admin/update_request.json`):
 
 ```json
-{ "operation_id": "op_9f8e7d6c", "instance_id": "selfhelp-prod-01", "status": "requested" }
+{ "operation_id": "op_9f8e7d6c", "instance_id": "tpfwb-prod-01", "status": "requested" }
 ```
 
 ### GET /admin/system/update/status
@@ -202,7 +202,7 @@ Response `data` (schema: `responses/admin/update_status.json`):
 
 ```json
 {
-  "instance_id": "selfhelp-prod-01",
+  "instance_id": "tpfwb-prod-01",
   "operation_id": "op_9f8e7d6c",
   "status": "migration_running",
   "kind": "core",
@@ -227,7 +227,7 @@ swap/enable requested via `update/mobile-preview/request`).
 `target_frontend_version` / `target_mobile_preview_version` carry the targeted
 version for a `frontend` / `mobile-preview` operation respectively and are `null`
 otherwise (including the synthetic `idle` status). These fields are emitted on the
-manager-claim payload too, so the SelfHelp Manager runs the right kind of update.
+manager-claim payload too, so the TPF Workbench Manager runs the right kind of update.
 A `frontend` or `mobile-preview` claim skips the core registry recomputation
 (both are stateless swaps — never destructive, never a backup).
 
@@ -239,7 +239,7 @@ full-stack update. These three endpoints mirror the core update flow but are
 deliberately lightweight: the frontend is **stateless** (no database migration,
 no backup), so the CMS only validates the version + downgrade locally and defers
 the authoritative frontend ⇄ core compatibility + signature checks to the
-SelfHelp Manager, which re-resolves the signed frontend release and swaps only
+TPF Workbench Manager, which re-resolves the signed frontend release and swaps only
 the frontend container (rolling it back on a failed health check).
 
 ### GET /admin/system/update/frontend/releases
@@ -264,7 +264,7 @@ and `database.requires_backup` are always `false`. Blocking checks are:
   version is a real, parseable version, so an `unknown` stamp from a
   pre-versioning build never falsely blocks;
 - a **frontend ⇄ core incompatibility** (`frontend_compatibility`) — the
-  bidirectional rule the SelfHelp Manager enforces, applied here against the
+  bidirectional rule the TPF Workbench Manager enforces, applied here against the
   SAME signed registry metadata so the CMS verdict matches the manager's:
   - the running core's `frontendCompatibility.requiredFrontendRange` must admit
     the target frontend (otherwise: "update the core first, or pick a frontend
@@ -306,19 +306,19 @@ Request body (schema: `requests/admin/frontend_update_request.json`,
 Response `data` (schema: `responses/admin/frontend_update_request.json`):
 
 ```json
-{ "operation_id": "op_5c6d7e8f", "instance_id": "selfhelp-prod-01", "status": "requested", "kind": "frontend", "target_frontend_version": "0.1.7" }
+{ "operation_id": "op_5c6d7e8f", "instance_id": "tpfwb-prod-01", "status": "requested", "kind": "frontend", "target_frontend_version": "0.1.7" }
 ```
 
 ## Mobile-preview updates
 
-The `selfhelp-mobile-preview` web image (embedded in the CMS page editor's
+The `tpfwb-mobile-preview` web image (embedded in the CMS page editor's
 **Mobile preview** panel) ships **independently** of the core and is **optional**.
 These three endpoints let an admin **install/enable** it on an instance that does
 not have it yet, and **update** it to a newer compatible version — mirroring the
 frontend-only flow. Like the frontend, a preview swap is **stateless** (no
 database migration, no backup); the CMS validates the version locally and applies
 the preview ⇄ core compatibility gate against the SAME signed registry metadata
-the manager uses, then the SelfHelp Manager re-resolves the signed preview release
+the manager uses, then the TPF Workbench Manager re-resolves the signed preview release
 and swaps only the preview container (rolling it back on a failed health check).
 
 ### GET /admin/system/update/mobile-preview/releases
@@ -350,7 +350,7 @@ checks are:
   running core, otherwise the request is blocked ("this preview needs a newer
   core; update the core first"). The check carries the standardized
   `CompatibilityError` fields (`component: "mobile-preview"`, `component_id:
-  "selfhelp-mobile-preview"`, `current_version`, `target_version`,
+  "tpfwb-mobile-preview"`, `current_version`, `target_version`,
   `required_range`, `blocking`). When the signed preview release document cannot
   be read (registry offline, version not yet published, or signature failure)
   the CMS does **not** fabricate a block — it degrades to the
@@ -381,7 +381,7 @@ Request body (schema: `requests/admin/mobile_preview_update_request.json`,
 Response `data` (schema: `responses/admin/mobile_preview_update_request.json`):
 
 ```json
-{ "operation_id": "op_7a8b9c0d", "instance_id": "selfhelp-prod-01", "status": "requested", "kind": "mobile-preview", "target_mobile_preview_version": "0.2.3" }
+{ "operation_id": "op_7a8b9c0d", "instance_id": "tpfwb-prod-01", "status": "requested", "kind": "mobile-preview", "target_mobile_preview_version": "0.2.3" }
 ```
 
 ## Audit trail
@@ -398,5 +398,5 @@ it executes; the `status` endpoint reads it back.
 ## Related
 
 - Cross-repo version alignment: [../../developer/cross-repo-compatibility-matrix.md](../../developer/cross-repo-compatibility-matrix.md).
-- Shared contracts: `@selfhelp/shared` `src/types/api/system.ts` (`ISystemVersion` incl. `mobile_preview_version`, `IUpdatePreflight`, `IUpdateStatus` incl. `target_mobile_preview_version`, `IUpdateRequest`, `IUpdateReleases`, the `TUpdateKind` union `core | frontend | mobile-preview`, the frontend-only `IFrontendUpdateRequest`/`IFrontendUpdateReleases`/`IFrontendUpdatePreflight`, and the mobile-preview `IMobilePreviewUpdateRequest`/`IMobilePreviewUpdateRequestResponse`/`IMobilePreviewUpdateReleases`/`IMobilePreviewUpdatePreflight`).
-- SelfHelp Manager (owns Docker, performs the operation): the `sh-manager` repository.
+- Shared contracts: `@tpfwb/shared` `src/types/api/system.ts` (`ISystemVersion` incl. `mobile_preview_version`, `IUpdatePreflight`, `IUpdateStatus` incl. `target_mobile_preview_version`, `IUpdateRequest`, `IUpdateReleases`, the `TUpdateKind` union `core | frontend | mobile-preview`, the frontend-only `IFrontendUpdateRequest`/`IFrontendUpdateReleases`/`IFrontendUpdatePreflight`, and the mobile-preview `IMobilePreviewUpdateRequest`/`IMobilePreviewUpdateRequestResponse`/`IMobilePreviewUpdateReleases`/`IMobilePreviewUpdatePreflight`).
+- TPF Workbench Manager (owns Docker, performs the operation): the `tpfwb-manager` repository.

@@ -39,7 +39,7 @@ final class CoreRecurringJobs
         LookupService::JOB_TYPES_TIME_TRIGGER => LookupService::ACTION_TRIGGER_TYPES_TIME,
     ];
 
-    private const LOCK_NAME = 'selfhelp_core_recurring_jobs';
+    private const LOCK_NAME = 'tpfwb_core_recurring_jobs';
 
     public function __construct(
         private readonly Connection $connection,

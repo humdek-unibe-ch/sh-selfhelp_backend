@@ -18,7 +18,7 @@ namespace App\Plugin\Backup;
  * recommendation in the operation log and emits a warning so admins
  * see a clear "no backup taken" banner. Sites that want automated
  * backups register their own implementation tagged
- * `selfhelp.plugin.backup_hook`.
+ * `tpfwb.plugin.backup_hook`.
  */
 interface PluginBackupHookInterface
 {

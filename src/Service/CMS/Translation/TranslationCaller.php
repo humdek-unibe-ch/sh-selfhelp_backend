@@ -29,7 +29,21 @@ final class TranslationCaller
         private readonly CallerHoldingsService $holdings,
         private readonly RoleDataAccessRepository $grants,
         private readonly LookupService $lookups,
+        /** @var array<string, array{read: bool, update: bool}> kind => whether the caller holds a right that opens it */
+        private readonly array $kindRights = [],
     ) {
+    }
+
+    /** Whether the caller holds a right that lets them list and export the units of a kind ({@see TranslationAccess}). */
+    public function readsKind(string $kind): bool
+    {
+        return $this->kindRights[$kind]['read'] ?? false;
+    }
+
+    /** Whether the caller holds a right that lets them save and import the units of a kind ({@see TranslationAccess}). */
+    public function updatesKind(string $kind): bool
+    {
+        return $this->kindRights[$kind]['update'] ?? false;
     }
 
     public function isSuperuser(): bool
@@ -37,10 +51,6 @@ final class TranslationCaller
         return $this->holdings->isSuperuser($this->userId);
     }
 
-    public function holds(string $permission): bool
-    {
-        return $this->holdings->holdsPermission($this->userId, $permission);
-    }
 
     /**
      * The ids of the items of a resource type the caller holds the grant bit on, or null for the superuser (no

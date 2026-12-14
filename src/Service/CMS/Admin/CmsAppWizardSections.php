@@ -21,6 +21,7 @@ use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Text\TextKey;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -32,9 +33,9 @@ class CmsAppWizardSections extends BaseService
     private const STATUS_FILTER = '{"mode":"and","children":[{"column":"status","operator":"eq","value":"published"}]}';
 
     private const STATUS_QUICK_ACTIONS = '['
-        . '{"id":"publish","label":"Publish","set":{"status":"published"},'
+        . '{"id":"publish","set":{"status":"published"},'
         . '"when":{"mode":"and","children":[{"column":"status","operator":"eq","value":"draft"}]}},'
-        . '{"id":"unpublish","label":"Unpublish","set":{"status":"draft"},'
+        . '{"id":"unpublish","set":{"status":"draft"},'
         . '"when":{"mode":"and","children":[{"column":"status","operator":"eq","value":"published"}]}}'
         . ']';
 
@@ -57,7 +58,7 @@ class CmsAppWizardSections extends BaseService
      *
      * @param list<array{field: string, label: string, sortable: bool, searchable: bool, format: string|null, choice: bool}> $columns
      * @param list<array{name: string, style: string, label: string, kind?: string}> $formFields
-     * @param list<string> $contentLocales
+     * @param list<string> $contentLocales the locales the texts are written in
      * @return list<array<string, mixed>>
      */
     public function buildCmsListSections(
@@ -68,41 +69,46 @@ class CmsAppWizardSections extends BaseService
         ?int $dataTableId,
         bool $withForm,
         bool $withStatus,
-        array $contentLocales,
-        string $propertyLocale
+        array $contentLocales
     ): array {
-        $fields = [
-            'title' => $this->plan->contentField($listTitle, $contentLocales),
-            'list_key' => $this->plan->propertyField($this->plan->listKeyFromBaseName($baseName), $propertyLocale),
-            'list_layout' => $this->plan->propertyField('table', $propertyLocale),
-            'form_presentation' => $this->plan->propertyField('modal', $propertyLocale),
-            'page_size' => $this->plan->propertyField('25', $propertyLocale),
-            'list_columns' => $this->plan->propertyField($this->plan->columnsJson($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS), $propertyLocale),
-            'list_controls' => $this->plan->propertyField($this->plan->controlsJson($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS), $propertyLocale),
+        $properties = [
+            'list_key' => $this->plan->listKeyFromBaseName($baseName),
+            'list_layout' => 'table',
+            'form_presentation' => 'modal',
+            'page_size' => '25',
+            'list_columns' => $this->plan->columnsJson($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS),
+            'list_controls' => $this->plan->controlsJson($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS),
             // An editorial list shows every record to the people who may open the page.
-            'own_entries_only' => $this->plan->propertyField('0', $propertyLocale),
-            'allow_create' => $this->plan->propertyField($withForm ? '1' : '0', $propertyLocale),
-            'allow_update' => $this->plan->propertyField($withForm ? '1' : '0', $propertyLocale),
-            'allow_delete' => $this->plan->propertyField('1', $propertyLocale),
-            'show_history' => $this->plan->propertyField($withForm ? '1' : '0', $propertyLocale),
+            'own_entries_only' => '0',
+            'allow_create' => $withForm ? '1' : '0',
+            'allow_update' => $withForm ? '1' : '0',
+            'allow_delete' => '1',
+            'show_history' => $withForm ? '1' : '0',
         ];
+        $texts = ['title' => $this->plan->texts($listTitle, $contentLocales)]
+            + $this->plan->columnTexts($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS, $contentLocales)
+            + $this->plan->controlTexts($columns, CmsAppWizardPlan::MAX_LIST_COLUMNS, $contentLocales);
         if ($withForm) {
-            $fields['alert_success'] = $this->plan->contentField('Saved.', $contentLocales);
+            $texts['alert_success'] = $this->plan->texts('Saved.', $contentLocales);
         }
         if ($withStatus && $withForm) {
-            $fields['quick_actions'] = $this->plan->propertyField(self::STATUS_QUICK_ACTIONS, $propertyLocale);
+            $properties['quick_actions'] = self::STATUS_QUICK_ACTIONS;
+            // The labels of the two quick actions are texts of their items
+            $texts[TextKey::item('quick_actions', 'publish')] = $this->plan->texts('Publish', $contentLocales);
+            $texts[TextKey::item('quick_actions', 'unpublish')] = $this->plan->texts('Unpublish', $contentLocales);
         }
         if ($dataTableId !== null) {
-            $fields['data_table'] = $this->plan->propertyField((string) $dataTableId, $propertyLocale);
+            $properties['data_table'] = (string) $dataTableId;
         }
 
         $section = [
             'section_name' => $baseName . '-cms-list',
             'style_name' => 'entry-form-list',
-            'fields' => $fields,
+            'properties' => $properties,
+            'texts' => $texts,
         ];
         if ($withForm) {
-            $section['children'] = $this->buildListInputChildren($baseName, $formFields, $contentLocales, $propertyLocale);
+            $section['children'] = $this->buildListInputChildren($baseName, $formFields, $contentLocales);
         }
 
         return [$section];
@@ -112,51 +118,45 @@ class CmsAppWizardSections extends BaseService
      * The inputs of the list-as-form: one child section per field.
      *
      * @param list<array{name: string, style: string, label: string, translatable?: bool, kind?: string}> $formFields
-     * @param list<string> $contentLocales
+     * @param list<string> $contentLocales the locales the texts are written in
      * @return list<array<string, mixed>>
      */
-    public function buildListInputChildren(string $baseName, array $formFields, array $contentLocales, string $propertyLocale): array
+    public function buildListInputChildren(string $baseName, array $formFields, array $contentLocales): array
     {
         $inputChildren = [];
         foreach ($formFields as $field) {
-            $fields = [
-                'name' => $this->plan->propertyField($field['name'], $propertyLocale),
-                'label' => $this->plan->contentField($field['label'], $contentLocales),
-            ];
+            $properties = ['name' => $field['name']];
+            $texts = ['label' => $this->plan->texts($field['label'], $contentLocales)];
             if (($field['translatable'] ?? false) === true) {
-                $fields['translatable'] = $this->plan->propertyField('1', $propertyLocale);
+                $properties['translatable'] = '1';
             }
             $kind = $field['kind'] ?? null;
             if ($field['style'] === 'select' && ($kind === 'status' || $field['name'] === 'status')) {
-                $fields['options'] = $this->plan->propertyField(
-                    '[{"value":"draft","sort":1},{"value":"published","sort":2}]',
-                    $propertyLocale
-                );
-                $fields['option_labels'] = $this->plan->contentField(
-                    '{"draft":"Draft","published":"Published"}',
-                    $contentLocales
-                );
-                $fields['value'] = $this->plan->propertyField('draft', $propertyLocale);
+                // The options are a list of values; the text of each option is a text of the select, under its value
+                $properties['options'] = '[{"value":"draft","sort":1},{"value":"published","sort":2}]';
+                $texts[TextKey::item('options', 'draft')] = $this->plan->texts('Draft', $contentLocales);
+                $texts[TextKey::item('options', 'published')] = $this->plan->texts('Published', $contentLocales);
+                $properties['value'] = 'draft';
             }
             if ($field['style'] === 'file-input') {
-                $fields['files_public'] = $this->plan->propertyField('1', $propertyLocale);
+                $properties['files_public'] = '1';
                 if ($kind === 'image' || $kind === null) {
-                    $fields['web_file_input_accept'] = $this->plan->propertyField(self::IMAGE_ACCEPT, $propertyLocale);
+                    $properties['web_file_input_accept'] = self::IMAGE_ACCEPT;
                 }
                 if ($kind === 'files') {
-                    $fields['web_file_input_multiple'] = $this->plan->propertyField('1', $propertyLocale);
+                    $properties['web_file_input_multiple'] = '1';
                 }
             }
             $inputChildren[] = [
                 'section_name' => $baseName . '-form-' . $field['name'],
                 'style_name' => $field['style'],
-                'fields' => $fields,
+                'properties' => $properties,
+                'texts' => $texts,
             ];
         }
 
         return $inputChildren;
     }
-
     /**
      * The public list: a read-only `data-view` of the table as cards, with a
      * "Open" link to the public detail page on every row. The detail is a
@@ -173,40 +173,40 @@ class CmsAppWizardSections extends BaseService
         string $listTitle,
         array $columns,
         bool $withStatus,
-        array $contentLocales,
-        string $propertyLocale
+        array $contentLocales
     ): array {
         $dataTableId = $this->plan->resolveDataTableId($dataTableName);
-        $viewFields = [
-            'title' => $this->plan->contentField($listTitle, $contentLocales),
-            'list_key' => $this->plan->propertyField($this->plan->listKeyFromBaseName($baseName), $propertyLocale),
-            'data_table' => $this->plan->propertyField((string) $dataTableId, $propertyLocale),
-            'list_layout' => $this->plan->propertyField('cards', $propertyLocale),
-            'page_size' => $this->plan->propertyField((string) self::PUBLIC_PAGE_SIZE, $propertyLocale),
-            'list_columns' => $this->plan->propertyField($this->plan->columnsJson($columns, self::MAX_PUBLIC_COLUMNS), $propertyLocale),
-            'list_controls' => $this->plan->propertyField($this->plan->controlsJson($columns, self::MAX_PUBLIC_COLUMNS), $propertyLocale),
-            'own_entries_only' => $this->plan->propertyField('0', $propertyLocale),
-            'detail_url' => $this->plan->propertyField('/' . $baseName . '/{record_id}', $propertyLocale),
+        $viewProperties = [
+            'list_key' => $this->plan->listKeyFromBaseName($baseName),
+            'data_table' => (string) $dataTableId,
+            'list_layout' => 'cards',
+            'page_size' => (string) self::PUBLIC_PAGE_SIZE,
+            'list_columns' => $this->plan->columnsJson($columns, self::MAX_PUBLIC_COLUMNS),
+            'list_controls' => $this->plan->controlsJson($columns, self::MAX_PUBLIC_COLUMNS),
+            'own_entries_only' => '0',
+            'detail_url' => '/' . $baseName . '/{record_id}',
         ];
         if ($withStatus) {
-            $viewFields['list_fixed_filter'] = $this->plan->propertyField(self::STATUS_FILTER, $propertyLocale);
+            $viewProperties['list_fixed_filter'] = self::STATUS_FILTER;
         }
 
         return [[
             'section_name' => $baseName . '-page',
             'style_name' => 'container',
-            'fields' => [
-                'size' => $this->plan->propertyField('lg', $propertyLocale),
-                'spacing' => $this->plan->propertyField('{"pt":"xl","pb":"xl","ps":"md","pe":"md"}', $propertyLocale),
+            'properties' => [
+                'size' => 'lg',
+                'spacing' => '{"pt":"xl","pb":"xl","ps":"md","pe":"md"}',
             ],
             'children' => [[
                 'section_name' => $baseName . '-view',
                 'style_name' => 'data-view',
-                'fields' => $viewFields,
+                'properties' => $viewProperties,
+                'texts' => ['title' => $this->plan->texts($listTitle, $contentLocales)]
+                    + $this->plan->columnTexts($columns, self::MAX_PUBLIC_COLUMNS, $contentLocales)
+                    + $this->plan->controlTexts($columns, self::MAX_PUBLIC_COLUMNS, $contentLocales),
             ]],
         ]];
     }
-
     /**
      * @param list<array{name: string, style: string, label: string, translatable?: bool, kind?: string}> $formFields
      * @param list<string> $contentLocales
@@ -219,28 +219,27 @@ class CmsAppWizardSections extends BaseService
         string $detailTitle,
         array $formFields,
         bool $withStatus,
-        array $contentLocales,
-        string $propertyLocale
+        array $contentLocales
     ): array {
         $dataTableId = $this->plan->resolveDataTableId($dataTableName);
         $scope = $this->plan->entryScopeFromBaseName($baseName);
-        $recordFields = [
-            'data_table' => $this->plan->propertyField((string) $dataTableId, $propertyLocale),
-            'own_entries_only' => $this->plan->propertyField('0', $propertyLocale),
-            'load_record_from' => $this->plan->propertyField($this->plan->entryRecordRouteParam($recordParam), $propertyLocale),
-            'scope' => $this->plan->propertyField($scope, $propertyLocale),
+        $recordProperties = [
+            'data_table' => (string) $dataTableId,
+            'own_entries_only' => '0',
+            'load_record_from' => $this->plan->entryRecordRouteParam($recordParam),
+            'scope' => $scope,
         ];
         // F166: typed fixed_filter bounds the public detail (and its files).
         if ($withStatus) {
-            $recordFields['fixed_filter'] = $this->plan->propertyField(self::STATUS_FILTER, $propertyLocale);
+            $recordProperties['fixed_filter'] = self::STATUS_FILTER;
         }
 
         $children = [
             [
                 'section_name' => $baseName . '-detail-title',
                 'style_name' => 'title',
-                'fields' => [
-                    'content' => $this->plan->contentField($detailTitle, $contentLocales),
+                'texts' => [
+                    'content' => $this->plan->texts($detailTitle, $contentLocales),
                 ],
             ],
         ];
@@ -266,17 +265,17 @@ class CmsAppWizardSections extends BaseService
             $children[] = [
                 'section_name' => $baseName . '-detail-image',
                 'style_name' => 'image',
-                'fields' => [
-                    'img_src' => $this->plan->contentField('{{' . $scope . '.' . $imageField['name'] . '__url}}', $contentLocales),
-                    'alt' => $this->plan->contentField($imageField['label'], $contentLocales),
+                'texts' => [
+                    'img_src' => $this->plan->texts('{{' . $scope . '.' . $imageField['name'] . '__url}}', $contentLocales),
+                    'alt' => $this->plan->texts($imageField['label'], $contentLocales),
                 ],
             ];
         }
         $children[] = [
             'section_name' => $baseName . '-detail-fields',
             'style_name' => 'text',
-            'fields' => [
-                'text' => $this->plan->contentField($this->plan->fieldInterpolationBlock($textFields !== [] ? $textFields : $formFields, $scope), $contentLocales),
+            'texts' => [
+                'text' => $this->plan->texts($this->plan->fieldInterpolationBlock($textFields !== [] ? $textFields : $formFields, $scope), $contentLocales),
             ],
         ];
         if ($filesField !== null) {
@@ -285,8 +284,8 @@ class CmsAppWizardSections extends BaseService
             $children[] = [
                 'section_name' => $baseName . '-detail-downloads',
                 'style_name' => 'text',
-                'fields' => [
-                    'text' => $this->plan->contentField('{{' . $scope . '.' . $filesField['name'] . '__links}}', $contentLocales),
+                'texts' => [
+                    'text' => $this->plan->texts('{{' . $scope . '.' . $filesField['name'] . '__links}}', $contentLocales),
                 ],
             ];
         }
@@ -294,7 +293,7 @@ class CmsAppWizardSections extends BaseService
         return [[
             'section_name' => $baseName . '-detail',
             'style_name' => 'entry-record',
-            'fields' => $recordFields,
+            'properties' => $recordProperties,
             'children' => $children,
         ]];
     }

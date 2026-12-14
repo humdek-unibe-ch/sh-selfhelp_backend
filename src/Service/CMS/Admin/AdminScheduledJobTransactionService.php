@@ -53,7 +53,7 @@ class AdminScheduledJobTransactionService extends BaseService
                 $job = $this->scheduledJobRepository->find($jobId);
 
                 if (!$job) {
-                    throw new ServiceException('Scheduled job not found', Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('scheduled_job_not_found', 'Scheduled job not found', Response::HTTP_NOT_FOUND);
                 }
 
                 /** @var list<\App\Entity\Transaction> $transactions */

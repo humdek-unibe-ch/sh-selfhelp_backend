@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\CMS\Admin;
 
+use App\Service\CMS\AssetTexts;
+use App\Repository\LanguageRepository;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\Asset;
 use App\Entity\User;
@@ -18,6 +20,9 @@ use App\Service\CMS\Admin\AdminAssetService;
 use App\Service\CMS\Admin\AssetAccessService;
 use App\Service\CMS\Admin\AssetExportImportService;
 use App\Service\CMS\Admin\AssetStorageService;
+use App\Service\CMS\Admin\BundleEnvelope;
+use App\Service\CMS\Admin\BundleReferences;
+use App\Service\System\SystemInstanceService;
 use App\Tests\Support\QaKernelTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -28,10 +33,9 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  * the real ones (512 MB per file, 4 GB in total) are far too big to test with
  * real files, and are constructor arguments for exactly that reason.
  *
- * A file over the limit is reported for its own entry and the others still
- * import; a bundle over the total limit stops where it crosses it and keeps
- * what was imported before; an export that could not be imported again is
- * refused before any archive is started.
+ * An import is all or nothing: a file over the limit refuses the whole bundle and names its entry, and so does a
+ * bundle over the total limit; nothing is created and no bytes reach the storage. An export that could not be
+ * imported again is refused before any archive is started.
  */
 final class AssetExportImportLimitsTest extends QaKernelTestCase
 {
@@ -65,25 +69,36 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
         parent::tearDown();
     }
 
-    public function testAFileOverTheLimitIsReportedForItsEntryAndTheOthersStillImport(): void
+    public function testAFileOverTheLimitRefusesTheWholeBundleAndNamesItsEntry(): void
     {
         $small = $this->newUuid();
         $big = $this->newUuid();
         // A stored file is named after its bytes: an earlier test may have stored these ones.
+        $smallBytesPath = $this->storage->contentPath(hash('sha256', '12345'));
         $bigBytesPath = $this->storage->contentPath(hash('sha256', '12345678901'));
         @unlink($bigBytesPath);
+        $smallStoredBefore = is_file($smallBytesPath);
         $zip = $this->bundle([$small => '12345', $big => '12345678901']);
 
-        $result = $this->bundleService(maxFileBytes: 10)->importFromZip($this->upload($zip));
+        try {
+            $this->bundleService(maxFileBytes: 10)->importFromZip($this->upload($zip));
+            self::fail('A file over the limit must refuse the whole bundle');
+        } catch (ServiceException $e) {
+            self::assertSame(400, $e->getCode());
+            self::assertSame(BundleEnvelope::CODE_INVALID, $e->getMessage());
+            self::assertSame(
+                [['path' => 'assets[1]', 'code' => 'file_too_large', 'message' => 'File is larger than the 10 bytes a bundle file may have']],
+                ($e->getData() ?? [])['errors'] ?? null,
+            );
+        }
 
-        self::assertSame(1, $result['imported']);
-        self::assertSame([['file' => $big, 'error' => 'File is larger than the 10 bytes a bundle file may have']], $result['errors']);
-        self::assertNotNull($this->assets->findOneByUuid($small));
+        self::assertNull($this->assets->findOneByUuid($small), 'The valid asset of the bundle was not created either');
         self::assertNull($this->assets->findOneByUuid($big), 'The oversized asset was not created');
         self::assertFileDoesNotExist($bigBytesPath, 'and its bytes never reached the storage');
+        self::assertSame($smallStoredBefore, is_file($smallBytesPath), 'The bytes of the valid asset were not stored for nothing');
     }
 
-    public function testTheTotalLimitStopsTheImportWhereItIsCrossedAndKeepsWhatCameBefore(): void
+    public function testTheTotalLimitRefusesTheWholeBundle(): void
     {
         $first = $this->newUuid();
         $second = $this->newUuid();
@@ -91,18 +106,22 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
         $fourth = $this->newUuid();
         $zip = $this->bundle([$first => '12345', $second => '12345', $third => '12345', $fourth => '1']);
 
-        $result = $this->bundleService(maxTotalBytes: 12)->importFromZip($this->upload($zip));
+        try {
+            $this->bundleService(maxTotalBytes: 12)->importFromZip($this->upload($zip));
+            self::fail('A bundle over the total limit must be refused');
+        } catch (ServiceException $e) {
+            self::assertSame(400, $e->getCode());
+            $errors = ($e->getData() ?? [])['errors'] ?? null;
+            // 10 bytes fit, the third file would make it 15: it is named once, the small fourth file fits again
+            self::assertSame(
+                [['path' => 'assets[2]', 'code' => 'bundle_too_large', 'message' => 'Bundle exceeds the 12 bytes it may hold in total']],
+                $errors,
+            );
+        }
 
-        self::assertSame(2, $result['imported'], '10 bytes fit, the third file would make it 15');
-        self::assertSame(
-            [['file' => $third, 'error' => 'Bundle exceeds the 12 bytes it may hold in total; import stopped here']],
-            $result['errors'],
-            'It stops there: the small fourth file is not tried'
-        );
-        self::assertNotNull($this->assets->findOneByUuid($first));
-        self::assertNotNull($this->assets->findOneByUuid($second));
-        self::assertNull($this->assets->findOneByUuid($third));
-        self::assertNull($this->assets->findOneByUuid($fourth));
+        foreach ([$first, $second, $third, $fourth] as $uuid) {
+            self::assertNull($this->assets->findOneByUuid($uuid), 'Nothing of a refused bundle is created');
+        }
     }
 
     public function testAnExportOfMoreAssetsThanTheLimitIsRefused(): void
@@ -116,7 +135,8 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
             self::fail('An export over the asset limit must be refused');
         } catch (ServiceException $e) {
             self::assertSame(400, $e->getCode());
-            self::assertStringContainsString('at most 1 assets', $e->getMessage());
+            self::assertSame('bad_request', $e->getMessage());
+            self::assertStringContainsString('at most 1 assets', $e->displayText());
         }
 
         self::assertSame($archivesBefore, $this->exportArchives(), 'No archive was started');
@@ -133,7 +153,8 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
             self::fail('An export over the size limit must be refused');
         } catch (ServiceException $e) {
             self::assertSame(400, $e->getCode());
-            self::assertSame('A bundle holds at most 8 bytes of files: export fewer assets at a time', $e->getMessage());
+            self::assertSame('bad_request', $e->getMessage());
+            self::assertSame('A bundle holds at most 8 bytes of files: export fewer assets at a time', $e->displayText());
         }
 
         self::assertSame($archivesBefore, $this->exportArchives(), 'No archive was started');
@@ -156,6 +177,10 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
             $this->adminAssets,
             $this->service(AssetAccessService::class),
             $this->storage,
+            $this->service(AssetTexts::class),
+            $this->service(LanguageRepository::class),
+            $this->service(BundleReferences::class),
+            $this->service(SystemInstanceService::class),
             $maxAssets,
             $maxFileBytes,
             $maxTotalBytes,
@@ -179,7 +204,7 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
     }
 
     /**
-     * A v2.0 bundle with one entry per uuid (in the order given) holding these bytes.
+     * A 3.0 bundle with one entry per uuid (in the order given) holding these bytes.
      *
      * @param array<string, string> $files uuid => bytes
      */
@@ -188,30 +213,32 @@ final class AssetExportImportLimitsTest extends QaKernelTestCase
         $path = (string) tempnam(sys_get_temp_dir(), 'qa_bundle');
         $this->tempFiles[] = $path;
 
-        $zip = new \ZipArchive();
-        self::assertTrue($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
-        $entries = [];
-        foreach ($files as $uuid => $bytes) {
-            $zip->addFromString('files/' . $uuid, $bytes);
-            $entries[] = [
-                'uuid' => $uuid,
-                'name' => 'qa-limit-' . substr($uuid, 0, 8),
-                'alt' => null,
-                'mime_type' => 'text/plain',
-                'extension' => 'txt',
-                'asset_type' => 'Asset',
-                'groups' => [],
-                'bundle_path' => 'files/' . $uuid,
-            ];
+        // On Windows a scanner may hold the new file for a moment and the library cannot rename its temporary file over
+        // it ("Permission denied"): the archive is built again a few times before the test fails.
+        for ($attempt = 1; ; $attempt++) {
+            $zip = new \ZipArchive();
+            self::assertTrue($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+            $entries = [];
+            foreach ($files as $uuid => $bytes) {
+                $zip->addFromString('files/' . $uuid, $bytes);
+                $entries[] = [
+                    'uuid' => $uuid,
+                    'name' => 'qa-limit-' . substr($uuid, 0, 8),
+                    'texts' => [],
+                    'mime_type' => 'text/plain',
+                    'extension' => 'txt',
+                    'asset_type' => 'Asset',
+                    'groups' => [],
+                    'bundle_path' => 'files/' . $uuid,
+                ];
+            }
+            $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(BundleEnvelope::FORMAT_ASSET, '0.0.0', ['assets' => $entries])));
+            if ($zip->close()) {
+                return $path;
+            }
+            self::assertLessThan(5, $attempt, 'ZipArchive::close() failed: ' . $zip->getStatusString() . ' (' . $path . ')');
+            usleep(100_000 * $attempt);
         }
-        $zip->addFromString('manifest.json', (string) json_encode([
-            'bundle_type' => 'selfhelp/asset-bundle',
-            'bundle_version' => '2.0',
-            'assets' => $entries,
-        ]));
-        self::assertTrue($zip->close());
-
-        return $path;
     }
 
     /** A copy: an uploaded file in test mode is moved by the import. */

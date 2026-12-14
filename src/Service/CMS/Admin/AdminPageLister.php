@@ -8,7 +8,6 @@
 namespace App\Service\CMS\Admin;
 
 use App\Entity\Group;
-use App\Entity\Language;
 use App\Entity\Page;
 use App\Entity\PageType;
 use App\Entity\PageTypeField;
@@ -16,13 +15,11 @@ use App\Exception\NameTakenException;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\PageTypeRepository;
-use App\Repository\PagesFieldsTranslationRepository;
 use App\Repository\RoleDataAccessRepository;
 use App\Service\ACL\ACLService;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Admin\PageFieldService;
 use App\Service\CMS\Admin\SectionRelationshipService;
-use App\Service\CMS\Admin\Traits\TranslationManagerTrait;
 use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\NavigationAssignmentService;
@@ -44,6 +41,7 @@ use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
+use App\Service\Text\TextStore;
 use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -60,7 +58,7 @@ class AdminPageLister extends BaseService
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly NavigationAssignmentService $navigationAssignmentService,
-        private readonly PagesFieldsTranslationRepository $pagesFieldsTranslationRepository,
+        private readonly TextStore $texts,
         private readonly TranslationResolver $translationResolver,
     ) {
     }
@@ -219,13 +217,13 @@ class AdminPageLister extends BaseService
                 $pageIds[] = (int) $page['id_pages'];
             }
         }
-        $titlesByPage = $this->pagesFieldsTranslationRepository->fetchTitleByLanguageForPages($pageIds);
+        $titlesByPage = $this->texts->all(TextStore::OWNER_PAGE, $pageIds, null, ['title']);
         // No language is requested: the chain is the effective default language.
-        $chain = $this->translationResolver->chain(Language::INDEPENDENT_ID);
+        $chain = $this->translationResolver->chain(0);
 
         foreach ($pages as &$page) {
             $pageId = isset($page['id_pages']) && is_numeric($page['id_pages']) ? (int) $page['id_pages'] : null;
-            $byLanguage = $pageId !== null ? ($titlesByPage[$pageId] ?? []) : [];
+            $byLanguage = $pageId !== null ? ($titlesByPage[$pageId]['title'] ?? []) : [];
             $page['title'] = TranslationResolver::pickAlong($byLanguage, $chain);
             $titles = [];
             foreach ($byLanguage as $languageId => $title) {

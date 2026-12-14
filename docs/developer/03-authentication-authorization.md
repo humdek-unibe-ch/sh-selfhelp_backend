@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08.
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: logout passes the plain refresh token; refresh looks up `hash('sha256', …)`; ACL from `AclRepository::getUserAcl()`); 2026-12-12 (refresh tokens stored as SHA-256; expired rows removed on issue, task `2026-12-11-database-fixes` P3); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Security Architecture Overview
 
-The SelfHelp Symfony Backend implements a comprehensive multi-layer security system combining JWT authentication with database-driven authorization and fine-grained Access Control Lists (ACL).
+The TPF Workbench Symfony Backend implements a comprehensive multi-layer security system combining JWT authentication with database-driven authorization and fine-grained Access Control Lists (ACL).
 
 ## Security Layers
 
@@ -347,8 +347,8 @@ class JWTService
 }
 ```
 
-On logout `AuthController` also calls `JWTService::revokeRefreshToken($tokenHash)`,
-which removes the stored refresh-token row (an unknown hash changes nothing).
+On logout `AuthController` also calls `JWTService::revokeRefreshToken($refreshToken)` with the plain token the client sent;
+the service hashes it (`hash('sha256', …)`) and removes that row (an unknown token changes nothing).
 A controller never touches the entity manager or a repository for this.
 
 ## JWT Key Generation & Configuration
@@ -423,9 +423,12 @@ lexik_jwt_authentication:
 
 Both token lifetimes are driven from environment variables (in seconds).
 **Access tokens** are signed JWTs and their TTL is enforced client-side by
-LexikJWTBundle (the `exp` claim). **Refresh tokens** are opaque strings backed
-by the `refresh_tokens` DB table (entity `App\Entity\RefreshToken`); their TTL
-is written into the `expires_at` column when the row is created.
+LexikJWTBundle (the `exp` claim). **Refresh tokens** are opaque strings the
+client holds; the database stores only `hash('sha256', $plain)` in
+`refresh_tokens.token_hash` (`CHAR(64)`, unique). `JWTService::createRefreshToken()`
+returns the plain token, looks up and revokes by hashing the client value, and
+deletes that user's expired rows whenever a new token is issued (no recurring
+cleanup job). TTL is written into `expires_at` when the row is created.
 
 | Variable                  | Default               | Meaning                                                            | Wired in                                                                                                                       |
 |---------------------------|-----------------------|--------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
@@ -474,7 +477,7 @@ users never see a login flicker while the refresh token is still valid:
    `/cms-api/v1/auth/refresh-token` via `refreshInternal()` and replays the
    buffered original request with the new Bearer.
 2. **SSR page navigations** go through `src/proxy.ts` — the Next.js
-   middleware. It decodes the `sh_auth` JWT's `exp` claim preemptively
+   middleware. It decodes the `tpfwb_auth` JWT's `exp` claim preemptively
    *before* Server Components run and refreshes when the access token is
    past or within a 10 s safety window. The new tokens are written both
    to the outgoing response (for the browser) *and* back onto
@@ -494,7 +497,7 @@ To exercise both paths locally:
 2. `php bin/console cache:clear`.
 3. Log in via the frontend (`POST /cms-api/v1/auth/login` via the BFF).
 4. **Test path (2) — SSR navigation.** Wait > 10 seconds, then click a
-   navigation link. The Next.js proxy detects the expired `sh_auth`,
+   navigation link. The Next.js proxy detects the expired `tpfwb_auth`,
    calls `/cms-api/v1/auth/refresh-token`, rotates both cookies, and
    renders the page normally. You'll see `[proxy] silent refresh
    succeeded` in the Next.js dev log.
@@ -530,7 +533,7 @@ Never logged in production (gated by `process.env.NODE_ENV !== 'production'`).
 public function processRefreshToken(string $refreshTokenString): array
 {
     $tokenEntity = $this->entityManager->getRepository(RefreshToken::class)
-        ->findOneBy(['tokenHash' => $refreshTokenString]);
+        ->findOneBy(['tokenHash' => hash('sha256', $refreshTokenString)]);
 
     if (!$tokenEntity || $tokenEntity->getExpiresAt() < new \DateTime()) {
         throw new AuthenticationException('Invalid or expired refresh token.');
@@ -613,12 +616,12 @@ in three respects:
 2. **Token never reaches the browser DOM.** The Symfony response carries
    the JWT exactly once, in JSON. The Next.js BFF route
    `src/app/api/admin/users/[userId]/impersonate/route.ts` strips it,
-   parks it in an **httpOnly** cookie (`sh_impersonate`), and returns
+   parks it in an **httpOnly** cookie (`tpfwb_impersonate`), and returns
    only `{target_email, expires_in}` to React. A separate non-httpOnly
-   hint cookie (`sh_impersonate_target_email`) carries just the email
+   hint cookie (`tpfwb_impersonate_target_email`) carries just the email
    so the impersonation banner can render — no secret material is
-   readable from JavaScript. This mirrors the existing `sh_auth` /
-   `sh_refresh` pattern and is what lets us claim "tokens never touch
+   readable from JavaScript. This mirrors the existing `tpfwb_auth` /
+   `tpfwb_refresh` pattern and is what lets us claim "tokens never touch
    the DOM".
 
 3. **Audit, don't block.** The `ApiSecurityListener::handleImpersonation`
@@ -650,13 +653,13 @@ sequenceDiagram
     participant Symfony
 
     Browser->>BFF: POST /api/admin/users/stop-impersonate
-    BFF->>BFF: read sh_impersonate cookie
+    BFF->>BFF: read tpfwb_impersonate cookie
     BFF->>Symfony: POST /admin/users/stop-impersonate (Bearer = impersonation JWT)
     Symfony->>Symfony: read act.sub from payload
     Symfony->>Symfony: blacklistAccessToken(jwt) -> JWTService cache
     Symfony->>Symfony: log audit row in transactions
     Symfony-->>BFF: 200 { stopped: true }
-    BFF->>BFF: clear sh_impersonate + sh_impersonate_target_email
+    BFF->>BFF: clear tpfwb_impersonate + tpfwb_impersonate_target_email
     BFF-->>Browser: 200 { stopped: true }
     Note over Browser: globalThis.location.reload()
 ```
@@ -680,7 +683,7 @@ Concretely:
 | Path                       | Token sent       | Why                                   |
 |----------------------------|------------------|---------------------------------------|
 | `/auth/login`              | none / admin     | Pre-impersonation auth flow.          |
-| `/auth/refresh-token`      | admin            | Refreshes the admin's `sh_auth`.       |
+| `/auth/refresh-token`      | admin            | Refreshes the admin's `tpfwb_auth`.       |
 | `/auth/logout`             | admin            | Logs out the admin's session.          |
 | `/auth/two-factor-*`       | admin            | Continues the admin's auth flow.       |
 | `/auth/set-language`       | admin            | Sets the admin's preferred language.   |
@@ -717,15 +720,15 @@ the same Mercure SSE infrastructure the live-sync notices use
 - Every authenticated browser session opens exactly one SSE stream via
   the frontend BFF route `/api/auth/events`.
 - `MercureTopicResolver::userImpersonationTopic($id)` defines the
-  topic IRI `https://selfhelp.app/users/{id}/impersonation`.
+  topic IRI `https://tpfwb.app/users/{id}/impersonation`.
 - `AuthEventsController::events()` mints a single subscriber JWT scoped
   to the caller's impersonation topic together with their other topics
   (system update, live-sync, plugin topics). The BFF multiplexes the
   event streams over one upstream Mercure socket (Mercure accepts
   repeated `topic=` query params).
 - The stream is scoped to the session's **effective identity**:
-  normal sessions bootstrap `/auth/events` with `sh_auth`, while active
-  impersonation sessions bootstrap it with `sh_impersonate`. That means
+  normal sessions bootstrap `/auth/events` with `tpfwb_auth`, while active
+  impersonation sessions bootstrap it with `tpfwb_impersonate`. That means
   the impersonating tab subscribes to the target user's topics, exactly
   like the rest of its API traffic runs as the target user.
 - `AdminUserImpersonationService::impersonateUser()` and `stopImpersonateUser()`
@@ -748,9 +751,9 @@ the same Mercure SSE infrastructure the live-sync notices use
   state change. The frontend has a `setTimeout(expires_in)` safety-net,
   so the banner disappears at the JWT TTL even if a single Mercure event
   is dropped.
-- When impersonation expires naturally, the `sh_impersonate` cookie
+- When impersonation expires naturally, the `tpfwb_impersonate` cookie
   expires with the same TTL as the JWT. The next EventSource reconnect
-  therefore falls back to `sh_auth` and re-subscribes as the original
+  therefore falls back to `tpfwb_auth` and re-subscribes as the original
   admin automatically.
 - The original admin identity is still preserved inside the
   impersonation JWT (`act.sub`) and remains the source of truth for
@@ -788,7 +791,7 @@ CREATE TABLE `page_acl_groups` (
 
 `App\Service\ACL\ACLService`:
 
-- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (stored procedure `get_user_acl`) through the service's own cache (`cachedUserAcl()`, user scope; the repository only queries) and checks `acl_select`. The boolean itself is never cached (F01).
+- `hasAccess(?userId, pageId): bool`: superuser → true; otherwise reads the rows of `AclRepository::getUserAcl()` (a repository query, not the stored procedure `get_user_acl`) through the service's own cache (`cachedUserAcl()`, user scope; the repository only queries) and checks `acl_select`. The boolean itself is never cached (F01).
 - `getAllUserAcls(?userId)`: every page the user may see, cached per user; the one source for menus, search and page lists (rule 4.3a).
 - `addGroupAcl(page, group, em)`: writes a row and clears the group, page and member user scopes (F260).
 
@@ -816,7 +819,7 @@ Then run `php bin/console app:access:export` and commit `docs/reference/permissi
 
 ### Token Security
 - **Short-lived access tokens** (`JWT_TOKEN_TTL`, 3600 s by default)
-- **Refresh tokens** stored hashed in `refresh_tokens` and rotated on use (`JWT_REFRESH_TOKEN_TTL`, 30 days by default)
+- **Refresh tokens** stored as SHA-256 in `refresh_tokens.token_hash`, rotated on use, expired rows removed on issue (`JWT_REFRESH_TOKEN_TTL`, 30 days by default)
 - **Token blacklisting** in Redis on logout
 - The web frontend keeps tokens in httpOnly cookies behind its proxy; the mobile app in secure storage
 

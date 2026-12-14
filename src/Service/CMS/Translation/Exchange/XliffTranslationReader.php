@@ -162,6 +162,6 @@ final class XliffTranslationReader
 
     private static function bad(string $message): ServiceException
     {
-        return new ServiceException($message, Response::HTTP_BAD_REQUEST, ['code' => self::ERROR_INVALID_FILE]);
+        return ServiceException::withText(self::ERROR_INVALID_FILE, $message, Response::HTTP_BAD_REQUEST, ['code' => self::ERROR_INVALID_FILE]);
     }
 }

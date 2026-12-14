@@ -12,7 +12,7 @@ namespace App\Service\Sync;
 use App\Service\CMS\PageSectionsReader;
 use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\Effective\EffectivePage;
-use Doctrine\DBAL\ParameterType;
+use App\Service\Text\FieldValueStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -32,6 +32,7 @@ final class PageTableReadIndex
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly FieldValueStore $fieldValues,
         private readonly PageSectionsReader $pageSections,
         private readonly PageTableScanner $scanner,
         private readonly CacheService $cache,
@@ -131,29 +132,6 @@ final class PageTableReadIndex
         /** @var list<array<array-key, mixed>> $rows */
         $rows = $this->pageSections->hierarchicalByPageId($pageId);
 
-        return EffectivePage::draft($pageId, $rows, fn (int $sectionId): array => $this->liveFields($sectionId));
-    }
-
-    /**
-     * @return array<string, array<int, string>> field name => language id => stored content
-     */
-    private function liveFields(int $sectionId): array
-    {
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT f.name AS name, t.id_languages AS language_id, t.content AS content'
-            . ' FROM sections_fields_translation t JOIN fields f ON f.id = t.id_fields'
-            . ' WHERE t.id_sections = :section',
-            ['section' => $sectionId],
-            ['section' => ParameterType::INTEGER],
-        );
-
-        $raw = [];
-        foreach ($rows as $row) {
-            if (is_string($row['name'] ?? null) && is_numeric($row['language_id'] ?? null)) {
-                $raw[$row['name']][(int) $row['language_id']] = is_scalar($row['content'] ?? null) ? (string) $row['content'] : '';
-            }
-        }
-
-        return $raw;
+        return EffectivePage::draft($pageId, $rows, fn (array $sectionIds): array => $this->fieldValues->rawOfSections($sectionIds));
     }
 }

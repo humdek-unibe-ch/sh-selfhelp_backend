@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -15,8 +15,8 @@ No: a production DB copy alone does **not** fully restore the local plugin runti
 The database contains plugin rows, versions, manifests, operations, permissions, route rows, and plugin-owned data. But the running backend also depends on generated and local filesystem state that is **not** inside MySQL:
 
 - `var/plugin-composer/vendor/` for installed backend Composer packages
-- `config/selfhelp_plugin_bundles.php` for Symfony bundle registration
-- `selfhelp.plugins.lock.json` for generated plugin lock metadata
+- `config/tpfwb_plugin_bundles.php` for Symfony bundle registration
+- `tpfwb.plugins.lock.json` for generated plugin lock metadata
 - `public/plugin-artifacts/<plugin>-<version>/` for frontend runtime bundles
 
 So importing production data locally gives you the **record of what should exist**, not a guaranteed runnable local plugin installation.
@@ -39,10 +39,10 @@ The DB does not recreate:
 - PHP packages inside `var/plugin-composer/`
 - autoloadable plugin bundle classes
 - generated frontend runtime files in `public/plugin-artifacts/`
-- generated `config/selfhelp_plugin_bundles.php`
-- generated `selfhelp.plugins.lock.json`
+- generated `config/tpfwb_plugin_bundles.php`
+- generated `tpfwb.plugins.lock.json`
 
-`selfhelp:plugin:repair` helps only with the generated metadata. It rebuilds the lock file and bundles file from the `plugins` table, but it does **not** reinstall missing plugin packages and does **not** recreate missing frontend artifacts.
+`tpfwb:plugin:repair` helps only with the generated metadata. It rebuilds the lock file and bundles file from the `plugins` table, but it does **not** reinstall missing plugin packages and does **not** recreate missing frontend artifacts.
 
 ## Safe local workflow
 
@@ -57,7 +57,7 @@ Use a local `.env.local` that points to the restored DB and local services. Do n
 If the restored DB says plugins are enabled but your local machine does not yet have the matching plugin packages, boot without plugin bundles first:
 
 ```bash
-php bin/console selfhelp:safe-mode --enable
+php bin/console tpfwb:safe-mode --enable
 ```
 
 This prevents Symfony from trying to load missing plugin bundle classes during boot.
@@ -65,7 +65,7 @@ This prevents Symfony from trying to load missing plugin bundle classes during b
 If even that cannot run because the kernel is already broken, set:
 
 ```ini
-SELFHELP_DISABLE_PLUGINS=true
+TPFWB_DISABLE_PLUGINS=true
 ```
 
 in `.env.local` temporarily.
@@ -75,12 +75,12 @@ in `.env.local` temporarily.
 Run:
 
 ```bash
-php bin/console selfhelp:plugin:doctor
+php bin/console tpfwb:plugin:doctor
 ```
 
 This shows drift such as:
 
-- plugins present in DB but missing from `selfhelp.plugins.lock.json`
+- plugins present in DB but missing from `tpfwb.plugins.lock.json`
 - version drift between DB and lock file
 - runtime health warnings
 - failed plugin operations
@@ -90,13 +90,13 @@ This shows drift such as:
 Once the backend can boot in safe mode, regenerate the generated plugin metadata:
 
 ```bash
-php bin/console selfhelp:plugin:repair
+php bin/console tpfwb:plugin:repair
 ```
 
 This rebuilds:
 
-- `config/selfhelp_plugin_bundles.php`
-- `selfhelp.plugins.lock.json`
+- `config/tpfwb_plugin_bundles.php`
+- `tpfwb.plugins.lock.json`
 
 It also invalidates plugin-surface caches.
 
@@ -113,7 +113,7 @@ you must reinstall them locally.
 The correct source depends on how the plugin was originally installed:
 
 - registry or URL install: reinstall from the same registry/source
-- `.shplugin` archive install: reinstall from the same archive or published release
+- `.tpfwbplugin` archive install: reinstall from the same archive or published release
 - local sibling checkout during development: reattach the local plugin repo
 
 If you have the plugin repositories locally, the cleanest dev path is to reinstall each plugin through the normal install flow so Composer, migrations, route sync, lock file, and artifact promotion all happen through supported code paths.
@@ -133,8 +133,8 @@ Without them, the backend may look healthy enough to boot, but the admin/fronten
 After plugin packages and artifacts are back in place:
 
 ```bash
-php bin/console selfhelp:safe-mode --disable
-php bin/console selfhelp:plugin:doctor
+php bin/console tpfwb:safe-mode --disable
+php bin/console tpfwb:plugin:doctor
 ```
 
 At that point the local backend should reflect the production DB state closely enough for debugging.
@@ -147,7 +147,7 @@ If your bug is in core CMS data or API behavior and not inside a plugin bundle:
 
 1. Restore the DB
 2. Enable plugin safe mode
-3. Run `selfhelp:plugin:repair`
+3. Run `tpfwb:plugin:repair`
 4. Debug the core issue without restoring every plugin first
 
 This is the fastest path when plugins are unrelated to the bug.
@@ -158,9 +158,9 @@ If the bug involves a plugin's routes, services, migrations, admin pages, or run
 
 1. Restore the DB
 2. Boot in safe mode
-3. Run `selfhelp:plugin:doctor`
+3. Run `tpfwb:plugin:doctor`
 4. Reinstall or reattach the affected plugin locally
-5. Run `selfhelp:plugin:repair`
+5. Run `tpfwb:plugin:repair`
 6. Disable safe mode
 7. Reproduce the issue
 
@@ -171,15 +171,15 @@ For plugin debugging, a DB copy without the matching plugin package/artifact sta
 - The system does **not** automatically resolve plugin versions from the DB into local Composer installs.
 - The `plugins` table tells the host what should be installed, but the actual backend package still has to exist under `var/plugin-composer/`.
 - The system does **not** automatically recreate missing `public/plugin-artifacts/...` bundles from DB state.
-- `selfhelp:plugin:repair` is a metadata repair tool, not a full plugin reinstall tool.
+- `tpfwb:plugin:repair` is a metadata repair tool, not a full plugin reinstall tool.
 
 ## Practical checklist
 
 - Restore the DB dump locally
 - Point `.env.local` to local infrastructure
 - Enable plugin safe mode
-- Run `php bin/console selfhelp:plugin:doctor`
-- Run `php bin/console selfhelp:plugin:repair`
+- Run `php bin/console tpfwb:plugin:doctor`
+- Run `php bin/console tpfwb:plugin:repair`
 - Reinstall or reattach any missing plugins
 - Restore missing frontend artifacts if needed
 - Disable safe mode

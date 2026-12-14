@@ -44,8 +44,9 @@ class AdminAuditController extends AbstractController
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/audit/data_access_logs');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatError(
-                'Failed to retrieve audit logs: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_audit_logs',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve audit logs: ' . $e->getMessage(),
             );
         }
     }
@@ -62,16 +63,18 @@ class AdminAuditController extends AbstractController
 
             if (!$auditLog) {
                 return $this->responseFormatter->formatError(
-                    'Audit log not found',
-                    Response::HTTP_NOT_FOUND
+                    'audit_log_not_found',
+                    Response::HTTP_NOT_FOUND,
+                    message: 'Audit log not found',
                 );
             }
 
             return $this->responseFormatter->formatSuccess($auditLog, 'responses/admin/audit/data_access_log');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatError(
-                'Failed to retrieve audit log: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_audit_log',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve audit log: ' . $e->getMessage(),
             );
         }
     }
@@ -90,8 +93,9 @@ class AdminAuditController extends AbstractController
             return $this->responseFormatter->formatSuccess($stats, 'responses/admin/audit/data_access_stats');
         } catch (\Exception $e) {
             return $this->responseFormatter->formatError(
-                'Failed to retrieve audit statistics: ' . $e->getMessage(),
-                Response::HTTP_INTERNAL_SERVER_ERROR
+                'failed_retrieve_audit_statistics',
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                message: 'Failed to retrieve audit statistics: ' . $e->getMessage(),
             );
         }
     }

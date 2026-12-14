@@ -75,7 +75,7 @@ the participant, the save is refused and nothing is stored.
 
 ## Why not the same form name as in SelfHelp 1?
 
-In SelfHelp 1 two lists that shared a form name shared one table. In SelfHelp 2
+In SelfHelp 1 two lists that shared a form name shared one table. In TPF Workbench
 tables and columns are found by **id**, so renaming is safe and two forms with
 the same label never mix data. A second list that should work on the first
 list's records names that table in **Data table** instead.

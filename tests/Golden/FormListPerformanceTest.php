@@ -43,7 +43,7 @@ use PHPUnit\Framework\Attributes\Group;
  * evidence that no pivot over the table is built and that the cells read follow
  * the page size.
  *
- * Opt in: it only runs with SH_PERF=1, in the isolated database that
+ * Opt in: it only runs with TPFWB_PERF=1, in the isolated database that
  * `tests/Support/Performance/seed-form-list-dataset.php` filled. Results go to
  * `var/perf/form-list-performance.{json,md}`. What is asserted is what must hold on
  * any machine: status 200, the page size bound on the rows, and (in the plan test)
@@ -79,8 +79,8 @@ final class FormListPerformanceTest extends QaWebTestCase
 
     protected function setUp(): void
     {
-        if (getenv('SH_PERF') !== '1') {
-            self::markTestSkipped('Performance proof: set SH_PERF=1 in the isolated database seeded by tests/Support/Performance/seed-form-list-dataset.php.');
+        if (getenv('TPFWB_PERF') !== '1') {
+            self::markTestSkipped('Performance proof: set TPFWB_PERF=1 in the isolated database seeded by tests/Support/Performance/seed-form-list-dataset.php.');
         }
 
         parent::setUp();

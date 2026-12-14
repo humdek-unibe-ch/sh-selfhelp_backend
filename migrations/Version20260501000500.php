@@ -56,7 +56,7 @@ use Doctrine\Migrations\AbstractMigration;
  *   - rights-list                     `list` with 6 list-items
  *   - h2-cookies                      "Strictly Necessary Cookies"
  *   - cookies-intro                   paragraph
- *   - cookies-list                    `list` with 7 list-items (sh_auth, etc.)
+ *   - cookies-list                    `list` with 7 list-items (tpfwb_auth, etc.)
  *   - h2-contact                      "Contact"
  *   - contact-text                    paragraph
  *
@@ -83,11 +83,11 @@ final class Version20260501000500 extends AbstractMigration
     private const PAGE_META = [
         'en-GB' => [
             'title' => 'Privacy & Cookies',
-            'description' => 'Privacy notice for the SelfHelp platform: what personal data we process, why, your GDPR rights, and the strictly necessary cookies we use.',
+            'description' => 'Privacy notice for the TPF Workbench platform: what personal data we process, why, your GDPR rights, and the strictly necessary cookies we use.',
         ],
         'de-CH' => [
             'title' => 'Datenschutz & Cookies',
-            'description' => 'Datenschutzerklärung der SelfHelp-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.',
+            'description' => 'Datenschutzerklärung der TPF Workbench-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.',
         ],
     ];
 
@@ -137,8 +137,8 @@ final class Version20260501000500 extends AbstractMigration
             'style' => 'text',
             'translations' => [
                 'text' => [
-                    'en-GB' => 'SelfHelp is a research support platform. We do not run analytics, advertising, or any third-party tracking. This notice explains what personal data we process when you use the platform, on what legal basis, how long we keep it, and the rights you have under the EU General Data Protection Regulation (GDPR).',
-                    'de-CH' => 'SelfHelp ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen.',
+                    'en-GB' => 'TPF Workbench is a research support platform. We do not run analytics, advertising, or any third-party tracking. This notice explains what personal data we process when you use the platform, on what legal basis, how long we keep it, and the rights you have under the EU General Data Protection Regulation (GDPR).',
+                    'de-CH' => 'TPF Workbench ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen.',
                 ],
             ],
         ],
@@ -160,8 +160,8 @@ final class Version20260501000500 extends AbstractMigration
             'style' => 'text',
             'translations' => [
                 'text' => [
-                    'en-GB' => 'When you use SelfHelp we process the following categories of personal data:',
-                    'de-CH' => 'Bei der Nutzung von SelfHelp verarbeiten wir folgende Kategorien personenbezogener Daten:',
+                    'en-GB' => 'When you use TPF Workbench we process the following categories of personal data:',
+                    'de-CH' => 'Bei der Nutzung von TPF Workbench verarbeiten wir folgende Kategorien personenbezogener Daten:',
                 ],
             ],
         ],
@@ -434,8 +434,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_auth — HttpOnly session access token. Used by the server to identify the current user. Rotates on refresh and is cleared on logout.',
-                    'de-CH' => 'sh_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht.',
+                    'en-GB' => 'tpfwb_auth — HttpOnly session access token. Used by the server to identify the current user. Rotates on refresh and is cleared on logout.',
+                    'de-CH' => 'tpfwb_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht.',
                 ],
             ],
         ],
@@ -445,8 +445,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_refresh — HttpOnly refresh token that lets the server silently renew the access token so you do not get logged out during an active session. Cleared on logout.',
-                    'de-CH' => 'sh_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht.',
+                    'en-GB' => 'tpfwb_refresh — HttpOnly refresh token that lets the server silently renew the access token so you do not get logged out during an active session. Cleared on logout.',
+                    'de-CH' => 'tpfwb_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht.',
                 ],
             ],
         ],
@@ -456,8 +456,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_csrf — Anti-CSRF token set on first visit. Compared against the X-CSRF-Token header on any state-changing API call to block cross-site request forgery attacks.',
-                    'de-CH' => 'sh_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren.',
+                    'en-GB' => 'tpfwb_csrf — Anti-CSRF token set on first visit. Compared against the X-CSRF-Token header on any state-changing API call to block cross-site request forgery attacks.',
+                    'de-CH' => 'tpfwb_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren.',
                 ],
             ],
         ],
@@ -467,8 +467,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_lang — Remembers your selected language so the site renders in your preferred locale on first paint.',
-                    'de-CH' => 'sh_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird.',
+                    'en-GB' => 'tpfwb_lang — Remembers your selected language so the site renders in your preferred locale on first paint.',
+                    'de-CH' => 'tpfwb_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird.',
                 ],
             ],
         ],
@@ -478,8 +478,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_accept_locale — Records the browser’s Accept-Language hint on first visit so the server can pick a sensible default language before you have signed in or explicitly chosen one. Stores only a short locale tag (e.g. en-GB), never any personal data.',
-                    'de-CH' => 'sh_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten.',
+                    'en-GB' => 'tpfwb_accept_locale — Records the browser’s Accept-Language hint on first visit so the server can pick a sensible default language before you have signed in or explicitly chosen one. Stores only a short locale tag (e.g. en-GB), never any personal data.',
+                    'de-CH' => 'tpfwb_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten.',
                 ],
             ],
         ],
@@ -489,8 +489,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_color_scheme — Remembers your light / dark / auto theme choice so the site renders in the correct color scheme on the very first paint (no white flash on dark-mode reloads). Stores only one of light, dark, or auto.',
-                    'de-CH' => 'sh_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert.',
+                    'en-GB' => 'tpfwb_color_scheme — Remembers your light / dark / auto theme choice so the site renders in the correct color scheme on the very first paint (no white flash on dark-mode reloads). Stores only one of light, dark, or auto.',
+                    'de-CH' => 'tpfwb_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert.',
                 ],
             ],
         ],
@@ -500,8 +500,8 @@ final class Version20260501000500 extends AbstractMigration
             'parent' => 'cookies-list',
             'translations' => [
                 'mantine_list_item_content' => [
-                    'en-GB' => 'sh_preview — Set only for administrators when previewing unpublished CMS content. Has no effect for regular visitors and is never set on anonymous sessions. Cleared as soon as preview mode is turned off.',
-                    'de-CH' => 'sh_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird.',
+                    'en-GB' => 'tpfwb_preview — Set only for administrators when previewing unpublished CMS content. Has no effect for regular visitors and is never set on anonymous sessions. Cleared as soon as preview mode is turned off.',
+                    'de-CH' => 'tpfwb_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird.',
                 ],
             ],
         ],

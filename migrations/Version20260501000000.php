@@ -14,7 +14,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Canonical baseline migration for the SelfHelp backend.
+ * Canonical baseline migration for the TPF Workbench backend.
  *
  * This is the SQUASHED, MIGRATIONS-ONLY install entry point. A brand-new
  * empty MySQL database boots the backend by running this migration class
@@ -41,7 +41,7 @@ use Doctrine\Migrations\AbstractMigration;
  *     styles, system pages, api_routes, permissions or default groups —
  *     those rows are added by the four `Version20260501000100`,
  *     `Version20260501000200`, `Version20260501000300` and
- *     `Version20260501000400` seed migrations (they read the SelfHelp 2
+ *     `Version20260501000400` seed migrations (they read the TPF Workbench
  *     seed files in `db/seed/`).
  *   - It does not preserve the legacy mixed-case schema. Pre-release
  *     breaking change: there is no in-place rename of an older

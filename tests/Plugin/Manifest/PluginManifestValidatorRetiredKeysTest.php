@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Plugin API 0.5.0: a manifest has one name for each key. A route lists its permissions in `permissions`
- * (never `permission`), the core range is `compatibility.selfhelp` (never `compatibility.core`) and the
+ * (never `permission`), the core range is `compatibility.tpfwb` (never `compatibility.core`) and the
  * plugin API version is the top-level `pluginApiVersion` (never `compatibility.pluginApi`). The old names
  * are refused with a message that names the key to use. Real validator and canonical schema, DB-free.
  */
@@ -52,13 +52,13 @@ final class PluginManifestValidatorRetiredKeysTest extends TestCase
         self::assertNotSame([], $errors, 'The schema refuses the unknown key too.');
     }
 
-    public function testCompatibilityCoreIsRefusedNamingSelfhelp(): void
+    public function testCompatibilityCoreIsRefusedNamingTpfwb(): void
     {
         $manifest = $this->manifest();
-        $manifest['compatibility'] = ['selfhelp' => '>=0.1.0', 'core' => '>=0.1.0'];
+        $manifest['compatibility'] = ['tpfwb' => '>=0.1.0', 'core' => '>=0.1.0'];
 
         self::assertContains(
-            '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.selfhelp`.',
+            '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.tpfwb`.',
             $this->validator->validate($manifest),
         );
     }
@@ -66,7 +66,7 @@ final class PluginManifestValidatorRetiredKeysTest extends TestCase
     public function testCompatibilityPluginApiIsRefusedNamingPluginApiVersion(): void
     {
         $manifest = $this->manifest();
-        $manifest['compatibility'] = ['selfhelp' => '>=0.1.0', 'pluginApi' => '>=0.1.0'];
+        $manifest['compatibility'] = ['tpfwb' => '>=0.1.0', 'pluginApi' => '>=0.1.0'];
 
         self::assertContains(
             '[compatibility.pluginApi] is the key of a registry release document, not of a manifest; declare the plugin API version as the top-level `pluginApiVersion`.',
@@ -78,7 +78,7 @@ final class PluginManifestValidatorRetiredKeysTest extends TestCase
     {
         $manifest = $this->manifest();
         unset($manifest['pluginApiVersion']);
-        $manifest['compatibility'] = ['selfhelp' => '>=0.1.0', 'pluginApi' => '>=0.1.0'];
+        $manifest['compatibility'] = ['tpfwb' => '>=0.1.0', 'pluginApi' => '>=0.1.0'];
 
         $errors = $this->validator->validate($manifest);
 
@@ -96,7 +96,7 @@ final class PluginManifestValidatorRetiredKeysTest extends TestCase
             'name' => 'QA retired keys probe',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.5.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => []],
             'permissions' => [['key' => 'qa_retired.read', 'description' => 'Read']],
             'apiRoutes' => [[

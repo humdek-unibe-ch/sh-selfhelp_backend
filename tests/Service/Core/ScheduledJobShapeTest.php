@@ -38,7 +38,7 @@ final class ScheduledJobShapeTest extends QaKernelTestCase
     use InteractsWithActionPlanning;
     use ClearsCacheServiceCategories;
 
-    private const MAILBOX = 'qa.shape.mailbox@selfhelp.test';
+    private const MAILBOX = 'qa.shape.mailbox@tpfwb.test';
 
     protected function tearDown(): void
     {

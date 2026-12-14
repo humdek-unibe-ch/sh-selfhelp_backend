@@ -18,7 +18,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * `selfhelp:plugin:check-updates` — cross-reference installed plugins
+ * `tpfwb:plugin:check-updates` — cross-reference installed plugins
  * against the registry index. Prints one row per upgradeable plugin
  * (installed version → available version, source, diff kind).
  *
@@ -27,7 +27,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * follow-up `composer require` step or to surface a notification.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:check-updates',
+    name: 'tpfwb:plugin:check-updates',
     description: 'List installed plugins with newer versions available in any enabled registry source.',
 )]
 final class PluginCheckUpdatesCommand extends Command

@@ -43,7 +43,7 @@ final class PluginArchiveValidatorArchiveBlockTest extends TestCase
             self::markTestSkipped('ext-sodium is required.');
         }
         $this->fs = new Filesystem();
-        $this->stagingDir = sys_get_temp_dir() . '/sh-archive-block-' . bin2hex(random_bytes(4));
+        $this->stagingDir = sys_get_temp_dir() . '/tpfwb-archive-block-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->stagingDir);
 
         $keypair = sodium_crypto_sign_keypair();
@@ -99,7 +99,7 @@ final class PluginArchiveValidatorArchiveBlockTest extends TestCase
         );
 
         $composer = ['package' => 'humdek/qa-archive-block-probe', 'version' => '1.0.0'];
-        $compatibility = ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'];
+        $compatibility = ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'];
         $manifest = [
             'id' => 'qa-archive-block-probe',
             'name' => 'QA archive block probe',

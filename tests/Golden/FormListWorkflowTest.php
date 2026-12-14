@@ -11,6 +11,7 @@ namespace App\Tests\Golden;
 
 use App\Entity\Page;
 use App\Entity\Section;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Tests\Support\InteractsWithFormLists;
 use App\Tests\Support\QaWebTestCase;
@@ -136,7 +137,7 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(
             ['create', 'update', 'update', 'restore', 'delete'],
             $this->db->fetchFirstColumn(
-                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+                "SELECT op.lookup_code FROM revisions r JOIN lookups op ON op.id = r.id_operations WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
                 ['id' => $recordId],
             ),
             'Every change, including the action and the restore, is a revision.',
@@ -144,14 +145,14 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(
             ['form', 'form', 'quick_action'],
             array_slice($this->db->fetchFirstColumn(
-                "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.kind = 'record' AND r.item_id = :id ORDER BY r.version",
+                "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id ORDER BY r.version",
                 ['id' => $recordId],
             ), 0, 3),
             'The history says through which door each change came.',
         );
         self::assertSame(
             1,
-            self::coerceInt($this->db->fetchOne("SELECT restored_from_version FROM revisions WHERE kind = 'record' AND item_id = :id AND version = 4", ['id' => $recordId])),
+            self::coerceInt($this->db->fetchOne("SELECT restored_from_version FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id AND version = 4", ['id' => $recordId])),
             'A restore names the version it restored.',
         );
         self::assertGreaterThan(0, $tableId);
@@ -161,7 +162,7 @@ final class FormListWorkflowTest extends QaWebTestCase
     {
         [$page, $list, $tableId, $form] = $this->formList('qa_lw_switches', ['allow_create' => '0', 'allow_update' => '0', 'allow_delete' => '0']);
         $token = $this->loginAsQaUser();
-        $row = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $row = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
 
         $create = $this->submit($token, $page, $form, ['title' => 'New', 'status' => 'open']);
         self::assertSame(403, $create['status'] ?? null);
@@ -201,7 +202,7 @@ final class FormListWorkflowTest extends QaWebTestCase
             'show_history' => '1',
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
-        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         self::assertSame(404, $this->update($token, $page, $form, $theirs, ['title' => 'Mine now', 'status' => 'open'], null)['status'] ?? null, 'The record is not in the visitor\'s dataset.');
@@ -329,7 +330,7 @@ final class FormListWorkflowTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 

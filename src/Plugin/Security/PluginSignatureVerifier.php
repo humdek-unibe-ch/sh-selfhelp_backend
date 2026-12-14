@@ -18,11 +18,11 @@ use Psr\Log\NullLogger;
  *
  * The publisher (CI) builds a canonical `signedPayload` via
  * `App\Plugin\Security\SignedPayloadBuilder` / the cross-impl
- * `sh2-plugin-registry/scripts/sign.mjs`, signs it with the release
+ * `tpfwb-registry/scripts/sign.mjs`, signs it with the release
  * private key, and writes `{keyId, signature, signedPayload}` into
- * `registry.json` entries and into `.shplugin#signature.json`. The
+ * `registry.json` entries and into `.tpfwbplugin#signature.json`. The
  * host loads the matching public key from the
- * `SELFHELP_PLUGIN_TRUSTED_KEYS` env (`keyId1=base64pubkey;keyId2=base64pubkey`)
+ * `TPFWB_PLUGIN_TRUSTED_KEYS` env (`keyId1=base64pubkey;keyId2=base64pubkey`)
  * and verifies the detached signature with
  * `sodium_crypto_sign_verify_detached`.
  *
@@ -32,10 +32,10 @@ use Psr\Log\NullLogger;
  *     A missing signature, an unknown `keyId`, or a payload-canonical
  *     mismatch are all blocking errors.
  *   - `untrusted` plugins MAY skip signing, but only when
- *     `SELFHELP_PLUGIN_REQUIRE_SIGNATURE != true`. In production we
+ *     `TPFWB_PLUGIN_REQUIRE_SIGNATURE != true`. In production we
  *     default to `true`, so even untrusted plugins ship signed.
  *   - When the host has no trusted keys configured AND the env
- *     explicitly opts-in (`SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false`),
+ *     explicitly opts-in (`TPFWB_PLUGIN_REQUIRE_SIGNATURE=false`),
  *     verification is skipped with a logged warning. This is only
  *     intended for first-boot dev environments.
  *
@@ -68,7 +68,7 @@ final class PluginSignatureVerifier
     }
 
     /**
-     * Factory that parses `SELFHELP_PLUGIN_TRUSTED_KEYS` (semicolon-
+     * Factory that parses `TPFWB_PLUGIN_TRUSTED_KEYS` (semicolon-
      * separated `keyId=base64pubkey` pairs). Whitespace around tokens
      * is tolerated; empty entries are skipped.
      */
@@ -203,7 +203,7 @@ final class PluginSignatureVerifier
             }
             if (!$this->requireSignature && !$pluginRequiresSignature && $isUntrusted) {
                 $this->logger->warning(
-                    'Plugin signature missing; allowed because SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false and trustLevel=untrusted.',
+                    'Plugin signature missing; allowed because TPFWB_PLUGIN_REQUIRE_SIGNATURE=false and trustLevel=untrusted.',
                 );
                 return;
             }
@@ -219,7 +219,7 @@ final class PluginSignatureVerifier
         // so plugin authors can self-install a development build of an
         // `official`/`reviewed` plugin without provisioning a real CI
         // keypair — the host still verifies the signature against the
-        // `dev` public key in `SELFHELP_PLUGIN_TRUSTED_KEYS`.
+        // `dev` public key in `TPFWB_PLUGIN_TRUSTED_KEYS`.
         if (strtolower((string) $keyId) === 'dev' && !$isUntrusted && $this->appEnv !== 'dev') {
             throw new PluginSignatureException(sprintf(
                 'Plugin signature keyId "dev" is reserved for local development and is not allowed for trustLevel="%s" on APP_ENV="%s". Publish with a real CI key, or develop the plugin on a host running APP_ENV=dev.',
@@ -237,19 +237,19 @@ final class PluginSignatureVerifier
         if ($this->trustedKeys === []) {
             if (!$this->requireSignature && !$pluginRequiresSignature && $isUntrusted) {
                 $this->logger->warning(
-                    'No SELFHELP_PLUGIN_TRUSTED_KEYS configured; skipping signature verification (untrusted plugin, requireSignature=false).',
+                    'No TPFWB_PLUGIN_TRUSTED_KEYS configured; skipping signature verification (untrusted plugin, requireSignature=false).',
                 );
                 return;
             }
             throw new PluginSignatureException(
-                'No SELFHELP_PLUGIN_TRUSTED_KEYS configured; refusing to install a signed plugin without a key to verify against.',
+                'No TPFWB_PLUGIN_TRUSTED_KEYS configured; refusing to install a signed plugin without a key to verify against.',
             );
         }
 
         $publicKeyB64 = $this->trustedKeys[$keyId] ?? null;
         if ($publicKeyB64 === null) {
             throw new PluginSignatureException(sprintf(
-                'Plugin signature keyId "%s" is not in SELFHELP_PLUGIN_TRUSTED_KEYS. Add the publisher\'s public key (keyId=base64pubkey) to the env.',
+                'Plugin signature keyId "%s" is not in TPFWB_PLUGIN_TRUSTED_KEYS. Add the publisher\'s public key (keyId=base64pubkey) to the env.',
                 $keyId,
             ));
         }

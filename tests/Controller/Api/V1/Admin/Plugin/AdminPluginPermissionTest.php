@@ -36,7 +36,7 @@ final class AdminPluginPermissionTest extends QaWebTestCase
      * validation), but referencing a constant keeps the QA-data guard green
      * instead of an inline non-QA url literal.
      */
-    private const QA_SOURCE_URL = 'https://qa-plugins.selfhelp.test/registry/';
+    private const QA_SOURCE_URL = 'https://qa-plugins.tpfwb.test/registry/';
 
     /**
      * Local DB-read routes are safe to exercise as qa.admin (no outbound).

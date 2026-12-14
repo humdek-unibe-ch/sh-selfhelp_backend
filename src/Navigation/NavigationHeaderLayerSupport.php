@@ -38,7 +38,8 @@ final class NavigationHeaderLayerSupport
             return self::LAYER_TOP;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'invalid_navigation_layer',
             sprintf('Unknown navigation layer "%s"; allowed values are "top" or null.', is_scalar($value) ? (string) $value : gettype($value)),
             Response::HTTP_BAD_REQUEST,
         );
@@ -58,13 +59,15 @@ final class NavigationHeaderLayerSupport
             return;
         }
         if (!$this->isHeaderMenu($menu)) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'top_row_web_header_only',
                 'Only web header items can be assigned to the top row.',
                 Response::HTTP_BAD_REQUEST,
             );
         }
         if ($parentItem !== null) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'top_row_top_level_only',
                 'Only top-level header items can be assigned to the top row.',
                 Response::HTTP_BAD_REQUEST,
             );
@@ -77,7 +80,8 @@ final class NavigationHeaderLayerSupport
     public function assertParentNotTopLayer(?NavigationMenuItem $parent): void
     {
         if ($parent instanceof NavigationMenuItem && $parent->getLayer() === self::LAYER_TOP) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'top_row_no_children',
                 'Items cannot be nested under a top-row link.',
                 Response::HTTP_BAD_REQUEST,
             );
@@ -90,7 +94,8 @@ final class NavigationHeaderLayerSupport
     public function assertNoChildrenForTopLayer(?string $layer, int $childCount): void
     {
         if ($layer === self::LAYER_TOP && $childCount > 0) {
-            throw new ServiceException(
+            throw ServiceException::withText(
+                'top_row_no_children',
                 'Top-row links cannot have sub-items. Move or remove the children first.',
                 Response::HTTP_BAD_REQUEST,
             );

@@ -30,11 +30,11 @@ final class FrontendReleaseTest extends TestCase
     private function validDoc(): array
     {
         return [
-            'kind' => 'selfhelp-frontend-release',
-            'id' => 'selfhelp-frontend-0.1.0',
+            'kind' => 'tpfwb-frontend-release',
+            'id' => 'tpfwb-frontend-0.1.0',
             'version' => '0.1.0',
             'channel' => 'stable',
-            'image' => 'ghcr.io/humdek-unibe-ch/selfhelp-frontend:0.1.0',
+            'image' => 'ghcr.io/humdek-unibe-ch/tpfwb-frontend:0.1.0',
             'digest' => 'sha256:' . str_repeat('4', 64),
             'backendCompatibility' => [
                 'requiredCoreRange' => '>=0.1.0 <0.2.0',
@@ -42,7 +42,7 @@ final class FrontendReleaseTest extends TestCase
             ],
             'security' => [
                 'signature' => 'c2ln',
-                'keyId' => 'selfhelp-dev-fixture',
+                'keyId' => 'tpfwb-dev-fixture',
             ],
         ];
     }
@@ -51,7 +51,7 @@ final class FrontendReleaseTest extends TestCase
     {
         $release = FrontendRelease::fromArray($this->validDoc(), 'frontend release (test)');
 
-        self::assertSame('selfhelp-frontend-0.1.0', $release->id);
+        self::assertSame('tpfwb-frontend-0.1.0', $release->id);
         self::assertSame('0.1.0', $release->version);
         self::assertSame('stable', $release->channel);
         self::assertSame('>=0.1.0 <0.2.0', $release->requiredCoreRange);
@@ -62,7 +62,7 @@ final class FrontendReleaseTest extends TestCase
     public function testRejectsAWrongKind(): void
     {
         $doc = $this->validDoc();
-        $doc['kind'] = 'selfhelp-core-release';
+        $doc['kind'] = 'tpfwb-core-release';
 
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/expected kind/');

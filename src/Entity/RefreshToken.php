@@ -8,12 +8,14 @@
 
 namespace App\Entity;
 
+use App\Repository\RefreshTokenRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
-#[ORM\Entity]
+#[ORM\Entity(repositoryClass: RefreshTokenRepository::class)]
 #[ORM\Table(name: 'refresh_tokens')]
 #[ORM\Index(name: 'idx_refresh_tokens_id_users', columns: ['id_users'])]
+#[ORM\UniqueConstraint(name: 'uq_refresh_tokens_token_hash', columns: ['token_hash'])]
 class RefreshToken
 {
     #[ORM\Id]
@@ -25,7 +27,8 @@ class RefreshToken
     #[ORM\JoinColumn(name: 'id_users', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?User $user = null;
 
-    #[ORM\Column(name: 'token_hash', type: 'string', length: 255)]
+    /** SHA-256 (hex) of the token the client holds; the token itself is never stored (F653). */
+    #[ORM\Column(name: 'token_hash', type: Types::STRING, length: 64, options: ['fixed' => true])]
     private ?string $tokenHash = null;
 
     #[ORM\Column(name: 'expires_at', type: 'datetime')]

@@ -199,7 +199,8 @@ class PageVersionServiceTest extends KernelTestCase
             self::fail('the live version must not be deletable');
         } catch (ServiceException $e) {
             self::assertSame(400, $e->getCode());
-            self::assertStringContainsString('Cannot delete the currently published version', $e->getMessage());
+            self::assertSame('bad_request', $e->getMessage());
+            self::assertStringContainsString('Cannot delete the currently published version', $e->displayText());
         }
     }
 

@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (examples use real routes; `is_public` and `id_plugins` columns added).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
@@ -88,4 +88,4 @@ After a migration that changes routes or permissions, regenerate both with the t
 php bin/console app:access:export --env=test
 ```
 
-The command reads the frontend file from `SELFHELP_FRONTEND_DIR`, else the sibling checkout `../sh-selfhelp_frontend` (`--frontend-dir=<path>` overrides both). `--check` writes nothing and exits 1 when a file is stale, when the screens file is missing, or when a core permission guards no route and opens no screen (the response-shaping permissions named in `AccessCatalogueRenderer::RESPONSE_SHAPING_PERMISSIONS` are the one exception: today `admin.action.arms.read`, which decides what routes show; an entry that does guard a route or screen is reported as stale). CI runs the same checks in `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, workflow `backend-tests`).
+The command reads the frontend file from `TPFWB_FRONTEND_DIR`, else the sibling checkout `../tpfwb-frontend` (`--frontend-dir=<path>` overrides both). `--check` writes nothing and exits 1 when a file is stale, when the screens file is missing, or when a core permission guards no route and opens no screen (the response-shaping permissions named in `AccessCatalogueRenderer::RESPONSE_SHAPING_PERMISSIONS` are the one exception: today `admin.action.arms.read`, which decides what routes show; an entry that does guard a route or screen is reported as stale). CI runs the same checks in `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, workflow `backend-tests`).

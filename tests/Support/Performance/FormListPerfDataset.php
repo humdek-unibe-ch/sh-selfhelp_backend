@@ -46,9 +46,9 @@ final class FormListPerfDataset
     public const MILLION_KEY_PREFIX = 'section_92000';
 
     /** The heavy participant (owns 10% of the records of each table). */
-    public const HEAVY_OWNER_EMAIL = 'qa.user@selfhelp.test';
+    public const HEAVY_OWNER_EMAIL = 'qa.user@tpfwb.test';
     /** The light participant (owns every 5,000th record: 20 and 200 records). */
-    public const LIGHT_OWNER_EMAIL = 'qa.editor@selfhelp.test';
+    public const LIGHT_OWNER_EMAIL = 'qa.editor@tpfwb.test';
 
     private const CHUNK_ROWS = 50_000;
 
@@ -182,7 +182,7 @@ final class FormListPerfDataset
             $to = min($lastId, $from + self::CHUNK_ROWS - 1);
             $this->db->executeStatement(sprintf(
                 'INSERT INTO data_cells (id_data_rows, id_data_cols, id_languages, `value`) '
-                . 'SELECT r.id, c.id, 1, %s FROM data_rows r JOIN data_cols c ON c.id_data_tables = r.id_data_tables '
+                . 'SELECT r.id, c.id, NULL, %s FROM data_rows r JOIN data_cols c ON c.id_data_tables = r.id_data_tables '
                 . 'WHERE r.id_data_tables = %d AND r.id BETWEEN %d AND %d',
                 $valueExpression,
                 $tableId,

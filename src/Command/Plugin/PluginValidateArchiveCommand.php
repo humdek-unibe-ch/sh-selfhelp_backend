@@ -21,8 +21,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
- * `selfhelp:plugin:validate-archive <path>` — run the same pipeline
- * as `POST /admin/plugins/inspect-archive` against a local `.shplugin`
+ * `tpfwb:plugin:validate-archive <path>` — run the same pipeline
+ * as `POST /admin/plugins/inspect-archive` against a local `.tpfwbplugin`
  * file. Useful in CI before publishing a plugin release to confirm
  * that signature + canonical payload + SHA-256 sums + manifest
  * compatibility all line up against the host's trusted-keys env.
@@ -33,8 +33,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  *       capability violation / compatibility blocking).
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:validate-archive',
-    description: 'Validate a .shplugin archive (signature + checksums + manifest) without installing it.',
+    name: 'tpfwb:plugin:validate-archive',
+    description: 'Validate a .tpfwbplugin archive (signature + checksums + manifest) without installing it.',
 )]
 final class PluginValidateArchiveCommand extends Command
 {
@@ -47,7 +47,7 @@ final class PluginValidateArchiveCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addArgument('archive', InputArgument::REQUIRED, 'Absolute or relative path to the .shplugin archive.')
+            ->addArgument('archive', InputArgument::REQUIRED, 'Absolute or relative path to the .tpfwbplugin archive.')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Emit the inspection result as JSON instead of human-readable text.');
     }
 

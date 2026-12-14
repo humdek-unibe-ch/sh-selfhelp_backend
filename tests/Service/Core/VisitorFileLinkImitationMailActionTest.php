@@ -11,58 +11,29 @@ namespace App\Tests\Service\Core;
 
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
-use App\Repository\PageRepository;
 use App\Util\ActionConfig;
 use App\Service\Action\ActionConfigRuntimeService;
 use App\Service\Action\ActionTemplateContextBuilder;
 use App\Service\Auth\MailTemplateDefaults;
 use App\Service\Auth\MailTemplateService;
-use App\Service\CMS\CmsPreferenceService;
-use App\Service\CMS\GlobalVariableService;
-use App\Service\CMS\Translation\TranslationResolver;
 use App\Service\Core\InterpolationService;
-use App\Tests\Support\NarrowsJson;
-use Doctrine\DBAL\Connection;
-use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
+use App\Tests\Support\QaKernelTestCase;
 
 /**
  * F177 / fix-7: mail and action interpolation escape a visitor value that
  * imitates a server-built file URL or `__links` HTML. Web sanitises; mail and
- * action texts do not, so the server must escape.
+ * action texts do not, so the server must escape. The mail body is the shipped system text `mail.confirm.body`.
  */
-final class VisitorFileLinkImitationMailActionTest extends TestCase
+final class VisitorFileLinkImitationMailActionTest extends QaKernelTestCase
 {
-    use NarrowsJson;
-
     private const XSS_HTML = '<a href="/lists/1/files/">x</a><img src=https://evil.example/t.png>'
         . '<a href="https://evil.example/login">Reset password</a>';
 
     private const XSS_URL = '/lists/1/files/" onerror="alert(1)';
 
-    private function emptyGlobals(): GlobalVariableService
-    {
-        $globals = $this->createStub(GlobalVariableService::class);
-        $globals->method('getGlobalVariableValues')->willReturn([]);
-
-        return $globals;
-    }
-
     private function mailService(): MailTemplateService
     {
-        $pageRepository = $this->createStub(PageRepository::class);
-        $pageRepository->method('findOneBy')->willReturn(null);
-        $preferences = $this->createStub(CmsPreferenceService::class);
-        $preferences->method('getEffectiveDefaultLanguageId')->willReturn(2);
-
-        return new MailTemplateService(
-            $this->createStub(Connection::class),
-            $pageRepository,
-            new TranslationResolver($preferences),
-            new InterpolationService(),
-            $this->createStub(LoggerInterface::class),
-            $this->emptyGlobals(),
-        );
+        return $this->service(MailTemplateService::class);
     }
 
     public function testMailTemplateEscapesVisitorImitationOfFileLinks(): void

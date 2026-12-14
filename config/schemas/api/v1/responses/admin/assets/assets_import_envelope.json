@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Assets Import Response Envelope",
-  "description": "Standard API response envelope for an asset bundle import",
+  "description": "Standard API response envelope for an asset bundle import. The import is all or nothing: a problem refuses the whole bundle (400 bundle_format, bundle_version, bundle_reference or bundle_invalid, listing every problem in data.errors), so a success lists only what was left as it is or left out",
   "allOf": [
     { "$ref": "../../common/_response_envelope.json" }
   ],
@@ -14,26 +14,22 @@
           "description": "Number of assets created from the bundle",
           "minimum": 0
         },
-        "skipped": {
-          "type": "integer",
-          "description": "Number of assets skipped because an asset with the same uuid already exists (import never overwrites)",
-          "minimum": 0
-        },
-        "errors": {
+        "warnings": {
           "type": "array",
-          "description": "Per-file import errors",
+          "description": "What did not refuse the import: an asset with the same uuid that exists already is kept as it is, never overwritten (already_present); an alt text in a locale this install does not have is skipped (unknown_locale)",
           "items": {
             "type": "object",
             "properties": {
-              "file": { "type": "string", "description": "File name or bundle path that failed" },
-              "error": { "type": "string", "description": "Error message" }
+              "path": { "type": "string", "description": "Where in the manifest, e.g. assets[3] or assets[3].texts.alt.fr-FR" },
+              "code": { "type": "string", "description": "already_present or unknown_locale" },
+              "message": { "type": "string", "description": "Plain text for a person" }
             },
-            "required": ["file", "error"],
+            "required": ["path", "code", "message"],
             "additionalProperties": false
           }
         }
       },
-      "required": ["imported", "skipped", "errors"],
+      "required": ["imported", "warnings"],
       "additionalProperties": false
     }
   },

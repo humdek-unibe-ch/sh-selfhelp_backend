@@ -41,7 +41,7 @@ class SystemVersionService
     /**
      * @return array{
      *     instance_id: string,
-     *     selfhelp_version: string,
+     *     tpfwb_version: string,
      *     backend_version: string,
      *     frontend_version: string,
      *     mobile_preview_version: string,
@@ -61,7 +61,7 @@ class SystemVersionService
 
         return [
             'instance_id' => $this->instance->getInstanceId(),
-            'selfhelp_version' => $cmsVersion,
+            'tpfwb_version' => $cmsVersion,
             'backend_version' => $cmsVersion,
             'frontend_version' => $this->instance->getFrontendVersion(),
             'mobile_preview_version' => $this->instance->getMobilePreviewVersion(),

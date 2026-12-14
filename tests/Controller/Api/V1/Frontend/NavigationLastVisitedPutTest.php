@@ -110,7 +110,7 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
 
     /**
      * The web client reports every page it renders. A page the caller may open that is not public-navigable
-     * (settings kind; here `sh-cms-preferences`) is not a place to resume: the call succeeds with
+     * (settings kind; here `tpfwb-cms-preferences`) is not a place to resume: the call succeeds with
      * `recorded: false` and the stored last-visited page is unchanged (decided 2026-12-01; the 403 it used to answer
      * failed the least-privilege walk). `qa-feedback` is content and must remain recordable.
      */
@@ -122,7 +122,7 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
         self::assertTrue($this->assertEnvelopeSuccess($first)['recorded'] ?? null);
 
         $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', [
-            'page_id' => $this->pageId('sh-cms-preferences'),
+            'page_id' => $this->pageId('tpfwb-cms-preferences'),
         ], $admin, ['HTTP_X-Client-Type' => 'web']);
 
         $answer = $this->assertEnvelopeSuccess($put);
@@ -140,7 +140,7 @@ final class NavigationLastVisitedPutTest extends QaWebTestCase
     {
         $user = $this->loginAsQaUser();
 
-        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $this->pageId('sh-cms-preferences')], $user, ['HTTP_X-Client-Type' => 'web']);
+        $put = $this->jsonRequest('PUT', '/cms-api/v1/navigation/last-visited', ['page_id' => $this->pageId('tpfwb-cms-preferences')], $user, ['HTTP_X-Client-Type' => 'web']);
 
         $this->assertEnvelope403($put);
     }

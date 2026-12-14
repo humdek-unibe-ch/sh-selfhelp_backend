@@ -102,7 +102,7 @@ final class AdminAttentionService extends BaseService
         $row = $this->connection()->fetchAssociative($this->select() . ' WHERE ai.id = :id', ['id' => $itemId]);
         $actionId = $row === false || $row['id_actions'] === null ? null : $this->asInt($row['id_actions']);
         if ($row === false || ($actionId !== null && !$this->access->can($actionId, DataAccessSecurityService::PERMISSION_READ))) {
-            throw new ServiceException('Attention item not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('attention_item_not_found', 'Attention item not found', Response::HTTP_NOT_FOUND);
         }
         if (!$this->attention->resolve($itemId, $this->access->callerId(), $note)) {
             throw new ServiceException('already_resolved', Response::HTTP_CONFLICT, ['code' => 'already_resolved']);
@@ -110,7 +110,7 @@ final class AdminAttentionService extends BaseService
 
         $fresh = $this->connection()->fetchAssociative($this->select() . ' WHERE ai.id = :id', ['id' => $itemId]);
         if ($fresh === false) {
-            throw new ServiceException('Attention item not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('attention_item_not_found', 'Attention item not found', Response::HTTP_NOT_FOUND);
         }
 
         return $this->present([$fresh])[0];

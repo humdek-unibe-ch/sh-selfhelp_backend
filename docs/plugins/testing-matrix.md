@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (SurveyJS mobile tests; other rows not re-checked).
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -11,9 +11,9 @@ matrix is green for the supported host version range.
 
 ## Status legend
 
-The **Status** column reflects what exists in the SelfHelp host today versus
+The **Status** column reflects what exists in the TPF Workbench host today versus
 what is delivered by the standardized plugin certification harness
-(`@selfhelp/shared/testing/definePluginCertification`, Slices 8A–8D):
+(`@tpfwb/shared/testing/definePluginCertification`, Slices 8A–8D):
 
 - **IMPLEMENTED** — the tool/command exists and is runnable now (host or plugin repo).
 - **CONVENTION** — a required `AGENTS.md` rule for plugin authors, but the automated
@@ -42,11 +42,11 @@ wired today, not what a future slice intends to add.
 | Mobile code          | Renderer tests       | Plugin repo CI (when `mobile`) | Vitest (`__tests__/parity/` + `__tests__/renderer/`) | Required if mobile | IMPLEMENTED (8D parity snapshot + render-model snapshot; runs in `validate-plugin.yml`) |
 | Mobile code          | Mobile-lint          | Plugin repo CI                 | `scripts/lint-mobile-plugins.mjs` | Required if mobile | CONVENTION (lint script not built yet; the dedicated `plugin-mobile-check.yml` + full RN render harness arrive in Slice 9) |
 | End-to-end           | Managed-mode install | Host CI matrix                 | PHPUnit (`InstallLifecycleCertificationTestCase`) | Required              | IMPLEMENTED (8B, request scope) |
-| End-to-end           | Update + rollback    | Host deploy smoke (CLI)        | `selfhelp:plugin:run-operation` | Required              | PARTIAL — lock-file restore/rollback-hash certified DB-free (`PluginLockFileLifecycleTest` + `LockFileAssertion`); DB-orchestrated `PluginRollbacker` run-through is DEPLOY-TIME (needs failed-op rows + non-transactional disk writes) |
-| End-to-end           | Uninstall + purge    | Host deploy smoke (CLI)        | `selfhelp:plugin:run-operation` | Required              | PARTIAL — lock-file uninstall reversal certified DB-free (`PluginLockFileLifecycleTest`) + purge `--confirm` guard integration-tested (`PluginCliCommandsTest`); destructive table-drop run-through is DEPLOY-TIME |
+| End-to-end           | Update + rollback    | Host deploy smoke (CLI)        | `tpfwb:plugin:run-operation` | Required              | PARTIAL — lock-file restore/rollback-hash certified DB-free (`PluginLockFileLifecycleTest` + `LockFileAssertion`); DB-orchestrated `PluginRollbacker` run-through is DEPLOY-TIME (needs failed-op rows + non-transactional disk writes) |
+| End-to-end           | Uninstall + purge    | Host deploy smoke (CLI)        | `tpfwb:plugin:run-operation` | Required              | PARTIAL — lock-file uninstall reversal certified DB-free (`PluginLockFileLifecycleTest`) + purge `--confirm` guard integration-tested (`PluginCliCommandsTest`); destructive table-drop run-through is DEPLOY-TIME |
 | End-to-end           | Web preview          | Host CI                        | Playwright                    | Required              | IMPLEMENTED (8D, SurveyJS Creator) |
 | End-to-end           | Mobile preview       | Host CI (when `mobile`)        | Maestro (Expo)                | Required if mobile    | NOT YET |
-| Operational          | Doctor smoke         | Host CI per release            | `selfhelp:plugin:doctor`      | Required              | CONVENTION (command exists; not wired into release CI yet) |
+| Operational          | Doctor smoke         | Host CI per release            | `tpfwb:plugin:doctor`      | Required              | CONVENTION (command exists; not wired into release CI yet) |
 | Operational          | Signature verify     | Release / install              | `PluginSignatureVerifier` (in installer) | Required              | CONVENTION (enforced inside install finalize; no standalone CI gate) |
 
 ## Host CI matrix
@@ -92,9 +92,9 @@ capability/trust validation — and the base then asserts:
 In every non-`dev` environment the host runs installs in **managed mode**
 (`InstallModeResolver` refuses inline/`development` mode unless
 `APP_ENV=dev`). Managed mode only *records* the operation; a CLI/CI worker
-(`selfhelp:plugin:run-operation`) later runs composer + npm + Doctrine
+(`tpfwb:plugin:run-operation`) later runs composer + npm + Doctrine
 migrations and calls `PluginInstaller::finalize()`, which **writes to disk**
-(`selfhelp.plugins.lock.json` + `config/selfhelp_plugin_bundles.php`). Those
+(`tpfwb.plugins.lock.json` + `config/tpfwb_plugin_bundles.php`). Those
 writes are non-transactional and would pollute the working tree, so finalize
 is deliberately a deployment step — it is **not** exercised inside the
 WebTestCase DB transaction. The full `requested → running → succeeded`
@@ -122,7 +122,7 @@ The purge **`--confirm` guard** (irreversible op refuses before touching the
 service) is integration-tested in `PluginCliCommandsTest::testPurgeRefusesWithoutConfirmFlag`.
 
 What remains a **documented deploy-time exception**: the DB-orchestrated
-`PluginRollbacker::rollback()` / `selfhelp:plugin:run-operation` path that reads
+`PluginRollbacker::rollback()` / `tpfwb:plugin:run-operation` path that reads
 a `failed` `plugin_operations` row and runs composer/npm/migration reversal —
 it needs real operation rows plus non-transactional disk writes, so the
 deploy-time CLI smoke owns it, never the in-transaction WebTestCase.
@@ -131,7 +131,7 @@ deploy-time CLI smoke owns it, never the in-transaction WebTestCase.
 > `.github/workflows/post-deploy-smoke.yml` running `tests/Smoke/HealthSmokeTest.php`
 > (health probe + login + CMS write + scheduled job + realtime). That proves a
 > deployed host is healthy. The **plugin-operation** deploy smoke above
-> (`selfhelp:plugin:run-operation` finalize → update → rollback → purge against a
+> (`tpfwb:plugin:run-operation` finalize → update → rollback → purge against a
 > live stack) is a separate deployment-time step that is documented but not yet
 > CI-automated.
 
@@ -145,7 +145,7 @@ deploy-time CLI smoke owns it, never the in-transaction WebTestCase.
 > the deploy-time CLI smoke.
 
 Every plugin should ship a subclass of `InstallLifecycleCertificationTestCase`
-(or the `@selfhelp/shared/testing` certification kit for frontend/mobile) so
+(or the `@tpfwb/shared/testing` certification kit for frontend/mobile) so
 its real manifest is certified against the host on every host version.
 
 ## SurveyJS reference certification (Slice 8C)
@@ -153,7 +153,7 @@ its real manifest is certified against the host on every host version.
 SurveyJS is the reference plugin for the certification kit. Its backend
 certification is split across the two repos by what can run where:
 
-- **Plugin repo (`sh2-shp-survey-js/backend/tests/`, runs in plugin CI):**
+- **Plugin repo (`tpfwb-pl-survey_js/backend/tests/`, runs in plugin CI):**
   - `Service/SurveyResponseServiceTest.php` + `Service/SurveyDashboardServiceTest.php`
     — unit coverage for the submission + dashboard services.
   - `Certification/PluginManifestCertificationTest.php` — standalone
@@ -207,10 +207,10 @@ A new plugin author should ship, at minimum:
 composer test -- --filter Plugin
 
 # Run only the manifest validator
-php bin/console plugin:manifest:validate plugins/sh2-shp-survey-js/plugin.json
+php bin/console plugin:manifest:validate plugins/tpfwb-pl-survey_js/plugin.json
 
 # Run the doctor in JSON mode
-php bin/console selfhelp:plugin:doctor --json | jq .
+php bin/console tpfwb:plugin:doctor --json | jq .
 
 # Run schema-parity from the shared repo
 node scripts/check-schema-parity.mjs

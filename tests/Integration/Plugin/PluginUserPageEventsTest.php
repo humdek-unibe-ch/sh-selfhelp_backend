@@ -14,6 +14,7 @@ use App\Entity\Group;
 use App\Entity\User;
 use App\Entity\ValidationCode;
 use App\Entity\ValidationCodeGroup;
+use App\Exception\ServiceException;
 use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Event\Domain\PagePublishedEvent;
 use App\Plugin\Event\Domain\UserCreatedEvent;
@@ -36,6 +37,7 @@ use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\QaKernelTestCase;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group as PhpUnitGroup;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -104,13 +106,13 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
      */
     public function testTheCsvImportTellsTheListenerOncePerCreatedUser(): void
     {
-        $existing = $this->users->createUser('qa.p12.evt.import.exists@selfhelp.test', 'QA Exists');
+        $existing = $this->users->createUser('qa.p12.evt.import.exists@tpfwb.test', 'QA Exists');
 
         $result = $this->adminUsersBatch->importUsers($this->adminId, [
-            ['email' => 'qa.p12.evt.import.a@selfhelp.test', 'name' => 'QA A', 'user_name' => 'qa_p12_evt_import_a'],
+            ['email' => 'qa.p12.evt.import.a@tpfwb.test', 'name' => 'QA A', 'user_name' => 'qa_p12_evt_import_a'],
             ['email' => $existing->getEmail() ?? '', 'name' => 'QA Exists'],
             ['email' => 'not-an-email', 'name' => 'QA Broken'],
-            ['email' => 'qa.p12.evt.import.b@selfhelp.test', 'name' => 'QA B', 'user_name' => 'qa_p12_evt_import_b'],
+            ['email' => 'qa.p12.evt.import.b@tpfwb.test', 'name' => 'QA B', 'user_name' => 'qa_p12_evt_import_b'],
         ]);
 
         self::assertSame(2, $result['imported']);
@@ -118,8 +120,8 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
         self::assertCount(1, $result['errors']);
         self::assertEquals(
             [
-                new UserCreatedEvent($this->userId('qa.p12.evt.import.a@selfhelp.test')),
-                new UserCreatedEvent($this->userId('qa.p12.evt.import.b@selfhelp.test')),
+                new UserCreatedEvent($this->userId('qa.p12.evt.import.a@tpfwb.test')),
+                new UserCreatedEvent($this->userId('qa.p12.evt.import.b@tpfwb.test')),
             ],
             $this->listener->handled,
         );
@@ -129,7 +131,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     {
         $group = (new GroupFactory($this->em))->createGroup('qa_p12_evt_register');
         $code = $this->seedRegistrationCode('QAP12EVT001', $group);
-        $email = 'qa.p12.evt.register@selfhelp.test';
+        $email = 'qa.p12.evt.register@tpfwb.test';
 
         $this->service(RegistrationService::class)->register($this->registerPageId(), $email, $code);
 
@@ -139,10 +141,11 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     public function testARegistrationThatIsRefusedTellsNobody(): void
     {
         try {
-            $this->service(RegistrationService::class)->register($this->registerPageId(), 'qa.p12.evt.refused@selfhelp.test', 'NOSUCHCODE0');
+            $this->service(RegistrationService::class)->register($this->registerPageId(), 'qa.p12.evt.refused@tpfwb.test', 'NOSUCHCODE0');
             self::fail('An unknown registration code is refused.');
-        } catch (\InvalidArgumentException) {
-            self::addToAssertionCount(1);
+        } catch (ServiceException $e) {
+            self::assertSame('invalid_code', $e->getMessage());
+            self::assertSame(Response::HTTP_BAD_REQUEST, $e->getCode());
         }
 
         self::assertSame([], $this->listener->handled);
@@ -152,19 +155,19 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
     public function testDeletingAUserOnTheAdminScreenTellsTheListenerOnce(): void
     {
-        $user = $this->users->createUser('qa.p12.evt.delete@selfhelp.test', 'QA Delete');
+        $user = $this->users->createUser('qa.p12.evt.delete@tpfwb.test', 'QA Delete');
         $userId = (int) $user->getId();
 
         $this->adminUsers->deleteUser($this->adminId, $userId);
 
-        self::assertSame($this->usersWithEmail('qa.p12.evt.delete@selfhelp.test'), 0, 'the user is gone');
+        self::assertSame($this->usersWithEmail('qa.p12.evt.delete@tpfwb.test'), 0, 'the user is gone');
         self::assertEquals([new UserDeletedEvent($userId)], $this->listener->handled);
     }
 
     public function testTheBulkDeleteTellsTheListenerOncePerDeletedUser(): void
     {
-        $first = (int) $this->users->createUser('qa.p12.evt.bulk.one@selfhelp.test', 'QA One')->getId();
-        $second = (int) $this->users->createUser('qa.p12.evt.bulk.two@selfhelp.test', 'QA Two')->getId();
+        $first = (int) $this->users->createUser('qa.p12.evt.bulk.one@tpfwb.test', 'QA One')->getId();
+        $second = (int) $this->users->createUser('qa.p12.evt.bulk.two@tpfwb.test', 'QA Two')->getId();
         $this->forgetEntities();
 
         $result = $this->adminUsersBatch->bulkDeleteUsers($this->adminId, [$first, $second, 2_000_000_000]);
@@ -177,7 +180,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
     public function testADeleteThatIsRefusedTellsNobody(): void
     {
-        $user = $this->users->createUser('qa.p12.evt.system@selfhelp.test', 'QA System');
+        $user = $this->users->createUser('qa.p12.evt.system@tpfwb.test', 'QA System');
         $user->setIsSystem(true);
         $this->em->flush();
 
@@ -193,12 +196,12 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
     public function testDeletingYourOwnAccountTellsTheListenerOnce(): void
     {
-        $user = $this->users->createUser('qa.p12.evt.own@selfhelp.test', 'QA Own');
+        $user = $this->users->createUser('qa.p12.evt.own@tpfwb.test', 'QA Own');
         $userId = (int) $user->getId();
 
-        $this->service(ProfileService::class)->deleteAccount($user, 'qa.p12.evt.own@selfhelp.test');
+        $this->service(ProfileService::class)->deleteAccount($user, 'qa.p12.evt.own@tpfwb.test');
 
-        self::assertSame($this->usersWithEmail('qa.p12.evt.own@selfhelp.test'), 0, 'the account is gone');
+        self::assertSame($this->usersWithEmail('qa.p12.evt.own@tpfwb.test'), 0, 'the account is gone');
         self::assertEquals([new UserDeletedEvent($userId)], $this->listener->handled);
     }
 
@@ -253,7 +256,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
      */
     public function testEveryKindOfChangeWaitsForTheCommitOfTheTransactionAroundIt(): void
     {
-        $doomed = $this->users->createUser('qa.p12.evt.wait.delete@selfhelp.test', 'QA Wait');
+        $doomed = $this->users->createUser('qa.p12.evt.wait.delete@tpfwb.test', 'QA Wait');
         $doomedId = (int) $doomed->getId();
         $pageId = $this->newPage('qa_p12_evt_wait');
         $versions = $this->service(PageVersionService::class);
@@ -281,7 +284,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
     public function testNothingIsDeliveredWhenTheTransactionAroundTheChangeRollsBack(): void
     {
-        $doomed = $this->users->createUser('qa.p12.evt.rollback.delete@selfhelp.test', 'QA Rollback');
+        $doomed = $this->users->createUser('qa.p12.evt.rollback.delete@tpfwb.test', 'QA Rollback');
         $doomedId = (int) $doomed->getId();
         $pageId = $this->newPage('qa_p12_evt_rollback');
         $versions = $this->service(PageVersionService::class);
@@ -299,7 +302,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
 
         self::assertSame([], $this->listener->handled, 'a change that was rolled back is never announced');
         self::assertSame(0, $this->usersWithEmail(self::asString($created['email'])), 'the created user was rolled back');
-        self::assertSame(1, $this->usersWithEmail('qa.p12.evt.rollback.delete@selfhelp.test'), 'the deleted user is back');
+        self::assertSame(1, $this->usersWithEmail('qa.p12.evt.rollback.delete@tpfwb.test'), 'the deleted user is back');
     }
 
     // == helpers ============================================================================
@@ -310,7 +313,7 @@ final class PluginUserPageEventsTest extends QaKernelTestCase
     private function newUserData(string $slug): array
     {
         return [
-            'email' => "qa.p12.evt.$slug@selfhelp.test",
+            'email' => "qa.p12.evt.$slug@tpfwb.test",
             'name' => "qa_p12_evt_$slug",
             'user_name' => "qa_p12_evt_$slug",
             'password' => QaBaselineFixture::QA_PASSWORD,

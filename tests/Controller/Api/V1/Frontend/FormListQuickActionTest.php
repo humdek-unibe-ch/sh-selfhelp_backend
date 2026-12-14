@@ -14,6 +14,7 @@ use App\Entity\DataTable;
 use App\Entity\Page;
 use App\Entity\Section;
 use App\Entity\User;
+use App\Repository\LookupCodeSql;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Tests\Support\Factories\ActionFactory;
@@ -48,7 +49,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAnAcceptedActionWritesOneRevisionAndRunsTheTablesActionOnce(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_accept');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $data = $this->assertEnvelopeSuccess($this->act($token, $page, $list, $mine, 'done', 1));
@@ -63,7 +64,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAStaleVersionIsRefusedAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_stale');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($mine, $watcher);
 
@@ -77,7 +78,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAConditionThatNoLongerHoldsIsRefusedAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_condition');
-        $finished = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Finished', 'status' => 'done']);
+        $finished = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Finished', 'status' => 'done']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($finished, $watcher);
 
@@ -92,7 +93,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAnUnknownActionIsRefusedAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_unknown');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($mine, $watcher);
 
@@ -106,7 +107,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testSomeoneElsesRecordAnswersLikeAMissingOneAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_foreign');
-        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($theirs, $watcher);
 
@@ -123,7 +124,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     {
         [$page, $list, , $watcher] = $this->listWithWatcher('qa_lqa_table');
         $otherTable = $this->grid->table('qa_lqa_table_other', ['title' => 'text', 'status' => 'text']);
-        $stray = $this->grid->row($otherTable, $this->userId('qa.user@selfhelp.test'), ['title' => 'Stray', 'status' => 'open']);
+        $stray = $this->grid->row($otherTable, $this->userId('qa.user@tpfwb.test'), ['title' => 'Stray', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->act($token, $page, $list, $stray, 'done', 1);
@@ -136,7 +137,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testADeletedRecordAnswersLikeAMissingOne(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_deleted');
-        $gone = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Gone', 'status' => 'open'], null, LookupService::ACTION_TRIGGER_TYPES_DELETED);
+        $gone = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Gone', 'status' => 'open'], null, LookupService::ACTION_TRIGGER_TYPES_DELETED);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->act($token, $page, $list, $gone, 'done', 1);
@@ -151,7 +152,7 @@ final class FormListQuickActionTest extends QaWebTestCase
         // "Allow edit" only gates the form modal; quick actions stay available
         // (foreign-table admin lists turn edit off and still approve / mark done).
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_readonly', ['allow_update' => '0']);
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $data = $this->assertEnvelopeSuccess($this->act($token, $page, $list, $mine, 'done', 1));
@@ -168,7 +169,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAGuestIsAskedToSignInAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_guest', [], openAccess: true);
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $before = $this->snapshot($mine, $watcher);
 
         $envelope = $this->act(null, $page, $list, $mine, 'done', 1);
@@ -200,7 +201,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAnActionThatNamesNoVersionIsRefusedAndNothingRuns(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_unversioned');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($mine, $watcher);
 
@@ -223,7 +224,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAForgedBodyIsRefusedBeforeAnythingHappens(array $extra): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_forged');
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
         $token = $this->loginAsQaUser();
         $before = $this->snapshot($mine, $watcher);
 
@@ -241,7 +242,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     public function testAnEditorWhoActsOnSomeoneElsesRecordDoesNotBecomeItsOwner(): void
     {
         [$page, $list, $tableId, $watcher] = $this->listWithWatcher('qa_lqa_owner', ['own_entries_only' => '0']);
-        $ownerId = $this->userId('qa.admin@selfhelp.test');
+        $ownerId = $this->userId('qa.admin@tpfwb.test');
         $theirs = $this->grid->row($tableId, $ownerId, ['title' => 'Theirs', 'status' => 'open']);
         $this->grantTableUpdateToTheQaUser($tableId);
         $token = $this->loginAsQaUser();
@@ -274,7 +275,7 @@ final class FormListQuickActionTest extends QaWebTestCase
             ]], JSON_THROW_ON_ERROR),
         ], $openAccess);
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         $user->setReceivesEmails(true);
         $this->em->flush();
@@ -298,7 +299,7 @@ final class FormListQuickActionTest extends QaWebTestCase
             $this->service(LookupService::class),
             $this->service(DataAccessSecurityService::class),
         );
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.user@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         $role = $grants->createRole('qa_lqa_updater');
         $grants->assignRoleToUser($user, $role);
@@ -331,7 +332,7 @@ final class FormListQuickActionTest extends QaWebTestCase
         return [
             'values' => ['title' => $this->cell($recordId, 'title'), 'status' => $this->cell($recordId, 'status')],
             'version' => self::coerceInt($this->db->fetchOne('SELECT version FROM data_rows WHERE id = :id', ['id' => $recordId])),
-            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE kind = 'record' AND item_id = :id", ['id' => $recordId])),
+            'revisions' => self::coerceInt($this->db->fetchOne("SELECT COUNT(*) FROM revisions WHERE id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND item_id = :id", ['id' => $recordId])),
             'jobs' => $this->jobsOf($watcher),
         ];
     }
@@ -344,7 +345,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     private function cell(int $recordId, string $key): ?string
     {
         $value = $this->db->fetchOne(
-            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages = 1',
+            'SELECT c.value FROM data_cells c JOIN data_cols col ON col.id = c.id_data_cols WHERE c.id_data_rows = :row AND col.field_key = :key AND c.id_languages IS NULL',
             ['row' => $recordId, 'key' => $key],
         );
 
@@ -358,7 +359,7 @@ final class FormListQuickActionTest extends QaWebTestCase
     {
         $sources = [];
         foreach ($this->db->fetchFirstColumn(
-            "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.kind = 'record' AND r.item_id = :id AND r.version > 1 ORDER BY r.version",
+            "SELECT src.lookup_code FROM revisions r JOIN lookups src ON src.id = r.id_sources WHERE r.id_revision_kinds = " . LookupCodeSql::revisionKindId("'record'") . " AND r.item_id = :id AND r.version > 1 ORDER BY r.version",
             ['id' => $recordId],
         ) as $source) {
             $sources[] = self::coerceString($source);

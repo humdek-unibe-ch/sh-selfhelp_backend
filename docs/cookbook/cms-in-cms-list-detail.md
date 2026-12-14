@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: CMS administrators and developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend + frontend Host Admin.
+Applies to: TPF Workbench Symfony backend + frontend Host Admin.
 Last verified: 2026-11-17.
 Source of truth: Runtime `cms_apps` APIs, `CmsAppWizardService::scaffoldCmsApp`, and the linked architecture doc.
 
@@ -205,7 +205,7 @@ own public layout and a feature of its own:
    are private until an editor opens them.
 
 The bundle files live in the **frontend** repo under
-`sh-selfhelp_frontend/examples/cms-in-cms/` (see that repo's
+`tpfwb-frontend/examples/cms-in-cms/` (see that repo's
 `examples/README.md`); each is self-contained — the CMS list that owns the
 table (inputs directly inside it), the public pages, with the list and detail bound through portable
 `fields.data_table` (`@section:<slug>-cms-list`) tokens and sample rows in `data_tables[]`. The

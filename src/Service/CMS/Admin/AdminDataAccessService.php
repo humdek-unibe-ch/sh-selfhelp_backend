@@ -179,7 +179,8 @@ class AdminDataAccessService extends BaseService
             $permission = $this->roleDataAccessRepository->find($permissionId);
 
             if (!$permission || $permission->getRole()->getId() !== $roleId) {
-                throw new ServiceException(
+                throw ServiceException::withText(
+                    'permission_not_found',
                     'Permission not found or does not belong to this role',
                     Response::HTTP_NOT_FOUND
                 );
@@ -239,7 +240,7 @@ class AdminDataAccessService extends BaseService
                 $crudPermissions = $this->asInt($permissionData->crud_permissions);
                 $resourceType = $this->entityManager->getRepository(Lookup::class)->find($resourceTypeId);
                 if (!$resourceType instanceof Lookup) {
-                    throw new ServiceException('Resource type not found: ' . $resourceTypeId, Response::HTTP_NOT_FOUND);
+                    throw ServiceException::withText('resource_type_not_found', 'Resource type not found: ' . $resourceTypeId, Response::HTTP_NOT_FOUND);
                 }
                 $afterGrants[] = [
                     'resource_type_id' => $resourceTypeId,
@@ -469,7 +470,7 @@ class AdminDataAccessService extends BaseService
     {
         $role = $this->entityManager->getRepository(Role::class)->find($roleId);
         if (!$role instanceof Role) {
-            throw new ServiceException('Role not found', Response::HTTP_NOT_FOUND);
+            throw ServiceException::withText('role_not_found', 'Role not found', Response::HTTP_NOT_FOUND);
         }
 
         return $role;
@@ -485,7 +486,7 @@ class AdminDataAccessService extends BaseService
         }
 
         if ($role->isSuperuser() || !$this->callerHoldings->fullyHoldsRole($callerId, $role, $heldResources)) {
-            throw new ServiceException(self::MSG_CHANGE_OR_DELETE, Response::HTTP_FORBIDDEN);
+            throw ServiceException::withText('role_not_fully_held', self::MSG_CHANGE_OR_DELETE, Response::HTTP_FORBIDDEN);
         }
     }
 
@@ -500,7 +501,8 @@ class AdminDataAccessService extends BaseService
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'rights_not_held',
             self::MSG_GIVE_RIGHTS . implode(', ', $missing),
             Response::HTTP_FORBIDDEN
         );
@@ -517,7 +519,8 @@ class AdminDataAccessService extends BaseService
             return;
         }
 
-        throw new ServiceException(
+        throw ServiceException::withText(
+            'rights_not_held',
             self::MSG_GIVE_RIGHTS . implode(', ', $missing),
             Response::HTTP_FORBIDDEN
         );

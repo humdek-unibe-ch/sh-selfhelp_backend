@@ -31,7 +31,7 @@ final readonly class RestorePlan
 
     /**
      * @param list<array{column_id: int, language_id: int, field_key: string, field_label: ?string, action: 'set'|'remove', before: ?string, after: ?string}> $changes
-     * @param list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: ?string}> $blockers
+     * @param list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: string|\App\Service\Text\MessageText|null}> $blockers
      */
     public function __construct(
         public int $recordId,
@@ -50,7 +50,7 @@ final readonly class RestorePlan
     /**
      * The same plan with more reasons it cannot be applied (the rules of the form as it is now).
      *
-     * @param list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: ?string}> $blockers
+     * @param list<array{field_key: string, field_label: ?string, language_id: int, reason: string, detail: string|\App\Service\Text\MessageText|null}> $blockers
      */
     public function withBlockers(array $blockers): self
     {

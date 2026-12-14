@@ -479,73 +479,73 @@ final class FormListQueryTest extends QaKernelTestCase
 
     // -- language ----------------------------------------------------------------
 
-    public function testTheRequestedLanguageWinsAndTheIndependentCellIsTheFallback(): void
+    public function testTheRequestedLanguageWinsAndTheNoLanguageCellIsTheFallback(): void
     {
         $this->writeCmsDefaultLanguage(null);
         [$tableId, $ids] = $this->languageTable();
-        $english = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $english = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         // The stored procedure returned the larger of the two texts ("zzz"); the requested language wins.
         self::assertSame('aaa', $this->cell($english, $ids['both'], 'label'));
         self::assertSame('only-default', $this->cell($english, $ids['default'], 'label'));
         self::assertSame('only-english', $this->cell($english, $ids['english'], 'label'));
 
-        $german = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        $german = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertSame('zzz', $this->cell($german, $ids['both'], 'label'));
         self::assertSame('only-default', $this->cell($german, $ids['default'], 'label'));
-        self::assertNull($this->cell($german, $ids['english'], 'label'), 'No cell in German or in the language-independent row.');
+        self::assertNull($this->cell($german, $ids['english'], 'label'), 'No cell in German and no cell with no language.');
     }
 
-    public function testLanguageFallbackOrderIsRequestedThenIndependentThenCmsDefault(): void
+    public function testLanguageFallbackOrderIsRequestedThenNoLanguageThenCmsDefault(): void
     {
-        $this->writeCmsDefaultLanguage(2);
+        $this->writeCmsDefaultLanguage(1);
         $tableId = $this->grid->table('qa_fl_lang_fb_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'NurDeutsch']]);
-        $independentAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'AllLang', 2 => 'Deutsch']]);
-        $englishAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'DE', 3 => 'EN']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'NurDeutsch']]);
+        $noLanguageAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [0 => 'AllLang', 1 => 'Deutsch']]);
+        $englishAndGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'DE', 2 => 'EN']]);
 
-        $english = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
-        self::assertSame('NurDeutsch', $this->cell($english, $onlyGerman, 'label'), 'L missing → skip independent → CMS default (2)');
-        self::assertSame('AllLang', $this->cell($english, $independentAndGerman, 'label'), 'L missing → independent wins over CMS default');
+        $english = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        self::assertSame('NurDeutsch', $this->cell($english, $onlyGerman, 'label'), 'L missing → skip the no-language cell → CMS default (1)');
+        self::assertSame('AllLang', $this->cell($english, $noLanguageAndGerman, 'label'), 'L missing → the no-language cell wins over the CMS default');
         self::assertSame('EN', $this->cell($english, $englishAndGerman, 'label'), 'Requested language wins');
 
-        // No CMS setting: the effective default is the lowest real language (2, German), so the D step is not skipped.
+        // No CMS setting: the effective default is the lowest real language (1, German), so the D step is not skipped.
         $this->writeCmsDefaultLanguage(null);
-        $withoutDefault = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $withoutDefault = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($withoutDefault, $onlyGerman, 'label'), 'CMS default unset: D is the lowest real language');
 
-        $this->writeCmsDefaultLanguage(2);
+        $this->writeCmsDefaultLanguage(1);
         $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'NurDeutsch')]);
-        $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+        $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
         self::assertSame([$onlyGerman], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $matched->rows));
 
-        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 3, limit: null));
+        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 2, limit: null));
         self::assertSame(
-            [$independentAndGerman, $englishAndGerman, $onlyGerman],
+            [$noLanguageAndGerman, $englishAndGerman, $onlyGerman],
             array_map(fn (array $row): int => self::coerceInt($row['record_id']), $sorted->rows),
-            'Sort uses the same L → independent → D value the visitor sees'
+            'Sort uses the same L → no-language → D value the visitor sees'
         );
     }
 
     public function testCachedResultIsNotReusedAfterCmsDefaultLanguageChanges(): void
     {
         $tableId = $this->grid->table('qa_fl_lang_cache_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'NurDeutsch']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'NurDeutsch']]);
 
-        $this->writeCmsDefaultLanguage(2);
-        $first = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $this->writeCmsDefaultLanguage(1);
+        $first = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($first, $onlyGerman, 'label'));
 
         // Change the CMS default without clearing the data_tables category: the
         // engine must still recompute because the effective default is part of the cache key.
         // (Unsetting it would not change the effective default here: the lowest real language is German.)
-        $this->writeCmsDefaultLanguage(3, keepResults: true);
+        $this->writeCmsDefaultLanguage(2, keepResults: true);
 
-        $second = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $second = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertNull($this->cell($second, $onlyGerman, 'label'), 'A new CMS default must not reuse the previous cached page');
 
         // And back: the first default is a new entry again, never a stale one.
-        $this->writeCmsDefaultLanguage(2, keepResults: true);
-        $third = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null));
+        $this->writeCmsDefaultLanguage(1, keepResults: true);
+        $third = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
         self::assertSame('NurDeutsch', $this->cell($third, $onlyGerman, 'label'));
     }
 
@@ -562,13 +562,13 @@ final class FormListQueryTest extends QaKernelTestCase
         $few = $this->grid->table('qa_fl_cost_few_' . $suffix, ['label' => 'text']);
         $many = $this->grid->table('qa_fl_cost_many_' . $suffix, ['label' => 'text']);
         $warmUp = $this->grid->table('qa_fl_cost_warm_' . $suffix, ['label' => 'text']);
-        $this->grid->row($few, $this->ownerOne, ['label' => [2 => 'Eins DE']]);
-        $this->grid->row($warmUp, $this->ownerOne, ['label' => [2 => 'Warm DE']]);
+        $this->grid->row($few, $this->ownerOne, ['label' => [1 => 'Eins DE']]);
+        $this->grid->row($warmUp, $this->ownerOne, ['label' => [1 => 'Warm DE']]);
         $manyIds = [];
         for ($i = 1; $i <= 41; ++$i) {
-            $manyIds[$i] = $this->grid->row($many, $this->ownerOne, ['label' => $i % 2 === 0 ? [2 => 'DE ' . $i, 3 => 'EN ' . $i] : [2 => 'DE ' . $i]]);
+            $manyIds[$i] = $this->grid->row($many, $this->ownerOne, ['label' => $i % 2 === 0 ? [1 => 'DE ' . $i, 2 => 'EN ' . $i] : [1 => 'DE ' . $i]]);
         }
-        $read = fn (int $tableId): DataQueryResult => $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+        $read = fn (int $tableId): DataQueryResult => $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null, sorts: [new DataSort('label')]));
 
         // What every read needs once (the tables' columns, the effective default) is read for a table of its own first.
         $this->queriesOf(fn (): DataQueryResult => $read($warmUp));
@@ -588,7 +588,7 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame('DE 1', $this->cell($result, $manyIds[1], 'label'), 'No English text: the default (German) text.');
 
         // A write to the first table: its next read is one miss, then hits; the other table keeps its hit.
-        $this->grid->row($few, $this->ownerOne, ['label' => [3 => 'Zwei EN']]);
+        $this->grid->row($few, $this->ownerOne, ['label' => [2 => 'Zwei EN']]);
         $this->service(CacheService::class)
             ->withCategory(CacheService::CATEGORY_DATA_TABLES)
             ->invalidateEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $few);
@@ -601,18 +601,18 @@ final class FormListQueryTest extends QaKernelTestCase
     /**
      * P1-A6: with no CMS default language the effective default is the lowest real language, and the values a visitor
      * sees, the filter that selects them and the sort that orders them all follow the same chain (requested language,
-     * language-independent cell, effective default). A cell that is empty counts as missing.
+     * no-language cell, effective default). A cell that is empty counts as missing.
      */
     public function testWithNoCmsSettingValuesFilterAndSortAgreeOnTheLowestRealLanguage(): void
     {
         $this->writeCmsDefaultLanguage(null);
         $tableId = $this->grid->table('qa_fl_lang_lowest_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Zeta DE']]);
-        $emptyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '', 2 => 'Alpha DE']]);
-        $english = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Mid EN', 2 => 'Mid DE']]);
-        $onlyEmpty = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => '']]);
+        $onlyGerman = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'Zeta DE']]);
+        $emptyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => '', 1 => 'Alpha DE']]);
+        $english = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Mid EN', 1 => 'Mid DE']]);
+        $onlyEmpty = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => '']]);
 
-        $result = $this->engine->run(new DataQuery($tableId, languageId: 3, limit: null, sorts: [new DataSort('label')]));
+        $result = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null, sorts: [new DataSort('label')]));
         self::assertSame('Zeta DE', $this->cell($result, $onlyGerman, 'label'), 'Missing in English: the lowest real language (German).');
         self::assertSame('Alpha DE', $this->cell($result, $emptyEnglish, 'label'), 'An empty English cell counts as missing.');
         self::assertSame('Mid EN', $this->cell($result, $english, 'label'), 'The requested language wins when it holds text.');
@@ -627,28 +627,28 @@ final class FormListQueryTest extends QaKernelTestCase
         // The filter selects what the visitor sees.
         foreach (['Zeta DE' => $onlyGerman, 'Alpha DE' => $emptyEnglish, 'Mid EN' => $english] as $text => $recordId) {
             $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, $text)]);
-            $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+            $matched = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
             self::assertSame([$recordId], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $matched->rows), $text);
         }
         $hiddenBehindTheRequestedLanguage = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'Mid DE')]);
-        self::assertSame([], $this->engine->run(new DataQuery($tableId, filter: $hiddenBehindTheRequestedLanguage, languageId: 3, limit: null))->rows, 'A text the visitor never sees is not matched.');
+        self::assertSame([], $this->engine->run(new DataQuery($tableId, filter: $hiddenBehindTheRequestedLanguage, languageId: 2, limit: null))->rows, 'A text the visitor never sees is not matched.');
     }
 
     public function testACmsDefaultOtherThanTheLowestRealLanguageIsTheEffectiveDefault(): void
     {
         $tableId = $this->grid->table('qa_fl_lang_other_' . bin2hex(random_bytes(4)), ['label' => 'text']);
-        $onlyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'Only EN']]);
-        $both = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Beide DE', 3 => 'Both EN']]);
+        $onlyEnglish = $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'Only EN']]);
+        $both = $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'Beide DE', 2 => 'Both EN']]);
 
-        // Default 3 (English): a German reader falls back to English, never to the lowest real language (German itself).
-        $this->writeCmsDefaultLanguage(3);
-        $german = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        // Default 2 (English): a German reader falls back to English, never to the lowest real language (German itself).
+        $this->writeCmsDefaultLanguage(2);
+        $german = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertSame('Only EN', $this->cell($german, $onlyEnglish, 'label'));
         self::assertSame('Beide DE', $this->cell($german, $both, 'label'));
 
         // Back to no setting: German is the default, so the English-only record has no German text any more.
         $this->writeCmsDefaultLanguage(null);
-        $germanAgain = $this->engine->run(new DataQuery($tableId, languageId: 2, limit: null));
+        $germanAgain = $this->engine->run(new DataQuery($tableId, languageId: 1, limit: null));
         self::assertNull($this->cell($germanAgain, $onlyEnglish, 'label'));
     }
 
@@ -657,13 +657,14 @@ final class FormListQueryTest extends QaKernelTestCase
         [$tableId, $ids] = $this->languageTable();
         $filter = new DataFilterGroup(DataFilterGroup::MODE_AND, [new DataFilter('label', DataFilter::OP_EQ, 'aaa')]);
 
-        $english = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 3, limit: null));
+        $english = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 2, limit: null));
         self::assertSame([$ids['both']], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $english->rows));
 
-        $default = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 1, limit: null));
+        // No language asked for: the no-language cell and the effective default answer, never the English text.
+        $default = $this->engine->run(new DataQuery($tableId, filter: $filter, languageId: 0, limit: null));
         self::assertSame([], $default->rows);
 
-        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 3, limit: null));
+        $sorted = $this->engine->run(new DataQuery($tableId, sorts: [new DataSort('label')], languageId: 2, limit: null));
         self::assertSame([$ids['both'], $ids['default'], $ids['english']], array_map(fn (array $row): int => self::coerceInt($row['record_id']), $sorted->rows));
     }
 
@@ -673,14 +674,15 @@ final class FormListQueryTest extends QaKernelTestCase
         $result = $this->engine->run(new DataQuery($tableId, allLanguages: true, limit: null, sorts: [new DataSort('record_id')]));
 
         $pairs = array_map(
-            fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages']) . ':' . self::coerceString($row['language_locale']) . ':' . self::coerceString($row['label']),
+            fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages'] ?? 0) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label']),
             $result->rows
         );
+        // A cell with no language has no language id and no locale
         self::assertSame([
-            $ids['both'] . ':1:all:zzz',
-            $ids['both'] . ':3:en-GB:aaa',
-            $ids['default'] . ':1:all:only-default',
-            $ids['english'] . ':3:en-GB:only-english',
+            $ids['both'] . ':0::zzz',
+            $ids['both'] . ':2:en-GB:aaa',
+            $ids['default'] . ':0::only-default',
+            $ids['english'] . ':2:en-GB:only-english',
         ], $pairs);
     }
 
@@ -834,98 +836,21 @@ final class FormListQueryTest extends QaKernelTestCase
         self::assertSame(8, $this->engine->run($query)->total);
     }
 
-    // -- the old readers ----------------------------------------------------------
+    // -- the group scope ----------------------------------------------------------
 
     /**
-     * The engine reads what `get_data_table_filtered` read, for the filter shapes
-     * authors write. Rows are clean (one language, no empty cells, equal-width
-     * numbers) so only real differences show up; the known differences are
-     * asserted in the tests above.
+     * The group scope reads the live records of the users in the groups the viewer's roles may access, and nothing for a viewer whose roles reach no group.
      */
-    public function testEngineMatchesTheStoredProcedureForAuthorFilters(): void
-    {
-        $tableId = $this->grid->table('qa_fl_equiv_' . bin2hex(random_bytes(4)), ['name' => 'text', 'age' => 'number', 'city' => 'text']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Anna', 'age' => '30', 'city' => 'Bern']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Ben', 'age' => '45', 'city' => 'Basel']);
-        $this->grid->row($tableId, $this->ownerTwo, ['name' => 'Carla', 'age' => '20', 'city' => 'Bern']);
-        $this->grid->row($tableId, $this->ownerTwo, ['name' => 'Dino', 'age' => '60']);
-        $this->grid->row($tableId, $this->ownerOne, ['name' => 'Erin', 'age' => '35', 'city' => 'Zug'], null, 'deleted');
-        $first = self::coerceInt($this->db->fetchOne('SELECT MIN(id) FROM data_rows WHERE id_data_tables = :t', ['t' => $tableId]));
-
-        $filters = [
-            '',
-            "AND name = 'Anna'",
-            "AND city = 'Bern'",
-            'AND age > 25',
-            'AND age >= 30 AND age <= 45',
-            "AND (age < 25 OR city = 'Basel')",
-            "AND name LIKE 'a%'",
-            "AND name LIKE '%a'",
-            "AND name LIKE '%rl%'",
-            "AND name IN ('Anna', 'Dino', 'Nobody')",
-            "AND name NOT IN ('Anna')",
-            'AND age BETWEEN 25 AND 50',
-            'AND city IS NULL',
-            'AND city IS NOT NULL',
-            'record_id = ' . $first,
-            'AND record_id > ' . $first,
-            'ORDER BY age DESC',
-            'ORDER BY age ASC LIMIT 2',
-            "AND city = 'Bern' ORDER BY age DESC",
-            'ORDER BY record_id DESC LIMIT 1',
-            'ORDER BY name LIMIT 1, 2',
-        ];
-
-        $translator = new LegacyFilterTranslator();
-        foreach ([null, $this->ownerOne, $this->ownerTwo] as $owner) {
-            foreach ($filters as $filter) {
-                $legacy = $this->storedProcedureRows($tableId, $owner ?? 0, $filter);
-                $translated = $translator->translate($filter);
-                $query = new DataQuery(
-                    tableId: $tableId,
-                    ownerScope: $owner === null ? DataQuery::OWNER_ANY : DataQuery::OWNER_USER,
-                    userId: $owner,
-                    filter: $translated->filter,
-                    sorts: $translated->sorts,
-                    limit: $translated->limit,
-                    offset: $translated->offset,
-                );
-                $engine = $this->engine->run($query);
-
-                $legacyIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $legacy);
-                $engineIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $engine->rows);
-                $context = sprintf('filter "%s" for owner %s', $filter, $owner === null ? 'any' : (string) $owner);
-                if (str_contains($filter, 'ORDER BY')) {
-                    self::assertSame($legacyIds, $engineIds, 'Order and rows must match for ' . $context);
-                } else {
-                    self::assertEqualsCanonicalizing($legacyIds, $engineIds, 'Rows must match for ' . $context);
-                }
-                foreach ($engine->rows as $index => $engineRow) {
-                    $legacyRow = $this->legacyRowFor($legacy, self::coerceInt($engineRow['record_id']));
-                    foreach (['name', 'age', 'city', 'id_users', 'triggerType', 'entry_date'] as $field) {
-                        self::assertEquals($legacyRow[$field] ?? null, $engineRow[$field] ?? null, sprintf('Field %s of record %d must match for %s', $field, self::coerceInt($engineRow['record_id']), $context));
-                    }
-                    unset($index);
-                }
-            }
-        }
-    }
-
-    /**
-     * The group scope reads what `get_data_table_for_user_groups` read: the
-     * records of the users in the groups the viewer's roles may access, and
-     * nothing for a viewer whose roles reach no group.
-     */
-    public function testGroupScopeMatchesTheGroupProcedure(): void
+    public function testTheGroupScopeReadsOnlyTheLiveRecordsOfTheGroupMembers(): void
     {
         $factory = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $group = (new GroupFactory($this->em))->createGroup('qa_fl_equiv_group');
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $memberOne = $users->createUser('qa.fl.member1@selfhelp.test', 'Member One', [$group]);
-        $memberTwo = $users->createUser('qa.fl.member2@selfhelp.test', 'Member Two', [$group]);
-        $outsider = $users->createUser('qa.fl.outsider@selfhelp.test', 'Outsider');
-        $viewer = $users->createUser('qa.fl.viewer@selfhelp.test', 'Viewer');
-        $nobody = $users->createUser('qa.fl.nobody@selfhelp.test', 'Nobody');
+        $memberOne = $users->createUser('qa.fl.member1@tpfwb.test', 'Member One', [$group]);
+        $memberTwo = $users->createUser('qa.fl.member2@tpfwb.test', 'Member Two', [$group]);
+        $outsider = $users->createUser('qa.fl.outsider@tpfwb.test', 'Outsider');
+        $viewer = $users->createUser('qa.fl.viewer@tpfwb.test', 'Viewer');
+        $nobody = $users->createUser('qa.fl.nobody@tpfwb.test', 'Nobody');
         $role = $factory->createRole('qa_fl_group_reader');
         $factory->grantGroupAccess($role, (int) $group->getId(), DataAccessSecurityService::PERMISSION_READ);
         $factory->assignRoleToUser($viewer, $role);
@@ -938,40 +863,8 @@ final class FormListQueryTest extends QaKernelTestCase
         $this->grid->row($tableId, null, ['name' => 'Erin', 'age' => '35']);
         $this->grid->row($tableId, (int) $memberOne->getId(), ['name' => 'Fay', 'age' => '50'], null, 'deleted');
 
-        $translator = new LegacyFilterTranslator();
-        foreach ([$viewer, $nobody] as $reader) {
-            foreach (['', "AND name = 'Anna'", 'AND age > 25', 'ORDER BY age DESC', 'ORDER BY age ASC LIMIT 1'] as $filter) {
-                $legacy = $this->db->executeQuery(
-                    'CALL get_data_table_for_user_groups(:t, :u, :f, 1, 1, :tz)',
-                    ['t' => $tableId, 'u' => (int) $reader->getId(), 'f' => $this->service(DataTableFilterService::class)->glueLeadingAnd($filter), 'tz' => 'UTC'],
-                )->fetchAllAssociative();
-                $translated = $translator->translate($filter);
-                $engine = $this->engine->run(new DataQuery(
-                    tableId: $tableId,
-                    ownerScope: DataQuery::OWNER_GROUPS,
-                    userId: (int) $reader->getId(),
-                    filter: $translated->filter,
-                    sorts: $translated->sorts,
-                    limit: $translated->limit,
-                    offset: $translated->offset,
-                ));
-
-                $legacyIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $legacy);
-                $engineIds = array_map(fn (array $row): int => self::coerceInt($row['record_id']), $engine->rows);
-                $context = sprintf('filter "%s" for %s', $filter, $reader->getEmail());
-                if (str_contains($filter, 'ORDER BY')) {
-                    self::assertSame($legacyIds, $engineIds, 'Order and rows must match for ' . $context);
-                } else {
-                    self::assertEqualsCanonicalizing($legacyIds, $engineIds, 'Rows must match for ' . $context);
-                }
-                foreach ($engine->rows as $engineRow) {
-                    $legacyRow = $this->legacyRowFor($legacy, self::coerceInt($engineRow['record_id']));
-                    foreach (['name', 'age', 'id_users', 'triggerType'] as $field) {
-                        self::assertEquals($legacyRow[$field] ?? null, $engineRow[$field] ?? null, sprintf('Field %s must match for %s', $field, $context));
-                    }
-                }
-            }
-        }
+        // D270: get_data_table_for_user_groups was dropped; the engine is the only reader. The asserts below
+        // keep the group-scope behaviour the procedure used to define.
 
         // The viewer reads exactly the group members' live records; the viewer's own row, the outsider's, the ownerless and the deleted one are not theirs.
         $viewerNames = array_map(
@@ -980,35 +873,6 @@ final class FormListQueryTest extends QaKernelTestCase
         );
         self::assertSame(['Anna', 'Ben'], $viewerNames);
         self::assertSame([], $this->engine->run(new DataQuery($tableId, ownerScope: DataQuery::OWNER_GROUPS, userId: (int) $nobody->getId()))->rows);
-    }
-
-    /**
-     * The all-languages read gives what `get_data_table_all_languages` gave: one
-     * row per record and language that has a cell, with the language columns.
-     */
-    public function testAllLanguagesMatchesTheAllLanguagesProcedure(): void
-    {
-        [$tableId] = $this->languageTable();
-        $this->grid->row($tableId, $this->ownerTwo, ['label' => [1 => 'plain']]);
-        $this->grid->row($tableId, $this->ownerOne, ['label' => 'gone-one'], null, 'deleted');
-
-        foreach ([null, $this->ownerOne, $this->ownerTwo] as $owner) {
-            $legacy = $this->db->executeQuery(
-                'CALL get_data_table_all_languages(:t, :u, :f, 1, :tz)',
-                ['t' => $tableId, 'u' => $owner ?? 0, 'f' => '', 'tz' => 'UTC'],
-            )->fetchAllAssociative();
-            $engine = $this->engine->run(new DataQuery(
-                tableId: $tableId,
-                ownerScope: $owner === null ? DataQuery::OWNER_ANY : DataQuery::OWNER_USER,
-                userId: $owner,
-                sorts: [new DataSort('record_id')],
-                allLanguages: true,
-                limit: null,
-            ));
-
-            $key = fn (array $row): string => self::coerceInt($row['record_id']) . ':' . self::coerceInt($row['id_languages']) . ':' . self::coerceString($row['language_locale'] ?? '') . ':' . self::coerceString($row['label'] ?? '');
-            self::assertSame(array_map($key, $legacy), array_map($key, $engine->rows), sprintf('One row per record and language, in record order, for owner %s', $owner === null ? 'any' : (string) $owner));
-        }
     }
 
     // -- helpers -----------------------------------------------------------------
@@ -1141,20 +1005,6 @@ final class FormListQueryTest extends QaKernelTestCase
     }
 
     /**
-     * Rows as the legacy stored procedure `get_data_table_filtered` returns them:
-     * the oracle that the engine is compared with.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function storedProcedureRows(int $tableId, int $userId, string $filter): array
-    {
-        return $this->db->executeQuery(
-            'CALL get_data_table_filtered(:t, :u, :f, 1, 1, :tz, :cols)',
-            ['t' => $tableId, 'u' => $userId, 'f' => $this->service(DataTableFilterService::class)->glueLeadingAnd($filter), 'tz' => 'UTC', 'cols' => ''],
-        )->fetchAllAssociative();
-    }
-
-    /**
      * Run the standard table with one filter and sort keys.
      *
      * @param list<DataSort> $sorts
@@ -1237,9 +1087,9 @@ final class FormListQueryTest extends QaKernelTestCase
         $tableId = $this->grid->table('qa_fl_lang_' . bin2hex(random_bytes(4)), ['label' => 'text']);
 
         return [$tableId, [
-            'both' => $this->grid->row($tableId, $this->ownerOne, ['label' => [1 => 'zzz', 3 => 'aaa']]),
+            'both' => $this->grid->row($tableId, $this->ownerOne, ['label' => [0 => 'zzz', 2 => 'aaa']]),
             'default' => $this->grid->row($tableId, $this->ownerOne, ['label' => 'only-default']),
-            'english' => $this->grid->row($tableId, $this->ownerOne, ['label' => [3 => 'only-english']]),
+            'english' => $this->grid->row($tableId, $this->ownerOne, ['label' => [2 => 'only-english']]),
         ]];
     }
 
@@ -1247,16 +1097,6 @@ final class FormListQueryTest extends QaKernelTestCase
      * @param list<array<string, mixed>> $legacy
      * @return array<string, mixed>
      */
-    private function legacyRowFor(array $legacy, int $recordId): array
-    {
-        foreach ($legacy as $row) {
-            if (self::coerceInt($row['record_id']) === $recordId) {
-                return $row;
-            }
-        }
-        self::fail(sprintf('The stored procedure did not return record %d.', $recordId));
-    }
-
     /**
      * @param callable(): mixed $action
      */
@@ -1265,7 +1105,8 @@ final class FormListQueryTest extends QaKernelTestCase
         try {
             $action();
         } catch (DataQueryException $exception) {
-            self::assertStringContainsString($messagePart, $exception->getMessage());
+            self::assertSame(DataQueryException::ERROR, $exception->getMessage());
+            self::assertStringContainsString($messagePart, $exception->displayText());
             self::assertSame(400, $exception->getCode());
 
             return;

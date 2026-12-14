@@ -8,10 +8,10 @@
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
     # Private upload storage, outside the document root. Persist both folders
-    # (sh-manager mounts the `assets` / `form_files` volumes here). Tests use
+    # (tpfwb-manager mounts the `assets` / `form_files` volumes here). Tests use
     # their own folders (see when@test).
-    selfhelp.asset_storage_dir: '%kernel.project_dir%/var/assets'
-    selfhelp.form_file_storage_dir: '%kernel.project_dir%/var/form-files'
+    tpfwb.asset_storage_dir: '%kernel.project_dir%/var/assets'
+    tpfwb.form_file_storage_dir: '%kernel.project_dir%/var/form-files'
 
     # JWT token TTL settings from environment variables
     jwt_token_ttl: '%env(int:JWT_TOKEN_TTL)%'
@@ -73,7 +73,7 @@ parameters:
     # subscriptions stay unambiguous. See `App\Service\Mercure\MercureTopicResolver`
     # and docs/developer/13-acl-system.md#real-time-acl-push-mercure.
     mercure_topic_prefix: '%env(default:default_mercure_topic_prefix:MERCURE_TOPIC_PREFIX)%'
-    default_mercure_topic_prefix: 'https://selfhelp.app'
+    default_mercure_topic_prefix: 'https://tpfwb.app'
 
     # Lifetime (seconds) of the subscriber JWT minted by
     # AuthEventsController::events(). Short on purpose; the BFF re-mints on
@@ -83,127 +83,127 @@ parameters:
 
     # CMS version surfaced to plugins (semver compatibility checks). The
     # parameter is consumed by `PluginCompatibilityValidator` and the
-    # admin manifest endpoint. Override with `SELFHELP_CMS_VERSION` to
+    # admin manifest endpoint. Override with `TPFWB_CMS_VERSION` to
     # match the deployed application version.
-    selfhelp.cms_version: '%env(default:selfhelp_cms_version_default:SELFHELP_CMS_VERSION)%'
-    selfhelp_cms_version_default: '0.2.0'
+    tpfwb.cms_version: '%env(default:tpfwb_cms_version_default:TPFWB_CMS_VERSION)%'
+    tpfwb_cms_version_default: '0.1.0'
 
     # Version of the running Symfony framework, for the "about the platform"
     # block (`PlatformAboutService`). The framework's own constant, so the
     # service does not depend on the HttpKernel classes.
-    selfhelp.symfony_version: !php/const Symfony\Component\HttpKernel\Kernel::VERSION
+    tpfwb.symfony_version: !php/const Symfony\Component\HttpKernel\Kernel::VERSION
 
     # Mobile API compatibility floors. Per-instance overrides may only raise them.
-    selfhelp.mobile_app.minimum_version: '%env(default:selfhelp_mobile_app_minimum_version_default:SELFHELP_MOBILE_APP_MINIMUM_VERSION)%'
-    selfhelp_mobile_app_minimum_version_default: '0.2.0'
-    selfhelp.mobile_app.recommended_version: '%env(default:selfhelp_mobile_app_recommended_version_default:SELFHELP_MOBILE_APP_RECOMMENDED_VERSION)%'
-    selfhelp_mobile_app_recommended_version_default: '0.2.0'
+    tpfwb.mobile_app.minimum_version: '%env(default:tpfwb_mobile_app_minimum_version_default:TPFWB_MOBILE_APP_MINIMUM_VERSION)%'
+    tpfwb_mobile_app_minimum_version_default: '0.1.0'
+    tpfwb.mobile_app.recommended_version: '%env(default:tpfwb_mobile_app_recommended_version_default:TPFWB_MOBILE_APP_RECOMMENDED_VERSION)%'
+    tpfwb_mobile_app_recommended_version_default: '0.1.0'
 
     # Plugin SDK contract version exposed to plugin compatibility
-    # checks. Mirrors `PLUGIN_API_VERSION` in @selfhelp/shared/plugin-sdk.
-    selfhelp.plugin_api_version: '%env(default:selfhelp_plugin_api_version_default:SELFHELP_PLUGIN_API_VERSION)%'
-    selfhelp_plugin_api_version_default: '0.5.0'
+    # checks. Mirrors `PLUGIN_API_VERSION` in @tpfwb/shared/plugin-sdk.
+    tpfwb.plugin_api_version: '%env(default:tpfwb_plugin_api_version_default:TPFWB_PLUGIN_API_VERSION)%'
+    tpfwb_plugin_api_version_default: '0.1.0'
     # Default official plugin registry URL. Plugin sources remain
     # DB-backed via `plugin_sources`; this env var only overrides the
     # seeded system source `humdek-public` so an operator can point the
     # official catalogue at a mirror without editing a protected row.
-    selfhelp.plugin_default_registry_url: '%env(default:selfhelp_plugin_default_registry_url_default:SELFHELP_PLUGIN_DEFAULT_REGISTRY_URL)%'
-    selfhelp_plugin_default_registry_url_default: 'https://humdek-unibe-ch.github.io/sh2-plugin-registry/'
+    tpfwb.plugin_default_registry_url: '%env(default:tpfwb_plugin_default_registry_url_default:TPFWB_PLUGIN_DEFAULT_REGISTRY_URL)%'
+    tpfwb_plugin_default_registry_url_default: 'https://humdek-unibe-ch.github.io/tpfwb-registry/'
 
     # Trusted, server-derived instance identity for the instance-scoped
-    # system maintenance/update flow. The SelfHelp Manager injects
-    # SELFHELP_INSTANCE_ID per instance when it generates the Docker
+    # system maintenance/update flow. The TPF Workbench Manager injects
+    # TPFWB_INSTANCE_ID per instance when it generates the Docker
     # compose/env. The CMS NEVER trusts a browser-supplied instance id;
     # every system endpoint resolves the instance through this value.
-    selfhelp.instance_id: '%env(default:selfhelp_instance_id_default:SELFHELP_INSTANCE_ID)%'
-    selfhelp_instance_id_default: 'default'
+    tpfwb.instance_id: '%env(default:tpfwb_instance_id_default:TPFWB_INSTANCE_ID)%'
+    tpfwb_instance_id_default: 'default'
 
     # Deployed frontend version surfaced in the system version summary.
-    # The manager sets SELFHELP_FRONTEND_VERSION to the frontend image
+    # The manager sets TPFWB_FRONTEND_VERSION to the frontend image
     # version it deployed for this instance; 'unknown' until it does.
-    selfhelp.frontend_version: '%env(default:selfhelp_frontend_version_default:SELFHELP_FRONTEND_VERSION)%'
-    selfhelp_frontend_version_default: 'unknown'
+    tpfwb.frontend_version: '%env(default:tpfwb_frontend_version_default:TPFWB_FRONTEND_VERSION)%'
+    tpfwb_frontend_version_default: 'unknown'
 
-    # Provisioned mobile-preview (selfhelp-mobile-preview web image) version
+    # Provisioned mobile-preview (tpfwb-mobile-preview web image) version
     # surfaced in the system version summary. The manager sets
-    # SELFHELP_MOBILE_PREVIEW_VERSION to the preview image version it provisioned
+    # TPFWB_MOBILE_PREVIEW_VERSION to the preview image version it provisioned
     # for this instance; 'unknown' until it does (dev source checkout, or an
     # instance that predates default provisioning). Mirrors the frontend version.
-    selfhelp.mobile_preview_version: '%env(default:selfhelp_mobile_preview_version_default:SELFHELP_MOBILE_PREVIEW_VERSION)%'
-    selfhelp_mobile_preview_version_default: 'unknown'
+    tpfwb.mobile_preview_version: '%env(default:tpfwb_mobile_preview_version_default:TPFWB_MOBILE_PREVIEW_VERSION)%'
+    tpfwb_mobile_preview_version_default: 'unknown'
 
     # How this backend is deployed, surfaced in the system version summary so
     # the admin UI can distinguish a Docker image install from a source/dev
-    # checkout. The production Docker image bakes SELFHELP_DEPLOYMENT=docker;
+    # checkout. The production Docker image bakes TPFWB_DEPLOYMENT=docker;
     # anything else (composer dev, bare-metal checkout) reports 'source'.
-    selfhelp.deployment: '%env(default:selfhelp_deployment_default:SELFHELP_DEPLOYMENT)%'
-    selfhelp_deployment_default: 'source'
+    tpfwb.deployment: '%env(default:tpfwb_deployment_default:TPFWB_DEPLOYMENT)%'
+    tpfwb_deployment_default: 'source'
 
     # Maintenance-mode flag surfaced in the system version summary.
-    selfhelp.maintenance_mode: '%env(bool:default:selfhelp_maintenance_mode_default:SELFHELP_MAINTENANCE_MODE)%'
-    selfhelp_maintenance_mode_default: false
+    tpfwb.maintenance_mode: '%env(bool:default:tpfwb_maintenance_mode_default:TPFWB_MAINTENANCE_MODE)%'
+    tpfwb_maintenance_mode_default: false
 
-    # Plugin safe-mode flag (reuses the emergency SELFHELP_DISABLE_PLUGINS
+    # Plugin safe-mode flag (reuses the emergency TPFWB_DISABLE_PLUGINS
     # env that config/bundles.php already honours).
-    selfhelp.safe_mode: '%env(bool:default:selfhelp_safe_mode_default:SELFHELP_DISABLE_PLUGINS)%'
-    selfhelp_safe_mode_default: false
+    tpfwb.safe_mode: '%env(bool:default:tpfwb_safe_mode_default:TPFWB_DISABLE_PLUGINS)%'
+    tpfwb_safe_mode_default: false
 
-    # Per-instance manager bearer token. The SelfHelp Manager presents this on
+    # Per-instance manager bearer token. The TPF Workbench Manager presents this on
     # the public /cms-api/v1/manager/* update-loop endpoints; the CMS verifies
     # it in constant time (SystemManagerController). Empty by default, which
     # DISABLES the manager loop (every manager call is rejected) until the
     # manager generates and injects a per-instance token. NEVER stored in the
     # manifest/lock/inventory/README.
-    selfhelp.manager_token: '%env(default:selfhelp_manager_token_default:SELFHELP_MANAGER_TOKEN)%'
-    selfhelp_manager_token_default: ''
+    tpfwb.manager_token: '%env(default:tpfwb_manager_token_default:TPFWB_MANAGER_TOKEN)%'
+    tpfwb_manager_token_default: ''
 
     # Config-presence inputs for the aggregated system health endpoint. The
     # SystemHealthService only derives a boolean "configured" from these (it
     # NEVER returns the raw value), so a credential-bearing DSN is safe to
     # inject here â€” it is reduced to configured/not_configured.
-    selfhelp.health.mercure_url: '%env(default:selfhelp_health_mercure_url_default:MERCURE_URL)%'
-    selfhelp_health_mercure_url_default: ''
-    selfhelp.health.mailer_dsn: '%env(default:selfhelp_health_mailer_dsn_default:MAILER_DSN)%'
-    selfhelp_health_mailer_dsn_default: ''
+    tpfwb.health.mercure_url: '%env(default:tpfwb_health_mercure_url_default:MERCURE_URL)%'
+    tpfwb_health_mercure_url_default: ''
+    tpfwb.health.mailer_dsn: '%env(default:tpfwb_health_mailer_dsn_default:MAILER_DSN)%'
+    tpfwb_health_mailer_dsn_default: ''
     # Probe the SINGLE, real worker transport env (MESSENGER_PLUGIN_OPS_DSN).
     # Falls back to the same doctrine default messenger.yaml uses, so the probe
     # always reflects the transport that is actually running.
-    selfhelp.health.messenger_dsn: '%env(default:selfhelp_health_messenger_dsn_default:MESSENGER_PLUGIN_OPS_DSN)%'
-    selfhelp_health_messenger_dsn_default: 'doctrine://default?queue_name=plugin_ops&auto_setup=true'
+    tpfwb.health.messenger_dsn: '%env(default:tpfwb_health_messenger_dsn_default:MESSENGER_PLUGIN_OPS_DSN)%'
+    tpfwb_health_messenger_dsn_default: 'doctrine://default?queue_name=plugin_ops&auto_setup=true'
 
     # Plugin signature verification. The host trusts publisher Ed25519
     # signatures matching the keyIds declared here. Add each publisher's
-    # public key on a single line via `SELFHELP_PLUGIN_TRUSTED_KEYS`
+    # public key on a single line via `TPFWB_PLUGIN_TRUSTED_KEYS`
     # (semicolon-separated `keyId=base64pubkey` pairs). See
     # docs/plugins/signing.md and docs/plugins/trusted-keys.md.
-    selfhelp_plugin_trusted_keys_default: ''
-    # Strict by default. Set SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false ONLY
+    tpfwb_plugin_trusted_keys_default: ''
+    # Strict by default. Set TPFWB_PLUGIN_REQUIRE_SIGNATURE=false ONLY
     # for first-boot dev environments where you intentionally install
     # untrusted (signature-less) plugins.
-    selfhelp_plugin_require_signature_default: true
-    # Maximum .shplugin archive size, in bytes. Defaults to 20 MB.
-    selfhelp_plugin_archive_max_bytes_default: 20971520
-    # Number of days a `.shplugin` staging dir lives before being
-    # eligible for cleanup. `selfhelp:plugin:cleanup-archives` removes
+    tpfwb_plugin_require_signature_default: true
+    # Maximum .tpfwbplugin archive size, in bytes. Defaults to 20 MB.
+    tpfwb_plugin_archive_max_bytes_default: 20971520
+    # Number of days a `.tpfwbplugin` staging dir lives before being
+    # eligible for cleanup. `tpfwb:plugin:cleanup-archives` removes
     # `var/plugins/<id>-<ver>/staging/` entries older than this.
-    selfhelp_plugin_archive_retention_days_default: 7
+    tpfwb_plugin_archive_retention_days_default: 7
 
     # Plugin Doctrine write-guard toggle. Defaults to true; set to false
-    # (SELFHELP_PLUGIN_DATA_ACCESS_GUARD=false) only for transient
+    # (TPFWB_PLUGIN_DATA_ACCESS_GUARD=false) only for transient
     # diagnostics. The guard intercepts entity writes from plugin-origin
     # code and refuses access to protected core tables not declared in
     # plugin.json#dataAccess.write.
-    selfhelp_plugin_data_access_guard_default: true
+    tpfwb_plugin_data_access_guard_default: true
 
-    # Allow a standalone `.shplugin` archive to ship a `composer.json#scripts`
+    # Allow a standalone `.tpfwbplugin` archive to ship a `composer.json#scripts`
     # block. Defaults to false (production-safe). The Messenger worker
     # already passes `--no-scripts` to every `composer require`, so the
     # rejection is defence-in-depth â€” set to `true` only for local
     # developer ergonomics where the plugin's own composer.json carries
     # dev-only scripts (`phpstan`, `phpunit`, â€¦) you want to keep. See
-    # docs/plugins/installation.md Â§2 and docs/plugins/shplugin-archive.md
+    # docs/plugins/installation.md Â§2 and docs/plugins/tpfwbplugin-archive.md
     # under "Failure modes".
-    selfhelp_plugin_allow_composer_scripts_default: false
+    tpfwb_plugin_allow_composer_scripts_default: false
 
     # Default lock DSNs. `flock` only coordinates processes on a single
     # host (advisory filesystem locks), so it is dev/single-node only.
@@ -252,6 +252,11 @@ services:
         arguments:
             $env: '%kernel.environment%'
 
+    # The system text catalogue: one YAML file per area (server, web, mobile, mail).
+    App\Service\Text\SystemTextCatalogue:
+        arguments:
+            $catalogueDir: '%kernel.project_dir%/config/texts'
+
     # Plugin layer realtime publisher â€” wraps the Mercure hub.
     App\Plugin\Realtime\PluginRealtimePublisher:
         arguments:
@@ -279,13 +284,13 @@ services:
     # no npm probe.
     App\Plugin\Health\PluginHealthService:
         arguments:
-            $pluginChecks: !tagged_iterator selfhelp.plugin.health_check
+            $pluginChecks: !tagged_iterator tpfwb.plugin.health_check
             $httpClient: '@http_client'
             $mercureHubUrl: '%env(default::MERCURE_PUBLIC_URL)%'
-            $mobileHostDir: '%env(default::SELFHELP_MOBILE_HOST_DIR)%'
+            $mobileHostDir: '%env(default::TPFWB_MOBILE_HOST_DIR)%'
 
     # Plugin scheduled-job dispatcher â€” wires the tagged iterator
-    # for `selfhelp.plugin.scheduled_job_handler` so plugins can
+    # for `tpfwb.plugin.scheduled_job_handler` so plugins can
     # register runtime executors for new `jobTypes` lookup codes
     # (declared via the manifest + `ScheduledJobTypeEvent`). Without
     # this, `ScheduledJobDispatcher::executeByType` had no way to invoke
@@ -293,13 +298,13 @@ services:
     # catalog but always returned `false` at execution time.
     App\Plugin\ScheduledJob\PluginScheduledJobRegistry:
         arguments:
-            $handlers: !tagged_iterator selfhelp.plugin.scheduled_job_handler
+            $handlers: !tagged_iterator tpfwb.plugin.scheduled_job_handler
 
     App\Plugin\Lifecycle\PluginLockFileWriter:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
-    # Plugin bundles file writer â€” atomically generates config/selfhelp_plugin_bundles.php.
+    # Plugin bundles file writer â€” atomically generates config/tpfwb_plugin_bundles.php.
     App\Plugin\Bundle\PluginBundlesFileWriter:
         arguments:
             $projectDir: '%kernel.project_dir%'
@@ -313,8 +318,8 @@ services:
     App\Plugin\Lifecycle\InstallModeResolver:
         arguments:
             $appEnv: '%kernel.environment%'
-            $installModeEnv: '%env(default::SELFHELP_PLUGIN_INSTALL_MODE)%'
-            $allowWebPluginInstall: '%env(bool:default::SELFHELP_ALLOW_WEB_PLUGIN_INSTALL)%'
+            $installModeEnv: '%env(default::TPFWB_PLUGIN_INSTALL_MODE)%'
+            $allowWebPluginInstall: '%env(bool:default::TPFWB_ALLOW_WEB_PLUGIN_INSTALL)%'
 
     # Plugin operation lock â€” wraps the Symfony Lock factory created
     # by `framework.lock.plugin_operation` so concurrent installs
@@ -327,7 +332,7 @@ services:
     # Development/trusted-mode handlers stream output line-by-line into
     # plugin_operations.logs_json so Mercure subscribers see live
     # progress. Managed-mode operators run composer themselves and only
-    # call selfhelp:plugin:run-operation at the end.
+    # call tpfwb:plugin:run-operation at the end.
     App\Plugin\PackageManager\PackageManagerRunner:
         arguments:
             $projectDir: '%kernel.project_dir%'
@@ -340,66 +345,66 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
-    # .shplugin archive pipeline. Extractor extracts the upload to
+    # .tpfwbplugin archive pipeline. Extractor extracts the upload to
     # `var/plugins/<id>-<ver>/staging/`, validator verifies signature +
     # checksums, promoter copies to `installed/` + `public/plugin-artifacts/`,
     # cleaner purges orphaned staging dirs.
     App\Plugin\Archive\PluginArchiveExtractor:
         arguments:
             $projectDir: '%kernel.project_dir%'
-            $maxBytes: '%env(int:default:selfhelp_plugin_archive_max_bytes_default:SELFHELP_PLUGIN_ARCHIVE_MAX_BYTES)%'
+            $maxBytes: '%env(int:default:tpfwb_plugin_archive_max_bytes_default:TPFWB_PLUGIN_ARCHIVE_MAX_BYTES)%'
 
     # Archive validator â€” wires the composer-scripts allow flag from
-    # SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS. Symfony's Dotenv only
+    # TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS. Symfony's Dotenv only
     # populates $_ENV / $_SERVER, so injecting via DI is the only
     # reliable way to pick the value up at runtime.
     App\Plugin\Archive\PluginArchiveValidator:
         arguments:
-            $allowComposerScripts: '%env(bool:default:selfhelp_plugin_allow_composer_scripts_default:SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS)%'
+            $allowComposerScripts: '%env(bool:default:tpfwb_plugin_allow_composer_scripts_default:TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS)%'
 
     # ---- System maintenance / update (instance-scoped) ----
     # Persistent, admin-toggleable maintenance switch. The env hard switch
-    # (SELFHELP_MAINTENANCE_MODE) forces it on and is not web-clearable; the
+    # (TPFWB_MAINTENANCE_MODE) forces it on and is not web-clearable; the
     # var/maintenance_mode.lock file is the admin-toggled layer. Never contains
     # secrets.
     App\Service\System\MaintenanceModeService:
         arguments:
             $projectDir: '%kernel.project_dir%'
-            $envForced: '%selfhelp.maintenance_mode%'
+            $envForced: '%tpfwb.maintenance_mode%'
 
     # Trusted instance identity + version facts. The instance id is
     # server-derived only (never from a request). Maintenance state is resolved
     # live through MaintenanceModeService.
     App\Service\System\SystemInstanceService:
         arguments:
-            $instanceId: '%selfhelp.instance_id%'
-            $cmsVersion: '%selfhelp.cms_version%'
-            $pluginApiVersion: '%selfhelp.plugin_api_version%'
-            $frontendVersion: '%selfhelp.frontend_version%'
-            $mobilePreviewVersion: '%selfhelp.mobile_preview_version%'
-            $deployment: '%selfhelp.deployment%'
-            $safeMode: '%selfhelp.safe_mode%'
+            $instanceId: '%tpfwb.instance_id%'
+            $cmsVersion: '%tpfwb.cms_version%'
+            $pluginApiVersion: '%tpfwb.plugin_api_version%'
+            $frontendVersion: '%tpfwb.frontend_version%'
+            $mobilePreviewVersion: '%tpfwb.mobile_preview_version%'
+            $deployment: '%tpfwb.deployment%'
+            $safeMode: '%tpfwb.safe_mode%'
 
     # Aggregated instance-scoped health/status. Config inputs are reduced to
     # configured/not_configured inside the service (never echoed back).
     App\Service\System\SystemHealthService:
         arguments:
-            $mercureUrl: '%selfhelp.health.mercure_url%'
-            $mailerDsn: '%selfhelp.health.mailer_dsn%'
-            $messengerTransportDsn: '%selfhelp.health.messenger_dsn%'
+            $mercureUrl: '%tpfwb.health.mercure_url%'
+            $mailerDsn: '%tpfwb.health.mailer_dsn%'
+            $messengerTransportDsn: '%tpfwb.health.messenger_dsn%'
 
     # Manager side of the instance-scoped update orchestration. The manager token is only used
     # to report whether the CMS<->Manager loop is enabled (never echoed back).
     App\Service\System\SystemUpdateManagerLoop:
         arguments:
-            $managerToken: '%selfhelp.manager_token%'
+            $managerToken: '%tpfwb.manager_token%'
 
     # Manager-facing update-loop controller. Public routes (no permission rows);
     # access is gated by the per-instance manager bearer token verified
     # in-controller.
     App\Controller\Api\V1\Manager\SystemManagerController:
         arguments:
-            $managerToken: '%selfhelp.manager_token%'
+            $managerToken: '%tpfwb.manager_token%'
         tags: ['controller.service_arguments']
 
     # The ONE registry reader for the instance-scoped system layer (advisory
@@ -410,7 +415,7 @@ services:
     # index; fails soft (null/false) when offline.
     App\Service\System\SystemRegistryReader:
         arguments:
-            $registryUrl: '%selfhelp.plugin_default_registry_url%registry.json'
+            $registryUrl: '%tpfwb.plugin_default_registry_url%registry.json'
 
     App\Plugin\Archive\PluginArchivePromoter:
         arguments:
@@ -433,7 +438,7 @@ services:
     App\Plugin\Archive\PluginArchiveCleaner:
         arguments:
             $projectDir: '%kernel.project_dir%'
-            $retentionDays: '%env(int:default:selfhelp_plugin_archive_retention_days_default:SELFHELP_PLUGIN_ARCHIVE_RETENTION_DAYS)%'
+            $retentionDays: '%env(int:default:tpfwb_plugin_archive_retention_days_default:TPFWB_PLUGIN_ARCHIVE_RETENTION_DAYS)%'
 
     App\Command\Plugin\PluginPurgeStagingCommand:
         arguments:
@@ -455,30 +460,30 @@ services:
         alias: App\Plugin\Backup\NoopPluginBackupHook
 
     # Plugin Ed25519 signature verifier â€” uses the trusted-keys env to
-    # check publisher signatures on registry entries and .shplugin
-    # archives. Configure with SELFHELP_PLUGIN_TRUSTED_KEYS +
-    # SELFHELP_PLUGIN_REQUIRE_SIGNATURE.
+    # check publisher signatures on registry entries and .tpfwbplugin
+    # archives. Configure with TPFWB_PLUGIN_TRUSTED_KEYS +
+    # TPFWB_PLUGIN_REQUIRE_SIGNATURE.
     App\Plugin\Security\PluginSignatureVerifier:
         factory: ['App\Plugin\Security\PluginSignatureVerifier', 'fromEnvString']
         arguments:
-            $trustedKeysEnv: '%env(default:selfhelp_plugin_trusted_keys_default:SELFHELP_PLUGIN_TRUSTED_KEYS)%'
-            $requireSignature: '%env(bool:default:selfhelp_plugin_require_signature_default:SELFHELP_PLUGIN_REQUIRE_SIGNATURE)%'
+            $trustedKeysEnv: '%env(default:tpfwb_plugin_trusted_keys_default:TPFWB_PLUGIN_TRUSTED_KEYS)%'
+            $requireSignature: '%env(bool:default:tpfwb_plugin_require_signature_default:TPFWB_PLUGIN_REQUIRE_SIGNATURE)%'
             $logger: '@logger'
             $appEnv: '%kernel.environment%'
 
     # Plugin Doctrine write-guard. Refuses entity writes against protected
     # core tables for plugin-origin callers. Toggle off only for diagnostics
-    # via SELFHELP_PLUGIN_DATA_ACCESS_GUARD=false.
+    # via TPFWB_PLUGIN_DATA_ACCESS_GUARD=false.
     App\Plugin\Security\PluginDataAccessGuard:
         arguments:
-            $enabled: '%env(default:selfhelp_plugin_data_access_guard_default:bool:SELFHELP_PLUGIN_DATA_ACCESS_GUARD)%'
+            $enabled: '%env(default:tpfwb_plugin_data_access_guard_default:bool:TPFWB_PLUGIN_DATA_ACCESS_GUARD)%'
 
     # Plugin compatibility validator â€” checks plugin manifests against
     # the current CMS + SDK version.
     App\Plugin\Versioning\PluginCompatibilityValidator:
         arguments:
-            $cmsVersion: '%selfhelp.cms_version%'
-            $sdkApiVersion: '%selfhelp.plugin_api_version%'
+            $cmsVersion: '%tpfwb.cms_version%'
+            $sdkApiVersion: '%tpfwb.plugin_api_version%'
 
     # Plugin capability validator â€” needs the current Symfony env so it
     # can relax the HTTPS-only check on `frontend.runtime.entrypoint`
@@ -492,13 +497,13 @@ services:
     # PluginRuntime expects for drift detection.
     App\Plugin\Service\PluginAdminService:
         arguments:
-            $cmsVersion: '%selfhelp.cms_version%'
-            $sdkApiVersion: '%selfhelp.plugin_api_version%'
+            $cmsVersion: '%tpfwb.cms_version%'
+            $sdkApiVersion: '%tpfwb.plugin_api_version%'
 
     # Resolves the base URL of a plugin registry source (the default registry unless the source sets its own).
     App\Plugin\Registry\PluginSourceUrlResolver:
         arguments:
-            $defaultRegistryUrl: '%selfhelp.plugin_default_registry_url%'
+            $defaultRegistryUrl: '%tpfwb.plugin_default_registry_url%'
 
     # API Request Logger Services
     App\EventListener\ApiRequestLoggerService:
@@ -516,12 +521,12 @@ services:
     # Asset storage locator - resolves the out-of-document-root assets root
     App\Service\CMS\Admin\AssetStorageService:
         arguments:
-            $storageDir: '%selfhelp.asset_storage_dir%'
+            $storageDir: '%tpfwb.asset_storage_dir%'
 
     # Form File Upload Service - private form uploads outside the document root
     App\Service\CMS\FormFileUploadService:
         arguments:
-            $storageDir: '%selfhelp.form_file_storage_dir%'
+            $storageDir: '%tpfwb.form_file_storage_dir%'
 
     # Interpolation Service - Mustache-based template interpolation.
     # Not autowired (it is also instantiated directly with custom config), so
@@ -577,14 +582,14 @@ when@test:
         # suffix): a fresh database reuses section and user ids, so a shared
         # folder would show another run's files under the same ids (F425).
         # app:test:reset-db empties them together with the database.
-        selfhelp.asset_storage_dir: '%kernel.project_dir%/var/test/assets%env(default::TEST_TOKEN)%'
-        selfhelp.form_file_storage_dir: '%kernel.project_dir%/var/test/form-files%env(default::TEST_TOKEN)%'
+        tpfwb.asset_storage_dir: '%kernel.project_dir%/var/test/assets%env(default::TEST_TOKEN)%'
+        tpfwb.form_file_storage_dir: '%kernel.project_dir%/var/test/form-files%env(default::TEST_TOKEN)%'
         # Tests never talk to the real public registry (Testing Rule 14: no
         # external internet). Pin the registry base URL to a closed local port
         # so every registry read fails fast and the system endpoints
         # (advisories, update preflight/releases, registry health) degrade
         # offline DETERMINISTICALLY â€” in CI and on dev machines alike, even
-        # when SELFHELP_PLUGIN_DEFAULT_REGISTRY_URL is set in the ambient env
+        # when TPFWB_PLUGIN_DEFAULT_REGISTRY_URL is set in the ambient env
         # (.env.default sets it). Tests that exercise real registry parsing
         # inject a MockHttpClient instead of fetching anything.
-        selfhelp.plugin_default_registry_url: 'http://127.0.0.1:9/selfhelp-test-registry-offline/'
+        tpfwb.plugin_default_registry_url: 'http://127.0.0.1:9/tpfwb-test-registry-offline/'

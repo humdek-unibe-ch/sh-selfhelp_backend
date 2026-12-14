@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-08 (the service takes the project directory, not the kernel).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-10 (fix 2: the error schemas check the code in `error` and accept any text in `message`; the `errors/` tree lists the five real files); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-08 (the service takes the project directory, not the kernel).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements comprehensive JSON Schema validation for all API requests and responses. This ensures data consistency, clear API contracts, and automatic validation with detailed error messages.
+The TPF Workbench Symfony Backend implements comprehensive JSON Schema validation for all API requests and responses. This ensures data consistency, clear API contracts, and automatic validation with detailed error messages.
 
 ## Validation Architecture
 
@@ -73,13 +73,17 @@ config/schemas/api/v1/
 │   │   ├── _error_response_envelope.json
 │   │   └── _pagination.json
 │   └── errors/                 # Error response schemas
-│       ├── not_found_error.json
 │       ├── bad_request_error.json
-│       └── validation_error.json
+│       ├── unauthorized_error.json
+│       ├── forbidden_error.json
+│       ├── not_found_error.json
+│       └── internal_server_error.json
 └── shared/                     # Reusable schema components
     ├── definitions.json        # Common type definitions
     └── patterns.json          # Validation patterns
 ```
+
+The error schemas check `error` against the code pattern (`^[a-z][a-z0-9_]{0,63}$`, `ServiceException::CODE_PATTERN`, in `responses/common/_error_response_envelope.json`) and accept any non-empty text in `message`; each status schema in `responses/errors/` pins only its `status`.
 
 ## JsonSchemaValidationService
 
@@ -621,8 +625,8 @@ class RequestValidationException extends \Exception
 ```json
 {
   "status": 400,
-  "message": "Bad Request",
-  "error": "Validation failed",
+  "message": "Request validation failed",
+  "error": "request_invalid",
   "logged_in": true,
   "meta": {
     "version": "v1",
@@ -749,7 +753,7 @@ public function testCreatePageValidation(): void
 
 ### Version Management
 Only `config/schemas/api/v1/` exists. Before 1.0 a schema changes in place, together with the shared
-`@selfhelp/shared` type and the web and mobile users of the field (backend `AGENTS.md`, testing rule 28). A second
+`@tpfwb/shared` type and the web and mobile users of the field (backend `AGENTS.md`, testing rule 28). A second
 directory (`v2/`) would only come with a second API version, which does not exist.
 
 ---

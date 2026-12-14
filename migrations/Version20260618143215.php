@@ -17,7 +17,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Render-target targeting for CMS styles (web / mobile / both).
  *
  * A style declares which client it is intentionally renderable on. This is a
- * cross-repo contract shared with `@selfhelp/shared` (`StyleDefinition.renderTarget`),
+ * cross-repo contract shared with `@tpfwb/shared` (`StyleDefinition.renderTarget`),
  * the frontend `BasicStyle` dispatcher + Add-Section picker, and the mobile
  * renderer. The web renderer silently skips styles that do not target `web`;
  * the mobile renderer skips non-mobile styles. The Add-Section picker hides

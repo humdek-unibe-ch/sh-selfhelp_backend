@@ -48,7 +48,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -67,7 +67,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -82,7 +82,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -97,7 +97,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -111,7 +111,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -132,7 +132,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -145,7 +145,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -164,7 +164,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -179,7 +179,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -192,7 +192,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -206,7 +206,7 @@ class AdminCmsAppController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 }

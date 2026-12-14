@@ -11,7 +11,7 @@ declare(strict_types=1);
 namespace App\Plugin\Lifecycle;
 
 /**
- * Wraps `selfhelp.plugins.lock.json`.
+ * Wraps `tpfwb.plugins.lock.json`.
  *
  * The lock file is the deterministic source of truth for installed
  * plugin versions, migration hashes, checksums, capabilities, owned
@@ -20,9 +20,9 @@ namespace App\Plugin\Lifecycle;
  * and never edited by hand.
  *
  * The PHP DTO here mirrors `IPluginLock` from
- * `@selfhelp/shared/plugin-sdk`. Both must stay in sync; the
+ * `@tpfwb/shared/plugin-sdk`. Both must stay in sync; the
  * `validate-plugin` / `plugin-host-check` GitHub workflows compare
- * `selfhelp.plugins.lock.json` against the JSON Schema at
+ * `tpfwb.plugins.lock.json` against the JSON Schema at
  * `docs/plugins/plugin-lock.schema.json`.
  */
 final class PluginLockFile
