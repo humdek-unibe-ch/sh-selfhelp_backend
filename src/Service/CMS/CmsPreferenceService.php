@@ -18,14 +18,14 @@ use App\Service\Core\LookupService;
 use App\Service\Text\PropertyStore;
 
 /**
- * Centralized service for managing CMS preferences from sh-cms-preferences page
+ * Centralized service for managing CMS preferences from tpfwb-cms-preferences page
  *
  * This service consolidates all CMS preference operations to eliminate duplication
  * between different services that need to access CMS preferences.
  */
 class CmsPreferenceService extends BaseService
 {
-    public const SH_CMS_PREFERENCES_KEYWORD = 'sh-cms-preferences';
+    public const TPFWB_CMS_PREFERENCES_KEYWORD = 'tpfwb-cms-preferences';
     private const PF_DEFAULT_LANGUAGE_ID = 'default_language_id';
     private const PF_ANONYMOUS_USERS = 'anonymous_users';
     private const PF_FIREBASE_CONFIG = 'firebase_config';
@@ -223,7 +223,7 @@ class CmsPreferenceService extends BaseService
             ->withCategory(CacheService::CATEGORY_CMS_PREFERENCES)
             ->getItem($pageIdCacheKey, function () {
                 try {
-                    $page = $this->pageRepository->findOneBy(['keyword' => self::SH_CMS_PREFERENCES_KEYWORD]);
+                    $page = $this->pageRepository->findOneBy(['keyword' => self::TPFWB_CMS_PREFERENCES_KEYWORD]);
                     return $page;
                 } catch (\Exception $e) {
                     return null;

@@ -171,9 +171,9 @@ class EmailJobExecutor extends BaseService
             $isHtml ? $email->html($this->mailHtmlRenderer->render($body)) : $email->text($body);
 
             // C18: a trace id to find the mail in a mailbox. It is not a duplicate guard (nothing deduplicates by it).
-            $email->getHeaders()->addTextHeader('X-SelfHelp-Job', $job->getId() . '/' . $job->getAttempt());
-            $domain = str_contains($fromEmail, '@') ? substr($fromEmail, (int) strrpos($fromEmail, '@') + 1) : 'selfhelp.invalid';
-            $email->getHeaders()->addIdHeader('Message-ID', sprintf('job-%d-%d@%s', (int) $job->getId(), $job->getAttempt(), $domain !== '' ? $domain : 'selfhelp.invalid'));
+            $email->getHeaders()->addTextHeader('X-TPF Workbench-Job', $job->getId() . '/' . $job->getAttempt());
+            $domain = str_contains($fromEmail, '@') ? substr($fromEmail, (int) strrpos($fromEmail, '@') + 1) : 'tpfwb.invalid';
+            $email->getHeaders()->addIdHeader('Message-ID', sprintf('job-%d-%d@%s', (int) $job->getId(), $job->getAttempt(), $domain !== '' ? $domain : 'tpfwb.invalid'));
 
             foreach ($attachments as $attachment) {
                 // Action configs store the asset delivery URL (assets live

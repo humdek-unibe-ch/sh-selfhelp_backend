@@ -17,13 +17,13 @@ namespace App\Plugin\Registry\Unified;
  * standalone, signed release document via `releaseUrl`.
  *
  * Mirrors the shared `RegistryReleaseRef` TypeScript interface
- * (`@selfhelp/shared` `distribution.ts`) and the Manager Zod schema.
+ * (`@tpfwb/shared` `distribution.ts`) and the Manager Zod schema.
  */
 final class RegistryReleaseRef
 {
     /**
-     * Canonical release channels, kept in parity with `@selfhelp/shared`
-     * `ReleaseChannel`, the SelfHelp Manager (`@shm/schemas`), and the registry
+     * Canonical release channels, kept in parity with `@tpfwb/shared`
+     * `ReleaseChannel`, the TPF Workbench Manager (`@tpfwb/manager-schemas`), and the registry
      * wire schema. `test` is the staging/rehearsal channel used to dry-run a
      * publish -> install -> update before promoting a release to `stable`.
      */

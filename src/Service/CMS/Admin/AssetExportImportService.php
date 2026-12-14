@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
  * ({@see BundleEnvelope}, F510).
  *
  * Bundle 3.0 layout:
- *   manifest.json   – `{format: "selfhelp/asset-bundle", version: "3.0", exported_at, core_version, assets: [...]}`;
+ *   manifest.json   – `{format: "tpfwb/asset-bundle", version: "3.0", exported_at, core_version, assets: [...]}`;
  *                     one entry per asset: uuid, display name, `texts` (`{"alt": {"<locale>": "<text>"}}`), mime type,
  *                     extension, `groups` (`@group:<name>` references), folder path, `bundle_path`
  *   files/<name>-<uuid>.<ext> – the physical asset bytes, named like a

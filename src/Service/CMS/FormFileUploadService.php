@@ -37,7 +37,7 @@ class FormFileUploadService extends BaseService
     private const MAX_ZIP_SIZE = 500 * 1024 * 1024; // 500MB per "download all" archive
 
     public function __construct(
-        /** `var/form-files` by default, parameter `selfhelp.form_file_storage_dir`. */
+        /** `var/form-files` by default, parameter `tpfwb.form_file_storage_dir`. */
         private readonly string $storageDir,
         private readonly LoggerInterface $logger,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,

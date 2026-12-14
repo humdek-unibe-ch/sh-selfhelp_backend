@@ -37,7 +37,7 @@ class SectionExportImportService extends BaseService
     }
 
     /**
-     * The sections of a page as a `selfhelp/section-bundle`: the envelope ({@see BundleEnvelope}) around the nodes.
+     * The sections of a page as a `tpfwb/section-bundle`: the envelope ({@see BundleEnvelope}) around the nodes.
      *
      * @param int $pageId The ID of the page to export sections from
      * @return array<string, mixed> the section bundle
@@ -49,7 +49,7 @@ class SectionExportImportService extends BaseService
     }
 
     /**
-     * One section (and all of its nested children) as a `selfhelp/section-bundle`.
+     * One section (and all of its nested children) as a `tpfwb/section-bundle`.
      *
      * @return array<string, mixed> the section bundle
      * @throws ServiceException If section not found or access denied

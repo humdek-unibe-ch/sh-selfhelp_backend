@@ -21,12 +21,12 @@ namespace App\Plugin\Registry\Unified;
  * ```json
  * {
  *   "component": "plugin",
- *   "component_id": "sh2-shp-survey-js",
+ *   "component_id": "tpfwb-pl-survey_js",
  *   "current_version": "0.1.0",
  *   "target_version": "0.2.0",
  *   "required_range": ">=0.1.0 <0.2.0",
  *   "blocking": true,
- *   "message": "Plugin sh2-shp-survey-js is not compatible with SelfHelp 0.2.0."
+ *   "message": "Plugin tpfwb-pl-survey_js is not compatible with TPF Workbench 0.2.0."
  * }
  * ```
  */
@@ -50,7 +50,7 @@ final class CompatibilityError
 
     /**
      * Build the canonical compatibility error for a plugin that cannot run on
-     * the requested SelfHelp core version.
+     * the requested TPF Workbench core version.
      */
     public static function pluginIncompatibleWithCore(
         string $pluginId,
@@ -68,7 +68,7 @@ final class CompatibilityError
             requiredRange: $requiredCoreRange,
             blocking: $blocking,
             message: sprintf(
-                'Plugin %s is not compatible with SelfHelp %s (requires core %s).',
+                'Plugin %s is not compatible with TPF Workbench %s (requires core %s).',
                 $pluginId,
                 $coreVersion,
                 $requiredCoreRange,
@@ -94,7 +94,7 @@ final class CompatibilityError
             requiredRange: '*',
             blocking: $blocking,
             message: sprintf(
-                'Plugin %s has no published version compatible with SelfHelp %s.',
+                'Plugin %s has no published version compatible with TPF Workbench %s.',
                 $pluginId,
                 $coreVersion,
             ),
@@ -127,7 +127,7 @@ final class CompatibilityError
             requiredRange: $requiredCoreRange,
             blocking: $blocking,
             message: sprintf(
-                'Plugin %s requires SelfHelp %s and is not compatible with target version %s (current %s).%s',
+                'Plugin %s requires TPF Workbench %s and is not compatible with target version %s (current %s).%s',
                 $pluginId,
                 $requiredCoreRange,
                 $coreTargetVersion,
@@ -148,7 +148,7 @@ final class CompatibilityError
      * `component` is the frontend (the artifact the operator is updating),
      * `current_version`/`target_version` are the FRONTEND versions, and
      * `required_range` is the core's required frontend range. Mirrors the
-     * SelfHelp Manager's `@shm/resolver` frontend-update verdict so the operator
+     * TPF Workbench Manager's `@tpfwb/manager-resolver` frontend-update verdict so the operator
      * sees the same shape regardless of which side raised it.
      */
     public static function frontendUpdateBlockedByCore(
@@ -160,13 +160,13 @@ final class CompatibilityError
     ): self {
         return new self(
             component: self::COMPONENT_FRONTEND,
-            componentId: 'selfhelp-frontend',
+            componentId: 'tpfwb-frontend',
             currentVersion: $currentFrontendVersion,
             targetVersion: $targetFrontendVersion,
             requiredRange: $requiredFrontendRange,
             blocking: $blocking,
             message: sprintf(
-                'The running SelfHelp core %s only supports frontend %s, so frontend %s cannot be installed. Update the core to a version that supports frontend %s first, or choose a frontend within %s.',
+                'The running TPF Workbench core %s only supports frontend %s, so frontend %s cannot be installed. Update the core to a version that supports frontend %s first, or choose a frontend within %s.',
                 $coreVersion,
                 $requiredFrontendRange,
                 $targetFrontendVersion,
@@ -195,13 +195,13 @@ final class CompatibilityError
     ): self {
         return new self(
             component: self::COMPONENT_FRONTEND,
-            componentId: 'selfhelp-frontend',
+            componentId: 'tpfwb-frontend',
             currentVersion: $currentFrontendVersion,
             targetVersion: $targetFrontendVersion,
             requiredRange: $requiredCoreRange,
             blocking: $blocking,
             message: sprintf(
-                'SelfHelp frontend %s requires core %s, but this instance runs core %s. Update the core to a compatible version first, then update the frontend.',
+                'TPF Workbench frontend %s requires core %s, but this instance runs core %s. Update the core to a compatible version first, then update the frontend.',
                 $targetFrontendVersion,
                 $requiredCoreRange,
                 $coreVersion,
@@ -213,12 +213,12 @@ final class CompatibilityError
      * Build the canonical compatibility error for a MOBILE-PREVIEW update that is
      * blocked because the target preview's `backendCompatibility.requiredCoreRange`
      * does not admit the running core version (the new preview needs a different
-     * core). The optional `selfhelp-mobile-preview` image talks to the private
+     * core). The optional `tpfwb-mobile-preview` image talks to the private
      * backend, so it is core-coupled; the operator must upgrade the core first.
      *
      * `component` is the mobile preview, `current_version`/`target_version` are
      * the PREVIEW versions, and `required_range` is the preview's required core
-     * range. Mirrors the SelfHelp Manager's resolver verdict so the operator sees
+     * range. Mirrors the TPF Workbench Manager's resolver verdict so the operator sees
      * the same shape regardless of which side raised it. (There is no opposite
      * direction: the core declares no required mobile-preview range — the preview
      * is optional and auxiliary.)
@@ -232,13 +232,13 @@ final class CompatibilityError
     ): self {
         return new self(
             component: self::COMPONENT_MOBILE_PREVIEW,
-            componentId: 'selfhelp-mobile-preview',
+            componentId: 'tpfwb-mobile-preview',
             currentVersion: $currentMobilePreviewVersion,
             targetVersion: $targetMobilePreviewVersion,
             requiredRange: $requiredCoreRange,
             blocking: $blocking,
             message: sprintf(
-                'SelfHelp mobile preview %s requires core %s, but this instance runs core %s. Update the core to a compatible version first, then update the mobile preview.',
+                'TPF Workbench mobile preview %s requires core %s, but this instance runs core %s. Update the core to a compatible version first, then update the mobile preview.',
                 $targetMobilePreviewVersion,
                 $requiredCoreRange,
                 $coreVersion,

@@ -16,7 +16,7 @@ use App\Service\Cache\Core\CacheService;
  * Persistent, admin-toggleable maintenance-mode switch for the CURRENT instance.
  *
  * Two layers, OR-combined:
- *   - an env hard switch (`SELFHELP_MAINTENANCE_MODE=true`) the SelfHelp Manager
+ *   - an env hard switch (`TPFWB_MAINTENANCE_MODE=true`) the TPF Workbench Manager
  *     can inject per instance. This FORCES maintenance on and cannot be cleared
  *     from the web — the API reports it as `forced_by_env` so the UI disables the
  *     toggle and tells the operator to clear it in the instance `.env`;
@@ -69,7 +69,7 @@ class MaintenanceModeService
         $updatedBy = is_array($file) && isset($file['updated_by']) && is_string($file['updated_by']) ? $file['updated_by'] : '';
 
         if ($message === '' && $this->envForced) {
-            $message = 'Maintenance mode is enforced by server configuration (SELFHELP_MAINTENANCE_MODE).';
+            $message = 'Maintenance mode is enforced by server configuration (TPFWB_MAINTENANCE_MODE).';
         }
         if ($updatedBy === '' && $this->envForced) {
             $updatedBy = 'server-config';

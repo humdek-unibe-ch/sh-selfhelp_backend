@@ -31,7 +31,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * pipelines (a bare numeric id would silently become an int array key).
  *
  * It deliberately returns an EMPTY map for any table that is not a numeric form
- * section id — SurveyJS writes to `sh2_surveyjs_<id>` (key = `question.name`),
+ * section id — SurveyJS writes to `tpfwb_surveyjs_<id>` (key = `question.name`),
  * `UserValidationController` writes to `user_validation_inputs`, etc. Those
  * sources keep their own submitted keys untouched.
  *

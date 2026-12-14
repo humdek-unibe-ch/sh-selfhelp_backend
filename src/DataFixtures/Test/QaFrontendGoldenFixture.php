@@ -33,7 +33,7 @@ use Doctrine\Persistence\ObjectManager;
 
 /**
  * Canonical QA frontend golden fixture: the `qa-feedback` page the frontend
- * golden E2E (`sh-selfhelp_frontend/e2e/golden/form-action-job.spec.ts`)
+ * golden E2E (`tpfwb-frontend/e2e/golden/form-action-job.spec.ts`)
  * drives end-to-end. Seeded once by `php bin/console app:test:reset-db`
  * (alongside {@see QaBaselineFixture}) and kept stable across the run by
  * DAMA transaction rollback.
@@ -52,7 +52,7 @@ use Doctrine\Persistence\ObjectManager;
  *   page  keyword=qa-feedback url=/qa-feedback (NOT open access — ACL governs)
  *     └─ section  style=form-log  alert_success=…
  *          └─ section  style=text-input  name=qa_message  label/placeholder=…
- *   ACL   subject group → select + insert  (qa.user@selfhelp.test is in the
+ *   ACL   subject group → select + insert  (qa.user@tpfwb.test is in the
  *         subject group via QaBaselineFixture, so it inherits view + submit)
  *
  * `form-log` (not `form-record`) is deliberate: a log form does not read a

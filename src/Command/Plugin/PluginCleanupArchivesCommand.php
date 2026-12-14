@@ -18,10 +18,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * `selfhelp:plugin:cleanup-archives` — reaps orphaned `.shplugin`
+ * `tpfwb:plugin:cleanup-archives` — reaps orphaned `.tpfwbplugin`
  * staging directories under `var/plugins/<id>-<ver>/staging/` that are
  * older than the configured retention window
- * (`SELFHELP_PLUGIN_ARCHIVE_RETENTION_DAYS`, default 7).
+ * (`TPFWB_PLUGIN_ARCHIVE_RETENTION_DAYS`, default 7).
  *
  * Failed installs intentionally leave their staging dir behind so an
  * operator can re-run validation, but they accumulate over time on
@@ -29,8 +29,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * day in production.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:cleanup-archives',
-    description: 'Purge orphaned .shplugin staging dirs older than the configured retention window.',
+    name: 'tpfwb:plugin:cleanup-archives',
+    description: 'Purge orphaned .tpfwbplugin staging dirs older than the configured retention window.',
 )]
 final class PluginCleanupArchivesCommand extends Command
 {

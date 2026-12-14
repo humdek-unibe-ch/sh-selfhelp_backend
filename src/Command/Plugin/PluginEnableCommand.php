@@ -13,7 +13,7 @@ namespace App\Command\Plugin;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:enable',
+    name: 'tpfwb:plugin:enable',
     description: 'Enable an installed plugin.',
 )]
 final class PluginEnableCommand extends PluginEnableDisableCommand

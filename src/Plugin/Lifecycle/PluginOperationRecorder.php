@@ -257,7 +257,7 @@ final class PluginOperationRecorder
                 ],
             );
         } catch (\Throwable $dbalFailure) {
-            $this->logger->critical('Plugin operation fail() raw DBAL fallback also failed — operation row will need manual cancellation via selfhelp:plugin:cancel-operation', [
+            $this->logger->critical('Plugin operation fail() raw DBAL fallback also failed — operation row will need manual cancellation via tpfwb:plugin:cancel-operation', [
                 'plugin_id' => $operation->getPluginId(),
                 'operation_id' => $operation->getId(),
                 'dbal_error' => $dbalFailure->getMessage(),

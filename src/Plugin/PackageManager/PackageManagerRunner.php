@@ -83,7 +83,7 @@ final class PackageManagerRunner
      *
      * The `options` map is serialised via Composer's JSON repository
      * form. The primary use case is `path` repos for standalone
-     * .shplugin installs, where we want `{"symlink": false}` to copy
+     * .tpfwbplugin installs, where we want `{"symlink": false}` to copy
      * the package into vendor/ rather than symlink it — symlinks are
      * fragile across the promoter's atomic-rename cycle and can leave
      * Composer pointing at a deleted staging dir after a failed

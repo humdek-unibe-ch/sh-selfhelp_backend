@@ -29,13 +29,13 @@ class PageTextReader extends BaseService
 {
     /**
      * Page behaviour property projected onto the single-page content response so the web renderer can open the page
-     * inside a modal. Consumed by `@selfhelp/shared` `IPageContent.open_in_modal` and the frontend `DynamicPageClient`.
+     * inside a modal. Consumed by `@tpfwb/shared` `IPageContent.open_in_modal` and the frontend `DynamicPageClient`.
      */
     private const OPEN_IN_MODAL_FIELD = 'open_in_modal';
 
     /**
      * Modal-size page properties projected next to `open_in_modal` on the single-page content response. Free-text CSS
-     * lengths or `auto`; empty means "use the frontend default (80%)". Consumed by `@selfhelp/shared`
+     * lengths or `auto`; empty means "use the frontend default (80%)". Consumed by `@tpfwb/shared`
      * `IPageContent.modal_width|modal_height` and `DynamicPageClient`.
      *
      * @var list<string>

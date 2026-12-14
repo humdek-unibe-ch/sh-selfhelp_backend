@@ -33,7 +33,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Imports a section tree onto a page or under a parent section.
  *
- * The tree is the `sections` of a `selfhelp/section-bundle` or of one page of a `selfhelp/page-bundle` (see
+ * The tree is the `sections` of a `tpfwb/section-bundle` or of one page of a `tpfwb/page-bundle` (see
  * {@see SectionExporter} for the node). Every node becomes a new section: its properties go to the property store, its
  * texts to the text store ({@see FieldValueStore}, {@see TextStore}); a text in a locale this install does not have is
  * skipped (the validation listed it as a warning).

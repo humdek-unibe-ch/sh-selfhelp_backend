@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Encrypts the secrets of plugin settings (contract C14).
  *
  * libsodium `secretbox` (XSalsa20-Poly1305). The key is derived from `APP_SECRET`: HKDF-SHA256 with the
- * info string `selfhelp-plugin-settings`, 32 bytes, so the same secret never serves as a key for anything
+ * info string `tpfwb-plugin-settings`, 32 bytes, so the same secret never serves as a key for anything
  * else. Every value gets a fresh random nonce. The stored text is `enc:v1:` followed by the base64 of the
  * nonce and the ciphertext; `v1` names this scheme so a later one can live next to it.
  *
@@ -29,7 +29,7 @@ final class PluginSettingsCrypto
     public const PREFIX = 'enc:v1:';
 
     /** The HKDF info string that makes the key specific to this use. */
-    public const KEY_INFO = 'selfhelp-plugin-settings';
+    public const KEY_INFO = 'tpfwb-plugin-settings';
 
     private readonly string $key;
 

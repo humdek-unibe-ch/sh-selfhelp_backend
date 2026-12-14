@@ -57,23 +57,23 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * Restricted personas (F239, least-privilege walk). For every core permission
  * `admin.<area>.read` the fixture seeds role `qa_read_<area>` holding exactly
  * `admin.access` + that read right, and user
- * `qa.read.<area with _ as ->@selfhelp.test` in it (see readPersonaEmail()).
+ * `qa.read.<area with _ as ->@tpfwb.test` in it (see readPersonaEmail()).
  * Role `qa_read_update` holds `admin.access`, every core `admin.*.read` and
- * every core `admin.*.update`; its user is `qa.readupdate@selfhelp.test`. Its
+ * every core `admin.*.update`; its user is `qa.readupdate@tpfwb.test`. Its
  * view-only grants on the QA items are added by {@see QaAccessPersonaFixture}
  * once those items exist. Role `qa_role_update` holds exactly `admin.access`,
  * `admin.role.read` and `admin.role.update` (no grants); its user is
- * `qa.roleupdate@selfhelp.test`. Page lock walk personas (F259):
- * `qa.pagedelete@selfhelp.test` (role `qa_page_delete`: access, page read,
- * page delete) and `qa.pagepublish@selfhelp.test` (role `qa_page_publish`:
+ * `qa.roleupdate@tpfwb.test`. Page lock walk personas (F259):
+ * `qa.pagedelete@tpfwb.test` (role `qa_page_delete`: access, page read,
+ * page delete) and `qa.pagepublish@tpfwb.test` (role `qa_page_publish`:
  * access, page read, page_version.publish); their grants on the content page
  * `qa-events` are added by {@see QaAccessPersonaFixture}. December walk personas
  * (task `2026-11-27-december-revision-rework` P10):
- * `qa.interviewer@selfhelp.test` (`form.on_behalf`, in `subject` for page ACL;
+ * `qa.interviewer@tpfwb.test` (`form.on_behalf`, in `subject` for page ACL;
  * update on `qa_access_group` from {@see QaAccessPersonaFixture}),
- * `qa.actioneditor@selfhelp.test` (`admin.access`, `admin.action.read`,
+ * `qa.actioneditor@tpfwb.test` (`admin.access`, `admin.action.read`,
  * `admin.action.update`, no create, no arms, no item grants),
- * `qa.blinded@selfhelp.test` (`admin.access`, `admin.user.read`,
+ * `qa.blinded@tpfwb.test` (`admin.access`, `admin.user.read`,
  * `admin.scheduled_job.read`, no arms; read on `qa_access_group` from the
  * access fixture). Roles and their permissions go through
  * {@see AdminRoleService} and {@see AdminRolePermissionService} as qa.admin (Testing Rule 8), never raw SQL. No
@@ -98,45 +98,45 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
     /** Shared password for every QA persona. Test-only, never a real secret. */
     public const QA_PASSWORD = 'QaPassw0rd!2026';
 
-    public const QA_ADMIN_EMAIL = 'qa.admin@selfhelp.test';
-    public const QA_EDITOR_EMAIL = 'qa.editor@selfhelp.test';
-    public const QA_USER_EMAIL = 'qa.user@selfhelp.test';
-    public const QA_GUEST_EMAIL = 'qa.guest@selfhelp.test';
+    public const QA_ADMIN_EMAIL = 'qa.admin@tpfwb.test';
+    public const QA_EDITOR_EMAIL = 'qa.editor@tpfwb.test';
+    public const QA_USER_EMAIL = 'qa.user@tpfwb.test';
+    public const QA_GUEST_EMAIL = 'qa.guest@tpfwb.test';
 
     /** Persona holding every core read and update right (view grants only on the QA items). */
-    public const QA_READ_UPDATE_EMAIL = 'qa.readupdate@selfhelp.test';
+    public const QA_READ_UPDATE_EMAIL = 'qa.readupdate@tpfwb.test';
     public const QA_READ_UPDATE_ROLE = 'qa_read_update';
 
     /** Role editor without the permission catalogue right: exactly admin.access, admin.role.read, admin.role.update (F224). */
-    public const QA_ROLE_UPDATE_EMAIL = 'qa.roleupdate@selfhelp.test';
+    public const QA_ROLE_UPDATE_EMAIL = 'qa.roleupdate@tpfwb.test';
     public const QA_ROLE_UPDATE_ROLE = 'qa_role_update';
 
     /**
      * Page delete without update: `admin.access`, `admin.page.read`, `admin.page.delete`.
      * Read + delete grant on `qa-events` is added by {@see QaAccessPersonaFixture}.
      */
-    public const QA_PAGE_DELETE_EMAIL = 'qa.pagedelete@selfhelp.test';
+    public const QA_PAGE_DELETE_EMAIL = 'qa.pagedelete@tpfwb.test';
     public const QA_PAGE_DELETE_ROLE = 'qa_page_delete';
 
     /**
      * Page publish without update: `admin.access`, `admin.page.read`, `admin.page_version.publish`.
      * Read + update grant on `qa-events` is added by {@see QaAccessPersonaFixture}.
      */
-    public const QA_PAGE_PUBLISH_EMAIL = 'qa.pagepublish@selfhelp.test';
+    public const QA_PAGE_PUBLISH_EMAIL = 'qa.pagepublish@tpfwb.test';
     public const QA_PAGE_PUBLISH_ROLE = 'qa_page_publish';
 
     /**
      * Interviewer: `form.on_behalf` only (plus `subject` membership for page ACL).
      * Update on `qa_access_group` is added by {@see QaAccessPersonaFixture}.
      */
-    public const QA_INTERVIEWER_EMAIL = 'qa.interviewer@selfhelp.test';
+    public const QA_INTERVIEWER_EMAIL = 'qa.interviewer@tpfwb.test';
     public const QA_INTERVIEWER_ROLE = 'qa_interviewer';
 
     /**
      * Action editor without item grants: `admin.access`, `admin.action.read`,
      * `admin.action.update` (no create, no arms.read, no grants).
      */
-    public const QA_ACTION_EDITOR_EMAIL = 'qa.actioneditor@selfhelp.test';
+    public const QA_ACTION_EDITOR_EMAIL = 'qa.actioneditor@tpfwb.test';
     public const QA_ACTION_EDITOR_ROLE = 'qa_action_editor';
 
     /**
@@ -144,11 +144,11 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
      * `admin.scheduled_job.read` (no arms.read). Read on `qa_access_group` is
      * added by {@see QaAccessPersonaFixture}.
      */
-    public const QA_BLINDED_EMAIL = 'qa.blinded@selfhelp.test';
+    public const QA_BLINDED_EMAIL = 'qa.blinded@tpfwb.test';
     public const QA_BLINDED_ROLE = 'qa_blinded';
 
     /** Participant the interviewer manages (membership on `qa_access_group` from the access fixture). */
-    public const QA_PARTICIPANT_EMAIL = 'qa.participant@selfhelp.test';
+    public const QA_PARTICIPANT_EMAIL = 'qa.participant@tpfwb.test';
 
     /** Matches a core area read right and captures the area (`admin.page_version.read` → `page_version`). */
     private const READ_PERMISSION_PATTERN = '/^admin\.([a-z0-9_]+)\.read$/';
@@ -159,7 +159,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
      * Marker user whose display name carries QA_FIXTURE_VERSION so the
      * applied fixture version is observable from the database itself.
      */
-    public const QA_FIXTURE_MARKER_EMAIL = 'qa.fixture@selfhelp.test';
+    public const QA_FIXTURE_MARKER_EMAIL = 'qa.fixture@tpfwb.test';
 
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -170,11 +170,11 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
 
     /**
      * Email of the read-only persona for one core read right, by the persona
-     * contract: `admin.page_version.read` → `qa.read.page-version@selfhelp.test`.
+     * contract: `admin.page_version.read` → `qa.read.page-version@tpfwb.test`.
      */
     public static function readPersonaEmail(string $readPermission): string
     {
-        return sprintf('qa.read.%s@selfhelp.test', str_replace('_', '-', self::readArea($readPermission)));
+        return sprintf('qa.read.%s@tpfwb.test', str_replace('_', '-', self::readArea($readPermission)));
     }
 
     /** Role name of the read-only persona: `admin.page_version.read` → `qa_read_page_version`. */

@@ -19,12 +19,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Manager-facing update loop endpoints (SelfHelp Manager -> CMS).
+ * Manager-facing update loop endpoints (TPF Workbench Manager -> CMS).
  *
  * These routes are intentionally registered WITHOUT permission rows, so the
  * JWT/ACL pipeline in {@see \App\EventListener\ApiSecurityListener} treats them
  * as public. Access is instead gated by a per-instance manager bearer token
- * (`SELFHELP_MANAGER_TOKEN`) verified in-controller with a constant-time
+ * (`TPFWB_MANAGER_TOKEN`) verified in-controller with a constant-time
  * comparison. The CMS only ever exposes operations for ITS OWN instance — the
  * service layer scopes every read/write to the server-derived instance id, so a
  * manager bound to one instance can never read or affect another.

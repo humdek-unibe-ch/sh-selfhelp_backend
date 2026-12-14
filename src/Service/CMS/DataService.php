@@ -118,7 +118,7 @@ class DataService extends BaseService
             // those to the immutable storage key (`section_<input section id>`) so a
             // later rename only updates the column's display_name instead of forking
             // a new column (issue #56). The human name travels along as the auto
-            // display label. Non-form tables (SurveyJS `sh2_surveyjs_*`,
+            // display label. Non-form tables (SurveyJS `tpfwb_surveyjs_*`,
             // `user_validation_inputs`) are left untouched and keep their own keys.
             // An interactive caller resolved the names against the effective form already.
             [$data, $derivedLabels] = $this->mapFormFieldKeys($tableName, $data);

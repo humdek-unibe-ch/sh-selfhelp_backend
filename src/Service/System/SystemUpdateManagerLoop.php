@@ -19,7 +19,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The SelfHelp Manager side of a system update: the status of the latest operation of THIS instance, the
+ * The TPF Workbench Manager side of a system update: the status of the latest operation of THIS instance, the
  * manager loop facts, the claim of a pending operation and the status the manager writes back. Every method
  * resolves the instance through {@see SystemInstanceService}. Split from SystemUpdateService (task
  * 2026-12-08-architecture-cleanup part 10).
@@ -32,7 +32,7 @@ class SystemUpdateManagerLoop
      * write-back). Lets the health UI distinguish "manager polls this
      * instance" from "requests fall into a black hole".
      */
-    private const MANAGER_LAST_SEEN_CACHE_KEY = 'selfhelp_manager_last_seen_at';
+    private const MANAGER_LAST_SEEN_CACHE_KEY = 'tpfwb_manager_last_seen_at';
 
     /**
      * An operation still in `requested` after this many seconds means no
@@ -174,7 +174,7 @@ class SystemUpdateManagerLoop
 
     /**
      * Claim the next pending operation for THIS instance on behalf of the
-     * SelfHelp Manager. Returns null when nothing is claimable. Instance-scoped:
+     * TPF Workbench Manager. Returns null when nothing is claimable. Instance-scoped:
      * the manager can only ever see this instance's operations.
      *
      * @return array<string,mixed>|null

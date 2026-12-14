@@ -27,8 +27,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *   1. Re-attach the `plugin_operations` row by id.
  *   2. In `managed` install mode → write a `managed-runbook` entry
  *      (the `composer remove` command) into the operation log and exit,
- *      leaving the row `running`. The SelfHelp Manager drains it: runs
- *      composer remove, then `selfhelp:plugin:run-operation <id>` which
+ *      leaving the row `running`. The TPF Workbench Manager drains it: runs
+ *      composer remove, then `tpfwb:plugin:run-operation <id>` which
  *      invokes {@see PluginPurger::finalize()}.
  *   3. In `development` / `trusted` modes → run `composer remove
  *      <package>`, stream the output into the operation log, then call
@@ -78,8 +78,8 @@ final class PurgePluginHandler
                         'command' => $package !== null && $package !== ''
                             ? sprintf('composer remove %s --no-interaction --no-scripts', $package)
                             : 'No composer package to remove (frontend-only plugin).',
-                        'finalize' => sprintf('php bin/console selfhelp:plugin:run-operation %d', $operation->getId()),
-                        'note' => 'Managed purge: the operator runs composer remove, deploys, then calls selfhelp:plugin:run-operation to DROP plugin-owned tables, delete plugin-tagged data, and remove the plugin row. Irreversible.',
+                        'finalize' => sprintf('php bin/console tpfwb:plugin:run-operation %d', $operation->getId()),
+                        'note' => 'Managed purge: the operator runs composer remove, deploys, then calls tpfwb:plugin:run-operation to DROP plugin-owned tables, delete plugin-tagged data, and remove the plugin row. Irreversible.',
                     ],
                 ], 25);
                 // Operation stays running until the operator finalizes.

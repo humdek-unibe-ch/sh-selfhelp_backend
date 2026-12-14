@@ -11,7 +11,7 @@ namespace App\Plugin\Registry\Unified;
 
 /**
  * Immutable outcome of resolving the published versions of ONE plugin against
- * a target SelfHelp core + plugin-API version.
+ * a target TPF Workbench core + plugin-API version.
  *
  * Carries everything the Available-Plugins UI and the install/update flow need:
  *

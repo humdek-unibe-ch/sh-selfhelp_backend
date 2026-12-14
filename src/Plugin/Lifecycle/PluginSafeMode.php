@@ -18,11 +18,11 @@ use App\Plugin\Bundle\PluginBundlesFileWriter;
  * When safe mode is on:
  *   - `var/plugin_safe_mode.lock` exists,
  *   - `config/bundles.php` short-circuits and returns only core
- *     bundles (the env-based `SELFHELP_DISABLE_PLUGINS` check is the
+ *     bundles (the env-based `TPFWB_DISABLE_PLUGINS` check is the
  *     primary gate; the persistent file lets ops keep the gate across
  *     restarts without editing `.env`).
  *
- * The CLI command `selfhelp:safe-mode --enable` writes the
+ * The CLI command `tpfwb:safe-mode --enable` writes the
  * file; `--disable` removes it.
  */
 final class PluginSafeMode

@@ -15,7 +15,7 @@ namespace App\Plugin\Registry\Unified;
  * the CMS/backend (plugin releases + advisory preflight).
  *
  * Mirrors the shared `RegistryIndex` TypeScript interface
- * (`@selfhelp/shared` `distribution.ts`) and the Manager Zod schema. Every
+ * (`@tpfwb/shared` `distribution.ts`) and the Manager Zod schema. Every
  * top-level component array is a list of {@see RegistryReleaseRef} — one ref
  * per published version — each pointing at a standalone signed release
  * document via `releaseUrl`.
@@ -138,9 +138,9 @@ final class RegistryIndex
     /**
      * Mobile-preview release refs sorted newest-first. Feeds the CMS
      * mobile-preview update version picker; only refs (version/channel/blocked)
-     * are read here — the optional `selfhelp-mobile-preview` web image ships
+     * are read here — the optional `tpfwb-mobile-preview` web image ships
      * independently of the core, so a newer compatible preview can exist for an
-     * instance already on the newest core. The SelfHelp Manager remains the
+     * instance already on the newest core. The TPF Workbench Manager remains the
      * trusted verifier that re-resolves compatibility + the per-plugin RN/Expo
      * gate and verifies the signed Docker release before pulling.
      *

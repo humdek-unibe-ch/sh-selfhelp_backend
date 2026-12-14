@@ -18,7 +18,7 @@ use App\Service\Text\PropertyStore;
 use App\Service\Text\TextStore;
 
 /**
- * Exports pages as a portable bundle (`selfhelp/page-bundle`, see {@see BundleEnvelope}): each page's metadata,
+ * Exports pages as a portable bundle (`tpfwb/page-bundle`, see {@see BundleEnvelope}): each page's metadata,
  * surface, routes, `texts` and `properties` and nested sections, with the numeric table references made portable
  * ({@see BundleReferences}) and, as opt-in, the data tables the bundle's forms own ({@see PageBundleDataTables}).
  */

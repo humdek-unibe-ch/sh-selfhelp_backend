@@ -194,7 +194,7 @@ class SectionTreeProcessor extends BaseService
                 // interpolation pass that just ran on this section. Once we're
                 // here every `{{var}}` in `content`/`css`/etc has been
                 // substituted, so the field has no FE consumer (verified by
-                // ripgrep against `sh-selfhelp_frontend/src` — zero hits) and
+                // ripgrep against `tpfwb-frontend/src` — zero hits) and
                 // payload bloat is real for list widgets that load hundreds of
                 // rows. Keep it only for sections that explicitly opt into
                 // debug mode so the admin inspector can still show the data

@@ -46,7 +46,7 @@ final class AccessExportCommand extends Command
     {
         $this
             ->addOption('check', null, InputOption::VALUE_NONE, 'Write nothing; exit 1 when a file is stale or a permission guards nothing.')
-            ->addOption('frontend-dir', null, InputOption::VALUE_REQUIRED, 'Frontend checkout holding docs/reference/admin-screens.json (default: $SELFHELP_FRONTEND_DIR, else ../sh-selfhelp_frontend).');
+            ->addOption('frontend-dir', null, InputOption::VALUE_REQUIRED, 'Frontend checkout holding docs/reference/admin-screens.json (default: $TPFWB_FRONTEND_DIR, else ../tpfwb-frontend).');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int

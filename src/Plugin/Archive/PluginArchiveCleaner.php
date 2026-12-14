@@ -13,7 +13,7 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Purges orphan staging dirs older than `$retentionDays`. Failed
- * `.shplugin` installs intentionally leave their staging dir behind
+ * `.tpfwbplugin` installs intentionally leave their staging dir behind
  * so an operator can inspect it; this cleaner reaps them after a
  * grace period.
  */

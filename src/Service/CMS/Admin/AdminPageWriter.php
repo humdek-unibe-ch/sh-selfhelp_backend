@@ -525,7 +525,7 @@ class AdminPageWriter extends BaseService
             $this->notices->pagePublishedChanged((int) $page->getId());
 
             // Check if this is the CMS preferences page
-            if ($page->getKeyword() == CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD) {
+            if ($page->getKeyword() == CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD) {
                 // Clear ALL cache categories when CMS preferences are updated
                 foreach (CacheService::ALL_CATEGORIES as $category) {
                     $this->cache

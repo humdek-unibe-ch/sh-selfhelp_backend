@@ -25,7 +25,7 @@ use Psr\Log\LoggerInterface;
  * Ed25519-verification path on the backend (the previous unsigned
  * `HttpSystemRegistryGateway` is gone). Core release metadata used by the
  * preflight is therefore signature-verified before the operator ever sees it; a
- * tampered or unsigned core release degrades to `null` (the SelfHelp Manager
+ * tampered or unsigned core release degrades to `null` (the TPF Workbench Manager
  * remains the final verifier that re-checks signatures + image digests before
  * pulling anything).
  *
@@ -102,7 +102,7 @@ class SystemRegistryReader
      * published, or the signature does not verify. Used by the frontend-only
      * update preflight to read the frontend's `backendCompatibility.requiredCoreRange`
      * so the CMS can apply the SAME bidirectional frontend ⇄ core compatibility
-     * rule the SelfHelp Manager enforces at execution time.
+     * rule the TPF Workbench Manager enforces at execution time.
      */
     public function getFrontendRelease(string $version): ?FrontendRelease
     {
@@ -130,7 +130,7 @@ class SystemRegistryReader
      * or null when the registry is unreachable. Feeds the CMS frontend-only
      * update version picker; only refs are read here — the frontend ships
      * independently of the core, so a newer compatible frontend can exist for an
-     * instance already on the newest core. The SelfHelp Manager remains the
+     * instance already on the newest core. The TPF Workbench Manager remains the
      * trusted verifier that re-resolves compatibility + verifies the signed
      * Docker release before pulling.
      *
@@ -161,7 +161,7 @@ class SystemRegistryReader
      * version, or null when the registry is unreachable, the version is not
      * published, or the signature does not verify. Used by the mobile-preview
      * update preflight to read the preview's `backendCompatibility.requiredCoreRange`
-     * so the CMS can apply the SAME preview ⇄ core compatibility rule the SelfHelp
+     * so the CMS can apply the SAME preview ⇄ core compatibility rule the TPF Workbench
      * Manager enforces at execution time.
      */
     public function getMobilePreviewRelease(string $version): ?MobilePreviewRelease
@@ -190,7 +190,7 @@ class SystemRegistryReader
      * first), or null when the registry is unreachable. Feeds the CMS
      * mobile-preview update version picker; only refs are read here — the
      * optional preview ships independently of the core, so a newer compatible
-     * preview can exist for an instance already on the newest core. The SelfHelp
+     * preview can exist for an instance already on the newest core. The TPF Workbench
      * Manager remains the trusted verifier that re-resolves compatibility + the
      * per-plugin RN/Expo gate before any image is pulled.
      *

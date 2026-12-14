@@ -24,8 +24,8 @@ use App\Service\Text\PropertyStore;
 use App\Service\Text\TextStore;
 
 /**
- * Exports a page's or one section's tree as portable JSON: the nodes of a `selfhelp/section-bundle` or of the pages
- * of a `selfhelp/page-bundle` (the envelope is {@see BundleEnvelope}).
+ * Exports a page's or one section's tree as portable JSON: the nodes of a `tpfwb/section-bundle` or of the pages
+ * of a `tpfwb/page-bundle` (the envelope is {@see BundleEnvelope}).
  *
  * A node is `{ section_name, style_name, properties?, texts?, children? }`:
  *  - `properties`: field name => value, the section's properties (the five section settings among them);

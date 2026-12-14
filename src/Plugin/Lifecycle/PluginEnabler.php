@@ -34,8 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The orchestrator wraps the entity update in a Doctrine transaction
  * and:
  *
- *   - regenerates `config/selfhelp_plugin_bundles.php`,
- *   - rewrites `selfhelp.plugins.lock.json`,
+ *   - regenerates `config/tpfwb_plugin_bundles.php`,
+ *   - rewrites `tpfwb.plugins.lock.json`,
  *   - invalidates plugin / route / style / permission / lookup
  *     caches,
  *   - publishes a Mercure update so the admin UI refreshes,

@@ -284,7 +284,7 @@ class AdminSectionController extends AbstractController
     /**
      * Import sections from JSON into a target page
      * 
-     * @param Request $request The request: a `selfhelp/section-bundle` (and an optional `position`)
+     * @param Request $request The request: a `tpfwb/section-bundle` (and an optional `position`)
      * @param int $page_id The ID of the target page
      * @return Response JSON response with the result of the import operation: `importedSections`, `warnings`
      */

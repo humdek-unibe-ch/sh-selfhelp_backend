@@ -312,7 +312,7 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
                     ActionConfig::RECIPIENT => '{{recipient.email}}',
                     ActionConfig::SUBJECT => ActionKeyService::textKey($blockKey, $key, null, 'subject'),
                     ActionConfig::BODY => ActionKeyService::textKey($blockKey, $key, null, 'body'),
-                    ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                    ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                     ActionConfig::FROM_NAME => 'QA',
                 ],
             ];

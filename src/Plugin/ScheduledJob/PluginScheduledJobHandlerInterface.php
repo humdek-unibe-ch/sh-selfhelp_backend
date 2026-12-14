@@ -13,7 +13,7 @@ namespace App\Plugin\ScheduledJob;
 use App\Entity\ScheduledJob;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
-#[AutoconfigureTag('selfhelp.plugin.scheduled_job_handler')]
+#[AutoconfigureTag('tpfwb.plugin.scheduled_job_handler')]
 
 /**
  * Contract for plugin-contributed scheduled-job executors.
@@ -26,7 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  *      `description`, optional `configSchemaPath`, and the handler's
  *      service id).
  *   2. Registers a service implementing this interface and tags it
- *      with `selfhelp.plugin.scheduled_job_handler`. The host wires
+ *      with `tpfwb.plugin.scheduled_job_handler`. The host wires
  *      the tagged iterator into {@see \App\Service\Core\ScheduledJobDispatcher}
  *      which dispatches by `getSupportedJobType()`.
  *

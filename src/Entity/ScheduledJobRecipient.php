@@ -17,7 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
  * A scheduled email/notification job links to one or more recipient snapshots
  * so the executor can apply the recipient's communication preferences at
  * delivery time (issue #29) while still supporting external/shared mailboxes
- * that do not map to a SelfHelp user. The base `scheduled_jobs.id_users`
+ * that do not map to a TPF Workbench user. The base `scheduled_jobs.id_users`
  * column stays the compatibility pointer for single-user jobs; this table is
  * the authoritative recipient record the executor prefers when present.
  */
@@ -54,7 +54,7 @@ class ScheduledJobRecipient
 
     /**
      * The user this recipient maps to, when one exists. NULL for
-     * external/shared mailboxes that have no stored SelfHelp preference.
+     * external/shared mailboxes that have no stored TPF Workbench preference.
      */
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'id_users', nullable: true, onDelete: 'SET NULL')]

@@ -50,14 +50,14 @@ final class PluginCompatibilityValidator
         $cmsRange = $manifest->getCmsCompatibilityRange();
         $cmsOk = PluginCompatibility::coreSatisfied($this->cmsVersion, $cmsRange);
         $checks['cms'] = [
-            'name' => 'SelfHelp backend',
+            'name' => 'TPF Workbench backend',
             'expected' => $cmsRange,
             'actual' => $this->cmsVersion,
             'status' => $cmsOk ? 'ok' : 'blocking',
         ];
         if (!$cmsOk) {
             $reasons[] = sprintf(
-                'Plugin requires SelfHelp backend %s but this CMS is %s.',
+                'Plugin requires TPF Workbench backend %s but this CMS is %s.',
                 $cmsRange,
                 $this->cmsVersion
             );

@@ -18,10 +18,10 @@ namespace App\Plugin\Versioning;
  *
  * Two independent axes, each a {@see SemverHelper} range check:
  *
- *  1. CORE axis — the SelfHelp core (backend) version the plugin supports.
- *     - manifest field: `compatibility.selfhelp` (the only key a manifest is read by)
+ *  1. CORE axis — the TPF Workbench core (backend) version the plugin supports.
+ *     - manifest field: `compatibility.tpfwb` (the only key a manifest is read by)
  *     - registry release document field: `compatibility.core`
- *     A release document is not a manifest: the publisher maps `selfhelp` -> `core`
+ *     A release document is not a manifest: the publisher maps `tpfwb` -> `core`
  *     at build time, and the host reads each document by its own key. Checked with
  *     {@see coreSatisfied()} / {@see manifestCoreRange()}.
  *
@@ -50,7 +50,7 @@ final class PluginCompatibility
      * A BARE version (`x.y.z`: no operator, no `||`, no space) is a minimum, not an exact match: the plugin
      * needs "at least this, same major", so the host is accepted when its major equals the declared major and
      * its version is greater than or equal to the declared one. Pre-1.0 the major is `0`, so `0.1.0` is accepted
-     * on host `0.2.0` and `0.3.0` is not. This is the rule `isPluginApiCompatible` of `@selfhelp/shared` applies
+     * on host `0.2.0` and `0.3.0` is not. This is the rule `isPluginApiCompatible` of `@tpfwb/shared` applies
      * in the web runtime (decision R1-D2, 2026-11-27). An explicit range (`^`, `~`, `>=`, `||`, ...) keeps its
      * semver meaning through {@see SemverHelper::satisfies()}.
      */
@@ -72,8 +72,8 @@ final class PluginCompatibility
     }
 
     /**
-     * The core (SelfHelp backend) range an installed plugin manifest declares
-     * in `compatibility.selfhelp`, or null when it declares none.
+     * The core (TPF Workbench backend) range an installed plugin manifest declares
+     * in `compatibility.tpfwb`, or null when it declares none.
      *
      * @param array<string,mixed> $manifest
      */
@@ -83,7 +83,7 @@ final class PluginCompatibility
         if (!is_array($compatibility)) {
             return null;
         }
-        $range = $compatibility['selfhelp'] ?? null;
+        $range = $compatibility['tpfwb'] ?? null;
 
         return is_string($range) && $range !== '' ? $range : null;
     }

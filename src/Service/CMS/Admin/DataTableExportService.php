@@ -131,7 +131,7 @@ final class DataTableExportService
      */
     public function zip(iterable $entries): string
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'sh_export_');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'tpfwb_export_');
         if ($tmpFile === false) {
             throw ServiceException::withText('temp_file_create_failed', 'Could not create temporary file', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
@@ -297,7 +297,7 @@ final class DataTableExportService
         }
         fwrite($sheet, '</sheetData></worksheet>');
 
-        $file = tempnam(sys_get_temp_dir(), 'sh_xlsx_');
+        $file = tempnam(sys_get_temp_dir(), 'tpfwb_xlsx_');
         if ($file === false) {
             throw new \RuntimeException('Could not create a temporary file for the export.');
         }

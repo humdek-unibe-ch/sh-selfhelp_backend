@@ -42,7 +42,7 @@ use App\Plugin\Manifest\ResolvedSource;
  *      - scheduled jobs → `scheduledJobs` and `backendBundle`
  *      - lookups.extends → `lookupExtend` and/or `lookupOwnGroup`
  *   5. Frontend runtime URL is HTTPS-only unless the source is a
- *      `.shplugin` archive (host-promoted to `/plugin-artifacts/...`;
+ *      `.tpfwbplugin` archive (host-promoted to `/plugin-artifacts/...`;
  *      a registry install is one), an `untrusted` plugin, or the
  *      host is running in `dev` env (`devEntrypointUrl` allowed).
  */
@@ -109,7 +109,7 @@ final class PluginCapabilityValidator
 
     /**
      * HTTPS-only for `frontend.runtime.entrypoint` unless the source
-     * is a `.shplugin` archive (promoted to a host-served path; a registry
+     * is a `.tpfwbplugin` archive (promoted to a host-served path; a registry
      * install is one), the plugin is `untrusted`, or the host is running
      * in dev.
      */
@@ -150,7 +150,7 @@ final class PluginCapabilityValidator
         }
 
         throw new PluginCapabilityViolationException(sprintf(
-            'Plugin "%s" declares frontend.runtime.entrypoint with scheme "%s://" — only HTTPS is allowed for production plugins from registry/url sources. Either ship a `.shplugin` archive (host serves /plugin-artifacts/... directly) or publish over HTTPS.',
+            'Plugin "%s" declares frontend.runtime.entrypoint with scheme "%s://" — only HTTPS is allowed for production plugins from registry/url sources. Either ship a `.tpfwbplugin` archive (host serves /plugin-artifacts/... directly) or publish over HTTPS.',
             $manifest->getPluginId(),
             $scheme,
         ));

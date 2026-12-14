@@ -21,7 +21,7 @@ final readonly class RevisionTrace
      * @param int|null $userId the effective actor (`id_users`); the impersonated user during an impersonation session
      * @param int|null $impersonatingUserId the administrator behind an impersonation session
      * @param int|null $scheduledJobId the job whose run wrote the change
-     * @param string $writer `core@<selfhelp.cms_version>` or `plugin:<id>@<semver>`
+     * @param string $writer `core@<tpfwb.cms_version>` or `plugin:<id>@<semver>`
      */
     public function __construct(
         public ActorKind $actorKind,

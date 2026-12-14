@@ -13,7 +13,7 @@ namespace App\Command\Plugin;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:disable',
+    name: 'tpfwb:plugin:disable',
     description: 'Disable an installed plugin (data preserved).',
 )]
 final class PluginDisableCommand extends PluginEnableDisableCommand

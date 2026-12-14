@@ -14,7 +14,7 @@ namespace App\Service\System;
  * Single source of truth for the CURRENT instance identity and version facts.
  *
  * The instance id is derived ONLY from server-side configuration
- * (`SELFHELP_INSTANCE_ID`, injected by the SelfHelp Manager when it generates
+ * (`TPFWB_INSTANCE_ID`, injected by the TPF Workbench Manager when it generates
  * the per-instance Docker compose/env). It is never read from a request. This
  * is the linchpin of the "CMS update management is scoped to the current
  * instance" rule: every system endpoint resolves the instance through this
@@ -56,8 +56,8 @@ class SystemInstanceService
     }
 
     /**
-     * The provisioned `selfhelp-mobile-preview` web image version. The SelfHelp
-     * Manager sets `SELFHELP_MOBILE_PREVIEW_VERSION` to the preview image version
+     * The provisioned `tpfwb-mobile-preview` web image version. The TPF Workbench
+     * Manager sets `TPFWB_MOBILE_PREVIEW_VERSION` to the preview image version
      * it provisioned for this instance; 'unknown' until it does (e.g. a dev
      * source checkout, or an instance that predates default provisioning — the
      * page-editor preview panel then probes the running image / falls back to a
@@ -70,7 +70,7 @@ class SystemInstanceService
 
     /**
      * How this backend is deployed: 'docker' (baked into the production image
-     * via SELFHELP_DEPLOYMENT) or 'source' (composer dev / bare checkout). Lets
+     * via TPFWB_DEPLOYMENT) or 'source' (composer dev / bare checkout). Lets
      * the admin UI distinguish a managed Docker install from a dev setup.
      */
     public function getDeployment(): string

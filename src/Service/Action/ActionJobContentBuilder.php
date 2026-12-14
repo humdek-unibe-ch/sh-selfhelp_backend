@@ -199,7 +199,7 @@ class ActionJobContentBuilder extends BaseService
      */
     public function buildEmailConfig(ActionSnapshot $snapshot, array $notificationConfig, User $recipient, ActionTriggerContext $triggerContext): array
     {
-        // Sender identity defaults to the CMS mail config (sh-mail-config page)
+        // Sender identity defaults to the CMS mail config (tpfwb-mail-config page)
         // so admins control From/Reply-To centrally; the action may still
         // override per notification. Hardcoded fallbacks are a last resort only.
         $global = $this->mailTemplateService->resolveGlobalConfig();

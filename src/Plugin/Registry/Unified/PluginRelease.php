@@ -14,12 +14,12 @@ namespace App\Plugin\Registry\Unified;
  * via `RegistryReleaseRef::releaseUrl`.
  *
  * Mirrors the shared `PluginRelease` TypeScript interface
- * (`@selfhelp/shared` `distribution.ts`) and the Manager Zod schema:
+ * (`@tpfwb/shared` `distribution.ts`) and the Manager Zod schema:
  *
  * ```json
  * {
- *   "kind": "selfhelp-plugin-release",
- *   "id": "sh2-shp-survey-js",
+ *   "kind": "tpfwb-plugin-release",
+ *   "id": "tpfwb-pl-survey_js",
  *   "version": "0.1.0",
  *   "channel": "stable",
  *   "official": true,
@@ -27,7 +27,7 @@ namespace App\Plugin\Registry\Unified;
  *   "dependencies": { "plugins": [] },
  *   "artifacts": {
  *     "manifestUrl": "https://.../plugin.json",
- *     "archiveUrl":  "https://.../sh2-shp-survey-js-0.1.0.shplugin",
+ *     "archiveUrl":  "https://.../tpfwb-pl-survey_js-0.1.0.tpfwbplugin",
  *     "sha256": "sha256:<hex>"
  *   },
  *   "security": { "signature": "...", "keyId": "prod", "signedPayload": "..." }
@@ -35,14 +35,14 @@ namespace App\Plugin\Registry\Unified;
  * ```
  *
  * Naming note (resolved drift): registry release documents express plugin
- * compatibility on TWO axes — `compatibility.core` (the SelfHelp core range)
+ * compatibility on TWO axes — `compatibility.core` (the TPF Workbench core range)
  * and `compatibility.pluginApi` (the plugin-API range). The author-facing
- * `plugin.json` manifest keeps `compatibility.selfhelp` + top-level
+ * `plugin.json` manifest keeps `compatibility.tpfwb` + top-level
  * `pluginApiVersion`; the publisher maps manifest -> release at build time.
  */
 final class PluginRelease
 {
-    public const KIND = 'selfhelp-plugin-release';
+    public const KIND = 'tpfwb-plugin-release';
 
     /**
      * @param list<array{id:string,range:string}> $dependencyPlugins

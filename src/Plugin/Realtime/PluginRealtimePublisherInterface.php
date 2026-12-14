@@ -18,7 +18,7 @@ namespace App\Plugin\Realtime;
  * audience scoping, payload validation, and rate limiting.
  *
  * Topics are scoped by plugin id: the runtime IRI looks like
- * `https://selfhelp.app/plugin/{pluginId}/{topicKey}` with optional
+ * `https://tpfwb.app/plugin/{pluginId}/{topicKey}` with optional
  * URL-shaped path parameters (e.g. `/surveys/{surveyId}` for the
  * SurveyJS plugin). The plugin manifest declares topics; the host
  * registers them through `PluginRealtimeTopicRegistryEvent`.

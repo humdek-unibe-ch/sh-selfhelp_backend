@@ -21,13 +21,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * `selfhelp:plugin:install <manifestPath>` — install a plugin from a
+ * `tpfwb:plugin:install <manifestPath>` — install a plugin from a
  * local plugin.json file. In development / trusted modes the same
  * command also finalizes the install in-process; in managed mode it
  * only records the operation and prints the next CLI step.
  */
 #[AsCommand(
-    name: 'selfhelp:plugin:install',
+    name: 'tpfwb:plugin:install',
     description: 'Install a plugin from a plugin.json manifest path.',
 )]
 final class PluginInstallCommand extends Command
@@ -80,12 +80,12 @@ final class PluginInstallCommand extends Command
 
         if ($installMode === 'managed') {
             $io->note(sprintf(
-                'Managed mode: the worker recorded a runbook. Run composer + migrations from the runbook, then call selfhelp:plugin:run-operation %d.',
+                'Managed mode: the worker recorded a runbook. Run composer + migrations from the runbook, then call tpfwb:plugin:run-operation %d.',
                 $operationId,
             ));
         } else {
             $io->note(sprintf(
-                'The Messenger worker is now running composer + finalize for operation #%d. Monitor with `selfhelp:plugin:status` or the Mercure stream.',
+                'The Messenger worker is now running composer + finalize for operation #%d. Monitor with `tpfwb:plugin:status` or the Mercure stream.',
                 $operationId,
             ));
         }

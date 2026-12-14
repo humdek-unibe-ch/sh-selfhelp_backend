@@ -34,10 +34,10 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *   - {@see runForPlugin()} — single-plugin report (used by
  *     `/cms-api/v1/admin/plugins/{pluginId}/health`).
  *   - {@see runGlobalDoctor()} — site-wide doctor report (used by the
- *     `selfhelp:plugin:doctor` command and the global admin badge).
+ *     `tpfwb:plugin:doctor` command and the global admin badge).
  *
  * Plugins that implement `PluginHealthCheckInterface` and register
- * with the `selfhelp.plugin.health_check` tag have their checks
+ * with the `tpfwb.plugin.health_check` tag have their checks
  * delegated into the report.
  */
 final class PluginHealthService
@@ -268,7 +268,7 @@ final class PluginHealthService
             if ($plugins === []) {
                 return ['name' => 'Lock file', 'status' => 'ok', 'message' => 'No plugins installed and no lock file (expected).'];
             }
-            return ['name' => 'Lock file', 'status' => 'warning', 'message' => 'Lock file missing while plugins are installed; run selfhelp:plugin:repair.'];
+            return ['name' => 'Lock file', 'status' => 'warning', 'message' => 'Lock file missing while plugins are installed; run tpfwb:plugin:repair.'];
         }
 
         $lockIds = [];

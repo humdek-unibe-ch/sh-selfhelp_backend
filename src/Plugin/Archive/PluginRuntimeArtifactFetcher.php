@@ -29,19 +29,19 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *      payload by checking that its own `plugin.esm.js` line matches
  *      `checksums.frontendEsm`. Once anchored, every other listed
  *      chunk inherits trust — equivalent to how `PluginArchiveValidator`
- *      anchors `.shplugin`'s in-archive `SHA256SUMS` to the same
+ *      anchors `.tpfwbplugin`'s in-archive `SHA256SUMS` to the same
  *      canonical payload during archive validation.
  *   3. Each chunk is downloaded and its SHA-256 is verified against
  *      the value listed in `SHA256SUMS`. Mismatches abort the install.
  *
  * This is the cousin of {@see PluginArchivePromoter}: archive installs
- * promote runtime files out of a `.shplugin` staging dir, while
+ * promote runtime files out of a `.tpfwbplugin` staging dir, while
  * `registry` / `url` installs promote them by HTTP fetch. Both routes
  * end at the same on-disk location so the host frontend always loads
  * plugins (and every code-split chunk) from the same origin as the
  * CMS API — required because plugin bundles import host-only paths
  * like `/api/plugins/runtime-shim/...` which only resolve when
- * same-origin with the SelfHelp host. Chunks are loaded by Vite at
+ * same-origin with the TPF Workbench host. Chunks are loaded by Vite at
  * runtime via dynamic `import('./chunk.js')` calls that resolve
  * relative to the entry's URL, so they must live in the same dir.
  */
@@ -201,7 +201,7 @@ final class PluginRuntimeArtifactFetcher
             $response = $this->httpClient->request('GET', $manifestUrl, [
                 'headers' => [
                     'Accept' => 'text/plain, */*',
-                    'User-Agent' => 'SelfHelp-Plugin-Manager/1.0',
+                    'User-Agent' => 'TPF Workbench-Plugin-Manager/1.0',
                 ],
                 'timeout' => 30,
                 'max_duration' => 60,
@@ -252,7 +252,7 @@ final class PluginRuntimeArtifactFetcher
                 continue;
             }
             // Tolerate publisher quirks: some manifests carry the
-            // .shplugin's archive-root-relative prefix (`artifacts/...`).
+            // .tpfwbplugin's archive-root-relative prefix (`artifacts/...`).
             // Strip it so registry installs and archive promotion end
             // up at the same on-disk layout.
             if (str_starts_with($path, 'artifacts/')) {
@@ -361,7 +361,7 @@ final class PluginRuntimeArtifactFetcher
             $response = $this->httpClient->request('GET', $url, [
                 'headers' => [
                     'Accept' => '*/*',
-                    'User-Agent' => 'SelfHelp-Plugin-Manager/1.0',
+                    'User-Agent' => 'TPF Workbench-Plugin-Manager/1.0',
                 ],
                 'timeout' => 120,
                 'max_duration' => 300,

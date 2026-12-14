@@ -18,7 +18,7 @@ namespace App\Plugin\Versioning;
  * layer itself needs (compatibility ranges in `plugin.json`, comparing
  * installed plugin versions to registry entries). It is *not* a
  * general-purpose semver library — it deliberately mirrors the
- * narrowly-scoped contract used by `@selfhelp/shared/plugin-sdk` so
+ * narrowly-scoped contract used by `@tpfwb/shared/plugin-sdk` so
  * backend + frontend agree on what "matches" means.
  *
  * Supported range syntax:
@@ -33,7 +33,7 @@ namespace App\Plugin\Versioning;
  * Versions with pre-release/build metadata are parsed but only the
  * numeric `MAJOR.MINOR.PATCH` parts participate in comparison
  * (matches the existing simplified comparator in
- * `@selfhelp/shared/plugin-sdk/version.ts`).
+ * `@tpfwb/shared/plugin-sdk/version.ts`).
  */
 final class SemverHelper
 {

@@ -23,7 +23,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:update',
+    name: 'tpfwb:plugin:update',
     description: 'Update an installed plugin from a new plugin.json manifest.',
 )]
 final class PluginUpdateCommand extends Command
@@ -85,7 +85,7 @@ final class PluginUpdateCommand extends Command
 
             if ($mode === 'managed') {
                 $io->note(sprintf(
-                    'Managed mode: run composer + migrations from the recorded runbook, then call selfhelp:plugin:run-operation %d.',
+                    'Managed mode: run composer + migrations from the recorded runbook, then call tpfwb:plugin:run-operation %d.',
                     $operationId,
                 ));
             } else {

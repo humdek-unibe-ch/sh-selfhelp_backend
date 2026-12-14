@@ -132,8 +132,8 @@ final class PluginComposerRoot
         $provide = $this->collectHostProvidedPackages();
 
         $seed = [
-            'name' => 'selfhelp/plugin-composer-root',
-            'description' => 'Isolated Composer root for SelfHelp plugins. Auto-managed by the plugin lifecycle services. Do NOT edit by hand.',
+            'name' => 'tpfwb/plugin-composer-root',
+            'description' => 'Isolated Composer root for TPF Workbench plugins. Auto-managed by the plugin lifecycle services. Do NOT edit by hand.',
             'type' => 'project',
             'license' => 'MPL-2.0',
             'config' => [

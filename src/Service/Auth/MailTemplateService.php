@@ -28,7 +28,7 @@ use Psr\Log\LoggerInterface;
  * recipient's language is the language of `$preferredLocale` when it is one of this CMS, else the requested language
  * (`language_id`), else the effective default language.
  *
- * The sender (from email, from name, reply-to, HTML) are properties of the `sh-mail-config` page, with the constants
+ * The sender (from email, from name, reply-to, HTML) are properties of the `tpfwb-mail-config` page, with the constants
  * of {@see MailTemplateDefaults} when a property is empty. Caller overrides (`buildEmailConfig` $overrides) win last.
  * All `{{placeholders}}` in the picked subject and body are then rendered via {@see InterpolationService} (Mustache).
  */
@@ -245,7 +245,7 @@ class MailTemplateService
                 $page = $this->pageRepository->findOneBy(['keyword' => MailTemplateDefaults::PAGE_KEYWORD]);
                 $this->pageId = $page?->getId();
             } catch (\Throwable $e) {
-                $this->logger->warning('MailTemplateService: failed to resolve sh-mail-config page id', [
+                $this->logger->warning('MailTemplateService: failed to resolve tpfwb-mail-config page id', [
                     'error' => $e->getMessage(),
                 ]);
                 $this->pageId = null;

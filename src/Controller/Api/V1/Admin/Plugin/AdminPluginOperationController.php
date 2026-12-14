@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Request;
  * The list/get endpoints power the admin "Operation history" tab.
  * `rollback` re-applies the operation's snapshot to undo an install
  * or update. `cancel` clears a stuck operation row (mirrors the
- * `selfhelp:plugin:cancel-operation` CLI command).
+ * `tpfwb:plugin:cancel-operation` CLI command).
  */
 final class AdminPluginOperationController extends AbstractController
 {

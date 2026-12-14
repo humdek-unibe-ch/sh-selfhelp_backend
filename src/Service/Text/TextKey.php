@@ -41,7 +41,7 @@ final class TextKey
      * The part of a key that comes from a person's value, such as an option's `value`: RFC 3986 unreserved characters
      * (`A-Za-z0-9-_~`) stay, every other byte becomes `%XX` with upper-case hex over its UTF-8 bytes, the dot and the
      * percent sign included (`a.b` -> `a%2Eb`, `a%2Eb` -> `a%252Eb`, `ä` -> `%C3%A4`). So a segment holds no dot and the
-     * dots of a key always separate segments. `@selfhelp/shared` has the same function (`encodeTextKeySegment`); both
+     * dots of a key always separate segments. `@tpfwb/shared` has the same function (`encodeTextKeySegment`); both
      * run `tests/fixtures/text-store/key-encoding.json`.
      */
     public static function segment(string $value): string

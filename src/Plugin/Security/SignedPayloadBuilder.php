@@ -13,7 +13,7 @@ namespace App\Plugin\Security;
  * Builds the canonical JSON document that is signed by the publisher
  * (CI workflow) and verified by the host. Output MUST be byte-identical
  * between this PHP implementation and the Node CLI shipped in
- * sh2-plugin-registry/scripts/sign.mjs.
+ * tpfwb-registry/scripts/sign.mjs.
  *
  * Canonicalisation rules:
  *
@@ -32,7 +32,7 @@ namespace App\Plugin\Security;
  *   - composer        ({package, version, repository?})
  *   - runtime         ({entrypointUrl, stylesheetUrl?, format, integrity?, stylesheetIntegrity?})
  *   - checksums       ({frontendEsm, frontendCss?})
- *   - compatibility   ({selfhelp, php?, node?, react?, reactNative?, expoSdk?})
+ *   - compatibility   ({tpfwb, php?, node?, react?, reactNative?, expoSdk?})
  *   - archive         (REQUIRED)
  *                     ({mode: "connected"|"standalone",
  *                       backend?: {included: bool, path: string, installMode: string, packageHash: "sha256-..."}})
@@ -139,7 +139,7 @@ final class SignedPayloadBuilder
             throw new \InvalidArgumentException('SignedPayloadBuilder: "compatibility" must be an object.');
         }
         $compatOut = [
-            'selfhelp' => $this->requireString($compat, 'selfhelp', 'compatibility.selfhelp'),
+            'tpfwb' => $this->requireString($compat, 'tpfwb', 'compatibility.tpfwb'),
         ];
         foreach (['php', 'node', 'react', 'reactNative', 'expoSdk'] as $opt) {
             if (isset($compat[$opt]) && is_string($compat[$opt]) && $compat[$opt] !== '') {

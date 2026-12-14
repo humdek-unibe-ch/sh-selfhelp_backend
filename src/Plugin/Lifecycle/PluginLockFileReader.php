@@ -11,7 +11,7 @@ declare(strict_types=1);
 namespace App\Plugin\Lifecycle;
 
 /**
- * Reads `selfhelp.plugins.lock.json` from the project root.
+ * Reads `tpfwb.plugins.lock.json` from the project root.
  *
  * Returns `null` when the file does not exist (fresh install, no
  * plugins yet). Returns a `PluginLockFile` DTO when present. Reading
@@ -27,7 +27,7 @@ final class PluginLockFileReader
 
     public function getLockFilePath(): string
     {
-        return rtrim($this->projectDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'selfhelp.plugins.lock.json';
+        return rtrim($this->projectDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'tpfwb.plugins.lock.json';
     }
 
     public function exists(): bool

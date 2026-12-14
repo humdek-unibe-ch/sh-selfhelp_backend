@@ -279,7 +279,7 @@ class PageFieldService extends BaseService
      */
     private function assertCmsDefaultLanguageExists(Page $page, array $fields): void
     {
-        if ($page->getKeyword() !== CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD) {
+        if ($page->getKeyword() !== CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD) {
             return;
         }
 

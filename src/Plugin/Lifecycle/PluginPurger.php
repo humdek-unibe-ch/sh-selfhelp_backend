@@ -122,7 +122,7 @@ final class PluginPurger
      * row, takes the per-plugin lock, and dispatches `PurgePluginMessage`
      * onto the `plugin_ops` transport, returning immediately. The worker
      * (`PurgePluginHandler`) runs `composer remove` for dev/trusted modes,
-     * or writes a managed-mode runbook the SelfHelp Manager drains; either
+     * or writes a managed-mode runbook the TPF Workbench Manager drains; either
      * path ends in {@see finalize()}, which does the destructive DB work.
      *
      * The destructive teardown therefore NEVER runs inside the admin HTTP
@@ -191,7 +191,7 @@ final class PluginPurger
 
     /**
      * Stage 2 — the destructive teardown, invoked by `PurgePluginHandler`
-     * (dev/trusted) or `selfhelp:plugin:run-operation` (managed) AFTER
+     * (dev/trusted) or `tpfwb:plugin:run-operation` (managed) AFTER
      * `composer remove` has already run. Drops plugin-owned tables, deletes
      * `id_plugins`-tagged rows, forgets the plugin's migration versions,
      * removes the `plugins` row, regenerates artefacts, and fires

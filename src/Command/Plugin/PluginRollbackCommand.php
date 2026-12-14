@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:rollback',
+    name: 'tpfwb:plugin:rollback',
     description: 'Roll back a failed plugin operation (file/config only — never auto-rolls back DB migrations).',
 )]
 final class PluginRollbackCommand extends Command

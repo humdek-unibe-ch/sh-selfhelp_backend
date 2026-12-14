@@ -14,7 +14,7 @@ namespace App\Plugin\Registry\Unified;
  * registry index via `RegistryIndex::core[].releaseUrl`.
  *
  * Trust boundary (resolved audit finding #9):
- *   - The **SelfHelp Manager** is the FINAL trusted verifier for core releases.
+ *   - The **TPF Workbench Manager** is the FINAL trusted verifier for core releases.
  *     Before it pulls + runs any Docker image it resolves this document,
  *     verifies the Ed25519 signature against its trusted keys AND verifies each
  *     image `digest` at pull time.
@@ -26,12 +26,12 @@ namespace App\Plugin\Registry\Unified;
  *     still verifies the signature so a tampered advisory cannot mislead the
  *     operator — but that verification does not replace the Manager's.
  *
- * Mirrors the shared `CoreRelease` TypeScript interface (`@selfhelp/shared`
+ * Mirrors the shared `CoreRelease` TypeScript interface (`@tpfwb/shared`
  * `distribution.ts`) and the Manager Zod schema.
  */
 final class CoreRelease
 {
-    public const KIND = 'selfhelp-core-release';
+    public const KIND = 'tpfwb-core-release';
 
     /**
      * @param array<string,mixed> $raw

@@ -13,12 +13,12 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
- * Validates and extracts a `.shplugin` upload into a staging dir under
+ * Validates and extracts a `.tpfwbplugin` upload into a staging dir under
  * `var/plugins/<id>-<version>/staging/`.
  *
  * Hardening:
  *
- *   - Refuses non-`.shplugin` extensions and oversized files.
+ *   - Refuses non-`.tpfwbplugin` extensions and oversized files.
  *   - Confirms ZIP magic-bytes ("PK\x03\x04") before opening.
  *   - Enforces zip-slip protection: absolute paths and `..` segments
  *     in zip entries are rejected.
@@ -182,9 +182,9 @@ final class PluginArchiveExtractor
     private function assertUploadValid(UploadedFile $file): void
     {
         $name = $file->getClientOriginalName();
-        if (!str_ends_with(strtolower($name), '.shplugin')) {
+        if (!str_ends_with(strtolower($name), '.tpfwbplugin')) {
             throw new PluginArchiveException(sprintf(
-                'Uploaded file "%s" does not have a .shplugin extension.',
+                'Uploaded file "%s" does not have a .tpfwbplugin extension.',
                 $name,
             ));
         }
@@ -197,7 +197,7 @@ final class PluginArchiveExtractor
         }
         if ($size > $this->maxBytes) {
             throw new PluginArchiveException(sprintf(
-                'Uploaded archive is %d bytes; the maximum allowed is %d. Override with SELFHELP_PLUGIN_ARCHIVE_MAX_BYTES.',
+                'Uploaded archive is %d bytes; the maximum allowed is %d. Override with TPFWB_PLUGIN_ARCHIVE_MAX_BYTES.',
                 $size,
                 $this->maxBytes,
             ));
@@ -264,7 +264,7 @@ final class PluginArchiveExtractor
             return;
         }
         throw new PluginArchiveException(sprintf(
-            'Archive entry "%s" is outside the supported .shplugin layout. '
+            'Archive entry "%s" is outside the supported .tpfwbplugin layout. '
             . 'Files must live under artifacts/ or backend/ (or be one of: %s).',
             $name,
             implode(', ', self::ALLOWED_TOP_LEVEL_FILES),

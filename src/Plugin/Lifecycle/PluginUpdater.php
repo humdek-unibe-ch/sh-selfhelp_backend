@@ -41,7 +41,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *   - `request()` validates compatibility/version-diff/capabilities and
  *     dispatches `UpdatePluginMessage` so the Messenger worker can run
  *     `composer require <package>:<newVersion>` and promote any new
- *     `.shplugin` artifacts.
+ *     `.tpfwbplugin` artifacts.
  *   - `finalize()` persists the updated plugin row, regenerates the
  *     bundles file, refreshes the lock file, and dispatches
  *     `PluginUpdatedEvent`.

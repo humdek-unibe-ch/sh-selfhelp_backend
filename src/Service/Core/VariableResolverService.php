@@ -135,7 +135,7 @@ class VariableResolverService
         }
 
         $variables['user_id'] = $currentUser ? $currentUser->getId() : '';
-        $variables['project_name'] = 'SelfHelp'; // Default project name
+        $variables['project_name'] = 'TPF Workbench'; // Default project name
 
         // Add global variables if requested
         if ($includeGlobalVars) {

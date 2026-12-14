@@ -143,9 +143,9 @@ final class PluginInstaller
                     'archiveStagingDir' => $resolved->archiveStagingDir,
                     // archiveMode + archiveBackendDir are needed by the
                     // managed-mode runbook so a CI operator setting up
-                    // a Composer path repo for a standalone .shplugin
+                    // a Composer path repo for a standalone .tpfwbplugin
                     // knows where to point it. Including both in the
-                    // snapshot lets selfhelp:plugin:run-operation
+                    // snapshot lets tpfwb:plugin:run-operation
                     // re-render the runbook for the operator after the
                     // initial worker run.
                     'archiveMode' => $resolved->archiveMode,
@@ -195,7 +195,7 @@ final class PluginInstaller
         $this->recorder->markRunning($operation, 'Finalizing plugin install');
 
         // Bundle-class-existence gate. The orchestrator is about to
-        // regenerate `config/selfhelp_plugin_bundles.php`. If the bundle
+        // regenerate `config/tpfwb_plugin_bundles.php`. If the bundle
         // class is not autoloadable yet (because composer never ran),
         // `kernel->registerBundles()` will fatal-error on the next
         // request. This is now a defensive assert — the Messenger
@@ -243,7 +243,7 @@ final class PluginInstaller
                 // signing key id, requested external hosts, and the declared
                 // dataAccess lists on the Installed tab before flipping
                 // `enabled = 1`. The admin UI's "Install plugin" modal
-                // chains a `selfhelp:plugin:enable` call when its "Enable
+                // chains a `tpfwb:plugin:enable` call when its "Enable
                 // plugin after install" switch is on (default ON);
                 // development fast-paths (e.g. SurveyJS's
                 // `install-local.mjs --symlink`) call the enable command
@@ -386,7 +386,7 @@ final class PluginInstaller
             return $runtime;
         }
 
-        // Development fast-paths (`selfhelp:plugin:install <local plugin.json>`
+        // Development fast-paths (`tpfwb:plugin:install <local plugin.json>`
         // and SurveyJS' `install-local.mjs --symlink`) come through the
         // paste resolver and should keep using the Vite dev server.
         if ($operation->getInstallMode() === Plugin::INSTALL_MODE_DEVELOPMENT

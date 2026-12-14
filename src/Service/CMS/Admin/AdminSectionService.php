@@ -494,7 +494,7 @@ class AdminSectionService extends BaseService
      * Export all sections of a given page (including all nested sections) as a section bundle
      * 
      * @param int $page_id The ID of the page to export sections from
-     * @return array<string, mixed> the `selfhelp/section-bundle` with the nodes of all page sections in `sections`
+     * @return array<string, mixed> the `tpfwb/section-bundle` with the nodes of all page sections in `sections`
      * @throws ServiceException If page not found or access denied
      */
     public function exportPageSections(int $page_id): array
@@ -507,7 +507,7 @@ class AdminSectionService extends BaseService
      * 
      * @param int $page_id The ID of the page containing the section
      * @param int $section_id The ID of the section to export
-     * @return array<string, mixed> the `selfhelp/section-bundle` with the section and its children in `sections`
+     * @return array<string, mixed> the `tpfwb/section-bundle` with the section and its children in `sections`
      * @throws ServiceException If section not found or access denied
      */
     public function exportSection(int $page_id, int $section_id): array

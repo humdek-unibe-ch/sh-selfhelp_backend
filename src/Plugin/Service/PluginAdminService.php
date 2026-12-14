@@ -369,7 +369,7 @@ final class PluginAdminService extends BaseService
     /**
      * The install payload for ONE unified release version: carries the
      * `releaseUrl` so {@see resolveSource()} resolves the signed
-     * `PluginRelease` -> `.shplugin` and installs through the archive path.
+     * `PluginRelease` -> `.tpfwbplugin` and installs through the archive path.
      *
      * @return array<string,mixed>
      */
@@ -434,7 +434,7 @@ final class PluginAdminService extends BaseService
             $response = $this->httpClient->request('GET', $url, [
                 'headers' => [
                     'Accept' => 'application/json',
-                    'User-Agent' => 'SelfHelp-Plugin-Manager/1.0',
+                    'User-Agent' => 'TPF Workbench-Plugin-Manager/1.0',
                 ],
                 'timeout' => 10,
             ]);
@@ -603,7 +603,7 @@ final class PluginAdminService extends BaseService
      *
      * If the resolved plugin is already installed, transparently routes
      * the request through the updater instead of failing with a 409.
-     * This lets admins drop a `.shplugin` (or pick a registry entry) of
+     * This lets admins drop a `.tpfwbplugin` (or pick a registry entry) of
      * a newer version without having to switch tabs between "Install"
      * and "Update".
      *
@@ -746,7 +746,7 @@ final class PluginAdminService extends BaseService
     }
 
     /**
-     * Pre-install inspection for `.shplugin` uploads. Extracts +
+     * Pre-install inspection for `.tpfwbplugin` uploads. Extracts +
      * validates the archive without dispatching any operation so the
      * frontend can show a preview card (manifest, compatibility,
      * capabilities, signature, errors).
@@ -754,7 +754,7 @@ final class PluginAdminService extends BaseService
      * Returns structured data even when validation fails so the UI can
      * show a "cannot install — here is why" panel without surfacing a
      * generic 500. Hard, non-recoverable failures (e.g. the upload is
-     * not a .shplugin archive at all, or the staging dir cannot be
+     * not a .tpfwbplugin archive at all, or the staging dir cannot be
      * created) propagate as exceptions so the existing API error
      * envelope catches them.
      *
@@ -762,7 +762,7 @@ final class PluginAdminService extends BaseService
      *      Optional per-request override forwarded from the controller's
      *      `trustedKeyId` + `trustedKeyBase64` multipart fields. Lets
      *      an operator inspect an archive signed by a publisher whose
-     *      key isn't in `SELFHELP_PLUGIN_TRUSTED_KEYS` yet, without
+     *      key isn't in `TPFWB_PLUGIN_TRUSTED_KEYS` yet, without
      *      mutating env / lock files. Env keys win on duplicate keyIds.
      *
      * @return array{
@@ -800,7 +800,7 @@ final class PluginAdminService extends BaseService
                 $entry = $this->asAssocArray($input['registryEntry']);
                 $sourceName = isset($input['sourceName']) ? $this->asString($input['sourceName']) : 'registry';
                 // The entry carries a `releaseUrl` -> follow the signed
-                // PluginRelease, download + checksum-verify the .shplugin,
+                // PluginRelease, download + checksum-verify the .tpfwbplugin,
                 // and install it through the archive trust path.
                 $releaseUrl = isset($entry['releaseUrl']) && is_string($entry['releaseUrl']) ? $entry['releaseUrl'] : '';
                 if ($releaseUrl === '') {
@@ -955,7 +955,7 @@ final class PluginAdminService extends BaseService
 
     /**
      * Force-cancel a stuck plugin operation. Mirrors
-     * `selfhelp:plugin:cancel-operation` so admins do not have to
+     * `tpfwb:plugin:cancel-operation` so admins do not have to
      * drop to a shell when a Messenger worker died mid-operation.
      *
      * Only operations in REQUESTED or RUNNING are eligible — any
@@ -1190,8 +1190,8 @@ final class PluginAdminService extends BaseService
     }
 
     /**
-     * SemVer of the host CMS. Sourced from the `selfhelp.cms_version`
-     * Symfony parameter, which itself reads `SELFHELP_CMS_VERSION`
+     * SemVer of the host CMS. Sourced from the `tpfwb.cms_version`
+     * Symfony parameter, which itself reads `TPFWB_CMS_VERSION`
      * (default `0.1.0`). Used by the plugin compatibility check
      * and exposed on the public manifest endpoint so the frontend
      * runtime can show drift warnings.
@@ -1204,7 +1204,7 @@ final class PluginAdminService extends BaseService
     /**
      * Host plugin API version. Counterpart to a plugin's
      * `pluginApiVersion` in `plugin.json`. Bumped in lock step with
-     * the shared `@selfhelp/shared/plugin-sdk#PLUGIN_API_VERSION`
+     * the shared `@tpfwb/shared/plugin-sdk#PLUGIN_API_VERSION`
      * constant whenever the SDK ships a breaking change.
      */
     public function getSdkApiVersion(): string

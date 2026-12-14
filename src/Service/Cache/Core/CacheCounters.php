@@ -28,7 +28,7 @@ final class CacheCounters
      */
     public function __construct(
         private readonly LoggerInterface $logger,
-        #[Autowire(param: 'selfhelp.cache_counters.prefix')]
+        #[Autowire(param: 'tpfwb.cache_counters.prefix')]
         private readonly string $prefix,
         #[Autowire(service: 'cache.default_redis_provider')]
         private readonly ?object $redis = null,

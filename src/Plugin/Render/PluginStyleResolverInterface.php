@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 /**
  * A plugin's per-request answer for one style of a page (contract C6).
  *
- * A service that implements it is tagged `selfhelp.plugin.style_resolver`
+ * A service that implements it is tagged `tpfwb.plugin.style_resolver`
  * automatically. The host registry calls {@see resolve()} after the page
  * cache, for every section of that style that is still on the page after
  * conditions, and only when an **enabled** plugin declares the style in its
@@ -29,7 +29,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 interface PluginStyleResolverInterface
 {
     /** The container tag the registry collects. */
-    public const TAG = 'selfhelp.plugin.style_resolver';
+    public const TAG = 'tpfwb.plugin.style_resolver';
 
     /** The style name this resolver fills (a style the plugin's manifest declares). */
     public function styleName(): string;

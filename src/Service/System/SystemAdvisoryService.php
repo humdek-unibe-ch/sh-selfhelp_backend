@@ -25,7 +25,7 @@ use App\Repository\Plugin\PluginRepository;
  * advisories" instead of blocking.
  *
  * Matching reuses {@see SemverHelper} (the same narrow range semantics the
- * plugin layer and `@selfhelp/shared` already agree on) — no new dependency.
+ * plugin layer and `@tpfwb/shared` already agree on) — no new dependency.
  */
 final class SystemAdvisoryService
 {
@@ -96,8 +96,8 @@ final class SystemAdvisoryService
     private function installedComponents(): array
     {
         $components = [
-            ['kind' => 'core', 'id' => 'selfhelp-core', 'version' => $this->instance->getCmsVersion()],
-            ['kind' => 'frontend', 'id' => 'selfhelp-frontend', 'version' => $this->instance->getFrontendVersion()],
+            ['kind' => 'core', 'id' => 'tpfwb-core', 'version' => $this->instance->getCmsVersion()],
+            ['kind' => 'frontend', 'id' => 'tpfwb-frontend', 'version' => $this->instance->getFrontendVersion()],
         ];
 
         foreach ($this->pluginRepository->findAllOrderedByName() as $plugin) {

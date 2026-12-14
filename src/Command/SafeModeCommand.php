@@ -21,20 +21,20 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Canonical system safe-mode toggle.
  *
- * Safe mode boots SelfHelp with core bundles only — no plugin bundles, event
+ * Safe mode boots TPF Workbench with core bundles only — no plugin bundles, event
  * subscribers, scheduled-job handlers or routes load. It is the recovery switch
  * for a broken/incompatible plugin after an update.
  *
  * Safe mode is driven by {@see PluginAdminService} ->
  * {@see \App\Plugin\Lifecycle\PluginSafeMode}, which writes
  * `var/plugin_safe_mode.lock` so the gate survives restarts. The
- * `SELFHELP_DISABLE_PLUGINS` env hard switch is the primary gate and always
+ * `TPFWB_DISABLE_PLUGINS` env hard switch is the primary gate and always
  * wins: `--disable` cannot clear an env-forced safe mode (the command reports
  * that).
  */
 #[AsCommand(
-    name: 'selfhelp:safe-mode',
-    description: 'Enable/disable system safe mode (boots SelfHelp with core bundles only — no plugins).',
+    name: 'tpfwb:safe-mode',
+    description: 'Enable/disable system safe mode (boots TPF Workbench with core bundles only — no plugins).',
 )]
 final class SafeModeCommand extends Command
 {
@@ -61,7 +61,7 @@ final class SafeModeCommand extends Command
             $io->info(sprintf(
                 'Safe mode is currently %s%s.',
                 ($this->pluginAdminService->isSafeModeOn() || $forcedByEnv) ? 'ENABLED' : 'disabled',
-                $forcedByEnv ? ' (forced by SELFHELP_DISABLE_PLUGINS)' : '',
+                $forcedByEnv ? ' (forced by TPFWB_DISABLE_PLUGINS)' : '',
             ));
 
             return Command::SUCCESS;
@@ -81,7 +81,7 @@ final class SafeModeCommand extends Command
 
         $this->pluginAdminService->safeModeDisable();
         if ($forcedByEnv) {
-            $io->warning('Safe-mode lock removed, but SELFHELP_DISABLE_PLUGINS still forces safe mode on. Clear it in the instance .env.');
+            $io->warning('Safe-mode lock removed, but TPFWB_DISABLE_PLUGINS still forces safe mode on. Clear it in the instance .env.');
 
             return Command::SUCCESS;
         }
@@ -96,7 +96,7 @@ final class SafeModeCommand extends Command
      */
     private function isForcedByEnv(): bool
     {
-        $raw = $_ENV['SELFHELP_DISABLE_PLUGINS'] ?? $_SERVER['SELFHELP_DISABLE_PLUGINS'] ?? 'false';
+        $raw = $_ENV['TPFWB_DISABLE_PLUGINS'] ?? $_SERVER['TPFWB_DISABLE_PLUGINS'] ?? 'false';
 
         return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
     }

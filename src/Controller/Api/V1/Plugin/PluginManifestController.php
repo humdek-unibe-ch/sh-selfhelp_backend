@@ -71,14 +71,14 @@ final class PluginManifestController extends AbstractController
                         }
                     }
                 }
-                // Echo the compatibility ranges so the SelfHelp Manager preflight
+                // Echo the compatibility ranges so the TPF Workbench Manager preflight
                 // can gate the plugin's mobile package against the selected
                 // mobile-preview image's `mobileRendererVersion` (compatibility.mobile),
                 // alongside the existing reactNative/expoSdk axes.
                 $compatibility = [];
                 $rawCompatibility = $manifestArray['compatibility'] ?? null;
                 if (is_array($rawCompatibility)) {
-                    foreach (['selfhelp', 'php', 'node', 'react', 'reactNative', 'expoSdk', 'mobile'] as $key) {
+                    foreach (['tpfwb', 'php', 'node', 'react', 'reactNative', 'expoSdk', 'mobile'] as $key) {
                         $value = $rawCompatibility[$key] ?? null;
                         if (is_string($value) && $value !== '') {
                             $compatibility[$key] = $value;

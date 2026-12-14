@@ -87,12 +87,12 @@ final class PluginRollbacker
                 if (($rollback['restoreLockFile'] ?? false) && array_key_exists('lockFileBefore', $snapshots)) {
                     $lockFileBefore = $snapshots['lockFileBefore'];
                     $this->lockFileWriter->restore(is_array($lockFileBefore) ? $lockFileBefore : null);
-                    $this->recorder->appendLog($rollbackOp, 'Restored selfhelp.plugins.lock.json');
+                    $this->recorder->appendLog($rollbackOp, 'Restored tpfwb.plugins.lock.json');
                 }
 
                 if ($rollback['regenerateBundles'] ?? false) {
                     $this->bundlesWriter->regenerate();
-                    $this->recorder->appendLog($rollbackOp, 'Regenerated config/selfhelp_plugin_bundles.php');
+                    $this->recorder->appendLog($rollbackOp, 'Regenerated config/tpfwb_plugin_bundles.php');
                 }
 
                 $this->registry->invalidate();

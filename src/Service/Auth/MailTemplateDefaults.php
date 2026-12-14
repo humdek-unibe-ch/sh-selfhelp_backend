@@ -11,16 +11,16 @@ namespace App\Service\Auth;
 
 /**
  * The constants of the mail subsystem: the default sender (from email, from name, reply-to, HTML), the mail types,
- * the `sh-mail-config` page with the editor metadata of its four sender properties.
+ * the `tpfwb-mail-config` page with the editor metadata of its four sender properties.
  *
  * The subject and body of every type are system texts (`config/texts/mail.yaml`, keys `mail.<type>.subject` and
  * `mail.<type>.body`), read by {@see MailTemplateService}.
  */
 final class MailTemplateDefaults
 {
-    public const FROM_EMAIL = 'selfhelp@unibe.ch';
-    public const FROM_NAME = 'SelfHelp Platform';
-    public const REPLY_TO = 'selfhelp@unibe.ch';
+    public const FROM_EMAIL = 'tpfwb@unibe.ch';
+    public const FROM_NAME = 'TPF Workbench Platform';
+    public const REPLY_TO = 'tpfwb@unibe.ch';
     public const IS_HTML = true;
 
     public const TYPE_2FA = 'mail_2fa';
@@ -37,7 +37,7 @@ final class MailTemplateDefaults
         self::TYPE_PASSWORD_CHANGED,
     ];
 
-    public const PAGE_KEYWORD = 'sh-mail-config';
+    public const PAGE_KEYWORD = 'tpfwb-mail-config';
     public const PAGE_TYPE = 'mail_config';
 
     /**

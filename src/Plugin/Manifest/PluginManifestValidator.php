@@ -55,13 +55,13 @@ use JsonSchema\Validator;
 final class PluginManifestValidator
 {
     /** First plugin API version that knows the keys of contracts C2, C22, C24 and C25. */
-    private const HOOKS_API_VERSION = '0.2.0';
+    private const HOOKS_API_VERSION = '0.1.0';
 
     /** The plugin API that added `security.requestHeaders`. */
-    private const REQUEST_HEADERS_API_VERSION = '0.4.0';
+    private const REQUEST_HEADERS_API_VERSION = '0.1.0';
 
     /** The plugin API version that added `texts` and `settings[].translatable`. */
-    private const TEXTS_API_VERSION = '0.6.0';
+    private const TEXTS_API_VERSION = '0.1.0';
 
     /**
      * Headers a plugin may not let through CORS: the core's own (the allow-list in
@@ -251,7 +251,7 @@ final class PluginManifestValidator
         $compatibility = $data['compatibility'] ?? null;
         if (is_array($compatibility)) {
             if (array_key_exists('core', $compatibility)) {
-                $errors[] = '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.selfhelp`.';
+                $errors[] = '[compatibility.core] is the key of a registry release document, not of a manifest; declare the core range as `compatibility.tpfwb`.';
             }
             if (array_key_exists('pluginApi', $compatibility)) {
                 $errors[] = '[compatibility.pluginApi] is the key of a registry release document, not of a manifest; declare the plugin API version as the top-level `pluginApiVersion`.';

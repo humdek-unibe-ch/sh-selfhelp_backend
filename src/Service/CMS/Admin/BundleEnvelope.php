@@ -15,8 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The envelope every bundle has: `{ format, version, exported_at, core_version, <payload members> }`.
  *
- * A page bundle (`selfhelp/page-bundle`, members `pages`, `cms_app`, `data_tables`) and a section bundle
- * (`selfhelp/section-bundle`, member `sections`) share it. The import refuses another `format` (`400 bundle_format`,
+ * A page bundle (`tpfwb/page-bundle`, members `pages`, `cms_app`, `data_tables`) and a section bundle
+ * (`tpfwb/section-bundle`, member `sections`) share it. The import refuses another `format` (`400 bundle_format`,
  * naming the expected one) and any `version` but {@see self::VERSION} (`400 bundle_version`). There is no path for an
  * older bundle and none for a bare array of sections: they are refused, so a bundle is read in one shape only.
  */
@@ -25,11 +25,11 @@ final class BundleEnvelope
     /** The only version this core exports and imports. */
     public const VERSION = '3.0';
 
-    public const FORMAT_PAGE = 'selfhelp/page-bundle';
-    public const FORMAT_SECTION = 'selfhelp/section-bundle';
-    public const FORMAT_NAVIGATION = 'selfhelp/navigation-bundle';
-    public const FORMAT_ASSET = 'selfhelp/asset-bundle';
-    public const FORMAT_ACTION = 'selfhelp/action-bundle';
+    public const FORMAT_PAGE = 'tpfwb/page-bundle';
+    public const FORMAT_SECTION = 'tpfwb/section-bundle';
+    public const FORMAT_NAVIGATION = 'tpfwb/navigation-bundle';
+    public const FORMAT_ASSET = 'tpfwb/asset-bundle';
+    public const FORMAT_ACTION = 'tpfwb/action-bundle';
 
     /** The answer code of a bundle of another kind, or of no bundle at all (a bare list). */
     public const CODE_FORMAT = 'bundle_format';

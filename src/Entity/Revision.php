@@ -106,7 +106,7 @@ class Revision
     #[ORM\JoinColumn(name: 'id_scheduled_jobs', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?ScheduledJob $scheduledJob = null;
 
-    /** The software that wrote it: `core@<selfhelp.cms_version>` or `plugin:<id>@<semver>` (F289). */
+    /** The software that wrote it: `core@<tpfwb.cms_version>` or `plugin:<id>@<semver>` (F289). */
     #[ORM\Column(name: 'writer', type: Types::STRING, length: 191)]
     private string $writer = '';
 

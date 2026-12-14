@@ -61,7 +61,7 @@ class AdminActionController extends AbstractController
     }
 
     /**
-     * Export actions as one action bundle (`selfhelp/action-bundle` 3.0): the actions named in `?ids=1,2`, each with its
+     * Export actions as one action bundle (`tpfwb/action-bundle` 3.0): the actions named in `?ids=1,2`, each with its
      * config, its texts and references to the groups, tables and assets it names. The caller must be allowed to read each.
      * @route /admin/actions/export
      * @method GET

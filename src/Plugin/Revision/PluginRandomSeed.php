@@ -20,7 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class PluginRandomSeed implements PluginRandomSeedInterface
 {
     /** The purpose the key is derived for; changing it changes every seed, so it is part of the algorithm. */
-    private const KEY_PURPOSE = 'selfhelp.plugin.random-seed.v1';
+    private const KEY_PURPOSE = 'tpfwb.plugin.random-seed.v1';
 
     private readonly string $key;
 

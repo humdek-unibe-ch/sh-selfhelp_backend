@@ -18,11 +18,11 @@ use App\Service\System\SystemInstanceService;
 use App\Service\Text\TextKey;
 
 /**
- * The action bundle (`selfhelp/action-bundle`, version 3.0): actions with their config, their texts and references to
+ * The action bundle (`tpfwb/action-bundle`, version 3.0): actions with their config, their texts and references to
  * the things of an install they name (decided 2026-12-09, F510).
  *
  * ```json
- * { "format": "selfhelp/action-bundle", "version": "3.0", "exported_at": "...", "core_version": "...",
+ * { "format": "tpfwb/action-bundle", "version": "3.0", "exported_at": "...", "core_version": "...",
  *   "actions": [ { "name": "Welcome mail", "trigger": "finished", "table": "@table:diary",
  *                  "trigger_config": { }, "config": { "blocks": [ ... ] },
  *                  "texts": { "block_<key>.job_<key>.notification.subject": { "de-CH": "...", "en-GB": "..." } } } ] }

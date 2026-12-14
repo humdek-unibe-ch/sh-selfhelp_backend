@@ -19,7 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
-    name: 'selfhelp:plugin:uninstall',
+    name: 'tpfwb:plugin:uninstall',
     description: 'Uninstall a plugin (packages removed; data preserved).',
 )]
 final class PluginUninstallCommand extends Command
@@ -54,12 +54,12 @@ final class PluginUninstallCommand extends Command
         ));
         if ($operation['installMode'] === 'managed') {
             $io->note(sprintf(
-                'Managed mode: the worker recorded a runbook (composer remove). After the operator deploys the change, call selfhelp:plugin:run-operation %d to delete the plugin row + regenerate the lock file.',
+                'Managed mode: the worker recorded a runbook (composer remove). After the operator deploys the change, call tpfwb:plugin:run-operation %d to delete the plugin row + regenerate the lock file.',
                 (int) $operation['id'],
             ));
         } else {
             $io->note(sprintf(
-                'The Messenger worker is now running composer remove + finalize for operation #%d. Monitor with `selfhelp:plugin:status` or the Mercure stream.',
+                'The Messenger worker is now running composer remove + finalize for operation #%d. Monitor with `tpfwb:plugin:status` or the Mercure stream.',
                 (int) $operation['id'],
             ));
         }

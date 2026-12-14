@@ -28,7 +28,7 @@ use Symfony\Component\Mercure\Update;
  *
  *   key: `survey-response`
  *   topicParams: `['survey' => 123]`
- *   → `https://selfhelp.app/plugin/sh2-shp-survey-js/survey-response/survey/123`
+ *   → `https://tpfwb.app/plugin/tpfwb-pl-survey_js/survey-response/survey/123`
  *
  * Audience `user` (contract C18): the update goes to one user. The caller passes
  * `topicParams: ['userId' => <positive id>]` and nothing else; the topic is

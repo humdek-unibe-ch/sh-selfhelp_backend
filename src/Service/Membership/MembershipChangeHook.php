@@ -26,7 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 #[AutoconfigureTag(MembershipChangeHook::TAG)]
 interface MembershipChangeHook
 {
-    public const TAG = 'selfhelp.membership_change_hook';
+    public const TAG = 'tpfwb.membership_change_hook';
 
     /** Groups or roles of a user changed. */
     public function onChanged(MembershipChanged $event): void;

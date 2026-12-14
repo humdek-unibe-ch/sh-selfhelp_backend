@@ -22,11 +22,11 @@ use Symfony\Component\HttpFoundation\Response;
  * Re-syncs the host's generated artifacts to the current state of the
  * `plugins` table:
  *
- *   - regenerates `config/selfhelp_plugin_bundles.php`,
- *   - rewrites `selfhelp.plugins.lock.json` for every enabled plugin,
+ *   - regenerates `config/tpfwb_plugin_bundles.php`,
+ *   - rewrites `tpfwb.plugins.lock.json` for every enabled plugin,
  *   - invalidates plugin / route / style / permission / lookup caches.
  *
- * Used by `selfhelp:plugin:repair` and called automatically when the
+ * Used by `tpfwb:plugin:repair` and called automatically when the
  * doctor command detects drift.
  */
 final class PluginRepairer

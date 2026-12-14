@@ -267,7 +267,7 @@ class AdminUserService extends BaseService
      *
      * This is the GDPR "erase what I produced, keep the (inactive) account"
      * path — deliberately not deleteUser(). Restores the behaviour of the
-     * SelfHelp v1 UserModel::clean_user_data().
+     * TPF Workbench v1 UserModel::clean_user_data().
      *
      * The erasure itself is {@see UserDataCleanerService} (the same function
      * deleteUser() and the self-service account deletion call). Scope decisions:

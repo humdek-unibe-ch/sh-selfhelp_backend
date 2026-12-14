@@ -13,7 +13,7 @@ namespace App\Plugin\Registry\Unified;
  * A signed, Docker-based **mobile-preview** release document referenced from the
  * unified registry index via `RegistryIndex::mobilePreview[].releaseUrl`.
  *
- * The `selfhelp-mobile-preview` web image is an OPTIONAL, stateless front door
+ * The `tpfwb-mobile-preview` web image is an OPTIONAL, stateless front door
  * (an Expo web export plus a thin `/cms-api` proxy to the private backend). It
  * ships INDEPENDENTLY of the core on the mobile repo's own tags, so an instance
  * already on the newest core can still move to a newer compatible preview. The
@@ -22,7 +22,7 @@ namespace App\Plugin\Registry\Unified;
  *     admit the running core version.
  *
  * Trust boundary (mirrors {@see FrontendRelease}):
- *   - The **SelfHelp Manager** is the FINAL trusted verifier. Before it pulls +
+ *   - The **TPF Workbench Manager** is the FINAL trusted verifier. Before it pulls +
  *     runs the preview image it re-resolves this document, verifies the Ed25519
  *     signature against its trusted keys AND verifies the image `digest` at pull
  *     time, and re-runs the per-plugin RN/Expo twin-axis gate.
@@ -32,11 +32,11 @@ namespace App\Plugin\Registry\Unified;
  *     tampered advisory cannot mislead the operator.
  *
  * Mirrors the shared `MobilePreviewRelease` TypeScript interface
- * (`@selfhelp/shared` `distribution.ts`) and the Manager Zod schema.
+ * (`@tpfwb/shared` `distribution.ts`) and the Manager Zod schema.
  */
 final class MobilePreviewRelease
 {
-    public const KIND = 'selfhelp-mobile-preview-release';
+    public const KIND = 'tpfwb-mobile-preview-release';
 
     /**
      * @param array<string,mixed> $raw

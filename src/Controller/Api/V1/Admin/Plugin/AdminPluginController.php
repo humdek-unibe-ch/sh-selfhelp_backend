@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   GET    /cms-api/v1/admin/plugins/available                discover from sources
  *   GET    /cms-api/v1/admin/plugins/{pluginId}               plugin detail
  *   POST   /cms-api/v1/admin/plugins/install                  unified install (registry|url|paste|archive)
- *   POST   /cms-api/v1/admin/plugins/inspect-archive          preview a .shplugin upload
+ *   POST   /cms-api/v1/admin/plugins/inspect-archive          preview a .tpfwbplugin upload
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/update        unified update
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/enable        enable
  *   POST   /cms-api/v1/admin/plugins/{pluginId}/disable       disable
@@ -106,7 +106,7 @@ final class AdminPluginController extends AbstractController
     /**
      * Unified install endpoint. Accepts JSON for `source ∈
      * {registry, url, paste}` and `multipart/form-data` for `source=archive`
-     * (with a `.shplugin` file under `archive`). Dispatches a single
+     * (with a `.tpfwbplugin` file under `archive`). Dispatches a single
      * `InstallPluginMessage` regardless of source.
      *
      * For JSON requests the body is validated against
@@ -141,7 +141,7 @@ final class AdminPluginController extends AbstractController
     }
 
     /**
-     * Pre-install inspection for `.shplugin` uploads. Extracts the
+     * Pre-install inspection for `.tpfwbplugin` uploads. Extracts the
      * archive, verifies its signature + checksums, and returns the
      * manifest + compatibility report for the UI preview. Does NOT
      * dispatch an install operation.
@@ -157,7 +157,7 @@ final class AdminPluginController extends AbstractController
      * override is per-request only; the env-resolved trusted-keys set
      * is left untouched and env keys win on duplicate keyIds. The
      * trust-helper UI in `Admin → Plugins → Install plugin → Upload
-     * .shplugin` populates these fields when the previous inspect
+     * .tpfwbplugin` populates these fields when the previous inspect
      * call returned `signature.unknownKey`.
      *
      * @route /admin/plugins/inspect-archive
