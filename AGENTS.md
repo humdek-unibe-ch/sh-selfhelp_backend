@@ -3,7 +3,7 @@
 Before returning anything print in chat `❤️AGENTS.md` so that we know the rules are used
 
 ## Project Overview
-This repository is the Symfony backend for the SelfHelp platform. It provides CMS/admin APIs, frontend page/content APIs, authentication, permissions, dynamic database-backed routing, asset handling, scheduled jobs, caching, and Mercure-based realtime notifications.
+This repository is the Symfony backend for the TPF Workbench platform. It provides CMS/admin APIs, frontend page/content APIs, authentication, permissions, dynamic database-backed routing, asset handling, scheduled jobs, caching, and Mercure-based realtime notifications.
 
 ## Architecture Snapshot
 - Symfony backend API.
@@ -36,7 +36,7 @@ This repository is the Symfony backend for the SelfHelp platform. It provides CM
 - `src/Routing/ApiRouteLoader.php`: loads database-backed API routes under `/cms-api`.
 - `config/schemas/api/v1`: JSON request/response schemas.
 - `migrations`: Doctrine migration classes.
-- `db`: the SelfHelp 2 seed files `db/seed/<table>.sql`, one per table, loaded by the seed migrations.
+- `db`: the TPF Workbench seed files `db/seed/<table>.sql`, one per table, loaded by the seed migrations.
 - `docs/developer`: architecture, API, auth, database, CMS, workflow, and testing documentation.
 - `tests`: PHPUnit controller, service, unit, and API tests.
 
@@ -53,7 +53,7 @@ If documentation conflicts with implementation, flag the conflict instead of ass
 
 ## Documentation Rules
 
-These rules apply to every documentation change in active SelfHelp2 repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
+These rules apply to every documentation change in active TPF Workbench repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
 
 - Organize documentation by audience and purpose, not by implementation history: `docs/developer/` for technical architecture/workflow docs, `docs/user/` for non-technical feature/admin/operator guides, `docs/reference/` for exact contracts/tables/schemas/API details, `docs/cookbook/` for task recipes, `docs/operations/` for install/deploy/publish/runbooks, and `docs/archive/` for historical notes.
 - Every docs root should have `docs/README.md` as the navigation entrypoint. Tiny repos may keep documentation in the root `README.md` until they need more than one doc. Preserve canonical exceptions such as backend `docs/plugins/` when moving files would break important links; add indexes/status notes first, migrate only after references are updated.
@@ -66,7 +66,7 @@ These rules apply to every documentation change in active SelfHelp2 repositories
 
 ## Style Documentation Rules
 
-CMS styles are a cross-repo contract (backend field seeds + `@selfhelp/shared` types + frontend/mobile renderers). Every style must be documented, and the docs must stay in sync with the code.
+CMS styles are a cross-repo contract (backend field seeds + `@tpfwb/shared` types + frontend/mobile renderers). Every style must be documented, and the docs must stay in sync with the code.
 
 - The canonical reference lives in `docs/reference/styles/`: `index.md` is the catalog of every core style (each row links to its docs), `_conventions.md` documents the fields/Mantine props shared by every style, and `_template.md` is the page structure for a dedicated page. Every page is dual-audience: an **Administrators** view (when/how to use the style) and a **Developers** view (what it maps to and how it renders).
 - Documentation layout: the **auth flow styles** get a dedicated page under `docs/reference/styles/auth/<style>.md` (they carry lots of CMS copy). The **atomic component styles** (layout, typography, media, interactive, forms, composite) are documented in their **per-category page** `docs/reference/styles/<category>.md`, one `## <style>` section each.
@@ -103,17 +103,17 @@ When implementing features that affect multiple repositories:
 ## Version Bump Synchronization (update the version EVERYWHERE, in one change)
 A version bump is a SINGLE atomic change that updates **every** place the version appears in the repo. Bumping one location and leaving another stale ships a self-inconsistent artifact and breaks a CI version gate — never do a partial bump.
 
-- **This repo (core):** when you change the core version, update — to the identical value, in the same change — `selfhelp_cms_version_default` in `config/services.yaml`, the `CHANGELOG.md` entry, and the released `v<version>` git tag; keep `release-manifest.json` `pluginApiVersion` in sync with `config/services.yaml` (CI enforces this) and raise `release-manifest.json` `supports.frontend` whenever the change alters a contract the frontend depends on (see the next section).
-- **Every other repo follows the same discipline** (apply the rule in the repo you are editing, per its own `AGENTS.md`): `package.json` + `package-lock.json` version, any compiled-in version constant (`MANAGER_VERSION`, `MOBILE_RENDERER_VERSION`, `PLUGIN_VERSION`), plugin manifests (`plugin.json` `version` / `backend.composer.version` / `mobile.version` / `compatibility.*`, `composer.json` `version`), bundled-version snapshots/lockfiles (`web-preview/preview-plugins.json`, `selfhelp.plugins.mobile.lock.json`, `selfhelp.plugins.lock.json`), the `CHANGELOG.md`, and any docs "Applies to" / example version — plus the `supports.*` compatibility floors below.
+- **This repo (core):** when you change the core version, update — to the identical value, in the same change — `tpfwb_cms_version_default` in `config/services.yaml`, the `CHANGELOG.md` entry, and the released `v<version>` git tag; keep `release-manifest.json` `pluginApiVersion` in sync with `config/services.yaml` (CI enforces this) and raise `release-manifest.json` `supports.frontend` whenever the change alters a contract the frontend depends on (see the next section).
+- **Every other repo follows the same discipline** (apply the rule in the repo you are editing, per its own `AGENTS.md`): `package.json` + `package-lock.json` version, any compiled-in version constant (`MANAGER_VERSION`, `MOBILE_RENDERER_VERSION`, `PLUGIN_VERSION`), plugin manifests (`plugin.json` `version` / `backend.composer.version` / `mobile.version` / `compatibility.*`, `composer.json` `version`), bundled-version snapshots/lockfiles (`web-preview/preview-plugins.json`, `tpfwb.plugins.mobile.lock.json`, `tpfwb.plugins.lock.json`), the `CHANGELOG.md`, and any docs "Applies to" / example version — plus the `supports.*` compatibility floors below.
 - After a bump, run the repo's version gate (`composer …` / `npm run version:check`) and grep the old version string to prove nothing stale remains.
 
 ## Cross-Repo Version Compatibility (frontend ⇄ backend)
 Frontend and backend are released and deployed independently, so a feature that couples them can land an **incompatible pair** on an instance unless the version contract is updated. **Whenever a change makes the frontend depend on a backend feature (or makes the backend require frontend behavior) — a new / changed / removed `/cms-api` route, response field, permission, or behavior — you MUST update the compatibility declarations in the SAME change:**
-- `sh-selfhelp_frontend/release-manifest.json` → `supports.core`: raise the floor to the first backend (`core`) version that ships the feature.
-- `sh-selfhelp_backend/release-manifest.json` → `supports.frontend`: raise the floor to the first frontend version that adopts it.
+- `tpfwb-frontend/release-manifest.json` → `supports.core`: raise the floor to the first backend (`core`) version that ships the feature.
+- `tpfwb-backend/release-manifest.json` → `supports.frontend`: raise the floor to the first frontend version that adopts it.
 - `docs/developer/cross-repo-compatibility-matrix.md`: update the snapshot table and the "Current floor" note.
 
-These two `supports.*` SemVer ranges are the **bidirectional gate** the registry resolver (`sh2-plugin-registry/scripts/resolve-core-candidate.mjs`) uses to refuse assembling an incompatible frontend+backend release. Pre-1.0 every `0.x` minor is breaking, so the ranges track one core minor (`<0.2.0`). `@selfhelp/shared` (typed contracts) is the complementary anchor for *response-shape* drift; the `release-manifest.json` ranges are the anchor for *version pairing*. Before finishing any frontend/backend change, re-check that both `supports.*` floors still reflect reality.
+These two `supports.*` SemVer ranges are the **bidirectional gate** the registry resolver (`tpfwb-registry/scripts/resolve-core-candidate.mjs`) uses to refuse assembling an incompatible frontend+backend release. Pre-1.0 every `0.x` minor is breaking, so the ranges track one core minor (`<0.2.0`). `@tpfwb/shared` (typed contracts) is the complementary anchor for *response-shape* drift; the `release-manifest.json` ranges are the anchor for *version pairing*. Before finishing any frontend/backend change, re-check that both `supports.*` floors still reflect reality.
 
 A coordinated breaking wave does **not** deadlock the registry: once both repos are tagged (in either order), the resolver pairs each new side against the counterpart's newest compatible git tag and stages both release PRs automatically — no manual publish. So the workflow for a coupled change is: bump both `supports.*` floors, tag both repos, merge the two staged PRs. Full rules: `docs/developer/cross-repo-compatibility-matrix.md`.
 
@@ -131,14 +131,14 @@ A coordinated breaking wave does **not** deadlock the registry: once both repos 
 
 ## Navigation System Rules
 
-The navigation system is a cross-repo contract (backend model + `@selfhelp/shared` types/helpers + frontend/mobile renderers). Full reference: `docs/developer/29-navigation-menu-builder.md`.
+The navigation system is a cross-repo contract (backend model + `@tpfwb/shared` types/helpers + frontend/mobile renderers). Full reference: `docs/developer/29-navigation-menu-builder.md`.
 
 - **Data model:** four system menus in `navigation_menus` (`web_header`, `web_footer`, `mobile_drawer`, `mobile_bottom_tabs`; key + platform + surface via lookups) with `id_preset`, `max_depth`, `item_limit`, `id_children_nav`, `show_breadcrumbs`, `show_pager`. Items live in `navigation_menu_items` (`item_type` lookup: `page` | `group` | `external_url` | `separator`; self-FK `id_parent_item`; `layer` `'top'`/NULL for double-header top row; per-item `id_children_nav` + `show_pager` overrides, NULL = inherit). The words of an item (`label`, `description`, `aria_label`) are rows of the text store, owner `navigation_item`, one per real language (`NavigationItemTexts`); there is no translation table and no `label` column. A group heading or an external link takes its visible label from the `label` text; a page item shows its page's title and may carry a description and an aria label. Global settings (start pages, search mode, breadcrumb root, logo branding `logo_asset_path`/`id_logo_link_page` (the logo alt is a text of the owner `navigation_settings`, key `logo_alt`, one per language)) live in `navigation_settings`.
 - **Depth cap:** three levels (`NavigationMenuDepthSupport::MAX_LEVEL = 2`) enforced on every write path (create, reorder, bulk child add, bundle import). Bulk "include descendants" nests to the cap and flattens deeper pages. The stored `max_depth` is a depth-index render clamp (2 = all three levels), not the write cap.
-- **Services:** `NavigationMenuService` builds the public `GET /navigation` payload (per access-type + language, cached via `CacheService` — call `invalidateNavigationCaches()` after ANY navigation write); `AdminNavigationService` is the admin CRUD + overview; `NavigationExportImportService` handles `selfhelp/navigation-bundle` `3.0` export/import (the envelope is `BundleEnvelope`, the references are `BundleReferences`); `NavigationAssignmentService` applies page-create menu assignments; support classes in `src/Navigation/` (`NavigationMenuDepthSupport`, `NavigationHeaderLayerSupport`, `NavigationMenuItemTranslationSupport`).
-- **Payload contract:** menus always emit `key`/`platform`/`surface`/`preset`/`max_depth`/`item_limit`/`children_nav`/`show_breadcrumbs`/`show_pager`; items always emit every key (`label`, `description`, `aria_label`, `icon`, `mobile_icon`, `layer`, `children_nav`, `show_pager`, `page`, `children`, ...) with `null` for absent values. The payload also carries `branding` (`logo_url`, `logo_alt`, `link_url`) and `settings`. Never emit partial item shapes; update `config/schemas/api/v1/responses/frontend/get_navigation.json` + `@selfhelp/shared` types together.
-- **Bundles:** `selfhelp/navigation-bundle` `3.0` only (an older version answers `400 bundle_version`, another format `400 bundle_format`). Items use `ref`/`parent_ref`, a `page` of the form `@page:<keyword>` and a `texts` map (`label`, `description`, `aria_label` per locale); `settings.texts.logo_alt` is applied with the option `import_settings`; the import is all or nothing, an unknown page refuses it (`400 bundle_reference`) unless `options.missing_pages_mode` is `create_stubs`; menus carry preset/depth/limit; optional embedded `pages[]`. The regression fixture is `tests/fixtures/examples/menu-demo.bundle.json` (canonical copy in `sh-selfhelp_frontend/examples/navigation/`) — keep both in sync and keep it importable (`NavigationBundleExportImportTest`).
-- **When changing navigation behavior:** update entity + migration, JSON schemas, `NavigationMenuService` payload, admin service, bundle export/import + demo bundle, `@selfhelp/shared` types/helpers, web + mobile renderers, and the tests (`tests/Integration/CMS/Navigation*`, `tests/Golden/NavigationMenuBuilderWorkflowTest.php`) in the same wave, then raise the `supports.*` compatibility floors.
+- **Services:** `NavigationMenuService` builds the public `GET /navigation` payload (per access-type + language, cached via `CacheService` — call `invalidateNavigationCaches()` after ANY navigation write); `AdminNavigationService` is the admin CRUD + overview; `NavigationExportImportService` handles `tpfwb/navigation-bundle` `3.0` export/import (the envelope is `BundleEnvelope`, the references are `BundleReferences`); `NavigationAssignmentService` applies page-create menu assignments; support classes in `src/Navigation/` (`NavigationMenuDepthSupport`, `NavigationHeaderLayerSupport`, `NavigationMenuItemTranslationSupport`).
+- **Payload contract:** menus always emit `key`/`platform`/`surface`/`preset`/`max_depth`/`item_limit`/`children_nav`/`show_breadcrumbs`/`show_pager`; items always emit every key (`label`, `description`, `aria_label`, `icon`, `mobile_icon`, `layer`, `children_nav`, `show_pager`, `page`, `children`, ...) with `null` for absent values. The payload also carries `branding` (`logo_url`, `logo_alt`, `link_url`) and `settings`. Never emit partial item shapes; update `config/schemas/api/v1/responses/frontend/get_navigation.json` + `@tpfwb/shared` types together.
+- **Bundles:** `tpfwb/navigation-bundle` `3.0` only (an older version answers `400 bundle_version`, another format `400 bundle_format`). Items use `ref`/`parent_ref`, a `page` of the form `@page:<keyword>` and a `texts` map (`label`, `description`, `aria_label` per locale); `settings.texts.logo_alt` is applied with the option `import_settings`; the import is all or nothing, an unknown page refuses it (`400 bundle_reference`) unless `options.missing_pages_mode` is `create_stubs`; menus carry preset/depth/limit; optional embedded `pages[]`. The regression fixture is `tests/fixtures/examples/menu-demo.bundle.json` (canonical copy in `tpfwb-frontend/examples/navigation/`) — keep both in sync and keep it importable (`NavigationBundleExportImportTest`).
+- **When changing navigation behavior:** update entity + migration, JSON schemas, `NavigationMenuService` payload, admin service, bundle export/import + demo bundle, `@tpfwb/shared` types/helpers, web + mobile renderers, and the tests (`tests/Integration/CMS/Navigation*`, `tests/Golden/NavigationMenuBuilderWorkflowTest.php`) in the same wave, then raise the `supports.*` compatibility floors.
 
 ## Existing Patterns First
 Before creating a new service, helper, trait, DTO, exception type, serializer, validator, query abstraction, event system, cache mechanism, or permission mechanism, inspect whether this repository already has an established implementation pattern.
@@ -210,7 +210,7 @@ When making changes, explain:
 ## Database Rules
 
 - The canonical schema lives in the Doctrine migrations under `migrations/`. Fresh installs run the `Version20260501000000` baseline, the `Version20260501000100..000900` seed/system-page migrations, and every later follow-up migration. They do not load any SQL dump.
-- The seed rows of a fresh install are the SelfHelp 2 seed files `db/seed/<table>.sql` (SelfHelp 2 table and column names, one `INSERT` per file, one row per line, ids written out), loaded by `Version20260501000100..000400` through `migrations/SeedFilesTrait.php`. No SelfHelp 1 dump exists. A row nothing in SelfHelp 2 uses does not belong in a seed file: edit its line out. Before 1.0 (`concepts/rules.md` 8.4) a seed file and a seed migration may be edited in place, because every database is rebuilt from scratch.
+- The seed rows of a fresh install are the TPF Workbench seed files `db/seed/<table>.sql` (TPF Workbench table and column names, one `INSERT` per file, one row per line, ids written out), loaded by `Version20260501000100..000400` through `migrations/SeedFilesTrait.php`. No SelfHelp 1 dump exists. A row nothing in TPF Workbench uses does not belong in a seed file: edit its line out. Before 1.0 (`concepts/rules.md` 8.4) a seed file and a seed migration may be edited in place, because every database is rebuilt from scratch.
 - Symfony/Doctrine migration classes in `migrations` are the primary and only migration mechanism. Schema changes require a new Doctrine migration generated after the canonical baseline. Never modify the baseline, the seed files or the seed migrations for new work. Exception before 1.0 (decided 2026-12-04, task `2026-12-04-sh1-leftovers`): an in-place edit that only removes or corrects what a fresh install should not carry.
 - For new API routes, add a generated follow-up migration that inserts into `api_routes` and `rel_api_routes_permissions`. Do not edit the baseline/seed migrations.
 - Existing editor rules say not to run Doctrine migrations automatically; generate migration files and let the team execute them manually.
@@ -252,7 +252,7 @@ When making changes, explain:
 These govern CMS catalog **data values** (`styles.name`, `fields.name`,
 `fieldType.name`), which are distinct from the database-object naming rules above
 (those govern table/column/index identifiers). They are a cross-repo contract
-shared with `@selfhelp/shared` (`STYLE_REGISTRY` + the `style_name`
+shared with `@tpfwb/shared` (`STYLE_REGISTRY` + the `style_name`
 discriminator), the frontend `BasicStyle` dispatcher / `FieldRenderer`, and the
 mobile renderers, so a rename must land in every repo at once.
 
@@ -276,9 +276,9 @@ mobile renderers, so a rename must land in every repo at once.
 
 ## Plugin Registry Rules
 
-- Every SelfHelp install ships with a seeded **default plugin source**
+- Every TPF Workbench install ships with a seeded **default plugin source**
   named `humdek-public` pointing to
-  `https://humdek-unibe-ch.github.io/sh2-plugin-registry/`. It is the
+  `https://humdek-unibe-ch.github.io/tpfwb-registry/`. It is the
   official public catalogue and is created by
   `migrations/Version20260522110723.php`.
 - The `plugin_sources.is_system` boolean marks host-managed rows.
@@ -329,9 +329,9 @@ mobile renderers, so a rename must land in every repo at once.
 - Prefer endpoint/integration tests for API behavior. Unit tests with mocks are acceptable for isolated service logic where existing tests already use that pattern.
 - Do not run the full DB-dependent suite casually if the environment is not prepared.
 
-### Canonical Testing Rules (all SelfHelp repos)
+### Canonical Testing Rules (all TPF Workbench repos)
 
-These are the canonical SelfHelp testing policy, shared verbatim across the backend, frontend, shared package, mobile app, and every plugin repo. They describe the target conventions; utilities and CI workflows are introduced progressively (see `docs/developer/15-testing-guidelines.md` for current implementation status). A rule applies as soon as the tooling it references exists in this repo.
+These are the canonical TPF Workbench testing policy, shared verbatim across the backend, frontend, shared package, mobile app, and every plugin repo. They describe the target conventions; utilities and CI workflows are introduced progressively (see `docs/developer/15-testing-guidelines.md` for current implementation status). A rule applies as soon as the tooling it references exists in this repo.
 
 1. Every new feature ships with at least one automated test at the appropriate layer (unit / integration / contract / E2E).
 2. Every bug fix ships with a regression test that fails before the fix and passes after.
@@ -339,7 +339,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 4. Every new CMS style, action type, scheduled-job type, plugin event subscriber, or plugin realtime topic ships with an integration test for registration → use → cleanup.
 5. Every new business workflow extends a golden-workflow test in `tests/Golden/` (backend) and, where a UI is involved, `e2e/golden/` (frontend / mobile).
 6. Before writing or changing a test, perform a short **test impact analysis**: which workflow can break, which services/controllers/screens/plugin contracts are touched, which existing tests should fail, which new regression test is needed. Tests existing only to inflate coverage are rejected.
-7. Tests do not depend on developer credentials. Use the seeded `qa.admin/editor/user/guest@selfhelp.test` personas.
+7. Tests do not depend on developer credentials. Use the seeded `qa.admin/editor/user/guest@tpfwb.test` personas.
 8. QA fixtures use the production permission model. Seed test users through the same `Lookup userStatus/userTypes`, `Group`, `Role`, and `rel_groups_users` entities that production `src/Command/CreateAdminUserCommand.php` uses. Special permissions go through normal admin/domain services, never raw SQL.
 9. All test data writes use the `qa.` / `qa-` / `qa_` prefix. Tests never create/update/delete non-QA business records. Read-only access to system baselines (languages, permissions, styles, lookups, plugin metadata, role/group/page-type) is allowed.
 10. Tests self-clean (DAMA transaction rollback or an explicit `afterEach`). Integration/golden tests pass the `QaCleanupVerifier` (or the per-repo equivalent).
@@ -357,7 +357,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 22. Tests assert **meaningful behaviour**, not just status codes. At minimum: status + envelope shape + key returned fields + one public side effect.
 23. **Do not change production logic to make tests pass.** If a test reveals a production issue, fix the production code and explain in the PR. If the test expectation is wrong, fix the test.
 24. **Smallest runnable proof**: after every 1–3 file changes, run `test:changed` (or the single new test file). Do not extend a slice while its current state is red for an unknown reason.
-25. **Contract tests for FE/mobile/plugin-consumed responses**: every API response field consumed by frontend, mobile, or plugin code must exist in a JSON Schema under `config/schemas/api/v1/` plus a TypeScript type in `@selfhelp/shared`. Schema drift fails CI. Consumers must not depend on undocumented response fields.
+25. **Contract tests for FE/mobile/plugin-consumed responses**: every API response field consumed by frontend, mobile, or plugin code must exist in a JSON Schema under `config/schemas/api/v1/` plus a TypeScript type in `@tpfwb/shared`. Schema drift fails CI. Consumers must not depend on undocumented response fields.
 26. **Negative-permission tests are mandatory** for every permission-sensitive endpoint: allowed user → success; lower-privileged user → 403; unauthenticated user → 401; cross-scope/group user → 403 or 404 per the established access rule.
 27. **Security regression tests** are required for any change to authentication, authorization, CSRF, JWT issuance/refresh/revocation, logout/session invalidation, plugin trust level or capabilities, or ACL cache invalidation. Security tests assert failure behaviour, not only success.
 28. **API backward compatibility**: do not remove or rename a response field without (a) a schema version bump, (b) a shared TS type update, (c) frontend/mobile/plugin adaptation in the same PR, and (d) a changelog entry.
@@ -371,8 +371,8 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 ### Backend-specific testing additions
 
 - **Debug off for every test run** (`concepts/commands/testing.md` section 7): `$env:APP_DEBUG='0'` before `php bin/phpunit` and `composer test:*` (`phpunit.dist.xml` does not force it, F295), `--no-debug` on test-env console commands. Debug collects a Doctrine backtrace per query and makes the suites many times slower. With debug off the test container is not rebuilt: after changing config, services, routes, mappings or DI-wired classes run `php bin/console cache:clear --env=test --no-debug` once.
-- Access checks (F239): `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` are generated by `php bin/console app:access:export` from the core `api_routes` / `permissions` rows and the frontend's `docs/reference/admin-screens.json` (read through `SELFHELP_FRONTEND_DIR`, default the sibling `../sh-selfhelp_frontend`). Never edit them by hand. A migration that changes routes or permissions re-runs the command and commits both files in the same change. `app:access:export --check` and `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, CI) fail when they are stale or a core permission guards no route and opens no screen.
-- Restricted QA personas: `QaBaselineFixture` seeds one read-only persona per core `admin.<area>.read` (`qa.read.<area-with-dashes>@selfhelp.test`, role `qa_read_<area>` with exactly `admin.access` and that read right) and `qa.readupdate@selfhelp.test` (role `qa_read_update`: every core read and update right; `QaAccessPersonaFixture` gives it the view bit only on `qa-feedback`, `qa_events_table` and `qa_access_group`) and `qa.roleupdate@selfhelp.test` (role `qa_role_update`: exactly `admin.access`, `admin.role.read`, `admin.role.update`, no grants; a role editor without `admin.permission.read`). The frontend's least-privilege walk signs in as them. The live-sync lock e2e and walk also use `qa.pagedelete@selfhelp.test` (role `qa_page_delete`: `admin.access`, `admin.page.read`, `admin.page.delete`; `QaAccessPersonaFixture` gives it read and delete on the content page `qa-events`) and `qa.pagepublish@selfhelp.test` (role `qa_page_publish`: `admin.access`, `admin.page.read`, `admin.page_version.publish`; read and update on `qa-events`, no `admin.page.update`), who read the page's edit lock but never take it (F259).
+- Access checks (F239): `docs/reference/access/api-routes.json` and `docs/reference/permissions.md` are generated by `php bin/console app:access:export` from the core `api_routes` / `permissions` rows and the frontend's `docs/reference/admin-screens.json` (read through `TPFWB_FRONTEND_DIR`, default the sibling `../tpfwb-frontend`). Never edit them by hand. A migration that changes routes or permissions re-runs the command and commits both files in the same change. `app:access:export --check` and `tests/Integration/Access/AccessCatalogueFreshnessTest.php` (group `security`, CI) fail when they are stale or a core permission guards no route and opens no screen.
+- Restricted QA personas: `QaBaselineFixture` seeds one read-only persona per core `admin.<area>.read` (`qa.read.<area-with-dashes>@tpfwb.test`, role `qa_read_<area>` with exactly `admin.access` and that read right) and `qa.readupdate@tpfwb.test` (role `qa_read_update`: every core read and update right; `QaAccessPersonaFixture` gives it the view bit only on `qa-feedback`, `qa_events_table` and `qa_access_group`) and `qa.roleupdate@tpfwb.test` (role `qa_role_update`: exactly `admin.access`, `admin.role.read`, `admin.role.update`, no grants; a role editor without `admin.permission.read`). The frontend's least-privilege walk signs in as them. The live-sync lock e2e and walk also use `qa.pagedelete@tpfwb.test` (role `qa_page_delete`: `admin.access`, `admin.page.read`, `admin.page.delete`; `QaAccessPersonaFixture` gives it read and delete on the content page `qa-events`) and `qa.pagepublish@tpfwb.test` (role `qa_page_publish`: `admin.access`, `admin.page.read`, `admin.page_version.publish`; read and update on `qa-events`, no `admin.page.update`), who read the page's edit lock but never take it (F259).
 - Standard backend test commands: `composer test:reset-db`, `composer test:unit`, `composer test:integration`, `composer test:smoke`, `composer test:golden`, `composer test:migration` (migration round-trip), `composer test:check-data` (QA test-data guard), `composer test:changed` (fast loop while working), `composer test:release` (pre-push: check-data + reset + unit + integration + smoke + golden), `composer test:nightly` (release-tier wrapper: test:release + test:random + test:migration), `composer test:random` (order independence). Do not invent new names.
 - Test foundation utilities live in `tests/Support/`: `QaWebTestCase`, `QaKernelTestCase`, `InteractsWithQaBaseline`, `Timing`, `MercureTestRecorder`, `QaCleanupVerifier`, `Notifier/RecordingNotifier`, `Security/PermissionMatrixProvider`, `MigrationRoundTripTestCase`, and `Factories/` (`ActionFactory`, `ScheduledJobFactory`). The QA baseline seed is `src/DataFixtures/Test/QaBaselineFixture.php`; the safe reset command is `src/Command/Test/AppTestResetDbCommand.php`.
 - `tests/Golden/FormActionJobChainTest.php` (form → action → scheduled job → execution) and `tests/Golden/PageVersioningWorkflowTest.php` (CMS page create → publish → compare draft → delete) are the reference golden workflows. Copy whichever structure matches the new workflow.
@@ -382,7 +382,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 - Action services, scheduled-job types, and Mercure publishers each require an integration test under `tests/Service/<domain>/` plus a `tests/Golden/` extension if they introduce a workflow.
 - All new controller/permission tests extend `tests/Support/QaWebTestCase` and use the `PermissionMatrixProvider` trait (`assertAdminOnlyMatrix()` for read routes, `assertForbiddenForNonAdmins()` for write/destructive routes). Tag them `#[Group('security')]` so the CI `--group=security` gate runs them.
 - The **post-deploy tier** (Testing Rule 18.3) is `tests/Smoke/HealthSmokeTest.php`, run by `.github/workflows/post-deploy-smoke.yml` after a release is promoted. It hits the public readiness probe `GET /cms-api/v1/health` (`src/Controller/Api/V1/HealthController.php`, seeded as a permission-less route by `migrations/Version20260602091045.php`), does a real qa.admin login, round-trips a throwaway `qa_`-prefixed page (create → delete **by numeric id** — `DELETE /admin/pages/{page_id}`), executes a due scheduled job to `done`, and asserts one `changed` notice with the tag `acl` on Mercure — all under a 60s budget. Keep the probe minimal and secret-free; do not require auth on it.
-- Coverage gate state (Testing Rule 20): the **shared** repo enforces it as a **blocking** Vitest gate (`sh-selfhelp_shared/vitest.config.ts`, istanbul provider, ≥ 60% on the runtime-helper bundle, run via `npm run test:coverage` in `shared-tests.yml`). The backend 70% target on `src/Service`/`src/Controller` is **staged**: generate reports with `composer test:coverage` and do not regress changed-file coverage; the absolute blocking gate is enabled once the baseline reaches the target. Branch-protection required-check configuration is documented in `docs/developer/15-testing-guidelines.md`.
+- Coverage gate state (Testing Rule 20): the **shared** repo enforces it as a **blocking** Vitest gate (`tpfwb-shared/vitest.config.ts`, istanbul provider, ≥ 60% on the runtime-helper bundle, run via `npm run test:coverage` in `shared-tests.yml`). The backend 70% target on `src/Service`/`src/Controller` is **staged**: generate reports with `composer test:coverage` and do not regress changed-file coverage; the absolute blocking gate is enabled once the baseline reaches the target. Branch-protection required-check configuration is documented in `docs/developer/15-testing-guidelines.md`.
 
 ## Layer Rules (Deptrac)
 
@@ -463,7 +463,7 @@ static-analysis gate green.
 
 ## Plugin Ecosystem Rules
 
-This repository hosts the backend half of the SelfHelp plugin ecosystem. Plugins extend the CMS through **documented extension points only**. The full architecture lives in `docs/plugins/`; this section captures the rules that must be followed from inside this repository.
+This repository hosts the backend half of the TPF Workbench plugin ecosystem. Plugins extend the CMS through **documented extension points only**. The full architecture lives in `docs/plugins/`; this section captures the rules that must be followed from inside this repository.
 
 ### Multi-Repository AGENTS.md Rule
 
@@ -471,12 +471,12 @@ This project is multi-repository. The AI agent must always obey the `AGENTS.md` 
 
 For plugin-related tasks, first identify the affected repositories by role:
 
-- Symfony backend repo: `sh-selfhelp_backend`
-- Next.js frontend repo: `sh-selfhelp_frontend`
-- Shared package repo: `sh-selfhelp_shared`
-- Expo mobile app repo: `sh-selfhelp_mobile`
+- Symfony backend repo: `tpfwb-backend`
+- Next.js frontend repo: `tpfwb-frontend`
+- Shared package repo: `tpfwb-shared`
+- Expo mobile app repo: `tpfwb-mobile`
 - Old CMS reference repo: `sh-selfhelp` — read-only
-- Plugin repositories: repos under a local `plugins/` directory, for example `sh2-shp-survey-js`
+- Plugin repositories: repos under a local `plugins/` directory, for example `tpfwb-pl-survey_js`
 
 Repository locations are environment-specific. Do not assume absolute paths.
 
@@ -493,14 +493,14 @@ Required-before-coding checklist for multi-repo work:
 - [ ] Run validation commands from the matching repository.
 - [ ] Do not mix backend, frontend, shared, mobile, and plugin rules.
 
-Canonical document: `docs/plugins/multi-repo-agents-md.md`. Plugin repo `AGENTS.md` template: `docs/plugins/plugin-repo-agents-md-template.md`. Cross-repo version alignment (how `@selfhelp/shared` semver anchors backend/frontend/mobile/plugin compatibility, and what to update when a contract changes): `docs/developer/cross-repo-compatibility-matrix.md`.
+Canonical document: `docs/plugins/multi-repo-agents-md.md`. Plugin repo `AGENTS.md` template: `docs/plugins/plugin-repo-agents-md-template.md`. Cross-repo version alignment (how `@tpfwb/shared` semver anchors backend/frontend/mobile/plugin compatibility, and what to update when a contract changes): `docs/developer/cross-repo-compatibility-matrix.md`.
 
 ### Extension points only
 
-Plugins may only extend SelfHelp through these documented extension points:
+Plugins may only extend TPF Workbench through these documented extension points:
 
 - Symfony events (the events listed in `docs/plugins/developer-guide.md`).
-- Tagged services consumed by the host today: `selfhelp.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `selfhelp.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `ScheduledJobDispatcher::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
+- Tagged services consumed by the host today: `tpfwb.plugin.health_check` (collected by `App\Plugin\Health\PluginHealthService`) and `tpfwb.plugin.scheduled_job_handler` (collected by `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched from `ScheduledJobDispatcher::executeByType`). Realtime topics use events (`PluginRealtimeTopicRegistryEvent` + `PluginRealtimePermissionEvent`); backup hooks use the singleton alias on `App\Plugin\Backup\PluginBackupHookInterface`. Do not introduce new tag names that the host does not consume.
 - Manifest-declared API routes (under `/cms-api/v1/plugins/{pluginId}/...`).
 - Style registry entries.
 - Admin pages (mounted under `/admin/plugins-host/{pluginId}/...` on the frontend).
@@ -531,14 +531,14 @@ Codify in every plugin's `plugin.json` and respect when reviewing plugin migrati
 
 - **patch** (`1.0.0 → 1.0.1`) — code change only. No DB change, no migration.
 - **minor** (`1.0.x → 1.1.0`) — always carries a DB change. Always ships a migration.
-- **major** (`1.x → 2.0`) — breaking change. Requires `pluginApiVersion` and `compatibility.selfhelp.*` updates.
+- **major** (`1.x → 2.0`) — breaking change. Requires `pluginApiVersion` and `compatibility.tpfwb.*` updates.
 
 ### Install modes, lock file, generated bundles file
 
-- Default production install mode is `managed`. The admin API persists the operation and dispatches a Messenger message; the worker performs composer + finalize. `SELFHELP_PLUGIN_INSTALL_MODE=development|managed|trusted`. Direct in-process composer via the web request path requires `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL=true` and `APP_ENV=dev`.
-- Lock file: `selfhelp.plugins.lock.json` at the project root. Single source of truth for installed plugin versions, checksums, signatures (`signing.keyId` + `signing.signature`), migration hashes, capabilities, owned styles/topics/lookups. Written atomically by the install command via tmp file + rename (with `.bak` fallback).
-- Generated bundles file: `config/selfhelp_plugin_bundles.php`. `config/bundles.php` includes it once; it is regenerated atomically by the install/update/uninstall workers. NEVER edited at runtime from DB.
-- Emergency safe mode: `SELFHELP_DISABLE_PLUGINS=true` or `php bin/console selfhelp:safe-mode --enable` short-circuits `config/bundles.php` and boots with core bundles only.
+- Default production install mode is `managed`. The admin API persists the operation and dispatches a Messenger message; the worker performs composer + finalize. `TPFWB_PLUGIN_INSTALL_MODE=development|managed|trusted`. Direct in-process composer via the web request path requires `TPFWB_ALLOW_WEB_PLUGIN_INSTALL=true` and `APP_ENV=dev`.
+- Lock file: `tpfwb.plugins.lock.json` at the project root. Single source of truth for installed plugin versions, checksums, signatures (`signing.keyId` + `signing.signature`), migration hashes, capabilities, owned styles/topics/lookups. Written atomically by the install command via tmp file + rename (with `.bak` fallback).
+- Generated bundles file: `config/tpfwb_plugin_bundles.php`. `config/bundles.php` includes it once; it is regenerated atomically by the install/update/uninstall workers. NEVER edited at runtime from DB.
+- Emergency safe mode: `TPFWB_DISABLE_PLUGINS=true` or `php bin/console tpfwb:safe-mode --enable` short-circuits `config/bundles.php` and boots with core bundles only.
 
 ### Plugin Composer root (`var/plugin-composer/`)
 
@@ -549,7 +549,7 @@ Codify in every plugin's `plugin.json` and respect when reviewing plugin migrati
 - `PackageManagerRunner` invokes Composer with `cwd = var/plugin-composer/` and `COMPOSER=composer.json` env so a stray ambient `COMPOSER` cannot redirect plugin operations at the host root.
 - `PluginPurger` only cleans plugin-owned artefacts (`var/plugins/<id>-<ver>/`, `public/plugin-artifacts/<id>-<ver>/`, plugin-tagged DB rows). It NEVER removes `var/plugin-composer/`. Recovery from a half-written plugin Composer root is `rm -rf var/plugin-composer/{vendor,composer.lock}` followed by a reinstall.
 - Dependency policy: plugin packages SHOULD declare host-provided packages (`symfony/*`, `doctrine/*`, `psr/*`, `humdek/sh-selfhelp-*`) in their `require` block normally, with constraints that match the host's resolved version. Adding a host-provided package to the plugin Composer root as a real (non-`provide`) dependency is forbidden — it would download a duplicate copy and risk dual-class-loading. `App\Plugin\Security\PluginDependencyPolicy` runs a soft check during install for standalone archive sources and surfaces drift to the operation log.
-- Hosts that already have a plugin Composer package installed in the host vendor (from before this isolation refactor) clean up with one one-shot command: `composer remove humdek/<plugin-package> --no-plugins --no-scripts`. Plugin DB rows + lock-file entries + plugin data are preserved; the next `.shplugin` install lands under `var/plugin-composer/`.
+- Hosts that already have a plugin Composer package installed in the host vendor (from before this isolation refactor) clean up with one one-shot command: `composer remove humdek/<plugin-package> --no-plugins --no-scripts`. Plugin DB rows + lock-file entries + plugin data are preserved; the next `.tpfwbplugin` install lands under `var/plugin-composer/`.
 
 ### Plugin install pipeline (Messenger-driven)
 
@@ -560,26 +560,26 @@ Every install / update / uninstall flows through the **same path**:
    - `registry` — embedded registry entry from the aggregated index;
    - `url` — direct `plugin.json` URL fetch;
    - `paste` — raw pasted JSON (developer/debug only);
-   - `archive` — uploaded `.shplugin` file (the main manual path).
+   - `archive` — uploaded `.tpfwbplugin` file (the main manual path).
 3. The resolver runs signature verification (`PluginSignatureVerifier`) + canonical-payload re-hash via `SignedPayloadBuilder`. Manifest-level signing policy (`security.signing.required` + `security.signing.acceptedKeyIds`) is honoured on top of the host-wide policy; `keyId="dev"` is refused outright for `official`/`reviewed` trust levels.
 4. `PluginInstaller|Updater|Uninstaller::request()` persists a `plugin_operations` row, takes the per-plugin lock, snapshots the resolved source (including `keyId` + `signature`), and dispatches `InstallPluginMessage|UpdatePluginMessage|UninstallPluginMessage` onto the `plugin_ops` Messenger transport.
 5. The Messenger worker (`messenger:consume plugin_ops`) runs `composer require|remove`, streams output into `plugin_operations.logs_json`, for archive sources atomically promotes artefacts via `PluginArchivePromoter` (copy-to-temp + rename), then calls the matching `finalize()`.
-6. `finalize()` regenerates `config/selfhelp_plugin_bundles.php`, runs the plugin's Doctrine migrations, updates `selfhelp.plugins.lock.json`, persists `signing_key_id` + `signature_ed25519` on the `Plugin` entity, and dispatches `Plugin{Installed,Updated,Uninstalled}Event`. Mercure publishes progress on `selfhelp/plugins/state`.
+6. `finalize()` regenerates `config/tpfwb_plugin_bundles.php`, runs the plugin's Doctrine migrations, updates `tpfwb.plugins.lock.json`, persists `signing_key_id` + `signature_ed25519` on the `Plugin` entity, and dispatches `Plugin{Installed,Updated,Uninstalled}Event`. Mercure publishes progress on `tpfwb/plugins/state`.
 
 There is **no browser-side finalize-install flow** anymore. The single canonical endpoints are `/admin/plugins/install` and `/admin/plugins/{id}/update`; both return `202 Accepted` with the operation id.
 
 ### Frontend runtime: ESM only
 
 - The frontend never depends on plugin npm packages. Every plugin ships an ESM runtime bundle (`plugin.esm.js`) plus an optional `plugin.css`, hosted at `/plugin-artifacts/<id>-<ver>/...`.
-- `.shplugin` archives are extracted to `var/plugins/<id>-<ver>/staging/`, validated (SHA256SUMS + canonical payload + Ed25519), then promoted to `installed/` + `public/plugin-artifacts/<id>-<ver>/`.
+- `.tpfwbplugin` archives are extracted to `var/plugins/<id>-<ver>/staging/`, validated (SHA256SUMS + canonical payload + Ed25519), then promoted to `installed/` + `public/plugin-artifacts/<id>-<ver>/`.
 - For registry / URL sources, the canonical `runtime.entrypointUrl` is taken from the signed payload directly. Frontend code never loads plugin packages by npm name.
-- `frontend.runtime.entrypoint` MUST be HTTPS for `official`/`reviewed` plugins from registry/url sources. `.shplugin` archives, host-relative paths, paste source, untrusted plugins, and `APP_ENV=dev` are exempt — enforced by `PluginCapabilityValidator`.
+- `frontend.runtime.entrypoint` MUST be HTTPS for `official`/`reviewed` plugins from registry/url sources. `.tpfwbplugin` archives, host-relative paths, paste source, untrusted plugins, and `APP_ENV=dev` are exempt — enforced by `PluginCapabilityValidator`.
 
 ### Plugin archive CLI
 
-- `selfhelp:plugin:validate-archive <path>` — run the inspect-archive pipeline on a local file (signature + checksums + manifest); exit 1 on errors.
-- `selfhelp:plugin:cleanup-archives` — reap orphaned `var/plugins/<id>-<ver>/staging/` dirs older than `SELFHELP_PLUGIN_ARCHIVE_RETENTION_DAYS` (default 7). Wire into cron / scheduled jobs.
-- `selfhelp:plugin:purge-staging <id> [--all] [--confirm]` — dry-run by default; deletes staging dirs only. Never touches `installed/` or `public/plugin-artifacts/...`.
+- `tpfwb:plugin:validate-archive <path>` — run the inspect-archive pipeline on a local file (signature + checksums + manifest); exit 1 on errors.
+- `tpfwb:plugin:cleanup-archives` — reap orphaned `var/plugins/<id>-<ver>/staging/` dirs older than `TPFWB_PLUGIN_ARCHIVE_RETENTION_DAYS` (default 7). Wire into cron / scheduled jobs.
+- `tpfwb:plugin:purge-staging <id> [--all] [--confirm]` — dry-run by default; deletes staging dirs only. Never touches `installed/` or `public/plugin-artifacts/...`.
 
 ### Messenger transport env
 
@@ -633,8 +633,8 @@ Plugins must not directly insert/update/delete lookup rows at runtime. Lookup ch
 - `src/Controller/Api/V1/Admin/AdminPlugin*Controller.php`.
 - `src/Controller/Api/V1/Frontend/PluginManifestController.php`.
 - `src/Command/Plugin/*Command.php`.
-- `config/selfhelp_plugin_bundles.php` — GENERATED. Never edited by hand.
-- `selfhelp.plugins.lock.json` at the project root — GENERATED. Never edited by hand.
+- `config/tpfwb_plugin_bundles.php` — GENERATED. Never edited by hand.
+- `tpfwb.plugins.lock.json` at the project root — GENERATED. Never edited by hand.
 - `config/schemas/api/v1/entities/plugin*.json`.
 - `docs/plugins/*.md` and `docs/plugins/*.schema.json`.
 

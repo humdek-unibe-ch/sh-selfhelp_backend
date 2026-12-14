@@ -36,29 +36,29 @@ x-migration-mysql: &migration-mysql
 services:
   ci_mysql:
     <<: *migration-mysql
-    container_name: selfhelp_ci_mysql
+    container_name: tpfwb_ci_mysql
     ports: ["3320:3306"]
   migration_mysql_1:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_1
+    container_name: tpfwb_migrt_mysql_1
     ports: ["3311:3306"]
   migration_mysql_2:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_2
+    container_name: tpfwb_migrt_mysql_2
     ports: ["3312:3306"]
   migration_mysql_3:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_3
+    container_name: tpfwb_migrt_mysql_3
     ports: ["3313:3306"]
   migration_mysql_4:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_4
+    container_name: tpfwb_migrt_mysql_4
     ports: ["3314:3306"]
   migration_mysql_5:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_5
+    container_name: tpfwb_migrt_mysql_5
     ports: ["3315:3306"]
   migration_mysql_6:
     <<: *migration-mysql
-    container_name: selfhelp_migrt_mysql_6
+    container_name: tpfwb_migrt_mysql_6
     ports: ["3316:3306"]

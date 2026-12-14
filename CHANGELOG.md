@@ -1,14 +1,87 @@
-# v0.3.0
+# Changelog
 
-The text store wave: texts of every owner in one store, system texts with admin overrides, one error contract (code in `error`, text in `message`), bundles `3.0`. Plugin API `0.6.0`; frontend `0.3.0` and mobile `0.3.0` are the clients of this core. Version 0.2.0 was never tagged; its changes ship in this version.
+## 0.1.0 - 2026-12-12
 
-From the untagged 0.2.0 wave, the December revision rework: one revision journal for every versioned thing, the deleted
-marker, versioned actions with trigger logs and the needs-attention list, forms written on behalf of a managed participant,
-the participant timeline and the plugin revision journal. That wave raised the plugin API to `0.3.0` (additive; it also
-carries the plugin data doors C31 to C35) and `supports.frontend` to `>=0.2.0 <0.3.0`; this version raises them to `0.6.0`
-and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables is copied.
+First version as TPF Workbench (	pfwb-backend). The entries of the earlier versions follow below, under "Before TPF Workbench".
 
-## Unreleased
+Formerly: sh-selfhelp_backend, SelfHelp core 0.1.0 to 0.3.0; entries below.
+
+### What this package contains (summary of the work before the rebrand)
+
+#### Content and pages
+
+- Page trees with sections, styles and fields; draft and published versions
+- Page routes resolved from the database; CMS-in-CMS apps and page bundles 3.0
+- Settings pages (mail, global values, CMS preferences, mobile config) seeded as system pages
+- Navigation menus with strict payload contract and navigation bundle
+- Assets by uuid with view groups; form uploads under var/form-files
+- Search across languages; section reuse and style registry alignment with shared
+
+#### Access
+
+- Groups for audience, roles for CMS rights, permissions catalogue
+- Page ACL, data-access grants, record ownership and open access
+- Role and permission limits by what the caller holds; implied read rights
+- Impersonation, registration, login tokens and 2FA when a group requires it
+- Access export (api-routes.json, permissions.md) and catalogue freshness tests
+
+#### Data store
+
+- Generic store data_tables / data_cols / data_rows / data_cells with soft delete
+- One write path (DataService) with revision journal, audit and cache clear
+- Structured filters, typed columns, expected_version concurrency
+- Excluded and test-user records left out of analysis by default
+- On-behalf writes for managed participants; content_ref and page_ref on records
+- Text store (texts table) for every owner; TranslationResolver fallback chain
+- Languages from id 1 with isDefault; marked (soft-deleted) languages
+
+#### Actions and jobs
+
+- Versioned actions with trigger logs and needs-attention list
+- Scheduled jobs runner; plugin job types and recurring jobs
+- Randomization arms and blinded readers
+- Participant timeline of writes and actions
+
+#### Translations
+
+- Translations screen with entry fields and tag-safe exchange
+- Export and import of translations; per-item rights through TranslationAccess
+- System text catalogue with admin overrides and history
+
+#### Plugins host
+
+- Plugin install/update/uninstall via managed operations and Messenger worker
+- Manifest validation, lock file, generated plugin bundles file
+- Plugin API restarted at 0.1.0 with hooks, request headers, texts and settings
+- Signed .tpfwbplugin archives and unified registry client
+- Plugin ids may contain underscore (tpfwb-pl-survey_js)
+- Safe mode and repair commands under the tpfwb: namespace
+
+#### Live sync
+
+- Change notices with sync tags; page sync block on rendered pages
+- Page edit lock with idle end and take-over; X-Page-Version on draft writes
+- ACL stamp for client cache invalidation
+
+#### Admin
+
+- Admin CMS APIs for pages, users, groups, roles, data, assets, plugins, system
+- System health, version, advisories, maintenance and update preflight
+- Mobile preview mint/exchange and Live Preview permission
+- Interpolation variables catalogue and type-driven field editors
+
+#### Operations
+
+- Docker release images for backend, worker and scheduler
+- Release manifest with supports.frontend / supports.manager and pluginApiVersion
+- utf8mb4 schema, no stored routines, hashed refresh tokens
+- Test reset database, access export and CI fast gates
+
+## Before TPF Workbench
+
+The entries of the versions before the rebrand, as they were written, one heading level down. Names in them are the new ones (the map renamed them); version numbers are the old ones.
+
+### Unreleased
 
 - **Changed** every table utf8mb4 / utf8mb4_0900_ai_ci; no cascading key from data, history or users to a language or catalogue lookup; `data_rows.id_users` has a foreign key; stored procedures and functions removed; `data_tables.name_live` unique; refresh tokens stored as SHA-256 (task `2026-12-11-database-fixes`)
 
@@ -73,8 +146,8 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `data_config`, `css`, `css_mobile`, `debug`) are fields linked to every style and properties of the section, and
   `global_fields` is gone from the admin answer, the page payload, the snapshot and the bundles. The label of an option or
   a list column is a text of the item (`options.<value>`, `list_columns.<field>`; `item_texts` in an answer, `itemTexts` in
-  a save); the field `option_labels` is gone. Page and section bundles are `selfhelp/page-bundle` and
-  `selfhelp/section-bundle` version `3.0` (`400 bundle_format`, `bundle_version`, `bundle_reference`; `BundleReferences`
+  a save); the field `option_labels` is gone. Page and section bundles are `tpfwb/page-bundle` and
+  `tpfwb/section-bundle` version `3.0` (`400 bundle_format`, `bundle_version`, `bundle_reference`; `BundleReferences`
   replaces `PageBundleOwnerTokens`). The Translations routes list the kind `section` (one unit per section text, however
   many pages show it, with `context_page_ids` and an optional `context_page_id` on a write) and the page texts as
   `text:page:<id>:<key>`. Every page field is versioned (`VERSIONED_PAGE_FIELDS` is removed; the search visibility is
@@ -101,7 +174,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   without `admin.language.read` opens the list); XLIFF and CSV carry the new unit ids, the texts of the child items of a
   structured property included (`list_controls.<id>.option.<value>`, `data_config.<scope>.fields.<field_holder>.not_found_text`).
   Bundles: menus, assets and actions are
-  `selfhelp/navigation-bundle`, `selfhelp/asset-bundle` and (new) `selfhelp/action-bundle`, version `3.0`, with the envelope
+  `tpfwb/navigation-bundle`, `tpfwb/asset-bundle` and (new) `tpfwb/action-bundle`, version `3.0`, with the envelope
   and the refusals of part 1 and an all-or-nothing import (a menu item that names an unknown page answers `400
   bundle_reference` and creates nothing, before it was skipped; an asset whose uuid exists is kept and listed as
   `already_present`); the references are `@page:`, `@asset:`, `@group:`, `@table:` and `@section:`, made by
@@ -126,7 +199,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `meta.message_key` (`ServiceException::keyed`, `MessageText`; resolved only in `ApiResponseFormatter`). The mails read
   their subject and body from the system texts `mail.<type>.subject|body` in the recipient's language: the mail-config
   fields `subject`/`body` and `templates/emails/` are gone (`Version20261210100452`). The mobile update texts are the
-  system texts `mobile.*` (the 426 keeps its nine wire names): the page `sh-mobile-config` and its page type
+  system texts `mobile.*` (the 426 keeps its nine wire names): the page `tpfwb-mobile-config` and its page type
   `mobile_config` stay without fields, and the configuration editor shows the `mobile.update_*` system texts in place
   (`Version20261210101012` deletes the nine fields, their links and the page's texts). A form's condition is rechecked on submit in the request language (F505). Plugins: plugin
   API `0.6.0` adds manifest `texts[]` and `settings[].translatable` (a string setting with an `audience` and an English
@@ -172,7 +245,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `ActionConfig` to `App\Util` (no aliases). Repositories call no service (`ACLService` and the new
   `PageSectionsReader` cache the ACL rows and the section tree, the new `LegacyDataTableReader` runs the legacy table
   reads); controllers call services only (new `StyleCatalogService`, `UserValidationCompletionService`,
-  `DatabaseReadinessService`). New container parameter `selfhelp.symfony_version`; `phpunit.dist.xml` lists
+  `DatabaseReadinessService`). New container parameter `tpfwb.symfony_version`; `phpunit.dist.xml` lists
   `App\Security` for ClockMock. `deptrac.baseline.yaml` keeps only the two field translation repositories. Tests:
   `tests/Unit/Http/RequestContextTest.php`.
 - Changed (refactor, task `2026-12-08-architecture-cleanup`, part 5): `PageService` (2855 lines) and
@@ -246,8 +319,8 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   guide, AGENTS template, CI workflows).
 - Changed (breaking, task `2026-12-07-sh1-leftovers-2`, part 1): the page-access platform comes only from
   `X-Client-Type` (default `web`); a `?platform=` query or body value is ignored on page routes, navigation
-  search and last-visited. The CLI name for safe mode is only `selfhelp:safe-mode`
-  (`selfhelp:plugin:safe-mode` is removed). Mail bodies are always styled and wrapped as fragments. Admin
+  search and last-visited. The CLI name for safe mode is only `tpfwb:safe-mode`
+  (`tpfwb:plugin:safe-mode` is removed). Mail bodies are always styled and wrapped as fragments. Admin
   user create/update/response schemas no longer accept or return `id_genders`. A page bundle's
   `navigation` object is schema-described with no properties (`additionalProperties: false`);
   `navigation.assignments` is refused by request validation. Export rewrites `data_config.table` to
@@ -258,13 +331,13 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `127.0.0.1`; `MERCURE_TEST_CORS_ORIGINS` replaces them) instead of `*`, so a credentialed `EventSource` of the
   mobile web build is accepted by the browser. Test configuration only; no product change.
 
-- Changed (task `2026-12-04-sh1-leftovers`, part 1): a fresh install is seeded from SelfHelp 2 files. The seed
+- Changed (task `2026-12-04-sh1-leftovers`, part 1): a fresh install is seeded from TPF Workbench files. The seed
   migrations `Version20260501000100` to `Version20260501000400` load `db/seed/<table>.sql` through
   `migrations/SeedFilesTrait.php`; the SelfHelp 1 SQL dump and the trait that read it are deleted.
-  Rows nothing in SelfHelp 2 uses are no longer seeded (lookup types `actionScheduleJobs` and
+  Rows nothing in TPF Workbench uses are no longer seeded (lookup types `actionScheduleJobs` and
   `navigationSearchVisibilityOverrides`, asset type `static`, user states `interested` and `auto_created`, unused
   SelfHelp 1 fields, six sections that belong to no page); later migrations that only deleted those rows were reduced.
-  Test: `tests/Integration/Seed/SelfHelp2SeedTest.php`.
+  Test: `tests/Integration/Seed/Tpfwb2SeedTest.php`.
 - Changed (breaking, schema; migration `Version20261204175146`): `users.id_user_types` has no database default (every
   user-create path sets type `user` by code through `LookupService::getDefaultUserType()`); `styles.id_render_target`
   and `pages.id_page_access_types` are NOT NULL (the styles foreign key is `RESTRICT`), so "no target means both" and
@@ -285,19 +358,19 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   plugin declares are added to the CORS allow-list by `App\Plugin\Security\PluginCorsOptionsProvider` (a Nelmio
   `nelmio_cors.options_provider`), so a cross-origin client (the mobile app in a browser) can send a plugin secret as a
   header instead of in the URL. `PluginManifestValidator` refuses core and forwarding headers and requires
-  `pluginApiVersion` `0.4.0`. `selfhelp_plugin_api_version_default` and `release-manifest.json` `pluginApiVersion` are
-  `0.4.0`; pairs with `@selfhelp/shared` 1.36.0. Tests: `PluginCorsRequestHeadersTest`,
+  `pluginApiVersion` `0.4.0`. `tpfwb_plugin_api_version_default` and `release-manifest.json` `pluginApiVersion` are
+  `0.4.0`; pairs with `@tpfwb/shared` 1.36.0. Tests: `PluginCorsRequestHeadersTest`,
   `PluginManifestValidatorRequestHeadersTest`.
 - Fixed: guest secrets no longer reach the logs. `transactions` (`transaction_log.url`) and `data_access_audits`
   (`request_uri`) keep the request path without its query string; `api_request_logs` masks secret headers too (a
   plugin's `X-SurveyJs-Guest-Key`, `X-SurveyJs-Claim-Token`), and credential key names (`guest_key`, `guestKey`,
   `access_key`, ...) in parameters, headers and responses. Tests: `ApiRequestLoggerServiceTest`,
   `TransactionServiceUrlTest`, `DataAccessSecurityServiceTest`.
-- Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `sh-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
+- Added the mobile `X-Client-Version` request header, the `426 client_update_required` response, and the public `GET /cms-api/v1/client-version` route. Supported apps below the recommended release receive `X-Client-Update: available`. The nine update-screen texts live on the configuration page `tpfwb-mobile-config` (page type `mobile_config`) and are returned under `data.texts`; English code defaults are in `MobileAppTextDefaults`.
 - Changed (breaking, task `2026-12-04-sh1-leftovers`, part 2): every request and response contract has one shape; the
   second names, the old shapes and the SelfHelp 1 syntax are gone, and the plugin API is `0.5.0` (decided 2026-12-04:
   nothing is released, so nothing keeps a path for an older shape). The frontend floor is `>=0.2.2 <0.3.0`
-  (`release-manifest.json` `supports.frontend`); `selfhelp_plugin_api_version_default` and `pluginApiVersion` are `0.5.0`.
+  (`release-manifest.json` `supports.frontend`); `tpfwb_plugin_api_version_default` and `pluginApiVersion` are `0.5.0`.
   - Request aliases: the add-section routes (`PUT /admin/pages/{page_id}/sections`, `PUT .../sections/{parent_section_id}/sections`) take
     the batch `{sections: [...]}` only and answer an array (a single-section body and `childSectionId` are 400); the
     page routes no longer read a `?mobile` flag (F499; the platform is the `X-Client-Type` header or `?platform`); the
@@ -346,7 +419,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
     wrapper; nothing loaded them). The cross-client fixture `tests/fixtures/form-list/row-conditions.json` no longer
     carries `"meta": null` (the server no longer sends the field).
 
-## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
+### Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
 
 - Added (K1): every Translations entry carries `field_type` (the CMS / editor type), `field_name` (field or global
   variable name, else `null`) and `variables` (`{ context, id }` for section, page, action or global autocomplete, else
@@ -381,13 +454,13 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 - Added (tests): `InlineMarkupTest`, `TranslationMarkupImportTest`, `ApiRouteCacheRefreshTest`,
   `PageTranslationAdapterFormatTest`; extended XLIFF/CSV, import, reader, save and controller tests.
 
-## Timezone move on the user clock
+### Timezone move on the user clock
 
 - Fixed: moving a user's queued jobs to a new timezone picked the "future" jobs with the real clock, not the one
   clock of the scheduling paths (`UserClock`, contract C11). A test participant's job that was already due on
   their clock moved, and `ActionSchedulingInvariantTest` failed from 2026-12-02 on (F447).
 
-## Page version reads need the read grant on the page
+### Page version reads need the read grant on the page
 
 - Fixed: every read of a page's versions (`GET /admin/pages/{page_id}/versions`, `.../versions/{version_id}`,
   `.../versions/has-changes`, `.../versions/compare/...`, `.../versions/compare-draft/...`) checked only its route
@@ -395,7 +468,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `include_page_json`. They now also need the read grant on the page, as the version writes need the update grant
   (403 without it; F482). `PageVersionReadGrantTest`.
 
-## Readable page version comparison
+### Readable page version comparison
 
 - Added: `include_page_json=true` on `GET /admin/pages/{page_id}/versions/compare/{v1}/{v2}` and
   `GET /admin/pages/{page_id}/versions/compare-draft/{version_id}` also returns both page structures
@@ -403,7 +476,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   whether it is translated, for the styles the page uses). The admin uses it to describe a change in plain words. Additive: without
   the flag the response is unchanged; schemas `page_versions_comparison` and `page_draft_comparison`.
 
-## Plugin data doors (plugin API 0.3.0, with the December additions)
+### Plugin data doors (plugin API 0.3.0, with the December additions)
 
 - Added: host service C34, `App\Plugin\Users\PluginUserDirectoryInterface::describe(list<int> $userIds)`.
   Returns `id`, `name` and `email` for each known user id in one query. The email is given only to a caller
@@ -449,7 +522,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `versioning-and-compatibility.md` follows the open-floor policy;
   `surveyjs-plugin.md` rewritten (F334).
 
-## Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
+### Translations screen redesign: entry fields, tag-safe exchange, F468, F473 (December rework, translations-redesign part 1)
 
 - Added (K1): every Translations entry carries `field_type` (the CMS / editor type), `field_name` (field or global
   variable name, else `null`) and `variables` (`{ context, id }` for section, page, action or global autocomplete, else
@@ -484,7 +557,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 - Added (tests): `InlineMarkupTest`, `TranslationMarkupImportTest`, `ApiRouteCacheRefreshTest`,
   `PageTranslationAdapterFormatTest`; extended XLIFF/CSV, import, reader, save and controller tests.
 
-## Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
+### Revision journal, deleted marker, history-keeping foreign keys (December rework, part 1)
 
 - Changed: `data_revisions`, `data_revision_changes` and `data_revision_values`
   are replaced by the generic revision journal `revisions`, `revision_changes`
@@ -524,7 +597,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   request that names a record version carries `record_ref`
   (`record:<id>@v<n>`; the admin audit API returns `recordRef`).
 
-## Pages, assets, groups, roles, memberships and tables on the journal (December rework, part 2)
+### Pages, assets, groups, roles, memberships and tables on the journal (December rework, part 2)
 
 - Changed: a page version is a revision of kind `page` of the journal
   (migration `Version20261128064938`; before 1.0 nothing is copied). The table
@@ -560,7 +633,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   (admin screens, bulk, CSV, task jobs, registration, the command line) goes
   through `MembershipRecorder`: one transaction writes the change, a
   `membership` revision with its door and actor, and calls the
-  `MembershipChangeHook` services (tag `selfhelp.membership_change_hook`,
+  `MembershipChangeHook` services (tag `tpfwb.membership_change_hook`,
   `onChanged` and `onRegistered`); a hook that throws rolls everything back.
   Record revisions carry `membership_ref`. `GET /admin/users/{id}/memberships/history`
   lists the history.
@@ -610,7 +683,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   schemas, contract and permission-matrix tests; `docs/reference/access/` is
   regenerated.
 
-## Actions and jobs rework: versions, trigger logs, randomization, attention (December rework, part 3)
+### Actions and jobs rework: versions, trigger logs, randomization, attention (December rework, part 3)
 
 - Changed: an action is a versioned item of the journal (kind `action`, ref `action:<id>@v<n>`): every create, update, pause,
   resume, rename and restore writes a version (migration `Version20261128114752`; before 1.0 nothing is copied). A job and
@@ -680,7 +753,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   extended golden chain test; `docs/reference/access/` is regenerated. See `docs/developer/11-scheduled-jobs.md` and
   `docs/reference/api/13-admin-scheduled-jobs.md`, `14-admin-actions.md`.
 
-## On behalf, managed users, the participant timeline and the plugin journal API (December rework, part 4)
+### On behalf, managed users, the participant timeline and the plugin journal API (December rework, part 4)
 
 - Added (C6): forms can be filled in on behalf of a participant. The form setting `allow_on_behalf` (checkbox, off by
   default) on `entry-form-list`, `form-record` and `form-log`; the permission `form.on_behalf` (only the superuser role
@@ -724,13 +797,13 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `0.3.1` accepts `0.3.0` and `0.3.1`).
 - Changed: the core version is `0.2.0` and the plugin API version `0.3.0` (`config/services.yaml`,
   `release-manifest.json` `pluginApiVersion`); `supports.frontend` is `>=0.2.0 <0.3.0`. A plugin whose
-  `compatibility.selfhelp` is closed at `<0.2.0` is refused by core `0.2.0` until its repository widens the range.
+  `compatibility.tpfwb` is closed at `<0.2.0` is refused by core `0.2.0` until its repository widens the range.
 - Added: two `api_routes` rows (`users_managed`, `admin_users_timeline`) with their permissions, response schemas, contract,
   permission-matrix, query-count and security tests; `docs/reference/access/` is regenerated. See
   `docs/reference/api/07-admin-users.md`, `17-form-submissions.md`, `docs/reference/styles/forms.md`,
   `docs/developer/record-history.md`, `docs/plugins/developer-guide.md` and `docs/developer/cross-repo-compatibility-matrix.md`.
 
-## Timeline action filter and blinded-walk fixtures (December rework, fix 1)
+### Timeline action filter and blinded-walk fixtures (December rework, fix 1)
 
 - Added (C7, decision of 2026-11-29): `GET /admin/users/{userId}/timeline` accepts `action_id` (an action number). With it
   the page holds only the events that name that action, any version: its jobs and the skips of its triggers. `limit` and
@@ -747,7 +820,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   has jobs to show. `QA_FIXTURE_VERSION` is `2026_11_29_002`; `tests/Smoke/QaBlindWalkFixtureSmokeTest.php` proves the
   rows and what each persona sees. See `docs/developer/15-testing-guidelines.md`.
 
-## Translation fallback: one resolver for every per-language text (December rework, translation task part 1)
+### Translation fallback: one resolver for every per-language text (December rework, translation task part 1)
 
 - Added (C1, rule 2.8, decided 2026-11-30): `App\Service\CMS\Translation\TranslationResolver`, the one place that builds
   the fallback chain: the requested language (a real one; an id of 1 or below means no language), then the
@@ -817,7 +890,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   `docs/reference/styles/forms.md`, `docs/user/cms-option-labels.md`, `docs/user/email-templates.md` and `README.md`
   state the one chain. No route, permission, table, migration or shared contract changes; the plugin API is unchanged.
 
-## Translations export and import (December rework, translation task part 4)
+### Translations export and import (December rework, translation task part 4)
 
 - Added (C11): `GET /admin/translations/export` (`admin.language.read`) downloads the texts the caller may read for one
   target language as XLIFF 1.2 or CSV (no paging; more than 50,000 texts is `400 too_many_units`). File name
@@ -844,7 +917,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 - Compatibility: `supports.frontend` stays `>=0.2.0 <0.3.0` (the Translations screen of the same 0.2.0 wave adopts the
   routes; part 6 of this task raises the frontend's `supports.core` when it ships the UI).
 
-## Translations routes, menu item history and no text under the language-independent row (December rework, translation task part 3)
+### Translations routes, menu item history and no text under the language-independent row (December rework, translation task part 3)
 
 - Added (C3, C4, C6): `GET /admin/translations/entries` (the texts of a language: source in the effective default language,
   target, both SHA-256 hashes, `can_update`, `locked_by`, the record version; filters `kind`, `status`, `q`, paging),
@@ -883,9 +956,9 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   id 1 is not rewritten.
 - Changed (fixtures): the example bundles that held an image address or a placeholder under the locale `all`
   (`img_src`, `placeholder`, `datepicker_placeholder`, which are `display = 1`) hold the value under `de-CH` and `en-GB`
-  now: `tests/fixtures/examples/` and the canonical copies in `sh-selfhelp_frontend/examples/` (`hero-home`,
+  now: `tests/fixtures/examples/` and the canonical copies in `tpfwb-frontend/examples/` (`hero-home`,
   `mobile-onboarding`, `contact-directory`, `events`, `news`, `team-members`), the four CMS-in-CMS ones through their
-  generator `sh-selfhelp_frontend/scripts/build-cms-example-bundles.mjs` (`--check` exits 0; both copies stay
+  generator `tpfwb-frontend/scripts/build-cms-example-bundles.mjs` (`--check` exits 0; both copies stay
   byte-identical). `NavigationMenuItemPresentationTest`,
   `CmsAppWizardTest` and `DataRevisionTest` no longer write translatable text under id 1; they assert the refusal.
 - Fixed: the menu builder's `PUT /admin/navigation/items/{item_id}` with `translations` deleted the text rows of every
@@ -910,9 +983,9 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   a hand-written import or an old script may) now gets `400 language_independent_not_translatable` and must name a real
   language.
 
-# v0.1.52
+### v0.1.52
 
-## Plugin host hooks (resources, live sync, render, cache, jobs, settings)
+### Plugin host hooks (resources, live sync, render, cache, jobs, settings)
 
 - Added: plugin items: `PluginResourceServiceInterface` (`changed`, `deleted`,
   `grantCreator`, `rightsFor`, `pinnedVersion`), `res:<type>:<id>` change
@@ -923,7 +996,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
 - Added: manifest keys of `pluginApiVersion` 0.2.0: `styles[].resourceFields`,
   `cacheCategories`, `settings`, `rateLimits`, `jsonLogicOperations`, `listens`,
   `recurringJobs`, `scheduledJobs[].label`, `.actionPlannable`, `.configSchema`,
-  `.resourceFields`, `.timeoutSeconds`. Host default `selfhelp.plugin_api_version`
+  `.resourceFields`, `.timeoutSeconds`. Host default `tpfwb.plugin_api_version`
   is `0.2.0`.
 - Added: plugin dependencies, conflicts and unique names are enforced (409
   `plugin_dependency_missing`, `plugin_dependents_enabled`, `plugin_conflict`,
@@ -1022,7 +1095,7 @@ and `>=0.3.0 <0.4.0`. Before 1.0 the schema is reset: nothing of the old tables 
   Helper `VersionRef` (C26).
 - Compatibility: `supports.frontend` raised to `>=0.1.79 <0.2.0`.
 
-## Folded from the SurveyJS upgrade merge (was Unreleased)
+### Folded from the SurveyJS upgrade merge (was Unreleased)
 
 **The register page falls back like the other system pages.** It was missing
 from `PageService::FALLBACK_CHECK_KEYWORDS`, so a register page without its
@@ -1073,9 +1146,9 @@ field types, fields, styles with their field lists, permissions
 declares, all tagged with `id_plugins`. Migration `Version20261117095959` adds
 `id_plugins` to `field_types` and `style_groups`; purge now also deletes those.
 
-# v0.1.51
+### v0.1.51
 
-## Language-independent row (id 1): one meaning, one constant
+### Language-independent row (id 1): one meaning, one constant
 
 - `Language::INDEPENDENT_ID` / `INDEPENDENT_LOCALE` name the seeded row that
   holds values the same in every language. It is not a language and is no
@@ -1094,9 +1167,9 @@ declares, all tagged with `id_plugins`. Migration `Version20261117095959` adds
   translations in page exports, name the row by `Language::INDEPENDENT_ID`.
 - Index `idx_data_rows_id_users` for user cleanup (F91).
 
-# v0.1.50
+### v0.1.50
 
-## Live sync follow-ups: idle lock end, lock for delete and publish
+### Live sync follow-ups: idle lock end, lock for delete and publish
 
 - After the edit lock ends by idle (15 minutes without a draft write), the holder's
   next `POST .../lock` answers `409 lock_idle_ended` with the free status; resume
@@ -1107,7 +1180,7 @@ declares, all tagged with `id_plugins`. Migration `Version20261117095959` adds
   someone else holds it (no version header required). A successful page delete
   removes the lease. `GET .../lock` is readable for them (update or delete grant);
   acquire, release and take-over still need `admin.page.update` and the update grant.
-- QA personas `qa.pagedelete@selfhelp.test` and `qa.pagepublish@selfhelp.test`
+- QA personas `qa.pagedelete@tpfwb.test` and `qa.pagepublish@tpfwb.test`
   (roles `qa_page_delete`, `qa_page_publish`) with grants on content page `qa-events`.
 - Page create (`POST /admin/pages`) answers 400 when the request fails its JSON
   Schema (F275); previously the catch-all turned that refusal into 500.
@@ -1125,9 +1198,9 @@ declares, all tagged with `id_plugins`. Migration `Version20261117095959` adds
 - API: create-page navigation assignments no longer accept unused `labels`
   (F270).
 
-# v0.1.49
+### v0.1.49
 
-## Live sync: change notices, access stamp, page sync block
+### Live sync: change notices, access stamp, page sync block
 
 An open screen follows a change made elsewhere without polling. Full reference:
 `docs/developer/31-live-sync-change-notices.md`.
@@ -1171,7 +1244,7 @@ An open screen follows a change made elsewhere without polling. Full reference:
 - `ACLService::addGroupAcl` no longer bumps the permissions category generation
   (F27).
 
-## Page draft version and edit lock
+### Page draft version and edit lock
 
 Two editors on one page no longer overwrite each other. Full reference:
 `docs/developer/31-live-sync-change-notices.md`, `docs/reference/api/04-admin-pages-sections.md`.
@@ -1209,7 +1282,7 @@ Two editors on one page no longer overwrite each other. Full reference:
   adds the current `X-Page-Version` to page writes (`NO_PAGE_VERSION` opts out)
   and clears the lock pool in `setUp`.
 
-## Access housekeeping
+### Access housekeeping
 
 - A migration run now clears the API route lists and the permission cache by
   itself (`MigrationsCacheInvalidationListener` on `onMigrationsMigrated`), so
@@ -1222,7 +1295,7 @@ Two editors on one page no longer overwrite each other. Full reference:
 - CI: the `security` group step runs with `memory_limit=2G`, so
   `AssetBundleTest` no longer depends on the runner's default (F217).
 
-## Grant pickers
+### Grant pickers
 
 - `GET /admin/permissions` now also passes for `admin.role.update` (migration
   `Version20261120083532`), so a role editor without `admin.permission.read`
@@ -1232,16 +1305,16 @@ Two editors on one page no longer overwrite each other. Full reference:
   per-caller boolean `fully_held`: the caller holds every permission and every
   grant bit of the role (rule 4.6f), added after the cache read. The asset role
   pickers use it to disable roles the caller may not hand out (F219).
-- QA persona `qa.roleupdate@selfhelp.test` (role `qa_role_update`: `admin.access`,
+- QA persona `qa.roleupdate@tpfwb.test` (role `qa_role_update`: `admin.access`,
   `admin.role.read`, `admin.role.update`); `QA_FIXTURE_VERSION` is
   `2026_11_20_001`.
 - Test `RoleGrantSaveKeepsUnseenGrantsTest` pins that a role grant save by a
   manager who sees only some of the role's items is refused (403) and drops
   nothing, while the admin role saves the whole set (F229).
 
-# v0.1.48
+### v0.1.48
 
-## Roles and group access limited by what the caller holds; one read right per admin area
+### Roles and group access limited by what the caller holds; one read right per admin area
 
 Handing out access is limited by what the caller holds everywhere, not only when
 roles are given to users. A scoped admin manages roles and groups inside their
@@ -1249,7 +1322,7 @@ own rights; only the superuser role goes beyond. Every core admin screen opens
 with one read permission of its area; a role that gets any right of an area also
 gets the area's read right.
 
-### Permission names and route rights (C1)
+#### Permission names and route rights (C1)
 
 - `admin.settings` removed; split into `admin.language.read` and
   `admin.language.update` (holders of the old name get both).
@@ -1262,7 +1335,7 @@ gets the area's read right.
   GETs need only `admin.role.read`, the grant write needs only
   `admin.role.update`.
 
-### Read implied (C2)
+#### Read implied (C2)
 
 For a core permission `admin.<area>.<action>` (three segments, action not
 `read`), if `admin.<area>.read` exists it is the implied read. On every role
@@ -1270,7 +1343,7 @@ permission write the server adds it; removing an area's `.read` removes the
 area's other rights. A replace list that holds an area right but not its read
 ends with both. Migration repairs existing roles.
 
-### Role and permission items (C3)
+#### Role and permission items (C3)
 
 After the shared cache read, role items carry `can_update` / `can_delete` and
 permission items carry `can_assign` / `implied_read` for the caller (rule 4.11,
@@ -1282,14 +1355,14 @@ caller the same way (rule 4.11): the route right (`admin.group.update` /
 both. Added after the cached list is read, never cached with it. A view-only
 grant on a group therefore draws no Edit or Delete control (F239 walk).
 
-### Refusals (C4)
+#### Refusals (C4)
 
 All answer `403` with a named reason: rights the caller does not hold; changing
 or deleting a role above them; `permission_ids` without `admin.role.permissions`;
 group page visibility without update on the group or on a changed page; reading
 a group without read on it.
 
-### Rules
+#### Rules
 
 - **4.6f:** a non-superuser may create, change or delete a role only when
   everything in it (permissions and grant bits), before and after, is held by
@@ -1303,7 +1376,7 @@ a group without read on it.
   holds the asset they upload or manage, but a managing role they do not fully
   hold is refused with `403` (so a non-admin editor can still upload).
 
-### Page rights and publishing (F234)
+#### Page rights and publishing (F234)
 
 - `GET /admin/pages/{page_id}` returns `rights` (`can_update`, `can_delete`,
   `can_publish`) for the caller: the route permission and the grant on that
@@ -1336,7 +1409,7 @@ a group without read on it.
   `admin.page_version.publish`, unblocking `admin.user.block`, preferences are
   edited on their configuration page.
 
-### Access check tooling (F239)
+#### Access check tooling (F239)
 
 - `php bin/console app:access:export` writes two generated, committed files:
   `docs/reference/access/api-routes.json` (every core route with its methods,
@@ -1346,28 +1419,28 @@ a group without read on it.
   frontend's `docs/reference/admin-screens.json`). `--check` writes nothing and
   exits 1 when a file is stale, the screens file is missing, or a core
   permission guards no route and opens no screen (rule 4.14). `--frontend-dir`
-  or `SELFHELP_FRONTEND_DIR` points at the frontend checkout.
+  or `TPFWB_FRONTEND_DIR` points at the frontend checkout.
 - `AccessCatalogueFreshnessTest` (group `security`) runs the same three checks
   in `backend-tests`; the workflow checks out the same-named frontend branch,
   else `main`. The frontend compares its route declarations with
   `api-routes.json` in its own CI.
 - Restricted QA personas for the access walk: one read-only user per core
-  `admin.<area>.read` (`qa.read.<area>@selfhelp.test`, role `qa_read_<area>`,
-  holding only `admin.access` and that read right) and `qa.readupdate@selfhelp.test`
+  `admin.<area>.read` (`qa.read.<area>@tpfwb.test`, role `qa_read_<area>`,
+  holding only `admin.access` and that read right) and `qa.readupdate@tpfwb.test`
   (role `qa_read_update`: every core read and update right, and only the view
   bit on the QA page, data table and group `qa_access_group`). Created through
   the role services as `qa.admin`; `QA_FIXTURE_VERSION` is `2026_11_19_001`.
 
-### Compatibility
+#### Compatibility
 
 - `release-manifest.json`: `supports.frontend` is raised to `>=0.1.75 <0.2.0`.
-- Pairs with frontend `supports.core` `>=0.1.48` and `@selfhelp/shared` 1.27.0.
-- `selfhelp_cms_version_default` is `0.1.48`.
+- Pairs with frontend `supports.core` `>=0.1.48` and `@tpfwb/shared` 1.27.0.
+- `tpfwb_cms_version_default` is `0.1.48`.
 - Migration `Version20261119085933`.
 
-# v0.1.47
+### v0.1.47
 
-## Access cleanup (F03, F01, F14, F15, F02, F09, F10, F13)
+### Access cleanup (F03, F01, F14, F15, F02, F09, F10, F13)
 
 - Group page ACL keeps only `acl_select` (see the page and use its forms). Columns
   `acl_insert` / `acl_update` / `acl_delete` are removed; `get_user_acl` matches.
@@ -1396,15 +1469,15 @@ a group without read on it.
 - Tests: forced-error test per public controller family (form submit, page read,
   navigation, login, profile update), round-trip tests for the two new migrations.
 
-## Compatibility
+### Compatibility
 
 - `release-manifest.json`: `supports.frontend` is raised to `>=0.1.74 <0.2.0`.
 - Pairs with frontend `supports.core` `>=0.1.47`.
-- `selfhelp_cms_version_default` is `0.1.47`.
+- `tpfwb_cms_version_default` is `0.1.47`.
 
-# v0.1.46
+### v0.1.46
 
-## CMS app scaffold: translatable text fields
+### CMS app scaffold: translatable text fields
 
 - `POST /admin/cms-apps/{id}/scaffold` accepts optional `form_fields[].translatable`
   (boolean). Allowed `true` only for `text-input` and `textarea`; other styles answer
@@ -1413,16 +1486,16 @@ a group without read on it.
 - When set, the wizard writes the input section's existing `translatable` property as
   `1` (one cell per language in the same row). Missing or `false` leaves the style default.
 
-## Compatibility
+### Compatibility
 
 - `release-manifest.json`: `supports.frontend` is raised to `>=0.1.73 <0.2.0`
   (the first frontend that sends `translatable` from the scaffold wizard).
 - Pairs with frontend `supports.core` `>=0.1.46`.
-- `selfhelp_cms_version_default` is `0.1.46`.
+- `tpfwb_cms_version_default` is `0.1.46`.
 
-# v0.1.45
+### v0.1.45
 
-## Entry List with Form is its own form
+### Entry List with Form is its own form
 
 - `entry-form-list` is a form style: its input children are the form body and the
   first submit creates `data_tables.name = "<list section id>"`.
@@ -1435,15 +1508,15 @@ a group without read on it.
 - The CMS app wizard and the six example bundles put inputs on the list and
   own the table as `@section:<slug>-cms-list`.
 
-## Compatibility
+### Compatibility
 
 - `release-manifest.json`: `supports.frontend` is raised to `>=0.1.72 <0.2.0`
   (the first frontend that renders the list as its own form).
-- Pairs with `@selfhelp/shared` 1.25.0 (`FORM_SECTION_STYLE_NAMES`) and
+- Pairs with `@tpfwb/shared` 1.25.0 (`FORM_SECTION_STYLE_NAMES`) and
   frontend `supports.core` `>=0.1.45`.
-- `selfhelp_cms_version_default` is `0.1.45`.
+- `tpfwb_cms_version_default` is `0.1.45`.
 
-# v0.1.44
+### v0.1.44
 
 **Navigation `item_limit`:** web_header default raised from 5 to 8 when still on
 the seed value (migration `Version20261116132240`); `PUT` menu definition
@@ -1471,17 +1544,17 @@ unescaped slashes so file detection matches. Mustache escape is by origin
 (F177): only server-built `__url` / `__links` (`ServerBuiltString`) skip HTML
 escaping; visitor text that looks like those values is escaped.
 
-## Release floors
+### Release floors
 
 - `release-manifest.json`: `supports.frontend` is raised to `>=0.1.71 <0.2.0`
   (the frontend that renders the lists and sends `expected_version`);
   `supports.manager` `>=1.7.0` and `pluginApiVersion` are unchanged. That
   frontend declares `supports.core` `>=0.1.44`.
-- `@selfhelp/shared` 1.24.0 carries the matching types (`entry-form-list`,
+- `@tpfwb/shared` 1.24.0 carries the matching types (`entry-form-list`,
   `data-view`, list state, URL helpers).
-- `selfhelp_cms_version_default` is `0.1.44`.
+- `tpfwb_cms_version_default` is `0.1.44`.
 
-## New styles and routes
+### New styles and routes
 
 - Styles `entry-form-list` (create, update, delete, quick actions, history and
   restore) and `data-view` (read-only: the server refuses a forged write whatever
@@ -1540,7 +1613,7 @@ escaping; visitor text that looks like those values is escaped.
   a `custom` view without sections falls back to cards. The shipped Events,
   Contact directory and Testimonials templates are built on it.
 
-## Data query engine
+### Data query engine
 
 - `App\Service\CMS\DataQuery\*`: one structured, bound-parameter query
   (projection, typed filters, search, sort, paging, count, facets, owner scope)
@@ -1562,7 +1635,7 @@ escaping; visitor text that looks like those values is escaped.
   about 1 s, and an own-entries list of 200 records no longer reads the table.
   The older single-column index is left in place.
 
-## Record versions and history
+### Record versions and history
 
 - Migration `Version20261113120906`: `data_rows.version`, `data_revisions`,
   `data_revision_changes`, `data_revision_values` and the lookup groups
@@ -1582,7 +1655,7 @@ escaping; visitor text that looks like those values is escaped.
   (`DataRevisionErasureService`: a user's data, a table, deleted columns).
   Details: `docs/developer/record-history.md`.
 
-## Security fixes
+### Security fixes
 
 - **F127**: `PUT /forms/update` and `DELETE /forms/delete` are bound to the table
   of the form named in the request; a form can no longer change or delete a
@@ -1646,7 +1719,7 @@ escaping; visitor text that looks like those values is escaped.
   list (`data_table`, `list_columns`, `list_fixed_filter`, `quick_actions`,
   `data_config`, ...); clients draw from `list_state`.
 
-## CMS apps and templates
+### CMS apps and templates
 
 - **The scaffold wizard builds the new shape.** `POST /admin/cms-apps/{id}/scaffold`
   creates the CMS list `/cms/<base>` (one `entry-form-list` whose inline form is
@@ -1680,12 +1753,12 @@ escaping; visitor text that looks like those values is escaped.
 - Docs: `docs/cookbook/cms-in-cms-list-detail.md` and `docs/user/cms-apps.md`
   describe the new shape; older `entry-table` pages keep working.
 
-## Tests and tooling
+### Tests and tooling
 
 - New focused tests are listed in `docs/developer/form-lists.md`; the isolated
   QA data (`QaFormListFixture`: pages `/qa-entries` and `/qa-events`, personas
   `qa.user`, `qa.editor`, `qa.guest`) backs the frontend and mobile golden
-  specs. The million-record proof is opt-in (`SH_PERF=1`) and runs on its own
+  specs. The million-record proof is opt-in (`TPFWB_PERF=1`) and runs on its own
   database.
 - `CmsInCmsTemplateWorkflowTest` (golden) runs all six templates end to end:
   the manager adds, edits and deletes records while the public view follows,
@@ -1701,7 +1774,7 @@ escaping; visitor text that looks like those values is escaped.
   `DataColumnValueTypeTest` and `FormListQueryTest` cover the rules above; the list
   tests remove the uploads they store (`InteractsWithFormLists::uploadsOf()`).
 
-# v0.1.43
+### v0.1.43
 
 **Admin users, groups and roles management; reworked assets (uuid identity,
 per-asset access, private storage); private form uploads; login rate limiting;
@@ -1709,15 +1782,15 @@ publish-gated page settings; and public-navigation visibility for the menu
 builder.** Pre-release: fresh installs only, no upgrade path from earlier
 development builds.
 
-## Manager probe and release floors
+### Manager probe and release floors
 
-- `selfhelp:maintenance --format=json` prints one JSON line of the maintenance
+- `tpfwb:maintenance --format=json` prints one JSON line of the maintenance
   state (`enabled`, `forced_by_env`, `message`, `since`, `updated_by`) for the
-  SelfHelp Manager backup probe; the default text output is unchanged.
+  TPF Workbench Manager backup probe; the default text output is unchanged.
 - `release-manifest.json` floors: `supports.frontend` `>=0.1.70 <0.2.0`,
   `supports.manager` `>=1.7.0`.
 
-## Users management
+### Users management
 
 - `GET /admin/users` filters by `status` (`active`, `invited`, `imported`,
   `blocked`; `blocked` wins over status), `id_groups` and `id_roles`, scoped to
@@ -1772,14 +1845,14 @@ development builds.
 - Logging in no longer overwrites `user_name` with the email, and password
   logins record `last_login` (before, only 2FA logins did).
 
-## Stats endpoints
+### Stats endpoints
 
 - `GET /admin/registration-codes/stats` returns `{ total, available, used }`
   (`available + used === total`), unfiltered like the list.
 - `GET /admin/scheduled-jobs/stats` returns
   `{ total, queued, done, failed, deleted }` from one grouped query.
 
-## Assets
+### Assets
 
 - **Identity.** Every asset has a `uuid`; its bytes are stored as
   `var/assets/<uuid>`, outside the document root. There is no file name or file
@@ -1814,7 +1887,7 @@ development builds.
   all-or-nothing: an unknown id (`404`) or a missing right (`403`, audited) on
   any asset changes none of them.
 - **Export/import:** `POST /admin/assets/export` returns a ZIP
-  (`selfhelp/asset-bundle` 2.0: `manifest.json` + `files/<name>-<uuid>.<ext>`);
+  (`tpfwb/asset-bundle` 2.0: `manifest.json` + `files/<name>-<uuid>.<ext>`);
   `POST /admin/assets/import` creates each entry through the normal upload path
   and skips uuids that already exist. Entries carry the **folder path** (names
   from the top level down, `folder_path`; the folders are recreated or reused on
@@ -1877,7 +1950,7 @@ development builds.
   is no longer written, listed under `roles` or offered as a default; the grants
   older builds stored for it are removed by the migration.
 
-## Groups
+### Groups
 
 A group only decides who can see a page or an asset; roles and permissions do
 the rest. So the **group type is removed**: the column `groups.id_group_types`,
@@ -1896,7 +1969,7 @@ tests use `subject` plus their own `qa_` groups. `app:create-admin-user` adds no
 group. Migrations `Version20261103112133` (removes `admin` and `therapist`) and
 `Version20261111082842` (group type out, flag in).
 
-## Form uploads
+### Form uploads
 
 - Files uploaded through forms are stored in `var/form-files/` and served only
   by `GET /cms-api/v1/forms/files/{record_id}/{field}` to the submitting user
@@ -1913,7 +1986,7 @@ group. Migrations `Version20261103112133` (removes `admin` and `therapist`) and
   of a core form that belongs to a `file-input` section. The Data browser draws
   file links and builds the zip from it instead of guessing from a cell's value.
 
-## Section inspector pickers
+### Section inspector pickers
 
 The cached section payload (`section_v2_*`, `section_fields_v2_*`) no longer
 holds the option lists of the pickers. Groups, data tables, page keywords and the
@@ -1923,7 +1996,7 @@ opened the section first), and the others went stale after a group, table or
 page changed. Fields that carry their own `config` keep it. Entries cached under
 the old keys are simply not read.
 
-## Admin section read access
+### Admin section read access
 
 `GET /admin/pages/{page_id}/sections/{section_id}` checks the caller's READ grant
 on the page, and that the section belongs to it, on every read. Before, the check
@@ -1932,7 +2005,7 @@ that held the route permission `admin.page.read` but no grant on that page was
 served the cached section (content, fields, translations). The cached payload is
 unchanged and still shared; only the access decision moved out of it.
 
-## Login rate limiting
+### Login rate limiting
 
 Failed logins, failed 2FA codes and password-reset requests are rate limited
 (`AUTH_LOGIN_*`, `AUTH_2FA_*`, `AUTH_RECOVERY_*` env vars; counters in Redis).
@@ -1950,7 +2023,7 @@ it is ignored), or a trusted proxy (`TRUSTED_PROXIES`) that passed
 addresses are not counted, so one visitor behind the frontend can never lock out
 everyone else; IPv6 counts per /64. Details in `docs/developer/03-authentication-authorization.md`.
 
-## Pages and navigation
+### Pages and navigation
 
 - A page's `title`, `description` and modal settings are stored in its version
   and go live only on Publish; restore brings them back. A version without
@@ -1983,9 +2056,9 @@ everyone else; IPv6 counts per /64. Details in `docs/developer/03-authentication
   the record named by the style default, `record_id` (F87). Before, a blank value
   showed no record at all, which disagreed with the import above.
 
-## About the platform
+### About the platform
 
-- The `version` style draws an "about this platform" block: the SelfHelp
+- The `version` style draws an "about this platform" block: the TPF Workbench
   version, the frameworks (PHP, Symfony, MySQL, Redis), the enabled plugins and
   the direct production libraries of the backend, each with its licence. The
   backend generates it from what is installed (`PlatformAboutService`; the
@@ -2016,7 +2089,7 @@ everyone else; IPv6 counts per /64. Details in `docs/developer/03-authentication
   is checked directly against `common/_platform_about.json` in
   `VersionStyleAboutTest`.
 
-## Database cleanup
+### Database cleanup
 
 - New `docs/reference/database-inventory.md`: every table, procedure, function,
   lookup type and leftover of the schema, with what uses it.
@@ -2030,24 +2103,24 @@ everyone else; IPv6 counts per /64. Details in `docs/developer/03-authentication
   structure and the two lookup rows, not the 23 SH1 `libraries` rows (nothing
   read them).
 
-## Security and logging
+### Security and logging
 
 `api_request_logs` masks every request/response key containing `password`,
 `token` or `secret`; outside prod, validation errors mask them too.
 
-## Deployment
+### Deployment
 
 Nothing is written under `public/` any more. Persist `var/assets/` and
-`var/form-files/` (sh-manager mounts the `assets` and `form_files` volumes;
-parameters `selfhelp.asset_storage_dir` / `selfhelp.form_file_storage_dir`).
+`var/form-files/` (tpfwb-manager mounts the `assets` and `form_files` volumes;
+parameters `tpfwb.asset_storage_dir` / `tpfwb.form_file_storage_dir`).
 Tests write to `var/test/`, and the Docker build context excludes `var/`, so a
 locally built image never contains uploaded files.
 
-## Compatibility
+### Compatibility
 
 `supports.frontend` is `>=0.1.70 <0.2.0` (uuid asset contract, `can_view` /
 `can_update` / `can_delete`, `isFile`; 0.1.69 was never tagged); the frontend
-uses `@selfhelp/shared` 1.23.0 (the `about` block). `supports.manager` is `>=1.7.0` (first manager
+uses `@tpfwb/shared` 1.23.0 (the `about` block). `supports.manager` is `>=1.7.0` (first manager
 that backs up `form_files`, `assets` and the plugin artifact volumes; the
 registry `requiresManager` floor is raised when 0.1.43 is published).
 `pluginApiVersion` is unchanged (`0.1.0`). Migrations: `Version20260716180311`,
@@ -2061,9 +2134,9 @@ registry `requiresManager` floor is raised when 0.1.43 is published).
 `Version20261112164930` (headings of the `version` style),
 `Version20261112164932` (Impressum shows the generated block).
 
-# v0.1.36
+### v0.1.36
 
-## Fix: mobile Live Preview may call `GET /pages/resolve`
+### Fix: mobile Live Preview may call `GET /pages/resolve`
 
 `MobilePreviewAccessGuard` now allowlists `pages_resolve_path_v1` for
 keyword-less `purpose: mobile_preview` tokens. Without it, parameterized
@@ -2071,7 +2144,7 @@ in-preview navigation (`/team-members/{record_id}`) and web↔mobile Live Previe
 sync received HTTP 403 and looked like a no-op. Keyword-scoped mint sessions
 still cannot call resolve (they stay on by-keyword).
 
-## Migration history consolidation
+### Migration history consolidation
 
 The branch-local work-in-progress migration chain is collapsed into five
 Doctrine-generated, direct-final migrations: `Version20260710092337` (ORM
@@ -2081,7 +2154,7 @@ schema), `Version20260710093044` (page routing/CMS apps and authoring),
 data binding). Transient add/drop/re-add structures and the retired
 `POST /admin/pages/cms-app` route are not part of the final history.
 
-## Cleanup: CMS-surface public resolve policy
+### Cleanup: CMS-surface public resolve policy
 
 Public `GET /pages/resolve` and `GET /pages/by-keyword/{keyword}` never return
 `page_surface=cms` pages to anonymous or non-admin callers (404). Host Admin
@@ -2090,9 +2163,9 @@ content host / authorized preview). Anonymous CMS-surface checks short-circuit
 before data-access audit (guest sentinel user id `0` must not be written to
 `data_access_audits`). `DataAccessSecurityService::auditLog` also skips the
 guest sentinel so permission checks cannot close the EntityManager. Pairs with
-`@selfhelp/shared` `1.21.6`.
+`@tpfwb/shared` `1.21.6`.
 
-## Breaking: entry-record uses `load_record_from` (same as entry-record-form)
+### Breaking: entry-record uses `load_record_from` (same as entry-record-form)
 
 Public/CMS detail holders no longer take an author SQL **Filter**. They use the
 visible **Load record from route parameter** field (`load_record_from`, default
@@ -2100,13 +2173,13 @@ visible **Load record from route parameter** field (`load_record_from`, default
 `AND record_id = <int>` from the matched route. Migration
 `Version20260710093048` leaves `filter` off `entry-record` and links
 `load_record_from`. **Reimport** CMS-in-CMS detail pages (or set the field in
-the inspector). Pairs with frontend `0.1.63` and `@selfhelp/shared` `1.21.6`.
+the inspector). Pairs with frontend `0.1.63` and `@tpfwb/shared` `1.21.6`.
 
 ---
 
-# v0.1.35
+### v0.1.35
 
-## Breaking: restore legacy field-based entry-list / entry-record data binding
+### Breaking: restore legacy field-based entry-list / entry-record data binding
 
 Reverses the v0.1.33 `data_config`-only entry hydration. `entry-list` and
 `entry-record` now bind rows through style property fields (`data_table`,
@@ -2138,14 +2211,14 @@ on list). Detail scoping uses an explicit author `filter` with
   `{ "all": { "content": "…" } }` shape (and `language_code: "all"`), so
   CMS-in-CMS templates with an explicit `entry-record` filter no longer fail
   as `missing_entry_record_filter`.
-- Pairs with frontend `0.1.62` and `@selfhelp/shared` `1.21.5`
+- Pairs with frontend `0.1.62` and `@tpfwb/shared` `1.21.5`
   (wave previously staged as shared `3.0.0`, republished as `1.21.5`).
 
 ---
 
-# v0.1.34
+### v0.1.34
 
-## Breaking: first-class CMS apps (`cms_apps`)
+### Breaking: first-class CMS apps (`cms_apps`)
 
 CMS-in-CMS apps become a first-class product unit. Pairs with frontend `0.1.60`.
 See `docs/cookbook/cms-in-cms-list-detail.md` and
@@ -2179,9 +2252,9 @@ See `docs/cookbook/cms-in-cms-list-detail.md` and
 
 ---
 
-# v0.1.33
+### v0.1.33
 
-## Fix: entry-list / entry-record data binding actually renders rows
+### Fix: entry-list / entry-record data binding actually renders rows
 
 The CMS-in-CMS entry styles were data-bound in name only: the web/mobile
 renderers (and the wizard/bundle-authored `{{name}}` / `{{record_id}}` tokens)
@@ -2217,10 +2290,10 @@ hydration existed — lists rendered a single template card with empty tokens.
   `CmsAppWizardTest` asserts scaffolded field values through the per-section
   detail endpoint (the page sections list is structural).
 
-## Breaking: CMS-in-CMS polish wave — entry-table, record edit mode, portable bundles, template gallery
+### Breaking: CMS-in-CMS polish wave — entry-table, record edit mode, portable bundles, template gallery
 
 The list/detail pattern becomes a first-class, polished product. Pairs with
-frontend `0.1.59`, mobile `0.1.33`, and `@selfhelp/shared` **`1.21.5`**
+frontend `0.1.59`, mobile `0.1.33`, and `@tpfwb/shared` **`1.21.5`**
 (breaking wave previously staged as shared `3.0.0`, then republished as
 `1.21.5`: the style rename below). See
 `docs/cookbook/cms-in-cms-list-detail.md` and
@@ -2277,7 +2350,7 @@ frontend `0.1.59`, mobile `0.1.33`, and `@selfhelp/shared` **`1.21.5`**
   golden `CmsInCmsTemplateBundlesImportTest` importing + rendering every
   shipped template so the gallery cannot rot.
 
-## Breaking: Navigation menu system overhaul — one strict final contract
+### Breaking: Navigation menu system overhaul — one strict final contract
 
 Destructive pre-release cleanup wave (no backward compatibility). One data
 model, one API payload, one bundle schema. See
@@ -2308,7 +2381,7 @@ model, one API payload, one bundle schema. See
   menus emit `key`/`platform`/`surface`/`preset`/`max_depth`/`item_limit`.
   Admin payloads mirror the same shape; translations carry
   `label`/`description`/`aria_label` per locale.
-- **`selfhelp/navigation-bundle` v2.0** (the only accepted version — v1.0 is
+- **`tpfwb/navigation-bundle` v2.0** (the only accepted version — v1.0 is
   rejected with a "re-export with the current version" error): items carry
   `layer` + `aria_label`, menu blocks carry `preset`/`max_depth`/`item_limit`,
   no `config`, no `n` key. Exports with `include_pages` embed the full
@@ -2322,18 +2395,18 @@ model, one API payload, one bundle schema. See
   enforced on write; grandchildren render as indented sub-links in web
   dropdown/mega panels and as a third collapsible drawer level on mobile.
   Bulk "include descendants" nests up to the cap and flattens deeper pages.
-- **Examples:** canonical in `sh-selfhelp_frontend/examples/`; backend uses
+- **Examples:** canonical in `tpfwb-frontend/examples/`; backend uses
   `ExampleBundlePathResolver` + `tests/fixtures/examples/` fallback. The demo
   bundle `examples/navigation/menu-demo.bundle.json` is rewritten as the v2.0
   regression fixture (double header layers, footer groups + standalone link,
   nested drawer, segment tabs).
-- **Cross-repo:** pairs with `@selfhelp/shared` `1.21.5` (strict
+- **Cross-repo:** pairs with `@tpfwb/shared` `1.21.5` (strict
   `INavigationMenu`/`INavigationMenuItem`, `headerLayers`/`footerPreset`/
   `activeTrail` helpers, bundle v2.0 types; wave previously staged as shared
   `2.0.0`) and frontend 0.1.59.
   `supports.frontend` raised to `>=0.1.59`.
 
-## Added: Child-page navigation presentation (sidebar / pills / breadcrumbs)
+### Added: Child-page navigation presentation (sidebar / pills / breadcrumbs)
 
 How a web page presents its menu branch (siblings + children) is now a typed,
 configurable contract instead of the hardcoded pill tabs (same 0.1.33 wave).
@@ -2349,13 +2422,13 @@ configurable contract instead of the hardcoded pill tabs (same 0.1.33 wave).
   presentation). `PATCH /admin/navigation/menus/{key}` accepts them
   (web menus only), and menu items accept/return `children_nav` on
   create/update; the navigation bundle v2.0 carries both.
-- **Rendering contract:** `@selfhelp/shared` `1.21.5` `branchNav` resolves the
+- **Rendering contract:** `@tpfwb/shared` `1.21.5` `branchNav` resolves the
   effective mode (item override → menu default → `sidebar`), the branch
   group, the breadcrumb trail, and the prev/next pager from the same payload;
   the frontend renders the left-sidebar layout (sticky, collapses to pills on
   small screens), the pill strip, breadcrumbs, and neighbour-title pager cards.
 
-## Added: Navigation branding + pager toggles + mega-menu descriptions
+### Added: Navigation branding + pager toggles + mega-menu descriptions
 
 Same 0.1.33 wave (migration `Version20260706175630`, with round-trip test):
 
@@ -2377,7 +2450,7 @@ Same 0.1.33 wave (migration `Version20260706175630`, with round-trip test):
   label. The web dropdown/mega panels render the descriptions
   (`menu-demo.bundle.json` ships examples).
 
-## Added: Search across all languages
+### Added: Search across all languages
 
 - Header/content search (`GET /navigation/search`) now matches the
   `page_search_index` projection in **every** language, not just the request
@@ -2385,7 +2458,7 @@ Same 0.1.33 wave (migration `Version20260706175630`, with round-trip test):
   title/snippet). A German visitor typing an English title still finds the
   page (`NavigationSearchService`; `content_index` mode).
 
-## Added: Admin pages list carries human titles
+### Added: Admin pages list carries human titles
 
 - `GET /admin/pages` rows now include `title` (CMS default language) and
   `titles` (per-language `{language_id, title}` list) via one batched
@@ -2393,7 +2466,7 @@ Same 0.1.33 wave (migration `Version20260706175630`, with round-trip test):
   so admin pickers (add-to-menu, start pages, parent selectors) can label
   pages with real titles instead of raw keywords.
 
-## Added: Landing-page templates in the example gallery
+### Added: Landing-page templates in the example gallery
 
 - `examples/pages/hero-home.bundle.json` (frontend canonical +
   `tests/fixtures/examples/` mirror) is rewritten as a full **headless**
@@ -2412,7 +2485,7 @@ Same 0.1.33 wave (migration `Version20260706175630`, with round-trip test):
   (`scripts/fresh-test-install.php`), so a new instance starts with the
   polished hero landing on `home` instead of the placeholder.
 
-## Added: Anonymous page-view analytics + admin dashboard API
+### Added: Anonymous page-view analytics + admin dashboard API
 
 Same 0.1.33 wave (migration `Version20260706220759`, with round-trip test):
 
@@ -2432,25 +2505,25 @@ Same 0.1.33 wave (migration `Version20260706220759`, with round-trip test):
   web/mobile split charts. Additive — no floor moves beyond the existing
   0.1.33 ⇄ 0.1.59 pairing.
 
-## Added: Branding logo size + variant
+### Added: Branding logo size + variant
 
 - `navigation_settings` gains `logo_size` (`sm|md|lg|xl`) and `logo_variant`
   (`logo-and-name` | `logo-only` | `name-only`), emitted in the public
   `branding` block and accepted by `PATCH /admin/navigation/settings`
-  (schema-validated enums). Pairs with `@selfhelp/shared`
+  (schema-validated enums). Pairs with `@tpfwb/shared`
   `resolveBrandingPresentation` so web header and mobile drawer render
   identical sizing/fallbacks.
 
-## Changed: reset-password / validate / maintenance become headless
+### Changed: reset-password / validate / maintenance become headless
 
 - The three remaining auth/system flow pages (`reset-password`, `validate`,
   `maintenance`) are flagged headless like `login` / `register` / `two-factor`,
   so the whole auth journey renders as standalone centered cards without the
   site chrome.
 
-# v0.1.32
+### v0.1.32
 
-## Feature: Menu-builder completion wave (navigation refactor)
+### Feature: Menu-builder completion wave (navigation refactor)
 
 Follow-up to the menu-builder migrations (`Version20260701092652`,
 `Version20260701095332`, `Version20260701104321`):
@@ -2473,16 +2546,16 @@ Follow-up to the menu-builder migrations (`Version20260701092652`,
   (`rel_pages_sections` joins, search-index backfill SQL); `HeroHomeSeedService` +
   `NavigationSearchIndexService` table-name alignment.
 
-Pairs with frontend >=0.1.58 and `@selfhelp/shared` startup helpers.
+Pairs with frontend >=0.1.58 and `@tpfwb/shared` startup helpers.
 
-# v0.1.31
+### v0.1.31
 
 > **Superseded by v0.1.32.** The additive `web_nav_render` / `mobile_nav_render`
 > page-property model described below was removed in the menu-builder breaking
 > wave (`navigation_menus`, `GET /navigation`, admin `/admin/navigation/*`).
 > See `docs/developer/28-navigation-pages-and-page-icons.md`.
 
-## Feature: Navigation pages, nav rendering & page icons (issue #30)
+### Feature: Navigation pages, nav rendering & page icons (issue #30)
 
 Additive follow-up in the same wave. Pages can now act as **navigation pages**
 and carry per-platform menu icons and render types. See
@@ -2505,11 +2578,11 @@ and carry per-platform menu icons and render types. See
   `GET /admin/pages/examples` route (migration `Version20260630132428`,
   permission `admin.page.export`) in the admin import dialog's "Example bundles"
   tab.
-- **Cross-repo.** Pairs with `@selfhelp/shared >=1.19.0` (navigation module +
+- **Cross-repo.** Pairs with `@tpfwb/shared >=1.19.0` (navigation module +
   the four `IPageItem`/`IPageContent` fields). Additive, so the
   `release-manifest.json` floors are unchanged (`supports.frontend >=0.1.57`).
 
-## Feature: Open-in-modal sizing + accessible imports (issue #30)
+### Feature: Open-in-modal sizing + accessible imports (issue #30)
 
 Additive follow-up in the same wave, addressing two pain points: imported pages
 that were not reachable, and modal pages that had no size control.
@@ -2542,11 +2615,11 @@ that were not reachable, and modal pages that had no size control.
 - **Tests.** `PageBundleImportUrlConsistencyTest` (golden) proves the url
   realignment + admin access; `Version20260630172821RoundTripTest` covers the new
   migration.
-- **Cross-repo.** Pairs with `@selfhelp/shared >=1.20.0`
+- **Cross-repo.** Pairs with `@tpfwb/shared >=1.20.0`
   (`IPageContent.modal_width|modal_height`). Additive, so the
   `release-manifest.json` floors are unchanged (`supports.frontend >=0.1.57`).
 
-## Feature: DB-driven public routing + CMS-in-CMS app builder (issue #30)
+### Feature: DB-driven public routing + CMS-in-CMS app builder (issue #30)
 
 Public page URLs are now **data**, not client-parsed slugs. Every public page
 owns one or more rows in a new `page_routes` table; the backend resolves an
@@ -2632,12 +2705,12 @@ and the recipe
   five pages: create form + public list/detail + admin list/detail). Not
   auto-seeded; import with `options.importData=true` to seed the sample rows.
 - **Cross-repo.** Coordinated wave: `supports.frontend` raised `>=0.1.55` →
-  `>=0.1.57`; pairs with `@selfhelp/shared >=1.18.0` and mobile `0.1.31`.
+  `>=0.1.57`; pairs with `@tpfwb/shared >=1.18.0` and mobile `0.1.31`.
   `pluginApiVersion` unchanged (`0.1.0`).
 
-# v0.1.30
+### v0.1.30
 
-## Fix: page render crash on array-valued interpolation tokens (issue #56 v2)
+### Fix: page render crash on array-valued interpolation tokens (issue #56 v2)
 
 Rendering a page whose content referenced a `{{ }}` token that resolves to a
 non-scalar value crashed the entire request with a fatal
@@ -2660,7 +2733,7 @@ bypassed `InterpolationService`'s catch and returned a 500.
 - Internal robustness fix only — no API route, schema, or response-shape change.
   `supports.frontend` is unchanged (`>=0.1.55`).
 
-## Chore: drop the redundant `_v1` suffix from two display-name route names
+### Chore: drop the redundant `_v1` suffix from two display-name route names
 
 The display-name admin routes added earlier in this cycle were seeded with a
 `_v1` suffix baked into `api_routes.route_name`
@@ -2673,9 +2746,9 @@ and the `rel_api_routes_permissions` links are untouched), so the route-inventor
 guard (`ApiRouteInventoryTest::testStoredRouteNamesDoNotDuplicateTheVersionSuffix`)
 passes. No API path, permission, or response-shape change.
 
-# v0.1.29
+### v0.1.29
 
-## Remove the superseded per-section interpolation-picker endpoint (issue #56 v2)
+### Remove the superseded per-section interpolation-picker endpoint (issue #56 v2)
 
 Interpolation v2 (core `0.1.26`) replaced every per-surface variable picker with
 the single context-aware endpoint
@@ -2695,11 +2768,11 @@ older per-section route had no remaining consumer.
   `InterpolationVariableService` → `DataVariableResolver::getSectionContextVariables`.
 - **Floor-neutral.** `supports.frontend` stays `>=0.1.55`: every frontend in the
   supported window already fetches the unified endpoint, so no supported client
-  breaks. No `@selfhelp/shared` change.
+  breaks. No `@tpfwb/shared` change.
 
-# v0.1.28
+### v0.1.28
 
-## Rich-text content fields, field-catalog cleanup, and cleaner auth mails (issue #56)
+### Rich-text content fields, field-catalog cleanup, and cleaner auth mails (issue #56)
 
 A follow-up on the type-driven editor wave that turns the free-form display-copy
 fields into full rich text, removes duplicate/dead field definitions, and tidies
@@ -2727,9 +2800,9 @@ block structure of the retyped fields.
   (`templates/emails/*.html`), reapplied on the next reseed; no API contract
   change. See `docs/reference/email-styles.md`.
 
-# v0.1.27
+### v0.1.27
 
-## Type-driven CMS editors, WYSIWYG email rendering, and data-config standard columns (issue #56)
+### Type-driven CMS editors, WYSIWYG email rendering, and data-config standard columns (issue #56)
 
 A follow-up wave on top of Interpolation v2 that makes the CMS editor choice
 **type-driven**, renders transactional mail from rich-text fragments, and surfaces
@@ -2737,7 +2810,7 @@ every projection column in the data-config builder. Coordinated with frontend
 `0.1.54`; `supports.frontend` is raised to `>=0.1.54` because the columns response
 and the new field types are consumed by that frontend.
 
-- **WYSIWYG email rendering.** Transactional mail bodies (`sh-mail-config`) are now
+- **WYSIWYG email rendering.** Transactional mail bodies (`tpfwb-mail-config`) are now
   authored as rich-text **fragments**, not full HTML documents. At send time
   `JobSchedulerService::sendEmail()` passes the HTML body through the new
   `App\Service\Auth\MailHtmlRenderer`, which inlines email-safe CSS (base tag
@@ -2773,9 +2846,9 @@ and the new field types are consumed by that frontend.
   documented the type-driven editor mapping, email styles, interpolation, and data
   naming (developer + non-technical user guides).
 
-# v0.1.26
+### v0.1.26
 
-## Interpolation v2: unified context-aware variable picker + mail namespacing (issue #56)
+### Interpolation v2: unified context-aware variable picker + mail namespacing (issue #56)
 
 A single, modular interpolation `{{ }}` system now powers **every** CMS text
 surface. One context-aware endpoint serves the variable catalog, the seeded mail
@@ -2811,9 +2884,9 @@ section data-variables route.
 
 No data migration ships; pre-release content is recreated against the new picker.
 
-# v0.1.25
+### v0.1.25
 
-## Interpolation v2: field_key tokens + display_name labels (issue #56)
+### Interpolation v2: field_key tokens + display_name labels (issue #56)
 
 The platform's `{{ }}` interpolation now resolves data variables by the
 immutable `field_key` instead of the mutable input *name*, so renaming a form
@@ -2849,9 +2922,9 @@ by the frontend (token map + show-user-input headers), coordinated with frontend
 No data migration is shipped — pre-release content that used `{{scope.<name>}}`
 tokens is recreated against the new `{{scope.<field_key>}}` picker.
 
-# v0.1.24
+### v0.1.24
 
-## Data-column / data-table display-name propagation + admin lock (issue #56)
+### Data-column / data-table display-name propagation + admin lock (issue #56)
 
 Follow-up to the immutable `field_key` work (v0.1.23). Renaming a CMS form input
 now keeps its stored column label in sync, an admin can manually rename + lock
@@ -2889,9 +2962,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   a table exists) so the CMS section inspector can show the effective table
   name, a "locked" badge, and a deep link to the Data browser.
 
-# v0.1.23
+### v0.1.23
 
-## Immutable data-column `field_key` + mutable `display_name` (issue #56)
+### Immutable data-column `field_key` + mutable `display_name` (issue #56)
 
 - **Core form/SurveyJS data is now stored by an immutable key, not a mutable
   label.** `data_cols.name` was both the storage identity and the admin label,
@@ -2956,9 +3029,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   ships in plugin `0.3.4`. Deploying requires running the new migrations and a
   Symfony cache clear.
 
-# v0.1.22
+### v0.1.22
 
-## Mobile live preview renders plugin styles (e.g. SurveyJS)
+### Mobile live preview renders plugin styles (e.g. SurveyJS)
 
 - **Fix: a plugin style embedded in a page failed to load in the CMS mobile live
   preview while working in the standalone app.** The live preview authenticates
@@ -2986,9 +3059,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   admin route). Bumps the core default version to `0.1.22`. Deploying requires a
   Symfony cache clear so the recompiled listener takes effect.
 
-# v0.1.21
+### v0.1.21
 
-## CMS Live Preview entitlement (`admin.mobile_preview.view`)
+### CMS Live Preview entitlement (`admin.mobile_preview.view`)
 
 - **New `admin.mobile_preview.view` permission** (migration
   `Version20260623193630`, granted to the `admin` role, with an up/down
@@ -3012,16 +3085,16 @@ curated label, and the lock state is surfaced everywhere it matters.
   stays `>=0.1.30` (the core does not require the live-preview UI; frontend
   `0.1.33` adopts it and raises ITS `supports.core` floor to `0.1.21`).
 
-# v0.1.20
+### v0.1.20
 
-## CMS-driven mobile-preview install / update
+### CMS-driven mobile-preview install / update
 
 - **Mobile-preview version in the system summary.** `GET /admin/system/version`
   now reports `mobile_preview_version` (from the manager-injected
-  `SELFHELP_MOBILE_PREVIEW_VERSION` env, mirroring `SELFHELP_FRONTEND_VERSION`,
+  `TPFWB_MOBILE_PREVIEW_VERSION` env, mirroring `TPFWB_FRONTEND_VERSION`,
   with `unknown` when the optional preview image is not installed).
   `SystemInstanceService` carries the value; `system_version.json` requires it and
-  it is mirrored in `@selfhelp/shared` `ISystemVersion`.
+  it is mirrored in `@tpfwb/shared` `ISystemVersion`.
 - **Mobile-preview update endpoints.** Three new admin routes mirror the
   frontend-only flow: `GET /admin/system/update/mobile-preview/releases`
   (registry versions, fail-soft), `GET /admin/system/update/mobile-preview/preflight`
@@ -3040,7 +3113,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   (`mobile_preview_compatibility`, standardized `CompatibilityError` with
   `component: mobile-preview`) when the target preview's
   `backendCompatibility.requiredCoreRange` does not admit the running core, so the
-  CMS verdict matches what the SelfHelp Manager enforces. An unreadable signed
+  CMS verdict matches what the TPF Workbench Manager enforces. An unreadable signed
   release degrades to a warning (no fabricated block). A **not-installed** instance
   reports current `unknown`, which is the **enable/bootstrap** path (stays `ok`,
   never a false downgrade) so the manager can provision the container.
@@ -3049,9 +3122,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   instance-scoped request, the claim DTO, and the status payload.
   `composer phpstan` stays at 0 errors.
 
-# v0.1.19
+### v0.1.19
 
-## Mobile preview session API + plugin mobile-compatibility axis
+### Mobile preview session API + plugin mobile-compatibility axis
 
 - **Mobile preview session endpoints.** New admin-only mint endpoint
   `POST /cms-api/v1/admin/mobile-preview/session` (`AdminMobilePreviewController`,
@@ -3061,10 +3134,10 @@ curated label, and the lock state is surfaced everywhere it matters.
   `POST /cms-api/v1/mobile-preview/session/exchange`
   (`MobilePreviewController`) consumes the one-time code and mints a short-lived,
   scoped `purpose: 'mobile_preview'` JWT for read-only `/cms-api` use by the
-  `selfhelp-mobile-preview` image. Logic lives in
+  `tpfwb-mobile-preview` image. Logic lives in
   `Service/MobilePreview/MobilePreviewSessionService`; request/response contracts
   are JSON-schema validated (`config/schemas/api/v1/{requests,responses}/...
-  mobile_preview_*.json`) and mirror `@selfhelp/shared` >= 1.14.25.
+  mobile_preview_*.json`) and mirror `@tpfwb/shared` >= 1.14.25.
 - **`MobilePreviewAccessGuard`.** A request listener inspects the JWT payload and
   confines a `purpose: 'mobile_preview'` token to a read-only `/cms-api`
   allowlist (page/section render + lookups), so a leaked preview token cannot
@@ -3075,16 +3148,16 @@ curated label, and the lock state is surfaced everywhere it matters.
   (the one-time code is the credential).
 - **Plugin manifest `compatibility.mobile`.** `docs/plugins/plugin-manifest.schema.json`
   gains an optional `compatibility.mobile` semver range (the mobile-renderer
-  contract axis, mirroring `@selfhelp/shared` `MOBILE_RENDERER_VERSION`) — the
+  contract axis, mirroring `@tpfwb/shared` `MOBILE_RENDERER_VERSION`) — the
   second axis of the manager's dual-axis mobile plugin gate. Kept byte-identical
   with the registry's copy.
 - Security tests cover the admin/permission matrix on mint, the one-time/scoped
   nature of exchange, and the access-guard allowlist. `composer phpstan` stays at
   0 errors.
 
-# v0.1.18
+### v0.1.18
 
-## Security — anonymous access hardening + frontend page route cleanup
+### Security — anonymous access hardening + frontend page route cleanup
 
 - **Anonymous callers are no longer treated as user id 1 (admin).** The guest
   fallback in `ACLService`, `UserContextAwareService`, and `PageService` resolved
@@ -3102,9 +3175,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   anonymous draft request with `401` before any draft is rendered (the page ACL
   check still applies on top of that for authenticated callers).
 - **Migration `Version20260623082726`** marks the public global pages
-  `sh-global-css` and `sh-global-values` as `is_open_access = 1` so anonymous
+  `tpfwb-global-css` and `tpfwb-global-values` as `is_open_access = 1` so anonymous
   visitors keep loading global CSS/values after the sentinel fix (these were only
-  reachable before *because* of the admin-id-1 bug). `sh-cms-preferences` stays
+  reachable before *because* of the admin-id-1 bug). `tpfwb-cms-preferences` stays
   private. The same migration removes the duplicate `pages_get_one` API route
   (see below).
 - **Removed the duplicate `GET /cms-api/v1/pages/{page_id}` route.** Single page
@@ -3126,9 +3199,9 @@ curated label, and the lock state is surfaced everywhere it matters.
   unchanged (frontend `>=0.1.29` ⇄ core `>=0.1.17`); core `0.1.18` is within the
   frontend's existing `supports.core` range.
 
-# v0.1.17
+### v0.1.17
 
-## CMS Styles — mobile-only (HeroUI Native) capability pass
+### CMS Styles — mobile-only (HeroUI Native) capability pass
 
 - **Migration `Version20260622145334`** adds 7 `mobile_*` fields (all additive /
   id-stable) for HeroUI Native props that have **no web/Mantine equivalent**, so
@@ -3150,12 +3223,12 @@ curated label, and the lock state is surfaced everywhere it matters.
   (`#[Group('migration')]`) proves `up()`/`down()` reversibility.
 - The new author fields are consumed only by the mobile renderer (backend `src/`
   reads none of them; the web renderer ignores `mobile_*`); requires
-  `@selfhelp/shared` ≥ 1.14.18. No `/cms-api` route, response-shape, or
+  `@tpfwb/shared` ≥ 1.14.18. No `/cms-api` route, response-shape, or
   permission change, so the frontend ⇄ backend `supports.*` floors are unchanged.
 
-# v0.1.16
+### v0.1.16
 
-## CMS Styles — form / interactive capability pass
+### CMS Styles — form / interactive capability pass
 
 - **Migration `Version20260622132034`** exposes Mantine props these styles could
   already render but had no CMS field for (all additive / id-stable), plus one
@@ -3179,11 +3252,11 @@ curated label, and the lock state is surfaced everywhere it matters.
 - **Round-trip test** `tests/Integration/Migrations/Version20260622132034RoundTripTest.php`
   (`#[Group('migration')]`) proves `up()`/`down()` reversibility.
 - The new author fields are consumed only by the web / mobile renderers (backend
-  `src/` reads none of them); requires `@selfhelp/shared` ≥ 1.14.17.
+  `src/` reads none of them); requires `@tpfwb/shared` ≥ 1.14.17.
 
-# v0.1.15
+### v0.1.15
 
-## CMS Styles — typography / media / interactive field pass
+### CMS Styles — typography / media / interactive field pass
 
 - **Migration `Version20260622110041`** rounds out the styles in the
   `typography, media, interactive` groups with author-requested fields (all
@@ -3213,7 +3286,7 @@ curated label, and the lock state is surfaced everywhere it matters.
 - **Round-trip test** `tests/Integration/Migrations/Version20260622110041RoundTripTest.php`
   (`#[Group('migration')]`) — `up()`/`down()` verified against an isolated
   throwaway DB.
-- **Shared** `@selfhelp/shared@1.14.15` carries the matching `I<Name>Style`
+- **Shared** `@tpfwb/shared@1.14.15` carries the matching `I<Name>Style`
   additions (`IBlockquoteStyle.blockquote_content`, `IImageStyle.fallback_src`,
   `IFigureStyle.img_src/alt`, `ILinkStyle.shared_color/web_link_underline/
   web_left_icon/web_right_icon`, `IActionIconStyle.aria_label`,
@@ -3224,7 +3297,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   styles cache (`/cms-api/v1/admin/cache/clear/all` or restart Redis) and
   regenerate the audit with `php scripts/build-style-audit.php`.
 
-## CMS Styles — inline rich-text on the `text` field (text + highlight)
+### CMS Styles — inline rich-text on the `text` field (text + highlight)
 
 - **Migration `Version20260622100253`** switches the shared `text` content field
   (used by the `text` and `highlight` styles) from the plain multi-line
@@ -3243,9 +3316,9 @@ curated label, and the lock state is surfaced everywhere it matters.
 - **Activate:** run `php bin/console doctrine:migrations:migrate` (not auto-run),
   then regenerate the audit with `php scripts/build-style-audit.php`.
 
-# v0.1.14
+### v0.1.14
 
-## CMS Styles — layout cross-platform pass
+### CMS Styles — layout cross-platform pass
 
 - **The 13 layout styles (`box`, `container`, `paper`, `center`, `group`,
   `stack`, `flex`, `grid`, `grid-column`, `simple-grid`, `space`, `divider`,
@@ -3253,7 +3326,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   `Version20260622063129`). The portable sizing/behaviour properties that were
   trapped under `web_*` were promoted to `shared_*` so the same field now drives
   both the Mantine (web) and the React-Native (mobile) renderer through the
-  `@selfhelp/shared` semantic mapper:
+  `@tpfwb/shared` semantic mapper:
   - **id-stable renames** (field used only by layout styles): `web_cols`→
     `shared_cols` (grid, simple-grid), `web_divider_variant`→
     `shared_divider_variant`, `web_divider_label_position`→
@@ -3281,7 +3354,7 @@ curated label, and the lock state is surfaced everywhere it matters.
     **restricted to `grid-column` children** through
     `rel_styles_allowed_relationships` (the `0 + whitelist` "restricted children"
     model), which is correct, not a missing-children bug.
-  - Coupled with `@selfhelp/shared` (the `shared_*` layout types + mapper) and
+  - Coupled with `@tpfwb/shared` (the `shared_*` layout types + mapper) and
     the frontend/mobile layout renderers. Reversible `down()`; round-trip test
     `Version20260622063129RoundTripTest`; `AdminStyleEndpointsTest`
     `testLayoutCrossPlatformPassFieldsAndScopes`; docs
@@ -3298,7 +3371,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   `down()`; round-trip test `Version20260622080852RoundTripTest`. (migration
   `Version20260622080852`)
 
-## API — Security & robustness audit
+### API — Security & robustness audit
 
 - **Internal server-error details are no longer leaked to API clients in production.** A new `ApiResponseFormatter::formatThrowable()` centralizes the error handling that controller `catch` blocks used to copy-paste (`formatError($e->getMessage(), $e->getCode() ?: 500)`): it clamps a `Throwable`'s code to a valid HTTP status (a raw `0`/`999`/SQLSTATE string can no longer make `JsonResponse` throw), preserves the intended status + user-facing message for domain `ServiceException`s, logs unexpected (non-domain) 5xx so a swallowed 500 is never invisible, and — outside `kernel.debug` — masks 5xx messages behind a generic `Internal Server Error`. `ApiExceptionListener` applies the same masking for bubbled exceptions. All admin/auth/frontend controllers were migrated to `formatThrowable()`. (`ApiResponseFormatter`, `ApiExceptionListener`, `config/services.yaml` `$debug` wiring, `ApiResponseFormatterTest`)
 - **The section export/import raw-SQL fallback is parameter-bound.** When the Doctrine relationship-clearing path fails and falls back to raw SQL, section ids are now passed as bound parameters (`ArrayParameterType::INTEGER`) instead of being interpolated into the statement; the only remaining concatenation is the computed `AUTO_INCREMENT` integer (DDL cannot bind parameters), documented as injection-safe. (`SectionExportImportService`)
@@ -3306,7 +3379,7 @@ curated label, and the lock state is surfaced everywhere it matters.
 - **Interpolation, page-version and data-record errors are written to the PSR logger.** `error_log()` calls were replaced with the injected `LoggerInterface` (with the throwable attached), and the non-autowired `InterpolationService` now receives `$logger` explicitly. (`InterpolationService`, `PageVersionService`, `DataService`, `config/services.yaml`)
 - **Smaller correctness fixes:** strict (`true`) `in_array()` permission comparison in `ApiSecurityListener`; `User::isTwoFactorRequired()` is now a pure getter (it no longer mutates `twoFactorRequired` as a side effect of reading it); and the dead, unreferenced `ApiRouteVoter` was removed (route-level permissions are enforced by `ApiSecurityListener`).
 
-## CMS Styles — card padding cleanup
+### CMS Styles — card padding cleanup
 
 - **The `card` style dropped the redundant web-only `web_card_padding` field**
   (migration `Version20260619205908`). `card` already extends the portable
@@ -3317,16 +3390,16 @@ curated label, and the lock state is surfaced everywhere it matters.
   authored card-section values for it; the web `CardStyle` renderer keeps a fixed
   Mantine `padding="md"` inner default (also the `Card.Section` image-bleed
   reference) and authors now tune padding through the shared **Spacing** control.
-  Coupled with `@selfhelp/shared` `1.14.11` (`ICardStyle.web_card_padding`
+  Coupled with `@tpfwb/shared` `1.14.11` (`ICardStyle.web_card_padding`
   removed) and the frontend `card` renderer. Docs (`docs/reference/styles/
   layout.md`, the AI prompt template, the regenerated style-field audit) updated
   to match. (migration `Version20260619205908`)
 
-## CMS Styles — kebab-case style names
+### CMS Styles — kebab-case style names
 
 - **The remaining camelCase CMS style names were renamed to kebab-case** so the
   style catalog uses one casing across the backend `styles` rows,
-  `@selfhelp/shared` 1.8.0 (the `style_name` discriminator), the frontend
+  `@tpfwb/shared` 1.8.0 (the `style_name` discriminator), the frontend
   `BasicStyle` dispatcher and the mobile renderers: `resetPassword`→
   `reset-password`, `twoFactorAuth`→`two-factor-auth`, `noAccess`→`no-access`,
   `notFound`→`not-found`, `entryList`→`entry-list`, `entryRecord`→`entry-record`,
@@ -3338,7 +3411,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   look-ups were updated in lockstep (`StyleNames::STYLE_SHOW_USER_INPUT`,
   `PageService::FALLBACK_CHECK_KEYWORDS`, and `AdminSectionUtilityService`'s
   `ref-container` query). This is a **coordinated breaking change**: a CMS running
-  this migration requires frontend `>=0.1.21` and `@selfhelp/shared` `>=1.8.0`
+  this migration requires frontend `>=0.1.21` and `@tpfwb/shared` `>=1.8.0`
   (older clients dispatch the camelCase names and would render these styles as
   Unknown). `AGENTS.md` now mandates kebab-case style names, and the
   `docs/reference/styles/` per-style reference (the catalog `index.md`, the
@@ -3347,7 +3420,7 @@ curated label, and the lock state is surfaced everywhere it matters.
   updated to match. (migration `Version20260618120000`; `StyleNames`,
   `PageService`, `AdminSectionUtilityService`)
 
-## CMS Styles — accordion/accordion-item authoring polish
+### CMS Styles — accordion/accordion-item authoring polish
 
 - **The `accordion` and `accordion-item` styles got a cross-platform field
   clean-up and a mobile rebuild** (migration `Version20260619183601`). The
@@ -3356,19 +3429,19 @@ curated label, and the lock state is surfaced everywhere it matters.
   `shared_accordion_variant`, so it flips from the Web card to the Shared card
   (`StyleRepository::deriveFieldScope`) and is read by both platforms — web maps
   it to the Mantine `variant` (default/contained/filled/separated), mobile maps
-  it through `@selfhelp/shared` `mapAccordionVariantToHeroUiVariant` onto the
+  it through `@tpfwb/shared` `mapAccordionVariantToHeroUiVariant` onto the
   HeroUI Native Accordion `variant` (`default`/`surface`). The field is now
   `clearable`. `accordion-item` gains the existing translatable `description`
   field as an optional subtitle under the item label (empty = hidden). The
   mobile renderers were rebuilt on the HeroUI Native `Accordion` compound
   (themed + animated, theme-aware text via `useAppColors`), fixing the previous
   hard-coded `#e9ecef` border + uncoloured `<Text>` dark-mode bugs. This is a
-  **coordinated change** paired with `@selfhelp/shared` `>=1.14.8` and the
+  **coordinated change** paired with `@tpfwb/shared` `>=1.14.8` and the
   coupled web + mobile renderers. (migration `Version20260619183601`;
   `AdminStyleEndpointsTest::testAccordionPolishWaveFieldsAndScopes`,
   `Version20260619183601RoundTripTest`; docs `docs/reference/styles/composite.md`)
 
-## CMS Styles — card/card-segment/checkbox/chip/code/title authoring polish
+### CMS Styles — card/card-segment/checkbox/chip/code/title authoring polish
 
 - **Seven core styles got a cross-platform field clean-up and an authoring-UX
   upgrade** (migration `Version20260619191224`), continuing the style polish
@@ -3400,12 +3473,12 @@ curated label, and the lock state is surfaced everywhere it matters.
     Web card to the Shared/Properties card and makes it readable by the mobile
     renderer. Relationships and authored content reference fields by id, so the
     id-stable renames never break a link. This is a **coordinated change** paired
-    with `@selfhelp/shared` and the coupled web + mobile renderers.
+    with `@tpfwb/shared` and the coupled web + mobile renderers.
     (`AdminStyleEndpointsTest::testCardFamilyAndTypographyPolishWaveFieldsAndScopes`,
     `Version20260619191224RoundTripTest`; docs `docs/reference/styles/layout.md`,
     `typography.md`, `forms.md`, `interactive.md`)
 
-## CMS Styles — alert/badge/avatar/button/login authoring polish
+### CMS Styles — alert/badge/avatar/button/login authoring polish
 
 - **The `alert`, `badge`, `avatar`, `button` and `login` styles got a field
   clean-up so their cross-platform visual semantics live in `shared_*`/`common`
@@ -3432,202 +3505,202 @@ curated label, and the lock state is surfaced everywhere it matters.
     `docs/reference/styles/style-field-audit.generated.json`, the
     `interactive.md` / `auth/login.md` reference pages, a migration round-trip
     test and an `AdminStyleEndpointsTest` regression covering the new
-    fields/scopes all ship in the same change. The coupled `@selfhelp/shared`
+    fields/scopes all ship in the same change. The coupled `@tpfwb/shared`
     type + web/mobile renderer reads (incl. correcting the shared type's stale
     `web_avatar_variant`/`type`) land in the renderer wave.
   - **Compatibility:** the field renames finalise the (still-unreleased) `0.1.15`
     style-schema contract, so `release-manifest.json` `supports.frontend` rose to
     `>=0.1.23 <0.2.0` (the frontend that reads the renamed `closable` /
-    `shared_variant` names); `selfhelp.cms_version` stays `0.1.15` (unreleased —
+    `shared_variant` names); `tpfwb.cms_version` stays `0.1.15` (unreleased —
     the changes fold into it) and `docs/developer/cross-repo-compatibility-matrix.md`
     was updated to the `frontend >=0.1.23 ⇄ core >=0.1.15`, shared `1.14.6`,
     mobile `0.1.2` snapshot.
 
-# v0.1.13
+### v0.1.13
 
-## System Maintenance — Frontend update compatibility
+### System Maintenance — Frontend update compatibility
 
-- **The frontend-only update preflight now reports the SAME frontend ⇄ core compatibility verdict the SelfHelp Manager enforces, so the CMS no longer shows "Preflight OK" for a frontend the running core forbids.** Previously the CMS frontend preflight only checked the version + downgrade and deferred *all* compatibility to the manager at execution time — so requesting, for example, `0.1.17 → 0.1.19` returned `OK` even when the installed core's `requiredFrontendRange` excluded `0.1.19`, and the operator only discovered the incompatibility after the manager rejected it. `SystemUpdateService::getFrontendPreflight()` now reads the signed registry metadata (the same documents the manager resolves) and raises a blocking, standardized `frontend_compatibility` `CompatibilityError` in **both** directions: the running core's `frontendCompatibility.requiredFrontendRange` must admit the target frontend, **and** the target frontend's `backendCompatibility.requiredCoreRange` must admit the running core. The server-side `POST /admin/system/update/frontend/request` guard recomputes the same preflight, so a blocked frontend update is rejected with `422` and cannot be requested with a crafted/stale preflight. (`SystemUpdateService`, `SystemRegistryReader::getFrontendRelease()`, new signed `FrontendRelease` document + `UnifiedRegistryClient::fetchFrontendRelease()`, `CompatibilityError::frontendUpdateBlockedByCore()` / `frontendUpdateRequiresCore()`)
+- **The frontend-only update preflight now reports the SAME frontend ⇄ core compatibility verdict the TPF Workbench Manager enforces, so the CMS no longer shows "Preflight OK" for a frontend the running core forbids.** Previously the CMS frontend preflight only checked the version + downgrade and deferred *all* compatibility to the manager at execution time — so requesting, for example, `0.1.17 → 0.1.19` returned `OK` even when the installed core's `requiredFrontendRange` excluded `0.1.19`, and the operator only discovered the incompatibility after the manager rejected it. `SystemUpdateService::getFrontendPreflight()` now reads the signed registry metadata (the same documents the manager resolves) and raises a blocking, standardized `frontend_compatibility` `CompatibilityError` in **both** directions: the running core's `frontendCompatibility.requiredFrontendRange` must admit the target frontend, **and** the target frontend's `backendCompatibility.requiredCoreRange` must admit the running core. The server-side `POST /admin/system/update/frontend/request` guard recomputes the same preflight, so a blocked frontend update is rejected with `422` and cannot be requested with a crafted/stale preflight. (`SystemUpdateService`, `SystemRegistryReader::getFrontendRelease()`, new signed `FrontendRelease` document + `UnifiedRegistryClient::fetchFrontendRelease()`, `CompatibilityError::frontendUpdateBlockedByCore()` / `frontendUpdateRequiresCore()`)
 - **Compatibility metadata is read from signed, signature-verified release documents only.** The new `FrontendRelease` advisory document is Ed25519-verified the same way core/plugin releases are (cross-installer canonical parity with the manager's `frontend-release.json` is covered by a test), so a tampered advisory cannot mislead the operator. When a release document is unavailable (registry offline, version unpublished, or signature failure) the affected direction degrades to the existing `registry_unreachable` **warning** rather than a silent pass — the manager remains the final authority and additionally enforces the running core's range from the instance lock even when the core release has left the registry. (`FrontendRelease`, `UnifiedRegistryClient`, `SystemRegistryReader`)
 
-# v0.1.12
+### v0.1.12
 
-## CMS Styles — Error pages
+### CMS Styles — Error pages
 
 - **The `no-access` (403), `no-access-guest` and `missing` (404) system pages are now styled CMS pages instead of bare screens.** New `noAccess`, `notFound` and `missing` CMS styles (with title/message/button/login-label copy and `mantine_color` / `mantine_radius` / `mantine_shadow` / `mantine_button_variant` / `show_icon` presentation fields) are seeded and wired onto the corresponding system pages, and each page's sections are wrapped in a container so they match the login page's layout. System page keywords were normalized to kebab-case (`reset_password`→`reset-password`, `no_access`→`no-access`, `no_access_guest`→`no-access-guest`) so the CMS keyword matches the public URL segment with no alias map, and the `refContainer` style description was corrected to "structural/transparent container, not a visual wrapper". (migrations `Version20260605134800`, `Version20260608075822`, `Version20260608090032`, `Version20260608124537`)
 
-## CMS Styles — showUserInput
+### CMS Styles — showUserInput
 
 - **A new `showUserInput` style renders a form's collected entries as a table.** It is seeded with `data_table`, `fields_map` (column remapping), `own_entries_only` and `show_timestamp`; the data-table feature-flag fields `dt_sortable` / `dt_searching` / `dt_paginate` / `dt_info` / `dt_default_order_column` / `dt_default_order_dir`; the full `mantine_table_*` styling set; and translatable `delete_modal_title` / `delete_modal_body`. The style always renders as a Mantine table (the temporary `use_mantine_style` link was added and then removed), and the unsupported anchor field was dropped. (migrations `Version20260609130712`, `Version20260611071244`, `Version20260611090106`, `Version20260611115337`, `Version20260611123033`, `Version20260616102744`)
 - **`showUserInput` tables now refresh immediately when entries are added or deleted, without a manual cache clear.** A `showUserInput` section references its data table through the `data_table` property field rather than `data_config`, but the page-render cache only declared a dependency on `data_config` tables. The rendered (draft) page was therefore never tagged with the `showUserInput` data table's entity scope, so `DataService`'s write-path invalidation (`invalidateEntityScope(data_table_id, …)` on submit / update / delete) could not bust it and the table kept serving the stale rows until the cache was cleared. `PageService::extractDataTableDependencies()` now also registers each `showUserInput` section's `data_table` (user-scoped when `own_entries_only`, otherwise global), so creating or deleting a record invalidates every page that renders that table. (`PageService`)
 
-## CMS Sections — refContainer & delete
+### CMS Sections — refContainer & delete
 
 - **Section deletion is split into two distinct operations, with consistent detach-vs-destroy semantics.** "Remove from page" — both the single action *and* the multi-select **bulk** action — only *detaches* a section from that one page (keeping the section record for every other page that references it), while "destroy" (`DELETE /admin/sections/{id}`) performs the page-independent permanent delete. Previously the bulk path destroyed nested sections even though the single path only detached, so the same "remove" verb had opposite outcomes for a shared `refContainer`; bulk remove is now detach-only too. `refContainer` re-usable section references resolve correctly end to end: a reused subtree is detected across the section tree, detaching a shared container on one page never destroys it on the others, and **every** mutating operation (update, detach, destroy) invalidates the page/section cache for *every* page that renders the shared container — not just the one being edited. Crucially the **destroy** path now resolves the set of referencing pages **before** the relationship rows are removed (it previously queried them afterwards, when the rows were already gone, so other pages kept serving the deleted shared container from cache). (migration `Version20260609090611`; `SectionRelationshipService`, `AdminSectionService`, `SectionRepository`, `SectionUtilityService`)
 
-## API — Sections
+### API — Sections
 
 - **New `GET /admin/sections/pages?ids[]=…` endpoint** (guarded by `admin.page.update`) returns every page that references the given sections — directly through `rel_pages_sections` or nested via the section hierarchy (a recursive ancestor walk) — each as `{ id, keyword, isPublished }`, deduplicated across all requested section ids. The recursive ancestor-walk is a single batched `SectionRepository::getPagesContainingSections()` query (one statement for all ids, replacing the previous per-id N-query) and is the shared source of truth for the section-delete cache-invalidation path too, instead of the CTE being reimplemented in the service. It backs the publish-time "this refContainer is also published on other pages" warning and the delete-impact list, and replaces the earlier single-section `GET /admin/sections/{section_id}/pages` variant. (migrations `Version20260609113717` then `Version20260610123849`; `AdminSectionUtilityService::getPagesBySectionIds()`, `AdminSectionUtilityController`, `SectionRepository`; `responses/admin/sections/section_pages.json` + `section_pages_envelope.json` schemas; `docs/api-usage/README.md`)
 
-## Forms — Delete permissions
+### Forms — Delete permissions
 
 - **On a form / `showUserInput` section that shows everyone's records (`own_entries_only=false`), a user may always delete their own record, but deleting another user's record now requires `DELETE` permission on the underlying data table** — otherwise the delete endpoint returns `403 Forbidden`. `FormValidationService::validateFormDeletion()` now also returns the section's `own_entries_only` flag and `data_table` id, and `DataService::getRecordOwnerId()` resolves a record's owner. The own-record-vs-permission rule is centralized in `DataAccessSecurityService::canDeleteOwnedRecord()` and used by **both** the display check (`SectionUtilityService` deciding whether to render a row's delete button) and the API enforcement (`FormController::deleteForm`), so the visible button and the endpoint can never drift out of lockstep. (`FormController`, `FormValidationService`, `DataService`, `DataAccessSecurityService`, `SectionUtilityService`)
 
-## Scheduled Jobs — Actions
+### Scheduled Jobs — Actions
 
 - **`clear_existing_jobs_for_record_and_action` now also fires on the `updated` form-submission trigger, not only `finished`.** Re-submitting (updating) a record therefore clears its previously queued action jobs the same way a first/finished submission does, so updated records can't accumulate stale queued jobs. (`ActionOrchestratorService`)
 
-# v0.1.11
+### v0.1.11
 
-## Release pipeline
+### Release pipeline
 
 - **The `docker-release` GitHub Actions release no longer fails at "Download all artifacts".** The `create-release` job downloaded *every* workflow artifact with no filter, which on the 3-image build matrix meant 16 artifacts — including six large `*.dockerbuild` build records auto-uploaded by `docker/build-push-action` and three duplicate SBOMs auto-uploaded by `anchore/sbom-action`. That bloated download intermittently aborted with `Error: Unable to download and extract artifact: Artifact download failed after 5 retries.` and also attached the build records to the public release. The build-record upload is now disabled workflow-wide (`DOCKER_BUILD_RECORD_UPLOAD: 'false'`) and the SBOM action's own upload is turned off (`upload-artifact: false`, since the SBOM is re-uploaded in the `*-supply-chain` artifact), so the release job downloads only the intended supply-chain / digest / license artifacts. No runtime code changed; this is a release-tooling fix (the v0.1.10 images had already been built, pushed and signed before the failing step).
 
-## Authentication
+### Authentication
 
 - **Refreshing the session no longer logs the operator out during a plugin install / update / uninstall.** The web client refreshes the access token from two independent runtimes that share no state — the Edge proxy (SSR navigations) and the Node BFF (`/api/*`), possibly across replicas — so when the short-lived access token was near expiry while the backend briefly restarted (exactly what a plugin lifecycle operation does) both could POST the **same** single-use refresh token at once. The first rotated it, the second found nothing, got a `401`, and the BFF wiped a perfectly good session → the operator was bounced to the login page ("uninstalling a plugin logged me out"). `JWTService::processRefreshToken()` now keeps a short (`30 s`) Redis-backed rotation **grace window**: a concurrent refresh of a just-consumed token replays onto the same newly issued refresh token (and mints a fresh access token) instead of being rejected, so all concurrent callers converge on the live token. Single-use semantics are preserved once the window elapses — a genuinely reused token is still rejected — and both the replay and the post-window rejection are pinned by regression + security tests in `JWTServiceTest`.
 
-## System Maintenance
+### System Maintenance
 
 - **Editing the maintenance system message now takes effect immediately.** Toggling maintenance mode interpolates `{{system.maintenance_message}}` into cached page/section payloads, so a changed note kept serving the stale message until the cache TTL elapsed. `MaintenanceModeService::enable()/disable()` now invalidates the `pages` and `sections` cache categories whenever maintenance mode is toggled, so the public maintenance page reflects the current note on the next request. Covered by `MaintenanceModeServiceTest`.
 - **The seeded maintenance alert message is stored in the field the renderer reads.** The original seed wrote the operator note into the alert style's `value` field, but the alert renders its `content` field, so the styled message never appeared. A data-only migration (`Version20260616094205`) moves the existing `maintenance-sys-message` translation from `value` to `content`; it is idempotent (`INSERT IGNORE` + scoped `DELETE`) and has a round-trip test.
 
-## Plugins
+### Plugins
 
-- **Plugin purge is now an asynchronous, manager-parked operation, like install / uninstall.** `POST /admin/plugins/{plugin}/purge` previously ran synchronously and returned `200`; it now records a `purge` `plugin_operation`, dispatches it onto the `plugin_ops` Messenger transport, and returns `202 Accepted` with the operation envelope so the admin UI can track it on the operations console and the SelfHelp Manager can park it for the operator. `PluginPurger::purge()` is split into `request()` (validate + lock + snapshot the owned tables / manifest / backup flag + dispatch) and `finalize()` (the destructive cleanup: drop plugin-owned tables and tagged rows, foreign keys, migration versions, the plugin row, then regenerate bundles + clean artefacts), mirroring `PluginUninstaller`. The new `PurgePluginMessage` / `PurgePluginHandler` run `finalize()` inline in `development` / `trusted` modes and write a runbook in `managed` mode, where the operator runs `composer remove` and then `selfhelp:plugin:run-operation <id>` (now handles `TYPE_PURGE` via `PluginCliFinalizer::finalizePurge()`). `selfhelp:plugin:purge` reports the parked operation instead of claiming an immediate, synchronous purge.
+- **Plugin purge is now an asynchronous, manager-parked operation, like install / uninstall.** `POST /admin/plugins/{plugin}/purge` previously ran synchronously and returned `200`; it now records a `purge` `plugin_operation`, dispatches it onto the `plugin_ops` Messenger transport, and returns `202 Accepted` with the operation envelope so the admin UI can track it on the operations console and the TPF Workbench Manager can park it for the operator. `PluginPurger::purge()` is split into `request()` (validate + lock + snapshot the owned tables / manifest / backup flag + dispatch) and `finalize()` (the destructive cleanup: drop plugin-owned tables and tagged rows, foreign keys, migration versions, the plugin row, then regenerate bundles + clean artefacts), mirroring `PluginUninstaller`. The new `PurgePluginMessage` / `PurgePluginHandler` run `finalize()` inline in `development` / `trusted` modes and write a runbook in `managed` mode, where the operator runs `composer remove` and then `tpfwb:plugin:run-operation <id>` (now handles `TYPE_PURGE` via `PluginCliFinalizer::finalizePurge()`). `tpfwb:plugin:purge` reports the parked operation instead of claiming an immediate, synchronous purge.
 
-## System Updates
+### System Updates
 
-- **Live update progress is pushed over SSE — the CMS no longer polls for it.** A new Doctrine listener (`App\EventListener\SystemUpdateMercurePublisher`) publishes a `system-update` Mercure event on every insert/update of a `SystemUpdateOperation` row, to the **requester's** per-user topic. It fires both when the CMS creates the `requested` row and on every state / `steps` / `progress_percent` write-back the SelfHelp Manager makes while draining it, so the System Maintenance page repaints its step tracker live over the existing `/auth/events` connection. The topic is minted by a new `MercureTopicResolver::userSystemUpdateTopic()` and multiplexed onto the same single subscriber JWT as the ACL + impersonation topics by `AuthEventsController` (one upstream socket per user). `GET /auth/events` now returns `systemUpdateTopic`; `responses/auth/events.json` requires it. Publish failures are logged and swallowed — the frontend's reconnect-aware fallback poll is the safety net.
+- **Live update progress is pushed over SSE — the CMS no longer polls for it.** A new Doctrine listener (`App\EventListener\SystemUpdateMercurePublisher`) publishes a `system-update` Mercure event on every insert/update of a `SystemUpdateOperation` row, to the **requester's** per-user topic. It fires both when the CMS creates the `requested` row and on every state / `steps` / `progress_percent` write-back the TPF Workbench Manager makes while draining it, so the System Maintenance page repaints its step tracker live over the existing `/auth/events` connection. The topic is minted by a new `MercureTopicResolver::userSystemUpdateTopic()` and multiplexed onto the same single subscriber JWT as the ACL + impersonation topics by `AuthEventsController` (one upstream socket per user). `GET /auth/events` now returns `systemUpdateTopic`; `responses/auth/events.json` requires it. Publish failures are logged and swallowed — the frontend's reconnect-aware fallback poll is the safety net.
 
-## Plugins
+### Plugins
 
-- **Plugin operations always reach a terminal status — async worker path included.** When a plugin operation failed **after** marking the row `running` — a missing snapshot payload, an unknown type, a `composer require/remove` non-zero exit, or any thrown orchestrator error — it could be left stuck on `running`. The admin UI then showed progress forever and the per-plugin lock blocked every later install/uninstall until its TTL expired. The terminal guarantee is now centralized in `PluginOperationRecorder::fail()`, which both the manager-driven finalizer (`selfhelp:plugin:run-operation`) **and** the async `plugin_ops` Messenger worker handlers (`InstallPluginHandler` / `UpdatePluginHandler` / `UninstallPluginHandler`) route their catch-all failure through. `fail()` is now terminal-idempotent: it records a terminal `failed` status + the final `plugin-operation-progress` event for a still-running operation, and it never overwrites or re-emits for an operation that already reached a terminal state (so a post-`finalize()` cleanup error can no longer flip a `succeeded` row to `failed`). The recorder's existing raw-DBAL fallback keeps this working even when the EntityManager is poisoned, and the recovery never masks the original error.
+- **Plugin operations always reach a terminal status — async worker path included.** When a plugin operation failed **after** marking the row `running` — a missing snapshot payload, an unknown type, a `composer require/remove` non-zero exit, or any thrown orchestrator error — it could be left stuck on `running`. The admin UI then showed progress forever and the per-plugin lock blocked every later install/uninstall until its TTL expired. The terminal guarantee is now centralized in `PluginOperationRecorder::fail()`, which both the manager-driven finalizer (`tpfwb:plugin:run-operation`) **and** the async `plugin_ops` Messenger worker handlers (`InstallPluginHandler` / `UpdatePluginHandler` / `UninstallPluginHandler`) route their catch-all failure through. `fail()` is now terminal-idempotent: it records a terminal `failed` status + the final `plugin-operation-progress` event for a still-running operation, and it never overwrites or re-emits for an operation that already reached a terminal state (so a post-`finalize()` cleanup error can no longer flip a `succeeded` row to `failed`). The recorder's existing raw-DBAL fallback keeps this working even when the EntityManager is poisoned, and the recovery never masks the original error.
 - **A single broken plugin no longer 500s the whole plugin list.** `PluginAdminService::listPlugins()` formatted every row eagerly, so one inconsistent bundle (e.g. a half-removed plugin whose `composer remove` ran but whose row/manifest was briefly out of sync during a manager-driven restart) threw and turned the entire admin **Plugins** screen into a dead "Failed to load plugins" error. Rows are now formatted defensively: a bad row is logged and skipped, and the operator still sees — and can repair / uninstall — everything else.
 
-# v0.1.8
+### v0.1.8
 
-## System Maintenance
+### System Maintenance
 
 - **`system.maintenance_message` is offered in the CMS `{{ }}` editor**: the section editor's variable autocomplete (`DataVariableResolver`) now lists `system.maintenance_message` alongside the other `system.*` variables, so an operator designing the maintenance page can insert the live note from the suggestion dropdown instead of typing it from memory. The variable was already resolvable and allow-listed; this surfaces it in the picker and adds guard tests that pin the full chain — `MaintenanceModeService` -> `VariableResolverService` (`maintenance_message`, both the set value and the blank-note default) -> the `{{system.maintenance_message}}` render token — so the seeded maintenance page reliably shows the operator's message.
 
-# v0.1.7
+### v0.1.7
 
-## Plugins
+### Plugins
 
 - **Plugin purge no longer returns a 500** (`Class "Symfony\Component\Process\Process" not found`): `symfony/process` was only a transitive **dev** dependency, so a production image built with `--no-dev` had no `Process` class. The synchronous purge / remove-package path (`PackageManagerRunner`, which runs in the web request rather than the Messenger worker) therefore fatal-errored on `POST /admin/plugins/{plugin}/purge`. `symfony/process` is now a direct production `require`, and a regression test asserts it stays in both the production `require` block and the locked `packages` section so the purge/remove flow keeps working on the shipped image.
 
-## System Maintenance
+### System Maintenance
 
 - **Public maintenance page**: a new seeded, open-access `maintenance` CMS page is shown to visitors while the instance is in maintenance, instead of a bare `503`. Its content renders the operator's live note through a new `{{system.maintenance_message}}` interpolation variable (resolved from `MaintenanceModeService`, with a friendly default when the note is blank), so changing the maintenance message from the admin panel updates the page with no content edit. The maintenance `503` gate now exempts the `maintenance` page's own content fetch and the `languages` list the render needs, so the styled page is reachable during the outage. The frontend keeps a hardcoded fallback for when the seeded page is missing or unreachable.
 
-# v0.1.6
+### v0.1.6
 
-## System Health
+### System Health
 
 - **Worker health no longer falsely reports "not configured"**: the aggregated system-health probe (`GET /admin/system/health`, shown on the admin System and maintenance pages) checked a `MESSENGER_TRANSPORT_DSN` env var that the platform never sets, so **every** instance showed the `worker` component as `not_configured` even though the worker runs fine on its real transport. The probe now reads the single, authoritative worker transport env (`MESSENGER_PLUGIN_OPS_DSN`, with the same `doctrine://default` fallback the messenger config uses), so the worker reports `ok`/`configured` as expected. This was always cosmetic — `not_configured` never degraded the overall verdict — but it was alarming on the maintenance page. No parallel transport alias is introduced; the probe simply targets the transport that is actually running.
 
-# v0.1.5
+### v0.1.5
 
-## System Updates
+### System Updates
 
-- **Frontend-only updates**: the frontend ships independently of the core, so an instance already on the newest core can now move to a newer compatible frontend without a full-stack update. New admin endpoints (guarded by the existing `admin.system.read` / `admin.system.update` permissions): `GET /admin/system/update/frontend/releases` (registry-published frontend versions, newest first; fails soft to `available: false` offline), `GET /admin/system/update/frontend/preflight?target=…` (a lightweight, stateless verdict — no destructive-migration/backup checks; downgrade + invalid-version are the only blocks, and an `unknown` installed frontend never falsely blocks), and `POST /admin/system/update/frontend/request` (records a `kind = frontend` operation; the request body omits `accepted_migration_risk` — a frontend swap is stateless). `system_update_operations` gains `kind` (`core` default / `frontend`) and `target_frontend_version`; `GET /admin/system/update/status` and the manager-claim payload now carry both fields. The SelfHelp Manager re-resolves the signed frontend release and performs the authoritative compatibility + signature check before swapping only the frontend container (rolling it back on a failed health check).
+- **Frontend-only updates**: the frontend ships independently of the core, so an instance already on the newest core can now move to a newer compatible frontend without a full-stack update. New admin endpoints (guarded by the existing `admin.system.read` / `admin.system.update` permissions): `GET /admin/system/update/frontend/releases` (registry-published frontend versions, newest first; fails soft to `available: false` offline), `GET /admin/system/update/frontend/preflight?target=…` (a lightweight, stateless verdict — no destructive-migration/backup checks; downgrade + invalid-version are the only blocks, and an `unknown` installed frontend never falsely blocks), and `POST /admin/system/update/frontend/request` (records a `kind = frontend` operation; the request body omits `accepted_migration_risk` — a frontend swap is stateless). `system_update_operations` gains `kind` (`core` default / `frontend`) and `target_frontend_version`; `GET /admin/system/update/status` and the manager-claim payload now carry both fields. The TPF Workbench Manager re-resolves the signed frontend release and performs the authoritative compatibility + signature check before swapping only the frontend container (rolling it back on a failed health check).
 
-# v0.1.4
+### v0.1.4
 
-## System Updates
+### System Updates
 
-- **Manager-loop visibility**: a CMS-requested update that nobody picks up is no longer a silent black hole. The backend records when an authenticated SelfHelp Manager last polled the manager endpoints (cache key `selfhelp_manager_last_seen_at`), `GET /admin/system/health` gains a `manager_loop` component (`ok` / `not_configured` / `down` / `degraded`), and `GET /admin/system/update/status` gains a `manager` block (`configured`, `last_seen_at`, `requested_stale`) so the UI can warn when an operation sits unclaimed in `requested`.
+- **Manager-loop visibility**: a CMS-requested update that nobody picks up is no longer a silent black hole. The backend records when an authenticated TPF Workbench Manager last polled the manager endpoints (cache key `tpfwb_manager_last_seen_at`), `GET /admin/system/health` gains a `manager_loop` component (`ok` / `not_configured` / `down` / `degraded`), and `GET /admin/system/update/status` gains a `manager` block (`configured`, `last_seen_at`, `requested_stale`) so the UI can warn when an operation sits unclaimed in `requested`.
 
-## Plugins
+### Plugins
 
-- **Open-ended core compatibility policy**: plugin manifests should declare a minimum core version without an upper bound (`compatibility.selfhelp: ">=0.1.0"`); `pluginApiVersion` is the breakage contract and registry `blocked` flags/advisories handle retroactive breakage. Documented in `docs/developer/26-plugin-compatibility-rules.md` and the plugin developer guide.
+- **Open-ended core compatibility policy**: plugin manifests should declare a minimum core version without an upper bound (`compatibility.tpfwb: ">=0.1.0"`); `pluginApiVersion` is the breakage contract and registry `blocked` flags/advisories handle retroactive breakage. Documented in `docs/developer/26-plugin-compatibility-rules.md` and the plugin developer guide.
 
-# v0.1.3
+### v0.1.3
 
-## Development Environment
+### Development Environment
 
 - **Pinned Docker image versions**: All third-party Docker images now use specific version tags instead of `latest` for reproducibility. Mailpit pinned to v1.30.1, Redis to 7-alpine, Mercure to v0.16.
 - **Windows line ending fix**: Added `.gitattributes` to enforce LF line endings for shell scripts (`*.sh`), preventing Docker container execution failures on Windows due to CRLF line endings.
 
-# v0.1.2
+### v0.1.2
 
-## Release Automation
+### Release Automation
 
 - **Automatic core release candidates**: Tagging the backend now hands the new version + the three built image digests to the unified registry's `auto-core-release` workflow, which resolves compatibility against the latest published frontend and stages the signed core release as a reviewed PR. Publishing still requires a human to verify the digests and merge — the candidate is automatic, the publish is not.
 - **`release-manifest.json`**: New self-declaration at the repo root with the SemVer ranges of the counterparts this backend supports (`supports.frontend`, `supports.manager`), the direct-upgrade floor, and the plugin API version. The registry resolver reads it at the released tag; widen/bump `supports.frontend` deliberately — every pre-1.0 minor is breaking.
-- **Release consistency gate**: `docker-release.yml` now hard-fails when `selfhelp_cms_version_default` in `config/services.yaml` does not equal the tag, or when `release-manifest.json` `pluginApiVersion` drifts from `services.yaml`.
+- **Release consistency gate**: `docker-release.yml` now hard-fails when `tpfwb_cms_version_default` in `config/services.yaml` does not equal the tag, or when `release-manifest.json` `pluginApiVersion` drifts from `services.yaml`.
 
-# v0.1.1
+### v0.1.1
 
-## System Maintenance & Updates
+### System Maintenance & Updates
 
 - **Registry-fed update picker**: New `GET /cms-api/v1/admin/system/update/releases` endpoint lists the core versions published in the official registry (newest first) so the admin "Request an update" picker offers real versions instead of free-typed guesses. Fails soft to `available: false` when the registry is unreachable.
-- **Deployment kind in version summary**: `GET /admin/system/version` now reports `deployment: docker|source` so the admin UI can distinguish a managed Docker image install from a source/dev checkout. The production images bake `SELFHELP_DEPLOYMENT=docker`; everything else reports `source`.
+- **Deployment kind in version summary**: `GET /admin/system/version` now reports `deployment: docker|source` so the admin UI can distinguish a managed Docker image install from a source/dev checkout. The production images bake `TPFWB_DEPLOYMENT=docker`; everything else reports `source`.
 - **Deterministic offline-registry tests**: The test environment now pins the registry base URL to a closed local port (`when@test` in `services.yaml`), so registry-dependent endpoints (advisories, preflight, releases) degrade offline the same way in CI and locally. Fixes the flaky `Advisories is admin only and degrades gracefully offline` security test.
 
-## Security
+### Security
 
 - **Dependabot alerts resolved** (issue #55): all Symfony/Twig advisories fixed via the 7.4.13 / 3.27.1 patch line (`composer audit` is clean) and `aquasecurity/trivy-action` pinned to the safe `0.35.0` immutable release commit in `docker-release.yml`.
 
-# v0.1.0
+### v0.1.0
 
-## Registration & User Management
+### Registration & User Management
 
 - **Multi-group registration**: Users can now be enrolled in multiple groups at once during registration. Admins can select multiple groups in the register section, and new users are automatically added to all selected groups.
 - **Open registration**: Admins can enable open registration that allows users to sign up with just their email address, no invitation code required. This is perfect for public-facing registrations.
 - **Customizable registration labels**: All registration lifecycle labels (form fields, buttons, status messages) are now fully customizable through the CMS with support for multiple languages.
 
-## Plugin System
+### Plugin System
 
 - **Plugin registry integration**: Built-in plugin registry browser shows available plugins from configured sources. Browse, discover, and install plugins directly from the admin interface.
 - **Official Humdek registry**: Pre-configured with the official Humdek plugin registry for easy access to trusted plugins.
 - **System-managed plugin sources**: Core plugin sources are protected and can only be modified by system administrators, preventing accidental changes to critical registry configurations.
 - **Improved plugin development**: Better support for local plugin development with automatic stylesheet URL resolution for live-reload during development.
 
-## Cross-Repository CI/CD
+### Cross-Repository CI/CD
 
 - **Coordinated feature branch support**: CI workflows now support coordinated development across multiple repositories using the same branch name. Feature branches automatically validate against matching branches in sibling repos instead of always comparing to main.
 - **Same-branch-or-main resolution**: Smart CI resolves sibling repository references to matching feature branches when available, falling back to main for solo branches or after merge.
 
-## User Impersonation
+### User Impersonation
 
 - **Admin user impersonation**: Administrators can now impersonate any user to view the platform from their perspective. Perfect for troubleshooting user issues and providing support.
 - **Audit logging**: All actions performed during impersonation are logged with both the original admin and the target user, maintaining a complete audit trail.
 - **Real-time impersonation status**: Impersonation status is pushed in real-time via Mercure, so the UI immediately shows when impersonation is active.
 - **Stop impersonation**: Dedicated endpoint to stop impersonation with proper JWT blacklisting.
 
-## Real-Time Updates
+### Real-Time Updates
 
 - **ACL push notifications**: User permission changes are pushed in real-time via Mercure, eliminating the need for polling. When a user's permissions change, the UI updates instantly.
 - **Impersonation notifications**: Real-time updates when impersonation starts or stops, providing immediate feedback to administrators and users.
 
-## Security & Authentication
+### Security & Authentication
 
 - **OAuth 2.0 compliant tokens**: Impersonation tokens follow RFC 8693 OAuth 2.0 Token Exchange standard for better compatibility and security.
 - **Configurable token lifetimes**: All JWT token lifetimes (access, refresh, impersonation) are configurable via environment variables with sensible defaults.
 - **Enhanced security**: Updated to latest Symfony security patches and dependency updates for improved security posture.
 
-## Content Management
+### Content Management
 
 - **Complete style documentation**: Every CMS style is now fully documented with both administrator and developer perspectives, making it easier to understand and use the style system.
 - **SEO improvements**: Page endpoints now return title and description metadata for better search engine optimization.
 - **Canonical database schema**: Database tables and columns now follow consistent naming conventions (lowercase_snake_case) for better maintainability.
 
-## Architecture & Performance
+### Architecture & Performance
 
 - **Doctrine migrations only**: Database bootstrap now uses only Doctrine migrations, eliminating the need for SQL bootstrap scripts and making upgrades more reliable.
 - **Improved transaction handling**: All data-changing operations are wrapped in database transactions with comprehensive audit logging.
 - **Performance optimizations**: Fixed N+1 query issues, added batch processing, and improved database query efficiency throughout the application.
 
-## API & Integration
+### API & Integration
 
 - **REST API v1**: Comprehensive REST API with versioning, JWT authentication, and refresh token support for secure third-party integrations.
 - **Role-based access control**: Granular permission system with roles and permissions for fine-grained access control.
 - **API request logging**: All API requests are logged for security auditing and debugging purposes.
 
-## Documentation
+### Documentation
 
 - **Complete developer documentation**: Comprehensive documentation for authentication, authorization, plugin development, and CMS styling.
 - **API usage guides**: Detailed guides for API endpoints, authentication flows, and common integration patterns.
-- **Cross-repo compatibility**: Documentation for managing version alignment across the SelfHelp ecosystem.
+- **Cross-repo compatibility**: Documentation for managing version alignment across the TPF Workbench ecosystem.
