@@ -35,7 +35,7 @@
     "status_code": { "type": ["string", "null"], "description": "Job status lookup code (stable, for UI badges)" },
     "recipient_email": { "type": ["string", "null"], "description": "Primary email recipient address for email jobs" },
     "recipient_user_id": { "type": ["integer", "null"], "description": "Linked user id of the primary recipient, null for external addresses" },
-    "recipient_is_external": { "type": "boolean", "description": "Whether the primary recipient is an external address with no SelfHelp user" },
+    "recipient_is_external": { "type": "boolean", "description": "Whether the primary recipient is an external address with no TPF Workbench user" },
     "delivery_policy": { "type": ["string", "null"], "description": "Delivery policy of the primary recipient (respect_user_preferences or required_system)" },
     "description": { "type": "string", "description": "Job description" },
     "user_timezone": { "type": "string", "description": "User Timezone code" },

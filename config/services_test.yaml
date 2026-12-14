@@ -11,7 +11,7 @@ services:
     # lets golden tests assert exactly what was published (by topic).
     App\Tests\Support\MercureTestRecorder:
         public: true
-        # The real hub: used only when the browser (e2e) stack sets SELFHELP_E2E_REAL_HUB=1
+        # The real hub: used only when the browser (e2e) stack sets TPFWB_E2E_REAL_HUB=1
         # (frontend `scripts/e2e-stack.mjs`), so live-sync updates reach open pages there.
         arguments:
             $forwardTo: '@mercure.hub.default'
@@ -21,7 +21,7 @@ services:
         public: true
 
     # Issue #36: a delivery-aware plugin scheduled-job handler double. autoconfigure
-    # applies the `selfhelp.plugin.scheduled_job_handler` tag (declared on the
+    # applies the `tpfwb.plugin.scheduled_job_handler` tag (declared on the
     # implemented interface) so it is collected into the real
     # PluginScheduledJobRegistry, letting PluginScheduledJobPreferenceTest prove the
     # host enforces receivesEmails() on plugin jobs. It claims a qa_-scoped job type

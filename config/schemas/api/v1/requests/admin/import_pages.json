@@ -10,7 +10,7 @@
             "properties": {
                 "format": {
                     "type": "string",
-                    "description": "Bundle format written by the exporter: 'selfhelp/page-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
+                    "description": "Bundle format written by the exporter: 'tpfwb/page-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
                 },
                 "version": {
                     "type": "string",

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Manager Pending Update Operation Response",
-  "description": "The single claimable pending update operation for the current instance, returned to the SelfHelp Manager. Contains no secrets.",
+  "description": "The single claimable pending update operation for the current instance, returned to the TPF Workbench Manager. Contains no secrets.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

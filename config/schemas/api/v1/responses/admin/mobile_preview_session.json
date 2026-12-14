@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin Mobile Preview Session Response",
-  "description": "One-time preview code minted for the current admin (mirrors @selfhelp/shared IMobilePreviewSessionData). The code is safe in the iframe URL: short-lived, scoped, single-use, invalid after exchange.",
+  "description": "One-time preview code minted for the current admin (mirrors @tpfwb/shared IMobilePreviewSessionData). The code is safe in the iframe URL: short-lived, scoped, single-use, invalid after exchange.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

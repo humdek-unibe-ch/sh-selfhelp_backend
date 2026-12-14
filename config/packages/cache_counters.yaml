@@ -4,8 +4,8 @@
 # them with INCR. The test environment adds the database token so parallel runs
 # on one Redis never share counters.
 parameters:
-    selfhelp.cache_counters.prefix: 'selfhelp:cache_counters:'
+    tpfwb.cache_counters.prefix: 'tpfwb:cache_counters:'
 
 when@test:
     parameters:
-        selfhelp.cache_counters.prefix: 'selfhelp:cache_counters:test%env(default::TEST_TOKEN)%:'
+        tpfwb.cache_counters.prefix: 'tpfwb:cache_counters:test%env(default::TEST_TOKEN)%:'

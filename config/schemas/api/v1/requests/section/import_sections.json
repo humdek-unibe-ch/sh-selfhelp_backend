@@ -1,12 +1,12 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Import Sections Request",
-    "description": "A section bundle (format selfhelp/section-bundle, version 3.0) to import onto a page or under a parent section. A section node holds its properties (one value for everybody) and its texts (one text per locale); whatever equals the style default may be left out.",
+    "description": "A section bundle (format tpfwb/section-bundle, version 3.0) to import onto a page or under a parent section. A section node holds its properties (one value for everybody) and its texts (one text per locale); whatever equals the style default may be left out.",
     "type": "object",
     "properties": {
         "format": {
             "type": "string",
-            "description": "Bundle format: 'selfhelp/section-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
+            "description": "Bundle format: 'tpfwb/section-bundle'. Any other format is refused with 400 bundle_format before this schema is read."
         },
         "version": {
             "type": "string",

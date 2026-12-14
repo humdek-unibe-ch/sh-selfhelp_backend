@@ -1,13 +1,13 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://selfhelp.app/schemas/registry/core-release.schema.json",
-    "title": "SelfHelp core release document",
-    "description": "Standalone signed Docker-based core release referenced from the unified registry index (registry.json core[].releaseUrl). The SelfHelp Manager is the trusted verifier that resolves + validates this document, checks image digests/signatures, and executes the Docker update. The CMS/backend may read it for advisory preflight only. Mirrors @selfhelp/shared CoreRelease and the Manager Zod schema.",
+    "$id": "https://tpfwb.app/schemas/registry/core-release.schema.json",
+    "title": "TPF Workbench core release document",
+    "description": "Standalone signed Docker-based core release referenced from the unified registry index (registry.json core[].releaseUrl). The TPF Workbench Manager is the trusted verifier that resolves + validates this document, checks image digests/signatures, and executes the Docker update. The CMS/backend may read it for advisory preflight only. Mirrors @tpfwb/shared CoreRelease and the Manager Zod schema.",
     "type": "object",
     "required": ["kind", "id", "version", "channel", "minimumDirectUpgradeFrom", "pluginApiVersion", "backend", "worker", "scheduler", "frontendCompatibility", "database", "security"],
     "additionalProperties": true,
     "properties": {
-        "kind": {"const": "selfhelp-core-release"},
+        "kind": {"const": "tpfwb-core-release"},
         "id": {"type": "string", "minLength": 1},
         "version": {"type": "string", "minLength": 1},
         "channel": {"type": "string", "enum": ["stable", "beta", "nightly", "test"]},

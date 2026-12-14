@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Admin System Mobile Preview Update Request Accepted Response",
-  "description": "Acknowledgement that an instance-scoped mobile-preview-only update (or enable/bootstrap) was requested (202). The SelfHelp Manager performs the stateless preview swap.",
+  "description": "Acknowledgement that an instance-scoped mobile-preview-only update (or enable/bootstrap) was requested (202). The TPF Workbench Manager performs the stateless preview swap.",
   "allOf": [
     { "$ref": "../common/_response_envelope.json" }
   ],

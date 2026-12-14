@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "selfhelp://schemas/api/v1/responses/admin/data_query_preview",
+  "$id": "tpfwb://schemas/api/v1/responses/admin/data_query_preview",
   "type": "object",
   "additionalProperties": false,
   "required": [

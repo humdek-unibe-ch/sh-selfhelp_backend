@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Platform About",
-    "description": "The 'about the platform' block the backend adds to every `version` section (mirrors @selfhelp/shared IPlatformAbout). Built for the caller when the page is served, after the page cache, and never cached.",
+    "description": "The 'about the platform' block the backend adds to every `version` section (mirrors @tpfwb/shared IPlatformAbout). Built for the caller when the page is served, after the page cache, and never cached.",
     "type": "object",
     "properties": {
         "detail": {
@@ -10,7 +10,7 @@
         },
         "product": {
             "type": "object",
-            "description": "The SelfHelp product. Its version is always shown.",
+            "description": "The TPF Workbench product. Its version is always shown.",
             "properties": {
                 "name": { "type": "string" },
                 "version": { "type": "string" }

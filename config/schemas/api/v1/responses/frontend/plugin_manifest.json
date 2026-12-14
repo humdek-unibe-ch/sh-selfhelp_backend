@@ -63,7 +63,7 @@
                                 "type": "object",
                                 "description": "Echo of the plugin manifest compatibility ranges the host/manager preflight consumes. `mobile` is the mobile-renderer axis gated against the selected mobile-preview image's mobileRendererVersion.",
                                 "properties": {
-                                    "selfhelp": { "type": "string" },
+                                    "tpfwb": { "type": "string" },
                                     "php": { "type": "string" },
                                     "node": { "type": "string" },
                                     "react": { "type": "string" },
