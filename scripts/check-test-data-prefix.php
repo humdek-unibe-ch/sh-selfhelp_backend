@@ -20,7 +20,7 @@ declare(strict_types=1);
  * non-QA business data or logs in with placeholder credentials":
  *
  *   A. placeholder auth emails (@example.com / @example.org / @test.com).
- *      QA personas use @selfhelp.test, so any example.com email in a test is
+ *      QA personas use @tpfwb.test, so any example.com email in a test is
  *      either a created non-QA user or a hardcoded login.
  *   B. hardcoded weak dev passwords (admin123, testpassword123, ...).
  *   C. record-creation identifiers ('keyword' / 'url' / 'generated_id' => '...')
@@ -94,7 +94,7 @@ function scanFile(string $path): array
         if (preg_match('/[\w.+-]*@(?:example\.(?:com|org)|test\.com)/i', $line, $m) === 1) {
             $violations[] = [
                 'line' => $lineNo,
-                'message' => sprintf('placeholder email "%s" — use a QA persona (@selfhelp.test)', $m[0]),
+                'message' => sprintf('placeholder email "%s" — use a QA persona (@tpfwb.test)', $m[0]),
             ];
         }
 

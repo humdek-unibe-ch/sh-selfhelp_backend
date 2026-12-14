@@ -11,8 +11,8 @@ RUN apk add --no-cache \
 
 WORKDIR /app
 
-COPY docker/scheduler/entrypoint.sh /usr/local/bin/selfhelp-scheduler-entrypoint
+COPY docker/scheduler/entrypoint.sh /usr/local/bin/tpfwb-scheduler-entrypoint
 
-RUN chmod +x /usr/local/bin/selfhelp-scheduler-entrypoint
+RUN chmod +x /usr/local/bin/tpfwb-scheduler-entrypoint
 
-ENTRYPOINT ["/usr/local/bin/selfhelp-scheduler-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/tpfwb-scheduler-entrypoint"]

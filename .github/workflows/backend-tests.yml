@@ -52,7 +52,7 @@ concurrency:
 env:
   APP_ENV: test
   APP_DEBUG: '0'
-  DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
+  DATABASE_URL: "mysql://root:root@127.0.0.1:3306/tpfwb_ci?serverVersion=8.0&charset=utf8mb4"
   REDIS_URL: "redis://127.0.0.1:6379"
   # The same throwaway test hub as docker-compose.test.yml (service `mercure`
   # below, port 3002) and the same public test secret as .env.test.local, so CI
@@ -186,17 +186,17 @@ jobs:
           REF="main"
           if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
              git ls-remote --exit-code --heads \
-               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_frontend.git" \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/tpfwb-frontend.git" \
                "refs/heads/${BRANCH}" > /dev/null 2>&1; then
             REF="$BRANCH"
           fi
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
-          echo "Resolved sh-selfhelp_frontend ref: ${REF} (build branch: ${BRANCH})"
+          echo "Resolved tpfwb-frontend ref: ${REF} (build branch: ${BRANCH})"
 
       - name: Checkout frontend admin screens (for the permission catalogue)
         uses: actions/checkout@v4
         with:
-          repository: humdek-unibe-ch/sh-selfhelp_frontend
+          repository: humdek-unibe-ch/tpfwb-frontend
           ref: ${{ steps.frontend-ref.outputs.ref }}
           path: .frontend-checkout
           sparse-checkout: |
@@ -209,7 +209,7 @@ jobs:
         # early; the Integration shards below also cover these files as part
         # of the full suite (F321).
         env:
-          SELFHELP_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
+          TPFWB_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
         run: php -d memory_limit=2G bin/phpunit --testsuite=Integration --group=security --testdox --log-junit build/phpunit/security.junit.xml
 
       - name: PHPUnit golden suite (form -> action -> scheduled job + page versioning)
@@ -344,17 +344,17 @@ jobs:
           REF="main"
           if [ -n "$BRANCH" ] && [ "$BRANCH" != "main" ] && \
              git ls-remote --exit-code --heads \
-               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/sh-selfhelp_frontend.git" \
+               "https://x-access-token:${GH_TOKEN}@github.com/humdek-unibe-ch/tpfwb-frontend.git" \
                "refs/heads/${BRANCH}" > /dev/null 2>&1; then
             REF="$BRANCH"
           fi
           echo "ref=${REF}" >> "$GITHUB_OUTPUT"
-          echo "Resolved sh-selfhelp_frontend ref: ${REF} (build branch: ${BRANCH})"
+          echo "Resolved tpfwb-frontend ref: ${REF} (build branch: ${BRANCH})"
 
       - name: Checkout frontend admin screens (for the permission catalogue)
         uses: actions/checkout@v4
         with:
-          repository: humdek-unibe-ch/sh-selfhelp_frontend
+          repository: humdek-unibe-ch/tpfwb-frontend
           ref: ${{ steps.frontend-ref.outputs.ref }}
           path: .frontend-checkout
           sparse-checkout: |
@@ -366,7 +366,7 @@ jobs:
 
       - name: PHPUnit Integration shard (${{ matrix.name }})
         env:
-          SELFHELP_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
+          TPFWB_FRONTEND_DIR: ${{ github.workspace }}/.frontend-checkout
         run: php -d memory_limit=2G bin/phpunit ${{ matrix.phpunit_args }} --testdox --log-junit build/phpunit/integration-${{ matrix.name }}.junit.xml
 
       - name: Upload failure artifacts

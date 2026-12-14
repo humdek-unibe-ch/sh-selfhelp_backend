@@ -31,7 +31,7 @@
 #     `doctrine:schema:validate` (mapping AND live-DB sync)
 #   - Plugin CLI smoke test (every required command registered + --help)
 #   - Plugin DI autowiring (key services are wireable)
-#   - selfhelp:plugin:doctor --ci (exits non-zero only on ERROR-level
+#   - tpfwb:plugin:doctor --ci (exits non-zero only on ERROR-level
 #     findings; warnings are printed but do not fail the build)
 #
 # Advisory steps (printed, never block the merge):
@@ -41,7 +41,7 @@
 # NOTE on plugin migrations: plugin-owned Doctrine migrations are run by
 # the install/update Messenger worker (PluginMigrationRunner), NOT here.
 # This job validates the HOST schema only. Exercising the plugin install
-# lifecycle end-to-end in CI needs a packaged .shplugin fixture + the
+# lifecycle end-to-end in CI needs a packaged .tpfwbplugin fixture + the
 # messenger worker and is tracked as a follow-up in the docs (see the
 # "Known blockers / TODO" section of 23-ci-quality-gate.md).
 
@@ -101,13 +101,13 @@ jobs:
     # values CI must control while `.env` supplies the rest.
     #
     # `when@test` Doctrine config appends `_test` to the DB name, so the
-    # effective database is `selfhelp_ci_test` (created below).
+    # effective database is `tpfwb_ci_test` (created below).
     env:
       APP_ENV: test
       APP_DEBUG: '0'
-      DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
+      DATABASE_URL: "mysql://root:root@127.0.0.1:3306/tpfwb_ci?serverVersion=8.0&charset=utf8mb4"
       REDIS_URL: "redis://127.0.0.1:6379"
-      # Empty on purpose: makes selfhelp:plugin:doctor skip its Mercure
+      # Empty on purpose: makes tpfwb:plugin:doctor skip its Mercure
       # hub reachability probe (no hub runs in CI).
       MERCURE_PUBLIC_URL: ""
 
@@ -258,7 +258,7 @@ jobs:
       # ---- Database-backed checks (MySQL + Redis) ---------------------
 
       - name: Create test database
-        # Respects the `when@test` _test suffix -> creates selfhelp_ci_test.
+        # Respects the `when@test` _test suffix -> creates tpfwb_ci_test.
         run: php bin/console doctrine:database:create --if-not-exists --no-interaction
 
       - name: Run Doctrine migrations
@@ -273,29 +273,29 @@ jobs:
       - name: Plugin CLI smoke test (registered + --help)
         run: |
           set -euo pipefail
-          php bin/console list selfhelp:plugin --no-interaction
+          php bin/console list tpfwb:plugin --no-interaction
           # Assert by name so adding/removing a command only requires
           # editing this list, not chasing a numeric count. Mirrors the
           # command classes in src/Command/Plugin/.
           required=(
-            selfhelp:plugin:install
-            selfhelp:plugin:update
-            selfhelp:plugin:enable
-            selfhelp:plugin:disable
-            selfhelp:plugin:uninstall
-            selfhelp:plugin:purge
-            selfhelp:plugin:purge-staging
-            selfhelp:plugin:repair
-            selfhelp:plugin:rollback
-            selfhelp:plugin:cancel-operation
-            selfhelp:plugin:check-compatibility
-            selfhelp:plugin:check-updates
-            selfhelp:plugin:doctor
-            selfhelp:safe-mode
-            selfhelp:plugin:status
-            selfhelp:plugin:run-operation
-            selfhelp:plugin:validate-archive
-            selfhelp:plugin:cleanup-archives
+            tpfwb:plugin:install
+            tpfwb:plugin:update
+            tpfwb:plugin:enable
+            tpfwb:plugin:disable
+            tpfwb:plugin:uninstall
+            tpfwb:plugin:purge
+            tpfwb:plugin:purge-staging
+            tpfwb:plugin:repair
+            tpfwb:plugin:rollback
+            tpfwb:plugin:cancel-operation
+            tpfwb:plugin:check-compatibility
+            tpfwb:plugin:check-updates
+            tpfwb:plugin:doctor
+            tpfwb:safe-mode
+            tpfwb:plugin:status
+            tpfwb:plugin:run-operation
+            tpfwb:plugin:validate-archive
+            tpfwb:plugin:cleanup-archives
           )
           for cmd in "${required[@]}"; do
             echo "==> $cmd --help"
@@ -326,4 +326,4 @@ jobs:
         # tests/Plugin/Command/PluginDoctorExitContractTest). On a fresh
         # checkout with no plugins this is a clean zero-exit baseline;
         # warnings are printed but do not fail CI.
-        run: php bin/console selfhelp:plugin:doctor --ci --no-interaction
+        run: php bin/console tpfwb:plugin:doctor --ci --no-interaction

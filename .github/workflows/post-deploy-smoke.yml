@@ -73,7 +73,7 @@ jobs:
     env:
       APP_ENV: test
       APP_DEBUG: '0'
-      DATABASE_URL: "mysql://root:root@127.0.0.1:3306/selfhelp_ci?serverVersion=8.0&charset=utf8mb4"
+      DATABASE_URL: "mysql://root:root@127.0.0.1:3306/tpfwb_ci?serverVersion=8.0&charset=utf8mb4"
       REDIS_URL: "redis://127.0.0.1:6379"
       MERCURE_PUBLIC_URL: ""
 

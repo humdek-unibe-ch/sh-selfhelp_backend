@@ -18,15 +18,15 @@ declare(strict_types=1);
  *
  *   1. the LIVE DB catalog (styles / fields / rel_fields_styles / render target),
  *      read through DATABASE_URL — the authoritative installed catalog;
- *   2. the `@selfhelp/shared` registry + per-style TS interfaces;
- *   3. the web (`sh-selfhelp_frontend`) BasicStyle dispatch map;
- *   4. the mobile (`sh-selfhelp_mobile`) styleImpls dispatch map;
+ *   2. the `@tpfwb/shared` registry + per-style TS interfaces;
+ *   3. the web (`tpfwb-frontend`) BasicStyle dispatch map;
+ *   4. the mobile (`tpfwb-mobile`) styleImpls dispatch map;
  *
  * and computes scope distribution, catalog parity, DB<->shared-type drift, and
  * duplicate/typo candidates. Sibling repo locations default to siblings of the
  * project root and can be overridden:
  *
- *   SH_SHARED_DIR / SH_FRONTEND_DIR / SH_MOBILE_DIR
+ *   TPFWB_SHARED_DIR / TPFWB_FRONTEND_DIR / TPFWB_MOBILE_DIR
  *
  * Cross-repo sections degrade gracefully (emit an empty set + a warning) when a
  * repo is absent, so the DB-only audit still generates anywhere DATABASE_URL is
@@ -40,9 +40,9 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 $root = dirname(__DIR__);
 (new Dotenv())->bootEnv($root . '/.env');
 
-$sharedDir = getenv('SH_SHARED_DIR') ?: $root . '/../sh-selfhelp_shared';
-$frontendDir = getenv('SH_FRONTEND_DIR') ?: $root . '/../sh-selfhelp_frontend';
-$mobileDir = getenv('SH_MOBILE_DIR') ?: $root . '/../sh-selfhelp_mobile';
+$sharedDir = getenv('TPFWB_SHARED_DIR') ?: $root . '/../tpfwb-shared';
+$frontendDir = getenv('TPFWB_FRONTEND_DIR') ?: $root . '/../tpfwb-frontend';
+$mobileDir = getenv('TPFWB_MOBILE_DIR') ?: $root . '/../tpfwb-mobile';
 
 $warnings = [];
 
