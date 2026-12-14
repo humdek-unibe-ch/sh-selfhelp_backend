@@ -162,7 +162,7 @@ final class FormListWorkflowTest extends QaWebTestCase
     {
         [$page, $list, $tableId, $form] = $this->formList('qa_lw_switches', ['allow_create' => '0', 'allow_update' => '0', 'allow_delete' => '0']);
         $token = $this->loginAsQaUser();
-        $row = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
+        $row = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
 
         $create = $this->submit($token, $page, $form, ['title' => 'New', 'status' => 'open']);
         self::assertSame(403, $create['status'] ?? null);
@@ -202,7 +202,7 @@ final class FormListWorkflowTest extends QaWebTestCase
             'show_history' => '1',
             'quick_actions' => json_encode([['id' => 'done', 'label' => 'Done', 'set' => ['status' => 'done']]], JSON_THROW_ON_ERROR),
         ]);
-        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $theirs = $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         self::assertSame(404, $this->update($token, $page, $form, $theirs, ['title' => 'Mine now', 'status' => 'open'], null)['status'] ?? null, 'The record is not in the visitor\'s dataset.');

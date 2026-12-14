@@ -23,7 +23,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * End-to-end backend consumption of the SHARED signed unified-registry fixture:
  * read `RegistryIndex.plugins[]` refs -> follow `releaseUrl` -> parse + verify
- * the signed `PluginRelease` -> download + checksum the `.shplugin` artifact.
+ * the signed `PluginRelease` -> download + checksum the `.tpfwbplugin` artifact.
  *
  * The signature is verified with a key re-derived from the same deterministic
  * dev seed the fixture generator used (no checked-in secret), proving the
@@ -32,7 +32,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[Group('plugin')]
 final class UnifiedRegistryClientTest extends TestCase
 {
-    private const BASE_URL = 'https://registry.selfhelp.test';
+    private const BASE_URL = 'https://registry.tpfwb.test';
 
     private function fixtureDir(): string
     {
@@ -41,12 +41,12 @@ final class UnifiedRegistryClientTest extends TestCase
 
     private function trustedVerifier(): PluginSignatureVerifier
     {
-        $seed = hash('sha256', 'selfhelp-dev-registry-signing-key-v1', true);
+        $seed = hash('sha256', 'tpfwb-dev-registry-signing-key-v1', true);
         $keypair = sodium_crypto_sign_seed_keypair($seed);
         $publicKey = sodium_crypto_sign_publickey($keypair);
 
         return new PluginSignatureVerifier(
-            ['selfhelp-dev-fixture' => base64_encode($publicKey)],
+            ['tpfwb-dev-fixture' => base64_encode($publicKey)],
             true,
             new NullLogger(),
             'test',
@@ -83,8 +83,8 @@ final class UnifiedRegistryClientTest extends TestCase
         self::assertCount(2, $index->plugins);
 
         $byId = $client->fetchPluginReleases($index);
-        self::assertArrayHasKey('sh2-shp-survey-js', $byId);
-        $versions = array_map(static fn (PluginRelease $r): string => $r->version, $byId['sh2-shp-survey-js']);
+        self::assertArrayHasKey('tpfwb-pl-survey_js', $byId);
+        $versions = array_map(static fn (PluginRelease $r): string => $r->version, $byId['tpfwb-pl-survey_js']);
         self::assertSame(['0.2.0', '0.1.0'], $versions);
     }
 
@@ -92,7 +92,7 @@ final class UnifiedRegistryClientTest extends TestCase
     {
         $client = new UnifiedRegistryClient($this->fixtureHttpClient(), $this->trustedVerifier(), new NullLogger());
         $index = $client->fetchIndex(self::BASE_URL . '/registry.json');
-        $ref = $index->pluginRefsById()['sh2-shp-survey-js'][1]; // 0.1.0
+        $ref = $index->pluginRefsById()['tpfwb-pl-survey_js'][1]; // 0.1.0
 
         $release = $client->fetchPluginRelease($index->resolveUrl($ref->releaseUrl), [], $ref);
 
@@ -104,7 +104,7 @@ final class UnifiedRegistryClientTest extends TestCase
     {
         // Flip `official` to false but keep the original signature -> the
         // canonical payload no longer matches the signed bytes.
-        $original = (string) file_get_contents($this->fixtureDir() . '/releases/plugins/sh2-shp-survey-js-0.1.0.json');
+        $original = (string) file_get_contents($this->fixtureDir() . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json');
         $decoded = json_decode($original, true);
         self::assertIsArray($decoded);
         self::assertIsArray($decoded['security']);
@@ -116,26 +116,26 @@ final class UnifiedRegistryClientTest extends TestCase
         self::assertIsString($tampered);
 
         $client = new UnifiedRegistryClient(
-            $this->fixtureHttpClient(['releases/plugins/sh2-shp-survey-js-0.1.0.json' => $tampered]),
+            $this->fixtureHttpClient(['releases/plugins/tpfwb-pl-survey_js-0.1.0.json' => $tampered]),
             $this->trustedVerifier(),
             new NullLogger(),
         );
 
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/signature verification failed/');
-        $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.json');
+        $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json');
     }
 
     public function testRefPointingAtWrongReleaseIsRejected(): void
     {
         $client = new UnifiedRegistryClient($this->fixtureHttpClient(), $this->trustedVerifier(), new NullLogger());
         $index = $client->fetchIndex(self::BASE_URL . '/registry.json');
-        $ref010 = $index->pluginRefsById()['sh2-shp-survey-js'][1];
+        $ref010 = $index->pluginRefsById()['tpfwb-pl-survey_js'][1];
 
         // Point the 0.1.0 ref at the 0.2.0 document.
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/points at a release document/');
-        $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.2.0.json', [], $ref010);
+        $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.2.0.json', [], $ref010);
     }
 
     public function testMalformedJsonIsRejectedWithClearError(): void
@@ -155,9 +155,9 @@ final class UnifiedRegistryClientTest extends TestCase
     {
         $client = new UnifiedRegistryClient($this->fixtureHttpClient(), $this->trustedVerifier(), new NullLogger());
         $index = $client->fetchIndex(self::BASE_URL . '/registry.json');
-        $release = $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.json');
+        $release = $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json');
 
-        $dest = sys_get_temp_dir() . '/sh-unified-' . uniqid('', true) . '.shplugin';
+        $dest = sys_get_temp_dir() . '/tpfwb-unified-' . uniqid('', true) . '.tpfwbplugin';
         try {
             $written = $client->downloadArchive($release, $dest, $index->resolveUrl($release->archiveUrl));
             self::assertGreaterThan(0, $written);
@@ -171,17 +171,17 @@ final class UnifiedRegistryClientTest extends TestCase
     {
         $tamperedArchive = "TAMPERED BYTES\n";
         $client = new UnifiedRegistryClient(
-            $this->fixtureHttpClient(['artifacts/sh2-shp-survey-js-0.1.0.shplugin' => $tamperedArchive]),
+            $this->fixtureHttpClient(['artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin' => $tamperedArchive]),
             $this->trustedVerifier(),
             new NullLogger(),
         );
-        $release = $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/sh2-shp-survey-js-0.1.0.json');
+        $release = $client->fetchPluginRelease(self::BASE_URL . '/releases/plugins/tpfwb-pl-survey_js-0.1.0.json');
 
-        $dest = sys_get_temp_dir() . '/sh-unified-' . uniqid('', true) . '.shplugin';
+        $dest = sys_get_temp_dir() . '/tpfwb-unified-' . uniqid('', true) . '.tpfwbplugin';
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/does not match the registry-declared/');
         try {
-            $client->downloadArchive($release, $dest, self::BASE_URL . '/artifacts/sh2-shp-survey-js-0.1.0.shplugin');
+            $client->downloadArchive($release, $dest, self::BASE_URL . '/artifacts/tpfwb-pl-survey_js-0.1.0.tpfwbplugin');
         } finally {
             @unlink($dest);
         }

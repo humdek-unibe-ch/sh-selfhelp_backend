@@ -50,20 +50,20 @@ final class SystemUpdateServicePreflightTest extends TestCase
         $digest = 'sha256:' . str_repeat('a', 64);
 
         return new CoreRelease(
-            id: 'selfhelp-core',
+            id: 'tpfwb-core',
             version: '0.1.1',
             channel: 'stable',
             minimumDirectUpgradeFrom: $minimumDirectUpgradeFrom,
             pluginApiVersion: '0.1.0',
-            backend: new CoreImageRef('ghcr.io/selfhelp/backend', $digest),
-            worker: new CoreImageRef('ghcr.io/selfhelp/worker', $digest),
-            scheduler: new CoreImageRef('ghcr.io/selfhelp/scheduler', $digest),
+            backend: new CoreImageRef('ghcr.io/tpfwb/backend', $digest),
+            worker: new CoreImageRef('ghcr.io/tpfwb/worker', $digest),
+            scheduler: new CoreImageRef('ghcr.io/tpfwb/scheduler', $digest),
             requiredFrontendRange: '>=0.1.0 <0.2.0',
             migrationRange: '>0.1.0 <=0.1.1',
             destructive: $destructive,
             requiresBackup: true,
             manualConfirmationRequired: false,
-            security: new SignatureBlock('c2ln', 'selfhelp-dev-fixture'),
+            security: new SignatureBlock('c2ln', 'tpfwb-dev-fixture'),
             blocked: false,
             raw: [],
         );
@@ -80,11 +80,11 @@ final class SystemUpdateServicePreflightTest extends TestCase
         $instance->method('getInstanceId')->willReturn('inst-qa-preflight');
 
         $plugin = $this->createStub(Plugin::class);
-        $plugin->method('getPluginId')->willReturn('sh2-shp-survey-js');
+        $plugin->method('getPluginId')->willReturn('tpfwb-pl-survey_js');
         $plugin->method('getVersion')->willReturn('0.1.0');
         $plugin->method('isPinned')->willReturn($pinned);
         $plugin->method('getManifestJson')->willReturn([
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0'],
         ]);
 
         $plugins = $this->createStub(PluginRepository::class);
@@ -164,7 +164,7 @@ final class SystemUpdateServicePreflightTest extends TestCase
         self::assertNotNull($compat, 'An incompatible plugin must raise a plugin_compatibility check.');
         self::assertSame('error', $compat['severity'] ?? null);
         self::assertSame('plugin', $compat['component'] ?? null);
-        self::assertSame('sh2-shp-survey-js', $compat['component_id'] ?? null);
+        self::assertSame('tpfwb-pl-survey_js', $compat['component_id'] ?? null);
         self::assertSame('0.1.0', $compat['current_version'] ?? null);
         self::assertSame('0.2.0', $compat['target_version'] ?? null);
         self::assertSame('>=0.1.0 <0.2.0', $compat['required_range'] ?? null);
@@ -173,7 +173,7 @@ final class SystemUpdateServicePreflightTest extends TestCase
         self::assertTrue($compat['blocking'] ?? null);
         self::assertFalse($compat['pinned'] ?? null, 'An unpinned plugin reports pinned=false.');
         self::assertIsString($compat['message'] ?? null);
-        self::assertStringContainsString('sh2-shp-survey-js', (string) $compat['message']);
+        self::assertStringContainsString('tpfwb-pl-survey_js', (string) $compat['message']);
     }
 
     public function testPinnedIncompatiblePluginBlocksCoreUpdateWithUnpinHint(): void

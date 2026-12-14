@@ -62,7 +62,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
             if ($event->isQueued() || !$message instanceof Email) {
                 continue;
             }
-            $header = $message->getHeaders()->get('X-SelfHelp-Job');
+            $header = $message->getHeaders()->get('X-TPF Workbench-Job');
             if ($header !== null && str_starts_with($header->getBodyAsString(), $jobId . '/')) {
                 ++$count;
             }
@@ -103,7 +103,7 @@ final class JobDeliveryOnceTest extends QaKernelTestCase
                     'recipient_emails' => (string) $user->getEmail(),
                     'subject' => 'QA conditional email',
                     'body' => 'QA conditional body',
-                    'from_email' => 'qa-noreply@selfhelp.test',
+                    'from_email' => 'qa-noreply@tpfwb.test',
                     'from_name' => 'QA',
                     'is_html' => false,
                 ],

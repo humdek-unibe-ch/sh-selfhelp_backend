@@ -45,7 +45,7 @@ final class SurveyJsPluginCertificationTest extends KernelTestCase
 {
     use \App\Tests\Support\NarrowsJson;
 
-    private const PLUGIN_ID = 'sh2-shp-survey-js';
+    private const PLUGIN_ID = 'tpfwb-pl-survey_js';
 
     /**
      * @return array<string, mixed>
@@ -54,7 +54,7 @@ final class SurveyJsPluginCertificationTest extends KernelTestCase
     {
         self::bootKernel();
         $projectDir = $this->coerceString(self::getContainer()->getParameter('kernel.project_dir'));
-        // Sibling layout: <root>/sh-selfhelp_backend + <root>/plugins/sh2-shp-survey-js.
+        // Sibling layout: <root>/tpfwb-backend + <root>/plugins/tpfwb-pl-survey_js.
         $candidates = [
             $projectDir . '/../plugins/' . self::PLUGIN_ID . '/plugin.json',
             $projectDir . '/../../plugins/' . self::PLUGIN_ID . '/plugin.json',

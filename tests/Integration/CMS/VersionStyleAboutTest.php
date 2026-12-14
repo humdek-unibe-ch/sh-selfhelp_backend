@@ -71,7 +71,7 @@ final class VersionStyleAboutTest extends QaWebTestCase
         self::assertFalse($about['detail']);
 
         $product = $this->asArray($about['product']);
-        self::assertSame('SelfHelp', $product['name']);
+        self::assertSame('TPF Workbench', $product['name']);
         self::assertSame(
             $this->service(SystemInstanceService::class)->getCmsVersion(),
             $product['version'],

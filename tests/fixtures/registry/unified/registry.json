@@ -2,17 +2,17 @@
     "schemaVersion": "1.0.0",
     "requiresManager": ">=0.1.0",
     "publishedAt": "2026-06-09T00:00:00Z",
-    "baseUrl": "https://registry.selfhelp.test",
+    "baseUrl": "https://registry.tpfwb.test",
     "publisher": {
-        "name": "SelfHelp (fixture)",
-        "url": "https://registry.selfhelp.test/"
+        "name": "TPF Workbench (fixture)",
+        "url": "https://registry.tpfwb.test/"
     },
     "core": [
         {
-            "id": "selfhelp-core",
+            "id": "tpfwb-core",
             "version": "0.1.0",
             "channel": "stable",
-            "releaseUrl": "releases/core/selfhelp-core-0.1.0.json"
+            "releaseUrl": "releases/core/tpfwb-core-0.1.0.json"
         }
     ],
     "frontend": [],
@@ -20,16 +20,16 @@
     "worker": [],
     "plugins": [
         {
-            "id": "sh2-shp-survey-js",
+            "id": "tpfwb-pl-survey_js",
             "version": "0.1.0",
             "channel": "stable",
-            "releaseUrl": "releases/plugins/sh2-shp-survey-js-0.1.0.json"
+            "releaseUrl": "releases/plugins/tpfwb-pl-survey_js-0.1.0.json"
         },
         {
-            "id": "sh2-shp-survey-js",
+            "id": "tpfwb-pl-survey_js",
             "version": "0.2.0",
             "channel": "stable",
-            "releaseUrl": "releases/plugins/sh2-shp-survey-js-0.2.0.json"
+            "releaseUrl": "releases/plugins/tpfwb-pl-survey_js-0.2.0.json"
         }
     ],
     "trustedKeysUrl": "trusted-keys.json"

@@ -149,13 +149,13 @@ final class MobilePreviewAccessGuardTest extends TestCase
     public function testAllowsPreviewTokenOnPluginPublicRouteForAnyMethod(): void
     {
         $this->guard()->onKernelController(
-            $this->event('/cms-api/v1/plugins/sh2-shp-survey-js/published/SV_TEST', 'surveyjs_public_published_v1', 'GET', self::PREVIEW_PAYLOAD),
+            $this->event('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/SV_TEST', 'surveyjs_public_published_v1', 'GET', self::PREVIEW_PAYLOAD),
         );
         $this->guard()->onKernelController(
-            $this->event('/cms-api/v1/plugins/sh2-shp-survey-js/published/SV_TEST/submit', 'surveyjs_public_submit_v1', 'POST', self::PREVIEW_PAYLOAD),
+            $this->event('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/SV_TEST/submit', 'surveyjs_public_submit_v1', 'POST', self::PREVIEW_PAYLOAD),
         );
         $this->guard()->onKernelController(
-            $this->event('/cms-api/v1/plugins/sh2-shp-survey-js/published/SV_TEST/progress', 'surveyjs_public_progress_put_v1', 'PUT', self::PREVIEW_PAYLOAD),
+            $this->event('/cms-api/v1/plugins/tpfwb-pl-survey_js/published/SV_TEST/progress', 'surveyjs_public_progress_put_v1', 'PUT', self::PREVIEW_PAYLOAD),
         );
         $this->expectNotToPerformAssertions();
     }
@@ -239,7 +239,7 @@ final class MobilePreviewAccessGuardTest extends TestCase
     public function testBlocksPreviewTokenOnPluginAdminRoute(): void
     {
         $this->assertDenied(
-            $this->event('/cms-api/v1/admin/plugins/sh2-shp-survey-js/surveys', 'surveyjs_admin_list_v1', 'GET', self::PREVIEW_PAYLOAD),
+            $this->event('/cms-api/v1/admin/plugins/tpfwb-pl-survey_js/surveys', 'surveyjs_admin_list_v1', 'GET', self::PREVIEW_PAYLOAD),
         );
     }
 

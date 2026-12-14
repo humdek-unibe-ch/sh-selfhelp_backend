@@ -16,7 +16,7 @@ use PHPUnit\Framework\Assert;
  *
  * Values are wall-clock milliseconds in the TEST environment (the most generous
  * tier; staging/production budgets are tighter). The frontend mirror lives in
- * `sh-selfhelp_frontend/e2e/utils/perf.ts` (`PERF_BUDGETS` + `measure`).
+ * `tpfwb-frontend/e2e/utils/perf.ts` (`PERF_BUDGETS` + `measure`).
  *
  * `Timing` aliases these constants for backward compatibility — do not redefine
  * the literal numbers anywhere else.

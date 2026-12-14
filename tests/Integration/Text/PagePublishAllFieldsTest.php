@@ -91,7 +91,7 @@ final class PagePublishAllFieldsTest extends QaWebTestCase
     public function testASettingsPageFieldIsLiveAtOnce(): void
     {
         $admin = $this->loginAsQaAdmin();
-        $page = $this->service(PageRepository::class)->findOneBy(['keyword' => CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD]);
+        $page = $this->service(PageRepository::class)->findOneBy(['keyword' => CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD]);
         self::assertInstanceOf(Page::class, $page);
         $pageId = (int) $page->getId();
         $preferences = $this->service(CmsPreferenceService::class);

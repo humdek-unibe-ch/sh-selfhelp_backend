@@ -103,7 +103,7 @@ final class AdminDataHistoryTest extends QaWebTestCase
         self::assertSame(self::FIRST, (string) $this->client->getInternalResponse()->getContent());
 
         // Role with admin.data.read + table UPDATE (not full admin).
-        $editor = $this->users->createUser('qa.adh.editor@selfhelp.test', 'Editor', []);
+        $editor = $this->users->createUser('qa.adh.editor@tpfwb.test', 'Editor', []);
         $role = $this->grants->createRole('qa_adh_editor');
         $this->grants->assignRoleToUser($editor, $role);
         $this->grants->grantDataTableAccess(
@@ -136,9 +136,9 @@ final class AdminDataHistoryTest extends QaWebTestCase
         // A role that may use the data routes but holds no grant on this table.
         $role = $this->grants->createRole('qa_adh_audit_role');
         (new RoleFactory($this->em))->grantPermission($role, 'admin.data.read');
-        $reader = $this->users->createUser('qa.adh.audit@selfhelp.test', 'Audit Reader', roles: [$role]);
+        $reader = $this->users->createUser('qa.adh.audit@tpfwb.test', 'Audit Reader', roles: [$role]);
         $this->grants->assignRoleToUser($reader, $role);
-        $readerToken = $this->loginAs('qa.adh.audit@selfhelp.test');
+        $readerToken = $this->loginAs('qa.adh.audit@tpfwb.test');
         $readerId = (int) $reader->getId();
 
         $refusedBefore = $this->auditRecordRefs($readerId);

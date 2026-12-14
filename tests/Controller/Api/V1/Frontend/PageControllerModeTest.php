@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Page content is resolved exclusively by keyword (the legacy numeric-id route
  * was removed). The routes are seeded permission-less (public), so the read
  * paths run as a guest; preview runs as qa.admin (it needs auth + page ACL
- * select). Pages used are the stable legacy-seeded ones (`home`, `sh-global-css`)
+ * select). Pages used are the stable legacy-seeded ones (`home`, `tpfwb-global-css`)
  * loaded by the baseline reset, addressed by keyword.
  */
 final class PageControllerModeTest extends QaWebTestCase
@@ -134,9 +134,9 @@ final class PageControllerModeTest extends QaWebTestCase
 
     public function testWebOnlyPageRequestedAsMobileReturns404(): void
     {
-        // sh-global-css is a `web`-only page; the mode guard rejects a mobile
+        // tpfwb-global-css is a `web`-only page; the mode guard rejects a mobile
         // caller with 404 (no metadata leak) before any ACL check.
-        $this->guestRequest('GET', self::BASE . '/by-keyword/sh-global-css', ['HTTP_X_CLIENT_TYPE' => 'mobile', 'HTTP_X_CLIENT_VERSION' => '0.3.0']);
+        $this->guestRequest('GET', self::BASE . '/by-keyword/tpfwb-global-css', ['HTTP_X_CLIENT_TYPE' => 'mobile', 'HTTP_X_CLIENT_VERSION' => '0.3.0']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
     }

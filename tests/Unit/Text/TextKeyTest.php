@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The key encoder of the text store against the cases both suites share (P1-A6): `tests/fixtures/text-store/key-encoding.json`
- * is also read by `@selfhelp/shared` (`src/texts/textKey.test.ts`), so the PHP and the TypeScript encoder cannot drift.
+ * is also read by `@tpfwb/shared` (`src/texts/textKey.test.ts`), so the PHP and the TypeScript encoder cannot drift.
  */
 final class TextKeyTest extends TestCase
 {

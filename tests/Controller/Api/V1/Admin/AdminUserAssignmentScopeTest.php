@@ -39,8 +39,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AdminUserAssignmentScopeTest extends QaWebTestCase
 {
-    private const MANAGER_EMAIL = 'qa.scope.manager@selfhelp.test';
-    private const TARGET_EMAIL = 'qa.scope.target@selfhelp.test';
+    private const MANAGER_EMAIL = 'qa.scope.manager@tpfwb.test';
+    private const TARGET_EMAIL = 'qa.scope.target@tpfwb.test';
     private const USERS_URI = '/cms-api/v1/admin/users';
 
     private int $managerId;
@@ -245,10 +245,10 @@ final class AdminUserAssignmentScopeTest extends QaWebTestCase
         $this->assertEnvelope403($this->jsonRequest(
             'POST',
             self::USERS_URI,
-            ['email' => 'qa.scope.created.out@selfhelp.test', 'group_ids' => [$this->outGroupId]],
+            ['email' => 'qa.scope.created.out@tpfwb.test', 'group_ids' => [$this->outGroupId]],
             $this->loginAs(self::MANAGER_EMAIL)
         ));
-        self::assertNull($this->entityManager()->getRepository(User::class)->findOneBy(['email' => 'qa.scope.created.out@selfhelp.test']));
+        self::assertNull($this->entityManager()->getRepository(User::class)->findOneBy(['email' => 'qa.scope.created.out@tpfwb.test']));
     }
 
     // -- roles ---------------------------------------------------------------
@@ -292,10 +292,10 @@ final class AdminUserAssignmentScopeTest extends QaWebTestCase
         $this->assertEnvelope403($this->jsonRequest(
             'POST',
             self::USERS_URI,
-            ['email' => 'qa.scope.created.role@selfhelp.test', 'role_ids' => [$this->adminRoleId]],
+            ['email' => 'qa.scope.created.role@tpfwb.test', 'role_ids' => [$this->adminRoleId]],
             $this->loginAs(self::MANAGER_EMAIL)
         ));
-        self::assertNull($this->entityManager()->getRepository(User::class)->findOneBy(['email' => 'qa.scope.created.role@selfhelp.test']));
+        self::assertNull($this->entityManager()->getRepository(User::class)->findOneBy(['email' => 'qa.scope.created.role@tpfwb.test']));
     }
 
     public function testAdminMayHandOutAnyRole(): void
@@ -313,7 +313,7 @@ final class AdminUserAssignmentScopeTest extends QaWebTestCase
 
         try {
             $service->createUser($this->managerId, [
-                'email' => 'qa.scope.svc.denied@selfhelp.test',
+                'email' => 'qa.scope.svc.denied@tpfwb.test',
                 'name' => 'qa_scope_svc_denied',
                 'password' => 'qa-password-1',
                 'enable_validation' => false,
@@ -326,14 +326,14 @@ final class AdminUserAssignmentScopeTest extends QaWebTestCase
         }
 
         $created = $service->createUser($this->managerId, [
-            'email' => 'qa.scope.svc.allowed@selfhelp.test',
+            'email' => 'qa.scope.svc.allowed@tpfwb.test',
             'name' => 'qa_scope_svc_allowed',
             'password' => 'qa-password-1',
             'enable_validation' => false,
             'group_ids' => [$this->inGroupId, $this->inGroup2Id],
             'role_ids' => [$this->managerRoleId],
         ]);
-        self::assertSame('qa.scope.svc.allowed@selfhelp.test', $created['email']);
+        self::assertSame('qa.scope.svc.allowed@tpfwb.test', $created['email']);
     }
 
     // -- helpers -------------------------------------------------------------

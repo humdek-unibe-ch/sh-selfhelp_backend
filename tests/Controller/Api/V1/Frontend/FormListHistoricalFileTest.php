@@ -81,7 +81,7 @@ final class FormListHistoricalFileTest extends QaWebTestCase
     public function testAnotherParticipantCannotDownloadTheFileOfAnEntryThatIsNotTheirs(): void
     {
         $w = $this->world('qa_lhf_other');
-        $other = $this->participant('qa.lhf.other@selfhelp.test');
+        $other = $this->participant('qa.lhf.other@tpfwb.test');
 
         [$response, $body] = $this->download($other, $w['page'], $w['list'], $w['record'], 1, $w['doc']);
 
@@ -126,12 +126,12 @@ final class FormListHistoricalFileTest extends QaWebTestCase
     public function testTheFileOfAnEntryOfSomebodyElseIsForThoseWhoMayUpdateTheTable(): void
     {
         $w = $this->world('qa_lhf_shared', ['own_entries_only' => '0']);
-        $reader = $this->participant('qa.lhf.reader@selfhelp.test');
+        $reader = $this->participant('qa.lhf.reader@tpfwb.test');
 
         [$withoutGrant] = $this->download($reader, $w['page'], $w['list'], $w['record'], 1, $w['doc']);
         self::assertSame(Response::HTTP_FORBIDDEN, $withoutGrant->getStatusCode(), 'Reading the list is not the right to see the history of its entries.');
 
-        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.lhf.reader@selfhelp.test']);
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'qa.lhf.reader@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         $role = $this->grants->createRole('qa_lhf_updater');
         $this->grants->assignRoleToUser($user, $role);

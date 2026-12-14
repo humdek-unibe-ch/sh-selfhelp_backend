@@ -55,7 +55,7 @@ final class CmsInCmsEnumBundleContractTest extends TestCase
     public function testTemplateUsesStableCodesTranslatedLabelsAndUnderscoredRuntimeTokens(string $id, bool $hasOptionInputs, bool $compositionRendersLabels): void
     {
         $backendRoot = dirname(__DIR__, 3);
-        $frontendPath = dirname($backendRoot) . '/sh-selfhelp_frontend/examples/cms-in-cms/' . $id . '.bundle.json';
+        $frontendPath = dirname($backendRoot) . '/tpfwb-frontend/examples/cms-in-cms/' . $id . '.bundle.json';
         $fixturePath = $backendRoot . '/tests/fixtures/examples/' . $id . '.bundle.json';
 
         self::assertFileExists($fixturePath);

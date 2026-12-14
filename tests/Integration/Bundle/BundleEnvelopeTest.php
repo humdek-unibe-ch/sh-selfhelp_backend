@@ -23,8 +23,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 /**
  * The envelope of a page bundle, a section bundle, a menu bundle and an asset bundle (F510, P1-A17, P2-A7).
  *
- * An export carries `format` (`selfhelp/page-bundle`, `selfhelp/section-bundle`, `selfhelp/navigation-bundle`,
- * `selfhelp/asset-bundle`) and `version` `3.0`. An import reads that one shape and refuses everything else before it
+ * An export carries `format` (`tpfwb/page-bundle`, `tpfwb/section-bundle`, `tpfwb/navigation-bundle`,
+ * `tpfwb/asset-bundle`) and `version` `3.0`. An import reads that one shape and refuses everything else before it
  * writes: a bundle of another version (`400 bundle_version`), a bundle of another kind and a bare list of sections
  * (`400 bundle_format`), a reference no one can resolve (`400 bundle_reference`). After every refusal the counts of
  * `pages`, `sections`, `texts`, `navigation_menu_items` and `assets` are what they were. The action bundle has its own
@@ -58,7 +58,7 @@ final class BundleEnvelopeTest extends QaWebTestCase
 
         $bundle = $this->exportPages($world['page'], $admin);
 
-        self::assertSame('selfhelp/page-bundle', $bundle['format'] ?? null);
+        self::assertSame('tpfwb/page-bundle', $bundle['format'] ?? null);
         self::assertSame('3.0', $bundle['version'] ?? null);
         self::assertNotSame([], $this->asList($bundle['pages'] ?? null), 'The export carries the page.');
     }
@@ -70,7 +70,7 @@ final class BundleEnvelopeTest extends QaWebTestCase
 
         $bundle = $this->exportSections($world['page'], $admin);
 
-        self::assertSame('selfhelp/section-bundle', $bundle['format'] ?? null);
+        self::assertSame('tpfwb/section-bundle', $bundle['format'] ?? null);
         self::assertSame('3.0', $bundle['version'] ?? null);
         self::assertNotSame([], $this->asList($bundle['sections'] ?? null), 'The export carries the section.');
     }

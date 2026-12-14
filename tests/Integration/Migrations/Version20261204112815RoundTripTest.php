@@ -37,7 +37,7 @@ final class Version20261204112815RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'page_types' AND COLUMN_NAME = 'kind'"));
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rel_fields_pages'"));
         // The seed does not write the five unused page types or the maintenance* fields.
-        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name IN ('intern','maintenance','emails','sh_global_css','sh_security_questions')"));
+        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name IN ('intern','maintenance','emails','tpfwb_global_css','tpfwb_security_questions')"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM fields WHERE name IN ('maintenance','maintenance_date','maintenance_time')"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM fields WHERE name = 'global_values'"));
 
@@ -77,7 +77,7 @@ final class Version20261204112815RoundTripTest extends MigrationRoundTripTestCas
              WHERE f.name = 'global_values' AND f.display = 1",
         ));
         self::assertSame(0, $this->queryInt(
-            "SELECT COUNT(*) FROM page_types WHERE name IN ('intern','maintenance','emails','sh_global_css','sh_security_questions','experiment','core')",
+            "SELECT COUNT(*) FROM page_types WHERE name IN ('intern','maintenance','emails','tpfwb_global_css','tpfwb_security_questions','experiment','core')",
         ));
         self::assertSame(0, $this->queryInt(
             "SELECT COUNT(*) FROM fields WHERE name IN ('maintenance','maintenance_date','maintenance_time')",

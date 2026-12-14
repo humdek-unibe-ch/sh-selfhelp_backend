@@ -25,8 +25,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  * verifiable by BOTH installers. {@see CrossInstallerArchitectureSmokeTest}
  * proves the backend half against the backend's own committed fixture; this
  * test closes the loop by verifying a release document the OTHER installer
- * authored + signed: the SelfHelp Manager's committed example
- * `sh-manager/packages/schemas/examples/core-release.json`.
+ * authored + signed: the TPF Workbench Manager's committed example
+ * `tpfwb-manager/packages/schemas/examples/core-release.json`.
  *
  * That manager document ships NO inline `security.signedPayload`, so the backend
  * MUST recompute the canonical JSON form to (a) match `signedPayloadSha256` and
@@ -41,30 +41,30 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[Group('plugin')]
 final class CrossInstallerManagerFixtureParityTest extends TestCase
 {
-    private const BASE_URL = 'https://registry.selfhelp.test';
+    private const BASE_URL = 'https://registry.tpfwb.test';
 
     /** The Manager's own committed, signed core-release example. */
     private function managerCoreFixture(): string
     {
-        return \dirname(__DIR__, 5) . '/sh-manager/packages/schemas/examples/core-release.json';
+        return \dirname(__DIR__, 5) . '/tpfwb-manager/packages/schemas/examples/core-release.json';
     }
 
     /** The Manager's own committed, signed frontend-release example. */
     private function managerFrontendFixture(): string
     {
-        return \dirname(__DIR__, 5) . '/sh-manager/packages/schemas/examples/frontend-release.json';
+        return \dirname(__DIR__, 5) . '/tpfwb-manager/packages/schemas/examples/frontend-release.json';
     }
 
     private function trustedVerifier(): PluginSignatureVerifier
     {
         // Re-derive the public half of the deterministic dev seed the manager
         // fixture signer used; nothing secret is checked in.
-        $seed = hash('sha256', 'selfhelp-dev-registry-signing-key-v1', true);
+        $seed = hash('sha256', 'tpfwb-dev-registry-signing-key-v1', true);
         $keypair = sodium_crypto_sign_seed_keypair($seed);
         $publicKey = sodium_crypto_sign_publickey($keypair);
 
         return new PluginSignatureVerifier(
-            ['selfhelp-dev-fixture' => base64_encode($publicKey)],
+            ['tpfwb-dev-fixture' => base64_encode($publicKey)],
             true,
             new NullLogger(),
             'test',
@@ -75,7 +75,7 @@ final class CrossInstallerManagerFixtureParityTest extends TestCase
     {
         $fixture = $this->managerCoreFixture();
         if (!is_file($fixture)) {
-            self::markTestSkipped('SelfHelp Manager repo not checked out alongside the backend.');
+            self::markTestSkipped('TPF Workbench Manager repo not checked out alongside the backend.');
         }
         $body = (string) file_get_contents($fixture);
 
@@ -105,13 +105,13 @@ final class CrossInstallerManagerFixtureParityTest extends TestCase
         // (2) Full client path: fetch + signature-verify the manager document via
         //     the same UnifiedRegistryClient the live admin flow uses.
         $http = new MockHttpClient(static function (string $method, string $url) use ($body): MockResponse {
-            if (str_ends_with($url, '/releases/core/selfhelp-core-0.1.0.json')) {
+            if (str_ends_with($url, '/releases/core/tpfwb-core-0.1.0.json')) {
                 return new MockResponse($body);
             }
             return new MockResponse('not found', ['http_code' => 404]);
         });
         $client = new UnifiedRegistryClient($http, $this->trustedVerifier(), new NullLogger());
-        $core = $client->fetchCoreRelease(self::BASE_URL . '/releases/core/selfhelp-core-0.1.0.json');
+        $core = $client->fetchCoreRelease(self::BASE_URL . '/releases/core/tpfwb-core-0.1.0.json');
 
         self::assertSame('0.1.0', $core->version);
         self::assertSame('0.1.0', $core->pluginApiVersion);
@@ -127,7 +127,7 @@ final class CrossInstallerManagerFixtureParityTest extends TestCase
         // backend to recompute canonical JSON), closing the cross-installer loop.
         $fixture = $this->managerFrontendFixture();
         if (!is_file($fixture)) {
-            self::markTestSkipped('SelfHelp Manager repo not checked out alongside the backend.');
+            self::markTestSkipped('TPF Workbench Manager repo not checked out alongside the backend.');
         }
         $body = (string) file_get_contents($fixture);
 
@@ -152,13 +152,13 @@ final class CrossInstallerManagerFixtureParityTest extends TestCase
         );
 
         $http = new MockHttpClient(static function (string $method, string $url) use ($body): MockResponse {
-            if (str_ends_with($url, '/releases/frontend/selfhelp-frontend-0.1.0.json')) {
+            if (str_ends_with($url, '/releases/frontend/tpfwb-frontend-0.1.0.json')) {
                 return new MockResponse($body);
             }
             return new MockResponse('not found', ['http_code' => 404]);
         });
         $client = new UnifiedRegistryClient($http, $this->trustedVerifier(), new NullLogger());
-        $frontend = $client->fetchFrontendRelease(self::BASE_URL . '/releases/frontend/selfhelp-frontend-0.1.0.json');
+        $frontend = $client->fetchFrontendRelease(self::BASE_URL . '/releases/frontend/tpfwb-frontend-0.1.0.json');
 
         self::assertSame('0.1.0', $frontend->version);
         self::assertSame('>=0.1.0 <0.2.0', $frontend->requiredCoreRange);

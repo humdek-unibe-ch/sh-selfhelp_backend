@@ -15,7 +15,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Machine-readable maintenance state for the SelfHelp Manager backup probe.
+ * Machine-readable maintenance state for the TPF Workbench Manager backup probe.
  *
  * `--format=json` must print exactly one JSON line of getState() and leave the
  * default text path unchanged. The lock file is restored so later tests see
@@ -59,7 +59,7 @@ final class MaintenanceModeCommandTest extends KernelTestCase
      */
     private function runConsole(array $input = []): CommandTester
     {
-        $tester = new CommandTester($this->application->find('selfhelp:maintenance'));
+        $tester = new CommandTester($this->application->find('tpfwb:maintenance'));
         $tester->execute($input);
 
         return $tester;

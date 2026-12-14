@@ -233,7 +233,7 @@ final class AdminActionControllerTest extends QaWebTestCase
         $this->assertAdminOnlyMatrix('GET', $uri);
 
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $uri, null, $this->loginAsQaAdmin()));
-        self::assertSame('selfhelp/action-bundle', $data['format'] ?? null);
+        self::assertSame('tpfwb/action-bundle', $data['format'] ?? null);
         self::assertSame('3.0', $data['version'] ?? null);
         $entry = $this->asArray($this->asList($data['actions'] ?? null)[0] ?? null);
         self::assertSame($created['name'], $entry['name'] ?? null);
@@ -300,7 +300,7 @@ final class AdminActionControllerTest extends QaWebTestCase
         self::assertSame(2, $this->countActionsNamed($name), 'A refused bundle creates nothing.');
 
         // A bundle without a version fails the request schema
-        $this->assertEnvelope400($this->jsonRequest('POST', $uri, ['bundle' => ['format' => 'selfhelp/action-bundle']], $token));
+        $this->assertEnvelope400($this->jsonRequest('POST', $uri, ['bundle' => ['format' => 'tpfwb/action-bundle']], $token));
     }
 
     /**

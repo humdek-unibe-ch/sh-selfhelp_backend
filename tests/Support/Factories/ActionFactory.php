@@ -130,7 +130,7 @@ final class ActionFactory
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => $subject,
                 ActionConfig::BODY => $body,
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ];

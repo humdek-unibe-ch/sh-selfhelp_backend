@@ -32,8 +32,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AssetManagementAccessTest extends QaWebTestCase
 {
-    private const OWNER_EMAIL = 'qa.asset.owner@selfhelp.test';
-    private const OTHER_EMAIL = 'qa.asset.other@selfhelp.test';
+    private const OWNER_EMAIL = 'qa.asset.owner@tpfwb.test';
+    private const OTHER_EMAIL = 'qa.asset.other@tpfwb.test';
     private const ASSET_PERMISSIONS = ['admin.asset.read', 'admin.asset.create', 'admin.asset.update', 'admin.asset.delete'];
 
     private int $otherRoleId;

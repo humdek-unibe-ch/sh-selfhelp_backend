@@ -46,8 +46,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AssetManagingRolesTest extends QaWebTestCase
 {
-    private const MULTI_EMAIL = 'qa.asset.multi@selfhelp.test';
-    private const PEER_EMAIL = 'qa.asset.peer@selfhelp.test';
+    private const MULTI_EMAIL = 'qa.asset.multi@tpfwb.test';
+    private const PEER_EMAIL = 'qa.asset.peer@tpfwb.test';
     private const CREATOR_ROLE = 'qa_asset_creator_role';
     private const READER_ROLE = 'qa_asset_reader_role';
     private const PEER_ROLE = 'qa_asset_peer_role';

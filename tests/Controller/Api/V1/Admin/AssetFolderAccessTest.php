@@ -31,8 +31,8 @@ final class AssetFolderAccessTest extends QaWebTestCase
 {
     use InteractsWithAssetApi;
 
-    private const EDITOR_EMAIL = 'qa.asset.access.editor@selfhelp.test';
-    private const PEER_EMAIL = 'qa.asset.access.peer@selfhelp.test';
+    private const EDITOR_EMAIL = 'qa.asset.access.editor@tpfwb.test';
+    private const PEER_EMAIL = 'qa.asset.access.peer@tpfwb.test';
     private const EDITOR_ROLE = 'qa_asset_access_editor_role';
     private const PEER_ROLE = 'qa_asset_access_peer_role';
     private const ASSET_PERMISSIONS = ['admin.asset.read', 'admin.asset.create', 'admin.asset.update', 'admin.asset.delete'];

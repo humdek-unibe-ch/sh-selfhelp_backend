@@ -34,7 +34,7 @@ final class PageVersionReadGrantTest extends QaWebTestCase
 {
     use AssertsResponseSchema;
 
-    private const READER_EMAIL = 'qa.page.version.reader@selfhelp.test';
+    private const READER_EMAIL = 'qa.page.version.reader@tpfwb.test';
     private const READER_ROLE = 'qa_page_version_reader_role';
 
     private const READER_PERMISSIONS = [

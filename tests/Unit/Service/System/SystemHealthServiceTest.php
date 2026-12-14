@@ -58,7 +58,7 @@ final class SystemHealthServiceTest extends TestCase
         $versionService = $this->createStub(SystemVersionService::class);
         $versionService->method('getVersion')->willReturn([
             'instance_id' => 'inst-qa-health',
-            'selfhelp_version' => '0.1.0',
+            'tpfwb_version' => '0.1.0',
             'backend_version' => '0.1.0',
             'frontend_version' => '0.1.0',
             'plugin_api_version' => '0.1.0',
@@ -116,7 +116,7 @@ final class SystemHealthServiceTest extends TestCase
 
         self::assertSame('healthy', $health['overall']);
         self::assertSame('inst-qa-health', $health['instance_id']);
-        self::assertSame('0.1.0', $health['version']['selfhelp']);
+        self::assertSame('0.1.0', $health['version']['tpfwb']);
 
         $byName = [];
         foreach ($health['components'] as $c) {
@@ -164,7 +164,7 @@ final class SystemHealthServiceTest extends TestCase
         self::assertSame('healthy', $health['overall']);
         $loop = array_values(array_filter($health['components'], static fn (array $c): bool => $c['name'] === 'manager_loop'))[0];
         self::assertSame('not_configured', $loop['status']);
-        self::assertStringContainsString('SELFHELP_MANAGER_TOKEN', $loop['detail']);
+        self::assertStringContainsString('TPFWB_MANAGER_TOKEN', $loop['detail']);
         self::assertStringContainsString('will not execute', $loop['detail']);
     }
 

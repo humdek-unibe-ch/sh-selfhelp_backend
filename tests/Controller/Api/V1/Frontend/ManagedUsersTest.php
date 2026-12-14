@@ -66,9 +66,9 @@ final class ManagedUsersTest extends QaWebTestCase
         $managed = $this->groups->createGroup('qa_mu_scope_g');
         $other = $this->groups->createGroup('qa_mu_scope_h');
         $interviewer = $this->interviewer('qa_mu_scope', [(int) $managed->getId() => DataAccessSecurityService::PERMISSION_UPDATE]);
-        $bea = $this->participant('qa.mu.scope.bea@selfhelp.test', 'Bea Beta', [$managed]);
-        $ada = $this->participant('qa.mu.scope.ada@selfhelp.test', 'Ada Alpha', [$managed]);
-        $this->participant('qa.mu.scope.cleo@selfhelp.test', 'Cleo Gamma', [$other]);
+        $bea = $this->participant('qa.mu.scope.bea@tpfwb.test', 'Bea Beta', [$managed]);
+        $ada = $this->participant('qa.mu.scope.ada@tpfwb.test', 'Ada Alpha', [$managed]);
+        $this->participant('qa.mu.scope.cleo@tpfwb.test', 'Cleo Gamma', [$other]);
 
         $envelope = $this->get($interviewer);
         $data = $this->assertEnvelopeSuccess($envelope);
@@ -90,9 +90,9 @@ final class ManagedUsersTest extends QaWebTestCase
         $managed = $this->groups->createGroup('qa_mu_search_g');
         $other = $this->groups->createGroup('qa_mu_search_h');
         $interviewer = $this->interviewer('qa_mu_search', [(int) $managed->getId() => DataAccessSecurityService::PERMISSION_UPDATE]);
-        $this->participant('qa.mu.search.ada@selfhelp.test', 'Ada Alpha', [$managed]);
-        $bea = $this->participant('qa.mu.search.bea@selfhelp.test', 'Bea Beta', [$managed]);
-        $this->participant('qa.mu.search.cleo@selfhelp.test', 'Cleo Gamma', [$other]);
+        $this->participant('qa.mu.search.ada@tpfwb.test', 'Ada Alpha', [$managed]);
+        $bea = $this->participant('qa.mu.search.bea@tpfwb.test', 'Bea Beta', [$managed]);
+        $this->participant('qa.mu.search.cleo@tpfwb.test', 'Cleo Gamma', [$other]);
 
         self::assertSame([(int) $bea->getId()], $this->ids($this->get($interviewer, 'search=Beta')));
         self::assertSame([(int) $bea->getId()], $this->ids($this->get($interviewer, 'search=qa.mu.search.bea'), 'The e-mail address is searched, not shown.'));
@@ -107,7 +107,7 @@ final class ManagedUsersTest extends QaWebTestCase
     {
         $group = $this->groups->createGroup('qa_mu_read_g');
         $interviewer = $this->interviewer('qa_mu_read', [(int) $group->getId() => DataAccessSecurityService::PERMISSION_READ]);
-        $this->participant('qa.mu.read.ada@selfhelp.test', 'Ada Alpha', [$group]);
+        $this->participant('qa.mu.read.ada@tpfwb.test', 'Ada Alpha', [$group]);
 
         $data = $this->assertEnvelopeSuccess($this->get($interviewer));
 
@@ -119,7 +119,7 @@ final class ManagedUsersTest extends QaWebTestCase
     {
         $group = $this->groups->createGroup('qa_mu_none_g');
         $interviewer = $this->interviewer('qa_mu_none', []);
-        $this->participant('qa.mu.none.ada@selfhelp.test', 'Ada Alpha', [$group]);
+        $this->participant('qa.mu.none.ada@tpfwb.test', 'Ada Alpha', [$group]);
 
         self::assertSame([], $this->ids($this->get($interviewer)));
     }
@@ -133,9 +133,9 @@ final class ManagedUsersTest extends QaWebTestCase
             (int) $first->getId() => DataAccessSecurityService::PERMISSION_UPDATE,
             (int) $second->getId() => DataAccessSecurityService::PERMISSION_UPDATE,
         ]);
-        $ada = $this->participant('qa.mu.groups.ada@selfhelp.test', 'Ada Alpha', [$first]);
-        $bea = $this->participant('qa.mu.groups.bea@selfhelp.test', 'Bea Beta', [$second]);
-        $this->participant('qa.mu.groups.cleo@selfhelp.test', 'Cleo Gamma', [$unmanaged]);
+        $ada = $this->participant('qa.mu.groups.ada@tpfwb.test', 'Ada Alpha', [$first]);
+        $bea = $this->participant('qa.mu.groups.bea@tpfwb.test', 'Bea Beta', [$second]);
+        $this->participant('qa.mu.groups.cleo@tpfwb.test', 'Cleo Gamma', [$unmanaged]);
 
         $adaId = (int) $ada->getId();
         $beaId = (int) $bea->getId();
@@ -153,7 +153,7 @@ final class ManagedUsersTest extends QaWebTestCase
         $group = $this->groups->createGroup('qa_mu_page_g');
         $interviewer = $this->interviewer('qa_mu_page', [(int) $group->getId() => DataAccessSecurityService::PERMISSION_UPDATE]);
         for ($i = 1; $i <= 55; ++$i) {
-            $this->participant(sprintf('qa.mu.page.%02d@selfhelp.test', $i), sprintf('Participant %02d', $i), [$group]);
+            $this->participant(sprintf('qa.mu.page.%02d@tpfwb.test', $i), sprintf('Participant %02d', $i), [$group]);
         }
 
         $first = $this->assertEnvelopeSuccess($this->get($interviewer, 'page_size=500'));
@@ -178,11 +178,11 @@ final class ManagedUsersTest extends QaWebTestCase
     {
         $group = $this->groups->createGroup('qa_mu_label_g');
         $interviewer = $this->interviewer('qa_mu_label', [(int) $group->getId() => DataAccessSecurityService::PERMISSION_UPDATE]);
-        $named = $this->participant('qa.mu.label.named@selfhelp.test', 'Nora Named', [$group]);
-        $unnamed = $this->participant('qa.mu.label.unnamed@selfhelp.test', '', [$group]);
-        $handle = $this->participant('qa.mu.label.handle@selfhelp.test', '', [$group]);
+        $named = $this->participant('qa.mu.label.named@tpfwb.test', 'Nora Named', [$group]);
+        $unnamed = $this->participant('qa.mu.label.unnamed@tpfwb.test', '', [$group]);
+        $handle = $this->participant('qa.mu.label.handle@tpfwb.test', '', [$group]);
         $handle->setUserName('qa_mu_handle');
-        $addressAsName = $this->participant('qa.mu.label.address@selfhelp.test', 'qa.mu.label.shown@selfhelp.test', [$group]);
+        $addressAsName = $this->participant('qa.mu.label.address@tpfwb.test', 'qa.mu.label.shown@tpfwb.test', [$group]);
         $this->em->flush();
 
         $data = $this->assertEnvelopeSuccess($this->get($interviewer));
@@ -202,8 +202,8 @@ final class ManagedUsersTest extends QaWebTestCase
     {
         $group = $this->groups->createGroup('qa_mu_system_g');
         $interviewer = $this->interviewer('qa_mu_system', [(int) $group->getId() => DataAccessSecurityService::PERMISSION_UPDATE]);
-        $person = $this->participant('qa.mu.system.person@selfhelp.test', 'A Person', [$group]);
-        $system = $this->participant('qa.mu.system.account@selfhelp.test', 'The Machine', [$group]);
+        $person = $this->participant('qa.mu.system.person@tpfwb.test', 'A Person', [$group]);
+        $system = $this->participant('qa.mu.system.account@tpfwb.test', 'The Machine', [$group]);
         $this->db->executeStatement('UPDATE users SET is_system = 1 WHERE id = :id', ['id' => (int) $system->getId()]);
 
         self::assertSame([(int) $person->getId()], $this->ids($this->get($interviewer)));
@@ -212,8 +212,8 @@ final class ManagedUsersTest extends QaWebTestCase
     public function testTheSuperuserSeesEveryoneButTheSystemAccounts(): void
     {
         $group = $this->groups->createGroup('qa_mu_super_g');
-        $person = $this->participant('qa.mu.super.person@selfhelp.test', 'Zed Person', [$group]);
-        $system = $this->participant('qa.mu.super.account@selfhelp.test', 'Zed Machine', [$group]);
+        $person = $this->participant('qa.mu.super.person@tpfwb.test', 'Zed Person', [$group]);
+        $system = $this->participant('qa.mu.super.account@tpfwb.test', 'Zed Machine', [$group]);
         $this->db->executeStatement('UPDATE users SET is_system = 1 WHERE id = :id', ['id' => (int) $system->getId()]);
         $admin = $this->loginAsQaAdmin();
 
@@ -242,7 +242,7 @@ final class ManagedUsersTest extends QaWebTestCase
         foreach ($groupBits as $groupId => $bits) {
             $this->grants->grantGroupAccess($role, $groupId, $bits);
         }
-        $user = $this->users->createUser('qa.mu.' . $prefix . '.interviewer@selfhelp.test', 'QA interviewer ' . $prefix, [], [$role]);
+        $user = $this->users->createUser('qa.mu.' . $prefix . '.interviewer@tpfwb.test', 'QA interviewer ' . $prefix, [], [$role]);
         $this->grants->assignRoleToUser($user, $role);
         $email = $user->getEmail();
         self::assertNotNull($email, 'A QA user is created with an e-mail address.');

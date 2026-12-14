@@ -59,7 +59,7 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
     public function testSurfacesTheOperatorNoteWhenMaintenanceIsOn(): void
     {
         $maintenance = new MaintenanceModeService($this->projectDir, false);
-        $maintenance->enable('Back online at 14:00 UTC.', 'qa.admin@selfhelp.test');
+        $maintenance->enable('Back online at 14:00 UTC.', 'qa.admin@tpfwb.test');
 
         $variables = $this->makeResolver($maintenance)->getAllVariables(null, 1, false);
 

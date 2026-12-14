@@ -1,5 +1,5 @@
 {
-    "format": "selfhelp/navigation-bundle",
+    "format": "tpfwb/navigation-bundle",
     "version": "3.0",
     "title": "Menu demo mini-site",
     "description": "22-page realistic demo with all four navigation menus wired: double-dropdown header with top-row utility links, mega-menu descriptions and a three-level Services branch (Training grandchildren), grouped footer columns with a standalone link and an external status link, nested mobile drawer, and bottom tabs with a segment child plus a More holder tab (first-child redirect).",
@@ -566,8 +566,8 @@
                     },
                     "texts": {
                         "text": {
-                            "en-GB": "Welcome to the SelfHelp navigation demo.",
-                            "de-CH": "Willkommen zur SelfHelp-Navigationsdemo."
+                            "en-GB": "Welcome to the TPF Workbench navigation demo.",
+                            "de-CH": "Willkommen zur TPF Workbench-Navigationsdemo."
                         }
                     }
                 }
@@ -586,8 +586,8 @@
                     "de-CH": "Startseite"
                 },
                 "description": {
-                    "en-GB": "Welcome to the SelfHelp navigation demo.",
-                    "de-CH": "Willkommen zur SelfHelp-Navigationsdemo."
+                    "en-GB": "Welcome to the TPF Workbench navigation demo.",
+                    "de-CH": "Willkommen zur TPF Workbench-Navigationsdemo."
                 }
             }
         },

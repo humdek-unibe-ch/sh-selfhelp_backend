@@ -49,8 +49,8 @@ final class PageEditLockIdleEndTest extends QaWebTestCase
 
         $em = $this->service(EntityManagerInterface::class);
         $hasher = $this->service(UserPasswordHasherInterface::class);
-        $this->alice = $this->persistUser($em, $hasher, 'qa.lock.idle.alice@selfhelp.test', 'Alice Idle');
-        $this->bob = $this->persistUser($em, $hasher, 'qa.lock.idle.bob@selfhelp.test', 'Bob Idle');
+        $this->alice = $this->persistUser($em, $hasher, 'qa.lock.idle.alice@tpfwb.test', 'Alice Idle');
+        $this->bob = $this->persistUser($em, $hasher, 'qa.lock.idle.bob@tpfwb.test', 'Bob Idle');
     }
 
     protected function tearDown(): void

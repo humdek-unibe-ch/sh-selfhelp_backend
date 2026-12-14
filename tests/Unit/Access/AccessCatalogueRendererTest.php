@@ -93,7 +93,7 @@ final class AccessCatalogueRendererTest extends TestCase
         $md = $this->renderer->renderCatalogue($this->table(), $this->screens(), '9.9.9');
 
         self::assertStringStartsWith("# Permission catalogue\n\nAudience:", $md);
-        self::assertStringContainsString('Applies to: SelfHelp2 core 9.9.9.', $md);
+        self::assertStringContainsString('Applies to: TPF Workbench core 9.9.9.', $md);
         self::assertStringContainsString("## `admin.page.read`\n\nSee pages\n\nRoutes:\n\n- `GET /admin/pages/{page_id}`\n\nScreens:\n\n- Pages (`/admin/pages`)\n", $md);
         self::assertStringContainsString("## `admin.page.update`\n\nEdit pages\n\nRoutes:\n\n- `PATCH,PUT /admin/pages/{page_id}`\n\nScreens:\n\n- none\n", $md, 'route only');
         self::assertStringContainsString("## `admin.mobile_preview.read`\n\nOpen the mobile preview\n\nRoutes:\n\n- none\n\nScreens:\n\n- Mobile Preview (`/admin/preview`)\n", $md, 'screen only');

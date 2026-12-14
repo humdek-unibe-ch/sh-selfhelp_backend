@@ -41,7 +41,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('golden')]
 final class UserManagementLifecycleTest extends QaWebTestCase
 {
-    private const USER_EMAIL = 'qa.lifecycle.user@selfhelp.test';
+    private const USER_EMAIL = 'qa.lifecycle.user@tpfwb.test';
     private const PAGE_KEYWORD = 'qa_user_lifecycle_page';
 
     private EntityManagerInterface $em;

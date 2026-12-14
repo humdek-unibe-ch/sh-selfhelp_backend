@@ -41,7 +41,7 @@ final class CallerHoldingsServiceResetTest extends QaKernelTestCase
             $this->service(LookupService::class),
         );
         $role = $roles->createRole('qa_holdings_reset_role');
-        $user = $users->createUser('qa.holdings.reset@selfhelp.test', 'QA Holdings Reset', roles: [$role]);
+        $user = $users->createUser('qa.holdings.reset@tpfwb.test', 'QA Holdings Reset', roles: [$role]);
         $userId = (int) $user->getId();
         self::assertGreaterThan(0, $userId);
 

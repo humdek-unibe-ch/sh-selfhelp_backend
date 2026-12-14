@@ -1,6 +1,6 @@
 {
-    "name": "humdek/sh2-qa-live",
-    "description": "SelfHelp test-only QA plugin (plugin host hooks end-to-end proof).",
+    "name": "humdek/tpfwb-qa-live",
+    "description": "TPF Workbench test-only QA plugin (plugin host hooks end-to-end proof).",
     "type": "symfony-bundle",
     "license": "MPL-2.0",
     "version": "1.0.0",

@@ -8,10 +8,10 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { definePlugin } from '@selfhelp/shared/plugin-sdk';
-import type { IPluginRegistration, IPluginStyleProps } from '@selfhelp/shared/plugin-sdk';
+import { definePlugin } from '@tpfwb/shared/plugin-sdk';
+import type { IPluginRegistration, IPluginStyleProps } from '@tpfwb/shared/plugin-sdk';
 
-const PLUGIN_ID = 'sh2-qa-live';
+const PLUGIN_ID = 'tpfwb-qa-live';
 const PLUGIN_VERSION = '1.0.0';
 const API = `/api/admin/plugins/${PLUGIN_ID}`;
 
@@ -74,7 +74,7 @@ export const register = (_api: unknown): IPluginRegistration =>
     definePlugin({
         id: PLUGIN_ID,
         version: PLUGIN_VERSION,
-        pluginApiVersion: '0.2.0',
+        pluginApiVersion: '0.1.0',
         styles: [
             {
                 name: 'qa-live-item',

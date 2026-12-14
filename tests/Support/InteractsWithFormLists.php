@@ -377,7 +377,7 @@ trait InteractsWithFormLists
      */
     private function watchTable(int $tableId, string $prefix): array
     {
-        $user = $this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'qa.user@selfhelp.test']);
+        $user = $this->em->getRepository(\App\Entity\User::class)->findOneBy(['email' => 'qa.user@tpfwb.test']);
         self::assertInstanceOf(\App\Entity\User::class, $user);
         $user->setReceivesEmails(true);
         $this->em->flush();

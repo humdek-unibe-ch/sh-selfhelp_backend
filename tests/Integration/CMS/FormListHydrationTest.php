@@ -109,8 +109,8 @@ final class FormListHydrationTest extends QaWebTestCase
     public function testASignedInVisitorSeesOnlyTheirOwnRowsAndTheResponseIsPrivate(): void
     {
         [$page, $list, $tableId] = $this->formList('qa_lh_own');
-        $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), ['title' => 'Mine', 'status' => 'open']);
-        $this->grid->row($tableId, $this->userId('qa.admin@selfhelp.test'), ['title' => 'Theirs', 'status' => 'open']);
+        $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), ['title' => 'Mine', 'status' => 'open']);
+        $this->grid->row($tableId, $this->userId('qa.admin@tpfwb.test'), ['title' => 'Theirs', 'status' => 'open']);
         $token = $this->loginAsQaUser();
 
         $envelope = $this->pagePayload($page, '', $token);

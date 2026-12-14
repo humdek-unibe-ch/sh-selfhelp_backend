@@ -1,5 +1,5 @@
 {
-    "description": "Cases of the text key encoder (rule 3.2 of the text store). Both suites read this file: the backend (tests/Unit/Text/TextKeyTest.php, TextKey::segment, ::item, ::parseItem, ::assertValid) and @selfhelp/shared (src/texts/textKey.test.ts, encodeTextKeySegment, textItemKey, parseTextItemKey, textKeyFits). A segment that comes from a value keeps A-Za-z0-9_~- and escapes every other UTF-8 byte as %XX with upper-case hex (the dot and the percent sign included). A key is ASCII, case-sensitive, compared byte for byte and at most maxKeyBytes bytes long.",
+    "description": "Cases of the text key encoder (rule 3.2 of the text store). Both suites read this file: the backend (tests/Unit/Text/TextKeyTest.php, TextKey::segment, ::item, ::parseItem, ::assertValid) and @tpfwb/shared (src/texts/textKey.test.ts, encodeTextKeySegment, textItemKey, parseTextItemKey, textKeyFits). A segment that comes from a value keeps A-Za-z0-9_~- and escapes every other UTF-8 byte as %XX with upper-case hex (the dot and the percent sign included). A key is ASCII, case-sensitive, compared byte for byte and at most maxKeyBytes bytes long.",
     "maxKeyBytes": 191,
     "segments": [
         {

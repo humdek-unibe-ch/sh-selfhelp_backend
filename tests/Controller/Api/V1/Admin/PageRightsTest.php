@@ -31,7 +31,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[PhpUnitGroup('security')]
 final class PageRightsTest extends QaWebTestCase
 {
-    private const EDITOR_EMAIL = 'qa.page.rights@selfhelp.test';
+    private const EDITOR_EMAIL = 'qa.page.rights@tpfwb.test';
     private const EDITOR_ROLE = 'qa_page_rights_role';
 
     private const EDITOR_PERMISSIONS = [
@@ -157,12 +157,12 @@ final class PageRightsTest extends QaWebTestCase
         );
 
         $mailId = self::asInt($db->fetchOne(
-            "SELECT id FROM pages WHERE keyword = 'sh-mail-config' AND deleted_at IS NULL",
+            "SELECT id FROM pages WHERE keyword = 'tpfwb-mail-config' AND deleted_at IS NULL",
         ));
         self::assertGreaterThan(0, $mailId);
         self::assertFalse(
             $this->rightsOf($mailId, $adminToken)['can_delete'] ?? true,
-            'sh-mail-config (settings) must never show Delete, even for qa.admin',
+            'tpfwb-mail-config (settings) must never show Delete, even for qa.admin',
         );
 
         $contentId = $this->createPage('qa_rights_kind_content', $adminToken);
@@ -186,11 +186,11 @@ final class PageRightsTest extends QaWebTestCase
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
         );
-        $users->createUser('qa.page.exporter@selfhelp.test', 'QA Page Exporter', roles: [$exporter]);
+        $users->createUser('qa.page.exporter@tpfwb.test', 'QA Page Exporter', roles: [$exporter]);
 
         $pageId = $this->createPage('qa_rights_import', $this->editorToken);
         $this->grantOnPage($exporter, $pageId, 15);
-        $exporterToken = $this->loginAs('qa.page.exporter@selfhelp.test');
+        $exporterToken = $this->loginAs('qa.page.exporter@tpfwb.test');
 
         $this->jsonRequest('POST', '/cms-api/v1/admin/pages/' . $pageId . '/sections/import', ['sections' => []], $exporterToken);
         self::assertSame(

@@ -47,7 +47,7 @@ final class PluginAdminSourceGovernanceTest extends QaKernelTestCase
         $systemId = $this->systemSourceId();
         // Built from a variable (not an inline literal) to keep the QA-data
         // guard happy while still exercising a non-enabled field mutation.
-        $forbiddenUrl = 'https://qa-attacker.selfhelp.test/registry/';
+        $forbiddenUrl = 'https://qa-attacker.tpfwb.test/registry/';
 
         try {
             $this->service->updateSource($systemId, ['url' => $forbiddenUrl]);
@@ -71,8 +71,8 @@ final class PluginAdminSourceGovernanceTest extends QaKernelTestCase
     {
         // URLs come from variables so the QA-data guard does not flag an inline
         // url literal; the host stays clearly qa-prefixed.
-        $createUrl = 'https://qa-source.selfhelp.test/registry/';
-        $updateUrl = 'https://qa-updated.selfhelp.test/registry/';
+        $createUrl = 'https://qa-source.tpfwb.test/registry/';
+        $updateUrl = 'https://qa-updated.tpfwb.test/registry/';
 
         $created = $this->service->createSource([
             'name' => 'qa_plugin_source',
@@ -84,7 +84,7 @@ final class PluginAdminSourceGovernanceTest extends QaKernelTestCase
         $id = $this->coerceInt($created['id']);
 
         $updated = $this->service->updateSource($id, ['url' => $updateUrl]);
-        self::assertStringContainsString('qa-updated.selfhelp.test', $this->coerceString($updated['url']));
+        self::assertStringContainsString('qa-updated.tpfwb.test', $this->coerceString($updated['url']));
 
         $this->service->deleteSource($id);
 

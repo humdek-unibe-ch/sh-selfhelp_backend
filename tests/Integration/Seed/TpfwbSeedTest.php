@@ -16,14 +16,14 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * The seed of a fresh install is SelfHelp 2 only (`db/seed/*.sql`, loaded by
+ * The seed of a fresh install is TPF Workbench only (`db/seed/*.sql`, loaded by
  * `migrations/SeedFilesTrait.php`): it never reads a SelfHelp 1 dump, and the rows
- * nothing in SelfHelp 2 uses are not written (brief `2026-12-04-sh1-leftovers`, 3.2).
+ * nothing in TPF Workbench uses are not written (brief `2026-12-04-sh1-leftovers`, 3.2).
  * This runs on a database that went through every migration, so it guards the end state
  * of a fresh install and the NOT NULL columns the seed has to fill.
  */
 #[Group('integration')]
-final class SelfHelp2SeedTest extends QaKernelTestCase
+final class TpfwbSeedTest extends QaKernelTestCase
 {
     private Connection $connection;
 
@@ -33,7 +33,7 @@ final class SelfHelp2SeedTest extends QaKernelTestCase
         $this->connection = $this->em->getConnection();
     }
 
-    public function testNoSelfHelp1DumpOrDumpReaderIsPartOfTheRepository(): void
+    public function testNoTpfwb1DumpOrDumpReaderIsPartOfTheRepository(): void
     {
         $root = dirname(__DIR__, 3);
 
@@ -67,7 +67,7 @@ final class SelfHelp2SeedTest extends QaKernelTestCase
     {
         self::assertSame(0, $this->scalarCount(
             'SELECT COUNT(*) FROM page_types WHERE name IN (:names)',
-            ['names' => ['intern', 'maintenance', 'emails', 'sh_global_css', 'sh_security_questions']],
+            ['names' => ['intern', 'maintenance', 'emails', 'tpfwb_global_css', 'tpfwb_security_questions']],
             ['names' => ArrayParameterType::STRING],
         ), 'The five unused page types are not seeded.');
 
@@ -97,7 +97,7 @@ final class SelfHelp2SeedTest extends QaKernelTestCase
                 'has_crossfade', 'is_paragraph', 'maintenance', 'maintenance_date', 'maintenance_time',
             ]],
             ['names' => ArrayParameterType::STRING],
-        ), 'The fields nothing in SelfHelp 2 reads are not seeded.');
+        ), 'The fields nothing in TPF Workbench reads are not seeded.');
 
         self::assertSame(0, $this->scalarCount(
             'SELECT COUNT(*) FROM permissions WHERE name IN (:names)',

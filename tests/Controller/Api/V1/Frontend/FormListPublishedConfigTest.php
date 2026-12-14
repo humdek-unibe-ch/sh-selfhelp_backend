@@ -201,7 +201,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
 
         $participant = $this->loginAsQaUser();
         $editor = $this->loginAsQaAdmin();
-        $owner = $this->userId('qa.user@selfhelp.test');
+        $owner = $this->userId('qa.user@tpfwb.test');
         $adminOwner = $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL);
         $editable = $this->grid->row($tableId, $owner, [$keys['title'] => 'Editable']);
         $deletable = $this->grid->row($tableId, $owner, [$keys['title'] => 'Deletable']);
@@ -262,7 +262,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $this->pages->invalidatePageScopedCaches();
         $participant = $this->loginAsQaUser();
         $editor = $this->loginAsQaAdmin();
-        $mine = $this->grid->row($tableId, $this->userId('qa.user@selfhelp.test'), [$keys['title'] => 'Mine', $keys['status'] => 'open']);
+        $mine = $this->grid->row($tableId, $this->userId('qa.user@tpfwb.test'), [$keys['title'] => 'Mine', $keys['status'] => 'open']);
         $editors = $this->grid->row($tableId, $this->userId(QaBaselineFixture::QA_ADMIN_EMAIL), [$keys['title'] => 'Editors', $keys['status'] => 'open']);
         $url = '/cms-api/v1/lists/' . $list->getId() . '/records/';
 
@@ -297,7 +297,7 @@ final class FormListPublishedConfigTest extends QaWebTestCase
         $this->pages->invalidatePageScopedCaches();
 
         $participant = $this->loginAsQaUser();
-        $owner = $this->userId('qa.user@selfhelp.test');
+        $owner = $this->userId('qa.user@tpfwb.test');
         $record = $this->grid->row($tableId, $owner, [$keys['title'] => 'Stay']);
         $before = [
             'rows' => $this->db->fetchAllAssociative('SELECT id, id_users, version, id_action_trigger_types FROM data_rows WHERE id_data_tables = :t ORDER BY id', ['t' => $tableId]),

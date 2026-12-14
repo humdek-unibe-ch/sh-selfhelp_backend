@@ -65,7 +65,7 @@ final class AppTestResetDbSafetyTest extends TestCase
 
     public function testRefusesWhenAppEnvIsNotTest(): void
     {
-        $tester = $this->tester('prod', 'selfhelp_test', 'localhost');
+        $tester = $this->tester('prod', 'tpfwb_test', 'localhost');
 
         self::assertSame(Command::FAILURE, $tester->execute(['--force' => true]));
         self::assertStringContainsString('APP_ENV', $tester->getDisplay());
@@ -74,7 +74,7 @@ final class AppTestResetDbSafetyTest extends TestCase
     public function testRefusesWhenDatabaseNameLacksTestSuffix(): void
     {
         $this->setSafeDatabaseUrl();
-        $tester = $this->tester('test', 'selfhelp', 'localhost');
+        $tester = $this->tester('test', 'tpfwb', 'localhost');
 
         self::assertSame(Command::FAILURE, $tester->execute(['--force' => true]));
         self::assertStringContainsString('_test', $tester->getDisplay());
@@ -83,7 +83,7 @@ final class AppTestResetDbSafetyTest extends TestCase
     public function testRefusesWhenHostNotInAllowList(): void
     {
         $this->setSafeDatabaseUrl();
-        $tester = $this->tester('test', 'selfhelp_test', 'database.example.com');
+        $tester = $this->tester('test', 'tpfwb_test', 'database.example.com');
 
         self::assertSame(Command::FAILURE, $tester->execute(['--force' => true]));
         self::assertStringContainsString('allow-list', $tester->getDisplay());
@@ -91,8 +91,8 @@ final class AppTestResetDbSafetyTest extends TestCase
 
     public function testRefusesWhenDatabaseUrlLooksLikeProduction(): void
     {
-        $_SERVER['DATABASE_URL'] = 'mysql://user:pass@localhost:3306/selfhelp_production_test?serverVersion=8.0';
-        $tester = $this->tester('test', 'selfhelp_test', 'localhost');
+        $_SERVER['DATABASE_URL'] = 'mysql://user:pass@localhost:3306/tpfwb_production_test?serverVersion=8.0';
+        $tester = $this->tester('test', 'tpfwb_test', 'localhost');
 
         self::assertSame(Command::FAILURE, $tester->execute(['--force' => true]));
         // Collapse whitespace: the SymfonyStyle error block wraps to the
@@ -105,7 +105,7 @@ final class AppTestResetDbSafetyTest extends TestCase
     public function testRefusesWithoutForceFlag(): void
     {
         $this->setSafeDatabaseUrl();
-        $tester = $this->tester('test', 'selfhelp_test', 'localhost');
+        $tester = $this->tester('test', 'tpfwb_test', 'localhost');
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('without --force', $tester->getDisplay());
@@ -113,7 +113,7 @@ final class AppTestResetDbSafetyTest extends TestCase
 
     private function setSafeDatabaseUrl(): void
     {
-        $_SERVER['DATABASE_URL'] = 'mysql://user:pass@localhost:3306/selfhelp_test?serverVersion=8.0';
+        $_SERVER['DATABASE_URL'] = 'mysql://user:pass@localhost:3306/tpfwb_test?serverVersion=8.0';
         $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'];
     }
 

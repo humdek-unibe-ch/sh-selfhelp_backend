@@ -138,7 +138,7 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
             $this->grants->grantPageAccess($role, (int) $page->getId(), DataAccessSecurityService::PERMISSION_READ);
         }
 
-        $email = 'qa.route.vis.' . $suffix . '@selfhelp.test';
+        $email = 'qa.route.vis.' . $suffix . '@tpfwb.test';
         $user = $this->users->createUser($email, 'QA Route Visibility', roles: [$role]);
         $this->grants->assignRoleToUser($user, $role);
 

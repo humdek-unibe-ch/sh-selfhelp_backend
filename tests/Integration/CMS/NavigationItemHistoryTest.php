@@ -100,7 +100,7 @@ final class NavigationItemHistoryTest extends QaWebTestCase
             array_map(static fn (array $item): mixed => $item['source'] ?? null, $items),
             'The history says which door wrote each revision.',
         );
-        self::assertSame('qa.admin@selfhelp.test', $this->actorEmail($items[0]), 'The person who wrote is named.');
+        self::assertSame('qa.admin@tpfwb.test', $this->actorEmail($items[0]), 'The person who wrote is named.');
 
         $paged = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::API . "/admin/navigation/items/{$itemId}/history?page=2&page_size=4", null, $admin));
         self::assertSame(5, $paged['total']);

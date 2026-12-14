@@ -69,11 +69,11 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             'shown' => 'QA question about privacy?', 'rename' => 'question', 'renamed' => 'QA question again?', 'public' => true,
         ],
         'team-members' => [
-            'values' => ['name' => 'QA Member', 'role' => 'Researcher', 'email' => 'qa.member@selfhelp.test', 'bio' => 'QA biography text.', 'status' => 'draft'],
+            'values' => ['name' => 'QA Member', 'role' => 'Researcher', 'email' => 'qa.member@tpfwb.test', 'bio' => 'QA biography text.', 'status' => 'draft'],
             'shown' => 'QA Member', 'rename' => 'name', 'renamed' => 'QA Member Two', 'public' => false, 'publish' => 'publish',
         ],
         'contact-directory' => [
-            'values' => ['name' => 'QA Contact', 'department' => 'QA department', 'phone' => '+41 00 000 00 00', 'email' => 'qa.contact@selfhelp.test'],
+            'values' => ['name' => 'QA Contact', 'department' => 'QA department', 'phone' => '+41 00 000 00 00', 'email' => 'qa.contact@tpfwb.test'],
             'shown' => 'QA Contact', 'rename' => 'name', 'renamed' => 'QA Contact Two', 'public' => true,
         ],
         // A new testimonial waits for review: it is not on the public page until a manager approves it.
@@ -96,7 +96,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         // condition on the language reads, ahead of the language asked for. The tests ask for both languages,
         // so they start with an account that has none of its own, whatever an earlier run or a person set on
         // the shared QA account.
-        $this->withoutAccountLanguage('qa.admin@selfhelp.test');
+        $this->withoutAccountLanguage('qa.admin@tpfwb.test');
         $files = self::getContainer()->get(FormFileUploadService::class);
         self::assertInstanceOf(FormFileUploadService::class, $files);
         $this->formFilesRoot = $files->storageRoot();

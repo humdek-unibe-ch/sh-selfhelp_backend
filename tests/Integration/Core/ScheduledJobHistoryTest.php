@@ -135,8 +135,8 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
 
     public function testErasingAUsersDataRemovesTheJobsTheyOwnAndRedactsTheOnesMadeForTheirRecords(): void
     {
-        $erased = $this->users->createUser('qa.sjh.erased@selfhelp.test', 'QA Erased');
-        $other = $this->users->createUser('qa.sjh.other@selfhelp.test', 'QA Other');
+        $erased = $this->users->createUser('qa.sjh.erased@tpfwb.test', 'QA Erased');
+        $other = $this->users->createUser('qa.sjh.other@tpfwb.test', 'QA Other');
         $erasedId = (int) $erased->getId();
         $otherId = (int) $other->getId();
         $tableId = $this->grid->table('qa_sjh_user_erasure', ['title' => 'text']);
@@ -180,8 +180,8 @@ final class ScheduledJobHistoryTest extends QaKernelTestCase
 
     public function testDeletingAnActionOnlyMarksItAndErasingATableRedactsTheJobsMadeForItsRecords(): void
     {
-        $owner = $this->users->createUser('qa.sjh.table.owner@selfhelp.test', 'QA Table Owner');
-        $watcher = $this->users->createUser('qa.sjh.table.watcher@selfhelp.test', 'QA Table Watcher');
+        $owner = $this->users->createUser('qa.sjh.table.owner@tpfwb.test', 'QA Table Owner');
+        $watcher = $this->users->createUser('qa.sjh.table.watcher@tpfwb.test', 'QA Table Watcher');
         $tableId = $this->grid->table('qa_sjh_table_erasure', ['title' => 'text']);
         $record = $this->grid->row($tableId, (int) $owner->getId(), ['title' => 'In the table']);
         $table = $this->em->getRepository(DataTable::class)->find($tableId);

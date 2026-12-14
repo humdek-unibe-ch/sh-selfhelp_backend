@@ -47,7 +47,7 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testRefusalComesBeforeMaintenance(): void
     {
-        $this->withEnvironment('SELFHELP_MAINTENANCE_MODE', 'true', function (): void {
+        $this->withEnvironment('TPFWB_MAINTENANCE_MODE', 'true', function (): void {
             $this->assertEnvelopeError($this->jsonRequest('GET', self::ADMIN_PAGES, token: $this->loginAsQaAdmin()), 503);
             $this->assertUpdateRequired(self::ADMIN_PAGES);
             $this->assertUpdateRequired(self::LANGUAGES);
@@ -71,7 +71,7 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testRecommendedReleaseIsExposedToCorsClientsWithSupportedOlderVersions(): void
     {
-        $this->withEnvironment('SELFHELP_MOBILE_APP_RECOMMENDED_VERSION', '0.4.0', function (): void {
+        $this->withEnvironment('TPFWB_MOBILE_APP_RECOMMENDED_VERSION', '0.4.0', function (): void {
             foreach (['0.3.0' => 'available', '0.4.0' => null] as $version => $hint) {
                 $envelope = $this->jsonRequest('GET', self::VERSION_ENDPOINT, extraHeaders: self::MOBILE + [
                     'HTTP_X_CLIENT_VERSION' => $version,
@@ -94,7 +94,7 @@ final class ClientVersionControllerTest extends QaWebTestCase
 
     public function testConfiguredMinimumAppliesToIncomingRequests(): void
     {
-        $this->withEnvironment('SELFHELP_MOBILE_APP_MINIMUM_VERSION', '0.4.0', function (): void {
+        $this->withEnvironment('TPFWB_MOBILE_APP_MINIMUM_VERSION', '0.4.0', function (): void {
             $data = $this->assertUpdateRequired(self::LANGUAGES, version: '0.3.5');
             self::assertSame('0.4.0', $data['minimum_version']);
             self::assertSame('0.4.0', $data['recommended_version']);

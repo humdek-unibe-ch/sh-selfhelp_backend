@@ -16,11 +16,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Version-scheme reconciliation regression for the pre-release `0.1.0`
- * ecosystem (SelfHelp Manager / Docker Distribution MVP).
+ * ecosystem (TPF Workbench Manager / Docker Distribution MVP).
  *
  * Nothing has shipped yet, so every axis (core CMS, plugin SDK API) starts at
  * `0.1.0`. Per SemVer, a pre-1.0 MINOR bump (`0.1.x -> 0.2.0`) is breaking, so
- * the reference official plugin declares `compatibility.selfhelp:
+ * the reference official plugin declares `compatibility.tpfwb:
  * ">=0.1.0 <0.2.0"` and `pluginApiVersion: "0.1.0"`. These tests pin that the
  * plugin resolves against the CURRENT `0.1.x` core + SDK scheme and that the
  * next MINOR/MAJOR core (and a mismatched SDK contract) are correctly blocked.
@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
 final class PluginCompatibilityValidatorTest extends TestCase
 {
     /**
-     * Mirrors the real `plugins/sh2-shp-survey-js/plugin.json` compatibility
+     * Mirrors the real `plugins/tpfwb-pl-survey_js/plugin.json` compatibility
      * block (the reference official plugin). The plugin keeps its own product
      * version (`0.2.20`); only the host-facing compatibility axes track the
      * reconciled `0.1.x` scheme.
@@ -37,10 +37,10 @@ final class PluginCompatibilityValidatorTest extends TestCase
     private function officialPluginManifest(): PluginManifest
     {
         return new PluginManifest([
-            'id' => 'sh2-shp-survey-js',
+            'id' => 'tpfwb-pl-survey_js',
             'version' => '0.2.20',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0'],
         ]);
     }
 
@@ -133,10 +133,10 @@ final class PluginCompatibilityValidatorTest extends TestCase
     private function manifestNeeding(string $pluginApiVersion): PluginManifest
     {
         return new PluginManifest([
-            'id' => 'sh2-shp-survey-js',
+            'id' => 'tpfwb-pl-survey_js',
             'version' => '1.0.0',
             'pluginApiVersion' => $pluginApiVersion,
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
         ]);
     }
 

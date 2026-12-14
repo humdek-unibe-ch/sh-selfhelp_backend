@@ -55,7 +55,7 @@ final class PluginCliCommandsTest extends KernelTestCase
 
     public function testStatusListsNoPluginsOnFreshBaseline(): void
     {
-        $tester = $this->runConsole('selfhelp:plugin:status');
+        $tester = $this->runConsole('tpfwb:plugin:status');
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         $output = $tester->getDisplay();
@@ -65,7 +65,7 @@ final class PluginCliCommandsTest extends KernelTestCase
 
     public function testStatusFailsGracefullyForUnknownPlugin(): void
     {
-        $tester = $this->runConsole('selfhelp:plugin:status', ['pluginId' => 'qa_nonexistent_plugin']);
+        $tester = $this->runConsole('tpfwb:plugin:status', ['pluginId' => 'qa_nonexistent_plugin']);
 
         // Graceful failure: clean non-zero exit + error message, NOT a crash.
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
@@ -73,7 +73,7 @@ final class PluginCliCommandsTest extends KernelTestCase
 
     public function testDoctorReportsHealthyFreshHostAsJson(): void
     {
-        $tester = $this->runConsole('selfhelp:plugin:doctor', ['--json' => true, '--ci' => true]);
+        $tester = $this->runConsole('tpfwb:plugin:doctor', ['--json' => true, '--ci' => true]);
 
         // A fresh host (no plugins, infra probes skipped) is not a fatal error.
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
@@ -92,7 +92,7 @@ final class PluginCliCommandsTest extends KernelTestCase
      */
     public function testPurgeRefusesWithoutConfirmFlag(): void
     {
-        $tester = $this->runConsole('selfhelp:plugin:purge', ['pluginId' => 'qa_nonexistent_plugin']);
+        $tester = $this->runConsole('tpfwb:plugin:purge', ['pluginId' => 'qa_nonexistent_plugin']);
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString('Refusing to purge without --confirm', $tester->getDisplay());
@@ -100,7 +100,7 @@ final class PluginCliCommandsTest extends KernelTestCase
 
     /**
      * Regression for #8: purge is now parked like uninstall, so a managed-mode
-     * `purge` operation is finalized by `selfhelp:plugin:run-operation`. Before
+     * `purge` operation is finalized by `tpfwb:plugin:run-operation`. Before
      * the wiring this command had no `TYPE_PURGE` case and fell through to the
      * "cannot be finalized" failure branch. Driving it against a `purge` row
      * whose plugin is absent exercises the new case end to end through the real
@@ -116,7 +116,7 @@ final class PluginCliCommandsTest extends KernelTestCase
         $operationId = $operation->getId();
         self::assertIsInt($operationId);
 
-        $tester = $this->runConsole('selfhelp:plugin:run-operation', ['operationId' => (string) $operationId]);
+        $tester = $this->runConsole('tpfwb:plugin:run-operation', ['operationId' => (string) $operationId]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 

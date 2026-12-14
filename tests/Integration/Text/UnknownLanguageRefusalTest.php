@@ -161,7 +161,7 @@ final class UnknownLanguageRefusalTest extends QaKernelTestCase
 
     public function testTheCmsDefaultLanguageNamesALanguageThatExists(): void
     {
-        $page = $this->em->getRepository(Page::class)->findOneBy(['keyword' => CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD]);
+        $page = $this->em->getRepository(Page::class)->findOneBy(['keyword' => CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD]);
         self::assertInstanceOf(Page::class, $page);
         $field = $this->field('default_language_id');
 

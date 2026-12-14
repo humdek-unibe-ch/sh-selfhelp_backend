@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * End-to-end proof that the curated section examples shipped in
- * `sh-selfhelp_frontend/examples/sections/*.json` (section bundles, version 3.0)
+ * `tpfwb-frontend/examples/sections/*.json` (section bundles, version 3.0)
  * actually import through the real
  * `POST /admin/pages/{id}/sections/import` endpoint AND render correctly in
  * BOTH content languages — the precise worry behind making the examples
@@ -192,10 +192,10 @@ final class AiExampleImportRenderTest extends QaWebTestCase
 
     private static function examplesDir(): ?string
     {
-        // tests/Golden -> backend root -> SelfHelp root -> frontend repo.
+        // tests/Golden -> backend root -> TPF Workbench root -> frontend repo.
         $backendRoot = dirname(__DIR__, 2);
         $candidate = dirname($backendRoot)
-            . '/sh-selfhelp_frontend/examples/sections';
+            . '/tpfwb-frontend/examples/sections';
 
         return is_dir($candidate) ? $candidate : null;
     }

@@ -41,7 +41,7 @@ final class XliffReaderWriterTest extends TestCase
         );
         $xml = (new XliffTranslationWriter())->write('de-CH', 'en-GB', [$line]);
         self::assertStringContainsString('<g id="1">', $xml);
-        self::assertStringContainsString('xmlns:sh="urn:selfhelp:xliff:1"', $xml);
+        self::assertStringContainsString('xmlns:sh="urn:tpfwb:xliff:1"', $xml);
 
         $parsed = (new XliffTranslationReader())->read($xml);
         self::assertSame('xliff', $parsed['format']);
@@ -87,7 +87,7 @@ final class XliffReaderWriterTest extends TestCase
         $line = new TranslationExchangeLine(
             'page:89:field:mail_body',
             'page',
-            "sh-mail-config\r\nsystem",
+            "tpfwb-mail-config\r\nsystem",
             "mail\tbody",
             TranslationUnitRow::FORMAT_HTML,
             $source,
@@ -115,7 +115,7 @@ final class XliffReaderWriterTest extends TestCase
             $targetTokens,
             decodeEntities: true,
         ));
-        self::assertSame("sh-mail-config\r\nsystem", $back->itemLabel);
+        self::assertSame("tpfwb-mail-config\r\nsystem", $back->itemLabel);
         self::assertSame("mail\tbody", $back->context);
     }
 

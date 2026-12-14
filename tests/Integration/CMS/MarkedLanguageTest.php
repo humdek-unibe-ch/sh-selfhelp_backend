@@ -124,7 +124,7 @@ final class MarkedLanguageTest extends QaWebTestCase
         [, $markedId] = $this->ensureDefaultAndMarked();
         $token = $this->loginAsQaAdmin();
         $db = $this->em->getConnection();
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-cms-preferences'"));
+        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'tpfwb-cms-preferences'"));
         $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'default_language_id'"));
 
         $this->client->request(

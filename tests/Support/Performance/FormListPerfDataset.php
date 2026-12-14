@@ -46,9 +46,9 @@ final class FormListPerfDataset
     public const MILLION_KEY_PREFIX = 'section_92000';
 
     /** The heavy participant (owns 10% of the records of each table). */
-    public const HEAVY_OWNER_EMAIL = 'qa.user@selfhelp.test';
+    public const HEAVY_OWNER_EMAIL = 'qa.user@tpfwb.test';
     /** The light participant (owns every 5,000th record: 20 and 200 records). */
-    public const LIGHT_OWNER_EMAIL = 'qa.editor@selfhelp.test';
+    public const LIGHT_OWNER_EMAIL = 'qa.editor@tpfwb.test';
 
     private const CHUNK_ROWS = 50_000;
 

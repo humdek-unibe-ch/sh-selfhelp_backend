@@ -392,7 +392,7 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
         $viewOnly = $this->userWithGrant('qa_res_rights_view', DataAccessSecurityService::PERMISSION_READ);
         $viewUpdate = $this->userWithGrant('qa_res_rights_update', DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
         $all = $this->userWithGrant('qa_res_rights_all', DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE | DataAccessSecurityService::PERMISSION_DELETE);
-        $none = $this->users->createUser('qa_res_rights_none@selfhelp.test', 'QA no grant');
+        $none = $this->users->createUser('qa_res_rights_none@tpfwb.test', 'QA no grant');
         $admin = $this->user(QaBaselineFixture::QA_ADMIN_EMAIL);
 
         $view = ['can_view' => true, 'can_update' => false, 'can_delete' => false];
@@ -418,7 +418,7 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
         $this->roles->grantPermission($creatorRole, QaItemPluginFixture::PERMISSION_CREATE);
         $readerRole = $this->roles->createRole('qa_res_creator_reader_role');
         $this->roles->grantPermission($readerRole, QaItemPluginFixture::PERMISSION_READ);
-        $email = 'qa_res_creator@selfhelp.test';
+        $email = 'qa_res_creator@tpfwb.test';
         $this->users->createUser($email, 'QA creator', roles: [$creatorRole, $readerRole]);
 
         $this->resources->grantCreator(QaItemPluginFixture::PERMISSION_CREATE, self::TYPE, 77);
@@ -467,7 +467,7 @@ final class ResourceChangeNoticeTest extends QaKernelTestCase
     private function userWithGrant(string $prefix, int $bits): User
     {
         $role = $this->roles->createRole($prefix . '_role');
-        $user = $this->users->createUser($prefix . '@selfhelp.test', 'QA ' . $prefix, roles: [$role]);
+        $user = $this->users->createUser($prefix . '@tpfwb.test', 'QA ' . $prefix, roles: [$role]);
         $this->grants->grantResourceAccess($role, self::TYPE, self::ITEM, $bits);
         $this->service(DataAccessSecurityService::class)->invalidateUserPermissions((int) $user->getId());
 

@@ -50,7 +50,7 @@ final class ExampleBundleTestPaths
 
     private static function resolve(string $frontendRelative, ?string $fixtureFallback = null): string
     {
-        $frontendRoot = dirname(__DIR__, 3) . '/sh-selfhelp_frontend/examples';
+        $frontendRoot = dirname(__DIR__, 3) . '/tpfwb-frontend/examples';
         $frontendPath = $frontendRoot . '/' . $frontendRelative;
         if (is_file($frontendPath)) {
             return $frontendPath;

@@ -36,7 +36,7 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
 
         $this->migrate('prev');
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM api_routes WHERE route_name = 'client_version_get'"));
-        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM pages WHERE keyword = 'sh-mobile-config'"));
+        self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM pages WHERE keyword = 'tpfwb-mobile-config'"));
         self::assertSame(0, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name = 'mobile_config'"));
         self::assertSame(0, $this->queryInt(
             "SELECT COUNT(*) FROM fields WHERE name IN ('" . implode("','", self::FIELD_NAMES) . "')",
@@ -59,7 +59,7 @@ final class Version20261203142125RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(1, $this->queryInt(
             "SELECT COUNT(*) FROM pages p
              JOIN page_types pt ON pt.id = p.id_page_types AND pt.name = 'mobile_config'
-             WHERE p.keyword = 'sh-mobile-config' AND p.id_parent_page IS NULL",
+             WHERE p.keyword = 'tpfwb-mobile-config' AND p.id_parent_page IS NULL",
         ));
         self::assertSame(9, $this->queryInt(
             "SELECT COUNT(*) FROM fields f

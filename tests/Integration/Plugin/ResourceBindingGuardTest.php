@@ -181,7 +181,7 @@ final class ResourceBindingGuardTest extends QaKernelTestCase
     private function editorWith(string $prefix, ?int $bits, int $itemId = self::ITEM): User
     {
         $role = $this->roles->createRole($prefix . '_role');
-        $user = $this->users->createUser($prefix . '@selfhelp.test', 'QA ' . $prefix, roles: [$role]);
+        $user = $this->users->createUser($prefix . '@tpfwb.test', 'QA ' . $prefix, roles: [$role]);
         if ($bits !== null) {
             $this->grants->grantResourceAccess($role, self::TYPE, $itemId, $bits);
         }

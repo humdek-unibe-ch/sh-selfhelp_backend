@@ -75,7 +75,7 @@ final class PluginComposerRootTest extends TestCase
         $data = json_decode((string) $raw, true);
         $this->assertIsArray($data);
 
-        $this->assertSame('selfhelp/plugin-composer-root', $data['name'] ?? null);
+        $this->assertSame('tpfwb/plugin-composer-root', $data['name'] ?? null);
         $this->assertSame('project', $data['type'] ?? null);
         $this->assertArrayHasKey('config', $data);
         $config = $this->asArray($data['config']);

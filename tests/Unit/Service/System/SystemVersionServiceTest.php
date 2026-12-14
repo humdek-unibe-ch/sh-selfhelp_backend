@@ -50,7 +50,7 @@ final class SystemVersionServiceTest extends TestCase
         $version = (new SystemVersionService($instance, $plugins, $connection, $about))->getVersion();
 
         self::assertSame('inst-qa-version', $version['instance_id']);
-        self::assertSame('0.1.0', $version['selfhelp_version']);
+        self::assertSame('0.1.0', $version['tpfwb_version']);
         self::assertSame('0.1.0', $version['backend_version']);
         self::assertSame('0.1.0', $version['frontend_version']);
         self::assertSame('0.1.0', $version['plugin_api_version']);

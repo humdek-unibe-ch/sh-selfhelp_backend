@@ -42,7 +42,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class RoutePermissionPropagationWorkflowTest extends QaWebTestCase
 {
     private const ROLE = 'qa_perm_propagation_role';
-    private const USER_EMAIL = 'qa.perm.propagation@selfhelp.test';
+    private const USER_EMAIL = 'qa.perm.propagation@tpfwb.test';
     private const PAGE_READ = 'admin.page.read';
 
     private EntityManagerInterface $em;

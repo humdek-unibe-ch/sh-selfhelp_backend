@@ -113,7 +113,7 @@ final class FormFieldKeyRenameTest extends QaKernelTestCase
         // A SurveyJS-style table name (non-numeric) is not a core form section,
         // so the resolver returns an empty map and the submitted key
         // (`question.name`) is stored verbatim — the per-source contract.
-        $tableName = 'sh2_surveyjs_qa_ffk';
+        $tableName = 'tpfwb_surveyjs_qa_ffk';
 
         self::assertSame([], $this->resolver->getNameToFieldKey($tableName));
 

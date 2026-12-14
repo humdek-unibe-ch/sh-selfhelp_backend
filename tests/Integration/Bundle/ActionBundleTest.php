@@ -31,7 +31,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestDox;
 
 /**
- * The action bundle (`selfhelp/action-bundle` 3.0, F510, P2-A8).
+ * The action bundle (`tpfwb/action-bundle` 3.0, F510, P2-A8).
  *
  * An export names the trigger table, the groups and the attachments of an action by reference (`@table:`, `@group:`,
  * `@asset:`) and carries its texts by key and locale. An import creates new actions through the path of a normal
@@ -64,7 +64,7 @@ final class ActionBundleTest extends QaKernelTestCase
 
         $bundle = $this->export([$world['id']]);
 
-        self::assertSame('selfhelp/action-bundle', $bundle['format']);
+        self::assertSame('tpfwb/action-bundle', $bundle['format']);
         self::assertSame(BundleEnvelope::FORMAT_ACTION, $bundle['format']);
         self::assertSame('3.0', $bundle['version']);
         self::assertNotSame('', self::asString($bundle['exported_at']));

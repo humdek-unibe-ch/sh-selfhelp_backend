@@ -846,11 +846,11 @@ final class FormListQueryTest extends QaKernelTestCase
         $factory = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $group = (new GroupFactory($this->em))->createGroup('qa_fl_equiv_group');
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $memberOne = $users->createUser('qa.fl.member1@selfhelp.test', 'Member One', [$group]);
-        $memberTwo = $users->createUser('qa.fl.member2@selfhelp.test', 'Member Two', [$group]);
-        $outsider = $users->createUser('qa.fl.outsider@selfhelp.test', 'Outsider');
-        $viewer = $users->createUser('qa.fl.viewer@selfhelp.test', 'Viewer');
-        $nobody = $users->createUser('qa.fl.nobody@selfhelp.test', 'Nobody');
+        $memberOne = $users->createUser('qa.fl.member1@tpfwb.test', 'Member One', [$group]);
+        $memberTwo = $users->createUser('qa.fl.member2@tpfwb.test', 'Member Two', [$group]);
+        $outsider = $users->createUser('qa.fl.outsider@tpfwb.test', 'Outsider');
+        $viewer = $users->createUser('qa.fl.viewer@tpfwb.test', 'Viewer');
+        $nobody = $users->createUser('qa.fl.nobody@tpfwb.test', 'Nobody');
         $role = $factory->createRole('qa_fl_group_reader');
         $factory->grantGroupAccess($role, (int) $group->getId(), DataAccessSecurityService::PERMISSION_READ);
         $factory->assignRoleToUser($viewer, $role);

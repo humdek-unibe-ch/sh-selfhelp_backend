@@ -324,7 +324,7 @@ final class DataRevisionErasureTest extends QaKernelTestCase
      */
     private function newUser(string $name): array
     {
-        $email = sprintf('qa.erase.%s@selfhelp.test', $name);
+        $email = sprintf('qa.erase.%s@tpfwb.test', $name);
         $user = $this->users->createUser($email, 'qa_erase_' . $name);
 
         return [(int) $user->getId(), $email];

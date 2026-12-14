@@ -60,7 +60,7 @@ class AdminUserServiceTest extends QaKernelTestCase
     /** Unique qa.-prefixed e-mail for a throwaway user created inside one test. */
     private function qaEmail(string $slug): string
     {
-        return 'qa.svc.' . $slug . '.' . uniqid('', false) . '@selfhelp.test';
+        return 'qa.svc.' . $slug . '.' . uniqid('', false) . '@tpfwb.test';
     }
 
     /**

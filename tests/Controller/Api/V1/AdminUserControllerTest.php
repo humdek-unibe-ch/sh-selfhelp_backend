@@ -60,7 +60,7 @@ class AdminUserControllerTest extends BaseControllerTest
     /** Unique qa.-prefixed e-mail for a throwaway user created inside one test. */
     private function qaEmail(string $slug): string
     {
-        return 'qa.user.' . $slug . '.' . uniqid('', false) . '@selfhelp.test';
+        return 'qa.user.' . $slug . '.' . uniqid('', false) . '@tpfwb.test';
     }
 
     /**

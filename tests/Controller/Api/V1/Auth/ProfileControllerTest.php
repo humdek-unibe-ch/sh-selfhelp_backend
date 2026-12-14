@@ -219,7 +219,7 @@ final class ProfileControllerTest extends QaWebTestCase
     {
         $this->assertEnvelope400(
             $this->jsonRequest('DELETE', self::ACCOUNT_URI, [
-                'email_confirmation' => 'not-my-email@selfhelp.test',
+                'email_confirmation' => 'not-my-email@tpfwb.test',
             ], $this->loginAsQaGuest())
         );
 

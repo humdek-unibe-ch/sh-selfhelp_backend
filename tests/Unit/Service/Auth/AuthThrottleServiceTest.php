@@ -143,16 +143,16 @@ final class AuthThrottleServiceTest extends TestCase
         $service = $this->service();
         $visitor = $this->request(self::VISITOR);
 
-        foreach (['one@selfhelp.test', 'two@selfhelp.test', 'three@selfhelp.test'] as $email) {
+        foreach (['one@tpfwb.test', 'two@tpfwb.test', 'three@tpfwb.test'] as $email) {
             $attempt = $service->login($visitor, $email);
             self::assertNull($attempt->blockedBy());
             $attempt->failed();
         }
 
         // Each account has one failure, but the address already has three.
-        self::assertNotNull($service->login($visitor, 'four@selfhelp.test')->blockedBy());
+        self::assertNotNull($service->login($visitor, 'four@tpfwb.test')->blockedBy());
         // Another visitor is not affected.
-        self::assertNull($service->login($this->request(self::OTHER_VISITOR), 'four@selfhelp.test')->blockedBy());
+        self::assertNull($service->login($this->request(self::OTHER_VISITOR), 'four@tpfwb.test')->blockedBy());
     }
 
     public function testASuccessClearsTheAccountButNeverTheAddress(): void
@@ -160,15 +160,15 @@ final class AuthThrottleServiceTest extends TestCase
         $service = $this->service();
         $visitor = $this->request(self::VISITOR);
 
-        $attempt = $service->login($visitor, 'One@Selfhelp.test');
+        $attempt = $service->login($visitor, 'One@tpfwb.test');
         $attempt->failed();
         $attempt->failed();
-        self::assertSame(self::LIMIT - 2, $this->remaining('auth_login', 'login:one@selfhelp.test'));
+        self::assertSame(self::LIMIT - 2, $this->remaining('auth_login', 'login:one@tpfwb.test'));
         self::assertSame(self::LIMIT - 2, $this->remaining('auth_login_ip', 'login-ip:' . self::VISITOR));
 
         $attempt->succeeded();
 
-        self::assertSame(self::LIMIT, $this->remaining('auth_login', 'login:one@selfhelp.test'));
+        self::assertSame(self::LIMIT, $this->remaining('auth_login', 'login:one@tpfwb.test'));
         self::assertSame(
             self::LIMIT - 2,
             $this->remaining('auth_login_ip', 'login-ip:' . self::VISITOR),
@@ -183,18 +183,18 @@ final class AuthThrottleServiceTest extends TestCase
         $viaProxy = $this->request(self::PROXY);
 
         foreach (['one', 'two', 'three', 'four'] as $name) {
-            $attempt = $service->login($viaProxy, $name . '@selfhelp.test');
+            $attempt = $service->login($viaProxy, $name . '@tpfwb.test');
             self::assertNull($attempt->blockedBy());
             $attempt->failed();
         }
 
         // Counting the proxy's own address would have blocked everybody by now.
-        self::assertNull($service->login($viaProxy, 'five@selfhelp.test')->blockedBy());
+        self::assertNull($service->login($viaProxy, 'five@tpfwb.test')->blockedBy());
         // The account counter still works.
-        $attempt = $service->login($viaProxy, 'one@selfhelp.test');
+        $attempt = $service->login($viaProxy, 'one@tpfwb.test');
         $attempt->failed();
         $attempt->failed();
-        self::assertNotNull($service->login($viaProxy, 'one@selfhelp.test')->blockedBy());
+        self::assertNotNull($service->login($viaProxy, 'one@tpfwb.test')->blockedBy());
     }
 
     // -- two-factor ----------------------------------------------------------
@@ -226,16 +226,16 @@ final class AuthThrottleServiceTest extends TestCase
         $visitor = $this->request(self::VISITOR);
 
         // Three different emails from one address use up that address.
-        self::assertNull($service->recoveryBlockedBy($visitor, 'one@selfhelp.test'));
-        self::assertNull($service->recoveryBlockedBy($visitor, 'two@selfhelp.test'));
-        self::assertNull($service->recoveryBlockedBy($visitor, 'three@selfhelp.test'));
-        self::assertNotNull($service->recoveryBlockedBy($visitor, 'four@selfhelp.test'));
+        self::assertNull($service->recoveryBlockedBy($visitor, 'one@tpfwb.test'));
+        self::assertNull($service->recoveryBlockedBy($visitor, 'two@tpfwb.test'));
+        self::assertNull($service->recoveryBlockedBy($visitor, 'three@tpfwb.test'));
+        self::assertNotNull($service->recoveryBlockedBy($visitor, 'four@tpfwb.test'));
 
         // One email asked for from many addresses uses up that email.
         $other = $this->request(self::OTHER_VISITOR);
-        self::assertNull($service->recoveryBlockedBy($other, 'ONE@selfhelp.test'), 'Second request for one@');
-        self::assertNull($service->recoveryBlockedBy($other, 'one@selfhelp.test'), 'Third request for one@');
-        self::assertNotNull($service->recoveryBlockedBy($other, 'one@selfhelp.test'), 'Fourth request for one@');
+        self::assertNull($service->recoveryBlockedBy($other, 'ONE@tpfwb.test'), 'Second request for one@');
+        self::assertNull($service->recoveryBlockedBy($other, 'one@tpfwb.test'), 'Third request for one@');
+        self::assertNotNull($service->recoveryBlockedBy($other, 'one@tpfwb.test'), 'Fourth request for one@');
     }
 
     // -- helpers -------------------------------------------------------------

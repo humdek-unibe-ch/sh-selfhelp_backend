@@ -98,7 +98,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_foreign_upd', sharedA: true);
         $recordB = $this->submit($this->loginAsQaUser(), $world['pageB'], $world['sectionB'], 'b-original');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.upd@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.upd@tpfwb.test');
 
         $envelope = $this->update($editorToken, $world['pageA'], $world['sectionA'], $recordB, 'hijacked-through-A');
 
@@ -152,7 +152,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_foreign_del', sharedA: true);
         $recordB = $this->submit($this->loginAsQaUser(), $world['pageB'], $world['sectionB'], 'b-original');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.del@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.foreign.del@tpfwb.test');
 
         $envelope = $this->delete($editorToken, $world['pageA'], $world['deleteA'], $recordB);
 
@@ -192,7 +192,7 @@ final class FormRecordBindingTest extends QaWebTestCase
     {
         $world = $this->twoForms('qa_bind_shared_del', sharedA: true);
         $record = $this->submit($this->loginAsQaUser(), $world['pageA'], $world['sectionA'], 'owned-by-qa');
-        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.shared.del@selfhelp.test');
+        $editorToken = $this->editorWithGrantOnTableA($world['sectionA'], 'qa.bind.shared.del@tpfwb.test');
 
         $this->assertEnvelopeSuccess($this->delete($editorToken, $world['pageA'], $world['deleteA'], $record));
 

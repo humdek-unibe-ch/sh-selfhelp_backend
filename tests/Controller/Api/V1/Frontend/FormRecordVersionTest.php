@@ -114,7 +114,7 @@ final class FormRecordVersionTest extends QaWebTestCase
             ['id' => $recordId],
         );
         self::assertIsArray($row);
-        self::assertSame('qa.user@selfhelp.test', $row['email']);
+        self::assertSame('qa.user@tpfwb.test', $row['email']);
         self::assertSame('form', $row['source']);
     }
 

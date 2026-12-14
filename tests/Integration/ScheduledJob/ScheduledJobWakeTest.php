@@ -29,7 +29,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * C13: a job that is due at once rings the scheduler's doorbell (one entry on the Redis list
- * `selfhelp:scheduled_jobs:wake`) after the commit that creates it, and never on a rollback;
+ * `tpfwb:scheduled_jobs:wake`) after the commit that creates it, and never on a rollback;
  * `app:scheduled-jobs:wait` returns at once with an entry and after its timeout without one; both
  * scheduler entrypoints use it instead of `sleep`.
  *

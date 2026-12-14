@@ -47,7 +47,7 @@ final class SystemVersionEndpointTest extends QaWebTestCase
         self::assertSame([], $errors, "system_version response failed its schema:\n" . implode("\n", $errors));
 
         // What the page showed before is still there.
-        foreach (['instance_id', 'selfhelp_version', 'backend_version', 'database_migration_version', 'installed_plugins'] as $key) {
+        foreach (['instance_id', 'tpfwb_version', 'backend_version', 'database_migration_version', 'installed_plugins'] as $key) {
             self::assertArrayHasKey($key, $data);
         }
 

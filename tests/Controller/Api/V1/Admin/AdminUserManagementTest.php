@@ -129,7 +129,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBlockedUserIsCountedOnlyInBlockedBucket(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.blocked.counted@selfhelp.test', LookupService::USER_STATUS_INVITED);
+        $userId = $this->createQaUser('qa.blocked.counted@tpfwb.test', LookupService::USER_STATUS_INVITED);
 
         $before = $this->assertEnvelopeSuccess($this->jsonRequest('GET', self::STATS_URI, null, $token));
         self::assertGreaterThan(0, $this->intValue($before, 'invited'), 'The seeded user must start out invited');
@@ -162,7 +162,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testStatusFilterReturnsOnlyMatchingUsers(): void
     {
         $token = $this->loginAsQaAdmin();
-        $this->createQaUser('qa.filter.invited@selfhelp.test', LookupService::USER_STATUS_INVITED);
+        $this->createQaUser('qa.filter.invited@tpfwb.test', LookupService::USER_STATUS_INVITED);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('GET', self::USERS_URI . '?status=invited&pageSize=100', null, $token)
@@ -170,7 +170,7 @@ final class AdminUserManagementTest extends QaWebTestCase
 
         $emails = $this->emailsOf($data);
         self::assertNotEmpty($emails, 'The invited filter must return the seeded invited user');
-        self::assertContains('qa.filter.invited@selfhelp.test', $emails);
+        self::assertContains('qa.filter.invited@tpfwb.test', $emails);
         self::assertNotContains(
             QaBaselineFixture::QA_ADMIN_EMAIL,
             $emails,
@@ -181,14 +181,14 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testImportedStatusFilterReturnsOnlyImportedUsers(): void
     {
         $token = $this->loginAsQaAdmin();
-        $this->createQaUser('qa.filter.imported@selfhelp.test', LookupService::USER_STATUS_IMPORTED);
+        $this->createQaUser('qa.filter.imported@tpfwb.test', LookupService::USER_STATUS_IMPORTED);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('GET', self::USERS_URI . '?status=imported&pageSize=100', null, $token)
         );
 
         $emails = $this->emailsOf($data);
-        self::assertContains('qa.filter.imported@selfhelp.test', $emails, 'The imported filter must return the imported user');
+        self::assertContains('qa.filter.imported@tpfwb.test', $emails, 'The imported filter must return the imported user');
         self::assertNotContains(
             QaBaselineFixture::QA_ADMIN_EMAIL,
             $emails,
@@ -260,7 +260,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkDeleteReportsPerUserFailuresWithoutFailingWholeRequest(): void
     {
         $token = $this->loginAsQaAdmin();
-        $deletable = $this->createQaUser('qa.bulk.deletable@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $deletable = $this->createQaUser('qa.bulk.deletable@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::BULK_DELETE_URI, ['user_ids' => [$deletable, 99999999]], $token)
@@ -286,7 +286,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     {
         $token = $this->loginAsQaAdmin();
         $adminId = $this->userIdByEmail(QaBaselineFixture::QA_ADMIN_EMAIL);
-        $other = $this->createQaUser('qa.bulk.other@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $other = $this->createQaUser('qa.bulk.other@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::BULK_DELETE_URI, ['user_ids' => [$adminId, $other]], $token)
@@ -307,7 +307,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkDeleteHandlesASingleIdIdenticallyToTheSingleDeleteEndpoint(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.bulk.single@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.bulk.single@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::BULK_DELETE_URI, ['user_ids' => [$userId]], $token)
@@ -327,7 +327,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testCleanDataKeepsTheAccountAndTheAuditRowsAndMatchesItsSchema(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.clean.http@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.clean.http@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $em = $this->entityManager();
         $transaction = new Transaction();
@@ -362,7 +362,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkAddToGroupIsIdempotentAndCreatesNoDuplicateMembership(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.bulk.grouped@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.bulk.grouped@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
         $groupId = $this->customGroupId('qa_bulk_group');
 
         $body = ['user_ids' => [$userId], 'group_ids' => [$groupId]];
@@ -388,7 +388,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkRemoveFromGroupIsIdempotentForNonMembers(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.bulk.ungrouped@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.bulk.ungrouped@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
         $groupId = $this->customGroupId('qa_bulk_group');
 
         $body = ['user_ids' => [$userId], 'group_ids' => [$groupId]];
@@ -414,7 +414,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkRemoveFromGroupRejectsUnknownGroupForTheWholeRequest(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.bulk.rmbadgroup@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.bulk.rmbadgroup@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $envelope = $this->jsonRequest(
             'POST',
@@ -466,7 +466,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkAddToGroupRejectsUnknownGroupForTheWholeRequest(): void
     {
         $token = $this->loginAsQaAdmin();
-        $userId = $this->createQaUser('qa.bulk.badgroup@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $userId = $this->createQaUser('qa.bulk.badgroup@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $envelope = $this->jsonRequest(
             'POST',
@@ -487,8 +487,8 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testBulkSendActivationReportsAlreadyActiveUsersAsFailures(): void
     {
         $token = $this->loginAsQaAdmin();
-        $invited = $this->createQaUser('qa.bulk.invited@selfhelp.test', LookupService::USER_STATUS_INVITED);
-        $active = $this->createQaUser('qa.bulk.active@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $invited = $this->createQaUser('qa.bulk.invited@tpfwb.test', LookupService::USER_STATUS_INVITED);
+        $active = $this->createQaUser('qa.bulk.active@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $data = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', self::BULK_ACTIVATION_URI, ['user_ids' => [$invited, $active]], $token)
@@ -511,7 +511,7 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testExportReturnsCsvWithTheContractHeaderAndHonoursFilters(): void
     {
         $token = $this->loginAsQaAdmin();
-        $this->createQaUser('qa.export.invited@selfhelp.test', LookupService::USER_STATUS_INVITED);
+        $this->createQaUser('qa.export.invited@tpfwb.test', LookupService::USER_STATUS_INVITED);
 
         $this->client->request('GET', self::EXPORT_URI . '?status=invited', [], [], $this->authHeaders($token));
         $response = $this->client->getResponse();
@@ -531,7 +531,7 @@ final class AdminUserManagementTest extends QaWebTestCase
             trim($lines[0]),
             'The CSV header is a frontend contract'
         );
-        self::assertStringContainsString('qa.export.invited@selfhelp.test', $csv);
+        self::assertStringContainsString('qa.export.invited@tpfwb.test', $csv);
         self::assertStringNotContainsString(
             QaBaselineFixture::QA_ADMIN_EMAIL,
             $csv,
@@ -551,7 +551,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess(
             $this->uploadCsv(
                 self::IMPORT_HEADER
-                ."qa.import.one@selfhelp.test,QA Import One,qa_import_one,\n",
+                ."qa.import.one@tpfwb.test,QA Import One,qa_import_one,\n",
                 $this->loginAsQaAdmin()
             )
         );
@@ -562,7 +562,7 @@ final class AdminUserManagementTest extends QaWebTestCase
 
         // The imported user exists...
         $user = $this->entityManager()->getRepository(User::class)
-            ->findOneBy(['email' => 'qa.import.one@selfhelp.test']);
+            ->findOneBy(['email' => 'qa.import.one@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
 
         // ...lands in the dedicated `imported` status...
@@ -588,12 +588,12 @@ final class AdminUserManagementTest extends QaWebTestCase
     public function testImportDoesNotRewriteTheStatusOfSkippedDuplicateRows(): void
     {
         $token = $this->loginAsQaAdmin();
-        $this->createQaUser('qa.import.dupe@selfhelp.test', LookupService::USER_STATUS_ACTIVE);
+        $this->createQaUser('qa.import.dupe@tpfwb.test', LookupService::USER_STATUS_ACTIVE);
 
         $data = $this->assertEnvelopeSuccess(
             $this->uploadCsv(
                 self::IMPORT_HEADER
-                ."qa.import.dupe@selfhelp.test,QA Dupe,qa_import_dupe,\n",
+                ."qa.import.dupe@tpfwb.test,QA Dupe,qa_import_dupe,\n",
                 $token
             )
         );
@@ -602,7 +602,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         self::assertSame(1, $this->intValue($data, 'skipped'), 'An existing email must be skipped');
 
         $user = $this->entityManager()->getRepository(User::class)
-            ->findOneBy(['email' => 'qa.import.dupe@selfhelp.test']);
+            ->findOneBy(['email' => 'qa.import.dupe@tpfwb.test']);
         self::assertInstanceOf(User::class, $user);
         self::assertSame(
             LookupService::USER_STATUS_ACTIVE,
@@ -618,7 +618,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess(
             $this->uploadCsv(
                 self::IMPORT_HEADER
-                ."qa.import.new@selfhelp.test,QA New,qa_import_new,\n"
+                ."qa.import.new@tpfwb.test,QA New,qa_import_new,\n"
                 . QaBaselineFixture::QA_ADMIN_EMAIL . ",Dupe,qa_dupe,\n"
                 . "not-an-email,QA Bad,qa_bad,\n",
                 $this->loginAsQaAdmin()
@@ -646,7 +646,7 @@ final class AdminUserManagementTest extends QaWebTestCase
         $data = $this->assertEnvelopeSuccess(
             $this->uploadCsv(
                 self::IMPORT_HEADER
-                ."qa.import.badgroup@selfhelp.test,QA Bad Group,qa_import_badgroup,no_such_group\n",
+                ."qa.import.badgroup@tpfwb.test,QA Bad Group,qa_import_badgroup,no_such_group\n",
                 $this->loginAsQaAdmin()
             )
         );

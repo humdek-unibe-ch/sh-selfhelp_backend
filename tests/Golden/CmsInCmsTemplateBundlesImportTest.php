@@ -27,7 +27,7 @@ use PHPUnit\Framework\Attributes\Group;
  * and DAMA rolls back the surrounding transaction.
  *
  * Every example the gallery ships is a bundle of the one shape (P1-A18): a template or a page example is a
- * `selfhelp/page-bundle`, a section example a `selfhelp/section-bundle`, all in version 3.0, so an import never meets
+ * `tpfwb/page-bundle`, a section example a `tpfwb/section-bundle`, all in version 3.0, so an import never meets
  * an older envelope.
  */
 #[Group('golden')]
@@ -70,7 +70,7 @@ final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
 
     public function testEveryShippedExampleIsABundleOfItsKindInTheCurrentVersion(): void
     {
-        $frontend = dirname(__DIR__, 3) . '/sh-selfhelp_frontend/examples';
+        $frontend = dirname(__DIR__, 3) . '/tpfwb-frontend/examples';
         $files = [];
         foreach (['pages' => BundleEnvelope::FORMAT_PAGE, 'cms-in-cms' => BundleEnvelope::FORMAT_PAGE, 'sections' => BundleEnvelope::FORMAT_SECTION] as $directory => $format) {
             foreach (glob($frontend . '/' . $directory . '/*.json') ?: [] as $path) {

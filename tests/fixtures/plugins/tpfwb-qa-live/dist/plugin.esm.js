@@ -80,7 +80,7 @@ export function register(_api) {
     return definePlugin({
         id: PLUGIN_ID,
         version: PLUGIN_VERSION,
-        pluginApiVersion: '0.2.0',
+        pluginApiVersion: '0.1.0',
         styles: [
             {
                 name: 'qa-live-item',

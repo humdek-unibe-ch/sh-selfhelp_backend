@@ -62,8 +62,8 @@ trait InteractsWithTimeline
         $grants->grantGroupAccess($role, (int) $managed->getId(), DataAccessSecurityService::PERMISSION_UPDATE);
 
         $users = $this->timelineUsers();
-        $interviewer = $users->createUser('qa.tl.' . $prefix . '.interviewer@selfhelp.test', 'Ivy Interviewer', [$subject], [$role]);
-        $participant = $users->createUser('qa.tl.' . $prefix . '.participant@selfhelp.test', 'Pat Participant', [$managed, $subject]);
+        $interviewer = $users->createUser('qa.tl.' . $prefix . '.interviewer@tpfwb.test', 'Ivy Interviewer', [$subject], [$role]);
+        $participant = $users->createUser('qa.tl.' . $prefix . '.participant@tpfwb.test', 'Pat Participant', [$managed, $subject]);
         $grants->assignRoleToUser($interviewer, $role);
 
         return [
@@ -108,7 +108,7 @@ trait InteractsWithTimeline
             $grants->grantDataTableAccess($role, $world['tableId'], DataAccessSecurityService::PERMISSION_READ);
         }
 
-        $user = $this->timelineUsers()->createUser('qa.tl.' . $slug . '@selfhelp.test', 'QA ' . $slug, [], [$role]);
+        $user = $this->timelineUsers()->createUser('qa.tl.' . $slug . '@tpfwb.test', 'QA ' . $slug, [], [$role]);
         $grants->assignRoleToUser($user, $role);
 
         return (string) $user->getEmail();

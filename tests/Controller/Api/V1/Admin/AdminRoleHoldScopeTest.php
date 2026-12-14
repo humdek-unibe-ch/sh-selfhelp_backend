@@ -35,7 +35,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AdminRoleHoldScopeTest extends QaWebTestCase
 {
-    private const SCOPED_EMAIL = 'qa.role.hold.scoped@selfhelp.test';
+    private const SCOPED_EMAIL = 'qa.role.hold.scoped@tpfwb.test';
     private const ROLES_URI = '/cms-api/v1/admin/roles';
     private const PERMS_URI = '/cms-api/v1/admin/permissions';
     private const DATA_ACCESS_URI = '/cms-api/v1/admin/data-access/roles';
@@ -295,9 +295,9 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         $readOnly = $roles->createRole('qa_role_hold_readonly');
         $roles->grantPermission($readOnly, 'admin.access');
         $roles->grantPermission($readOnly, 'admin.role.read');
-        $users->createUser('qa.role.hold.readonly@selfhelp.test', 'QA Role Hold ReadOnly', roles: [$readOnly]);
+        $users->createUser('qa.role.hold.readonly@tpfwb.test', 'QA Role Hold ReadOnly', roles: [$readOnly]);
 
-        $readToken = $this->loginAs('qa.role.hold.readonly@selfhelp.test');
+        $readToken = $this->loginAs('qa.role.hold.readonly@tpfwb.test');
         $this->assertEnvelope403($this->jsonRequest(
             'POST',
             self::DATA_ACCESS_URI . '/' . $this->heldRoleId . '/permissions',
@@ -327,12 +327,12 @@ final class AdminRoleHoldScopeTest extends QaWebTestCase
         ] as $permission) {
             $roles->grantPermission($noPermsRight, $permission);
         }
-        $users->createUser('qa.role.hold.noperms@selfhelp.test', 'QA No Perms Right', roles: [$noPermsRight]);
+        $users->createUser('qa.role.hold.noperms@tpfwb.test', 'QA No Perms Right', roles: [$noPermsRight]);
 
         $target = $roles->createRole('qa_role_hold_noperms_target');
         $roles->grantPermission($target, 'admin.group.read');
 
-        $token = $this->loginAs('qa.role.hold.noperms@selfhelp.test');
+        $token = $this->loginAs('qa.role.hold.noperms@tpfwb.test');
 
         $denied = $this->jsonRequest(
             'PUT',

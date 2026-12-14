@@ -141,7 +141,7 @@ final class AdminRegistrationCodeStatsTest extends QaWebTestCase
         $registered = $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', '/cms-api/v1/auth/register', [
                 'page_id' => $registerPageId,
-                'email'   => 'qa_reg_stats_register@selfhelp.test',
+                'email'   => 'qa_reg_stats_register@tpfwb.test',
                 'code'    => $code,
             ]),
             Response::HTTP_CREATED,

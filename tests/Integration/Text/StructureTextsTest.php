@@ -42,7 +42,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  * value (and an exchange line exported before the delete applies to it); an exchange line for a value that no longer
  * exists; `options.A` and `options.a` side by side on MySQL; a key over 191 bytes refuses the save; a text member
  * inside the stored property is refused. The key encoder cases of `tests/fixtures/text-store/key-encoding.json` run in
- * {@see \App\Tests\Unit\Text\TextKeyTest} (PHP) and in `@selfhelp/shared` (`src/texts`).
+ * {@see \App\Tests\Unit\Text\TextKeyTest} (PHP) and in `@tpfwb/shared` (`src/texts`).
  */
 #[Group('text-store')]
 final class StructureTextsTest extends QaKernelTestCase

@@ -316,7 +316,7 @@ class LanguageControllerTest extends BaseControllerTest
         $this->assertResponseIsSuccessful();
         $languageId = $this->asInt($this->jsonGet($this->decodeArray(), 'data', 'id'));
 
-        $userId = $this->coerceInt($db->fetchOne("SELECT id FROM users WHERE email = 'qa.user@selfhelp.test' LIMIT 1"));
+        $userId = $this->coerceInt($db->fetchOne("SELECT id FROM users WHERE email = 'qa.user@tpfwb.test' LIMIT 1"));
         $this->assertGreaterThan(0, $userId);
         $previousLanguage = $db->fetchOne('SELECT id_languages FROM users WHERE id = :id', ['id' => $userId]);
         $db->executeStatement('UPDATE users SET id_languages = :lang WHERE id = :id', ['lang' => $languageId, 'id' => $userId]);
@@ -671,12 +671,12 @@ class LanguageControllerTest extends BaseControllerTest
     }
 
     /**
-     * Saves `default_language_id` through the admin page save of `sh-cms-preferences`, which clears every server cache.
+     * Saves `default_language_id` through the admin page save of `tpfwb-cms-preferences`, which clears every server cache.
      */
     private function saveCmsDefaultLanguage(string $content, string $token): void
     {
         $db = $this->entityManager->getConnection();
-        $pageId = $this->coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-cms-preferences'"));
+        $pageId = $this->coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'tpfwb-cms-preferences'"));
         $fieldId = $this->coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'default_language_id'"));
 
         $this->client->request(

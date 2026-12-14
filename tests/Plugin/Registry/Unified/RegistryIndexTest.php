@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Parsing + validation of the unified `registry.json` index and the canonical
  * JSON encoder that keeps backend signature verification byte-compatible with
- * the Manager (`@shm/registry` `canonicalize`).
+ * the Manager (`@tpfwb/manager-registry` `canonicalize`).
  */
 #[Group('plugin')]
 final class RegistryIndexTest extends TestCase
@@ -45,13 +45,13 @@ final class RegistryIndexTest extends TestCase
         $index = RegistryIndex::fromArray($this->loadJson('registry.json'));
 
         self::assertSame('1.0.0', $index->schemaVersion);
-        self::assertSame('https://registry.selfhelp.test', $index->baseUrl);
+        self::assertSame('https://registry.tpfwb.test', $index->baseUrl);
         self::assertCount(1, $index->core);
         self::assertCount(2, $index->plugins);
 
         $byId = $index->pluginRefsById();
-        self::assertArrayHasKey('sh2-shp-survey-js', $byId);
-        $versions = array_map(static fn ($r) => $r->version, $byId['sh2-shp-survey-js']);
+        self::assertArrayHasKey('tpfwb-pl-survey_js', $byId);
+        $versions = array_map(static fn ($r) => $r->version, $byId['tpfwb-pl-survey_js']);
         self::assertSame(['0.2.0', '0.1.0'], $versions, 'plugin refs must be newest-first');
     }
 
@@ -67,9 +67,9 @@ final class RegistryIndexTest extends TestCase
             'core' => [],
             'plugins' => [],
             'frontend' => [
-                ['id' => 'selfhelp-frontend', 'version' => '0.1.5', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.5.json'],
-                ['id' => 'selfhelp-frontend', 'version' => '0.1.7', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.7.json'],
-                ['id' => 'selfhelp-frontend', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.0.json'],
+                ['id' => 'tpfwb-frontend', 'version' => '0.1.5', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.5.json'],
+                ['id' => 'tpfwb-frontend', 'version' => '0.1.7', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.7.json'],
+                ['id' => 'tpfwb-frontend', 'version' => '0.1.0', 'channel' => 'stable', 'releaseUrl' => 'f-0.1.0.json'],
             ],
         ]);
 
@@ -94,8 +94,8 @@ final class RegistryIndexTest extends TestCase
         $index = RegistryIndex::fromArray($this->loadJson('registry.json'));
 
         self::assertSame(
-            'https://registry.selfhelp.test/releases/plugins/sh2-shp-survey-js-0.1.0.json',
-            $index->resolveUrl('releases/plugins/sh2-shp-survey-js-0.1.0.json'),
+            'https://registry.tpfwb.test/releases/plugins/tpfwb-pl-survey_js-0.1.0.json',
+            $index->resolveUrl('releases/plugins/tpfwb-pl-survey_js-0.1.0.json'),
         );
         self::assertSame(
             'https://cdn.example/x.json',
@@ -124,14 +124,14 @@ final class RegistryIndexTest extends TestCase
 
     public function testParsesSignedPluginReleaseDocument(): void
     {
-        $release = PluginRelease::fromArray($this->loadJson('releases/plugins/sh2-shp-survey-js-0.1.0.json'), 'fixture');
+        $release = PluginRelease::fromArray($this->loadJson('releases/plugins/tpfwb-pl-survey_js-0.1.0.json'), 'fixture');
 
-        self::assertSame('sh2-shp-survey-js', $release->id);
+        self::assertSame('tpfwb-pl-survey_js', $release->id);
         self::assertSame('0.1.0', $release->version);
         self::assertSame('>=0.1.0 <0.2.0', $release->compatibilityCore);
         self::assertSame('>=0.1.0 <0.2.0', $release->compatibilityPluginApi);
         self::assertTrue($release->official);
-        self::assertSame('selfhelp-dev-fixture', $release->security->keyId);
+        self::assertSame('tpfwb-dev-fixture', $release->security->keyId);
         self::assertNotNull($release->security->signedPayload);
     }
 
@@ -139,7 +139,7 @@ final class RegistryIndexTest extends TestCase
     {
         $this->expectException(MalformedRegistryException::class);
         $this->expectExceptionMessageMatches('/expected kind/');
-        PluginRelease::fromArray(['kind' => 'selfhelp-core-release', 'id' => 'x', 'version' => '1.0.0'], 'fixture');
+        PluginRelease::fromArray(['kind' => 'tpfwb-core-release', 'id' => 'x', 'version' => '1.0.0'], 'fixture');
     }
 
     public function testCanonicalJsonSortsKeysAndPreservesUnescapedSlashes(): void
@@ -151,7 +151,7 @@ final class RegistryIndexTest extends TestCase
 
     public function testCanonicalJsonOfFixtureReleaseMatchesItsSignedPayload(): void
     {
-        $raw = $this->loadJson('releases/plugins/sh2-shp-survey-js-0.1.0.json');
+        $raw = $this->loadJson('releases/plugins/tpfwb-pl-survey_js-0.1.0.json');
         $security = $raw['security'];
         self::assertIsArray($security);
         $signedPayload = $security['signedPayload'] ?? null;

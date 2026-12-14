@@ -147,12 +147,12 @@ final class DataVariableResolverTest extends TestCase
     {
         // SurveyJS-style key with no curated display_name (label == key).
         $columns = ['question.q1' => 'question.q1'];
-        $resolver = $this->resolverWithColumns('sh2_surveyjs_9', 9, $columns);
+        $resolver = $this->resolverWithColumns('tpfwb_surveyjs_9', 9, $columns);
 
         $method = new \ReflectionMethod(DataVariableResolver::class, 'getTableVariablesFromConfig');
         $method->setAccessible(true);
         /** @var array<string, string> $vars */
-        $vars = $method->invoke($resolver, ['scope' => 'e', 'table' => 'sh2_surveyjs_9']);
+        $vars = $method->invoke($resolver, ['scope' => 'e', 'table' => 'tpfwb_surveyjs_9']);
 
         self::assertSame('e.question.q1', $vars['e.question.q1'] ?? null);
     }

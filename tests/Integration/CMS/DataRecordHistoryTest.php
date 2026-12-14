@@ -407,7 +407,7 @@ final class DataRecordHistoryTest extends QaKernelTestCase
      */
     private function newUser(string $name): array
     {
-        $email = sprintf('qa.history.%s@selfhelp.test', $name);
+        $email = sprintf('qa.history.%s@tpfwb.test', $name);
         $user = $this->users->createUser($email, 'qa_history_' . $name);
 
         return [(int) $user->getId(), $email];

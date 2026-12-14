@@ -326,7 +326,7 @@ final class AdminTranslationExchangeControllerTest extends QaWebTestCase
         self::assertStringContainsString('attachment; filename="translations-', (string) $response->headers->get('Content-Disposition'));
         $xml = (string) $response->getContent();
         self::assertStringContainsString($world['title'], $xml);
-        self::assertStringContainsString('xmlns:sh="urn:selfhelp:xliff:1"', $xml);
+        self::assertStringContainsString('xmlns:sh="urn:tpfwb:xliff:1"', $xml);
 
         // Fixture has no stored targets yet: filling one empty target must be `new` (exactly one).
         $xml = preg_replace(

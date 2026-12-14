@@ -176,8 +176,8 @@ final class TranslationMarkupImportTest extends QaKernelTestCase
         $export = $exporter->export(self::TARGET, TranslationExportService::FORMAT_XLIFF, TranslationKind::SECTION, TranslationReader::STATUS_ALL);
         $parsed = (new XliffTranslationReader())->read($export['content']);
         $hand = '<?xml version="1.0" encoding="UTF-8"?>'
-            . '<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sh="urn:selfhelp:xliff:1">'
-            . '<file original="selfhelp" source-language="' . $parsed['source_locale'] . '" target-language="' . $parsed['target_locale'] . '" datatype="plaintext">'
+            . '<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:sh="urn:tpfwb:xliff:1">'
+            . '<file original="tpfwb" source-language="' . $parsed['source_locale'] . '" target-language="' . $parsed['target_locale'] . '" datatype="plaintext">'
             . '<body><trans-unit id="' . $page['text'] . '" sh:format="text" sh:field-type="textarea" sh:source-hash="'
             . hash('sha256', $html) . '" sh:target-hash="">'
             . '<source><g id="1">Hi <g id="2"><ph id="v1">{{user.name}}</ph></g></g></source>'

@@ -13,7 +13,7 @@ use App\Tests\Support\MigrationRoundTripTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Round trip of the migration that deletes the ten mail subject and body fields of `sh-mail-config` (their texts are
+ * Round trip of the migration that deletes the ten mail subject and body fields of `tpfwb-mail-config` (their texts are
  * system texts now): up removes them, down brings fields and links back, the four sender properties stay throughout.
  */
 #[Group('migration')]

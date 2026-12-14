@@ -61,7 +61,7 @@ final class ErrorMessageLeakTest extends QaWebTestCase
         ];
         yield 'auth login' => [
             LoginService::class, 'validateUser', 'POST /cms-api/v1/auth/login',
-            ['email' => 'qa.leak-probe@selfhelp.test', 'password' => 'QaLeakProbe!2026'],
+            ['email' => 'qa.leak-probe@tpfwb.test', 'password' => 'QaLeakProbe!2026'],
             false, 'login_failed',
         ];
         yield 'profile update' => [

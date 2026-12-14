@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * Multi-version plugin resolution for the unified registry.
  *
  * Covers the four ecosystem scenarios from the plan (mirroring the Manager
- * `@shm/resolver` `plugins.test.ts`) plus the standardized compatibility-error
+ * `@tpfwb/manager-resolver` `plugins.test.ts`) plus the standardized compatibility-error
  * shape:
  *
  *   1. a compatible plugin SURVIVES a core PATCH update;
@@ -40,15 +40,15 @@ final class PluginReleaseResolverTest extends TestCase
     private function release(string $version, string $coreRange, string $apiRange = '>=0.1.0 <0.2.0', bool $blocked = false): PluginRelease
     {
         return PluginRelease::fromArray([
-            'kind' => 'selfhelp-plugin-release',
-            'id' => 'sh2-shp-survey-js',
+            'kind' => 'tpfwb-plugin-release',
+            'id' => 'tpfwb-pl-survey_js',
             'version' => $version,
             'channel' => 'stable',
             'official' => true,
             'compatibility' => ['core' => $coreRange, 'pluginApi' => $apiRange],
             'artifacts' => [
                 'manifestUrl' => 'https://r.test/m.json',
-                'archiveUrl' => 'https://r.test/a.shplugin',
+                'archiveUrl' => 'https://r.test/a.tpfwbplugin',
                 'sha256' => 'sha256:' . str_repeat('0', 64),
             ],
             'security' => ['signature' => 'x', 'keyId' => 'k'],
@@ -79,7 +79,7 @@ final class PluginReleaseResolverTest extends TestCase
         self::assertNotNull($resolution->error);
         self::assertTrue($resolution->error->blocking);
         self::assertSame(CompatibilityError::COMPONENT_PLUGIN, $resolution->error->component);
-        self::assertSame('sh2-shp-survey-js', $resolution->error->componentId);
+        self::assertSame('tpfwb-pl-survey_js', $resolution->error->componentId);
         self::assertSame('0.1.0', $resolution->error->currentVersion);
         self::assertStringContainsString('no published version compatible', $resolution->error->message);
     }

@@ -14,7 +14,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Login",
-                    "description": "Melden Sie sich bei Ihrem SelfHelp-Konto an.",
+                    "description": "Melden Sie sich bei Ihrem TPF Workbench-Konto an.",
                     "sections": [
                         {
                             "id": 108,
@@ -184,7 +184,7 @@
                         }
                     ],
                     "title": "Login",
-                    "description": "Melden Sie sich bei Ihrem SelfHelp-Konto an.",
+                    "description": "Melden Sie sich bei Ihrem TPF Workbench-Konto an.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null,
@@ -207,7 +207,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Projekt Name",
-                    "description": "SelfHelp — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.",
+                    "description": "TPF Workbench — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.",
                     "sections": [
                         {
                             "id": 230,
@@ -240,7 +240,7 @@
                                     "path": "230,231",
                                     "children": [],
                                     "content": {
-                                        "content": "Willkommen bei SelfHelp"
+                                        "content": "Willkommen bei TPF Workbench"
                                     },
                                     "spacing": {
                                         "content": ""
@@ -589,7 +589,7 @@
                                         "content": "lg"
                                     },
                                     "content": {
-                                        "content": "Willkommen bei SelfHelp"
+                                        "content": "Willkommen bei TPF Workbench"
                                     },
                                     "title_order": {
                                         "content": "1"
@@ -880,7 +880,7 @@
                         }
                     ],
                     "title": "Projekt Name",
-                    "description": "SelfHelp — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.",
+                    "description": "TPF Workbench — eine Forschungsplattform, die Evidenz in Versorgung übersetzt.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -1451,7 +1451,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "AGB",
-                    "description": "Allgemeine Geschäftsbedingungen für die Nutzung der SelfHelp-Forschungsplattform.",
+                    "description": "Allgemeine Geschäftsbedingungen für die Nutzung der TPF Workbench-Forschungsplattform.",
                     "sections": [
                         {
                             "id": 147,
@@ -1507,7 +1507,7 @@
                             "path": "148",
                             "children": [],
                             "text": {
-                                "content": "Diese Bedingungen regeln Ihre Nutzung der SelfHelp-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich."
+                                "content": "Diese Bedingungen regeln Ihre Nutzung der TPF Workbench-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich."
                             },
                             "spacing": {
                                 "content": ""
@@ -1648,7 +1648,7 @@
                             "path": "151",
                             "children": [],
                             "text": {
-                                "content": "Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser SelfHelp-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang."
+                                "content": "Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser TPF Workbench-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang."
                             },
                             "spacing": {
                                 "content": ""
@@ -2117,7 +2117,7 @@
                             "path": "148",
                             "children": [],
                             "text": {
-                                "content": "Diese Bedingungen regeln Ihre Nutzung der SelfHelp-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich."
+                                "content": "Diese Bedingungen regeln Ihre Nutzung der TPF Workbench-Forschungsplattform, betrieben durch die Forschungsinstitution, die Ihnen den Zugang gewährt hat. Bitte lesen Sie sie sorgfältig — durch die Nutzung der Plattform akzeptieren Sie sie vollumfänglich."
                             },
                             "spacing": {
                                 "content": ""
@@ -2258,7 +2258,7 @@
                             "path": "151",
                             "children": [],
                             "text": {
-                                "content": "Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser SelfHelp-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang."
+                                "content": "Diese Bedingungen gelten für alle Besuchenden und registrierten Personen dieser TPF Workbench-Instanz, einschliesslich Teilnehmenden an Forschungsprojekten, Mitgliedern der Forschungsteams sowie Administratorinnen und Administratoren. Einzelne Forschungsprojekte können zusätzliche Bedingungen aufstellen; im Konfliktfall haben die projektspezifischen Bedingungen Vorrang."
                             },
                             "spacing": {
                                 "content": ""
@@ -2664,7 +2664,7 @@
                         }
                     ],
                     "title": "AGB",
-                    "description": "Allgemeine Geschäftsbedingungen für die Nutzung der SelfHelp-Forschungsplattform.",
+                    "description": "Allgemeine Geschäftsbedingungen für die Nutzung der TPF Workbench-Forschungsplattform.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -2686,7 +2686,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Impressum",
-                    "description": "Impressum und Offenlegung der technischen Komponenten der SelfHelp-Plattform.",
+                    "description": "Impressum und Offenlegung der technischen Komponenten der TPF Workbench-Plattform.",
                     "sections": [
                         {
                             "id": 161,
@@ -2742,7 +2742,7 @@
                             "path": "162",
                             "children": [],
                             "text": {
-                                "content": "Diese SelfHelp-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese."
+                                "content": "Diese TPF Workbench-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese."
                             },
                             "spacing": {
                                 "content": ""
@@ -3035,7 +3035,7 @@
                             "path": "162",
                             "children": [],
                             "text": {
-                                "content": "Diese SelfHelp-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese."
+                                "content": "Diese TPF Workbench-Instanz wird von der Forschungsinstitution betrieben, die Ihnen den Zugang gewährt hat. Bitte wenden Sie sich für rechtliche, abrechnungsbezogene oder forschungsbezogene Fragen direkt an diese."
                             },
                             "spacing": {
                                 "content": ""
@@ -3265,7 +3265,7 @@
                         }
                     ],
                     "title": "Impressum",
-                    "description": "Impressum und Offenlegung der technischen Komponenten der SelfHelp-Plattform.",
+                    "description": "Impressum und Offenlegung der technischen Komponenten der TPF Workbench-Plattform.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -3287,7 +3287,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Disclaimer",
-                    "description": "Haftungsausschluss für die SelfHelp-Forschungsplattform.",
+                    "description": "Haftungsausschluss für die TPF Workbench-Forschungsplattform.",
                     "sections": [
                         {
                             "id": 203,
@@ -3343,7 +3343,7 @@
                             "path": "204",
                             "children": [],
                             "text": {
-                                "content": "SelfHelp ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein."
+                                "content": "TPF Workbench ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein."
                             },
                             "spacing": {
                                 "content": ""
@@ -3695,7 +3695,7 @@
                             "path": "204",
                             "children": [],
                             "text": {
-                                "content": "SelfHelp ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein."
+                                "content": "TPF Workbench ist eine Plattform zur Unterstützung von Forschung. Nichts auf dieser Plattform stellt eine medizinische Beratung, Diagnose oder Behandlung dar. Holen Sie bei gesundheitlichen Fragen stets den Rat einer qualifizierten Fachperson ein."
                             },
                             "spacing": {
                                 "content": ""
@@ -3984,7 +3984,7 @@
                         }
                     ],
                     "title": "Disclaimer",
-                    "description": "Haftungsausschluss für die SelfHelp-Forschungsplattform.",
+                    "description": "Haftungsausschluss für die TPF Workbench-Forschungsplattform.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -4006,7 +4006,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Benutzer Validierung",
-                    "description": "Aktivieren Sie Ihr SelfHelp-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.",
+                    "description": "Aktivieren Sie Ihr TPF Workbench-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.",
                     "sections": [
                         {
                             "id": 116,
@@ -4421,7 +4421,7 @@
                         }
                     ],
                     "title": "Benutzer Validierung",
-                    "description": "Aktivieren Sie Ihr SelfHelp-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.",
+                    "description": "Aktivieren Sie Ihr TPF Workbench-Konto, indem Sie einen Anzeigenamen und ein Passwort wählen.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -4585,7 +4585,7 @@
                                         "content": "sie@beispiel.ch"
                                     },
                                     "email_user": {
-                                        "content": "Hallo,\n\nWir haben eine Anfrage erhalten, das Passwort Ihres SelfHelp-Kontos zurückzusetzen. Klicken Sie auf den untenstehenden Link, um ein neues Passwort zu wählen:\n\n\n\nFalls Sie diese Anfrage nicht selbst gestellt haben, können Sie diese E-Mail einfach ignorieren — Ihr Passwort bleibt unverändert.\n\nVielen Dank,\nIhr SelfHelp-Team"
+                                        "content": "Hallo,\n\nWir haben eine Anfrage erhalten, das Passwort Ihres TPF Workbench-Kontos zurückzusetzen. Klicken Sie auf den untenstehenden Link, um ein neues Passwort zu wählen:\n\n\n\nFalls Sie diese Anfrage nicht selbst gestellt haben, können Sie diese E-Mail einfach ignorieren — Ihr Passwort bleibt unverändert.\n\nVielen Dank,\nIhr TPF Workbench-Team"
                                     },
                                     "reset_title": {
                                         "content": "Neues Passwort festlegen"
@@ -4843,7 +4843,7 @@
                                         "content": "Zu viele Anfragen zum Zurücksetzen. Bitte versuchen Sie es in {minutes} Min. erneut."
                                     },
                                     "email_user": {
-                                        "content": "Hallo,\n\nWir haben eine Anfrage erhalten, das Passwort Ihres SelfHelp-Kontos zurückzusetzen. Klicken Sie auf den untenstehenden Link, um ein neues Passwort zu wählen:\n\n\n\nFalls Sie diese Anfrage nicht selbst gestellt haben, können Sie diese E-Mail einfach ignorieren — Ihr Passwort bleibt unverändert.\n\nVielen Dank,\nIhr SelfHelp-Team"
+                                        "content": "Hallo,\n\nWir haben eine Anfrage erhalten, das Passwort Ihres TPF Workbench-Kontos zurückzusetzen. Klicken Sie auf den untenstehenden Link, um ein neues Passwort zu wählen:\n\n\n\nFalls Sie diese Anfrage nicht selbst gestellt haben, können Sie diese E-Mail einfach ignorieren — Ihr Passwort bleibt unverändert.\n\nVielen Dank,\nIhr TPF Workbench-Team"
                                     },
                                     "section_data": []
                                 }
@@ -5052,11 +5052,11 @@
                 "bound_assets": []
             }
         },
-        "sh-global-css": {
+        "tpfwb-global-css": {
             "draft": {
                 "page": {
                     "id": 85,
-                    "keyword": "sh-global-css",
+                    "keyword": "tpfwb-global-css",
                     "url": null,
                     "parent_page_id": null,
                     "is_headless": false,
@@ -5071,11 +5071,11 @@
             },
             "published": null
         },
-        "sh-global-values": {
+        "tpfwb-global-values": {
             "draft": {
                 "page": {
                     "id": 86,
-                    "keyword": "sh-global-values",
+                    "keyword": "tpfwb-global-values",
                     "url": null,
                     "parent_page_id": null,
                     "is_headless": false,
@@ -5090,11 +5090,11 @@
             },
             "published": null
         },
-        "sh-cms-preferences": {
+        "tpfwb-cms-preferences": {
             "draft": {
                 "page": {
                     "id": 87,
-                    "keyword": "sh-cms-preferences",
+                    "keyword": "tpfwb-cms-preferences",
                     "url": null,
                     "parent_page_id": null,
                     "is_headless": false,
@@ -5122,7 +5122,7 @@
                     "modal_width": null,
                     "modal_height": null,
                     "title": "Datenschutz & Cookies",
-                    "description": "Datenschutzerklärung der SelfHelp-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.",
+                    "description": "Datenschutzerklärung der TPF Workbench-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.",
                     "sections": [
                         {
                             "id": 70,
@@ -5178,7 +5178,7 @@
                             "path": "71",
                             "children": [],
                             "text": {
-                                "content": "SelfHelp ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen."
+                                "content": "TPF Workbench ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen."
                             },
                             "spacing": {
                                 "content": ""
@@ -5278,7 +5278,7 @@
                             "path": "73",
                             "children": [],
                             "text": {
-                                "content": "Bei der Nutzung von SelfHelp verarbeiten wir folgende Kategorien personenbezogener Daten:"
+                                "content": "Bei der Nutzung von TPF Workbench verarbeiten wir folgende Kategorien personenbezogener Daten:"
                             },
                             "spacing": {
                                 "content": ""
@@ -6299,7 +6299,7 @@
                                     "path": "98,99",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht."
+                                        "content": "tpfwb_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6325,7 +6325,7 @@
                                     "path": "98,100",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht."
+                                        "content": "tpfwb_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6351,7 +6351,7 @@
                                     "path": "98,101",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren."
+                                        "content": "tpfwb_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6377,7 +6377,7 @@
                                     "path": "98,102",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird."
+                                        "content": "tpfwb_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6403,7 +6403,7 @@
                                     "path": "98,103",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten."
+                                        "content": "tpfwb_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6429,7 +6429,7 @@
                                     "path": "98,104",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert."
+                                        "content": "tpfwb_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6455,7 +6455,7 @@
                                     "path": "98,105",
                                     "children": [],
                                     "list_item_content": {
-                                        "content": "sh_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird."
+                                        "content": "tpfwb_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird."
                                     },
                                     "spacing": {
                                         "content": ""
@@ -6657,7 +6657,7 @@
                             "path": "71",
                             "children": [],
                             "text": {
-                                "content": "SelfHelp ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen."
+                                "content": "TPF Workbench ist eine Plattform zur Unterstützung der Forschung. Wir setzen keine Analyse-, Werbe- oder Tracking-Dienste Dritter ein. Diese Erklärung beschreibt, welche personenbezogenen Daten wir verarbeiten, auf welcher Rechtsgrundlage, wie lange wir sie aufbewahren und welche Rechte Ihnen gemäss der Datenschutz-Grundverordnung (DSGVO) zustehen."
                             },
                             "spacing": {
                                 "content": ""
@@ -6757,7 +6757,7 @@
                             "path": "73",
                             "children": [],
                             "text": {
-                                "content": "Bei der Nutzung von SelfHelp verarbeiten wir folgende Kategorien personenbezogener Daten:"
+                                "content": "Bei der Nutzung von TPF Workbench verarbeiten wir folgende Kategorien personenbezogener Daten:"
                             },
                             "spacing": {
                                 "content": ""
@@ -7781,7 +7781,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht."
+                                        "content": "tpfwb_auth — HttpOnly-Session-Token. Wird vom Server zur Identifikation des aktuellen Benutzers verwendet. Wird beim Aktualisieren rotiert und beim Abmelden gelöscht."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7807,7 +7807,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht."
+                                        "content": "tpfwb_refresh — HttpOnly-Refresh-Token, mit dem der Server das Sitzungs-Token im Hintergrund erneuern kann, sodass Sie während einer aktiven Sitzung nicht abgemeldet werden. Beim Abmelden gelöscht."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7833,7 +7833,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren."
+                                        "content": "tpfwb_csrf — Anti-CSRF-Token, beim ersten Besuch gesetzt. Wird bei jedem zustandsändernden API-Aufruf mit dem X-CSRF-Token-Header verglichen, um Cross-Site-Request-Forgery-Angriffe zu blockieren."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7859,7 +7859,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird."
+                                        "content": "tpfwb_lang — Speichert die von Ihnen gewählte Sprache, damit die Seite beim ersten Aufruf in Ihrer bevorzugten Sprache angezeigt wird."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7885,7 +7885,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten."
+                                        "content": "tpfwb_accept_locale — Speichert beim ersten Besuch den Accept-Language-Hinweis des Browsers, damit der Server eine sinnvolle Standardsprache wählen kann, bevor Sie sich angemeldet oder ausdrücklich eine Sprache gewählt haben. Es wird nur ein kurzer Locale-Code gespeichert (z. B. de-CH), niemals personenbezogene Daten."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7911,7 +7911,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert."
+                                        "content": "tpfwb_color_scheme — Speichert Ihre Wahl des Farbschemas (hell / dunkel / automatisch), damit die Seite beim ersten Aufruf im richtigen Farbschema angezeigt wird (kein weisses Aufblitzen beim Neuladen im Dunkelmodus). Es wird nur einer der Werte light, dark oder auto gespeichert."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -7937,7 +7937,7 @@
                                         "content": ""
                                     },
                                     "list_item_content": {
-                                        "content": "sh_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird."
+                                        "content": "tpfwb_preview — Wird ausschliesslich für Administratoren gesetzt, wenn unveröffentlichte CMS-Inhalte vorab angesehen werden. Hat keine Auswirkung auf reguläre Besucher und wird nie in anonymen Sitzungen gesetzt. Wird gelöscht, sobald der Vorschaumodus deaktiviert wird."
                                     },
                                     "web_list_item_icon": {
                                         "content": null
@@ -8073,7 +8073,7 @@
                         }
                     ],
                     "title": "Datenschutz & Cookies",
-                    "description": "Datenschutzerklärung der SelfHelp-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.",
+                    "description": "Datenschutzerklärung der TPF Workbench-Plattform: welche personenbezogenen Daten wir verarbeiten, warum, Ihre Rechte gemäss DSGVO und die unbedingt erforderlichen Cookies, die wir verwenden.",
                     "open_in_modal": false,
                     "modal_width": null,
                     "modal_height": null
@@ -8082,11 +8082,11 @@
                 "bound_assets": []
             }
         },
-        "sh-mail-config": {
+        "tpfwb-mail-config": {
             "draft": {
                 "page": {
                     "id": 89,
-                    "keyword": "sh-mail-config",
+                    "keyword": "tpfwb-mail-config",
                     "url": null,
                     "parent_page_id": null,
                     "is_headless": false,
@@ -8264,19 +8264,19 @@
                                                 "content": "Kommunikationseinstellungen"
                                             },
                                             "profile_communication_preferences_description": {
-                                                "content": "<p>Wählen Sie, welche Nachrichten SelfHelp Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>"
+                                                "content": "<p>Wählen Sie, welche Nachrichten TPF Workbench Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>"
                                             },
                                             "profile_receive_notifications_label": {
                                                 "content": "Benachrichtigungen erhalten"
                                             },
                                             "profile_receive_notifications_description": {
-                                                "content": "Geplante Push-Benachrichtigungen von SelfHelp zulassen."
+                                                "content": "Geplante Push-Benachrichtigungen von TPF Workbench zulassen."
                                             },
                                             "profile_receive_emails_label": {
                                                 "content": "E-Mails erhalten"
                                             },
                                             "profile_receive_emails_description": {
-                                                "content": "Geplante (nicht zwingende) E-Mails von SelfHelp zulassen."
+                                                "content": "Geplante (nicht zwingende) E-Mails von TPF Workbench zulassen."
                                             },
                                             "profile_communication_preferences_button": {
                                                 "content": "Einstellungen aktualisieren"
@@ -8620,19 +8620,19 @@
                                                 "content": "Kommunikationseinstellungen"
                                             },
                                             "profile_communication_preferences_description": {
-                                                "content": "<p>Wählen Sie, welche Nachrichten SelfHelp Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>"
+                                                "content": "<p>Wählen Sie, welche Nachrichten TPF Workbench Ihnen senden darf. Konto- und Sicherheitsnachrichten werden immer zugestellt.</p>"
                                             },
                                             "profile_receive_notifications_label": {
                                                 "content": "Benachrichtigungen erhalten"
                                             },
                                             "profile_receive_notifications_description": {
-                                                "content": "Geplante Push-Benachrichtigungen von SelfHelp zulassen."
+                                                "content": "Geplante Push-Benachrichtigungen von TPF Workbench zulassen."
                                             },
                                             "profile_receive_emails_label": {
                                                 "content": "E-Mails erhalten"
                                             },
                                             "profile_receive_emails_description": {
-                                                "content": "Geplante (nicht zwingende) E-Mails von SelfHelp zulassen."
+                                                "content": "Geplante (nicht zwingende) E-Mails von TPF Workbench zulassen."
                                             },
                                             "profile_communication_preferences_button": {
                                                 "content": "Einstellungen aktualisieren"
@@ -9428,11 +9428,11 @@
                 "bound_assets": []
             }
         },
-        "sh-mobile-config": {
+        "tpfwb-mobile-config": {
             "draft": {
                 "page": {
                     "id": 94,
-                    "keyword": "sh-mobile-config",
+                    "keyword": "tpfwb-mobile-config",
                     "url": null,
                     "parent_page_id": null,
                     "is_headless": false,

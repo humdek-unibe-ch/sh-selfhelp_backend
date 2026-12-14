@@ -1,0 +1,37 @@
+{
+    "kind": "tpfwb-core-release",
+    "id": "tpfwb-core",
+    "version": "0.1.0",
+    "channel": "stable",
+    "releasedAt": "2026-06-09T00:00:00Z",
+    "minimumDirectUpgradeFrom": "0.1.0",
+    "pluginApiVersion": "0.1.0",
+    "backend": {
+        "image": "ghcr.io/humdek-unibe-ch/tpfwb-backend:0.1.0",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "phpVersion": "8.4"
+    },
+    "worker": {
+        "image": "ghcr.io/humdek-unibe-ch/tpfwb-worker:0.1.0",
+        "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "scheduler": {
+        "image": "ghcr.io/humdek-unibe-ch/tpfwb-scheduler:0.1.0",
+        "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "frontendCompatibility": {
+        "requiredFrontendRange": ">=0.1.0 <0.2.0"
+    },
+    "database": {
+        "migrationRange": ">=0.1.0 <0.2.0",
+        "destructive": false,
+        "requiresBackup": true,
+        "manualConfirmationRequired": false
+    },
+    "security": {
+        "signature": "RJP29TM0gj8I9zGgBUIwsLEuijfS29lvocsMudUkkl5ovBgYyHLvL6Wrxf/guUTppgq2yutza2fqiBcosfh+Bg==",
+        "keyId": "tpfwb-dev-fixture",
+        "signedPayload": "{\"backend\":{\"digest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"image\":\"ghcr.io/humdek-unibe-ch/tpfwb-backend:0.1.0\",\"phpVersion\":\"8.4\"},\"channel\":\"stable\",\"database\":{\"destructive\":false,\"manualConfirmationRequired\":false,\"migrationRange\":\">=0.1.0 <0.2.0\",\"requiresBackup\":true},\"frontendCompatibility\":{\"requiredFrontendRange\":\">=0.1.0 <0.2.0\"},\"id\":\"tpfwb-core\",\"kind\":\"tpfwb-core-release\",\"minimumDirectUpgradeFrom\":\"0.1.0\",\"pluginApiVersion\":\"0.1.0\",\"releasedAt\":\"2026-06-09T00:00:00Z\",\"scheduler\":{\"digest\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"image\":\"ghcr.io/humdek-unibe-ch/tpfwb-scheduler:0.1.0\"},\"version\":\"0.1.0\",\"worker\":{\"digest\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"image\":\"ghcr.io/humdek-unibe-ch/tpfwb-worker:0.1.0\"}}",
+        "signedPayloadSha256": "sha256:60d4634cfe0d3937aea28e45fbbc160147035a816182d9d904fc78f2efc2c483"
+    }
+}

@@ -88,7 +88,7 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
         );
         $this->db = $this->em->getConnection();
 
-        $version = self::getContainer()->getParameter('selfhelp.cms_version');
+        $version = self::getContainer()->getParameter('tpfwb.cms_version');
         self::assertIsString($version);
         $this->coreWriter = 'core@' . $version;
     }
@@ -292,7 +292,7 @@ final class RevisionHeaderTraceTest extends QaKernelTestCase
 
     public function testAnImpersonatedWriteNamesTheImpersonatedPersonAndTheAdministratorBehindItAndErasingTheAdministratorKeepsTheRevision(): void
     {
-        $admin = $this->users->createUser('qa.trace.admin@selfhelp.test', 'QA Trace Admin');
+        $admin = $this->users->createUser('qa.trace.admin@tpfwb.test', 'QA Trace Admin');
         $adminId = (int) $admin->getId();
         $targetId = $this->signInAs(QaBaselineFixture::QA_USER_EMAIL);
 

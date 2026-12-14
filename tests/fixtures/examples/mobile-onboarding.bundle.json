@@ -1,5 +1,5 @@
 {
-    "format": "selfhelp/page-bundle",
+    "format": "tpfwb/page-bundle",
     "version": "3.0",
     "title": "Mobile onboarding landing",
     "description": "Compact mobile-first onboarding screen for guest users: welcome hero, three value points, and register/login actions. Assign it as the mobile guest start page, or link it from the app menu. Works in dark and light mode.",

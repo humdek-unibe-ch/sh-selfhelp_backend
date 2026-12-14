@@ -29,7 +29,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Regression: the managed-mode finalizer command must ALWAYS leave the
  * operation in a terminal state.
  *
- * `selfhelp:plugin:run-operation` is run by the SelfHelp Manager after composer/
+ * `tpfwb:plugin:run-operation` is run by the TPF Workbench Manager after composer/
  * npm + migrations. If it bailed out (missing snapshot payload, unfinalizable
  * type, or any thrown finalizer error) *after* the operation was marked
  * `running`, the row was left stuck on `running`: the admin UI showed progress

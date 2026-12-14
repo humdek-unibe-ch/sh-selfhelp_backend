@@ -34,7 +34,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[Group('security')]
 final class RoleGrantSaveKeepsUnseenGrantsTest extends QaWebTestCase
 {
-    private const MANAGER_EMAIL = 'qa.grant.save.manager@selfhelp.test';
+    private const MANAGER_EMAIL = 'qa.grant.save.manager@tpfwb.test';
     private const DATA_ACCESS_URI = '/cms-api/v1/admin/data-access/roles';
 
     private int $targetRoleId;

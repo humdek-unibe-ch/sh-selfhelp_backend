@@ -35,7 +35,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class ActionAttachmentAccessTest extends QaWebTestCase
 {
-    private const AUTHOR_EMAIL = 'qa.att.author@selfhelp.test';
+    private const AUTHOR_EMAIL = 'qa.att.author@tpfwb.test';
     private const ACTIONS_URI = '/cms-api/v1/admin/actions';
 
     private int $dataTableId;

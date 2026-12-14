@@ -80,7 +80,7 @@ final class ProfileServiceTest extends QaKernelTestCase
         $user = $this->user(QaBaselineFixture::QA_GUEST_EMAIL);
 
         $this->expectException(ServiceException::class);
-        $this->service->deleteAccount($user, 'qa-not-my-email@selfhelp.test');
+        $this->service->deleteAccount($user, 'qa-not-my-email@tpfwb.test');
     }
 
     /**

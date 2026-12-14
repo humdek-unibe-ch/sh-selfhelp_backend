@@ -57,7 +57,7 @@ final class PluginSignatureVerifierTest extends TestCase
         $verifier = new PluginSignatureVerifier(['humdek-2026-01' => $this->keyPair['publicKey']]);
 
         $this->expectException(PluginSignatureException::class);
-        $this->expectExceptionMessageMatches('/not in SELFHELP_PLUGIN_TRUSTED_KEYS/');
+        $this->expectExceptionMessageMatches('/not in TPFWB_PLUGIN_TRUSTED_KEYS/');
         $verifier->verify('official', 'rogue-key', $signature, $payload);
     }
 

@@ -36,7 +36,7 @@ trait InteractsWithQaBaseline
         $admin = $repo->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
         if (!$admin instanceof User) {
             self::fail(
-                'QA baseline fixture not loaded (qa.admin@selfhelp.test missing). '
+                'QA baseline fixture not loaded (qa.admin@tpfwb.test missing). '
                 . 'Run: composer test:reset-db'
             );
         }

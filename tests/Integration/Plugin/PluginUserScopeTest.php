@@ -100,19 +100,19 @@ final class PluginUserScopeTest extends QaKernelTestCase
         $access->grantGroupAccess($splitUpdate, $this->granted, DataAccessSecurityService::PERMISSION_UPDATE);
 
         $this->callers = [
-            'therapist' => (int) $users->createUser('qa.p12.scope.therapist@selfhelp.test', 'QA Therapist', roles: [$therapistRole])->getId(),
-            'viewer' => (int) $users->createUser('qa.p12.scope.viewer@selfhelp.test', 'QA Viewer', roles: [$viewerRole])->getId(),
-            'clerk' => (int) $users->createUser('qa.p12.scope.clerk@selfhelp.test', 'QA Clerk', roles: [$clerkRole])->getId(),
-            'split' => (int) $users->createUser('qa.p12.scope.split@selfhelp.test', 'QA Split', roles: [$splitRead, $splitUpdate])->getId(),
-            'other' => (int) $users->createUser('qa.p12.scope.other@selfhelp.test', 'QA Other')->getId(),
+            'therapist' => (int) $users->createUser('qa.p12.scope.therapist@tpfwb.test', 'QA Therapist', roles: [$therapistRole])->getId(),
+            'viewer' => (int) $users->createUser('qa.p12.scope.viewer@tpfwb.test', 'QA Viewer', roles: [$viewerRole])->getId(),
+            'clerk' => (int) $users->createUser('qa.p12.scope.clerk@tpfwb.test', 'QA Clerk', roles: [$clerkRole])->getId(),
+            'split' => (int) $users->createUser('qa.p12.scope.split@tpfwb.test', 'QA Split', roles: [$splitRead, $splitUpdate])->getId(),
+            'other' => (int) $users->createUser('qa.p12.scope.other@tpfwb.test', 'QA Other')->getId(),
         ];
 
         $this->people = [
-            'p1' => (int) $users->createUser('qa.p12.scope.p1@selfhelp.test', 'QA P1', [$granted])->getId(),
-            'p2' => (int) $users->createUser('qa.p12.scope.p2@selfhelp.test', 'QA P2', [$granted])->getId(),
-            'p3' => (int) $users->createUser('qa.p12.scope.p3@selfhelp.test', 'QA P3', [$other])->getId(),
-            'p4' => (int) $users->createUser('qa.p12.scope.p4@selfhelp.test', 'QA P4', [$granted, $other])->getId(),
-            'loner' => (int) $users->createUser('qa.p12.scope.loner@selfhelp.test', 'QA Loner')->getId(),
+            'p1' => (int) $users->createUser('qa.p12.scope.p1@tpfwb.test', 'QA P1', [$granted])->getId(),
+            'p2' => (int) $users->createUser('qa.p12.scope.p2@tpfwb.test', 'QA P2', [$granted])->getId(),
+            'p3' => (int) $users->createUser('qa.p12.scope.p3@tpfwb.test', 'QA P3', [$other])->getId(),
+            'p4' => (int) $users->createUser('qa.p12.scope.p4@tpfwb.test', 'QA P4', [$granted, $other])->getId(),
+            'loner' => (int) $users->createUser('qa.p12.scope.loner@tpfwb.test', 'QA Loner')->getId(),
         ];
     }
 

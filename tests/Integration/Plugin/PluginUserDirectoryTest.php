@@ -45,13 +45,13 @@ final class PluginUserDirectoryTest extends QaKernelTestCase
         $roles = new RoleFactory($this->em);
         $readerRole = $roles->grantPermission($roles->createRole('qa_p34_user_reader'), 'admin.user.read');
 
-        $this->author = (int) $users->createUser('qa.p34.author@selfhelp.test', 'QA P34 Author')->getId();
-        $nameless = $users->createUser('qa.p34.nameless@selfhelp.test', 'QA P34 Nameless');
+        $this->author = (int) $users->createUser('qa.p34.author@tpfwb.test', 'QA P34 Author')->getId();
+        $nameless = $users->createUser('qa.p34.nameless@tpfwb.test', 'QA P34 Nameless');
         $nameless->setName(null);
         $this->em->flush();
         $this->nameless = (int) $nameless->getId();
-        $this->reader = (int) $users->createUser('qa.p34.reader@selfhelp.test', 'QA P34 Reader', roles: [$readerRole])->getId();
-        $this->outsider = (int) $users->createUser('qa.p34.outsider@selfhelp.test', 'QA P34 Outsider')->getId();
+        $this->reader = (int) $users->createUser('qa.p34.reader@tpfwb.test', 'QA P34 Reader', roles: [$readerRole])->getId();
+        $this->outsider = (int) $users->createUser('qa.p34.outsider@tpfwb.test', 'QA P34 Outsider')->getId();
 
         $admin = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
         self::assertInstanceOf(User::class, $admin);
@@ -69,7 +69,7 @@ final class PluginUserDirectoryTest extends QaKernelTestCase
         $this->signInAs($this->reader);
 
         self::assertSame(
-            [$this->author => ['id' => $this->author, 'name' => 'QA P34 Author', 'email' => 'qa.p34.author@selfhelp.test']],
+            [$this->author => ['id' => $this->author, 'name' => 'QA P34 Author', 'email' => 'qa.p34.author@tpfwb.test']],
             $this->directory->describe([$this->author]),
         );
     }
@@ -78,7 +78,7 @@ final class PluginUserDirectoryTest extends QaKernelTestCase
     {
         $this->signInAs($this->adminId);
 
-        self::assertSame('qa.p34.author@selfhelp.test', $this->directory->describe([$this->author])[$this->author]['email'] ?? null);
+        self::assertSame('qa.p34.author@tpfwb.test', $this->directory->describe([$this->author])[$this->author]['email'] ?? null);
     }
 
     public function testACallerWithoutTheUserReadPermissionGetsTheNameButNoEmail(): void

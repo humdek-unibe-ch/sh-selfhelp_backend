@@ -31,7 +31,7 @@ final class PasswordResetServiceTest extends TestCase
     public function testResetPasswordSendsPasswordChangedEmail(): void
     {
         $user = new User();
-        $user->setEmail('qa.user@selfhelp.test');
+        $user->setEmail('qa.user@tpfwb.test');
         $user->setName('QA User');
         // Reset uses the dedicated recovery fields, not the validation token.
         $user->setPasswordResetToken('token-123');
@@ -75,13 +75,13 @@ final class PasswordResetServiceTest extends TestCase
                     'user_name' => 'QA User',
                     'platform_url' => 'http://localhost:3000/',
                 ],
-                ['recipient_emails' => 'qa.user@selfhelp.test'],
+                ['recipient_emails' => 'qa.user@tpfwb.test'],
                 'de-CH'
             )
             ->willReturn([
                 'subject' => 'Password changed',
                 'body' => 'Body',
-                'recipient_emails' => 'qa.user@selfhelp.test',
+                'recipient_emails' => 'qa.user@tpfwb.test',
             ]);
 
         $jobScheduler = $this->createMock(JobSchedulerService::class);
@@ -91,7 +91,7 @@ final class PasswordResetServiceTest extends TestCase
                 [
                     'subject' => 'Password changed',
                     'body' => 'Body',
-                    'recipient_emails' => 'qa.user@selfhelp.test',
+                    'recipient_emails' => 'qa.user@tpfwb.test',
                 ],
                 $this->isInstanceOf(\DateTime::class),
                 42

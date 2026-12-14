@@ -22,7 +22,7 @@ final class CacheCountersRedisTest extends QaKernelTestCase
 {
     public function testOverlappingIncrementsFromFourProcessesAreNotLost(): void
     {
-        $prefixParam = self::getContainer()->getParameter('selfhelp.cache_counters.prefix');
+        $prefixParam = self::getContainer()->getParameter('tpfwb.cache_counters.prefix');
         self::assertIsString($prefixParam);
         $prefix = $prefixParam;
         $key = 'qa_dbf_counter';

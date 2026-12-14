@@ -15,8 +15,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * `security.requestHeaders` (plugin API 0.4.0): the headers a plugin lets through CORS. Only plugin headers of the
- * form `X-...`, never a core or forwarding header, and only for a plugin that targets 0.4.0. Real validator and
+ * `security.requestHeaders` (plugin API 0.1.0): the headers a plugin lets through CORS. Only plugin headers of the
+ * form `X-...`, never a core or forwarding header, and only for a plugin that targets 0.1.0. Real validator and
  * canonical schema, DB-free.
  */
 final class PluginManifestValidatorRequestHeadersTest extends TestCase
@@ -38,9 +38,9 @@ final class PluginManifestValidatorRequestHeadersTest extends TestCase
 
     public function testAnOlderPluginApiCannotDeclareIt(): void
     {
-        $errors = $this->validator->validate($this->manifest(['X-SurveyJs-Guest-Key'], '0.3.0'));
+        $errors = $this->validator->validate($this->manifest(['X-SurveyJs-Guest-Key'], '0.0.1'));
 
-        self::assertSame(['[security.requestHeaders] needs pluginApiVersion 0.4.0 or newer (the manifest declares 0.3.0).'], $errors);
+        self::assertSame(['[security.requestHeaders] needs pluginApiVersion 0.1.0 or newer (the manifest declares 0.0.1).'], $errors);
     }
 
     /** @return iterable<string, array{string}> */
@@ -80,14 +80,14 @@ final class PluginManifestValidatorRequestHeadersTest extends TestCase
      * @param list<string> $headers
      * @return array<string, mixed>
      */
-    private function manifest(array $headers, string $apiVersion = '0.4.0'): array
+    private function manifest(array $headers, string $apiVersion = '0.1.0'): array
     {
         return [
             'id' => 'qa-headers-probe',
             'name' => 'QA Headers Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => $apiVersion,
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => [], 'requestHeaders' => $headers],
         ];
     }

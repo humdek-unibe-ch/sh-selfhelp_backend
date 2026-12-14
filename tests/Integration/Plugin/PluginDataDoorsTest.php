@@ -102,7 +102,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
 
     public function testARecordWithoutOwnerIsRefusedWhileSomebodyIsSignedIn(): void
     {
-        $this->signInAs($this->createUser('qa.p31.signed@selfhelp.test'));
+        $this->signInAs($this->createUser('qa.p31.signed@tpfwb.test'));
 
         $this->expectException(\InvalidArgumentException::class);
         $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'not a visitor']);
@@ -110,7 +110,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
 
     public function testAVisitorWriteCannotChangeAUsersRecord(): void
     {
-        $owner = $this->createUser('qa.p31.owner@selfhelp.test');
+        $owner = $this->createUser('qa.p31.owner@tpfwb.test');
         $this->signInAs($owner);
         $recordId = $this->writer->saveFor(self::PLUGIN, $owner, $owner, self::TABLE, ['answer' => 'mine']);
         $this->signInAs(null);
@@ -127,7 +127,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
     public function testAVisitorWhoSignsInTakesTheirRecordOver(): void
     {
         $recordId = $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'as a visitor']);
-        $user = $this->createUser('qa.p31.takeover@selfhelp.test');
+        $user = $this->createUser('qa.p31.takeover@tpfwb.test');
         $this->signInAs($user);
 
         $this->writer->saveFor(self::PLUGIN, $user, $user, self::TABLE, ['answer' => 'signed in now'], recordId: $recordId);
@@ -139,7 +139,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
     public function testOnlyTheUserItWillBelongToTakesAVisitorsRecordOver(): void
     {
         $recordId = $this->writer->saveWithoutOwner(self::PLUGIN, self::TABLE, ['answer' => 'as a visitor']);
-        $user = $this->createUser('qa.p31.someone@selfhelp.test');
+        $user = $this->createUser('qa.p31.someone@tpfwb.test');
         $this->signInAs($user);
 
         $this->expectException(ServiceException::class);
@@ -164,8 +164,8 @@ final class PluginDataDoorsTest extends QaKernelTestCase
 
     public function testASignedInUserDeletesAsThemselvesButNotAsSomebodyElse(): void
     {
-        $owner = $this->createUser('qa.p31.deleter@selfhelp.test');
-        $other = $this->createUser('qa.p31.bystander@selfhelp.test');
+        $owner = $this->createUser('qa.p31.deleter@tpfwb.test');
+        $other = $this->createUser('qa.p31.bystander@tpfwb.test');
         $this->signInAs($owner);
         $recordId = $this->writer->saveFor(self::PLUGIN, $owner, $owner, self::TABLE, ['answer' => 'mine']);
         $tableId = (int) $this->tables->findId(self::PLUGIN, self::TABLE);
@@ -234,8 +234,8 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         $access->grantResourceAccess($editors, QaItemPluginFixture::TYPE_CODE, 7, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
         $readers = $access->createRole('qa_p31_item_readers');
         $access->grantResourceAccess($readers, QaItemPluginFixture::TYPE_CODE, 7, DataAccessSecurityService::PERMISSION_READ);
-        $member = $this->createUser('qa.p31.editor@selfhelp.test', $editors);
-        $reader = $this->createUser('qa.p31.reader@selfhelp.test', $readers);
+        $member = $this->createUser('qa.p31.editor@tpfwb.test', $editors);
+        $reader = $this->createUser('qa.p31.reader@tpfwb.test', $readers);
 
         $tableId = $this->tables->ensure(self::PLUGIN, self::TABLE, self::DISPLAY_NAME, QaItemPluginFixture::TYPE_CODE, 7);
 
@@ -253,7 +253,7 @@ final class PluginDataDoorsTest extends QaKernelTestCase
         $access = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $role = $access->createRole('qa_p31_table_view_update');
         $access->grantResourceAccess($role, LookupService::RESOURCE_TYPES_DATA_TABLE, $tableId, DataAccessSecurityService::PERMISSION_READ | DataAccessSecurityService::PERMISSION_UPDATE);
-        $user = $this->createUser('qa.p31.partial@selfhelp.test', $role);
+        $user = $this->createUser('qa.p31.partial@tpfwb.test', $role);
 
         self::assertSame(
             ['can_view' => true, 'can_update' => true, 'can_delete' => false],

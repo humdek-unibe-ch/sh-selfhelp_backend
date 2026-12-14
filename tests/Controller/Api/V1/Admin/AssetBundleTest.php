@@ -271,7 +271,7 @@ final class AssetBundleTest extends QaWebTestCase
 
     public function testAnOversizedManifestIsRefused(): void
     {
-        $manifest = (string) json_encode(['format' => 'selfhelp/asset-bundle', 'version' => '3.0', 'assets' => [], 'padding' => str_repeat('x', AssetExportImportService::MAX_MANIFEST_BYTES)]);
+        $manifest = (string) json_encode(['format' => 'tpfwb/asset-bundle', 'version' => '3.0', 'assets' => [], 'padding' => str_repeat('x', AssetExportImportService::MAX_MANIFEST_BYTES)]);
 
         $envelope = $this->importRaw($this->zipOf(['manifest.json' => $manifest]));
 
@@ -284,9 +284,9 @@ final class AssetBundleTest extends QaWebTestCase
         $cases = [
             'no manifest' => [$this->zipOf(['files/x' => 'x']), 'missing manifest.json'],
             'a manifest that is not JSON' => [$this->zipOf(['manifest.json' => 'not json']), 'not valid JSON'],
-            'another bundle format' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'selfhelp/other', 'version' => '3.0', 'assets' => []])]), 'bundle_format'],
-            'a version 2.0 manifest (the old keys)' => [$this->zipOf(['manifest.json' => (string) json_encode(['bundle_type' => 'selfhelp/asset-bundle', 'bundle_version' => '2.0', 'assets' => []])]), 'bundle_format'],
-            'an old bundle version' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'selfhelp/asset-bundle', 'version' => '2.0', 'assets' => []])]), 'bundle_version'],
+            'another bundle format' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'tpfwb/other', 'version' => '3.0', 'assets' => []])]), 'bundle_format'],
+            'a version 2.0 manifest (the old keys)' => [$this->zipOf(['manifest.json' => (string) json_encode(['bundle_type' => 'tpfwb/asset-bundle', 'bundle_version' => '2.0', 'assets' => []])]), 'bundle_format'],
+            'an old bundle version' => [$this->zipOf(['manifest.json' => (string) json_encode(['format' => 'tpfwb/asset-bundle', 'version' => '2.0', 'assets' => []])]), 'bundle_version'],
         ];
 
         foreach ($cases as $case => [$zip, $expected]) {
@@ -310,7 +310,7 @@ final class AssetBundleTest extends QaWebTestCase
         $zip = $this->export([$this->asInt($asset['id'])]);
 
         $manifest = $this->manifest($zip);
-        self::assertSame('selfhelp/asset-bundle', $manifest['format']);
+        self::assertSame('tpfwb/asset-bundle', $manifest['format']);
         self::assertSame('3.0', $manifest['version']);
         self::assertIsString($manifest['exported_at']);
         self::assertIsString($manifest['core_version']);

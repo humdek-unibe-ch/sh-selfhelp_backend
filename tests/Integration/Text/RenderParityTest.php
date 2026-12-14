@@ -42,7 +42,7 @@ use PHPUnit\Framework\Attributes\Group;
  *    it) in a fixed order, because the text is a member of the item wherever the encoder put it.
  *
  * Nothing else is normalized: every other text, property, setting and structure of every section must be identical.
- * The settings page `sh-mobile-config` is in the baseline as it renders after part 3: the page stays without fields (its
+ * The settings page `tpfwb-mobile-config` is in the baseline as it renders after part 3: the page stays without fields (its
  * texts are system texts), so it renders no title, no description and no sections in every language.
  */
 #[Group('text-store')]

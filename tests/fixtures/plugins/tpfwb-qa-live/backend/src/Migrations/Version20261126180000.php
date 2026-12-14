@@ -19,7 +19,7 @@ final class Version20261126180000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Create qa_live_items for sh2-qa-live test plugin';
+        return 'Create qa_live_items for tpfwb-qa-live test plugin';
     }
 
     public function up(Schema $schema): void

@@ -74,9 +74,9 @@ final class AssetJobAttachmentVersionTest extends QaWebTestCase
         $jobId = $this->service(JobSchedulerService::class)->scheduleDirectEmailJob(
             [
                 'subject' => 'qa asset attachment version',
-                'from_email' => 'qa_from@selfhelp.test',
+                'from_email' => 'qa_from@tpfwb.test',
                 'from_name' => 'QA',
-                'recipient_emails' => ['qa_to@selfhelp.test'],
+                'recipient_emails' => ['qa_to@tpfwb.test'],
                 'body' => 'qa body',
                 'is_html' => false,
                 'attachments' => [['filename' => 'qa-job-attachment.png', 'path' => $assetUrl]],

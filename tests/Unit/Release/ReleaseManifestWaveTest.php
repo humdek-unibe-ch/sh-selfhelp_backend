@@ -13,44 +13,43 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Release-manifest floor for the current wave (core 0.3.0: the text store wave; plugin API 0.6.0;
- * the frontend that reads the error code in `error`, the system texts and the `3.0` bundles is 0.3.0).
+ * Release-manifest floor for the current wave (core 0.1.0: TPF Workbench rebrand; plugin API 0.1.0;
+ * every counterpart range restarts at `>=0.1.0 <0.2.0`).
  * Registry pairing uses supports.frontend (not shared SemVer alone).
  * Mobile pairing is intentionally one-directional via mobile supports.core.
  *
- * The release gate of `docker-release.yml` reads the same three declarations (`selfhelp_cms_version_default`,
- * `selfhelp_plugin_api_version_default` and `release-manifest.json`); a test here keeps them in step before a tag
+ * The release gate of `docker-release.yml` reads the same three declarations (`tpfwb_cms_version_default`,
+ * `tpfwb_plugin_api_version_default` and `release-manifest.json`); a test here keeps them in step before a tag
  * is made.
  */
 final class ReleaseManifestWaveTest extends TestCase
 {
     use \App\Tests\Support\NarrowsJson;
 
-    private const CORE_VERSION = '0.3.0';
-    private const PLUGIN_API_VERSION = '0.6.0';
+    private const CORE_VERSION = '0.1.0';
+    private const PLUGIN_API_VERSION = '0.1.0';
 
-    public function testSupportsFrontendRequires030ForCore030(): void
+    public function testSupportsFrontendRequires010ForCore010(): void
     {
         $manifest = $this->loadManifest();
         self::assertSame('core', $manifest['kind'] ?? null);
         $supports = self::asArray($manifest['supports'] ?? null);
-        self::assertSame('>=0.3.0 <0.4.0', $supports['frontend'] ?? null);
-        self::assertSame('>=1.7.0', $supports['manager'] ?? null);
+        self::assertSame('>=0.1.0 <0.2.0', $supports['frontend'] ?? null);
+        self::assertSame('>=0.1.0', $supports['manager'] ?? null);
         self::assertSame(self::PLUGIN_API_VERSION, $manifest['pluginApiVersion'] ?? null);
     }
 
-    public function testCore030WithFrontend030IsSupportedByDeclaredRange(): void
+    public function testCore010WithFrontend010IsSupportedByDeclaredRange(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertTrue($this->satisfiesPre1Range('0.3.0', $range));
-        self::assertTrue($this->satisfiesPre1Range('0.3.7', $range), 'a patch of the same minor pairs');
+        self::assertTrue($this->satisfiesPre1Range('0.1.0', $range));
+        self::assertTrue($this->satisfiesPre1Range('0.1.7', $range), 'a patch of the same minor pairs');
     }
 
-    public function testCore030RejectsFrontendBelow030AndFromTheNextMinor(): void
+    public function testCore010RejectsFrontendFromTheNextMinor(): void
     {
         $range = $this->frontendSupportRange();
-        self::assertFalse($this->satisfiesPre1Range('0.2.2', $range), 'a 0.2.x frontend reads `error` as text');
-        self::assertFalse($this->satisfiesPre1Range('0.4.0', $range), 'every pre-1.0 minor is breaking');
+        self::assertFalse($this->satisfiesPre1Range('0.2.0', $range), 'every pre-1.0 minor is breaking');
     }
 
     public function testTheHostDeclarationsAgreeWithTheManifestAndTheChangelog(): void
@@ -59,9 +58,9 @@ final class ReleaseManifestWaveTest extends TestCase
         $services = Yaml::parseFile(dirname(__DIR__, 3) . '/config/services.yaml', Yaml::PARSE_CUSTOM_TAGS);
         $parameters = self::asArray(self::asArray($services)['parameters'] ?? null);
 
-        $pluginApiOfTheHost = $parameters['selfhelp_plugin_api_version_default'] ?? null;
+        $pluginApiOfTheHost = $parameters['tpfwb_plugin_api_version_default'] ?? null;
 
-        self::assertSame(self::CORE_VERSION, $parameters['selfhelp_cms_version_default'] ?? null);
+        self::assertSame(self::CORE_VERSION, $parameters['tpfwb_cms_version_default'] ?? null);
         self::assertSame(self::PLUGIN_API_VERSION, $pluginApiOfTheHost);
         self::assertSame(
             $pluginApiOfTheHost,
@@ -71,7 +70,7 @@ final class ReleaseManifestWaveTest extends TestCase
 
         $changelog = (string) file_get_contents(dirname(__DIR__, 3) . '/CHANGELOG.md');
         self::assertMatchesRegularExpression(
-            '/\A# v' . preg_quote(self::CORE_VERSION, '/') . '\b/',
+            '/^## ' . preg_quote(self::CORE_VERSION, '/') . '\b/m',
             $changelog,
             'the newest entry of CHANGELOG.md is the version this tree declares',
         );

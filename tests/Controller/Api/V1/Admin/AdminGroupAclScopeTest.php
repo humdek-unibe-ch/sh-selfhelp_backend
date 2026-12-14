@@ -37,7 +37,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[TestGroup('security')]
 final class AdminGroupAclScopeTest extends QaWebTestCase
 {
-    private const CALLER_EMAIL = 'qa.group.acl.scoped@selfhelp.test';
+    private const CALLER_EMAIL = 'qa.group.acl.scoped@tpfwb.test';
     private const GROUPS_URI = '/cms-api/v1/admin/groups';
 
     private int $groupGId;

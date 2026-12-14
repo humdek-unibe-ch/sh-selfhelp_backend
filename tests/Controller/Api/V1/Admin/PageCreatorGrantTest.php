@@ -31,7 +31,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 #[PhpUnitGroup('security')]
 final class PageCreatorGrantTest extends QaWebTestCase
 {
-    private const CREATOR_EMAIL = 'qa.page.creator@selfhelp.test';
+    private const CREATOR_EMAIL = 'qa.page.creator@tpfwb.test';
     private const CREATOR_ROLE = 'qa_page_creator_role';
     private const READER_ROLE = 'qa_page_reader_role';
 

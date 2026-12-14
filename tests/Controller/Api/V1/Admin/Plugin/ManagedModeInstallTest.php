@@ -23,9 +23,9 @@ use Symfony\Component\HttpFoundation\Response;
  * environment ({@see \App\Plugin\Lifecycle\InstallModeResolver} refuses the
  * inline `development` mode unless `APP_ENV=dev`). In managed mode the admin
  * API only *records* a `plugin_operations` row and dispatches the worker
- * message; a CLI/CI worker (`selfhelp:plugin:run-operation`) later runs
+ * message; a CLI/CI worker (`tpfwb:plugin:run-operation`) later runs
  * composer + Doctrine migrations and calls `PluginInstaller::finalize()`,
- * which writes `selfhelp.plugins.lock.json` + `config/selfhelp_plugin_bundles.php`
+ * which writes `tpfwb.plugins.lock.json` + `config/tpfwb_plugin_bundles.php`
  * to disk. Those writes are non-transactional and would pollute the working
  * tree, so finalize is deliberately a deployment step and is NOT exercised
  * inside the WebTestCase DB transaction. The automated coverage here proves
@@ -41,7 +41,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * ## Environment expectations
  *
- *   - Signature: the test relaxes `SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false`
+ *   - Signature: the test relaxes `TPFWB_PLUGIN_REQUIRE_SIGNATURE=false`
  *     for its own duration so the unsigned `untrusted` fixture installs (the
  *     verifier's documented dev/test opt-out). Production stays strict=true.
  *   - Lock: the test env uses an in-process `flock` store. Because finalize
@@ -52,7 +52,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ManagedModeInstallTest extends BaseControllerTest
 {
-    private const TEST_PLUGIN_ID = 'sh2-shp-plugin-doctor-test';
+    private const TEST_PLUGIN_ID = 'tpfwb-pl-plugin-doctor-test';
     private const TEST_PLUGIN_VERSION = '1.0.0';
 
     private ?string $previousRequireSignature = null;
@@ -70,8 +70,8 @@ class ManagedModeInstallTest extends BaseControllerTest
         // Track the CMS's own SDK version and the core minor it runs (pre-1.0 every
         // minor is breaking, so `>=X.Y.0 <X.(Y+1).0`), so the fixture never drifts
         // out of compatibility when the host bumps either value.
-        $sdkVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.plugin_api_version'));
-        $coreVersion = $this->coerceString(self::getContainer()->getParameter('selfhelp.cms_version'));
+        $sdkVersion = $this->coerceString(self::getContainer()->getParameter('tpfwb.plugin_api_version'));
+        $coreVersion = $this->coerceString(self::getContainer()->getParameter('tpfwb.cms_version'));
         if (preg_match('/^(\d+)\.(\d+)\./', $coreVersion, $core) !== 1) {
             self::fail('The core version is not semver: ' . $coreVersion);
         }
@@ -84,11 +84,11 @@ class ManagedModeInstallTest extends BaseControllerTest
             'pluginApiVersion' => $sdkVersion,
             'description' => 'Synthetic plugin used only by the install integration test.',
             'author' => [
-                'name' => 'SelfHelp Test Harness',
+                'name' => 'TPF Workbench Test Harness',
             ],
             'license' => 'MPL-2.0',
             'compatibility' => [
-                'selfhelp' => $coreRange,
+                'tpfwb' => $coreRange,
             ],
             'frontend' => [
                 'runtime' => [
@@ -111,10 +111,10 @@ class ManagedModeInstallTest extends BaseControllerTest
         // managed dispatch is reachable without signing infrastructure. This is
         // the verifier's documented dev/test opt-out and does NOT change
         // production behaviour (the default stays strict=true).
-        $this->previousRequireSignature = getenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE') ?: null;
-        putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE=false');
-        $_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
-        $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
+        $this->previousRequireSignature = getenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE') ?: null;
+        putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE=false');
+        $_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
+        $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = 'false';
 
         parent::setUp();
         // Reuse one kernel/container per test so the flock lock acquired during
@@ -131,12 +131,12 @@ class ManagedModeInstallTest extends BaseControllerTest
         $this->releaseOperationLock();
 
         if ($this->previousRequireSignature === null) {
-            putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE');
-            unset($_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'], $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE']);
+            putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE');
+            unset($_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'], $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE']);
         } else {
-            putenv('SELFHELP_PLUGIN_REQUIRE_SIGNATURE=' . $this->previousRequireSignature);
-            $_ENV['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
-            $_SERVER['SELFHELP_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
+            putenv('TPFWB_PLUGIN_REQUIRE_SIGNATURE=' . $this->previousRequireSignature);
+            $_ENV['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
+            $_SERVER['TPFWB_PLUGIN_REQUIRE_SIGNATURE'] = $this->previousRequireSignature;
         }
 
         parent::tearDown();

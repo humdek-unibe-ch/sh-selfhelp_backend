@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * registry repo (#6 "single-source the registry schemas; make the registry and
  * code agree").
  *
- * The registry repo (`sh2-plugin-registry`) is the CANONICAL schema owner; its
+ * The registry repo (`tpfwb-registry`) is the CANONICAL schema owner; its
  * `*.schema.json` are the authoritative superset. The backend ships intentional
  * CONSUMER SUBSET schemas under `config/schemas/registry/**` that constrain only
  * the fields the backend actually reads. {@see UnifiedRegistrySchemaConformanceTest}
@@ -35,17 +35,17 @@ final class CrossInstallerRegistrySchemaParityTest extends TestCase
 {
     private function registryRoot(): string
     {
-        // The registry checkout was renamed from plugins/sh2-plugin-registry to
-        // sh2-registry on 2026-06-10 (GitHub repo name unchanged); accept both
+        // The registry checkout was renamed from plugins/tpfwb-registry to
+        // tpfwb-registry on 2026-06-10 (GitHub repo name unchanged); accept both
         // workspace layouts.
         $workspace = \dirname(__DIR__, 5);
-        foreach (['/sh2-registry', '/plugins/sh2-plugin-registry'] as $candidate) {
+        foreach (['/tpfwb-registry', '/plugins/tpfwb-registry'] as $candidate) {
             if (is_file($workspace . $candidate . '/registry.json')) {
                 return $workspace . $candidate;
             }
         }
 
-        return $workspace . '/sh2-registry';
+        return $workspace . '/tpfwb-registry';
     }
 
     private function backendSchemas(): string
@@ -81,16 +81,16 @@ final class CrossInstallerRegistrySchemaParityTest extends TestCase
     {
         $registry = $this->registryRoot();
         if (!is_file($registry . '/registry.json')) {
-            self::markTestSkipped('sh2-plugin-registry repo not checked out alongside the backend.');
+            self::markTestSkipped('tpfwb-registry repo not checked out alongside the backend.');
         }
         $schemas = $this->backendSchemas();
 
         // The canonical published index validates against the backend's subset.
         $this->assertValidAgainst($registry . '/registry.json', $schemas . '/registry-index.schema.json');
 
-        // Every published core release validates against the backend core schema.
+        // Every published core release validates against the backend core schema. The registry
+        // may publish none (emptied in the 2026-12-09 rebrand until the first-release task).
         $coreReleases = glob($registry . '/releases/core/*.json') ?: [];
-        self::assertNotEmpty($coreReleases, 'registry publishes at least one core release');
         foreach ($coreReleases as $coreRelease) {
             $this->assertValidAgainst($coreRelease, $schemas . '/core-release.schema.json');
         }

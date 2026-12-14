@@ -29,7 +29,7 @@ final class ActionTemplateContextBuilderTest extends TestCase
     public function testRendersRecipientRecordAndSystemScopes(): void
     {
         $user = $this->createStub(User::class);
-        $user->method('getEmail')->willReturn('qa.user@selfhelp.test');
+        $user->method('getEmail')->willReturn('qa.user@tpfwb.test');
         $user->method('getName')->willReturn('QA User');
         $user->method('getUserName')->willReturn('qa_user');
 
@@ -38,15 +38,15 @@ final class ActionTemplateContextBuilderTest extends TestCase
             $user,
             'CODE-123',
             ['score' => '42'],
-            ['project_name' => 'SelfHelp'],
+            ['project_name' => 'TPF Workbench'],
         );
 
-        self::assertSame('qa.user@selfhelp.test', $builder->render('{{recipient.email}}', $context));
+        self::assertSame('qa.user@tpfwb.test', $builder->render('{{recipient.email}}', $context));
         self::assertSame('QA User', $builder->render('{{recipient.name}}', $context));
         self::assertSame('qa_user', $builder->render('{{recipient.user_name}}', $context));
         self::assertSame('CODE-123', $builder->render('{{recipient.code}}', $context));
         self::assertSame('Your score is 42', $builder->render('Your score is {{record.score}}', $context));
-        self::assertSame('Welcome to SelfHelp', $builder->render('Welcome to {{system.project_name}}', $context));
+        self::assertSame('Welcome to TPF Workbench', $builder->render('Welcome to {{system.project_name}}', $context));
     }
 
     public function testEmptyTemplateRendersEmpty(): void
@@ -72,7 +72,7 @@ final class ActionTemplateContextBuilderTest extends TestCase
         $builder = $this->builder();
 
         self::assertFalse($builder->hasLegacyPlaceholders('{{recipient.email}}'));
-        self::assertFalse($builder->hasLegacyPlaceholders('Contact us at qa.support@selfhelp.test'));
+        self::assertFalse($builder->hasLegacyPlaceholders('Contact us at qa.support@tpfwb.test'));
     }
 
     /**

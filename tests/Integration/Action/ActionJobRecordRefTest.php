@@ -192,7 +192,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => 'Reminder',
                 ActionConfig::BODY => 'Remind',
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ]];
@@ -223,7 +223,7 @@ final class ActionJobRecordRefTest extends QaKernelTestCase
                 ActionConfig::RECIPIENT => '{{recipient.email}}',
                 ActionConfig::SUBJECT => $subject,
                 ActionConfig::BODY => $body,
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ];

@@ -24,11 +24,11 @@ use Symfony\Component\HttpFoundation\Response;
 final class PageKindTest extends QaWebTestCase
 {
     private const SETTINGS_KEYWORDS = [
-        'sh-cms-preferences',
-        'sh-global-values',
-        'sh-global-css',
-        'sh-mail-config',
-        'sh-mobile-config',
+        'tpfwb-cms-preferences',
+        'tpfwb-global-values',
+        'tpfwb-global-css',
+        'tpfwb-mail-config',
+        'tpfwb-mobile-config',
     ];
 
     public function testSettingsAndSystemPagesRefuseDeleteAsAdmin(): void
@@ -37,7 +37,7 @@ final class PageKindTest extends QaWebTestCase
         $em = $this->service(EntityManagerInterface::class);
         $db = $em->getConnection();
 
-        foreach (['sh-mail-config', 'sh-cms-preferences'] as $keyword) {
+        foreach (['tpfwb-mail-config', 'tpfwb-cms-preferences'] as $keyword) {
             $pageId = self::coerceInt($db->fetchOne('SELECT id FROM pages WHERE keyword = :k AND deleted_at IS NULL', ['k' => $keyword]));
             self::assertGreaterThan(0, $pageId, "Missing settings page {$keyword}");
 
@@ -169,7 +169,7 @@ final class PageKindTest extends QaWebTestCase
         $contentId = self::coerceInt($content['id'] ?? null);
 
         $mailId = self::coerceInt($db->fetchOne(
-            "SELECT id FROM pages WHERE keyword = 'sh-mail-config' AND deleted_at IS NULL",
+            "SELECT id FROM pages WHERE keyword = 'tpfwb-mail-config' AND deleted_at IS NULL",
         ));
         self::assertGreaterThan(0, $mailId);
 
@@ -182,7 +182,7 @@ final class PageKindTest extends QaWebTestCase
 
         self::assertNotFalse(
             $db->fetchOne('SELECT id FROM pages WHERE id = :id AND deleted_at IS NULL', ['id' => $mailId]),
-            'sh-mail-config must stay live after a no-grant delete',
+            'tpfwb-mail-config must stay live after a no-grant delete',
         );
         self::assertNotFalse(
             $db->fetchOne('SELECT id FROM pages WHERE id = :id AND deleted_at IS NULL', ['id' => $contentId]),

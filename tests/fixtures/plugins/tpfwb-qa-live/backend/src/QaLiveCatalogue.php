@@ -12,7 +12,7 @@ namespace Humdek\QaLiveBundle;
 /** Manifest constants for the test-only QA live plugin (P10). */
 final class QaLiveCatalogue
 {
-    public const PLUGIN_ID = 'sh2-qa-live';
+    public const PLUGIN_ID = 'tpfwb-qa-live';
     public const VERSION = '1.0.0';
     public const TYPE_CODE = 'qa_live_item';
     public const STYLE = 'qa-live-item';

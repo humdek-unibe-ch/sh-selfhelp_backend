@@ -96,7 +96,7 @@ final class SuperuserFlagTest extends QaWebTestCase
         $em->persist($fake);
 
         $user = new User();
-        $user->setEmail('qa.fake.admin.' . bin2hex(random_bytes(3)) . '@selfhelp.test');
+        $user->setEmail('qa.fake.admin.' . bin2hex(random_bytes(3)) . '@tpfwb.test');
         $user->setName('Fake Admin');
         $user->setUserName('qa_fake_admin_' . bin2hex(random_bytes(3)));
         $user->setPassword('unused');

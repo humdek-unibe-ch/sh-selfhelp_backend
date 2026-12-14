@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Cross-implementation byte-equality contract. The fixture pair
  * `<case>.input.json` + `<case>.expected.txt` is also produced by
- * `sh2-plugin-registry/scripts/sign.mjs build-payload`. Both
+ * `tpfwb-registry/scripts/sign.mjs build-payload`. Both
  * implementations MUST emit exactly the bytes in `.expected.txt`,
  * otherwise the host can't verify what CI signed.
  */
@@ -58,7 +58,7 @@ final class SignedPayloadBuilderTest extends TestCase
         $input = [
             'pluginId' => 'humdek/example',
             'version' => '1.0.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'composer' => ['package' => 'humdek/example', 'version' => '1.0.0'],
             'checksums' => ['frontendEsm' => str_repeat('0', 64)],
             'runtime' => [

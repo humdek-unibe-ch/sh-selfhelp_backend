@@ -547,9 +547,9 @@ final class FormOnBehalfTest extends QaWebTestCase
         $grants->grantGroupAccess($role, (int) $managed->getId(), $groupBits);
 
         $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
-        $interviewer = $users->createUser('qa.ob.' . $prefix . '.interviewer@selfhelp.test', 'QA interviewer', [$this->subjectGroup()], [$role]);
-        $inside = $users->createUser('qa.ob.' . $prefix . '.inside@selfhelp.test', 'QA inside', [$managed]);
-        $outside = $users->createUser('qa.ob.' . $prefix . '.outside@selfhelp.test', 'QA outside', [$elsewhere]);
+        $interviewer = $users->createUser('qa.ob.' . $prefix . '.interviewer@tpfwb.test', 'QA interviewer', [$this->subjectGroup()], [$role]);
+        $inside = $users->createUser('qa.ob.' . $prefix . '.inside@tpfwb.test', 'QA inside', [$managed]);
+        $outside = $users->createUser('qa.ob.' . $prefix . '.outside@tpfwb.test', 'QA outside', [$elsewhere]);
         $grants->assignRoleToUser($interviewer, $role);
 
         return ['interviewer' => $interviewer, 'inside' => $inside, 'outside' => $outside];

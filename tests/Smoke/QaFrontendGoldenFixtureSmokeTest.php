@@ -40,7 +40,7 @@ use PHPUnit\Framework\Attributes\Group as TestGroup;
  *   - that child's CMS `name` is `qa_message` (the DOM `name` the spec fills);
  *   - the form carries a non-empty `alert_success` (what makes the spec's
  *     "Success" alert appear);
- *   - the seeded `subject` group — and therefore qa.user@selfhelp.test —
+ *   - the seeded `subject` group — and therefore qa.user@tpfwb.test —
  *     can both view (select) and submit (insert) the page.
  *
  * @group smoke

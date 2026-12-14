@@ -322,7 +322,7 @@ final class AdminResourceUsageControllerTest extends QaWebTestCase
         foreach ($pageGrants as $pageId => $bits) {
             $this->grants->grantPageAccess($role, $pageId, $bits);
         }
-        $email = $prefix . '@selfhelp.test';
+        $email = $prefix . '@tpfwb.test';
         $this->users->createUser($email, 'QA ' . $prefix, roles: [$role]);
         $this->service(DataAccessSecurityService::class)->invalidateUserPermissions(
             (int) $this->service(\Doctrine\ORM\EntityManagerInterface::class)

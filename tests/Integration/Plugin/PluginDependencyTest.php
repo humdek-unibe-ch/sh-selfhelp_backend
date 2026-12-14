@@ -470,7 +470,7 @@ final class PluginDependencyTest extends QaKernelTestCase
      */
     private function hostSdkVersion(): string
     {
-        $version = self::getContainer()->getParameter('selfhelp.plugin_api_version');
+        $version = self::getContainer()->getParameter('tpfwb.plugin_api_version');
         self::assertIsString($version);
 
         return $version;

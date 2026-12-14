@@ -16,7 +16,7 @@ use App\Plugin\Event\Domain\PluginDomainEventListenerInterface;
  * keeps every event it is handed, so a test can prove who gets which event and
  * when.
  *
- * `autoconfigure` tags it `selfhelp.plugin.domain_event_listener` (declared on
+ * `autoconfigure` tags it `tpfwb.plugin.domain_event_listener` (declared on
  * the interface), which puts it into the real
  * {@see \App\Plugin\Event\Domain\PluginDomainEventDispatcher}.
  */

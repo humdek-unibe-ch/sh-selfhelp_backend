@@ -15,9 +15,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Coverage for the canonical `selfhelp:safe-mode` command (plan §9 "Unified
+ * Coverage for the canonical `tpfwb:safe-mode` command (plan §9 "Unified
  * safe-mode"): it must be DI-wired, report the effective state (including the
- * `SELFHELP_DISABLE_PLUGINS` env hard switch), and refuse contradictory flags.
+ * `TPFWB_DISABLE_PLUGINS` env hard switch), and refuse contradictory flags.
  *
  * These assertions are deliberately side-effect-free: they exercise the status
  * (no-flag) path, the env-forced reporting branch, and the mutual-exclusion
@@ -37,7 +37,7 @@ final class SafeModeCommandTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        unset($_ENV['SELFHELP_DISABLE_PLUGINS'], $_SERVER['SELFHELP_DISABLE_PLUGINS']);
+        unset($_ENV['TPFWB_DISABLE_PLUGINS'], $_SERVER['TPFWB_DISABLE_PLUGINS']);
         parent::tearDown();
     }
 
@@ -46,7 +46,7 @@ final class SafeModeCommandTest extends KernelTestCase
      */
     private function runConsole(array $input = []): CommandTester
     {
-        $tester = new CommandTester($this->application->find('selfhelp:safe-mode'));
+        $tester = new CommandTester($this->application->find('tpfwb:safe-mode'));
         $tester->execute($input);
 
         return $tester;
@@ -54,7 +54,7 @@ final class SafeModeCommandTest extends KernelTestCase
 
     public function testStatusPathReportsStateWithoutMutating(): void
     {
-        unset($_ENV['SELFHELP_DISABLE_PLUGINS'], $_SERVER['SELFHELP_DISABLE_PLUGINS']);
+        unset($_ENV['TPFWB_DISABLE_PLUGINS'], $_SERVER['TPFWB_DISABLE_PLUGINS']);
 
         $tester = $this->runConsole();
 
@@ -64,14 +64,14 @@ final class SafeModeCommandTest extends KernelTestCase
 
     public function testStatusReportsEnvForcedSafeMode(): void
     {
-        $_ENV['SELFHELP_DISABLE_PLUGINS'] = 'true';
+        $_ENV['TPFWB_DISABLE_PLUGINS'] = 'true';
 
         $tester = $this->runConsole();
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         $output = $tester->getDisplay();
         self::assertStringContainsString('ENABLED', $output);
-        self::assertStringContainsString('forced by SELFHELP_DISABLE_PLUGINS', $output);
+        self::assertStringContainsString('forced by TPFWB_DISABLE_PLUGINS', $output);
     }
 
     public function testContradictoryFlagsAreRefusedBeforeAnyMutation(): void

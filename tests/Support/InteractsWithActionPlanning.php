@@ -171,7 +171,7 @@ trait InteractsWithActionPlanning
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
         );
-        $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@selfhelp.test', 'QA ' . $slug, $groups);
+        $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@tpfwb.test', 'QA ' . $slug, $groups);
         if ($test) {
             $user->setIsTest(true);
             $this->em->flush();
@@ -200,7 +200,7 @@ trait InteractsWithActionPlanning
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
         );
-        $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@selfhelp.test', 'QA ' . $slug, $groups, [$role]);
+        $user = $this->planningUsers->createUser('qa.plan.' . $slug . '@tpfwb.test', 'QA ' . $slug, $groups, [$role]);
 
         return ['user' => $user, 'role' => $role];
     }
@@ -306,7 +306,7 @@ trait InteractsWithActionPlanning
                 ActionConfig::RECIPIENT => $recipient,
                 ActionConfig::SUBJECT => $subject,
                 ActionConfig::BODY => $body,
-                ActionConfig::FROM_EMAIL => 'qa-noreply@selfhelp.test',
+                ActionConfig::FROM_EMAIL => 'qa-noreply@tpfwb.test',
                 ActionConfig::FROM_NAME => 'QA',
             ],
         ] + $extra;

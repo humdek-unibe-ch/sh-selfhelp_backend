@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Contract C14: a secret a plugin setting holds is encrypted with libsodium `secretbox`, the key is the
- * HKDF-SHA256 of `APP_SECRET` with the info string `selfhelp-plugin-settings`, and the stored text is
+ * HKDF-SHA256 of `APP_SECRET` with the info string `tpfwb-plugin-settings`, and the stored text is
  * `enc:v1:<base64 of nonce and ciphertext>`.
  *
  * The test pins the format (so a database written today stays readable), the round trip, and the promise that a
@@ -46,7 +46,7 @@ final class PluginSettingsCryptoTest extends TestCase
         // Open it with a key derived here, by the documented recipe, not by the class under test.
         $raw = base64_decode(substr($stored, strlen('enc:v1:')), true);
         self::assertIsString($raw);
-        $key = hash_hkdf('sha256', self::APP_SECRET, 32, 'selfhelp-plugin-settings');
+        $key = hash_hkdf('sha256', self::APP_SECRET, 32, 'tpfwb-plugin-settings');
         $nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
 
         self::assertSame('pinned', sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $nonce, $key));
@@ -54,7 +54,7 @@ final class PluginSettingsCryptoTest extends TestCase
 
     public function testAValueEncryptedByTheDocumentedRecipeIsReadBackByTheClass(): void
     {
-        $key = hash_hkdf('sha256', self::APP_SECRET, 32, 'selfhelp-plugin-settings');
+        $key = hash_hkdf('sha256', self::APP_SECRET, 32, 'tpfwb-plugin-settings');
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $stored = 'enc:v1:' . base64_encode($nonce . sodium_crypto_secretbox('written elsewhere', $nonce, $key));
 

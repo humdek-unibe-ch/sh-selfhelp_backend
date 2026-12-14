@@ -2,8 +2,8 @@
     "schemaVersion": "1.0.0",
     "keys": [
         {
-            "keyId": "selfhelp-dev-fixture",
-            "publicKey": "HH3Mgcihk2f+31RA45pLDhozMttxfZWjGihDwEhqbmE=",
+            "keyId": "tpfwb-dev-fixture",
+            "publicKey": "L2UYUYkqOnJyEVOY3Yr7689Wp4NvDE+slCfuK5jYHW8=",
             "algorithm": "ed25519",
             "status": "active"
         }

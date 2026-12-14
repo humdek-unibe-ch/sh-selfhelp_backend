@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The manifest keys that plugin API 0.2.0 added (contracts C2, C22, C24 and
+ * The manifest keys that plugin API 0.1.0 (rebrand floor) carries (contracts C2, C22, C24 and
  * C25): `styles[].resourceFields`, `cacheCategories`, the new `scheduledJobs`
  * keys, `settings`, `rateLimits`, `jsonLogicOperations`, `listens` and
  * `recurringJobs`. Runs on the real validator and the canonical schema,
@@ -40,14 +40,14 @@ final class PluginManifestValidatorHooksTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function manifest(string $apiVersion = '0.2.0'): array
+    private function manifest(string $apiVersion = '0.1.0'): array
     {
         return [
             'id' => 'qa-hooks-probe',
             'name' => 'QA Hooks Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => $apiVersion,
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => ['frontendStyles', 'scheduledJobs', 'lookupExtend']],
             'lookups' => ['extends' => [[
                 'typeCode' => 'resourceTypes',
@@ -277,15 +277,16 @@ final class PluginManifestValidatorHooksTest extends TestCase
     }
 
     /**
-     * Every new key, with pluginApiVersion 0.1.0, is refused and named.
+     * Every new key, with pluginApiVersion below the floor (0.0.1), is refused and named.
+     * Plugin API 0.1.0 contains every hook (rebrand restart).
      */
     #[DataProvider('keysThatNeedApi02')]
-    public function testNewKeyWithApi010IsRefused(string $path): void
+    public function testNewKeyWithApiBelowFloorIsRefused(string $path): void
     {
-        $errors = $this->validator->validate($this->manifest('0.1.0'));
+        $errors = $this->validator->validate($this->manifest('0.0.1'));
 
         self::assertContains(
-            sprintf('[%s] needs pluginApiVersion 0.2.0 or newer (the manifest declares 0.1.0).', $path),
+            sprintf('[%s] needs pluginApiVersion 0.1.0 or newer (the manifest declares 0.0.1).', $path),
             $errors,
         );
     }
@@ -297,7 +298,7 @@ final class PluginManifestValidatorHooksTest extends TestCase
             'name' => 'QA Old Plugin',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => ['scheduledJobs']],
             'scheduledJobs' => [['type' => 'qa_old', 'description' => 'Old job', 'capability' => 'scheduledJobs']],
         ];

@@ -52,7 +52,7 @@ final class AclRepositoryKindFlagsTest extends QaWebTestCase
 
     public function testUserAndAdminAclRowsCarryBothKindFlags(): void
     {
-        $settings = $this->pageByKeyword('sh-cms-preferences');
+        $settings = $this->pageByKeyword('tpfwb-cms-preferences');
         $system = $this->pageByKeyword('login');
         $content = $this->pages->createPage('qa_acl_kind_flags_content', openAccess: false);
 
@@ -90,7 +90,7 @@ final class AclRepositoryKindFlagsTest extends QaWebTestCase
         $listed = $this->flattenKeywords(array_values($data));
         self::assertContains('login', $listed);
         self::assertContains('qa_acl_kind_flags_content', $listed);
-        self::assertNotContains('sh-cms-preferences', $listed, 'Settings pages stay out of the public page list');
+        self::assertNotContains('tpfwb-cms-preferences', $listed, 'Settings pages stay out of the public page list');
     }
 
     /**
@@ -98,9 +98,9 @@ final class AclRepositoryKindFlagsTest extends QaWebTestCase
      */
     private function assertKindFlags(array $byKeyword, string $path): void
     {
-        self::assertArrayHasKey('sh-cms-preferences', $byKeyword, "{$path}: settings page row missing");
-        self::assertSame(1, $this->flag($byKeyword['sh-cms-preferences'], 'is_settings'), "{$path}: settings is_settings");
-        self::assertSame(0, $this->flag($byKeyword['sh-cms-preferences'], 'is_system'), "{$path}: settings is_system");
+        self::assertArrayHasKey('tpfwb-cms-preferences', $byKeyword, "{$path}: settings page row missing");
+        self::assertSame(1, $this->flag($byKeyword['tpfwb-cms-preferences'], 'is_settings'), "{$path}: settings is_settings");
+        self::assertSame(0, $this->flag($byKeyword['tpfwb-cms-preferences'], 'is_system'), "{$path}: settings is_system");
 
         self::assertArrayHasKey('login', $byKeyword, "{$path}: system page row missing");
         self::assertSame(1, $this->flag($byKeyword['login'], 'is_system'), "{$path}: login is_system");

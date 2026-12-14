@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The manifest keys of plugin API 0.6.0: `texts` and `settings[].translatable`. A translatable setting is a string
+ * The manifest keys of plugin API 0.1.0: `texts` and `settings[].translatable`. A translatable setting is a string
  * with an audience and an English default, never a secret or an environment override; both keys need
  * `pluginApiVersion` 0.6.0. Runs on the real validator and the canonical schema, DB-free.
  */
@@ -71,11 +71,11 @@ final class PluginManifestValidatorTextsTest extends TestCase
 
     public function testTextsBelowApiVersion060Refused(): void
     {
-        $manifest = $this->manifest('0.5.0');
+        $manifest = $this->manifest('0.0.1');
         unset($manifest['settings']);
 
         self::assertSame(
-            ['[texts] needs pluginApiVersion 0.6.0 or newer (the manifest declares 0.5.0).'],
+            ['[texts] needs pluginApiVersion 0.1.0 or newer (the manifest declares 0.0.1).'],
             $this->validator->validate($manifest),
         );
     }
@@ -83,14 +83,14 @@ final class PluginManifestValidatorTextsTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function manifest(string $apiVersion = '0.6.0'): array
+    private function manifest(string $apiVersion = '0.1.0'): array
     {
         return [
             'id' => 'qa-texts-probe',
             'name' => 'QA Texts Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => $apiVersion,
-            'compatibility' => ['selfhelp' => '>=0.1.0'],
+            'compatibility' => ['tpfwb' => '>=0.1.0'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => []],
             'texts' => [
                 ['key' => 'greeting', 'default' => 'Hello {{name}}', 'format' => 'text', 'audience' => 'web', 'placeholders' => ['name'], 'required_placeholders' => ['name']],

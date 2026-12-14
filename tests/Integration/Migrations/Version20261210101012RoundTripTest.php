@@ -13,7 +13,7 @@ use App\Tests\Support\MigrationRoundTripTestCase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Round trip of the migration that deletes the nine fields of the settings page `sh-mobile-config` (the app texts are
+ * Round trip of the migration that deletes the nine fields of the settings page `tpfwb-mobile-config` (the app texts are
  * system texts now). The page and its page type `mobile_config` stay without fields; down brings the fields and their
  * links back without texts.
  */
@@ -51,7 +51,7 @@ final class Version20261210101012RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(1, $this->queryInt("SELECT COUNT(*) FROM page_types WHERE name = 'mobile_config' AND kind = 'settings'"));
         self::assertSame(1, $this->queryInt(
             "SELECT COUNT(*) FROM pages p JOIN page_types pt ON pt.id = p.id_page_types AND pt.name = 'mobile_config'
-             WHERE p.keyword = 'sh-mobile-config'",
+             WHERE p.keyword = 'tpfwb-mobile-config'",
         ));
     }
 

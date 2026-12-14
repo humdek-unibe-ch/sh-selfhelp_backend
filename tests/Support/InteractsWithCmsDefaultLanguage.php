@@ -14,7 +14,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Changes the CMS default language (`default_language_id` on `sh-cms-preferences`)
+ * Changes the CMS default language (`default_language_id` on `tpfwb-cms-preferences`)
  * inside one test and leaves no stale cache behind. Web tests that can save it
  * through the admin API use {@see SavesCmsDefaultLanguageAsAdmin}.
  *
@@ -98,7 +98,7 @@ trait InteractsWithCmsDefaultLanguage
      */
     protected function cmsDefaultLanguageTarget(Connection $db): array
     {
-        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'sh-cms-preferences'"));
+        $pageId = self::coerceInt($db->fetchOne("SELECT id FROM pages WHERE keyword = 'tpfwb-cms-preferences'"));
         $fieldId = self::coerceInt($db->fetchOne("SELECT id FROM fields WHERE name = 'default_language_id'"));
         self::assertGreaterThan(0, $pageId);
         self::assertGreaterThan(0, $fieldId);

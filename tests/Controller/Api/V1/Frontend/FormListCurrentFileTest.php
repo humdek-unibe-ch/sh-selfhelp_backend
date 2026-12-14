@@ -88,7 +88,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
     public function testParticipantWithoutPageAccessGets404(): void
     {
         $w = $this->world('qa_lcf_no_page', openAccess: false, filesPublic: true, publish: true);
-        $outsider = $this->outsider('qa.lcf.out@selfhelp.test');
+        $outsider = $this->outsider('qa.lcf.out@tpfwb.test');
 
         [$response, $body] = $this->currentFile($outsider, $w['viewPage'], $w['view'], $w['record'], $w['doc']);
 
@@ -136,7 +136,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
 
         // Another signed-in subject who can see the CMS page still cannot open
         // someone else's file through an own-entries list.
-        $other = $this->users->createUser('qa.lcf.other@selfhelp.test', 'Other', [$this->subjectGroup()]);
+        $other = $this->users->createUser('qa.lcf.other@tpfwb.test', 'Other', [$this->subjectGroup()]);
         $otherToken = $this->loginAs((string) $other->getEmail());
 
         [$response, $body] = $this->currentFile($otherToken, $cmsPage, $list, $record, $keys['doc']);

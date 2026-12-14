@@ -83,15 +83,15 @@ final class Version20261209182708RoundTripTest extends MigrationRoundTripTestCas
     private function seedOldWorld(): void
     {
         // The CMS setting: the default language is English (id 2), so a text of the default language goes to 2, not to 1
-        $this->ensurePage('sh-cms-preferences', 'cms_preferences');
+        $this->ensurePage('tpfwb-cms-preferences', 'cms_preferences');
         $this->execSql(
             "INSERT INTO page_properties (id_pages, id_fields, content) SELECT p.id, f.id, '" . self::DEFAULT_LANGUAGE . "' "
-            . "FROM pages p INNER JOIN fields f ON f.name = 'default_language_id' WHERE p.keyword = 'sh-cms-preferences' "
+            . "FROM pages p INNER JOIN fields f ON f.name = 'default_language_id' WHERE p.keyword = 'tpfwb-cms-preferences' "
             . "ON DUPLICATE KEY UPDATE content = '" . self::DEFAULT_LANGUAGE . "'"
         );
         self::assertSame(1, $this->queryInt(
             "SELECT COUNT(*) FROM page_properties pp INNER JOIN pages p ON p.id = pp.id_pages INNER JOIN fields f ON f.id = pp.id_fields "
-            . "WHERE p.keyword = 'sh-cms-preferences' AND f.name = 'default_language_id' AND pp.content = '" . self::DEFAULT_LANGUAGE . "'"
+            . "WHERE p.keyword = 'tpfwb-cms-preferences' AND f.name = 'default_language_id' AND pp.content = '" . self::DEFAULT_LANGUAGE . "'"
         ), 'The default language of the install is the second language.');
 
         $this->seedMenuItems();
@@ -121,13 +121,13 @@ final class Version20261209182708RoundTripTest extends MigrationRoundTripTestCas
         }
 
         // The global values: one JSON object per language in the field of the page
-        $this->ensurePage('sh-global-values', 'global_values');
+        $this->ensurePage('tpfwb-global-values', 'global_values');
         $german = json_encode(['site_name' => 'Meine Seite', 'tagline' => 'Ein Satz', 'count' => 5, 'empty' => '  ', '1bad' => 'x', 'nested' => ['a' => 1]], JSON_THROW_ON_ERROR);
         $english = json_encode(['site_name' => 'My site'], JSON_THROW_ON_ERROR);
         foreach ([[1, $german], [2, $english]] as [$language, $json]) {
             $this->execSql(
                 "INSERT INTO texts (owner_kind, owner_id, text_key, id_languages, content, updated_at) SELECT 'page', p.id, 'global_values', {$language}, "
-                . $this->quote($json) . ", UTC_TIMESTAMP() FROM pages p WHERE p.keyword = 'sh-global-values'"
+                . $this->quote($json) . ", UTC_TIMESTAMP() FROM pages p WHERE p.keyword = 'tpfwb-global-values'"
             );
         }
 
@@ -280,7 +280,7 @@ final class Version20261209182708RoundTripTest extends MigrationRoundTripTestCas
             "SELECT COUNT(*) FROM rel_fields_page_types rfpt INNER JOIN fields f ON f.id = rfpt.id_fields INNER JOIN page_types pt ON pt.id = rfpt.id_page_types "
             . "WHERE f.name = 'global_values' AND pt.name = 'global_values'"
         ));
-        $global = static fn (int $language, string $name, string $value): string => "SELECT COUNT(*) FROM texts t INNER JOIN pages p ON p.id = t.owner_id AND p.keyword = 'sh-global-values' "
+        $global = static fn (int $language, string $name, string $value): string => "SELECT COUNT(*) FROM texts t INNER JOIN pages p ON p.id = t.owner_id AND p.keyword = 'tpfwb-global-values' "
             . "WHERE t.owner_kind = 'page' AND t.text_key = 'global_values' AND t.id_languages = {$language} "
             . "AND JSON_UNQUOTE(JSON_EXTRACT(t.content, '$.{$name}')) = '{$value}'";
         self::assertSame(1, $this->queryInt($global(1, 'site_name', 'Meine Seite')));

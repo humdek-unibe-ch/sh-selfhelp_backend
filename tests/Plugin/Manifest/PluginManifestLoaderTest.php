@@ -55,7 +55,7 @@ final class PluginManifestLoaderTest extends TestCase
             'name' => 'QA Loader Probe',
             'version' => '1.0.0',
             'pluginApiVersion' => '0.1.0',
-            'compatibility' => ['selfhelp' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
+            'compatibility' => ['tpfwb' => '>=0.1.0 <0.2.0', 'php' => '^8.4'],
             'security' => ['trustLevel' => 'untrusted', 'capabilities' => []],
         ];
     }
@@ -67,6 +67,30 @@ final class PluginManifestLoaderTest extends TestCase
         self::assertInstanceOf(PluginManifest::class, $manifest);
         self::assertSame('qa-loader-probe', $manifest->getPluginId());
         self::assertSame('1.0.0', $manifest->getVersion());
+    }
+
+    public function testPluginIdWithUnderscoreIsAccepted(): void
+    {
+        $manifest = $this->validManifest();
+        $manifest['id'] = 'tpfwb-pl-survey_js';
+
+        $loaded = $this->loader->loadFromArray($manifest);
+
+        self::assertSame('tpfwb-pl-survey_js', $loaded->getPluginId());
+    }
+
+    public function testPluginIdWithUppercaseIsRefused(): void
+    {
+        $manifest = $this->validManifest();
+        $manifest['id'] = 'Tpfwb-x';
+
+        try {
+            $this->loader->loadFromArray($manifest);
+            self::fail('An uppercase plugin id must be refused by the schema.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+        }
     }
 
     public function testSchemaInvalidManifestThrowsUnprocessableEntity(): void

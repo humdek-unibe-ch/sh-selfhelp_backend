@@ -83,8 +83,8 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     public function testRemoveDataErasesWhatTheUserProducedAndLeavesOtherUsersAlone(): void
     {
-        $target = $this->users->createUser('qa.cleaner.target@selfhelp.test', 'qa_cleaner_target');
-        $control = $this->users->createUser('qa.cleaner.control@selfhelp.test', 'qa_cleaner_control');
+        $target = $this->users->createUser('qa.cleaner.target@tpfwb.test', 'qa_cleaner_target');
+        $control = $this->users->createUser('qa.cleaner.control@tpfwb.test', 'qa_cleaner_control');
         $targetId = (int) $target->getId();
         $controlId = (int) $control->getId();
 
@@ -138,7 +138,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     public function testRemoveDataOnAUserWithNothingToRemoveReturnsZeroCounts(): void
     {
-        $user = $this->users->createUser('qa.cleaner.empty@selfhelp.test', 'qa_cleaner_empty');
+        $user = $this->users->createUser('qa.cleaner.empty@tpfwb.test', 'qa_cleaner_empty');
 
         $result = $this->cleaner->removeData((int) $user->getId());
 
@@ -151,8 +151,8 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     public function testRemoveDataAlsoRemovesTheLastPageAndTheMembershipHistoryOfThatUserOnly(): void
     {
-        $target = $this->users->createUser('qa.cleaner.history.target@selfhelp.test', 'qa_cleaner_history_target');
-        $control = $this->users->createUser('qa.cleaner.history.control@selfhelp.test', 'qa_cleaner_history_control');
+        $target = $this->users->createUser('qa.cleaner.history.target@tpfwb.test', 'qa_cleaner_history_target');
+        $control = $this->users->createUser('qa.cleaner.history.control@tpfwb.test', 'qa_cleaner_history_control');
         $group = (new GroupFactory($this->em))->createGroup('qa_cleaner_history_group');
         $platform = $this->em->getReference(Lookup::class, $this->coerceInt($this->em->getConnection()->fetchOne(
             'SELECT id FROM lookups WHERE type_code = :type ORDER BY id LIMIT 1',
@@ -250,7 +250,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
         $admin = $this->em->getRepository(User::class)->findOneBy(['email' => \App\DataFixtures\Test\QaBaselineFixture::QA_ADMIN_EMAIL]);
         self::assertInstanceOf(User::class, $admin);
 
-        $target = $this->users->createUser('qa.cleaner.delete@selfhelp.test', 'qa_cleaner_delete');
+        $target = $this->users->createUser('qa.cleaner.delete@tpfwb.test', 'qa_cleaner_delete');
         $targetId = (int) $target->getId();
         $this->seedFor($target);
 
@@ -270,7 +270,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     public function testAPluginListenerHearsTheUserBeforeTheCoreRowsGo(): void
     {
-        $target = $this->users->createUser('qa.cleaner.hears@selfhelp.test', 'qa_cleaner_hears');
+        $target = $this->users->createUser('qa.cleaner.hears@tpfwb.test', 'qa_cleaner_hears');
         $targetId = (int) $target->getId();
         $this->seedFor($target);
 
@@ -291,8 +291,8 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
 
     public function testAPluginRemovesItsRowsWithTheRestAndItsAfterCommitWorkWaitsForTheCommit(): void
     {
-        $target = $this->users->createUser('qa.cleaner.owned@selfhelp.test', 'qa_cleaner_owned');
-        $control = $this->users->createUser('qa.cleaner.owned.control@selfhelp.test', 'qa_cleaner_owned_control');
+        $target = $this->users->createUser('qa.cleaner.owned@tpfwb.test', 'qa_cleaner_owned');
+        $control = $this->users->createUser('qa.cleaner.owned.control@tpfwb.test', 'qa_cleaner_owned_control');
         $targetId = (int) $target->getId();
         $controlId = (int) $control->getId();
         $this->seedRefreshToken($target);
@@ -353,7 +353,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
     public function testAPluginIsAlsoToldWhenOnlyTheDataIsCleaned(): void
     {
         $adminUserService = $this->service(AdminUserService::class);
-        $target = $this->users->createUser('qa.cleaner.clean@selfhelp.test', 'qa_cleaner_clean');
+        $target = $this->users->createUser('qa.cleaner.clean@tpfwb.test', 'qa_cleaner_clean');
         $targetId = (int) $target->getId();
         $this->seedFor($target);
 
@@ -377,7 +377,7 @@ final class UserDataCleanerServiceTest extends QaKernelTestCase
     public function testAPluginIsToldWhenAUserIsDeletedAndAFailingOneRollsEverythingBack(): void
     {
         $adminUserService = $this->service(AdminUserService::class);
-        $target = $this->users->createUser('qa.cleaner.rollback@selfhelp.test', 'qa_cleaner_rollback');
+        $target = $this->users->createUser('qa.cleaner.rollback@tpfwb.test', 'qa_cleaner_rollback');
         $targetId = (int) $target->getId();
         $this->seedFor($target);
         $this->seedRefreshToken($target);

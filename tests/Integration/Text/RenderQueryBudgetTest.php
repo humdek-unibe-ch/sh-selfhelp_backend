@@ -230,7 +230,7 @@ final class RenderQueryBudgetTest extends QaWebTestCase
     {
         $german = $this->pages->lowestLanguageId();
         $english = $this->languageId('en-GB');
-        $user = $this->userId('qa.user@selfhelp.test');
+        $user = $this->userId('qa.user@tpfwb.test');
 
         $inputs = [];
         for ($column = 1; $column <= $size['columns']; ++$column) {

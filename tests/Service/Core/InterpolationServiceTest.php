@@ -52,13 +52,13 @@ class InterpolationServiceTest extends TestCase
         $data = [
             'user' => [
                 'name' => 'John Doe',
-                'email' => 'qa.user@selfhelp.test'
+                'email' => 'qa.user@tpfwb.test'
             ]
         ];
 
         $result = $this->interpolationService->interpolate($content, $data);
 
-        $this->assertEquals('User: John Doe, Email: qa.user@selfhelp.test', $result);
+        $this->assertEquals('User: John Doe, Email: qa.user@tpfwb.test', $result);
     }
 
     /**
@@ -95,7 +95,7 @@ class InterpolationServiceTest extends TestCase
                 'text' => '2'
             ],
             'system' => [
-                'user_name' => 'qa.user@selfhelp.test',
+                'user_name' => 'qa.user@tpfwb.test',
                 'language' => 3,
                 'current_date' => '2025-10-24'
             ],
@@ -109,7 +109,7 @@ class InterpolationServiceTest extends TestCase
 
         $result = $this->interpolationService->interpolate($content, $data);
 
-        $this->assertEquals('My var: english, Test: 2, Parent: 2, User: qa.user@selfhelp.test', $result);
+        $this->assertEquals('My var: english, Test: 2, Parent: 2, User: qa.user@tpfwb.test', $result);
     }
 
     /**

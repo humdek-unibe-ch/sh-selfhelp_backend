@@ -113,7 +113,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
     public function testExternalEmailWithoutLinkedUserIsSent(): void
     {
         // No job user and an external address that maps to no account: there is
-        // no SelfHelp preference to apply, so it is delivered (null mailer).
+        // no TPF Workbench preference to apply, so it is delivered (null mailer).
         $job = $this->jobs->create(
             LookupService::JOB_TYPES_EMAIL,
             LookupService::SCHEDULED_JOBS_STATUS_QUEUED,
@@ -121,7 +121,7 @@ final class JobSchedulerPreferenceTest extends QaKernelTestCase
             new \DateTime('now', new \DateTimeZone('UTC')),
             'qa_pref_external_email',
             ['email' => [
-                'recipient_emails' => 'qa-external-mailbox@selfhelp.test',
+                'recipient_emails' => 'qa-external-mailbox@tpfwb.test',
                 'subject' => 'QA external',
                 'body' => 'QA external body',
                 'is_html' => false,

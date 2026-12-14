@@ -97,16 +97,16 @@ final class PageEditLockTest extends QaWebTestCase
             foreach (self::PERMISSIONS as $permission) {
                 $roles->grantPermission($role, $permission);
             }
-            $users->createUser(sprintf('qa.lock.%s@selfhelp.test', $letter), 'QA Lock ' . strtoupper($letter), roles: [$role]);
+            $users->createUser(sprintf('qa.lock.%s@tpfwb.test', $letter), 'QA Lock ' . strtoupper($letter), roles: [$role]);
             $created[$letter] = (int) $role->getId();
         }
         $this->roleA = $created['a'];
         $this->roleB = $created['b'];
         $this->roleC = $created['c'];
 
-        $this->tokenA = $this->loginAs('qa.lock.a@selfhelp.test');
-        $this->tokenB = $this->loginAs('qa.lock.b@selfhelp.test');
-        $this->tokenC = $this->loginAs('qa.lock.c@selfhelp.test');
+        $this->tokenA = $this->loginAs('qa.lock.a@tpfwb.test');
+        $this->tokenB = $this->loginAs('qa.lock.b@tpfwb.test');
+        $this->tokenC = $this->loginAs('qa.lock.c@tpfwb.test');
 
         // Creating a page gives the creator's role the full grant (F14); B gets update, C gets nothing.
         $this->pageId = $this->createPage('qa_lock_page', $this->tokenA);

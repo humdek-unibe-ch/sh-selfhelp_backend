@@ -28,7 +28,7 @@ use Symfony\Component\Process\Process;
  * Skipped when:
  *   - Node is not on PATH.
  *   - The shared registry checkout is not at
- *     <repo>/../sh2-plugin-registry/scripts/sign.mjs
+ *     <repo>/../tpfwb-registry/scripts/sign.mjs
  *     (CI installs it explicitly; local dev requires a sibling
  *     clone).
  */
@@ -45,7 +45,7 @@ final class CrossImplPayloadParityTest extends TestCase
         $script = $this->locateSignScript();
         if ($script === null) {
             self::markTestSkipped(
-                'sign.mjs not found at ../sh2-plugin-registry/scripts/sign.mjs; ' .
+                'sign.mjs not found at ../tpfwb-registry/scripts/sign.mjs; ' .
                 'clone the registry repo beside this checkout to run the parity test locally.',
             );
         }
@@ -99,7 +99,7 @@ final class CrossImplPayloadParityTest extends TestCase
 
     private function locateSignScript(): ?string
     {
-        $candidate = __DIR__ . '/../../../../plugins/sh2-plugin-registry/scripts/sign.mjs';
+        $candidate = __DIR__ . '/../../../../plugins/tpfwb-registry/scripts/sign.mjs';
         $real = realpath($candidate);
         return $real === false ? null : $real;
     }

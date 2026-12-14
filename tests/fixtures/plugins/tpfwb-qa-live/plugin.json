@@ -1,16 +1,16 @@
 {
-    "id": "sh2-qa-live",
+    "id": "tpfwb-qa-live",
     "name": "QA Live (test fixture)",
     "description": "Minimal test-only plugin proving plugin host hooks (resources, render, cache, jobs, sync). Lives only under tests/Fixtures.",
     "version": "1.0.0",
-    "pluginApiVersion": "0.2.0",
+    "pluginApiVersion": "0.1.0",
     "author": {
         "name": "Humdek, University of Bern",
-        "email": "selfhelp@unibe.ch"
+        "email": "tpfwb@unibe.ch"
     },
     "license": "MPL-2.0",
     "compatibility": {
-        "selfhelp": ">=0.1.52",
+        "tpfwb": ">=0.1.0 <0.2.0",
         "php": "^8.4",
         "node": "^22",
         "react": "^19"
@@ -19,7 +19,7 @@
         "bundleClass": "Humdek\\QaLiveBundle\\QaLiveBundle",
         "migrationsNamespace": "Humdek\\QaLiveBundle\\Migrations",
         "composer": {
-            "package": "humdek/sh2-qa-live",
+            "package": "humdek/tpfwb-qa-live",
             "version": "1.0.0",
             "repository": {
                 "type": "path",
@@ -198,21 +198,21 @@
     "apiRoutes": [
         {
             "name": "qa_live_admin_list",
-            "path": "/admin/plugins/sh2-qa-live/items",
+            "path": "/admin/plugins/tpfwb-qa-live/items",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::list",
             "methods": ["GET"],
             "permissions": ["qa_live.items.read"]
         },
         {
             "name": "qa_live_admin_create",
-            "path": "/admin/plugins/sh2-qa-live/items",
+            "path": "/admin/plugins/tpfwb-qa-live/items",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::create",
             "methods": ["POST"],
             "permissions": ["qa_live.items.create"]
         },
         {
             "name": "qa_live_admin_update",
-            "path": "/admin/plugins/sh2-qa-live/items/{id}",
+            "path": "/admin/plugins/tpfwb-qa-live/items/{id}",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::updateTitle",
             "methods": ["PUT"],
             "requirements": { "id": "\\d+" },
@@ -220,7 +220,7 @@
         },
         {
             "name": "qa_live_admin_publish",
-            "path": "/admin/plugins/sh2-qa-live/items/{id}/publish",
+            "path": "/admin/plugins/tpfwb-qa-live/items/{id}/publish",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::publish",
             "methods": ["POST"],
             "requirements": { "id": "\\d+" },
@@ -228,7 +228,7 @@
         },
         {
             "name": "qa_live_admin_delete",
-            "path": "/admin/plugins/sh2-qa-live/items/{id}",
+            "path": "/admin/plugins/tpfwb-qa-live/items/{id}",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveAdminController::delete",
             "methods": ["DELETE"],
             "requirements": { "id": "\\d+" },
@@ -236,7 +236,7 @@
         },
         {
             "name": "qa_live_write_for",
-            "path": "/admin/plugins/sh2-qa-live/write-for",
+            "path": "/admin/plugins/tpfwb-qa-live/write-for",
             "controller": "Humdek\\QaLiveBundle\\Controller\\QaLiveWriteForController::writeFor",
             "methods": ["POST"],
             "permissions": ["qa_live.items.update"]

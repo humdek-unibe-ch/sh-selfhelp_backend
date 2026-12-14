@@ -97,12 +97,12 @@ final class PluginRecordWriterTest extends QaKernelTestCase
         $access->grantGroupAccess($viewerRole, (int) $granted->getId(), DataAccessSecurityService::PERMISSION_READ);
 
         $this->people = [
-            'therapist' => (int) $users->createUser('qa.p12.writer.therapist@selfhelp.test', 'QA Therapist', roles: [$therapistRole])->getId(),
-            'viewer' => (int) $users->createUser('qa.p12.writer.viewer@selfhelp.test', 'QA Viewer', roles: [$viewerRole])->getId(),
-            'stranger' => (int) $users->createUser('qa.p12.writer.stranger@selfhelp.test', 'QA Stranger')->getId(),
-            'participant' => (int) $users->createUser('qa.p12.writer.participant@selfhelp.test', 'QA Participant', [$granted])->getId(),
-            'participant2' => (int) $users->createUser('qa.p12.writer.participant2@selfhelp.test', 'QA Participant Two', [$granted])->getId(),
-            'outsider' => (int) $users->createUser('qa.p12.writer.outsider@selfhelp.test', 'QA Outsider', [$other])->getId(),
+            'therapist' => (int) $users->createUser('qa.p12.writer.therapist@tpfwb.test', 'QA Therapist', roles: [$therapistRole])->getId(),
+            'viewer' => (int) $users->createUser('qa.p12.writer.viewer@tpfwb.test', 'QA Viewer', roles: [$viewerRole])->getId(),
+            'stranger' => (int) $users->createUser('qa.p12.writer.stranger@tpfwb.test', 'QA Stranger')->getId(),
+            'participant' => (int) $users->createUser('qa.p12.writer.participant@tpfwb.test', 'QA Participant', [$granted])->getId(),
+            'participant2' => (int) $users->createUser('qa.p12.writer.participant2@tpfwb.test', 'QA Participant Two', [$granted])->getId(),
+            'outsider' => (int) $users->createUser('qa.p12.writer.outsider@tpfwb.test', 'QA Outsider', [$other])->getId(),
         ];
 
         $admin = $this->em->getRepository(User::class)->findOneBy(['email' => QaBaselineFixture::QA_ADMIN_EMAIL]);
@@ -323,7 +323,7 @@ final class PluginRecordWriterTest extends QaKernelTestCase
     {
         yield 'a table of nobody in particular' => ['qa_other_notes'];
         yield 'a table of the core' => ['users'];
-        yield 'a prefix the plugin does not own at the front' => ['sh2_qa_users_notes'];
+        yield 'a prefix the plugin does not own at the front' => ['tpfwb_qa_users_notes'];
         yield 'the prefix itself' => ['qa_users_'];
         yield 'the prefix in capitals' => ['QA_USERS_notes'];
         yield 'the prefix without its end' => ['qa_users'];

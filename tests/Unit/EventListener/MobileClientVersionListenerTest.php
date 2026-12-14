@@ -142,7 +142,7 @@ final class MobileClientVersionListenerTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())
             ->method('error')
-            ->with('Ignoring malformed mobile app version override.', ['variable' => 'SELFHELP_MOBILE_APP_MINIMUM_VERSION']);
+            ->with('Ignoring malformed mobile app version override.', ['variable' => 'TPFWB_MOBILE_APP_MINIMUM_VERSION']);
         $request = Request::create(self::API, server: [
             'HTTP_X_CLIENT_TYPE' => 'mobile',
             'HTTP_X_CLIENT_VERSION' => '0.3.5',

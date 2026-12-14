@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Every example bundle the gallery ships (`sh-selfhelp_frontend/examples/pages`, `sections`, `cms-in-cms`, `navigation`)
+ * Every example bundle the gallery ships (`tpfwb-frontend/examples/pages`, `sections`, `cms-in-cms`, `navigation`)
  * imports on a fresh install and exports back to the same `texts` maps (P2-A5).
  *
  * One case per file. The file is imported through the real route of its kind (page bundle, section bundle onto a
@@ -46,7 +46,7 @@ final class ExampleBundleRoundTripTest extends QaWebTestCase
      */
     public static function exampleFiles(): iterable
     {
-        $frontend = dirname(__DIR__, 4) . '/sh-selfhelp_frontend/examples';
+        $frontend = dirname(__DIR__, 4) . '/tpfwb-frontend/examples';
         $paths = is_dir($frontend) ? self::jsonFilesBelow($frontend) : [];
         if ($paths === []) {
             $paths = self::jsonFilesBelow(dirname(__DIR__, 2) . '/fixtures/examples');

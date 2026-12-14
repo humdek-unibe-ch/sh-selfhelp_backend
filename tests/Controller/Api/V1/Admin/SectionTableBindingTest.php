@@ -325,7 +325,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         self::assertInstanceOf(Group::class, $group);
         $this->pages->grantGroupAcl($page, $group);
 
-        $email = $prefix . '@selfhelp.test';
+        $email = $prefix . '@tpfwb.test';
         $editor = $this->users->createUser($email, 'QA C8 Editor', groups: [$group]);
         $role = $this->roles->createRole($prefix . '_role');
         $this->roles->grantPermission($role, 'admin.page.update');
@@ -387,7 +387,7 @@ final class SectionTableBindingTest extends QaWebTestCase
         [$tableX] = $this->tables->createTableWithRow($prefix . '_x', (int) $owner->getId());
         [$tableY] = $this->tables->createTableWithRow($prefix . '_y', (int) $owner->getId());
 
-        $email = $prefix . '@selfhelp.test';
+        $email = $prefix . '@tpfwb.test';
         $editor = $this->users->createUser($email, 'QA F07 Editor', groups: [$group]);
         $role = $this->roles->createRole($prefix . '_role');
         $this->roles->grantPermission($role, 'admin.page.update');

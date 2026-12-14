@@ -49,7 +49,7 @@ final class ApiRequestLoggerServiceTest extends QaKernelTestCase
         self::assertArrayHasKey('json', $params);
         $json = $this->asArray($params['json']);
 
-        self::assertSame('qa-logger@selfhelp.test', $json['email'], 'Non-sensitive fields are preserved.');
+        self::assertSame('qa-logger@tpfwb.test', $json['email'], 'Non-sensitive fields are preserved.');
         self::assertSame('********', $json['password'], 'Password must be masked.');
         self::assertSame('********', $json['token'], 'Token must be masked.');
         self::assertSame('********', $json['api_key'], 'API key must be masked.');
@@ -76,14 +76,14 @@ final class ApiRequestLoggerServiceTest extends QaKernelTestCase
         $response = new JsonResponse(['status' => 200, 'data' => [
             'access_token' => 'qa-secret-access',
             'refresh_token' => 'qa-secret-refresh',
-            'user' => ['email' => 'qa-logger@selfhelp.test'],
+            'user' => ['email' => 'qa-logger@tpfwb.test'],
         ]]);
 
         $log = $this->logger->logRequest($request, $response, $this->logger->startRequest($request));
 
         $body = (string) $log->getResponseData();
         self::assertStringNotContainsString('qa-secret', $body, 'Issued tokens must never be logged.');
-        self::assertStringContainsString('qa-logger@selfhelp.test', $body, 'The rest of the response is kept.');
+        self::assertStringContainsString('qa-logger@tpfwb.test', $body, 'The rest of the response is kept.');
     }
 
     public function testSensitiveHeadersAreStrippedFromTheLog(): void
@@ -185,7 +185,7 @@ final class ApiRequestLoggerServiceTest extends QaKernelTestCase
                 'HTTP_X_API_KEY' => 'super-secret-key',
             ],
             (string) json_encode([
-                'email' => 'qa-logger@selfhelp.test',
+                'email' => 'qa-logger@tpfwb.test',
                 'password' => 'qa-secret-pass',
                 'token' => 'qa-secret-token',
                 'api_key' => 'qa-secret-apikey',
