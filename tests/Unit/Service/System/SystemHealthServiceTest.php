@@ -66,7 +66,7 @@ final class SystemHealthServiceTest extends TestCase
             'safe_mode' => $safeMode,
             'maintenance_mode' => $maintenanceMode,
             'installed_plugins' => [
-                ['id' => 'sh-shp-survey-js', 'version' => '0.2.20', 'compatible' => $pluginCompatible],
+                ['id' => 'tpfwb-pl-survey_js', 'version' => '0.2.20', 'compatible' => $pluginCompatible],
             ],
         ]);
 

@@ -54,7 +54,6 @@ final class PluginComposerRoot
         'symfony/',
         'doctrine/',
         'psr/',
-        'humdek/sh-selfhelp-',
     ];
 
     public function __construct(

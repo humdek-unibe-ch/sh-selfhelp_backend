@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-14 (rebrand close-out: old short names renamed, D296); 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This is the canonical walkthrough every plugin author follows from the
@@ -440,7 +440,7 @@ gitignore + recovery scenarios.
 ```
 tpfwb-backend/
 ├── vendor/
-│   └── humdek/sh-shp-survey-js/             # composer require humdek/<id>:<version>
+│   └── humdek/tpfwb-pl-survey_js/             # composer require humdek/<id>:<version>
 │
 ├── var/
 │   └── plugins/
@@ -467,7 +467,7 @@ tpfwb-backend/
 
 Notes:
 
-- `vendor/humdek/sh-shp-<id>/` is the Composer install target. The
+- `vendor/humdek/tpfwb-pl-<id>/` is the Composer install target. The
   worker runs `composer require humdek/<id>:<version>` against either
   Packagist or a manifest-declared custom repository.
 - `var/plugins/<id>-<ver>/staging/<random>/` is created by

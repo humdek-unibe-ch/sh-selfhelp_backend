@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08 (a plugin job type is dispatched by `ScheduledJobDispatcher::executeByType()`, after the split of `JobSchedulerService`; behaviour unchanged); 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
+Last verified: 2026-12-14 (host-provided packages are `symfony/*`, `doctrine/*`, `psr/*`; the dead pre-rename prefix removed, D295); 2026-12-08 (a plugin job type is dispatched by `ScheduledJobDispatcher::executeByType()`, after the split of `JobSchedulerService`; behaviour unchanged); 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document is the system-level overview of the TPF Workbench plugin
@@ -148,7 +148,7 @@ with respect to plugin lifecycle operations.
 on first install. The seed contains:
 
 - a `provide` block that mirrors every host-provided package
-  (`symfony/*`, `doctrine/*`, `psr/*`, `humdek/sh-selfhelp-*`) at the
+  (`symfony/*`, `doctrine/*`, `psr/*`) at the
   host's resolved version, so plugin `require` constraints satisfy
   against the host without downloading a duplicate vendor tree;
 - a `config.platform` block that mirrors the host's PHP version + every

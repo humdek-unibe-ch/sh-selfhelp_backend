@@ -84,13 +84,13 @@ by [`tpfwb-manager`](https://github.com/humdek-unibe-ch/tpfwb-manager):
 ```bash
 # on the server (Linux): the manager is itself a Docker image
 docker pull ghcr.io/humdek-unibe-ch/tpfwb-manager:latest
-alias shm='docker run --rm \
+alias tpfwb='docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /opt/tpfwb:/opt/tpfwb \
   ghcr.io/humdek-unibe-ch/tpfwb-manager:latest'
 
-shm server init --server-id srv-001 --mode production --email ops@example.ch
-shm instance install --id website1 --domain website1.example.ch \
+tpfwb server init --server-id srv-001 --mode production --email ops@example.ch
+tpfwb instance install --id website1 --domain website1.example.ch \
   --registry https://humdek-unibe-ch.github.io/tpfwb-registry/ \
   --version latest --provision --admin-email ops@example.ch
 ```
@@ -698,8 +698,8 @@ Deployed instances are updated by the manager (backup-first, automatic
 rollback on a failed health check), never by `git pull` on the server:
 
 ```bash
-shm instance update website1 --dry-run   # plan + preflight first
-shm instance update website1             # apply
+tpfwb instance update website1 --dry-run   # plan + preflight first
+tpfwb instance update website1             # apply
 ```
 
 Admins can also request an update **from inside the CMS** (Admin → System →

@@ -82,8 +82,8 @@ function writeJson(string $path, array $data): void
 // --- .tpfwbplugin artifacts (dummy bytes; the archive's own internal validation
 //     is exercised separately by the archive test-suite). The registry release
 //     pins these by sha256. ---------------------------------------------------
-$artifact010 = "TPFWB-SHPLUGIN-FIXTURE tpfwb-pl-survey_js 0.1.0\n";
-$artifact020 = "TPFWB-SHPLUGIN-FIXTURE tpfwb-pl-survey_js 0.2.0\n";
+$artifact010 = "TPFWB-PLUGIN-FIXTURE tpfwb-pl-survey_js 0.1.0\n";
+$artifact020 = "TPFWB-PLUGIN-FIXTURE tpfwb-pl-survey_js 0.2.0\n";
 file_put_contents($artifactsDir . '/tpfwb-pl-survey_js-0.1.0.tpfwbplugin', $artifact010);
 file_put_contents($artifactsDir . '/tpfwb-pl-survey_js-0.2.0.tpfwbplugin', $artifact020);
 
