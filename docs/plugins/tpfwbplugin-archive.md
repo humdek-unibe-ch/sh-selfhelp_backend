@@ -3,16 +3,16 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 -->
 
-# `.shplugin` archive format
+# `.tpfwbplugin` archive format
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
-`.shplugin` is the canonical, single-file distribution format for
-SelfHelp plugins. It is the **main manual install path** in the admin
+`.tpfwbplugin` is the canonical, single-file distribution format for
+TPF Workbench plugins. It is the **main manual install path** in the admin
 UI and the asset that every plugin's `publish-to-registry` workflow
 attaches to its GitHub Release.
 
@@ -28,7 +28,7 @@ Goals:
   validator → `ManifestResolver` → Messenger worker → Composer →
   migrations → finalise. No parallel installer.
 
-> A `.shplugin` is **not** a fully self-contained install bundle.
+> A `.tpfwbplugin` is **not** a fully self-contained install bundle.
 > Composer still resolves the plugin's third-party PHP dependencies
 > (`symfony/*`, `doctrine/*`, …) from Packagist or the host's
 > configured Composer mirror at install time. The archive contains
@@ -39,7 +39,7 @@ Goals:
 
 ## Archive modes
 
-A `.shplugin` declares its install mode via the top-level
+A `.tpfwbplugin` declares its install mode via the top-level
 `archive.mode` field in `plugin.json`:
 
 | `archive.mode` | Backend resolution                                       | Network during install                  | Use case                                                |
@@ -53,7 +53,7 @@ not match the recomputed canonical payload.
 ## Layout
 
 ```
-<plugin-id>-<version>.shplugin             (ZIP archive)
+<plugin-id>-<version>.tpfwbplugin             (ZIP archive)
 ├── plugin.json                            (canonical manifest, schema v1.0)
 ├── signature.json                         {keyId, signature, signedPayload}
 ├── artifacts/
@@ -72,7 +72,7 @@ not match the recomputed canonical payload.
 ```
 
 - The ZIP MUST use **forward-slash** entry names (canonical ZIP
-  convention). `scripts/build-shplugin.mjs` writes them directly with
+  convention). `scripts/build-tpfwbplugin.mjs` writes them directly with
   a built-in pure-Node ZIP writer; PowerShell's `Compress-Archive` is
   NOT used because it serialises backslashes on Windows which the host
   validator rejects (`SHA256SUMS entry must be archive-root-relative
@@ -88,7 +88,7 @@ not match the recomputed canonical payload.
   archive-root-relative and start with `artifacts/` or
   `backend/package/`** — the host validator rejects any other prefix
   (`SHA256SUMS entry "<rel>" must be archive-root-relative and live
-  under artifacts/ or backend/package/`). `scripts/build-shplugin.mjs`
+  under artifacts/ or backend/package/`). `scripts/build-tpfwbplugin.mjs`
   writes them in this form. The host recomputes every hash before
   accepting the archive AND runs a two-way diff against the on-disk
   files under `backend/package/` so files appended after signing are
@@ -100,7 +100,7 @@ not match the recomputed canonical payload.
   resolved at install time. The package's `composer.json` MUST
   declare a `version` field equal to `plugin.json#version`, and the
   `name` field MUST equal `plugin.json#backend.composer.package`.
-  Mismatches are hard-rejected by both `scripts/build-shplugin.mjs`
+  Mismatches are hard-rejected by both `scripts/build-tpfwbplugin.mjs`
   and `PluginArchiveValidator`.
 - `signature.json#signedPayload` is the **canonical JSON document**
   emitted by `SignedPayloadBuilder` (PHP) / `sign.mjs build-payload`
@@ -112,7 +112,7 @@ not match the recomputed canonical payload.
   with `backend/package/` post-signing changes the recomputed hash and
   rejects the archive.
 
-## Producing a `.shplugin`
+## Producing a `.tpfwbplugin`
 
 Use the cross-platform Node script shipped with every plugin. The
 same command works on PowerShell, Git Bash / WSL, macOS, and Linux —
@@ -120,12 +120,12 @@ there is no `.sh` / `.ps1` wrapper:
 
 ```bash
 # Connected archive (default):
-node scripts/build-shplugin.mjs
-# → dist/<id>-<version>.shplugin (frontend only; backend resolved by Composer at install time)
+node scripts/build-tpfwbplugin.mjs
+# → dist/<id>-<version>.tpfwbplugin (frontend only; backend resolved by Composer at install time)
 
 # Standalone archive (bundled backend):
-node scripts/build-shplugin.mjs --mode standalone
-# → dist/<id>-<version>.shplugin (frontend + backend/package/ inlined)
+node scripts/build-tpfwbplugin.mjs --mode standalone
+# → dist/<id>-<version>.tpfwbplugin (frontend + backend/package/ inlined)
 ```
 
 The `--mode` flag wins over `plugin.json#archive.mode` when both are
@@ -146,7 +146,7 @@ The script:
 4. SHA-256s every staged file (artifacts/ plus backend/package/) and
    writes `SHA256SUMS` (sorted, archive-root-relative paths).
 5. Builds the canonical signed payload via `sign.mjs build-payload`
-   (sibling registry checkout required at `../sh2-plugin-registry`).
+   (sibling registry checkout required at `../tpfwb-registry`).
    For standalone archives the payload includes the `archive` block
    with a derived `backend.packageHash`.
 6. Signs the payload with `sign.mjs sign` (Ed25519, key from env or
@@ -163,9 +163,9 @@ Required env (one of):
 
 | Env                                  | Use                                                        |
 | ------------------------------------ | ---------------------------------------------------------- |
-| `SELFHELP_SIGNING_KEY`        | Production Ed25519 64-byte secret key (base64).            |
-| `SELFHELP_SIGNING_KEY_ID`     | Publisher key id matching `SELFHELP_PLUGIN_TRUSTED_KEYS`.  |
-| `SELFHELP_PLUGIN_DEV_SIGNING_KEY`    | Local-dev fallback. KeyId defaults to `dev`. CI rejects it on the `official` channel. |
+| `TPFWB_SIGNING_KEY`        | Production Ed25519 64-byte secret key (base64).            |
+| `TPFWB_SIGNING_KEY_ID`     | Publisher key id matching `TPFWB_PLUGIN_TRUSTED_KEYS`.  |
+| `TPFWB_PLUGIN_DEV_SIGNING_KEY`    | Local-dev fallback. KeyId defaults to `dev`. CI rejects it on the `official` channel. |
 
 The script auto-loads `<plugin>/.env` via Node 22's
 `process.loadEnvFile`, so these can live in a single gitignored file
@@ -173,12 +173,12 @@ next to `plugin.json` instead of being exported in every shell. Real
 `process.env` values still win over `.env`, which keeps CI secrets
 dominant.
 
-## Installing a `.shplugin`
+## Installing a `.tpfwbplugin`
 
 ### From the admin UI (preferred)
 
-1. **Admin → Plugins → Install plugin → Upload .shplugin** tab.
-2. Drag-and-drop or click-to-browse the `.shplugin` file.
+1. **Admin → Plugins → Install plugin → Upload .tpfwbplugin** tab.
+2. Drag-and-drop or click-to-browse the `.tpfwbplugin` file.
 3. The frontend POSTs the file to `POST /admin/plugins/inspect-archive`.
    The host extracts to a scratch dir and runs every validator, then
    returns `{manifest, compatibility, capabilities, signature,
@@ -195,9 +195,9 @@ dominant.
 
 ```bash
 curl --fail-with-body \
-  -H "Authorization: Bearer $SELFHELP_ADMIN_TOKEN" \
+  -H "Authorization: Bearer $TPFWB_ADMIN_TOKEN" \
   -F "source=archive" \
-  -F "archive=@<id>-<version>.shplugin" \
+  -F "archive=@<id>-<version>.tpfwbplugin" \
   "$HOST/cms-api/v1/admin/plugins/install"
 
 php bin/console messenger:consume plugin_ops --limit=1 --time-limit=120
@@ -209,8 +209,8 @@ handler inline; in production a dedicated worker stays running.
 ## Backend pipeline
 
 1. `PluginArchiveExtractor`
-   - Rejects files that are not `.shplugin` by extension.
-   - Rejects ZIPs above `SELFHELP_PLUGIN_ARCHIVE_MAX_BYTES` (default
+   - Rejects files that are not `.tpfwbplugin` by extension.
+   - Rejects ZIPs above `TPFWB_PLUGIN_ARCHIVE_MAX_BYTES` (default
      20 MB).
    - Magic-byte check (`PK\x03\x04`) before extraction.
    - Extracts to `var/plugins/<id>-<version>/staging/<random>/` with
@@ -236,7 +236,7 @@ handler inline; in production a dedicated worker stays running.
      `backend/package/composer.json#{name,version}` equal
      `plugin.json#backend.composer.package` and `plugin.json#version`,
      and rejects a `composer.json#scripts` block unless the operator
-     sets `SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` in `.env.local`
+     sets `TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` in `.env.local`
      (or `.env.dev` for local dev). The flag is wired through DI in
      `config/services.yaml`; `composer require` itself always runs with
      `--no-scripts`, so the flag only relaxes the manifest-time
@@ -278,14 +278,14 @@ handler inline; in production a dedicated worker stays running.
    - Periodically purges `var/plugins/*/staging/<random>/` dirs
      older than 7 days (an aborted install, a failed validation, a
      superseded inspect call). Operator-runnable command:
-     `bin/console selfhelp:plugin:cleanup-archives`.
+     `bin/console tpfwb:plugin:cleanup-archives`.
 
 ## Failure modes
 
 | Failure                                  | Behaviour                                                                              |
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| Wrong file extension                     | 400 `archive must be a .shplugin file`. No staging dir created.                        |
-| Above size limit                         | 413 `archive too large`. Configurable via `SELFHELP_PLUGIN_ARCHIVE_MAX_BYTES`.         |
+| Wrong file extension                     | 400 `archive must be a .tpfwbplugin file`. No staging dir created.                        |
+| Above size limit                         | 413 `archive too large`. Configurable via `TPFWB_PLUGIN_ARCHIVE_MAX_BYTES`.         |
 | Zip-slip path attempt                    | 400 `archive entry escapes staging directory`. Staging dir purged immediately.         |
 | Missing required file (`plugin.json`, `signature.json`, `artifacts/SHA256SUMS`, `artifacts/plugin.esm.js`) | 400 `Archive is missing required entries: <names>`. Staging dir purged. `artifacts/plugin.css` is intentionally NOT in this list — it is optional. |
 | Checksum mismatch                        | 400 `SHA256 mismatch for <relative-path>`. Staging dir purged.                         |
@@ -310,7 +310,7 @@ without outbound Composer access need to provide their own private
 Composer mirror; configuring such a mirror is outside the scope of
 this document.
 
-Out of scope for `.shplugin` archives:
+Out of scope for `.tpfwbplugin` archives:
 
 - `backend/vendor/` is **not** included — third-party PHP
   dependencies (`symfony/*`, `doctrine/*`, …) are resolved by

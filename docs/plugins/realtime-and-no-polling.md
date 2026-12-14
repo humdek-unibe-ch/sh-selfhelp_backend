@@ -2,11 +2,11 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (host topics and the SDK hook checked against the code).
 Source of truth: Plugin layer code and the schemas under this folder.
 
-The SelfHelp plugin ecosystem is **realtime-first**: every state
+The TPF Workbench plugin ecosystem is **realtime-first**: every state
 change that a UI depends on is published as a Mercure event, and
 **no UI is allowed to poll the backend**. This is a hard architecture
 rule.
@@ -45,13 +45,13 @@ them with `PluginResourceServiceInterface::changed()` and the host sends a
 ## Consuming on the frontend (web)
 
 Plugins call the shared hook `usePluginRealtime` from
-`@selfhelp/shared/plugin-sdk` (`src/plugin-sdk/realtime.ts`):
+`@tpfwb/shared/plugin-sdk` (`src/plugin-sdk/realtime.ts`):
 
 ```tsx
-import { usePluginRealtime } from '@selfhelp/shared/plugin-sdk';
+import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
 
 usePluginRealtime({
-  pluginId: 'sh2-shp-survey-js',
+  pluginId: 'tpfwb-pl-survey_js',
   topic: 'surveys/{surveyId}/responses',
   // values for the {placeholders}, then a message handler
 });
@@ -81,7 +81,7 @@ public function __construct(
 public function onResponseSaved(int $sectionId, int $userId): void
 {
     $this->realtime->publish(
-        pluginId: 'sh2-shp-survey-js',
+        pluginId: 'tpfwb-pl-survey_js',
         topicKey: 'survey/response/saved',
         payload: ['sectionId' => $sectionId, 'userId' => $userId],
     );
@@ -136,7 +136,7 @@ refused trips the check to `error`.
 
 ## When polling is allowed
 
-**Never**, with one exception: the `selfhelp:plugin:doctor` command
+**Never**, with one exception: the `tpfwb:plugin:doctor` command
 is allowed to poll the lock file at a 1 Hz tick when running with
 `--watch`, because the doctor is a CLI tool and the lock file is on
 local disk.

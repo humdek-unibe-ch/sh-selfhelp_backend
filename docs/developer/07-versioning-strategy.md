@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.3.0, plugin API 0.6.0.
+Applies to: TPF Workbench Symfony backend 0.3.0, plugin API 0.6.0.
 Last verified: 2026-12-10 (core 0.3.0, plugin API 0.6.0, frontend floor 0.3.0); 2026-12-04 (plugin API 0.5.0, frontend floor 0.2.2).
 Source of truth: `config/services.yaml`, `release-manifest.json`, `CHANGELOG.md`, `.github/workflows/docker-release.yml`, `migrations/`, `src/Routing/ApiRouteLoader.php`.
 
@@ -12,8 +12,8 @@ This page says which version numbers the backend has, where each one lives and w
 
 | Version | Where it lives | Current |
 | --- | --- | --- |
-| Core (CMS) version | `selfhelp_cms_version_default` in `config/services.yaml` (container parameter `selfhelp.cms_version`, overridable with `SELFHELP_CMS_VERSION`), the `CHANGELOG.md` entry and the git tag `v<version>` | `0.3.0` |
-| Plugin API version | `selfhelp_plugin_api_version_default` in `config/services.yaml` (`selfhelp.plugin_api_version`) and `release-manifest.json` `pluginApiVersion` | `0.6.0` |
+| Core (CMS) version | `tpfwb_cms_version_default` in `config/services.yaml` (container parameter `tpfwb.cms_version`, overridable with `TPFWB_CMS_VERSION`), the `CHANGELOG.md` entry and the git tag `v<version>` | `0.3.0` |
+| Plugin API version | `tpfwb_plugin_api_version_default` in `config/services.yaml` (`tpfwb.plugin_api_version`) and `release-manifest.json` `pluginApiVersion` | `0.6.0` |
 | Compatibility floors | `release-manifest.json` `supports.frontend`, `supports.manager` | frontend `>=0.3.0 <0.4.0`, manager `>=1.7.0` |
 | API version | the URL (`/cms-api/v1`) and `api_routes.version` | `v1` |
 | Database schema | the Doctrine migrations applied (`doctrine_migration_versions`) | latest file in `migrations/` |
@@ -24,17 +24,17 @@ There is no `version` table, no `db/update_scripts/` and no version-update comma
 
 - The platform is pre-release (`0.x`). **Every minor bump is breaking**, so a compatibility range covers one minor (`>=0.2.0 <0.3.0`). A patch is a compatible fix.
 - Before 1.0 breaking schema, API and structure changes are allowed and no data is migrated: a schema change drops and recreates what it changes; every environment starts from a fresh database.
-- A plugin API change raises `PLUGIN_API_VERSION` (`selfhelp_plugin_api_version_default`). A bare `pluginApiVersion` in a plugin manifest means "at least this version within the same major" (host `0.3.0` accepts `0.2.0` and `0.3.0`, refuses `0.3.1` and `0.4.0`).
+- A plugin API change raises `PLUGIN_API_VERSION` (`tpfwb_plugin_api_version_default`). A bare `pluginApiVersion` in a plugin manifest means "at least this version within the same major" (host `0.3.0` accepts `0.2.0` and `0.3.0`, refuses `0.3.1` and `0.4.0`).
 
 ## Bumping the core version
 
 One change updates every place at once:
 
-1. `selfhelp_cms_version_default` in `config/services.yaml`.
+1. `tpfwb_cms_version_default` in `config/services.yaml`.
 2. The `CHANGELOG.md` entry.
 3. `release-manifest.json`: `pluginApiVersion` equal to `config/services.yaml` (CI enforces it), and `supports.frontend` raised when the change alters a contract the frontend depends on.
 4. `docs/developer/cross-repo-compatibility-matrix.md` when a floor moves.
-5. The git tag `v<version>`. `docker-release.yml` refuses a tag whose version differs from `selfhelp_cms_version_default` or whose plugin API differs from the manifest.
+5. The git tag `v<version>`. `docker-release.yml` refuses a tag whose version differs from `tpfwb_cms_version_default` or whose plugin API differs from the manifest.
 
 Then grep the old version string to prove nothing stale remains.
 

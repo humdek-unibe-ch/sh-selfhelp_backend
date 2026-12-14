@@ -2,13 +2,13 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
 
-The SelfHelp API provides comprehensive authentication and user management functionality. This includes JWT-based authentication with refresh tokens, two-factor authentication support, and user profile management.
+The TPF Workbench API provides comprehensive authentication and user management functionality. This includes JWT-based authentication with refresh tokens, two-factor authentication support, and user profile management.
 
 ## Token lifetimes
 
@@ -35,9 +35,9 @@ To change these values for a particular environment, see
 ## Client-side token storage
 
 How a client stores the two tokens is outside the API's scope, but the official
-Next.js frontend (`sh-selfhelp_frontend`) runs a **Backend-for-Frontend proxy**:
+Next.js frontend (`tpfwb-frontend`) runs a **Backend-for-Frontend proxy**:
 all `/cms-api/v1/*` calls are proxied through Next.js `/api/*`, and the JWTs
-live in `sh_auth` / `sh_refresh` **httpOnly cookies** that browser JavaScript
+live in `tpfwb_auth` / `tpfwb_refresh` **httpOnly cookies** that browser JavaScript
 cannot read. 401s from the backend trigger a transparent server-side silent
 refresh, so UIs never have to handle token expiry themselves. External API
 consumers (mobile apps, Postman, third-party integrations) use the standard
@@ -422,14 +422,14 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
   "meta": { "version": "v1", "timestamp": "2026-04-25T02:14:00+00:00" },
   "data": {
     "hubUrl": "https://app.example.com/.well-known/mercure",
-    "impersonationTopic": "https://selfhelp.app/users/123/impersonation",
-    "systemUpdateTopic": "https://selfhelp.app/users/123/system-update",
-    "pluginTopics": ["https://selfhelp.app/admin/plugins"],
+    "impersonationTopic": "https://tpfwb.app/users/123/impersonation",
+    "systemUpdateTopic": "https://tpfwb.app/users/123/system-update",
+    "pluginTopics": ["https://tpfwb.app/admin/plugins"],
     "syncTopics": [
-      "https://selfhelp.app/sync/users/123",
-      "https://selfhelp.app/sync/groups/4",
-      "https://selfhelp.app/sync/roles/2",
-      "https://selfhelp.app/sync/public"
+      "https://tpfwb.app/sync/users/123",
+      "https://tpfwb.app/sync/groups/4",
+      "https://tpfwb.app/sync/roles/2",
+      "https://tpfwb.app/sync/public"
     ],
     "token": "eyJhbGciOiJIUzI1NiJ9.eyJtZXJjdXJlIjp7InN1YnNjcmliZSI6Wy4uLl19fQ.…",
     "expiresIn": 3600
@@ -453,12 +453,12 @@ as a repeated `topic` query parameter
 with the `Authorization` header set to `Bearer ${token}` — the one JWT authorises
 all of them, so the client holds **one** connection.
 
-- `sh-selfhelp_frontend` uses a BFF proxy
+- `tpfwb-frontend` uses a BFF proxy
   (`src/app/api/auth/events/route.ts`): it calls this endpoint, opens
   the upstream subscription, and pipes the bytes back to the browser as
   same-origin SSE so `useAclEventStream` can use a plain
   `EventSource('/api/auth/events')`.
-- `sh-selfhelp_mobile` subscribes directly to the hub with
+- `tpfwb-mobile` subscribes directly to the hub with
   `react-native-sse`. Native iOS/Android builds do not need CORS for
   this because they do not send a browser `Origin` header. Expo Web
   preview does, so its host must be present in both Symfony API CORS
@@ -503,7 +503,7 @@ and its `topic` field are gone: the notice and the access stamp replace them.
 `App\EventListener\SystemUpdateMercurePublisher` publishes on `postFlush`
 to the **requester's** per-user topic. This fires both when the CMS creates
 the request (`requested`) and on every state/`steps`/`progress_percent`
-write-back the SelfHelp Manager makes while draining it, so any code that
+write-back the TPF Workbench Manager makes while draining it, so any code that
 persists the operation row gets live progress for free — no per-caller
 Mercure wiring required.
 

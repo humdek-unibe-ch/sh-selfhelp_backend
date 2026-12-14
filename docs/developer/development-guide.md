@@ -1,15 +1,15 @@
-# SelfHelp Symfony Backend - Development Guide
+# TPF Workbench Symfony Backend - Development Guide
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`, query only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
 
 ## Project Overview
-**SelfHelp Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.4, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
+**TPF Workbench Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.4, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
 
 ## Core Architecture Principles
 
@@ -30,7 +30,7 @@ Request → Firewall → JWT Auth → Route Permissions → ACL → Business Log
 - **Comprehensive Audit**: data changes logged via TransactionService, history in the revision journal
 
 ### 3. **Strict Version Management**
-- **Semantic Versioning**: the core version lives in `config/services.yaml` (`selfhelp_cms_version_default`), `CHANGELOG.md` and the git tag; see [07-versioning-strategy.md](./07-versioning-strategy.md)
+- **Semantic Versioning**: the core version lives in `config/services.yaml` (`tpfwb_cms_version_default`), `CHANGELOG.md` and the git tag; see [07-versioning-strategy.md](./07-versioning-strategy.md)
 - **Database Versioning**: Doctrine migrations only; there is no `version` table and no SQL update script
 - **API Versioning**: URL-based (`/cms-api/v1`) with namespace separation
 - **Before 1.0**: breaking schema and API changes are allowed; no data is migrated
@@ -374,7 +374,7 @@ The core is pre-1.0 (`0.x`): every minor may break. See [07-versioning-strategy.
 
 ### Database
 - `migrations/` - Doctrine migrations (the canonical schema: baseline + seed migrations)
-- `db/seed/` - SelfHelp 2 seed files, one `<table>.sql` per table, loaded by the seed migrations through `migrations/SeedFilesTrait.php`
+- `db/seed/` - TPF Workbench seed files, one `<table>.sql` per table, loaded by the seed migrations through `migrations/SeedFilesTrait.php`
 
 ### Schemas
 - `config/schemas/api/v1/` - JSON validation schemas
@@ -473,6 +473,6 @@ Integration tests run against a real test database (`composer test:reset-db`), e
 
 Checked against the code on 2026-11-30 (see `Last verified`). The cache service is `CacheService` (some docblocks still say `ReworkedCacheService`).
 
-**This development guide serves as the authoritative reference for patterns and best practices in the SelfHelp Symfony Backend project. All new code must follow these established patterns.**
+**This development guide serves as the authoritative reference for patterns and best practices in the TPF Workbench Symfony Backend project. All new code must follow these established patterns.**
 
 **For detailed technical documentation and architecture overview, see [ARCHITECTURE.md](./architecture-overview.md).**

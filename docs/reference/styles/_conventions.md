@@ -2,9 +2,9 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 (backend field contract, `@selfhelp/shared` types, frontend/mobile renderers).
+Applies to: TPF Workbench (backend field contract, `@tpfwb/shared` types, frontend/mobile renderers).
 Last verified: 2026-12-09 (part 2 of the text store: the cosmetic props table names the fields the seed links (`size`, `radius`), the new section "Structured properties and their texts" lists the text keys of every structured property, no style links `fields_map_labels`); 2026-12-09 (the field flag is `translatable` (was `display`); the five settings are fields of every style and properties of the section); 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
-Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
+Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@tpfwb/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
 per-category reference pages can focus on what is unique to each style. Read it
@@ -17,7 +17,7 @@ A style is a reusable CMS building block. At runtime:
 - the backend stores it as a row in `styles` (with `id_group`, `description`, and `can_have_children`);
 - it owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `translatable` flag, a `default_value`, and `help` text;
 - `PageService` serves the page, and `SectionTreeProcessor` renders a **section** that instantiates the style (`PageTextReader` resolves each field's content for the active locale): it evaluates the visibility condition, and recurses into child sections;
-- `@selfhelp/shared` exposes the typed contract (`src/types/styles/<category>.ts`) and the registry entry (`src/registry/styles.registry.ts`);
+- `@tpfwb/shared` exposes the typed contract (`src/types/styles/<category>.ts`) and the registry entry (`src/registry/styles.registry.ts`);
 - the frontend renders it from `src/app/components/frontend/styles/`, and the mobile app renders the `frontendOnly` styles.
 
 ## What a style is (for administrators)
@@ -76,7 +76,7 @@ renderer never reads `web_*` and the web renderer never reads `mobile_*`.
 The unprefixed cross-platform semantic fields use the **true cross-platform
 common denominator** (HeroUI Native has no `xs`/`xl`), so they are intentionally
 narrower than the Mantine `web_*` scales and are mapped 1:1 per platform by
-`@selfhelp/shared` (`theme/semantic.ts`) with no clamping:
+`@tpfwb/shared` (`theme/semantic.ts`) with no clamping:
 
 | Field | Allowed values | Notes |
 |-------|----------------|-------|
@@ -197,7 +197,7 @@ for the full table):
   **bold / italic / underline / link** shortcuts.
 - `textarea` fields are the **rich-text WYSIWYG** editor (full toolbar:
   headings, lists, alignment, links) — this is where **longer / multiline /
-  nicely-formatted copy** is authored (it accepts Enter). On the `sh-mail-config`
+  nicely-formatted copy** is authored (it accepts Enter). On the `tpfwb-mail-config`
   page these bodies also expose the email **Style** preset dropdown — see
   [email styles](../email-styles.md).
 - `markdown`, `json`, `code` (raw HTML markup), `css`, and the data-config SQL

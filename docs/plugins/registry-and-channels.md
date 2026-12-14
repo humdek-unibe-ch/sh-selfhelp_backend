@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-05 (the registry parity tests: the core release always, plugin releases when the registry lists any); 2026-12-04 (an old inline registry is skipped with a warning; a registry install needs `releaseUrl`; the secret header is read by `PluginAdminService`); the rest 2026-06-09.
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -11,7 +11,7 @@ repos, or local file paths) and ship through **release channels**
 (`stable` / `beta` / `nightly` / `test`).
 
 > **One unified registry, two installers.** A single published
-> `registry.json` is consumed by BOTH installers: the **SelfHelp
+> `registry.json` is consumed by BOTH installers: the **TPF Workbench
 > Manager** installs/updates the Docker-based **core** (backend, worker,
 > scheduler images) from `core[]`/`worker[]`/`scheduler[]`/`frontend[]`
 > release refs, and the **CMS/backend** installs/updates **plugins**
@@ -48,7 +48,7 @@ Where sources are actually defined:
   `Version20260522110723`.
 - Operators manage additional rows through
   `GET/POST/PUT/DELETE /cms-api/v1/admin/plugins/sources`.
-- `SELFHELP_PLUGIN_DEFAULT_REGISTRY_URL` is only an env override for
+- `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` is only an env override for
   the effective URL of the seeded `humdek-public` source; it does not
   replace the DB-backed source model.
 
@@ -63,12 +63,12 @@ Where sources are actually defined:
 
 > The `ReleaseChannel` enum is `stable | beta | nightly | test` across
 > the backend ([`RegistryReleaseRef::CHANNELS`](../../src/Plugin/Registry/Unified/RegistryReleaseRef.php)),
-> `@selfhelp/shared` (`distribution.ts` + `plugin-sdk/registry.ts`), the
-> SelfHelp Manager (`@shm/schemas`), and the registry wire schema
+> `@tpfwb/shared` (`distribution.ts` + `plugin-sdk/registry.ts`), the
+> TPF Workbench Manager (`@tpfwb/manager-schemas`), and the registry wire schema
 > (`registry.schema.json`). `test` is the staging/rehearsal channel used
 > to dry-run a publish -> install -> update before promoting a release to
 > `stable`; the legacy `alpha` channel was removed. Parity is asserted by
-> `@selfhelp/shared`'s `channel-parity.test.ts`.
+> `@tpfwb/shared`'s `channel-parity.test.ts`.
 
 The channel of an installed plugin is recorded in `plugins.channel`.
 The doctor compares `plugins.channel` against the source's current
@@ -82,12 +82,12 @@ it stores the **name** of the env var that holds the secret:
 
 ```php
 $source->setAuthHeaderName('Authorization');
-$source->setAuthSecretEnvVar('SELFHELP_PLUGIN_REGISTRY_TOKEN');
+$source->setAuthSecretEnvVar('TPFWB_PLUGIN_REGISTRY_TOKEN');
 ```
 
 At runtime,
 [`PluginAdminService`](../../src/Plugin/Service/PluginAdminService.php)
-looks up `$_SERVER['SELFHELP_PLUGIN_REGISTRY_TOKEN']` and adds the
+looks up `$_SERVER['TPFWB_PLUGIN_REGISTRY_TOKEN']` and adds the
 header to every request to that source (the index and its release documents). Rotating the secret is a single env-var change: no DB
 migration and no leaked-secret incident from a stolen DB dump.
 
@@ -101,7 +101,7 @@ curl -X POST $API/cms-api/v1/admin/plugins/sources \
   -d '{
     "name": "humdek-internal",
     "kind": "private-registry",
-    "url": "https://repo.humdek.example/selfhelp-plugins",
+    "url": "https://repo.humdek.example/tpfwb-plugins",
     "channel": "stable",
     "trustLevel": "reviewed",
     "authHeaderName": "Authorization",
@@ -120,7 +120,7 @@ serve both installers and support **multiple versions per component**.
 ### Schema ownership and parity
 
 The **canonical** registry schemas live in the registry repository
-(`sh2-plugin-registry/*.schema.json`); that repo is the single source of
+(`tpfwb-registry/*.schema.json`); that repo is the single source of
 truth and validates everything it publishes with `npm run validate:unified`.
 
 Each consumer keeps a **subset** schema that constrains only the fields it
@@ -129,8 +129,8 @@ reads — they are deliberately *not* byte-copies of the canonical superset:
 - backend (this repo) — [`config/schemas/registry/registry-index.schema.json`](../../config/schemas/registry/registry-index.schema.json),
   [`plugin-release.schema.json`](../../config/schemas/registry/plugin-release.schema.json),
   [`core-release.schema.json`](../../config/schemas/registry/core-release.schema.json);
-- SelfHelp Manager — the Zod/JSON schemas in `@shm/schemas`;
-- `@selfhelp/shared` `distribution.ts` — the shared TypeScript contract.
+- TPF Workbench Manager — the Zod/JSON schemas in `@tpfwb/manager-schemas`;
+- `@tpfwb/shared` `distribution.ts` — the shared TypeScript contract.
 
 Agreement is enforced by tests rather than copy-discipline:
 
@@ -161,15 +161,15 @@ from it, and `POST /admin/plugins/install` with `source: registry` refuses a
 {
   "schemaVersion": "1.0.0",
   "requiresManager": ">=0.1.0",
-  "baseUrl": "https://humdek-unibe-ch.github.io/sh2-plugin-registry/",
+  "baseUrl": "https://humdek-unibe-ch.github.io/tpfwb-registry/",
   "publisher": { "name": "Humdek", "url": "https://www.humdek.unibe.ch/" },
-  "core":     [ { "id": "selfhelp-core", "version": "0.1.0", "channel": "stable", "releaseUrl": "releases/core/selfhelp-core-0.1.0.json" } ],
+  "core":     [ { "id": "tpfwb-core", "version": "0.1.0", "channel": "stable", "releaseUrl": "releases/core/tpfwb-core-0.1.0.json" } ],
   "frontend": [ /* RegistryReleaseRef[] */ ],
   "scheduler":[ /* RegistryReleaseRef[] */ ],
   "worker":   [ /* RegistryReleaseRef[] */ ],
   "plugins":  [
-    { "id": "sh2-shp-survey-js", "version": "0.1.0", "channel": "stable", "releaseUrl": "releases/plugins/sh2-shp-survey-js-0.1.0.json" },
-    { "id": "sh2-shp-survey-js", "version": "0.2.0", "channel": "stable", "releaseUrl": "releases/plugins/sh2-shp-survey-js-0.2.0.json" }
+    { "id": "tpfwb-pl-survey_js", "version": "0.1.0", "channel": "stable", "releaseUrl": "releases/plugins/tpfwb-pl-survey_js-0.1.0.json" },
+    { "id": "tpfwb-pl-survey_js", "version": "0.2.0", "channel": "stable", "releaseUrl": "releases/plugins/tpfwb-pl-survey_js-0.2.0.json" }
   ]
 }
 ```
@@ -181,16 +181,16 @@ A `RegistryReleaseRef` is `{ id, version, channel, releaseUrl, blocked? }`.
 
 ```jsonc
 {
-  "kind": "selfhelp-plugin-release",
-  "id": "sh2-shp-survey-js",
+  "kind": "tpfwb-plugin-release",
+  "id": "tpfwb-pl-survey_js",
   "version": "0.2.0",
   "channel": "stable",
   "official": true,
   "compatibility": { "core": ">=0.2.0 <0.3.0", "pluginApi": ">=0.2.0 <0.3.0" },
   "dependencies": { "plugins": [] },
   "artifacts": {
-    "manifestUrl": "https://.../sh2-shp-survey-js-0.2.0/plugin.json",
-    "archiveUrl":  "https://.../sh2-shp-survey-js-0.2.0.shplugin",
+    "manifestUrl": "https://.../tpfwb-pl-survey_js-0.2.0/plugin.json",
+    "archiveUrl":  "https://.../tpfwb-pl-survey_js-0.2.0.tpfwbplugin",
     "sha256": "sha256:<hex>"
   },
   "security": { "signature": "<base64>", "keyId": "prod", "signedPayload": "<canonical JSON>" }
@@ -199,14 +199,14 @@ A `RegistryReleaseRef` is `{ id, version, channel, releaseUrl, blocked? }`.
 
 | Field | Description |
 |-------|-------------|
-| `compatibility.core` | Host **SelfHelp core** range this plugin version supports (e.g. `>=0.2.0 <0.3.0`). |
+| `compatibility.core` | Host **TPF Workbench core** range this plugin version supports (e.g. `>=0.2.0 <0.3.0`). |
 | `compatibility.pluginApi` | Host **plugin-API** range this plugin version supports. |
-| `artifacts.archiveUrl` | The signed `.shplugin` to download and install. |
-| `artifacts.sha256` | `sha256:<hex>` of the `.shplugin`, verified after download. |
+| `artifacts.archiveUrl` | The signed `.tpfwbplugin` to download and install. |
+| `artifacts.sha256` | `sha256:<hex>` of the `.tpfwbplugin`, verified after download. |
 | `security` | Ed25519 detached signature over the canonical release document (see [`signing.md`](./signing.md)). |
 
 > **Naming note (resolved drift).** The author-facing `plugin.json`
-> manifest keeps `compatibility.selfhelp` + top-level `pluginApiVersion`;
+> manifest keeps `compatibility.tpfwb` + top-level `pluginApiVersion`;
 > the **release document** expresses the same two axes as
 > `compatibility.core` + `compatibility.pluginApi`. The publisher maps
 > manifest → release at build time. Backend value object:
@@ -217,7 +217,7 @@ A `RegistryReleaseRef` is `{ id, version, channel, releaseUrl, blocked? }`.
 [`UnifiedRegistryClient`](../../src/Plugin/Registry/Unified/UnifiedRegistryClient.php)
 fetches and parses the index, follows each `plugins[].releaseUrl`,
 Ed25519-verifies every release document against the trusted keys, and on
-install downloads the `.shplugin` and verifies its `sha256` before the
+install downloads the `.tpfwbplugin` and verifies its `sha256` before the
 existing archive pipeline (`SHA256SUMS` + canonical payload + Ed25519 of
 `plugin.json`) takes over. Malformed index/release documents are rejected
 with a clear [`MalformedRegistryException`](../../src/Plugin/Registry/Unified/MalformedRegistryException.php).
@@ -232,13 +232,13 @@ block.
 Plugin authors do **not** edit `registry.json` by hand. The
 `scripts/publish-to-registry.mjs` script in every plugin repo (single
 cross-platform Node script — no `.sh` / `.ps1` wrappers) calls
-`selfhelp-plugin-build-registry-entry` (shipped by the registry repo)
+`tpfwb-plugin-build-registry-entry` (shipped by the registry repo)
 to compose a signed entry from the canonical signed payload that the
-`.shplugin` was signed with — one signing event per release.
+`.tpfwbplugin` was signed with — one signing event per release.
 
 ### Artifact + URL contract (must be absolute)
 
-A unified plugin release ships a signed **`.shplugin` archive**
+A unified plugin release ships a signed **`.tpfwbplugin` archive**
 (`artifacts.archiveUrl`). The backend downloads it, verifies
 `artifacts.sha256` (`sha256:<hex>`), then runs the existing archive
 pipeline: extract to `var/plugins/<id>-<ver>/staging/`, validate the

@@ -7,16 +7,16 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08.
 Source of truth: Plugin layer code and the schemas under this folder.
 
-Every SelfHelp plugin repository must contain an `AGENTS.md` at the root. Subdirectories (`backend/`, `frontend/`, `mobile/`) may add their own optional `AGENTS.md` for overrides. Copy the template below verbatim into the new repo, then fill in the plugin-specific sections marked with `<…>`.
+Every TPF Workbench plugin repository must contain an `AGENTS.md` at the root. Subdirectories (`backend/`, `frontend/`, `mobile/`) may add their own optional `AGENTS.md` for overrides. Copy the template below verbatim into the new repo, then fill in the plugin-specific sections marked with `<…>`.
 
 The template assumes the plugin repo layout described in `docs/plugins/architecture.md`:
 
 ```
-sh2-shp-<name>/
+tpfwb-pl-<name>/
   AGENTS.md                       (this file)
   plugin.json
   README.md
@@ -38,26 +38,26 @@ Before returning anything print in chat `❤️AGENTS.md` so that we know the ru
 
 ## Project Overview
 
-This is the SelfHelp plugin `<plugin-id>` (e.g. `sh2-shp-survey-js`). It extends the SelfHelp CMS through the documented plugin ecosystem.
+This is the TPF Workbench plugin `<plugin-id>` (e.g. `tpfwb-pl-survey_js`). It extends the TPF Workbench CMS through the documented plugin ecosystem.
 
 ## Critical execution rule
 
-This project lives inside the multi-repository SelfHelp ecosystem. Always obey the `AGENTS.md` of the repository whose files you are editing.
+This project lives inside the multi-repository TPF Workbench ecosystem. Always obey the `AGENTS.md` of the repository whose files you are editing.
 
 When editing files in this plugin repo, also re-read:
 
-- the host backend `AGENTS.md` (`sh-selfhelp_backend/AGENTS.md`) before changing anything in `backend/`;
-- the host frontend `AGENTS.md` (`sh-selfhelp_frontend/AGENTS.md`) before changing anything in `frontend/`;
-- the shared package `AGENTS.md` (`sh-selfhelp_shared/AGENTS.md`) before changing anything that imports from `@selfhelp/shared`;
-- the mobile `AGENTS.md` (`sh-selfhelp_mobile/AGENTS.md`) before changing anything in `mobile/`.
+- the host backend `AGENTS.md` (`tpfwb-backend/AGENTS.md`) before changing anything in `backend/`;
+- the host frontend `AGENTS.md` (`tpfwb-frontend/AGENTS.md`) before changing anything in `frontend/`;
+- the shared package `AGENTS.md` (`tpfwb-shared/AGENTS.md`) before changing anything that imports from `@tpfwb/shared`;
+- the mobile `AGENTS.md` (`tpfwb-mobile/AGENTS.md`) before changing anything in `mobile/`.
 
-The canonical Multi-Repository AGENTS.md Rule lives at `sh-selfhelp_backend/docs/plugins/multi-repo-agents-md.md`. All paths are repository-relative inside the operator's workspace; never hard-code absolute paths.
+The canonical Multi-Repository AGENTS.md Rule lives at `tpfwb-backend/docs/plugins/multi-repo-agents-md.md`. All paths are repository-relative inside the operator's workspace; never hard-code absolute paths.
 
-For how your plugin's `compatibility` block lines up with the host CMS version, the host plugin-API version and `@selfhelp/shared`, see the [Cross-repo compatibility matrix](../developer/cross-repo-compatibility-matrix.md) (and [Versioning & Compatibility](./versioning-and-compatibility.md)). Bump your plugin version and `compatibility` ranges in lockstep with the contracts you consume.
+For how your plugin's `compatibility` block lines up with the host CMS version, the host plugin-API version and `@tpfwb/shared`, see the [Cross-repo compatibility matrix](../developer/cross-repo-compatibility-matrix.md) (and [Versioning & Compatibility](./versioning-and-compatibility.md)). Bump your plugin version and `compatibility` ranges in lockstep with the contracts you consume.
 
 ## Extension points only
 
-Plugins may only extend SelfHelp through documented extension points:
+Plugins may only extend TPF Workbench through documented extension points:
 
 - Symfony events
 - tagged services
@@ -81,11 +81,11 @@ Plugins must not:
 
 ## Versioning semantics
 
-This plugin follows SelfHelp version semantics:
+This plugin follows TPF Workbench version semantics:
 
 - **patch** (`1.0.0 → 1.0.1`) — code change without DB change. No migration.
 - **minor** (`1.0.x → 1.1.0`) — always carries a DB change. Always ships a migration.
-- **major** (`1.x → 2.0`) — breaking change. Manifest's `pluginApiVersion` / `compatibility.selfhelp.*` ranges must be updated.
+- **major** (`1.x → 2.0`) — breaking change. Manifest's `pluginApiVersion` / `compatibility.tpfwb.*` ranges must be updated.
 
 ## Lookup registry policy
 
@@ -108,21 +108,21 @@ Plugin progress, dashboards, chat, collaborative editing, file upload status, an
 
 - `plugin.json` — manifest validated by `docs/plugins/plugin-manifest.schema.json` in the backend repo.
 - `backend/` — Composer package (Symfony bundle). Type `symfony-bundle`. Package name `humdek/<plugin-id>`.
-- `frontend/` — npm package. Package name `@humdek/<plugin-id>`.
-- `mobile/` — optional npm package. Package name `@humdek/<plugin-id>-mobile`.
+- `frontend/` — npm package. Package name `@tpfwb/pl-<name>`.
+- `mobile/` — optional npm package. Package name `@tpfwb/pl-<name>-mobile`.
 - `docs/` — plugin-specific docs.
 - `.github/workflows/validate-plugin.yml` — CI validation.
 - `.github/workflows/publish-to-registry.yml` — tag-triggered registry publish.
-- `scripts/build-shplugin.mjs` — Node-based, cross-platform `.shplugin` builder + signer. Writes `artifacts/SHA256SUMS` with archive-root-relative paths (`<hash>  artifacts/<file>`).
-- `scripts/publish-to-registry.mjs` — Node-based, cross-platform publisher. Updates `<registry>/manifests/`, upserts `<registry>/registry.json`, optionally `git commit && git push`, and (with `--release`) creates a GH Release that attaches the `.shplugin`.
-- `scripts/install-local.mjs` — Node-based, cross-platform local dev installer. Default mode builds the `.shplugin` and uploads it to `POST /admin/plugins/install`; `--symlink` switches to a Composer path repo + Vite dev-server fast path.
+- `scripts/build-tpfwbplugin.mjs` — Node-based, cross-platform `.tpfwbplugin` builder + signer. Writes `artifacts/SHA256SUMS` with archive-root-relative paths (`<hash>  artifacts/<file>`).
+- `scripts/publish-to-registry.mjs` — Node-based, cross-platform publisher. Updates `<registry>/manifests/`, upserts `<registry>/registry.json`, optionally `git commit && git push`, and (with `--release`) creates a GH Release that attaches the `.tpfwbplugin`.
+- `scripts/install-local.mjs` — Node-based, cross-platform local dev installer. Default mode builds the `.tpfwbplugin` and uploads it to `POST /admin/plugins/install`; `--symlink` switches to a Composer path repo + Vite dev-server fast path.
 
 **No `.sh` / `.ps1` wrappers** — every script under `scripts/` is a
 single `.mjs` file that runs identically on PowerShell, Git Bash,
 WSL, macOS, and Linux. Each script auto-loads `<plugin>/.env` via
-Node 22's `process.loadEnvFile`, so `SELFHELP_SIGNING_KEY`,
-`SELFHELP_ADMIN_TOKEN`, `SELFHELP_API_BASE`, `SELFHELP_BACKEND_PATH`,
-`SELFHELP_REGISTRY_PATH`, etc. can live next to `plugin.json` without
+Node 22's `process.loadEnvFile`, so `TPFWB_SIGNING_KEY`,
+`TPFWB_ADMIN_TOKEN`, `TPFWB_API_BASE`, `TPFWB_BACKEND_PATH`,
+`TPFWB_REGISTRY_PATH`, etc. can live next to `plugin.json` without
 being exported in every shell. Real `process.env` values still win
 over `.env`, so CI secrets dominate. Each plugin must ship a
 gitignored `.env` and a checked-in `.env.example` documenting the
@@ -130,7 +130,7 @@ full set.
 
 ## Documentation Rules
 
-These rules apply to every documentation change in active SelfHelp2 repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
+These rules apply to every documentation change in active TPF Workbench repositories. Copy this section unchanged across repository `AGENTS.md` files so agents get the same documentation contract without following a central link.
 
 - Organize documentation by audience and purpose, not by implementation history: `docs/developer/` for technical architecture/workflow docs, `docs/user/` for non-technical feature/admin/operator guides, `docs/reference/` for exact contracts/tables/schemas/API details, `docs/cookbook/` for task recipes, `docs/operations/` for install/deploy/publish/runbooks, and `docs/archive/` for historical notes.
 - Every docs root should have `docs/README.md` as the navigation entrypoint. Tiny repos may keep documentation in the root `README.md` until they need more than one doc. Preserve canonical exceptions such as backend `docs/plugins/` when moving files would break important links; add indexes/status notes first, migrate only after references are updated.
@@ -144,7 +144,7 @@ These rules apply to every documentation change in active SelfHelp2 repositories
 ## `.gitignore` (mandatory)
 
 Every plugin repo MUST gitignore: `node_modules/`, `backend/vendor/`,
-`frontend/dist/`, `mobile/dist/`, `dist/`, `*.shplugin`,
+`frontend/dist/`, `mobile/dist/`, `dist/`, `*.tpfwbplugin`,
 `.signing-keys/`, `*.ed25519`, `*.priv`, `*.pem`, `.env`, `.env.local`,
 `coverage/`, `.phpunit.result.cache`. See
 `docs/plugins/publishing-workflow.md` §1.2 for the canonical template.
@@ -152,11 +152,11 @@ Every plugin repo MUST gitignore: `node_modules/`, `backend/vendor/`,
 NEVER commit private Ed25519 signing keys. Use GitHub Actions
 repository secrets:
 
-- `SELFHELP_SIGNING_KEY` — Ed25519 secret key (base64).
-- `SELFHELP_SIGNING_KEY_ID` — must match a host
-  `SELFHELP_PLUGIN_TRUSTED_KEYS` entry.
+- `TPFWB_SIGNING_KEY` — Ed25519 secret key (base64).
+- `TPFWB_SIGNING_KEY_ID` — must match a host
+  `TPFWB_PLUGIN_TRUSTED_KEYS` entry.
 - `REGISTRY_PUSH_TOKEN` — PAT with `contents:write` on
-  `humdek-unibe-ch/sh2-plugin-registry`.
+  `humdek-unibe-ch/tpfwb-registry`.
 
 ## Coding style
 
@@ -179,7 +179,7 @@ are allowed); repositories call no service; entities call no service or
 repository. From the host (`App\`) use only the plugin API listed in the
 host `docs/plugins/developer-guide.md` ("What a plugin may use from the
 host") and workspace `concepts/plugins.md` section 2a. Web and mobile: host
-code only from `@selfhelp/shared/plugin-sdk`; web HTTP only in `src/api/`;
+code only from `@tpfwb/shared/plugin-sdk`; web HTTP only in `src/api/`;
 mobile HTTP only through the host services bridge. Checks (blocking; never
 extend the baseline or exception list — fix the break instead):
 
@@ -189,16 +189,16 @@ extend the baseline or exception list — fix the break instead):
 
 ## Validation commands
 
-- Manifest: `npx ajv-cli validate -s ../../sh-selfhelp_backend/docs/plugins/plugin-manifest.schema.json -d plugin.json`
+- Manifest: `npx ajv-cli validate -s ../../tpfwb-backend/docs/plugins/plugin-manifest.schema.json -d plugin.json`
 - Backend: `composer install` (repository root), `composer phpstan` / `vendor/bin/phpstan analyse -c backend/phpstan.neon.dist`, `composer deptrac`, PHPUnit as the plugin's `validate-plugin` job runs it
 - Frontend: `npm ci --prefix frontend` (or `npm install --legacy-peer-deps` when the workflow does), `npm run typecheck --prefix frontend`, `npm run lint -- --max-warnings=0 --prefix frontend`, `npm run build --prefix frontend`
 - Mobile (if present): same shape as frontend under `mobile/`
 
 ## Testing Rules
 
-### Canonical Testing Rules (all SelfHelp repos)
+### Canonical Testing Rules (all TPF Workbench repos)
 
-These are the canonical SelfHelp testing policy, shared verbatim across the backend, frontend, shared package, mobile app, and every plugin repo. A rule applies as soon as the tooling it references exists in this plugin repo.
+These are the canonical TPF Workbench testing policy, shared verbatim across the backend, frontend, shared package, mobile app, and every plugin repo. A rule applies as soon as the tooling it references exists in this plugin repo.
 
 1. Every new feature ships with at least one automated test at the appropriate layer (unit / integration / contract / E2E).
 2. Every bug fix ships with a regression test that fails before the fix and passes after.
@@ -206,7 +206,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 4. Every new CMS style, action type, scheduled-job type, plugin event subscriber, or plugin realtime topic ships with an integration test for registration → use → cleanup.
 5. Every new business workflow extends a golden-workflow test in `tests/Golden/` (backend) and, where a UI is involved, `e2e/golden/` (frontend / mobile).
 6. Before writing or changing a test, perform a short test impact analysis: which workflow can break, which services/controllers/screens/plugin contracts are touched, which existing tests should fail, which new regression test is needed. Tests existing only to inflate coverage are rejected.
-7. Tests do not depend on developer credentials. Use the seeded `qa.admin/editor/user/guest@selfhelp.test` personas.
+7. Tests do not depend on developer credentials. Use the seeded `qa.admin/editor/user/guest@tpfwb.test` personas.
 8. QA fixtures use the production permission model. Seed test users through the same `Lookup userStatus/userTypes`, `Group`, `Role`, and `rel_groups_users` entities production uses. Special permissions go through normal admin/domain services, never raw SQL.
 9. All test data writes use the `qa.` / `qa-` / `qa_` prefix. Tests never create/update/delete non-QA business records. Read-only access to system baselines is allowed.
 10. Tests self-clean (DAMA transaction rollback or an explicit `afterEach`). Integration/golden tests pass the `QaCleanupVerifier` (or the per-repo equivalent).
@@ -224,7 +224,7 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 22. Tests assert meaningful behaviour, not just status codes (status + envelope shape + key fields + one public side effect).
 23. Do not change production logic to make tests pass. Fix the production code (and explain) or fix the wrong test.
 24. Smallest runnable proof: after every 1–3 file changes, run the single new test file.
-25. Every API response field a consumer relies on must exist in a host JSON Schema plus a `@selfhelp/shared` TS type. Schema drift fails CI.
+25. Every API response field a consumer relies on must exist in a host JSON Schema plus a `@tpfwb/shared` TS type. Schema drift fails CI.
 26. Negative-permission tests are mandatory for every permission-sensitive endpoint (allowed → success, lower-privileged → 403, unauthenticated → 401, cross-scope → 403/404).
 27. Security regression tests are required for any change to auth, capabilities, or trust level. They assert failure behaviour, not only success.
 28. API backward compatibility: do not remove/rename a response field without a schema version bump, shared type update, consumer adaptation, and changelog entry.
@@ -237,8 +237,8 @@ These are the canonical SelfHelp testing policy, shared verbatim across the back
 
 ### Plugin-specific testing additions
 
-- Every plugin passes the certification suite generated from `@selfhelp/shared/testing` (`definePluginCertification`).
-- `plugin.json` declares a compatibility matrix in the **adopted single-range shape**: `compatibility.selfhelp` is one npm-style SemVer range string covering the host CMS / ecosystem version (NOT a per-surface `compatibility.selfhelp.{backend,shared,frontend,mobile}` object), alongside the per-runtime ranges `compatibility.{php,node,react,reactNative,expoSdk}`. Required capabilities live in `security.capabilities`, migrations ship in the backend bundle, and supported surfaces are implied by the `frontend`/`mobile` blocks. A mismatched range fails install (enforced by the host `PluginCompatibilityValidator`; the shape is gated pre-publish by the shared cert kit's `checkCompatibilityShape` and the plugin's own manifest certification test).
+- Every plugin passes the certification suite generated from `@tpfwb/shared/testing` (`definePluginCertification`).
+- `plugin.json` declares a compatibility matrix in the **adopted single-range shape**: `compatibility.tpfwb` is one npm-style SemVer range string covering the host CMS / ecosystem version (NOT a per-surface `compatibility.tpfwb.{backend,shared,frontend,mobile}` object), alongside the per-runtime ranges `compatibility.{php,node,react,reactNative,expoSdk}`. Required capabilities live in `security.capabilities`, migrations ship in the backend bundle, and supported surfaces are implied by the `frontend`/`mobile` blocks. A mismatched range fails install (enforced by the host `PluginCompatibilityValidator`; the shape is gated pre-publish by the shared cert kit's `checkCompatibilityShape` and the plugin's own manifest certification test).
 - Backend bundle: at least one PHPUnit test per exposed service plus a subclass of the host-side `InstallLifecycleCertificationTestCase` that returns the plugin's real `plugin.json`.
 - Frontend bundle: a Playwright spec for the plugin's admin page tree.
 - Mobile bundle: a renderer-parity/registration snapshot test (`mobile/__tests__/parity/`) plus, when a style ships a renderer, a render-model snapshot of that renderer's pure logic (`mobile/__tests__/renderer/`) running under the Node + inert-`react-native`-stub harness. A full React Native *component* render snapshot (RTL / jest-preset) is only expected once the broader mobile rendering harness lands (tracked as Slice 9); do not block on it before then.

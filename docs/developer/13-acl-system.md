@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: `AclRepository::getUserAcl()` replaces the `get_user_acl` procedure); 2026-12-08 (the admin page list is `AdminPageLister::getFilteredPages` after the part 9 split of `AdminPageService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements **three-tier access control architecture** with completely separate permission systems for different use cases:
+The TPF Workbench Symfony Backend implements **three-tier access control architecture** with completely separate permission systems for different use cases:
 
 1. **Admin Role-Based API Permissions**: Route-level access control for CMS backend users
 2. **Admin Data Access Management**: Resource-level CRUD permissions for admin operations
@@ -98,7 +98,7 @@ The notice carries:
 
 | Field   | Value                                                               |
 |---------|---------------------------------------------------------------------|
-| topic   | `https://selfhelp.app/sync/users/{userId}` (per-user, private)       |
+| topic   | `https://tpfwb.app/sync/users/{userId}` (per-user, private)       |
 | type    | `changed`                                                           |
 | data    | `{"v":1,"tags":["acl"]}`                                            |
 | private | `true` (only subscribers JWT-scoped to the topic receive the update) |
@@ -119,7 +119,7 @@ shape is in [01-authentication.md](../reference/api/01-authentication.md#real-ti
 ```json
 {
   "hubUrl": "https://app.example.com/.well-known/mercure",
-  "syncTopics": ["https://selfhelp.app/sync/users/123", "https://selfhelp.app/sync/public"],
+  "syncTopics": ["https://tpfwb.app/sync/users/123", "https://tpfwb.app/sync/public"],
   "token": "<signed JWT>",
   "expiresIn": 3600
 }

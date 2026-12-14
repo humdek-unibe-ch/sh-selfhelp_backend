@@ -2,13 +2,13 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the samples of a page and a section are real answers; a field has `translatable`; a text is saved per real language, a property has no language and no `language_id: 1`; the five settings of a section are properties; no `global_fields`; `itemTexts` and `item_texts` carry the words of an option or a list column; `reused_values`; the section bundle is `selfhelp/section-bundle` 3.0; part 2: `itemTexts` carry `childId` for the text of a child item, a choice of a list control or a field of a data source entry, a word inside the JSON of a structured property answers `400 text_in_structure`, and a list style answers `400 invalid_list_config` first); 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the samples of a page and a section are real answers; a field has `translatable`; a text is saved per real language, a property has no language and no `language_id: 1`; the five settings of a section are properties; no `global_fields`; `itemTexts` and `item_texts` carry the words of an option or a list column; `reused_values`; the section bundle is `tpfwb/section-bundle` 3.0; part 2: `itemTexts` carry `childId` for the text of a child item, a choice of a list control or a field of a data source entry, a word inside the JSON of a structured property answers `400 text_in_structure`, and a list style answers `400 invalid_list_config` first); 2026-12-04 (the two add-section routes take `sections` only and answer an array; page kinds: list `is_system` / `is_settings`, `rights.can_delete`, delete 403 for system and settings, new pages type `content`); 2026-12-03 (the version routes also need the page grant).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
 
-The Admin Pages & Sections APIs provide comprehensive content management functionality for the SelfHelp CMS. These endpoints allow administrators to create, read, update, and delete pages and their associated sections, which form the core content structure of the CMS.
+The Admin Pages & Sections APIs provide comprehensive content management functionality for the TPF Workbench CMS. These endpoints allow administrators to create, read, update, and delete pages and their associated sections, which form the core content structure of the CMS.
 
 ## Page Management
 
@@ -948,7 +948,7 @@ Export all sections from a page for backup or migration.
 **Path Parameters:**
 - `page_id`: ID of the page to export
 
-**Response:** `data.sectionsData` is a **section bundle**: `{ "format": "selfhelp/section-bundle", "version": "3.0", "exported_at", "core_version", "sections": [ ... ] }`.
+**Response:** `data.sectionsData` is a **section bundle**: `{ "format": "tpfwb/section-bundle", "version": "3.0", "exported_at", "core_version", "sections": [ ... ] }`.
 A section node is `{ section_name, style_name, properties?, texts?, children? }`: `properties` is field name => value (the
 five settings included, a JSON value decoded) and `texts` is text key => locale => text (`options.a` => `de-CH` =>
 `Alpha`). The shape, the portable references and the refusals are in
@@ -956,7 +956,7 @@ five settings included, a JSON value decoded) and `texts` is text key => locale 
 
 ```json
 {
-  "format": "selfhelp/section-bundle",
+  "format": "tpfwb/section-bundle",
   "version": "3.0",
   "exported_at": "2026-12-09T13:57:27+00:00",
   "core_version": "0.2.0",
@@ -1007,11 +1007,11 @@ Import previously exported sections to a page.
 
 **Authentication:** Required (JWT Bearer token)
 
-**Request Body:** a section bundle, exactly as the export gives it (`selfhelp/section-bundle`, version `3.0`), and an
+**Request Body:** a section bundle, exactly as the export gives it (`tpfwb/section-bundle`, version `3.0`), and an
 optional `position`:
 ```json
 {
-  "format": "selfhelp/section-bundle",
+  "format": "tpfwb/section-bundle",
   "version": "3.0",
   "sections": [
     {

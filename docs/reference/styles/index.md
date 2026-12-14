@@ -2,15 +2,15 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 (backend field contract, shared types, frontend/mobile renderers).
+Applies to: TPF Workbench (backend field contract, shared types, frontend/mobile renderers).
 Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-11-13.
-Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@selfhelp/shared` style types, and the frontend style components.
+Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@tpfwb/shared` style types, and the frontend style components.
 
 A **style** is a reusable CMS building block. Each style:
 
 - is a row in the `styles` table (with `id_group`, `can_have_children`, `description`);
 - owns a set of **fields** (`fields` + `rel_fields_styles`), each with a type, a `translatable` flag (`0` = internal/non-translatable config, `1` = external/translatable content), a `default_value`, and `help` text;
-- has a typed contract in `@selfhelp/shared` (`src/types/styles/<group>.ts`) and a registry entry in `src/registry/styles.registry.ts`;
+- has a typed contract in `@tpfwb/shared` (`src/types/styles/<group>.ts`) and a registry entry in `src/registry/styles.registry.ts`;
 - is rendered by a frontend component under `src/app/components/frontend/styles/` (and, for `frontendOnly` styles, by the mobile app).
 
 > Field **default values** and **help text** are owned by the database. Treat

@@ -2,7 +2,7 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 interactive styles (`@selfhelp/shared` `interactive` category).
+Applies to: TPF Workbench interactive styles (`@tpfwb/shared` `interactive` category).
 Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed; the cosmetic props are named as the seed links them (`size`, `radius`)); 2026-06-22.
 Source of truth: `src/types/styles/interactive.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
@@ -86,7 +86,7 @@ web-only. Can also contain child sections.
 > **Landed (backend `Version20260619090609`):** `value` (duplicated `content`) and
 > `web_alert_with_close_button` (duplicated `web_with_close_button`) were removed,
 > and `web_alert_title` was renamed to the unprefixed `alert_title` both platforms
-> read (RF-07/08/10). The `@selfhelp/shared` type + web/mobile reads follow in the
+> read (RF-07/08/10). The `@tpfwb/shared` type + web/mobile reads follow in the
 > coupled renderer wave (the shared type's stale `close_button_label` is dropped
 > there). Tracked in
 > [style-refactoring-recommendations.md](./style-refactoring-recommendations.md).
@@ -132,7 +132,7 @@ web-only. Can also contain child sections.
 > **Audit note.** **Landed (backend `Version20260619131830`):** the existing
 > `name` field is now linked so authors get auto-initials/colour without manual
 > `web_avatar_initials`. The variant field on web is `web_variant` (the
-> `@selfhelp/shared` type's stale `web_avatar_variant` is corrected in the
+> `@tpfwb/shared` type's stale `web_avatar_variant` is corrected in the
 > coupled shared/renderer wave).
 
 **Children.** No.

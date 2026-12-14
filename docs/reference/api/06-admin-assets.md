@@ -2,8 +2,8 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt is a text per language, `translations: [{ language_id, locale, alt }]` in the answers and `translations` as a JSON list in the upload and the edit, no `alt` field; the bundle is `selfhelp/asset-bundle` `3.0`, its import is all or nothing and answers `{ imported, warnings }`); 2026-11-30 (route list checked against `api-routes.json`).
+Applies to: TPF Workbench Symfony backend, core 0.1.43 and later.
+Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt is a text per language, `translations: [{ language_id, locale, alt }]` in the answers and `translations` as a JSON list in the upload and the edit, no `alt` field; the bundle is `tpfwb/asset-bundle` `3.0`, its import is all or nothing and answers `{ imported, warnings }`); 2026-11-30 (route list checked against `api-routes.json`).
 Source of truth: `AdminAssetController`, `AssetController`, `AdminAssetService`, `AssetAccessService`, `AssetFileTypes`, the JSON schemas under `config/schemas/api/v1/{requests,responses}/admin/` (`*asset*`), and migrations `Version20261103112133` and `Version20261112103337`.
 
 ## Core concepts
@@ -265,7 +265,7 @@ Nothing is stored on the folder: assets added later are not affected.
 `POST /cms-api/v1/admin/assets/export` - permission `admin.asset.read`
 
 Body `{ "asset_ids": [12, 13] }`; empty or omitted exports every asset the
-caller may manage. Returns `application/zip`, bundle `selfhelp/asset-bundle`
+caller may manage. Returns `application/zip`, bundle `tpfwb/asset-bundle`
 version `3.0`:
 
 ```
@@ -276,7 +276,7 @@ manifest.json    { format, version, exported_at, core_version, assets: [
 files/<name>-<uuid>.<ext>   the bytes, named like a download
 ```
 
-The manifest is the envelope every bundle has (`format` `selfhelp/asset-bundle`,
+The manifest is the envelope every bundle has (`format` `tpfwb/asset-bundle`,
 `version` `3.0`).
 
 Groups travel as `@group:<name>` references and folders by **name** because ids

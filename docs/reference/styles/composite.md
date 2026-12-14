@@ -2,7 +2,7 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 composite styles (`@selfhelp/shared` `composite` category).
+Applies to: TPF Workbench composite styles (`@tpfwb/shared` `composite` category).
 Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `tabs`, `timeline`, `timeline-item`, `list`, `entry-record`, `loop`); 2026-12-09 (the data configuration is the `data_config` property of the section, not `global_fields.data_config`); 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
 Source of truth: `src/types/styles/composite.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 

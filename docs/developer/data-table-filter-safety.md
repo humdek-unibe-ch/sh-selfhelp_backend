@@ -2,7 +2,7 @@
 
 **Audience:** Developers and security reviewers  
 **Status:** Active  
-**Applies to:** `sh-selfhelp_backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
+**Applies to:** `tpfwb-backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
 **Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `EntryRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
 **Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`, `App\Service\CMS\LegacyDataTableReader`, `App\Service\CMS\DataRead\DataReadService`, `App\Service\CMS\Admin\DataBrowserReader`
 

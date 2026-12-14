@@ -2,7 +2,7 @@
 
 Audience: Backend developers.
 Status: active.
-Applies to: SelfHelp2 backend, `App\Service\CMS\DataQuery\*` (migrations `Version20261113104850`, `Version20261113120844` and `Version20261113135247`).
+Applies to: TPF Workbench backend, `App\Service\CMS\DataQuery\*` (migrations `Version20261113104850`, `Version20261113120844` and `Version20261113135247`).
 Last verified: 2026-12-09 (the chain has no language-independent cell: the requested language, the cell without a language, the effective default (`ENGINE_VERSION` 5)); 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; legacy reads in `LegacyDataTableReader`; entry rows in `EntryRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
 Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `LegacyFilterTranslator`, `LegacyDataTableReader`, `DataTableRepository`, `DataService`, `DataReadService`, `FormRecordReader`, `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator`, `DataQueryAggregator`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
 
@@ -268,7 +268,7 @@ export APP_ENV=test TEST_TOKEN=_form_list_perf
 export REDIS_URL='redis://localhost:6379/6'   # a logical database of its own
 php bin/console app:test:reset-db --force --env=test
 php tests/Support/Performance/seed-form-list-dataset.php   # deterministic, restartable
-SH_PERF=1 php bin/phpunit tests/Golden/FormListPerformanceTest.php
+TPFWB_PERF=1 php bin/phpunit tests/Golden/FormListPerformanceTest.php
 ```
 
 The seed creates 100,000 records x 50 columns with typed and text columns, and a
@@ -279,7 +279,7 @@ rows, cells and whether each budget was met, plus the `EXPLAIN ANALYZE` plan and
 rows examined of the canonical queries and the environment it ran on. Times are
 reported next to the targets, not asserted (they depend on the machine); what is
 asserted is status 200 and the page-size bound. Drop the isolated database when done
-(`DROP DATABASE selfhelp_test_form_list_perf`) and clear its Redis database.
+(`DROP DATABASE tpfwb_test_form_list_perf`) and clear its Redis database.
 
 ## Related references
 

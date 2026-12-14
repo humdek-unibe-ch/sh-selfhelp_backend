@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
@@ -250,7 +250,7 @@ Record writes of a list follow [form-lists.md](form-lists.md) (owner scope,
 `PageExportImportService` serializes one or more pages — metadata, surface,
 `page_routes[]`, the `texts` and `properties` of the page, and the full nested
 section tree (via `SectionExportImportService`) — into a portable JSON **bundle**
-(`format: selfhelp/page-bundle`, `version: 3.0`, the envelope of
+(`format: tpfwb/page-bundle`, `version: 3.0`, the envelope of
 [section-export-import.md](./section-export-import.md#bundle-shape)). It is the entry point; the work is split by job
 into classes next to it in `src/Service/CMS/Admin/`: `PageBundleExporter` (export),
 `PageBundleValidator` (validation), `PageBundleImporter` (import), `BundleReferences`
@@ -357,7 +357,7 @@ resolver also defensively rejects same-shape dynamic ambiguity at resolve time).
 ### Template bundles ("Start from template" gallery)
 
 Six self-contained CMS-in-CMS template bundles live with all curated examples in
-the **frontend** repo under `sh-selfhelp_frontend/examples/cms-in-cms/` (see that
+the **frontend** repo under `tpfwb-frontend/examples/cms-in-cms/` (see that
 repo's `examples/README.md`): `team-members` (flagship), `news`, `faq`,
 `events`, `contact-directory`, `testimonials`. Each carries a create/edit form
 that owns its table (referenced as `@section:<form>`), the public pages, an

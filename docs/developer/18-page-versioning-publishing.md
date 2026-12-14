@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-10 (text store part 3: `sh-mobile-config` stays without fields; its texts are the `mobile.update_*` system texts, shown in place by the configuration editor); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of menu items, the logo, assets, actions and global values have no draft and are live at once); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a version holds every page field, the texts under `page.fields` and the properties under `page.properties`, and on a section node the texts under `translations`, the stored properties under `properties` and the five settings flat; languages are numbered from 1 and there is no row for "all"; the old list of versioned page fields is gone); 2026-12-08 (section restore from a published version is `SectionVersionRestorer` after the part 9 split; `PageService` split by job: the payload is built by `PagePayloadBuilder`, the cache scopes by `PageRenderCache`; the page payload reads the section tree through `PageSectionsReader`, which caches `SectionRepository::fetchSectionsHierarchicalByPageId()`); 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `sh-mobile-config` is a live settings page; the version reads need the read grant on the page).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-10 (text store part 3: `tpfwb-mobile-config` stays without fields; its texts are the `mobile.update_*` system texts, shown in place by the configuration editor); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of menu items, the logo, assets, actions and global values have no draft and are live at once); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a version holds every page field, the texts under `page.fields` and the properties under `page.properties`, and on a section node the texts under `translations`, the stored properties under `properties` and the five settings flat; languages are numbered from 1 and there is no row for "all"; the old list of versioned page fields is gone); 2026-12-08 (section restore from a published version is `SectionVersionRestorer` after the part 9 split; `PageService` split by job: the payload is built by `PagePayloadBuilder`, the cache scopes by `PageRenderCache`; the page payload reads the section tree through `PageSectionsReader`, which caches `SectionRepository::fetchSectionsHierarchicalByPageId()`); 2026-12-04 (a stored translation is `{content}`, the field `meta` is retired; `tpfwb-mobile-config` is a live settings page; the version reads need the read grant on the page).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Since `Version20261128064938` (December 2026 rework, part 2):** a version is a revision of kind `page` in the
@@ -123,8 +123,8 @@ logo, assets, actions and global values have no draft: they are live at once).
 `GET /admin/translations/unpublished` lists the pages whose draft holds translated
 text the published copy does not: it compares the draft texts with
 `pages.published_json` per real language (a page never published counts when it
-holds text; the pages read live, `sh-global-values`, `sh-mail-config`,
-`sh-mobile-config` and `sh-cms-preferences`, have no draft and are never listed) and says per page
+holds text; the pages read live, `tpfwb-global-values`, `tpfwb-mail-config`,
+`tpfwb-mobile-config` and `tpfwb-cms-preferences`, have no draft and are never listed) and says per page
 whether the caller may publish it (`admin.page_version.publish` and the update
 grant). Nothing is stored for it
 ([25-admin-translations.md](../reference/api/25-admin-translations.md#unpublished)).

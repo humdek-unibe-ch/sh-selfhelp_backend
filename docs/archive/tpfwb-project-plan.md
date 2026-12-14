@@ -1,8 +1,8 @@
-# SelfHelp2 System Verification & Enhancement Project
+# TPF Workbench System Verification & Enhancement Project
 
 Audience: Maintainers (historical reference only).
 Status: archived.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-03.
 Source of truth: Superseded by current code and the active docs; kept for history.
 

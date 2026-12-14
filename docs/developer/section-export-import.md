@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the text keys of the structured properties of part 2 are listed with the texts, an entry table names its columns by input name in `fields_map` and in the keys of its header texts); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a section node is `{ section_name, style_name, properties?, texts?, children? }` inside a `selfhelp/section-bundle` of version 3.0; the settings `condition`, `data_config`, `css`, `css_mobile` and `debug` are properties; a text is `text key => locale => text`; there is no `global_fields`, no `fields` and no locale `all`, so the refusal `language_independent_not_translatable` is gone; the import answers `importedSections` and `warnings`); 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; style types live in `@selfhelp/shared`, no frontend codegen).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the text keys of the structured properties of part 2 are listed with the texts, an entry table names its columns by input name in `fields_map` and in the keys of its header texts); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a section node is `{ section_name, style_name, properties?, texts?, children? }` inside a `tpfwb/section-bundle` of version 3.0; the settings `condition`, `data_config`, `css`, `css_mobile` and `debug` are properties; a text is `text key => locale => text`; there is no `global_fields`, no `fields` and no locale `all`, so the refusal `language_independent_not_translatable` is gone; the import answers `importedSections` and `warnings`); 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; style types live in `@tpfwb/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -44,7 +44,7 @@ Two supporting endpoints power AI-assisted authoring:
 ## Bundle shape
 
 Both export and import use a **section bundle**: the envelope
-`{ format: "selfhelp/section-bundle", version: "3.0", exported_at, core_version, sections: [...] }`
+`{ format: "tpfwb/section-bundle", version: "3.0", exported_at, core_version, sections: [...] }`
 shared with the page bundle (`BundleEnvelope`). The import refuses a body that is
 no section bundle (`400 bundle_format`, a bare list of sections included) and a
 bundle of another version (`400 bundle_version`); there is no path for an older
@@ -78,7 +78,7 @@ Example (minimized export of one hero container):
 
 ```json
 {
-  "format": "selfhelp/section-bundle",
+  "format": "tpfwb/section-bundle",
   "version": "3.0",
   "exported_at": "2026-12-09T08:00:00+00:00",
   "core_version": "0.2.0",
@@ -124,7 +124,7 @@ happens server-side in the pre-validation pass.
 {
   "data": {
     "sectionsData": {
-      "format": "selfhelp/section-bundle",
+      "format": "tpfwb/section-bundle",
       "version": "3.0",
       "exported_at": "2026-12-09T08:00:00+00:00",
       "core_version": "0.2.0",
@@ -144,7 +144,7 @@ happens server-side in the pre-validation pass.
 
 ```json
 {
-  "format": "selfhelp/section-bundle",
+  "format": "tpfwb/section-bundle",
   "version": "3.0",
   "sections": [
     {
@@ -294,7 +294,7 @@ rely on it. The path is still controlled by the `AI_PROMPT_TEMPLATE_DIR`
 env var; see `docs/developer/style-schema-endpoint.md` for the full
 path-resolution rules.
 
-The style types in `@selfhelp/shared` (`src/types/styles/`,
+The style types in `@tpfwb/shared` (`src/types/styles/`,
 `src/registry/styles.registry.ts`) are kept by hand and must match the same
 schema endpoint that feeds the prompt.
 

@@ -7,11 +7,11 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
-A SelfHelp plugin reaches an admin host through exactly one of four
+A TPF Workbench plugin reaches an admin host through exactly one of four
 **install sources**. All four funnel through the same backend pipeline
 (`ManifestResolver` → `PluginSignatureVerifier` →
 `PluginInstaller::request()` → `InstallPluginMessage` → Messenger
@@ -23,12 +23,12 @@ installer; if you find yourself writing one, stop and use these.
 Each `PluginSource` row holds a base URL pointing at a `registry.json`
 file. Hosts merge every enabled source on each refresh of the
 **Available** tab. The official public registry is seeded at
-<https://humdek-unibe-ch.github.io/sh2-plugin-registry/>.
+<https://humdek-unibe-ch.github.io/tpfwb-registry/>.
 
 A registry entry is signed independently; the host re-derives the
 canonical signed payload from the entry's manifest + runtime URLs +
 checksums and verifies the bundled signature against
-`SELFHELP_PLUGIN_TRUSTED_KEYS` before dispatching the install.
+`TPFWB_PLUGIN_TRUSTED_KEYS` before dispatching the install.
 
 Use this source for almost every install: it is one click in the UI,
 fully signed, fully checksummed, and the registry tells the host both
@@ -42,17 +42,17 @@ against the canonical schema, re-derives the signed payload, and
 verifies the signature when present. Used mostly for private hosts
 that do not run their own registry.
 
-## 3. `.shplugin` archive upload
+## 3. `.tpfwbplugin` archive upload
 
 The **main manual install path**. A single signed ZIP containing the
 manifest + runtime artifacts + checksums + signature. The admin
 uploads it through the UI (drag-and-drop or file picker); the host
 inspects it (`POST /admin/plugins/inspect-archive`) and shows a
 preview card before the actual install. See
-[`shplugin-archive.md`](./shplugin-archive.md) for the full layout
+[`tpfwbplugin-archive.md`](./tpfwbplugin-archive.md) for the full layout
 and pipeline.
 
-A `.shplugin` ships in one of two modes:
+A `.tpfwbplugin` ships in one of two modes:
 
 - **connected** (default) — backend Composer package resolved by the
   host from Packagist / the configured Composer repository. Smallest
@@ -65,7 +65,7 @@ A `.shplugin` ships in one of two modes:
   party PHP dependencies (`symfony/*`, `doctrine/*`, …) are still
   resolved by Composer at install time.
 
-> A `.shplugin` is not a fully air-gap installable bundle in either
+> A `.tpfwbplugin` is not a fully air-gap installable bundle in either
 > mode. Composer still talks to Packagist (or the host's configured
 > mirror) for the plugin's transitive PHP dependencies — the archive
 > only carries the plugin's own code. Hosts without outbound HTTPS
@@ -100,15 +100,15 @@ Bash, WSL, macOS, and Linux:
 
 | Script                              | Role                                                                          |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `scripts/build-shplugin.mjs`        | Build + sign the `.shplugin`. Writes `artifacts/SHA256SUMS` with archive-root-relative paths (`<hash>  artifacts/<file>` and, for standalone archives, `<hash>  backend/package/<file>`). Supports `--mode <connected\|standalone>`; default is `connected`. |
-| `scripts/publish-to-registry.mjs`   | Reuse the signed payload to update `registry.json`, copy the manifest + runtime artifacts under `artifacts/<id>-<version>/`, and (with `--release`) create a GitHub Release with the `.shplugin` attached. |
-| `scripts/install-local.mjs`         | Local-dev convenience: upload the `.shplugin` to a localhost host (default), or the `--symlink` fast-path that wires a Composer path repo and the Vite dev server. |
+| `scripts/build-tpfwbplugin.mjs`        | Build + sign the `.tpfwbplugin`. Writes `artifacts/SHA256SUMS` with archive-root-relative paths (`<hash>  artifacts/<file>` and, for standalone archives, `<hash>  backend/package/<file>`). Supports `--mode <connected\|standalone>`; default is `connected`. |
+| `scripts/publish-to-registry.mjs`   | Reuse the signed payload to update `registry.json`, copy the manifest + runtime artifacts under `artifacts/<id>-<version>/`, and (with `--release`) create a GitHub Release with the `.tpfwbplugin` attached. |
+| `scripts/install-local.mjs`         | Local-dev convenience: upload the `.tpfwbplugin` to a localhost host (default), or the `--symlink` fast-path that wires a Composer path repo and the Vite dev server. |
 
 Every script auto-loads `<plugin-root>/.env` via Node 22's
 `process.loadEnvFile`, so the
-`SELFHELP_PLUGIN_*_SIGNING_KEY` / `SELFHELP_PLUGIN_*_SIGNING_KEY_ID` /
-`SELFHELP_ADMIN_TOKEN` / `SELFHELP_API_BASE` / `SELFHELP_BACKEND_PATH`
-/ `SELFHELP_REGISTRY_PATH` env can live next to `plugin.json` instead
+`TPFWB_PLUGIN_*_SIGNING_KEY` / `TPFWB_PLUGIN_*_SIGNING_KEY_ID` /
+`TPFWB_ADMIN_TOKEN` / `TPFWB_API_BASE` / `TPFWB_BACKEND_PATH`
+/ `TPFWB_REGISTRY_PATH` env can live next to `plugin.json` instead
 of being exported in every shell. Real `process.env` values always
 win over `.env`, so CI secrets injected into a workflow run override
 the file automatically. Each plugin must ship a `.env.example`
@@ -121,9 +121,9 @@ registry repo → create the GH Release.
 ## Registry repo layout
 
 ```
-sh2-plugin-registry/
+tpfwb-registry/
 ├── registry.json                       (unified index: release refs for core/frontend/scheduler/worker/plugins)
-├── plugin-registry.schema.json         (mirror of the unified index schema in sh-selfhelp_backend/config/schemas/registry/)
+├── plugin-registry.schema.json         (mirror of the unified index schema in tpfwb-backend/config/schemas/registry/)
 ├── plugin-manifest.schema.json         (mirror of the canonical manifest schema)
 ├── trusted-keys.json                   (Ed25519 public keys)
 ├── releases/
@@ -132,7 +132,7 @@ sh2-plugin-registry/
 ├── manifests/
 │   └── <plugin-id>-<version>.json      (canonical plugin.json snapshot)
 ├── artifacts/
-│   └── <plugin-id>-<version>.shplugin  (signed plugin archive, served by GH Pages)
+│   └── <plugin-id>-<version>.tpfwbplugin  (signed plugin archive, served by GH Pages)
 └── scripts/
     ├── sign.mjs                        (canonical payload + Ed25519 signer)
     └── build-registry-entry.mjs        (assembles a signed release document + index ref)

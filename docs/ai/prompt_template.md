@@ -1,4 +1,4 @@
-# SH-SelfHelp — AI Section Generation Prompt (BASE)
+# TPF Workbench — AI Section Generation Prompt (BASE)
 
 > This is the **hand-maintained base** of the prompt template. The final
 > user-facing prompt is rendered on demand by
@@ -17,7 +17,7 @@
 
 ## Your task
 
-You generate **CMS content for SH-SelfHelp** as a single JSON **array of
+You generate **CMS content for TPF Workbench** as a single JSON **array of
 sections**. The JSON is imported as-is via **Import Sections**
 (`POST /cms-api/v1/admin/pages/{page_id}/sections/import`).
 
@@ -128,7 +128,7 @@ The same JSON is rendered by Mantine (web) and HeroUI Native + Uniwind
   - On **web** every token is auto-prefixed with `max-md:` (applies below
     the `md` breakpoint, <768px).
   - On **native** it is run through the shared Uniwind allow-list / remap
-    pipeline (`@selfhelp/shared` `cms-classes`). Tokens outside the
+    pipeline (`@tpfwb/shared` `cms-classes`). Tokens outside the
     allow-list — and any token carrying a prefix (`sm:`, `md:`, `dark:`,
     `hover:`, …) — are **silently dropped** on native (they are not
     stripped/recovered). So put **only bare, allow-listed utilities** in
@@ -1253,7 +1253,7 @@ Fields:
 - label (content, markdown-inline, default=null) — help: Specifies the clickable text. If left empty the URL as specified in the field `url` will be used.
 - open_in_new_tab (common, checkbox, default=null) — help: If checked the link will be opened in a new tab. If unchecked the link will open in the current tab.
 - spacing (common, spacing, default="") — help: Sets the margin and padding of the Link component
-- url (common, text, default=null) — help: Links can refer to elements within SelfHelp Use the following syntax to achieve this: - link to back (browser functionality) `#back` - link…
+- url (common, text, default=null) — help: Links can refer to elements within TPF Workbench Use the following syntax to achieve this: - link to back (browser functionality) `#back` - link…
 - web_left_icon (web, select-icon, default=null) — help: Optional icon shown before the link label.
 - web_link_underline (web, segment, default="hover") — options: "always" | "hover" | "never" — help: When the underline is shown (Mantine Anchor underline).
 - web_right_icon (web, select-icon, default=null) — help: Optional icon shown after the link label (e.g. an external-link arrow).
@@ -1423,7 +1423,7 @@ Fields:
 - profile_account_info_title (content, text, default="Account Information") — help: Title for the account information section — placeholder: "Account Information"
 - profile_columns (common, select, default="2") — options: "1" | "2" | "3" | "4" — help: Number of columns for non-accordion layout — placeholder: "1"
 - profile_communication_preferences_button (content, text, default="Update Preferences") — help: Label of the button that saves the communication preferences.
-- profile_communication_preferences_description (content, textarea, default="<p>Choose which messages SelfHelp may send you. Account and security messages are always delivered.</p>") — help: Intro text shown under the communication-preferences heading. Account and security messages are always delivered regardless of these settin…
+- profile_communication_preferences_description (content, textarea, default="<p>Choose which messages TPF Workbench may send you. Account and security messages are always delivered.</p>") — help: Intro text shown under the communication-preferences heading. Account and security messages are always delivered regardless of these settin…
 - profile_communication_preferences_error_general (content, text, default="Failed to update communication preferences. Please try again.") — help: Generic error message shown when saving the communication preferences fails.
 - profile_communication_preferences_success (content, text, default="Communication preferences updated successfully!") — help: Success message shown after the communication preferences are saved.
 - profile_communication_preferences_title (content, text, default="Communication Preferences") — help: Heading of the communication-preferences card on the profile page.
@@ -1472,9 +1472,9 @@ Fields:
 - profile_password_reset_success (content, text, default="Password updated successfully!") — help: Success message after password change — placeholder: "Password updated successfully!"
 - profile_password_reset_title (content, text, default="Change Password") — help: Section title for password change — placeholder: "Change Password"
 - profile_radius (common, slider, default="sm") — options: "xs" | "sm" | "md" | "lg" | "xl" — help: Border radius for profile cards — placeholder: "sm"
-- profile_receive_emails_description (content, textarea, default="Allow scheduled (non-essential) emails from SelfHelp.") — help: Helper text under the "receive emails" toggle.
+- profile_receive_emails_description (content, textarea, default="Allow scheduled (non-essential) emails from TPF Workbench.") — help: Helper text under the "receive emails" toggle.
 - profile_receive_emails_label (content, text, default="Receive emails") — help: Label of the "receive emails" toggle.
-- profile_receive_notifications_description (content, textarea, default="Allow scheduled push notifications from SelfHelp.") — help: Helper text under the "receive notifications" toggle.
+- profile_receive_notifications_description (content, textarea, default="Allow scheduled push notifications from TPF Workbench.") — help: Helper text under the "receive notifications" toggle.
 - profile_receive_notifications_label (content, text, default="Receive notifications") — help: Label of the "receive notifications" toggle.
 - profile_shadow (common, slider, default="sm") — options: "none" | "xs" | "sm" | "md" | "lg" | "xl" — help: Shadow effect for profile cards — placeholder: "none"
 - profile_timezone_change_button (content, text, default="Update Timezone") — help: Label for the update-timezone button.
@@ -2062,7 +2062,7 @@ Allowed children: (any)
 
 ### version (Admin, renderTarget=both)
 
-Add information about the DB version and for the git version of Selfhelp
+Add information about the DB version and for the git version of TPF Workbench
 
 ### video (Media, renderTarget=both)
 

@@ -2,13 +2,13 @@
 
 - **Audience:** backend developers.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
-- **Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: effective default uses cached `live_language_ids`; marked languages cannot be the default); 2026-12-10 (the mobile update texts are system texts); 2026-12-09 (the preferences are `page_properties`; the default language must be a language of the install; the lowest live language is cached); 2026-12-03 (mobile update texts moved to `sh-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
+- **Applies to:** TPF Workbench backend 0.2.0.
+- **Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: effective default uses cached `live_language_ids`; marked languages cannot be the default); 2026-12-10 (the mobile update texts are system texts); 2026-12-09 (the preferences are `page_properties`; the default language must be a language of the install; the lowest live language is cached); 2026-12-03 (mobile update texts moved to `tpfwb-mobile-config`; earlier: the effective default is read through `TranslationResolver`; the lowest real language is cached).
 - **Source of truth:** `src/Service/CMS/CmsPreferenceService.php`, `src/Service/CMS/Admin/AdminCmsPreferenceService.php`, `src/Service/CMS/Admin/PageFieldService.php`, `src/Service/Core/QueuedJobTimezoneAdjustmentService.php`.
 
 ## Where the preferences live
 
-Instance preferences are page fields of the system page `sh-cms-preferences` (`CmsPreferenceService::SH_CMS_PREFERENCES_KEYWORD`), stored in `page_properties` (the value of a property has no language). There is no preferences table. See `concepts/concepts.md`, "Settings pages".
+Instance preferences are page fields of the system page `tpfwb-cms-preferences` (`CmsPreferenceService::TPFWB_CMS_PREFERENCES_KEYWORD`), stored in `page_properties` (the value of a property has no language). There is no preferences table. See `concepts/concepts.md`, "Settings pages".
 
 | Field | Meaning | Read with |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Code that reads a per-language text does not read the default language here: it 
 
 ## Writing
 
-Preferences are edited like any page: the admin page editor saves the fields of `sh-cms-preferences`. After a save of that page, `AdminPageService` empties every cache category, because the default language and timezone feed almost every cached result.
+Preferences are edited like any page: the admin page editor saves the fields of `tpfwb-cms-preferences`. After a save of that page, `AdminPageService` empties every cache category, because the default language and timezone feed almost every cached result.
 
 ## API
 

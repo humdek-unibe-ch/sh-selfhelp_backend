@@ -7,48 +7,48 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.selfhelp` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (TPF Workbench rebrand: every range and the plugin API restart at 0.1.0; mobile minimum and recommended 0.1.0); 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.tpfwb` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
 > the CMS plugin path that these versions feed), see
 > [`../operations/platform-and-plugin-ecosystem.md`](../operations/platform-and-plugin-ecosystem.md).
 
-SelfHelp ships as **five repositories that must agree on shared contracts**:
+TPF Workbench ships as **five repositories that must agree on shared contracts**:
 
 | Repo | Role | Versioned by |
 |------|------|--------------|
-| `sh-selfhelp_backend` | Symfony host (CMS API, schemas, plugin host) | `selfhelp.cms_version` (`config/services.yaml`) + `selfhelp.plugin_api_version` |
-| `sh-selfhelp_shared` | TypeScript contracts: API DTOs, style registry, plugin SDK, condition/interpolation engines | npm SemVer (`@selfhelp/shared`) |
-| `sh-selfhelp_frontend` | Next.js web client | consumes `@selfhelp/shared` |
-| `sh-selfhelp_mobile` | Expo/React-Native client | consumes `@selfhelp/shared` |
-| plugins (e.g. `sh2-shp-survey-js`) | host extensions | plugin SemVer + `plugin.json#compatibility` |
+| `tpfwb-backend` | Symfony host (CMS API, schemas, plugin host) | `tpfwb.cms_version` (`config/services.yaml`) + `tpfwb.plugin_api_version` |
+| `tpfwb-shared` | TypeScript contracts: API DTOs, style registry, plugin SDK, condition/interpolation engines | npm SemVer (`@tpfwb/shared`) |
+| `tpfwb-frontend` | Next.js web client | consumes `@tpfwb/shared` |
+| `tpfwb-mobile` | Expo/React-Native client | consumes `@tpfwb/shared` |
+| plugins (e.g. `tpfwb-pl-survey_js`) | host extensions | plugin SemVer + `plugin.json#compatibility` |
 
 This document is the single place that explains **how those versions line up**
 and **what a developer must update when a contract changes**. It complements,
 and does not replace, [`docs/plugins/versioning-and-compatibility.md`](../plugins/versioning-and-compatibility.md)
 (plugin ⇄ host rules) and [`docs/developer/07-versioning-strategy.md`](./07-versioning-strategy.md).
 
-## `@selfhelp/shared` is the compatibility anchor
+## `@tpfwb/shared` is the compatibility anchor
 
 The backend produces JSON responses; the frontend, mobile app and plugin
-runtimes consume them as **typed** data. The bridge is `@selfhelp/shared`:
+runtimes consume them as **typed** data. The bridge is `@tpfwb/shared`:
 
 - Backend response shapes are described by JSON Schemas in
   `config/schemas/api/v1/**`.
-- `@selfhelp/shared` mirrors the **consumed** fields as TypeScript types
+- `@tpfwb/shared` mirrors the **consumed** fields as TypeScript types
   (`src/types/api/**`, `src/types/auth.ts`, `src/types/pages.ts`).
-- Frontend and mobile depend on a published `@selfhelp/shared` version and
+- Frontend and mobile depend on a published `@tpfwb/shared` version and
   never read undocumented response fields.
-- The drift net is `sh-selfhelp_shared/scripts/check-schema-parity.mjs`
+- The drift net is `tpfwb-shared/scripts/check-schema-parity.mjs`
   (run by `npm run check:schemas`): every required JSON-schema field must
   exist in the shared TS mirror, or CI fails.
 
-Because both clients pin `@selfhelp/shared` with a caret range, **the shared
+Because both clients pin `@tpfwb/shared` with a caret range, **the shared
 MINOR/MAJOR is the practical compatibility key for the whole ecosystem.**
 
-### SemVer meaning for `@selfhelp/shared`
+### SemVer meaning for `@tpfwb/shared`
 
 | Bump | Meaning | Consumer action |
 |------|---------|-----------------|
@@ -58,7 +58,7 @@ MINOR/MAJOR is the practical compatibility key for the whole ecosystem.**
 
 ## Frontend ⇄ core version pinning (`release-manifest.json`)
 
-`@selfhelp/shared` catches *type/contract drift*, but it does **not** by itself stop
+`@tpfwb/shared` catches *type/contract drift*, but it does **not** by itself stop
 someone from running a frontend build against a backend that is too old (or too new)
 for the `/cms-api` endpoints it calls. That version pairing is the **second
 compatibility axis**, gated by a `release-manifest.json` at the root of each of the
@@ -66,11 +66,11 @@ two deployable repos:
 
 | Repo | Field | Meaning |
 |------|-------|---------|
-| `sh-selfhelp_backend` | `supports.frontend` | the frontend SemVer range this core serves |
-| `sh-selfhelp_frontend` | `supports.core` | the core (backend) SemVer range this frontend needs |
+| `tpfwb-backend` | `supports.frontend` | the frontend SemVer range this core serves |
+| `tpfwb-frontend` | `supports.core` | the core (backend) SemVer range this frontend needs |
 
 The unified registry's auto-release resolver
-(`sh2-plugin-registry/scripts/resolve-core-candidate.mjs`) reads both manifests at the
+(`tpfwb-registry/scripts/resolve-core-candidate.mjs`) reads both manifests at the
 git tag being released and runs a **bidirectional** `semver.satisfies` check before it
 will assemble a signed core+frontend release candidate. A pair that fails either
 direction is reported `incompatible` and never published, so a mismatched
@@ -90,12 +90,14 @@ frontend feature starts depending on a backend feature (a new / changed / remove
 `/cms-api` endpoint, response field, permission, or behavior), update BOTH sides in
 the same change wave:
 
-- raise `sh-selfhelp_frontend` → `supports.core` to the first core version that ships
+- raise `tpfwb-frontend` → `supports.core` to the first core version that ships
   the feature, **and**
-- raise `sh-selfhelp_backend` → `supports.frontend` to the first frontend version that
+- raise `tpfwb-backend` → `supports.frontend` to the first frontend version that
   adopts it.
 
-> **Current floor (2026-12-10, the text store):** **frontend `>=0.3.0 <0.4.0` ⇄ core `>=0.3.0`** (plugin API `0.6.0`).
+> **Current floor (2026-12-12, TPF Workbench rebrand):** **frontend `>=0.1.0 <0.2.0` ⇄ core `>=0.1.0`** (plugin API `0.1.0`). Every part and the plugin API restart at `0.1.0`; the previous product version line is not carried forward.
+>
+> **Previous floor (2026-12-10, the text store, before the rebrand):** **frontend `>=0.3.0 <0.4.0` ⇄ core `>=0.3.0`** (plugin API `0.6.0`).
 > Core 0.3.0 answers every refusal with a code in `error` and the text to show in `message`, serves the system texts
 > with their admin overrides from `GET /texts/{audience}` and reads and writes bundles at `3.0`; a 0.2.x frontend reads
 > `error` as text and knows neither, so `supports.frontend` in `release-manifest.json` is `>=0.3.0 <0.4.0`. Frontend
@@ -110,7 +112,7 @@ the same change wave:
 > A translated field value is `{content}` (the SelfHelp 1 `meta` is gone from the page and the admin section payloads,
 > and a section bundle that carries it is refused), and a page without a title is listed with `title: null` (its
 > description no longer stands in for it).
-> Frontend 0.2.2 sends and reads only the one shape (`@selfhelp/shared` `1.37.0`), so a frontend before 0.2.2 cannot be
+> Frontend 0.2.2 sends and reads only the one shape (`@tpfwb/shared` `1.37.0`), so a frontend before 0.2.2 cannot be
 > paired with this backend: `supports.frontend` in `release-manifest.json` is `>=0.2.2 <0.3.0`. The core version is
 > still `0.2.0` (the 0.2.0 wave is not released), so the frontend's `supports.core` `>=0.2.0 <0.3.0` stays as it is.
 >
@@ -130,10 +132,10 @@ the same change wave:
 > page version of `PluginRecordWriterInterface::saveFor()`): a plugin that declares `pluginApiVersion` `0.2.0` or
 > `0.1.0` keeps loading, because a bare version is a minimum within the same major (host `0.3.0` accepts `0.3.0`,
 > `0.2.0`, `0.2.9`; it refuses `0.3.1`, `0.4.0`, `1.0.0`). What does **not** survive the minor is a plugin, or a
-> registry release record, whose declared range is closed, such as `compatibility.selfhelp` `>=0.1.0 <0.2.0` or
+> registry release record, whose declared range is closed, such as `compatibility.tpfwb` `>=0.1.0 <0.2.0` or
 > `compatibility.pluginApi` `>=0.1.0 <0.2.0`: core `0.2.0` and plugin API `0.3.0` are outside it, so install and update
 > preflight refuse it until the plugin repository publishes an open floor (see "Recommended compatibility ranges" in
-> the plugin developer guide). The SurveyJS plugin 0.3.4 declares `selfhelp` `>=0.1.0` and `pluginApiVersion` `0.1.0`
+> the plugin developer guide). The SurveyJS plugin 0.3.4 declares `tpfwb` `>=0.1.0` and `pluginApiVersion` `0.1.0`
 > in its manifest, which core `0.2.0` accepts; its registry release record carries `pluginApi` `>=0.1.0 <0.2.0` (the
 > registry script closes a bare version at the next minor), which the release resolver refuses on plugin API `0.2.0`
 > and `0.3.0` alike.
@@ -154,7 +156,7 @@ the same change wave:
 > Earlier: frontend `>=0.1.70` ⇄ core `>=0.1.43` (the 0.1.43 wave).
 > Historical note, kept for context: the earlier floor
 > was the **core 0.1.17** style-schema contract
-> (built up across the 0.1.15 → 0.1.17 style waves; `selfhelp.cms_version` was
+> (built up across the 0.1.15 → 0.1.17 style waves; `tpfwb.cms_version` was
 > caught up from `0.1.15` to the changelog's latest `0.1.17` in this change) — the
 > mobile-rendering taxonomy (style `renderTarget`, a required field `scope` on
 > every style-schema field that drives the frontend inspector grouping, and the
@@ -173,7 +175,7 @@ the same change wave:
 > **0.1.30** for the core 0.1.18 anonymous-preview adaptation (see the next
 > note). The live pairing is now **frontend `>=0.1.30` ⇄ core `>=0.1.17`** (both
 > still `<0.2.0`); anything older on the frontend side is an incompatible mix.
-> `@selfhelp/shared` (the prefix drop landed in `1.14.22`; this branch resolves
+> `@tpfwb/shared` (the prefix drop landed in `1.14.22`; this branch resolves
 > the caret to `1.14.24`, carrying the unprefixed `I*Style` field contracts)
 > stays the type anchor on top of this version gate.
 >
@@ -188,11 +190,11 @@ the same change wave:
 > referenced the by-id route — the frontend `api.config.ts` only defines
 > `/pages`, `/pages/language/{id}`, `/pages/by-keyword/{keyword}`). **The
 > anonymous-preview 401 is NOT client-transparent**, contrary to an earlier note
-> here: the long-lived, admin-set preview flag (`sh_preview` on web, the dev
+> here: the long-lived, admin-set preview flag (`tpfwb_preview` on web, the dev
 > preview toggle on mobile) can outlive a session, so an anonymous render kept
 > requesting the draft and 401-looped the public site. Both clients adapt —
 > **frontend 0.1.30** gates SSR preview on a live session cookie and clears
-> `sh_preview` on logout/expiry (`resolvePreviewSSR` + `clearAuthCookies`), and
+> `tpfwb_preview` on logout/expiry (`resolvePreviewSSR` + `clearAuthCookies`), and
 > **mobile 0.1.10** ships the matching `services/previewPolicy.ts` gate. The
 > backend therefore raised **`supports.frontend` from `>=0.1.29` to `>=0.1.30`**
 > (frontend `supports.core` stays `>=0.1.17`: the guard is backward-safe on older
@@ -209,11 +211,11 @@ the same change wave:
 > tokens — plus an additive `compatibility.mobile` axis in the plugin manifest
 > schema. **Frontend 0.1.31** adopts it: the page-editor Mobile Preview panel
 > mints a one-time code through the protected BFF route and embeds the
-> `selfhelp-mobile-preview` image, so the frontend `supports.core` floor rises
+> `tpfwb-mobile-preview` image, so the frontend `supports.core` floor rises
 > `0.1.17` → `0.1.19`. The backend `supports.frontend` floor is **unchanged**
 > (`>=0.1.30`): the endpoints are additive and the panel is optional, so the core
-> does not require the panel-bearing frontend. The `selfhelp-mobile-preview`
-> image (`sh-selfhelp_mobile` `0.1.11`) carries its own `release-manifest.json`
+> does not require the panel-bearing frontend. The `tpfwb-mobile-preview`
+> image (`tpfwb-mobile` `0.1.11`) carries its own `release-manifest.json`
 > with `supports.core >=0.1.19` and advertises a `mobileRendererVersion` (`0.1.0`)
 > that the manager's dual-axis plugin gate checks each installed plugin's
 > `compatibility.mobile` range against. Like mobile↔core, the preview image is not
@@ -224,13 +226,13 @@ the same change wave:
 > install still succeeds without it when none is published yet) and treats
 > `update-mobile-preview` as the enable/bootstrap path for instances that predate
 > a compatible image. The dual-axis gate's RN/Expo axis reads the descriptor's
-> **top-level** `reactNativeVersion` / `expoSdkVersion`; `@selfhelp/shared`
+> **top-level** `reactNativeVersion` / `expoSdkVersion`; `@tpfwb/shared`
 > `1.14.26` promotes those to top-level (with `PluginRelease.compatibility.reactNative`
 > / `expoSdk`), the mobile CI emits them top-level, and the registry assembler
 > falls back to `builtFrom.*` so the manual publish path can never drop them.
 
 > **Core 0.1.20 (CMS-driven mobile-preview install/update):** core `0.1.20` makes
-> the optional `selfhelp-mobile-preview` image installable/updatable **from the
+> the optional `tpfwb-mobile-preview` image installable/updatable **from the
 > CMS**, mirroring the frontend-only update lane. It adds the
 > `mobile_preview_version` field to `GET /admin/system/version` and three additive
 > admin routes — `GET …/update/mobile-preview/releases`,
@@ -246,10 +248,10 @@ the same change wave:
 > frontend `supports.core` floor rises `0.1.19` → `0.1.20`. The backend
 > `supports.frontend` floor is **unchanged** (`>=0.1.30`): the endpoints + field
 > are additive and the preview-update UI is optional, so the core does not require
-> the newer frontend. `@selfhelp/shared` `1.14.26` carries the matching contract
+> the newer frontend. `@tpfwb/shared` `1.14.26` carries the matching contract
 > (`TUpdateKind` adds `mobile-preview`; `IMobilePreviewUpdate*`;
 > `ISystemVersion.mobile_preview_version`; `IUpdateStatus.target_mobile_preview_version`).
-> **The SelfHelp Manager** dispatches the `mobile-preview` operation kind through
+> **The TPF Workbench Manager** dispatches the `mobile-preview` operation kind through
 > the same CMS operation loop it already uses for `core`/`frontend` (reusing
 > `instanceMobilePreviewUpdate`), so a CMS-requested preview install/update is
 > executed and rolled-back (on a failed health check) exactly like the CLI path.
@@ -271,20 +273,20 @@ the same change wave:
 > `supports.core` floor rises `0.1.20` → `0.1.21`. The backend
 > `supports.frontend` floor is **unchanged** (`>=0.1.30`): the permission is
 > additive and the UI is optional, so the core does not require the newer
-> frontend. No `@selfhelp/shared` change (the permission string is a frontend
+> frontend. No `@tpfwb/shared` change (the permission string is a frontend
 > constant; the mobile off-menu modal flag is a local embed-contract param).
 
-> **Live Preview preference bridge (`@selfhelp/shared 1.15.3`, frontend
+> **Live Preview preference bridge (`@tpfwb/shared 1.15.3`, frontend
 > `0.1.40` ⇄ mobile `0.1.19`):** the shared contract still carries colour
 > scheme + optional locale, but the stable runtime deliberately splits their
 > application. **Theme** syncs live in both directions with no reload.
 > **Language** is web-driven and URL-bound: the frontend re-mints/remounts the
 > mobile frame with the selected locale and the mobile app boots directly into
 > it. This is a **frontend ⇄ mobile behavior fix, NOT a `/cms-api` change**:
-> `@selfhelp/shared 1.15.3` provides the
+> `@tpfwb/shared 1.15.3` provides the
 > preview-bridge protocol (`src/types/preview-bridge.ts`) with two additive
-> messages — `selfhelp-preview:set-preferences` (shell → frame) and
-> `selfhelp-preview:preferences-changed` (frame → shell) — plus the
+> messages — `tpfwb-preview:set-preferences` (shell → frame) and
+> `tpfwb-preview:preferences-changed` (frame → shell) — plus the
 > `IPreviewPreferences` / `TPreviewColorScheme` payload types and their runtime
 > guard. The frontend and mobile bridges normalize live preference messages to
 > `{ colorScheme, locale: null }`; language never calls mobile `setLanguage()`,
@@ -292,7 +294,7 @@ the same change wave:
 > stranded startup and emptied menu/tab data. **No backend, schema, route, or
 > permission change**, so both `release-manifest.json` floors are **unchanged**
 > (`supports.core >=0.1.21`, `supports.frontend >=0.1.30`);
-> `@selfhelp/shared 1.15.3` remains the additive protocol anchor within both
+> `@tpfwb/shared 1.15.3` remains the additive protocol anchor within both
 > consumers' caret ranges.
 
 > **Core 0.1.23 (immutable data-column `field_key` ⇄ frontend 0.1.48):** core
@@ -317,7 +319,7 @@ the same change wave:
 > new column shape and fetches the token/label picker endpoint, so **both floors move in
 > lockstep**: frontend `supports.core` `0.1.21 → 0.1.23` and backend
 > `supports.frontend` `0.1.30 → 0.1.48`. The live pairing is now **frontend
-> `>=0.1.48` ⇄ core `>=0.1.23`** (both `<0.2.0`). **No `@selfhelp/shared`
+> `>=0.1.48` ⇄ core `>=0.1.23`** (both `<0.2.0`). **No `@tpfwb/shared`
 > change** — the affected admin-column + `data_variables` types live in the
 > frontend, not the shared package, and **mobile does not consume them** (the
 > mobile renderer submits by the field input key, which is unchanged), so neither
@@ -346,7 +348,7 @@ the same change wave:
 > that default to `display_name`), so **both floors move in lockstep**: frontend
 > `supports.core` `0.1.24 → 0.1.25` and backend `supports.frontend`
 > `0.1.48 → 0.1.52`. The live pairing is now **frontend `>=0.1.52` ⇄ core
-> `>=0.1.25`** (both `<0.2.0`). **No `@selfhelp/shared` change** — the chip/label
+> `>=0.1.25`** (both `<0.2.0`). **No `@tpfwb/shared` change** — the chip/label
 > round-trip + show-user-input header map live in the frontend; mobile submits by
 > the input key (unchanged). No data migration ships; pre-release `{{scope.name}}`
 > content is recreated against the new field_key picker.
@@ -370,7 +372,7 @@ the same change wave:
 > legacy section data-variables route still exists (removed later in core
 > `0.1.29` — see below), so backend `supports.frontend` stays `>=0.1.52`. The
 > live pairing is now **frontend `>=0.1.53` ⇄ core
-> `>=0.1.26`** (both `<0.2.0`). **No `@selfhelp/shared` change** — the picker
+> `>=0.1.26`** (both `<0.2.0`). **No `@tpfwb/shared` change** — the picker
 > wiring lives in the frontend. No data migration ships.
 
 > **Core 0.1.27 (type-driven editors + standard columns ⇄ frontend 0.1.54):**
@@ -388,7 +390,7 @@ the same change wave:
 > pre-0.1.54 frontend would mis-render the standard columns and the `code` type,
 > backend `supports.frontend` is raised **in lockstep** `0.1.52 → 0.1.54`. The
 > live pairing is now **frontend `>=0.1.54` ⇄ core `>=0.1.27`** (both `<0.2.0`).
-> **No `@selfhelp/shared` change** — the field-type → editor mapping lives in the
+> **No `@tpfwb/shared` change** — the field-type → editor mapping lives in the
 > frontend.
 
 > **Core 0.1.28 (rich-text content fields + field-catalog cleanup ⇄ frontend
@@ -404,7 +406,7 @@ the same change wave:
 > field-help popover with copyable JSON examples, so **both floors move in
 > lockstep**: frontend `supports.core` `0.1.27 → 0.1.28` and backend
 > `supports.frontend` `0.1.54 → 0.1.55`. The live pairing is now **frontend
-> `>=0.1.55` ⇄ core `>=0.1.28`** (both `<0.2.0`). `@selfhelp/shared` `1.17.1` adds
+> `>=0.1.55` ⇄ core `>=0.1.28`** (both `<0.2.0`). `@tpfwb/shared` `1.17.1` adds
 > the optional `IShowUserInputStyle.field_labels` type (additive; `^1.17.x`
 > consumers unaffected). The seeded auth mails also drop the duplicated raw-URL
 > callout + raw-token link text (templates only).
@@ -421,8 +423,8 @@ the same change wave:
 > remains **frontend `>=0.1.55` ⇄ core `>=0.1.29`** (both `<0.2.0`). Separately,
 > **mobile 0.1.30** adopts the show-user-input `field_labels` header contract
 > (display names instead of the raw `field_key`); it degrades gracefully on older
-> cores, so the `selfhelp-mobile-preview` `supports.core` stays `>=0.1.19`. **No
-> `@selfhelp/shared` change.**
+> cores, so the `tpfwb-mobile-preview` `supports.core` stays `>=0.1.19`. **No
+> `@tpfwb/shared` change.**
 
 > **Core 0.1.30 (interpolation robustness — floor-neutral):** an internal fix so a
 > non-scalar `{{ }}` token (e.g. `{{system.user_group}}`) renders as empty instead
@@ -447,7 +449,7 @@ the same change wave:
 > reset/validate styles, and ships the export/import + wizard admin UI, so **both
 > floors move in lockstep**: frontend `supports.core` `0.1.28 → 0.1.31` and backend
 > `supports.frontend` `0.1.55 → 0.1.57`. The live pairing is now **frontend
-> `>=0.1.57` ⇄ core `>=0.1.31`** (both `<0.2.0`). `@selfhelp/shared` `1.18.0` adds
+> `>=0.1.57` ⇄ core `>=0.1.31`** (both `<0.2.0`). `@tpfwb/shared` `1.18.0` adds
 > the route-metadata types (`route_params`/`matched_url_pattern`/`canonical_url` on
 > `IPageContent`, `IResolvePageResponse`) + the `PAGES.RESOLVE` endpoint (additive,
 > `^1.x` consumers unaffected). **Mobile 0.1.31** resolves deep links by path
@@ -461,7 +463,7 @@ the same change wave:
 > `GET /cms-api/v1/navigation`, admin `/admin/navigation/*`, search routes, and
 > last-visited startup keys. Floors move in lockstep: backend `supports.frontend`
 > `>=0.1.58`, frontend `supports.core` `>=0.1.32`, mobile `supports.core`
-> `>=0.1.32`. The cross-layer anchor is `@selfhelp/shared` **`1.21.0`** (menu
+> `>=0.1.32`. The cross-layer anchor is `@tpfwb/shared` **`1.21.0`** (menu
 > payload types, `TWebHeaderPreset`, `searchMenuPagesInPayload`,
 > `resolveMobileSegmentGroup` self-segment, `isOnAnyMobileMenuFromPayload`). The
 > legacy `TWebNavRender` / `TMobileNavRender` types are no longer part of the
@@ -490,7 +492,7 @@ the same change wave:
 > `preset`/`max_depth`/`item_limit`; the admin payloads mirror it (`layer` on
 > item create/update/reorder, footer preset on menu update, translations with
 > `label`/`description`/`aria_label`). The navigation bundle becomes
-> `selfhelp/navigation-bundle` **v2.0**, the only accepted version — a v1.0
+> `tpfwb/navigation-bundle` **v2.0**, the only accepted version — a v1.0
 > bundle fails validation with a "re-export with the current version" error.
 > **Frontend 0.1.59** adopts the strict payload (layered double-header
 > rendering via `splitHeaderLayers`/`mergeHeaderLayers`, preset-keyed footer via
@@ -498,7 +500,7 @@ the same change wave:
 > presentation fields + bundle v2.0 panel), so **both floors move in lockstep**:
 > frontend `supports.core` `0.1.32 → 0.1.33` and backend `supports.frontend`
 > `0.1.58 → 0.1.59`. The live pairing is now **frontend `>=0.1.59` ⇄ core
-> `>=0.1.33`** (both `<0.2.0`). The cross-layer anchor is `@selfhelp/shared`
+> `>=0.1.33`** (both `<0.2.0`). The cross-layer anchor is `@tpfwb/shared`
 > **`1.21.5`** (breaking wave previously staged as shared **`2.0.0`**: strict `INavigationMenu`/`INavigationMenuItem`
 > with `layer`/`description`/`aria_label` and no `config`, `TWebFooterPreset`,
 > `headerLayers` + `footerPreset` + `activeTrail` helper modules, strict bundle
@@ -514,7 +516,7 @@ the same change wave:
 > `show_breadcrumbs` toggle, per-item `children_nav` override, emitted on web
 > menus in `GET /navigation` and mirrored in the admin payloads + bundle v2.0.
 > Frontend 0.1.59 renders it (sticky branch sidebar / pill strip / breadcrumbs
-> / prev-next pager) via the `@selfhelp/shared` 1.21.5 `branchNav` resolver
+> / prev-next pager) via the `@tpfwb/shared` 1.21.5 `branchNav` resolver
 > (`resolveWebBranchNavContext`; wave previously staged as shared 2.0.0), and the all-language content search + admin
 > pages `title`/`titles` fields land in the same versions — no extra floor
 > moves beyond the 0.1.33 ⇄ 0.1.59 pairing above.
@@ -525,7 +527,7 @@ the same change wave:
 > `GET /admin/analytics/today` consumed by the frontend 0.1.59 `/admin`
 > dashboard, which hides the widgets without the permission), the branding
 > `logo_size`/`logo_variant` columns on `navigation_settings` (emitted in the
-> `branding` block, resolved by `@selfhelp/shared`
+> `branding` block, resolved by `@tpfwb/shared`
 > `resolveBrandingPresentation` on web + mobile), and the
 > `reset-password`/`validate`/`maintenance` system pages turning headless.
 > An older frontend simply ignores all of it, so no further floor moves.
@@ -535,7 +537,7 @@ the same change wave:
 > release pair. The **`show-user-input` style is renamed `entry-table`**
 > (migration `Version20260710093048`; sections keep their `id_styles` FK) — a
 > breaking render-contract change, so the cross-layer anchor moves to
-> `@selfhelp/shared` **`1.21.5`** (breaking wave previously staged as shared 3.0.0: `IEntryTableStyle` /
+> `@tpfwb/shared` **`1.21.5`** (breaking wave previously staged as shared 3.0.0: `IEntryTableStyle` /
 > `IEntryTableEntry` replace the `IShowUserInput*` types, `STYLE_REGISTRY` key
 > `entry-table`, `IEntryTableEntry._can_edit`, `IFormRecordStyle` gains
 > `load_record_from` + `own_entries_only`); frontend and mobile adopt `1.21.5`
@@ -552,7 +554,7 @@ the same change wave:
 > unreleased 0.1.33 ⇄ 0.1.59 pair, the `release-manifest.json` floors do not
 > move again: frontend `supports.core` stays `>=0.1.33` and backend
 > `supports.frontend` stays `>=0.1.59` (both `<0.2.0`). Mobile 0.1.33 adopts
-> the rename in the same wave via `@selfhelp/shared` `1.21.5`.
+> the rename in the same wave via `@tpfwb/shared` `1.21.5`.
 
 > **Core 0.1.34 (first-class `cms_app` product unit ⇄ frontend 0.1.60 —
 > breaking):** CMS-in-CMS apps become a first-class entity. Migrations
@@ -570,8 +572,8 @@ the same change wave:
 > modals, and Manage content → `/cms/<app>`, so **both floors move in lockstep**:
 > frontend `supports.core` `0.1.33 → 0.1.34` and backend `supports.frontend`
 > `0.1.59 → 0.1.60`. The live pairing is now **frontend `>=0.1.60` ⇄ core
-> `>=0.1.34`** (both `<0.2.0`). Host `selfhelp.cms_version` becomes `0.1.34`.
-> `@selfhelp/shared` `1.21.5` adds the `ICmsApp*` / `TCmsAppRole` +
+> `>=0.1.34`** (both `<0.2.0`). Host `tpfwb.cms_version` becomes `0.1.34`.
+> `@tpfwb/shared` `1.21.5` adds the `ICmsApp*` / `TCmsAppRole` +
 > `admin.cms_app.*` permission constants (additive within the same major).
 >
 > **User-owned enum options (additive inside the same unreleased pair):**
@@ -579,7 +581,7 @@ the same change wave:
 > frontend 0.1.60 and mobile 0.1.33 consume the canonical shared resolver, and
 > the six CMS-in-CMS templates adopt stable codes. This lands before the
 > 0.1.34 / 0.1.60 pair is tagged, so the manifest floors remain
-> **frontend `>=0.1.60` ⇄ core `>=0.1.34`**. `@selfhelp/shared` remains 1.21.5
+> **frontend `>=0.1.60` ⇄ core `>=0.1.34`**. `@tpfwb/shared` remains 1.21.5
 > with additive helpers in the same release wave.
 
 > **Open-in-modal sizing + import viewer-groups (additive, same 0.1.31 / 0.1.57
@@ -595,12 +597,12 @@ the same change wave:
 > are backward-compatible (extra optional response fields + a new request option +
 > an internal correctness fix), so **no `release-manifest.json` floor moves**:
 > backend `supports.frontend` stays `>=0.1.57` and frontend `supports.core` stays
-> `>=0.1.31`. The cross-layer anchor is `@selfhelp/shared` **`1.20.0`** (the
+> `>=0.1.31`. The cross-layer anchor is `@tpfwb/shared` **`1.20.0`** (the
 > optional `IPageContent.modal_width|modal_height` + the documented form/list
 > modal-action contracts): frontend `0.1.57` (standardized `PageModal` with
 > width/height/`auto` sizing + the global header menu rendered through the shared
 > nav-render registry + the import viewer-groups multiselect) moves its
-> `@selfhelp/shared` caret to `^1.20.0`; mobile `0.1.31` also moves to `^1.20.0`
+> `@tpfwb/shared` caret to `^1.20.0`; mobile `0.1.31` also moves to `^1.20.0`
 > (the new fields are web-only, so mobile ignores them — no behavior change).
 
 > **Core 0.1.35 / frontend 0.1.62 (CMS app entry binding + filter preview —
@@ -621,7 +623,7 @@ the same change wave:
 > **Load record from route parameter** field as `entry-record-form`. Floors:
 > frontend `supports.core` `0.1.35 → 0.1.36`, backend `supports.frontend`
 > `0.1.62 → 0.1.63`. Live pairing: **frontend `>=0.1.63` ⇄ core `>=0.1.36`**.
-> `@selfhelp/shared` `1.21.7` (catalog wave landed as `1.21.5`; resolve +
+> `@tpfwb/shared` `1.21.7` (catalog wave landed as `1.21.5`; resolve +
 > form-record prefill in `1.21.6`; `should_fallback` on `IPageContent` in
 > `1.21.7`). Do not treat staged shared `2.x` /
 > `3.x` tags as this release line.
@@ -652,7 +654,7 @@ the same change wave:
 >   `/forms/files/...`; `files_public` opt-in).
 > - **Rate limiting** on login, 2FA and password reset (`429` + `Retry-After`;
 >   CMS field `alert_rate_limited`), consumed by frontend and mobile through
->   `@selfhelp/shared` 1.22.1 (`formatRateLimitMessage`,
+>   `@tpfwb/shared` 1.22.1 (`formatRateLimitMessage`,
 >   `getRateLimitRetryAfter`, `files_public`).
 > - **Navigation**: page types resolved by name, `public_visibility` on admin
 >   navigation items, `menu_eligible` on `GET /admin/pages`, search
@@ -660,7 +662,7 @@ the same change wave:
 >
 > Floors: backend `supports.frontend` `>=0.1.70`, frontend `supports.core`
 > `>=0.1.43`, backend `supports.manager` `>=1.7.0`. Deployments persist
-> `var/assets` and `var/form-files` (sh-manager `assets` / `form_files`
+> `var/assets` and `var/form-files` (tpfwb-manager `assets` / `form_files`
 > volumes); nothing is written under `public/`. `pluginApiVersion` unchanged
 > (`0.1.0`).
 
@@ -691,7 +693,7 @@ the same change wave:
 > - **Security**: F127 (update and delete are bound to the form's table), F04
 >   (no request-parameter variables), F05 (conditions are checked again on
 >   every write), F07 (author-time table binding, also for imports).
-> - **Shared**: `@selfhelp/shared` 1.24.0 adds the list types, the URL grammar
+> - **Shared**: `@tpfwb/shared` 1.24.0 adds the list types, the URL grammar
 >   and the form-error helpers. The consumers already pin `1.24.0` (their
 >   `package.json`, lockfiles and the mobile app-library inventory). It is not on
 >   npm yet, so a registry-backed `npm ci` in them fails with a 404 until it is
@@ -713,26 +715,26 @@ the same change wave:
 
 | Component | Version | Anchored to |
 |-----------|---------|-------------|
-| Host CMS (`selfhelp.cms_version`) | `0.3.0` | the text store wave (core 0.3.0; it also carries the untagged 0.2.0 December 2026 revision rework) |
-| Host plugin API (`selfhelp.plugin_api_version`) | `0.6.0` | consumed by a manifest's top-level `pluginApiVersion` (a registry release document's `compatibility.pluginApi`); 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive), 0.5.0 removes the second names of manifest keys (a route's `permission`, `compatibility.core`, `compatibility.pluginApi`) and requires the `archive` block in an archive's `plugin.json`, 0.6.0 adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()` (additive; unreleased, text store). The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@selfhelp/shared` (`PluginRuntime`), so a plugin that declares 0.5.0 needs a frontend on shared 1.37.0 or newer |
-| `@selfhelp/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
-| `sh-selfhelp_frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
-| `sh-selfhelp_frontend` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
-| `sh-selfhelp_frontend` → core (`release-manifest.json` `supports.core`) | `>=0.1.48 <0.2.0` | core 0.1.48 wave (role-scope) |
-| `sh-selfhelp_backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.3.0 <0.4.0` | frontend 0.3.0 reads the code in `error` and the text in `message`, the system texts of `GET /texts/{audience}` and bundles at `3.0` (core 0.3.0, the text store); before it, frontend 0.2.2 sent only the one shape of each request and read only the one shape of each response (plugin API 0.5.0, shared 1.37.0); 0.2.0 adopted the December 2026 rework screens and routes |
-| `sh-selfhelp_backend` → manager (`release-manifest.json` `supports.manager`) | `>=1.7.0` | manager that backs up form_files/assets/plugin volumes (registry `requiresManager` raised at publish) |
-| `selfhelp-mobile-preview` image (`sh-selfhelp_mobile`) | `0.1.35` | entry lists on the phone; floor-neutral for manager |
-| `selfhelp-mobile-preview` → core (`release-manifest.json` `supports.core`) | `>=0.1.45 <0.2.0` | list is the form; pair via `supports.core` |
-| `selfhelp-mobile-preview` `mobileRendererVersion` | `0.1.0` | the mobile renderer contract the image advertises; plugin `compatibility.mobile` ranges gate against it |
-| `sh-selfhelp_mobile` | `0.1.35` | `entry-form-list` / `data-view` renderer, participant create/edit/delete, history and conflict handling, uploads |
-| `sh-selfhelp_mobile` → `@selfhelp/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-table style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
-| `sh-manager` (tool) | `1.6.6` | installs/routes/updates the mobile-preview service; **provisions it by default on every install** (auxiliary — a registry with no compatible preview does not fail the install) and bootstraps it via `update-mobile-preview`; runs the dual-axis plugin mobile gate (RN/Expo read from the descriptor's top-level `reactNativeVersion`/`expoSdkVersion`) |
-| `sh2-shp-survey-js` (`compatibility.selfhelp`) | `>=0.3.0` | open range (manifest 0.6.0): needs core `0.3.0`, the first core with the text store and the error contract. The registry lists no release of the plugin yet: its 11 earlier release records (`compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range no current host accepts) were removed on 2026-12-05, and the plugin reaches the registry through its signed release flow |
-| `sh2-shp-survey-js` (`pluginApiVersion`) | `0.6.0` | host plugin API `0.6.0` (manifest 0.6.0 declares its `texts`; its refusals throw `ServiceException` with a code) |
-| `sh2-shp-survey-js` (`compatibility.mobile`) | `>=0.4.0` | mobile renderer contract axis (gated vs the preview image's `mobileRendererVersion`) |
-| `sh2-shp-survey-js` runtime targets | `react ^19`, `node ^22`, `reactNative ^0.83`, `expoSdk ^55` | client runtimes |
+| Host CMS (`tpfwb.cms_version`) | `0.3.0` | the text store wave (core 0.3.0; it also carries the untagged 0.2.0 December 2026 revision rework) |
+| Host plugin API (`tpfwb.plugin_api_version`) | `0.6.0` | consumed by a manifest's top-level `pluginApiVersion` (a registry release document's `compatibility.pluginApi`); 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive), 0.5.0 removes the second names of manifest keys (a route's `permission`, `compatibility.core`, `compatibility.pluginApi`) and requires the `archive` block in an archive's `plugin.json`, 0.6.0 adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()` (additive; unreleased, text store). The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@tpfwb/shared` (`PluginRuntime`), so a plugin that declares 0.5.0 needs a frontend on shared 1.37.0 or newer |
+| `@tpfwb/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
+| `tpfwb-frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
+| `tpfwb-frontend` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
+| `tpfwb-frontend` → core (`release-manifest.json` `supports.core`) | `>=0.1.48 <0.2.0` | core 0.1.48 wave (role-scope) |
+| `tpfwb-backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.3.0 <0.4.0` | frontend 0.3.0 reads the code in `error` and the text in `message`, the system texts of `GET /texts/{audience}` and bundles at `3.0` (core 0.3.0, the text store); before it, frontend 0.2.2 sent only the one shape of each request and read only the one shape of each response (plugin API 0.5.0, shared 1.37.0); 0.2.0 adopted the December 2026 rework screens and routes |
+| `tpfwb-backend` → manager (`release-manifest.json` `supports.manager`) | `>=1.7.0` | manager that backs up form_files/assets/plugin volumes (registry `requiresManager` raised at publish) |
+| `tpfwb-mobile-preview` image (`tpfwb-mobile`) | `0.1.35` | entry lists on the phone; floor-neutral for manager |
+| `tpfwb-mobile-preview` → core (`release-manifest.json` `supports.core`) | `>=0.1.45 <0.2.0` | list is the form; pair via `supports.core` |
+| `tpfwb-mobile-preview` `mobileRendererVersion` | `0.1.0` | the mobile renderer contract the image advertises; plugin `compatibility.mobile` ranges gate against it |
+| `tpfwb-mobile` | `0.1.35` | `entry-form-list` / `data-view` renderer, participant create/edit/delete, history and conflict handling, uploads |
+| `tpfwb-mobile` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-table style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
+| `tpfwb-manager` (tool) | `1.6.6` | installs/routes/updates the mobile-preview service; **provisions it by default on every install** (auxiliary — a registry with no compatible preview does not fail the install) and bootstraps it via `update-mobile-preview`; runs the dual-axis plugin mobile gate (RN/Expo read from the descriptor's top-level `reactNativeVersion`/`expoSdkVersion`) |
+| `tpfwb-pl-survey_js` (`compatibility.tpfwb`) | `>=0.3.0` | open range (manifest 0.6.0): needs core `0.3.0`, the first core with the text store and the error contract. The registry lists no release of the plugin yet: its 11 earlier release records (`compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range no current host accepts) were removed on 2026-12-05, and the plugin reaches the registry through its signed release flow |
+| `tpfwb-pl-survey_js` (`pluginApiVersion`) | `0.6.0` | host plugin API `0.6.0` (manifest 0.6.0 declares its `texts`; its refusals throw `ServiceException` with a code) |
+| `tpfwb-pl-survey_js` (`compatibility.mobile`) | `>=0.4.0` | mobile renderer contract axis (gated vs the preview image's `mobileRendererVersion`) |
+| `tpfwb-pl-survey_js` runtime targets | `react ^19`, `node ^22`, `reactNative ^0.83`, `expoSdk ^55` | client runtimes |
 
-> **Text store (unreleased, task `2026-12-04-text-store`):** core, `@selfhelp/shared`,
+> **Text store (unreleased, task `2026-12-04-text-store`):** core, `@tpfwb/shared`,
 > the web frontend and mobile change together, and a client built for the old core
 > or the old shared package breaks against the new one: languages are numbered
 > from 1 (there is no `all` row), page and section fields carry `translatable` (not
@@ -741,18 +743,18 @@ the same change wave:
 > items (there is no `option_labels`), the texts of menu items, the logo, assets
 > (alt), actions and global values are texts of the store too (no
 > `navigation_menu_item_translations`, `action_translations`, `assets.alt` or
-> `global_values` field), and the bundles are `selfhelp/page-bundle`,
-> `selfhelp/section-bundle`, `selfhelp/navigation-bundle`, `selfhelp/asset-bundle`
-> and (new) `selfhelp/action-bundle`, all version `3.0`. Part 3 adds the system texts
-> (`GET /texts/{audience}`, the mail and mobile app texts are system texts, `sh-mobile-config`
+> `global_values` field), and the bundles are `tpfwb/page-bundle`,
+> `tpfwb/section-bundle`, `tpfwb/navigation-bundle`, `tpfwb/asset-bundle`
+> and (new) `tpfwb/action-bundle`, all version `3.0`. Part 3 adds the system texts
+> (`GET /texts/{audience}`, the mail and mobile app texts are system texts, `tpfwb-mobile-config`
 > stays without fields and the configuration editor shows them in place) and one error contract (`error` is a code, `message` the text in the request language,
 > `meta.message_key`); the minimum mobile release is `0.3.0` and the plugin API `0.6.0`. The slice
-> package `@selfhelp/shared` `1.38.0-slice` carries the client side until `1.38.0`
+> package `@tpfwb/shared` `1.38.0-slice` carries the client side until `1.38.0`
 > is published; the floors of the manifests are set when the wave is released.
 
-> **Pre-1.0 SemVer.** SelfHelp core, the plugin API, and plugins are in the `0.x`
-> series, where **every MINOR bump is breaking**. A `compatibility.selfhelp` range
-> therefore tracks one core MINOR (`>=0.1.0 <0.2.0`), not one MAJOR. `@selfhelp/shared`
+> **Pre-1.0 SemVer.** TPF Workbench core, the plugin API, and plugins are in the `0.x`
+> series, where **every MINOR bump is breaking**. A `compatibility.tpfwb` range
+> therefore tracks one core MINOR (`>=0.1.0 <0.2.0`), not one MAJOR. `@tpfwb/shared`
 > is the exception: it is a published SDK already on the `1.x` line, so the standard
 > "MAJOR = breaking" SemVer applies to it.
 
@@ -763,7 +765,7 @@ the same change wave:
 > `mobile-preview-release.json` as `requiredCoreRange` and is the authoritative
 > pairing signal — **not** equality between the mobile package SemVer (may stay
 > `0.1.33`) and the core version. Core intentionally does **not** declare
-> `supports.mobile`. `@selfhelp/shared` still catches typed response-shape
+> `supports.mobile`. `@tpfwb/shared` still catches typed response-shape
 > drift. Until the auto-core-release resolver also assembles mobile-preview
 > candidates, treat mobile↔core behavioral couplings as coordinated releases
 > and keep `supports.core` floors honest.
@@ -772,7 +774,7 @@ the same change wave:
 
 ```jsonc
 "compatibility": {
-  "selfhelp": ">=0.1.0 <0.2.0",   // host CMS SemVer range (pre-1.0: each MINOR is breaking)
+  "tpfwb": ">=0.1.0 <0.2.0",   // host CMS SemVer range (pre-1.0: each MINOR is breaking)
   "php": "^8.4",
   "node": "^22",
   "react": "^19",
@@ -782,16 +784,16 @@ the same change wave:
 }
 ```
 
-The host enforces `selfhelp` and `pluginApi` ranges at install, at boot, and in
-`selfhelp:plugin:doctor`. Full severity rules are in
+The host enforces `tpfwb` and `pluginApi` ranges at install, at boot, and in
+`tpfwb:plugin:doctor`. Full severity rules are in
 [`versioning-and-compatibility.md`](../plugins/versioning-and-compatibility.md).
 The remaining runtime targets (`node`, `react`, `reactNative`, `expoSdk`) tell
 the frontend/mobile build whether the plugin's ESM/native bundle is loadable in
 the current client. **`compatibility.mobile`** is the **dual-axis mobile gate**:
 `reactNative` / `expoSdk` describe the *runtime* the native bundle needs, while
-`mobile` is the SelfHelp *renderer contract* the plugin's native components
+`mobile` is the TPF Workbench *renderer contract* the plugin's native components
 target. The manager checks an installed plugin's `compatibility.mobile` range
-against the `selfhelp-mobile-preview` image's advertised `mobileRendererVersion`
+against the `tpfwb-mobile-preview` image's advertised `mobileRendererVersion`
 and **blocks** an incompatible plugin, **warns** when a plugin is not in the
 image's bundled set (it then falls back to the in-preview "open on web"
 deep-link), and **informs** for web-only plugins that declare no `mobile` axis.
@@ -801,7 +803,7 @@ deep-link), and **informs** for web-only plugins that declare no `mobile` axis.
 `.github/workflows/ecosystem-compat.yml` (nightly + manual) is the only gate
 that runs the repos **together**:
 
-1. **shared-contract** — builds `@selfhelp/shared` and runs schema parity
+1. **shared-contract** — builds `@tpfwb/shared` and runs schema parity
    against the backend JSON schemas (binding, not skipped).
 2. **backend-smoke** — boots the Symfony host against MySQL/Redis, resets the
    QA baseline, runs the smoke + golden suites.
@@ -818,18 +820,18 @@ consumer.
 
 | You change… | You MUST also update… | Verify with |
 |-------------|-----------------------|-------------|
-| **Backend response schema** (`config/schemas/api/v1/responses/**`) | the shared TS mirror (`@selfhelp/shared`), then any frontend/mobile/plugin reading the field; add a JSON-schema contract test | `composer test` + `npm run check:schemas` |
+| **Backend response schema** (`config/schemas/api/v1/responses/**`) | the shared TS mirror (`@tpfwb/shared`), then any frontend/mobile/plugin reading the field; add a JSON-schema contract test | `composer test` + `npm run check:schemas` |
 | **A `/cms-api` endpoint or behavior a client depends on** (added / changed / removed route, permission, or contract) | raise the `release-manifest.json` floors on BOTH sides — `supports.core` (frontend) and `supports.frontend` (backend) — to the new compatible pair, in the same change wave; update this matrix's "Current floor" note | `resolve-core-candidate.mjs` reports the intended pair as compatible (not `incompatible`) |
-| **Shared DTO / exported type** | bump `@selfhelp/shared` (minor if additive, major if breaking); adapt frontend + mobile; update the CHANGELOG | `npm run typecheck && npm test` (shared) + `ecosystem-compat` |
+| **Shared DTO / exported type** | bump `@tpfwb/shared` (minor if additive, major if breaking); adapt frontend + mobile; update the CHANGELOG | `npm run typecheck && npm test` (shared) + `ecosystem-compat` |
 | **Frontend renderer contract** (style impl map vs registry) | the shared style registry if a style was added/removed | frontend `npm run tsc` + Vitest |
 | **Mobile renderer contract** (`components/renderer/**`) | the shared registry/types it reads; keep every registry style renderable | mobile `npm run typecheck && npm test` |
-| **Mobile plugin-rendering contract** (a plugin's native components / the bundled-plugin set in `selfhelp-mobile-preview`) | bump `@selfhelp/shared` `MOBILE_RENDERER_VERSION` (minor if additive, major if breaking); re-snapshot `web-preview/preview-plugins.json` + the image's `bundledPlugins` / `mobileRendererVersion`; bump each affected plugin's `compatibility.mobile` | manager dual-axis plugin gate dry-run + `npm run typecheck && npm test` (shared) |
-| **Plugin manifest compatibility** (`plugin.json`) | bump plugin `version`; align `compatibility.selfhelp` / `pluginApiVersion` (and `compatibility.mobile` if its native bundle changed); ship a migration on a MINOR | `selfhelp:plugin:doctor` + plugin certification |
-| **Host CMS major or plugin API** (`config/services.yaml`) | every plugin's `compatibility` range; this matrix; the shared SDK if the SDK surface changed | `selfhelp:plugin:doctor` |
+| **Mobile plugin-rendering contract** (a plugin's native components / the bundled-plugin set in `tpfwb-mobile-preview`) | bump `@tpfwb/shared` `MOBILE_RENDERER_VERSION` (minor if additive, major if breaking); re-snapshot `web-preview/preview-plugins.json` + the image's `bundledPlugins` / `mobileRendererVersion`; bump each affected plugin's `compatibility.mobile` | manager dual-axis plugin gate dry-run + `npm run typecheck && npm test` (shared) |
+| **Plugin manifest compatibility** (`plugin.json`) | bump plugin `version`; align `compatibility.tpfwb` / `pluginApiVersion` (and `compatibility.mobile` if its native bundle changed); ship a migration on a MINOR | `tpfwb:plugin:doctor` + plugin certification |
+| **Host CMS major or plugin API** (`config/services.yaml`) | every plugin's `compatibility` range; this matrix; the shared SDK if the SDK surface changed | `tpfwb:plugin:doctor` |
 
 ## Release process expectations
 
-- **Publish order:** `@selfhelp/shared` first → then frontend/mobile that
+- **Publish order:** `@tpfwb/shared` first → then frontend/mobile that
   depend on the new version → then plugins that target the new host/SDK.
 - **Never publish a backend response change without** (a) the matching shared
   type, (b) a passing `check:schemas`, and (c) green `ecosystem-compat`.
@@ -848,24 +850,24 @@ admin `/admin/navigation/*`, search routes, last-visited).
 
 | Repo | Version | Floor |
 |------|---------|-------|
-| `sh-selfhelp_backend` | `0.1.32` | `supports.frontend` `>=0.1.58` |
-| `sh-selfhelp_frontend` | `0.1.58` | `supports.core` `>=0.1.32` |
-| `sh-selfhelp_mobile` | `0.1.32` | `supports.core` `>=0.1.32` |
-| `@selfhelp/shared` | `1.21.0` | `INavigationPayload`, `TWebHeaderPreset`, menu helpers |
+| `tpfwb-backend` | `0.1.32` | `supports.frontend` `>=0.1.58` |
+| `tpfwb-frontend` | `0.1.58` | `supports.core` `>=0.1.32` |
+| `tpfwb-mobile` | `0.1.32` | `supports.core` `>=0.1.32` |
+| `@tpfwb/shared` | `1.21.0` | `INavigationPayload`, `TWebHeaderPreset`, menu helpers |
 
 ## Navigation overhaul wave (strict contract v2, 2026-07-06)
 
 Destructive follow-up: one strict final menu model (header layers, footer
 presets, complete item payload with `description`/`aria_label`/`layer`, no
-`config`) and the `selfhelp/navigation-bundle` v2.0 as the only accepted
+`config`) and the `tpfwb/navigation-bundle` v2.0 as the only accepted
 import format.
 
 | Repo | Version | Floor |
 |------|---------|-------|
-| `sh-selfhelp_backend` | `0.1.33` | `supports.frontend` `>=0.1.59` |
-| `sh-selfhelp_frontend` | `0.1.59` | `supports.core` `>=0.1.33` |
-| `sh-selfhelp_mobile` | `0.1.33` | `supports.core` `>=0.1.36` (package version stayed 0.1.33 across later core minors; pair via `supports.core` + shared 1.21.7) |
-| `@selfhelp/shared` | `1.21.5` → pin consumers to **`1.21.7`** for this wave | strict `INavigationMenu`/`INavigationMenuItem`, `headerLayers`/`footerPreset`/`activeTrail`, bundle v2.0 (wave previously staged as 2.0.0-3.0.1; cleanup in 1.21.6; `should_fallback` in 1.21.7) |
+| `tpfwb-backend` | `0.1.33` | `supports.frontend` `>=0.1.59` |
+| `tpfwb-frontend` | `0.1.59` | `supports.core` `>=0.1.33` |
+| `tpfwb-mobile` | `0.1.33` | `supports.core` `>=0.1.36` (package version stayed 0.1.33 across later core minors; pair via `supports.core` + shared 1.21.7) |
+| `@tpfwb/shared` | `1.21.5` → pin consumers to **`1.21.7`** for this wave | strict `INavigationMenu`/`INavigationMenuItem`, `headerLayers`/`footerPreset`/`activeTrail`, bundle v2.0 (wave previously staged as 2.0.0-3.0.1; cleanup in 1.21.6; `should_fallback` in 1.21.7) |
 
 Working-tree implementations across all four repos are aligned to these floors.
 Tag and publish together — partial deploy breaks navigation for migrated installs.
@@ -875,15 +877,15 @@ Tag and publish together — partial deploy breaks navigation for migrated insta
 The app sends its JavaScript release version in `X-Client-Version`. The backend raises its minimum
 in the same change as any `/cms-api/v1` change an older app cannot handle. Raise the recommended
 version when the newer app is available in the stores. Each instance can raise either value through
-`SELFHELP_MOBILE_APP_MINIMUM_VERSION` or `SELFHELP_MOBILE_APP_RECOMMENDED_VERSION`. The backend
-defaults set the floor for those overrides (both `0.3.0` since the text store, part 3). Before 1.0, apps below the minimum must update to use the API.
+`TPFWB_MOBILE_APP_MINIMUM_VERSION` or `TPFWB_MOBILE_APP_RECOMMENDED_VERSION`. The backend
+defaults set the floor for those overrides (both `0.1.0` since the TPF Workbench rebrand). Before 1.0, apps below the minimum must update to use the API.
 
 ## Examples
 
 **Compatible (additive) change**
 
 - Backend adds an **optional** field to `user_data.json`.
-- `@selfhelp/shared` adds the optional field to `IUserData` → **minor** `1.3.0`.
+- `@tpfwb/shared` adds the optional field to `IUserData` → **minor** `1.3.0`.
 - Frontend/mobile keep working on `^1.2`; they adopt the field when convenient.
 - `check:schemas` stays green (the new field is optional, not `required`).
 

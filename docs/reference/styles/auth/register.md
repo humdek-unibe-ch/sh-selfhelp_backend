@@ -2,9 +2,9 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 (backend `RegistrationService`, `@selfhelp/shared`, frontend renderer).
+Applies to: TPF Workbench (backend `RegistrationService`, `@tpfwb/shared`, frontend renderer).
 Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-04.
-Source of truth: `App\Service\Auth\RegistrationService`, `migrations/Version20260604111011.php` (+ the baseline auth seed), `IRegisterStyle` in `@selfhelp/shared`, and `RegisterStyle.tsx`.
+Source of truth: `App\Service\Auth\RegistrationService`, `migrations/Version20260604111011.php` (+ the baseline auth seed), `IRegisterStyle` in `@tpfwb/shared`, and `RegisterStyle.tsx`.
 
 ## Summary
 
@@ -15,8 +15,8 @@ success alert plus two navigation buttons.
 
 - **Category:** auth
 - **Can have children:** no
-- **Renderer:** `sh-selfhelp_frontend/src/app/components/frontend/styles/RegisterStyle.tsx`
-- **Shared type:** `sh-selfhelp_shared/src/types/styles/auth.ts` (`IRegisterStyle`)
+- **Renderer:** `tpfwb-frontend/src/app/components/frontend/styles/RegisterStyle.tsx`
+- **Shared type:** `tpfwb-shared/src/types/styles/auth.ts` (`IRegisterStyle`)
 - **Backend service:** `App\Service\Auth\RegistrationService` (called by `AuthController::register`)
 
 ## Fields
@@ -106,7 +106,7 @@ and uses it to (a) conditionally render the code `TextInput` and (b) include
 | `migrations/Version20260604111011.php` | Seeds `label_code`, `code_placeholder`, `label_go_home`, `label_go_to_login` (+ translations). |
 | `config/schemas/api/v1/requests/auth/register.json` | Request schema. |
 | `tests/Service/Auth/RegistrationServiceTest.php` | Open + code-required coverage. |
-| `sh-selfhelp_frontend/.../styles/__tests__/RegisterStyle.test.tsx` | Frontend mode/label coverage. |
+| `tpfwb-frontend/.../styles/__tests__/RegisterStyle.test.tsx` | Frontend mode/label coverage. |
 
 ## Change history
 

@@ -2,7 +2,7 @@
 
 - **Audience:** developers and technical operators.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Applies to:** TPF Workbench backend 0.2.0.
 - **Last verified:** 2026-12-02 (`cache:clear-api-routes` also drops the compiled router files; F473. The admin `POST …/api-routes/clear` still clears only the Redis category).
 - **Source of truth:** `src/Controller/Api/V1/Admin/AdminCacheController.php`, `src/Service/Cache/Core/CacheService.php`, `src/Service/Cache/Core/CacheStatsService.php`, `src/Service/Cache/Command/ClearApiRoutesCacheCommand.php`, `src/Service/Cache/ApiRouteCacheRefresh.php`, `config/schemas/api/v1/responses/admin/cache/`.
 

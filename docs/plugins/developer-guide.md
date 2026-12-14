@@ -1,8 +1,8 @@
-# SelfHelp Plugin Developer Guide
+# TPF Workbench Plugin Developer Guide
 
-Audience: plugin authors building against `@selfhelp/shared/plugin-sdk` and
-the SelfHelp Symfony backend (CMS host). This document is the canonical
-"how to build a SelfHelp plugin" reference. It is paired with:
+Audience: plugin authors building against `@tpfwb/shared/plugin-sdk` and
+the TPF Workbench Symfony backend (CMS host). This document is the canonical
+"how to build a TPF Workbench plugin" reference. It is paired with:
 
 - `docs/plugins/plugin-manifest.schema.json` (machine-readable manifest schema)
 - `docs/plugins/host-hooks.md` (plugin API 0.2.0 and 0.3.0 host services, C2–C35; the 0.3.0 journal API and plugin seed are in section 9 of this guide)
@@ -12,20 +12,20 @@ the SelfHelp Symfony backend (CMS host). This document is the canonical
 
 Last verified: 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
 
-> SelfHelp CMS lives in `sh-selfhelp_backend` (Symfony 7.4 + PHP 8.4). The
-> frontend lives in `sh-selfhelp_frontend` (Next.js + Mantine). The
-> mobile app lives in `sh-selfhelp_mobile` (Expo / React Native). The
-> shared TypeScript SDK lives in `sh-selfhelp_shared`. Plugins always
-> live in their own repository: `sh-shp-<name>`.
+> TPF Workbench CMS lives in `tpfwb-backend` (Symfony 7.4 + PHP 8.4). The
+> frontend lives in `tpfwb-frontend` (Next.js + Mantine). The
+> mobile app lives in `tpfwb-mobile` (Expo / React Native). The
+> shared TypeScript SDK lives in `tpfwb-shared`. Plugins always
+> live in their own repository: 	pfwb-pl-<name>..
 
 ---
 
 ## 1. Plugin Anatomy
 
-A SelfHelp plugin is a multi-package repository. The minimum layout is:
+A TPF Workbench plugin is a multi-package repository. The minimum layout is:
 
 ```
-sh-shp-<name>/
+tpfwb-pl-<name>/
 ├── plugin.json                       # manifest (canonical)
 ├── AGENTS.md                         # plugin AGENTS rules (use the template)
 ├── README.md
@@ -36,11 +36,11 @@ sh-shp-<name>/
 │   ├── src/...
 │   └── src/Migrations/Version*.php
 ├── react/                            # Next.js plugin package (web)
-│   ├── package.json                  # name "@selfhelp/sh-shp-<name>"
+│   ├── package.json                  # name "@tpfwb/pl-<name>"
 │   ├── src/index.ts                  # exports `register`
 │   └── src/styles/, src/admin/, ...
 └── mobile/                           # Expo plugin package (optional)
-    ├── package.json                  # name "@selfhelp-mobile/sh-shp-<name>"
+    ├── package.json                  # name "@tpfwb/pl-<name>-mobile"
     └── src/index.ts                  # exports `registerMobile`
 ```
 
@@ -64,13 +64,13 @@ A minimal manifest looks like this:
 
 ```json
 {
-  "id": "sh2-shp-example",
+  "id": "tpfwb-pl-example",
   "name": "Example Plugin",
   "version": "1.0.0",
   "pluginApiVersion": "0.2.0",
   "license": "MPL-2.0",
   "compatibility": {
-    "selfhelp": ">=0.1.0",
+    "tpfwb": ">=0.1.0",
     "php": "^8.4",
     "node": "^22"
   },
@@ -79,9 +79,9 @@ A minimal manifest looks like this:
     "capabilities": ["frontendStyles"]
   },
   "backend": {
-    "bundleClass": "SelfHelp\\ExampleBundle\\SelfHelpExampleBundle",
+    "bundleClass": "Tpfwb\\ExampleBundle\\TpfwbExampleBundle",
     "composer": {
-      "package": "selfhelp/sh-shp-example",
+      "package": "humdek/tpfwb-pl-example",
       "version": "1.0.0"
     }
   },
@@ -118,11 +118,11 @@ Key rules:
   `settings[].translatable` need `0.6.0` (below). Major SDK bumps break
   plugins; re-test against the new SDK.
 - Each manifest key has **one** name (plugin API `0.5.0`). The core range is
-  `compatibility.selfhelp` (`compatibility.core` and `compatibility.pluginApi`
+  `compatibility.tpfwb` (`compatibility.core` and `compatibility.pluginApi`
   are keys of a registry release document, not of a manifest), the plugin API
   version is the top-level `pluginApiVersion`, and a route lists its
   permissions in `permissions` (never `permission`). The validator refuses
-  the old names and says which key to use. A `.shplugin` archive's
+  the old names and says which key to use. A `.tpfwbplugin` archive's
   `plugin.json` must carry the `archive` block (`{"mode": "connected"}` or
   `standalone` with its `backend` slot); an archive without it is refused.
 - `security.capabilities` is **deny-by-default**. You can only use a
@@ -140,7 +140,7 @@ Key rules:
   header (`X-Forwarded-*`, `X-Real-IP`, `X-HTTP-Method-Override`) is refused
   at validation. Send a secret this way, never in the URL: URLs end up in
   logs. SurveyJS declares `X-SurveyJs-Guest-Key` and `X-SurveyJs-Claim-Token`.
-- `compatibility.selfhelp` must satisfy the host CMS version range. The
+- `compatibility.tpfwb` must satisfy the host CMS version range. The
   admin UI shows a clear "blocking" reason when this fails. Declare an
   **open-ended minimum** (`">=0.1.0"`), never a closed range — see
   "Recommended compatibility ranges" in section 7.
@@ -229,8 +229,8 @@ screen. A plugin keeps no translation table and no language switch of its own.
 ```
 
 - **Keys.** The host prefixes the plugin id: `banner.close` becomes
-  `sh2-shp-example.banner.close`, a translatable setting
-  `sh2-shp-example.settings.welcome`. A key is unique inside the manifest.
+  `tpfwb-pl-example.banner.close`, a translatable setting
+  `tpfwb-pl-example.settings.welcome`. A key is unique inside the manifest.
 - **Members** (`plugin-manifest.schema.json`): `key`, `default` (English),
   `format` (`text`, `markdown`, `html`), `audience` (`web`, `mobile`, `mail`,
   `server`), optional `group` (the group on the System texts screen, default
@@ -242,7 +242,7 @@ screen. A plugin keeps no translation table and no language switch of its own.
 - **Reading them.** A web or mobile text comes with the public texts of its
   audience (`GET /cms-api/v1/texts/{audience}`, only keys of enabled plugins).
   A `server` text is a message your backend raises:
-  `throw ServiceException::keyed('survey_closed', 'sh2-shp-example.errors.survey_closed', 409);`
+  `throw ServiceException::keyed('survey_closed', 'tpfwb-pl-example.errors.survey_closed', 409);`
   answers `error` `survey_closed` and the text in the caller's language in
   `message` ([26-texts.md](../reference/api/26-texts.md#server-messages)).
 - **Lifecycle.** Enable, disable, update and uninstall change the catalogue
@@ -253,20 +253,20 @@ screen. A plugin keeps no translation table and no language switch of its own.
 
 ---
 
-## 3. The SDK (`@selfhelp/shared/plugin-sdk`)
+## 3. The SDK (`@tpfwb/shared/plugin-sdk`)
 
 Every plugin package imports from this single subpath. Importing from
-other parts of `@selfhelp/shared` is unsupported and will break across
+other parts of `@tpfwb/shared` is unsupported and will break across
 SDK upgrades.
 
 Frontend plugins call `definePlugin()`:
 
 ```ts
-import { definePlugin } from '@selfhelp/shared/plugin-sdk';
+import { definePlugin } from '@tpfwb/shared/plugin-sdk';
 import { ExampleBanner } from './styles/ExampleBanner';
 
 export const register = definePlugin({
-    id: 'sh2-shp-example',
+    id: 'tpfwb-pl-example',
     version: '1.0.0',
     pluginApiVersion: '0.1.0',
     styles: [
@@ -290,7 +290,7 @@ export const register = definePlugin({
         {
             key: 'example.settings',
             label: 'Example',
-            href: '/admin/plugins-host/sh2-shp-example/settings',
+            href: '/admin/plugins-host/tpfwb-pl-example/settings',
             permission: 'example.manage',
             position: { section: 'admin', order: 200 },
         },
@@ -304,11 +304,11 @@ export const register = definePlugin({
 Mobile plugins call `defineMobilePlugin()`:
 
 ```ts
-import { defineMobilePlugin } from '@selfhelp/shared/plugin-sdk';
+import { defineMobilePlugin } from '@tpfwb/shared/plugin-sdk';
 import { ExampleBannerMobile } from './styles/ExampleBannerMobile';
 
 export const registerMobile = defineMobilePlugin({
-    id: 'sh2-shp-example',
+    id: 'tpfwb-pl-example',
     version: '1.0.0',
     pluginApiVersion: '0.1.0',
     styles: [
@@ -340,7 +340,7 @@ styles automatically get:
 - the `parentActive` / `parentColor` / `childIndex` props.
 
 Your component receives the same props as a core style component. See
-`sh-selfhelp_frontend/src/types/styles` for the prop shapes.
+`tpfwb-frontend/src/types/styles` for the prop shapes.
 
 ### Admin pages
 
@@ -369,7 +369,7 @@ be visible.
 
 Use `definePluginRealtimeTopic()` to declare a topic. Plugins **never**
 talk to Mercure directly. The host installer registers each topic with
-its scoped path `selfhelp/plugin/{pluginId}/{key}`. Backend code
+its scoped path `tpfwb/plugin/{pluginId}/{key}`. Backend code
 publishes through `IPluginRealtimePublisher` (passed as `api.realtime`
 inside the Symfony bundle).
 
@@ -397,7 +397,7 @@ not import host internals. Mobile has no `sanitizeHtml` (React Native does not
 render HTML), so the rule there depends on the surface:
 
 - native React Native text: `parseInlineRich` (inline formatting and links) and
-  `stripHtmlToText` (plain text), both exported from `@selfhelp/shared/plugin-sdk`;
+  `stripHtmlToText` (plain text), both exported from `@tpfwb/shared/plugin-sdk`;
 - HTML inside the plugin's own WebView: bundle a sanitizer into the WebView
   runtime and keep a strict CSP; the host offers none on mobile.
 
@@ -409,7 +409,7 @@ The mobile host services a plugin may call (`upload`, `requestPermission`,
 ### The page a style is drawn on
 
 Web and mobile plugin styles get the same typed `page` (`IPluginStylePage`
-from `@selfhelp/shared/plugin-sdk`): the page `id`, its `languageId` and
+from `@tpfwb/shared/plugin-sdk`): the page `id`, its `languageId` and
 `locale` (the language code, for example `de-CH`; null while the languages are
 not loaded), its `colorScheme` (`light` | `dark`; on mobile the app's own
 Light/Dark/Auto setting, resolved), whether it is the editor's draft
@@ -430,7 +430,7 @@ Light/Dark/Auto setting, resolved), whether it is the editor's draft
 
 A backend plugin ships:
 
-- a Composer package (the plugin's own `composer.json`; inside a `.shplugin` archive it is `backend/package/composer.json`),
+- a Composer package (the plugin's own `composer.json`; inside a `.tpfwbplugin` archive it is `backend/package/composer.json`),
 - a Symfony bundle class implementing the standard `BundleInterface`
   contract,
 - optional Doctrine migrations (in the bundle, for example `backend/src/Migrations/` in the SurveyJS plugin),
@@ -438,7 +438,7 @@ A backend plugin ships:
 - optional event listeners and services.
 
 Bundle registration is **dynamic**. The host writes
-`config/selfhelp_plugin_bundles.php` automatically when you install,
+`config/tpfwb_plugin_bundles.php` automatically when you install,
 enable, disable, or uninstall. You never edit `bundles.php` by hand.
 
 The host enforces these guard rails on the backend side:
@@ -484,7 +484,7 @@ their own `api_routes` rows. Shared host metadata stays host-managed.
 
 ### What a plugin may use from the host (the plugin API)
 
-A plugin uses only the **plugin API** (sh2-concepts `plugins.md` section 2a,
+A plugin uses only the **plugin API** (tpfwb-concepts `plugins.md` section 2a,
 F288). Everything else in the host is internal and may change in any core
 release without notice. The backend part of the plugin API:
 
@@ -525,7 +525,7 @@ prove it.
 
 **Web and mobile parts:**
 
-- Host code comes only from `@selfhelp/shared/plugin-sdk`.
+- Host code comes only from `@tpfwb/shared/plugin-sdk`.
 - Web requests are made only in the plugin's `src/api/` (not from
   components or the package entry).
 - Mobile requests go only through the host services bridge (rule 7.13).
@@ -569,7 +569,7 @@ mode that produced it in the lock file.
 | Mode          | Composer                     | When to use                                                       |
 | ------------- | ---------------------------- | ----------------------------------------------------------------- |
 | `development` | run by the Messenger worker  | Local dev only. Disabled in CI.                                   |
-| `managed`     | run by the operator manually | Production. The worker writes a runbook entry into `plugin_operations.logs_json`; the operator finalizes with `selfhelp:plugin:run-operation`. |
+| `managed`     | run by the operator manually | Production. The worker writes a runbook entry into `plugin_operations.logs_json`; the operator finalizes with `tpfwb:plugin:run-operation`. |
 | `trusted`     | run by the Messenger worker  | Air-gapped on-prem installs where signed archives are pre-vetted. |
 
 Frontend bundles are runtime ESM. The host serves
@@ -583,7 +583,7 @@ install or Next.js rebuild on the host frontend.
 
 Three trust levels:
 
-- `official` — published by the SelfHelp core team, signed Ed25519.
+- `official` — published by the TPF Workbench core team, signed Ed25519.
 - `reviewed` — community plugins that passed the publishing review.
 - `untrusted` — local-only plugins. Forbidden to ship a Composer
   package or run migrations. Allowed to contribute frontend-only
@@ -602,7 +602,7 @@ admin sees the unmet requirement in the install request UI.
 | -------------------- | ---------------------------------------------------------------------- |
 | Plugin (`version`)   | SemVer. Patch = no migration. Minor = ships migration. Major = breaking.|
 | SDK (`pluginApiVersion`) | Independent SemVer, currently `0.6.0`. A bare version means at least this version within the same major, the patch included: on host `0.6.0`, `0.6.0`, `0.5.0` and `0.2.9` are accepted; `0.6.1`, `0.7.0`, `1.0.0` and `^0.5.0` are refused. Explicit ranges (`^`, `~`, `>=`) keep their SemVer meaning. The data doors C31 to C34, the C20 additions, the journal API and the plugin seed (section 9) need `0.3.0`. `0.5.0` removed the second names of manifest keys (see section 2): a manifest that still uses `permission` on a route is refused whatever `pluginApiVersion` it declares. `0.6.0` adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()` (additive). |
-| Host CMS             | SemVer. Declared via `compatibility.selfhelp` (npm-style range).        |
+| Host CMS             | SemVer. Declared via `compatibility.tpfwb` (npm-style range).        |
 | Lock file            | `schemaVersion` is part of the lock JSON. Currently `1.0`.             |
 
 `assertPluginVersionSemantics(prev, next, { hasMigration })` runs in
@@ -616,12 +616,12 @@ Declare the core axis as an **open-ended minimum** and let the
 plugin-API axis carry the breakage contract:
 
 ```json
-"compatibility": { "selfhelp": ">=0.1.0" }
+"compatibility": { "tpfwb": ">=0.1.0" }
 ```
 
-- `compatibility.selfhelp` is a floor ("oldest core I support"), never a
+- `compatibility.tpfwb` is a floor ("oldest core I support"), never a
   ceiling. A closed range such as `>=0.1.0 <0.2.0` blocks every future
-  core minor in the host update preflight and the SelfHelp Manager update
+  core minor in the host update preflight and the TPF Workbench Manager update
   plan even when nothing plugin-facing changed.
 - Breaking plugin-facing changes are signalled by the host bumping
   `pluginApiVersion`; that axis (checked at install/update) is what
@@ -682,7 +682,7 @@ Events the host dispatches:
   `plugin_owned` group) when `LookupService` first loads them.
 - **Scheduled job types** — subscribe to
   `App\Plugin\Event\ScheduledJobTypeEvent` to advertise job types in
-  the admin schema; pair with a `selfhelp.plugin.scheduled_job_handler`
+  the admin schema; pair with a `tpfwb.plugin.scheduled_job_handler`
   tagged service to actually execute the job.
 - **Realtime topics** — subscribe to
   `App\Plugin\Event\PluginRealtimeTopicRegistryEvent` to advertise a
@@ -720,10 +720,10 @@ Events the host dispatches:
 
 Tagged services the host collects today:
 
-- **`selfhelp.plugin.health_check`** — gathered by
+- **`tpfwb.plugin.health_check`** — gathered by
   `App\Plugin\Health\PluginHealthService` for the admin diagnostics
   surface.
-- **`selfhelp.plugin.scheduled_job_handler`** — collected by
+- **`tpfwb.plugin.scheduled_job_handler`** — collected by
   `App\Plugin\ScheduledJob\PluginScheduledJobRegistry` and dispatched
   by `ScheduledJobDispatcher::executeByType` when a scheduled job whose
   `jobType` matches the handler's `JOB_TYPE` is due.
@@ -937,7 +937,7 @@ any role; the superuser manages everyone; *read* access is not management.
 
 ```php
 $recordId = $writer->saveFor(
-    'sh2-shp-survey-js', $participantId, $callerId, 'surveyjs_answers', $data,
+    'tpfwb-pl-survey_js', $participantId, $callerId, 'surveyjs_answers', $data,
     contentRef: 'res:surveyjs_survey:12@v3',   // the item version the answer was made for
     section: $scope,                           // from PublicSectionAccessService::forSection(); the host adds page_ref
 );
@@ -956,7 +956,7 @@ $seed = $seeds->seedFor('surveyjs_survey', $surveyId, $userId, attempt: 1);   //
 $order = $this->orderOf($questions, $seed);                                    // your draw: driven by the seed only
 
 $writer->saveFor(
-    'sh2-shp-survey-js', $userId, $userId, 'surveyjs_answers', $data,
+    'tpfwb-pl-survey_js', $userId, $userId, 'surveyjs_answers', $data,
     contentRef: 'res:surveyjs_survey:' . $surveyId . '@v' . $version,
     randomSeed: $seed,                                                          // stored with the record
 );
@@ -1005,7 +1005,7 @@ $texts->removeOwner('surveyjs_survey', $surveyId);           // when the item is
 
 Field renderers, page-lifecycle hooks, and other surfaces from
 earlier proposals are **not** consumed by the host. Do not register
-tags such as `selfhelp.plugin.field_renderer` — nothing iterates
+tags such as `tpfwb.plugin.field_renderer` — nothing iterates
 over them and the bundle compile pass will not complain about it.
 
 ---
@@ -1034,8 +1034,8 @@ export const register = definePlugin({
 Health checks show up:
 
 - in the plugin detail page,
-- as part of `selfhelp:plugin:doctor`,
-- in CI when `selfhelp:plugin:doctor --ci` is wired into deployment
+- as part of `tpfwb:plugin:doctor`,
+- in CI when `tpfwb:plugin:doctor --ci` is wired into deployment
   preflight.
 
 ---
@@ -1054,15 +1054,15 @@ The CMS installer flow is **one HTTP request → one Messenger message**:
    transport. The response is `202 Accepted` with the operation id.
 2. **Worker run** — the Messenger worker
    (`php bin/console messenger:consume plugin_ops`) runs `composer
-   require`, optionally promotes a `.shplugin` archive, runs the
+   require`, optionally promotes a `.tpfwbplugin` archive, runs the
    plugin's Doctrine migrations, regenerates
-   `config/selfhelp_plugin_bundles.php`, writes the lock file, then
+   `config/tpfwb_plugin_bundles.php`, writes the lock file, then
    dispatches the matching `Plugin{Installed,Updated}Event`. Progress
-   is streamed to the `selfhelp/plugins/state` Mercure topic.
+   is streamed to the `tpfwb/plugins/state` Mercure topic.
 3. **Managed mode** — in `managed` mode the worker stops after writing
    a runbook entry into `plugin_operations.logs_json`. The operator
    runs the composer step + deploys + calls
-   `selfhelp:plugin:run-operation <opId>` which invokes the same
+   `tpfwb:plugin:run-operation <opId>` which invokes the same
    `finalize()`. No browser finalize step exists.
 4. **Enable / disable** — synchronous; toggles the `enabled` flag,
    regenerates the bundles file, invalidates relevant caches.
@@ -1075,7 +1075,7 @@ The CMS installer flow is **one HTTP request → one Messenger message**:
    one click; sticking ticks of off leaves the plugin disabled.
    Development fast-paths (e.g. the SurveyJS plugin's
    `node scripts/install-local.mjs --symlink`) intentionally run
-   `selfhelp:plugin:enable <id>` themselves so a fresh local
+   `tpfwb:plugin:enable <id>` themselves so a fresh local
    checkout is immediately usable. The mechanics, side effects,
    and operator UI flow are documented in
    [`installation.md` §6.1](./installation.md#61-why-install-does-not-auto-enable-by-default).
@@ -1089,7 +1089,7 @@ The CMS installer flow is **one HTTP request → one Messenger message**:
    `id_plugins`-tagged rows. Requires `confirmedPluginId` in the
    request body and `--confirm` on CLI.
 7. **Repair** — recomputes the lock file and bundles file from the DB
-   state. Idempotent. Exposed as `selfhelp:plugin:repair` on the CLI.
+   state. Idempotent. Exposed as `tpfwb:plugin:repair` on the CLI.
 
 Every operation creates a `plugin_operations` row with type,
 before/after manifest snapshots, bundles + lock file checksums,
@@ -1182,14 +1182,14 @@ The host installer downloads the artifact, verifies the checksum
 install on mismatch.
 
 The plugin must also publish a `registry.json` entry. See
-`@selfhelp/shared/plugin-sdk` → `IPluginRegistry` for the document
+`@tpfwb/shared/plugin-sdk` → `IPluginRegistry` for the document
 shape.
 
 ---
 
-## 15. What belongs inside a `.shplugin` (and what doesn't)
+## 15. What belongs inside a `.tpfwbplugin` (and what doesn't)
 
-A `.shplugin` archive is a thin packaging container, not a full
+A `.tpfwbplugin` archive is a thin packaging container, not a full
 self-contained install bundle. Its job is to carry the plugin's own
 compiled artifacts (frontend ESM + optional CSS) plus, in
 `standalone` mode, the plugin's own backend Composer package source.
@@ -1224,13 +1224,13 @@ shadowed Composer locks).
   - `@mantine/hooks`
   - `@mantine/notifications`
   - `@tanstack/react-query`
-  - `@selfhelp/shared`
-  - `@selfhelp/shared/plugin-sdk`
-  - `@selfhelp/shared/registry`
+  - `@tpfwb/shared`
+  - `@tpfwb/shared/plugin-sdk`
+  - `@tpfwb/shared/registry`
 - At runtime the plugin bundle imports each of those specifiers
   through the host frontend's BFF route
   `/api/plugins/runtime-shim/<specifier>`. That route is owned by
-  the Next.js host (`sh-selfhelp_frontend`), NOT by this Symfony
+  the Next.js host (`tpfwb-frontend`), NOT by this Symfony
   backend — the backend only serves the bundle from
   `/plugin-artifacts/<id>-<ver>/...` and never proxies the shim. The
   shim re-exports the host's own React / Mantine / React Query /
@@ -1238,7 +1238,7 @@ shadowed Composer locks).
   the host shell and every plugin.
 - Plugin builds **must** read the singleton list, the host import
   map, and the runtime-shim base path from
-  `@selfhelp/shared/plugin-sdk`:
+  `@tpfwb/shared/plugin-sdk`:
 
   ```ts
   import {
@@ -1246,11 +1246,11 @@ shadowed Composer locks).
       PLUGIN_RUNTIME_IMPORT_MAP,
       PLUGIN_RUNTIME_SHIM_BASE_PATH,
       buildPluginRuntimeShimPath,
-  } from '@selfhelp/shared/plugin-sdk';
+  } from '@tpfwb/shared/plugin-sdk';
   ```
 
   The reference Vite implementation lives at
-  `plugins/sh2-shp-survey-js/frontend/vite.config.ts`;
+  `plugins/tpfwb-pl-survey_js/frontend/vite.config.ts`;
   copy the structure and feed `PLUGIN_RUNTIME_SHIM_SPECIFIERS` into
   Rollup's `external` predicate and `output.paths` map. Do NOT
   hand-maintain an `EXTERNAL_PEERS` array — that path was the
@@ -1262,7 +1262,7 @@ shadowed Composer locks).
   to `command === 'build'` silently introduces a second React copy
   in dev because Vite's default resolver points bare specifiers at
   the plugin's own `node_modules`. The reference dev runtime in
-  `plugins/sh2-shp-survey-js/scripts/dev-runtime.mjs`
+  `plugins/tpfwb-pl-survey_js/scripts/dev-runtime.mjs`
   also proxies `/api/plugins/runtime-shim/*` back to the host
   frontend so the inlined shim payloads can be fetched against
   `localhost:5174`.
@@ -1300,7 +1300,7 @@ shadowed Composer locks).
   host's transitive resolution. The build script excludes it.
 - Composer scripts inside `backend/package/composer.json` are
   rejected by the validator unless
-  `SELFHELP_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` is explicitly set.
+  `TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS=1` is explicitly set.
   Keep `composer.json#scripts` empty. In particular: **do not** add
   a `post-install-cmd` that runs `npm install` or `npm run build`.
   The host has no Node / npm requirement for plugin installation,
@@ -1320,7 +1320,7 @@ shadowed Composer locks).
 ### 15.4 Post-install runtime behaviour
 
 What the host does, in order, after the operator clicks **Install**
-on a valid `.shplugin`:
+on a valid `.tpfwbplugin`:
 
 1. The backend Messenger worker (`plugin_ops` transport) runs
    `composer require <pkg>:<ver> --no-interaction --no-scripts`.
@@ -1331,17 +1331,17 @@ on a valid `.shplugin`:
    Atomic copy-then-rename so the previous artifacts keep serving
    until the swap.
 3. The backend runs the plugin's Doctrine migrations.
-4. The backend regenerates `config/selfhelp_plugin_bundles.php`
+4. The backend regenerates `config/tpfwb_plugin_bundles.php`
    (adds the plugin's bundle class).
-5. The backend updates `selfhelp.plugins.lock.json` with
+5. The backend updates `tpfwb.plugins.lock.json` with
    `signing.keyId`, `signature`, and per-migration `sha256`.
 6. The backend dispatches `PluginInstalledEvent` and publishes a
-   Mercure event on `selfhelp/plugins/manifest`.
+   Mercure event on `tpfwb/plugins/manifest`.
 7. The frontend
-   ([`PluginsProvider.tsx`](../../../sh-selfhelp_frontend/src/app/components/frontend/plugin-runtime/PluginsProvider.tsx))
+   ([`PluginsProvider.tsx`](../../../tpfwb-frontend/src/app/components/frontend/plugin-runtime/PluginsProvider.tsx))
    sees the Mercure event over the `useAdminPluginsRealtime` SSE
    subscription (registered globally in
-   [`providers.tsx`](../../../sh-selfhelp_frontend/src/providers/providers.tsx)),
+   [`providers.tsx`](../../../tpfwb-frontend/src/providers/providers.tsx)),
    refetches `/cms-api/v1/plugins/manifest`, and dynamically imports
    the new plugin's `/plugin-artifacts/<id>-<ver>/plugin.esm.js`.
 8. If live registration is unsafe (e.g. the plugin contributes new
@@ -1360,7 +1360,7 @@ on a valid `.shplugin`:
 
 When you are *authoring* a plugin (vs. installing one), you want
 fast iteration: edit a `.tsx`, save, see the change in the host
-admin shell without rebuilding a `.shplugin` archive every time.
+admin shell without rebuilding a `.tpfwbplugin` archive every time.
 The plugin lifecycle has a dedicated `INSTALL_MODE_DEVELOPMENT`
 that takes care of this. Two-line setup, from inside the plugin
 checkout:
@@ -1375,7 +1375,7 @@ node scripts/install-local.mjs --symlink
 
 # 2. Keep the plugin's runtime dev server up. It serves the
 # Vite watch build at the dev URL and emits SSE reload
-# events on `<base>/__selfhelp_plugin_reload`. The host
+# events on `<base>/__tpfwb_plugin_reload`. The host
 # runtime listens to those events and re-imports the bundle.
 npm --prefix frontend run dev:runtime
 ```
@@ -1395,7 +1395,7 @@ install_mode in ('managed', 'trusted', 'production')
 
 The host frontend identifies a development URL by the
 `http://` scheme + `localhost`/`127.0.0.1`/`::1` hostname
-([`PluginRuntime.isDevelopmentRuntimeUrl`](../../../sh-selfhelp_frontend/src/app/components/frontend/plugin-runtime/PluginRuntime.ts))
+([`PluginRuntime.isDevelopmentRuntimeUrl`](../../../tpfwb-frontend/src/app/components/frontend/plugin-runtime/PluginRuntime.ts))
 and opens the SSE reload subscription for those URLs. Any
 other scheme/host is treated as a stable production URL.
 
@@ -1403,7 +1403,7 @@ The plugin's runtime dev server is the plugin author's
 responsibility. SurveyJS ships `scripts/dev-runtime.mjs`
 spawned via `npm run dev:runtime`; other plugins are expected
 to follow the same contract (path `/<plugin-id>/plugin.esm.js`
-serving the Vite watch build, optional `__selfhelp_plugin_reload`
+serving the Vite watch build, optional `__tpfwb_plugin_reload`
 SSE endpoint).
 
 If you forget step 2, the host runtime reports the mount
@@ -1421,7 +1421,7 @@ mount-failure banner therefore shows the version that was current
 only way to make the host's expected version disagree with the
 loaded bundle's reported version.
 
-### 15.6 Standalone `.shplugin` archive testing
+### 15.6 Standalone `.tpfwbplugin` archive testing
 
 If you want to test how the plugin will land for an end-user
 (no Composer path repo, no `--symlink`, just a signed archive
@@ -1430,20 +1430,20 @@ standard install flow:
 
 ```bash
 # In the plugin checkout
-node scripts/build-shplugin.mjs --mode standalone
+node scripts/build-tpfwbplugin.mjs --mode standalone
 
 # In the host backend
 APP_ENV=dev php bin/console messenger:consume plugin_ops --time-limit=600
 ```
 
 Open `http://localhost:3000/admin/plugins → Install plugin →
-Upload .shplugin`, drop the file, click **Install** (leave
+Upload .tpfwbplugin`, drop the file, click **Install** (leave
 "Enable plugin after install" ticked), and verify the plugin
 appears under **Installed** with status `enabled`. This time the
 host stores `frontend.runtime.entrypoint` rewritten through
 `/plugin-artifacts/<id>-<ver>/` — no dev server needed; the
 artifact is served from disk. The flow is documented end-to-end
-in [`installation.md` §3.4](./installation.md#34-private-plugin-distributed-as-a-shplugin).
+in [`installation.md` §3.4](./installation.md#34-private-plugin-distributed-as-a-tpfwbplugin).
 
 ---
 
@@ -1455,34 +1455,34 @@ Run the host CMS in development install mode:
 APP_ENV=dev composer install
 # Start the Messenger worker that processes plugin operations:
 php bin/console messenger:consume plugin_ops --time-limit=3600
-# In another shell, install a plugin from a local manifest or .shplugin:
-php bin/console selfhelp:plugin:install path/to/plugin.json
+# In another shell, install a plugin from a local manifest or .tpfwbplugin:
+php bin/console tpfwb:plugin:install path/to/plugin.json
 # or
-php bin/console selfhelp:plugin:validate-archive path/to/plugin-1.0.0.shplugin
+php bin/console tpfwb:plugin:validate-archive path/to/plugin-1.0.0.tpfwbplugin
 ```
 
 Useful CLI commands:
 
 | Command                                          | Purpose                                            |
 | ------------------------------------------------ | -------------------------------------------------- |
-| `selfhelp:plugin:install <manifest>`             | Dispatch an install operation                      |
-| `selfhelp:plugin:update <manifest>`              | Dispatch an update operation                       |
-| `selfhelp:plugin:enable <id>`                    | Enable a plugin                                    |
-| `selfhelp:plugin:disable <id>`                   | Disable a plugin                                   |
-| `selfhelp:plugin:uninstall <id>`                 | Dispatch an uninstall (keeps data)                 |
-| `selfhelp:plugin:purge <id> --confirm`           | Drop plugin-owned tables                           |
-| `selfhelp:plugin:repair [pluginId]`              | Regenerate lock + bundles file from DB state       |
-| `selfhelp:plugin:check-compatibility`            | Per-plugin compatibility report                    |
-| `selfhelp:plugin:check-updates`                  | Cross-reference installed plugins vs registries    |
-| `selfhelp:plugin:doctor [--ci] [--json]`         | Global plugin health report                        |
-| `selfhelp:safe-mode --enable|--disable`          | Emergency safe-mode (no plugin bundles)            |
-| `selfhelp:plugin:run-operation <id>`             | Finalize a `managed` mode operation                |
-| `selfhelp:plugin:rollback <operationId>`         | Replay an operation's `rollbackPlan`               |
-| `selfhelp:plugin:status [pluginId]`              | List installed plugins / inspect operation history |
-| `selfhelp:plugin:cancel-operation <operationId>` | Cancel a queued or in-flight operation             |
-| `selfhelp:plugin:validate-archive <path>`        | Run the inspect-archive pipeline on a local file   |
-| `selfhelp:plugin:cleanup-archives`               | Reap orphaned `.shplugin` staging dirs             |
-| `selfhelp:plugin:purge-staging <id> [--all]`     | Force-delete staging dirs for one or all plugins   |
+| `tpfwb:plugin:install <manifest>`             | Dispatch an install operation                      |
+| `tpfwb:plugin:update <manifest>`              | Dispatch an update operation                       |
+| `tpfwb:plugin:enable <id>`                    | Enable a plugin                                    |
+| `tpfwb:plugin:disable <id>`                   | Disable a plugin                                   |
+| `tpfwb:plugin:uninstall <id>`                 | Dispatch an uninstall (keeps data)                 |
+| `tpfwb:plugin:purge <id> --confirm`           | Drop plugin-owned tables                           |
+| `tpfwb:plugin:repair [pluginId]`              | Regenerate lock + bundles file from DB state       |
+| `tpfwb:plugin:check-compatibility`            | Per-plugin compatibility report                    |
+| `tpfwb:plugin:check-updates`                  | Cross-reference installed plugins vs registries    |
+| `tpfwb:plugin:doctor [--ci] [--json]`         | Global plugin health report                        |
+| `tpfwb:safe-mode --enable|--disable`          | Emergency safe-mode (no plugin bundles)            |
+| `tpfwb:plugin:run-operation <id>`             | Finalize a `managed` mode operation                |
+| `tpfwb:plugin:rollback <operationId>`         | Replay an operation's `rollbackPlan`               |
+| `tpfwb:plugin:status [pluginId]`              | List installed plugins / inspect operation history |
+| `tpfwb:plugin:cancel-operation <operationId>` | Cancel a queued or in-flight operation             |
+| `tpfwb:plugin:validate-archive <path>`        | Run the inspect-archive pipeline on a local file   |
+| `tpfwb:plugin:cleanup-archives`               | Reap orphaned `.tpfwbplugin` staging dirs             |
+| `tpfwb:plugin:purge-staging <id> [--all]`     | Force-delete staging dirs for one or all plugins   |
 
 ---
 
@@ -1491,7 +1491,7 @@ Useful CLI commands:
 - Mobile plugin packaging through EAS profile-specific lock entries
   is still being finalised — see `docs/plugins/multi-repo-agents-md.md`
   for the cross-repo hand-off contract.
-- The SurveyJS plugin (`plugins/sh2-shp-survey-js/`) is the first
+- The SurveyJS plugin (`plugins/tpfwb-pl-survey_js/`) is the first
   reference plugin and drives most of the SDK 1.0 surface validation.
   When in doubt, mirror its layout and `plugin.json`.
 - A runtime proxy / method-interception hook system is **explicitly

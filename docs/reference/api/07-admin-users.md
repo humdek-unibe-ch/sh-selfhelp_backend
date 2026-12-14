@@ -2,13 +2,13 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
 
-The User Management APIs provide comprehensive functionality for managing users, groups, and roles within the SelfHelp CMS. This includes user CRUD operations, group membership management, role assignment, and fine-grained access control through permissions and data access rules.
+The User Management APIs provide comprehensive functionality for managing users, groups, and roles within the TPF Workbench CMS. This includes user CRUD operations, group membership management, role assignment, and fine-grained access control through permissions and data access rules.
 
 ## Core Concepts
 
@@ -77,7 +77,7 @@ The CSV export (`GET /admin/users/export`) takes the same `search`, `status`, `i
     "users": [
       {
         "id": 1,
-        "email": "admin@selfhelp.test",
+        "email": "admin@tpfwb.test",
         "name": "System Administrator",
         "user_name": "admin",
         "user_type_id": 1,
@@ -846,8 +846,8 @@ already be impersonating).
 
 The Next.js BFF route `/api/admin/users/{id}/impersonate` strips the
 JWT from this response and parks it in an httpOnly cookie
-(`sh_impersonate`). It also sets a non-httpOnly hint cookie
-(`sh_impersonate_target_email`) carrying just the email so the React
+(`tpfwb_impersonate`). It also sets a non-httpOnly hint cookie
+(`tpfwb_impersonate_target_email`) carrying just the email so the React
 banner can render. The browser **never** sees the JWT.
 
 ### Stop impersonating

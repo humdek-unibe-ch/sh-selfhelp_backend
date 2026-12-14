@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 - **Audience:** CMS administrators and content editors.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 admin Translations screen.
+- **Applies to:** TPF Workbench admin Translations screen.
 - **Last verified:** 2026-12-03 (format-aware unchanged comparison; K1a/K2a: HTML vs plain storage; tag-safe XLIFF and CSV; refusals `tags_mismatch` and `variables_mismatch`).
 - **Source of truth:** the live admin Translations screen and [../reference/api/25-admin-translations.md](../reference/api/25-admin-translations.md).
 
@@ -36,7 +36,7 @@ The agency may move tags around and change the words between them. They must kee
 
 1. When the agency returns the file, open **Translations** again and start an import.
 2. Upload the file. The screen shows a **preview**: how many texts are new, changed, unchanged, or in conflict, and a sample of the lines. A text the agency did not touch counts as unchanged, even if their tool rewrote its line breaks or, in a formatted text, its HTML entities. In a plain, Markdown or code text the characters are kept exactly, so changing `&` to `&amp;` there counts as an edit.
-3. **Conflicts** mean someone changed the same text in SelfHelp after you exported. Tick Accept only for the lines you still want to overwrite.
+3. **Conflicts** mean someone changed the same text in TPF Workbench after you exported. Tick Accept only for the lines you still want to overwrite.
 4. If the preview lists actions that have queued jobs, choose what should happen to those jobs (apply the new text, keep the old text, or cancel the jobs), the same choice as when you save on the screen.
 5. Apply. The result lists what was saved, left unchanged or refused (for example a page another person is editing).
 6. Open **pages to publish** on the same screen and publish the pages whose draft text changed, so visitors see the new language.
@@ -53,7 +53,7 @@ A line is refused (nothing is written for it; other lines still save) when:
 | `variables_mismatch` | The set of `{{…}}` variables differs from the source (a variable dropped or an extra one added). |
 | Other save reasons | The usual ones: no right, page locked, source or target changed since export, and so on. |
 
-For formatted texts, SelfHelp rebuilds the stored HTML from the **source's own tags**, so attributes the agency cannot change stay as they were.
+For formatted texts, TPF Workbench rebuilds the stored HTML from the **source's own tags**, so attributes the agency cannot change stay as they were.
 
 ## Developers
 

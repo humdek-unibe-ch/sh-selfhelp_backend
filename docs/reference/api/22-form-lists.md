@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators (web, mobile, scripts).
 Status: active.
-Applies to: SelfHelp2 Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
+Applies to: TPF Workbench Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
 Last verified: 2026-12-10.
 Source of truth: `FormListController`, `PageController`, `FormController`, `App\Service\CMS\FormList\*`, and the JSON schemas `config/schemas/api/v1/common/_form_list_state.json`, `_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`.
 

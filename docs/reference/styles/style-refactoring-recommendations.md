@@ -2,8 +2,8 @@
 
 Audience: Developers and maintainers planning the style/field cleanup.
 Status: outdated (historical snapshot; see the banner).
-Applies to: backend catalog/migrations, `@selfhelp/shared`, web renderer, mobile renderer.
-Last verified: 2026-12-09 (text store part 2: the entries for `image` / `video` / `carousel`, `select` and the entry styles name the fields the seed links, and the closing note says what is still to do in `@selfhelp/shared`); the rest 2026-06-19.
+Applies to: backend catalog/migrations, `@tpfwb/shared`, web renderer, mobile renderer.
+Last verified: 2026-12-09 (text store part 2: the entries for `image` / `video` / `carousel`, `select` and the entry styles name the fields the seed links, and the closing note says what is still to do in `@tpfwb/shared`); the rest 2026-06-19.
 Source of truth: [`style-field-audit.md`](./style-field-audit.md) + [`style-field-audit.generated.json`](./style-field-audit.generated.json), the live DB catalog, and `mobile.md` (repo root).
 
 
@@ -12,7 +12,7 @@ Source of truth: [`style-field-audit.md`](./style-field-audit.md) + [`style-fiel
 > fields by `Version20260622165615`, and `web_px`/`web_py` were removed), and the
 > `mobile.md` plan it cites no longer exists in any repository. Do not use it as the
 > current field list: the style pages of this folder, the `GET /admin/styles/schema`
-> endpoint and the `@selfhelp/shared` style types are. To refresh the numbers run
+> endpoint and the `@tpfwb/shared` style types are. To refresh the numbers run
 > `php scripts/build-style-audit.php` against a migrated database.
 
 > The "what we should change" list, derived from the audit. Every item is
@@ -40,7 +40,7 @@ DB style  →  shared semantic contract  →  Mantine adapter (web)
 ```
 
 Do **not** copy Mantine props into mobile or maintain a Mantine→HeroUI map. The
-DB owns SelfHelp semantics; renderers adapt. This keeps the DB stable if Mantine
+DB owns TPF Workbench semantics; renderers adapt. This keeps the DB stable if Mantine
 or HeroUI Native is ever replaced. (See [`style-field-naming-rules.md`](./style-field-naming-rules.md) §1.)
 
 Two more confirmed principles from the 2026-06-19 review:
@@ -57,16 +57,16 @@ Two more confirmed principles from the 2026-06-19 review:
 
 This register records the field-by-field decisions taken while reviewing
 [`style-field-audit.generated.json`](./style-field-audit.generated.json). Each has
-a stable id (`RF-nn`) used as the **revision tag** in migrations, `@selfhelp/shared`
+a stable id (`RF-nn`) used as the **revision tag** in migrations, `@tpfwb/shared`
 CHANGELOG entries, and PR titles. Status is `pending` until the owning slice ships.
 "Refs" cite the audited style(s). Nothing here is backward-compatible (pre-1.0).
 
-> **Shipped — slice 1** (backend `Version20260619090609` + `@selfhelp/shared`
+> **Shipped — slice 1** (backend `Version20260619090609` + `@tpfwb/shared`
 > v1.12.0 + web & mobile renderer reads): **RF-01, RF-02 (type-only), RF-03,
 > RF-04, RF-05, RF-06, RF-07, RF-08, RF-10, RF-11.** Verified by
 > `Version20260619090609RoundTripTest` + frontend/mobile typecheck + style tests.
 >
-> **Shipped — slice 2** (backend `Version20260619092612` + `@selfhelp/shared`
+> **Shipped — slice 2** (backend `Version20260619092612` + `@tpfwb/shared`
 > v1.13.0 + web & mobile renderer reads): **RF-13** (`web_color` →
 > `shared_color`, scope flips web→shared so mobile renders the colour), **RF-36**
 > (image `web_image_src`/`web_image_alt` duplicate removal), **RF-37**
@@ -74,7 +74,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > `Version20260619092612RoundTripTest` + frontend/mobile typecheck + 81 style /
 > section-inspector tests.
 >
-> **Shipped — slice 3** (backend `Version20260619093723` + `@selfhelp/shared`
+> **Shipped — slice 3** (backend `Version20260619093723` + `@tpfwb/shared`
 > v1.14.0 + web & mobile renderer reads): **RF-14** (`web_button_variant` →
 > `shared_variant` on `missing`/`no-access`/`not-found`, scope flips web→shared)
 > and **RF-35** (drop the `web_` prefix from every *translatable* `display = 1`
@@ -100,7 +100,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > (web reads `title`/`label_submit`; mobile reads `label_code`/`label_submit`).
 > Verified by `Version20260619094535RoundTripTest` + focused PHPStan.
 >
-> **Shipped — slice 5** (backend `Version20260619095112` + `@selfhelp/shared`
+> **Shipped — slice 5** (backend `Version20260619095112` + `@tpfwb/shared`
 > v1.14.1 + web & mobile renderer reads): the **design-led reconciliation tail**,
 > corrected against runtime evidence rather than the register's original
 > hypotheses. **RF-12**: `validate` cancel URL was a cross-renderer naming drift —
@@ -123,7 +123,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > `Version20260619095112RoundTripTest` + focused PHPStan + frontend `tsc` +
 > mobile `tsc` + 146 shared tests.
 >
-> **Shipped — slice 6** (backend `Version20260619095732` + `@selfhelp/shared`
+> **Shipped — slice 6** (backend `Version20260619095732` + `@tpfwb/shared`
 > v1.14.2 + web & mobile renderer reads): **mobile configurability**, promoting
 > behaviour knobs the DB carried as `web_*` that map cleanly to both platforms.
 > **RF-17** (`select`): `web_select_searchable` → `shared_searchable`,
@@ -142,7 +142,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > in-app browser vs modal). Verified by `Version20260619095732RoundTripTest` +
 > focused PHPStan + frontend `tsc` + mobile `tsc` + shared tests.
 >
-> **Shipped — slice 7** (backend `Version20260619100044` + `@selfhelp/shared`
+> **Shipped — slice 7** (backend `Version20260619100044` + `@tpfwb/shared`
 > v1.14.3 + web & mobile renderer reads): **RF-21** — the form/validate button
 > knobs are now semantic so the **mobile custom form** matches the web Mantine
 > form. Renamed on `form-log`/`form-record`/`validate`:
@@ -163,7 +163,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > design): **RF-25–34** HeroUI Native **Pro** marking + OSS fallback
 > verification. Per the decision to defer the Pro implementation, each
 > Pro-eligible mobile OSS renderer is now annotated with its Pro override and the
-> `@selfhelp/mobile-pro-ui` adapter seam, and its OSS fallback was verified to
+> `@tpfwb/mobile_pro_ui` adapter seam, and its OSS fallback was verified to
 > render from the same CMS fields: `Badge` (RF-25), `DatePicker` (RF-26),
 > `Rating` (RF-27), `Progress`/`ProgressRoot`/`ProgressSection` (RF-28),
 > `NumberInput` (RF-29), `SegmentedControl` (RF-30), `Timeline`/`TimelineItem`
@@ -176,7 +176,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 > schema/field change), no shared bump (no contract change), so no
 > `release-manifest.json` floor move.
 >
-> **Shipped — slice 9** (backend `Version20260619100642` + `@selfhelp/shared`
+> **Shipped — slice 9** (backend `Version20260619100642` + `@tpfwb/shared`
 > v1.14.4 + web & mobile renderer reads): **RF-15** — merged the legacy
 > margin-only `web_spacing_margin` (field type `spacing-margin`) into the
 > portable box-model `shared_spacing` (type `spacing`). Both stored the **same**
@@ -197,7 +197,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 >
 > **Resolved notes:** `validate.label_timezone` exists in the catalog but no
 > renderer reads it yet (first-login timezone selection is a documented renderer
-> gap, NOT a type field — intentionally not added to `@selfhelp/shared` until a
+> gap, NOT a type field — intentionally not added to `@tpfwb/shared` until a
 > renderer consumes it). `page_keyword` / `value_name` are not `validate` catalog
 > fields and are read by no renderer there; the `button`/`action-icon`
 > `page_keyword` is a different style's field and is untouched.
@@ -214,7 +214,7 @@ CHANGELOG entries, and PR titles. Status is `pending` until the owning slice shi
 | id | Style(s) | Field(s) | Reason | Migration note |
 |----|----------|----------|--------|----------------|
 | RF-01 | **all** (~70) | `use_web_style` | Web always uses Mantine now; mobile never read it. | Delete the `fields` row + all `rel_fields_styles` links. `down()` re-seeds the field and relinks the captured style list with default `1`. |
-| RF-02 | `login` (+ other auth) | shared-type `type` field | Stale in `ILoginStyle` etc.; not in DB. | `@selfhelp/shared` only — drop from the interface. |
+| RF-02 | `login` (+ other auth) | shared-type `type` field | Stale in `ILoginStyle` etc.; not in DB. | `@tpfwb/shared` only — drop from the interface. |
 | RF-03 | `register` | `label_security_question_1`, `label_security_question_2` | Security questions belonged to the removed anonymous-registration flow. | Delete field rows + links + their translations. |
 | RF-04 | `form-log` | `is_log` | Log vs record is decided by the **style** now; always `1` here. | Delete field + links. |
 | RF-05 | `form-record` | `is_log` | Same — always `0` here; style decides. | Delete field + links. |
@@ -295,10 +295,10 @@ per-style mapping in [`style-mobile-mapping.md`](./style-mobile-mapping.md) §8.
 ### Revision tags & changelog plan
 
 - Each `RF-nn` is the revision tag. A slice's backend migration description, the
-  `@selfhelp/shared` CHANGELOG heading, and the frontend/mobile PR all cite the
+  `@tpfwb/shared` CHANGELOG heading, and the frontend/mobile PR all cite the
   same id(s).
 - Cross-repo coupling: every slice that adds/renames/removes a field read by a
-  renderer bumps `@selfhelp/shared` (minor pre-1.0) and raises the
+  renderer bumps `@tpfwb/shared` (minor pre-1.0) and raises the
   `release-manifest.json` `supports.*` floors per
   [`cross-repo-compatibility-matrix.md`](../../developer/cross-repo-compatibility-matrix.md).
 - Order of execution is in "Suggested sequencing" below; the original sections
@@ -319,7 +319,7 @@ migrating stored values by `id_fields` (never by name), with a round-trip test.
 Acceptance: migration round-trip test green; web + mobile alert render unchanged;
 `scripts/build-style-audit.php` shows the duplicates/typo gone.
 
-## 2. Reconcile `@selfhelp/shared` types to the DB (cross-repo contract)
+## 2. Reconcile `@tpfwb/shared` types to the DB (cross-repo contract)
 
 The shared types drifted from the DB (audit §4). For every style in the drift
 tables, make the `I<Name>Style` interface match the DB field set exactly, or
@@ -345,12 +345,12 @@ extend the DB if a field is genuinely planned. Priority styles:
 
 > **Docs side shipped (text store part 2, 2026-12-09).** The style docs under
 > `docs/reference/styles/` and `style-field-audit.generated.json` are regenerated
-> and corrected against the seed. The types of `@selfhelp/shared` are reconciled
+> and corrected against the seed. The types of `@tpfwb/shared` are reconciled
 > in the text store part 4 (F415); the `drift_type_fields_missing_from_db` lists
 > of the generated audit name what that part removes, and a regeneration after it
 > clears them.
 
-This is a `@selfhelp/shared` change → bump the package and the consumer ranges,
+This is a `@tpfwb/shared` change → bump the package and the consumer ranges,
 and update the cross-repo compatibility floors (AGENTS.md cross-repo rule).
 
 ## 3. Consolidate spacing → `shared_spacing`

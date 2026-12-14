@@ -7,11 +7,11 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
-Applies to: SelfHelp2 admin UI.
+Applies to: TPF Workbench admin UI.
 Last verified: 2026-12-02 (translating-with-an-agency guide added).
 Source of truth: The live admin UI plus the developer/reference docs linked below.
 
-Task-based guides for people who manage content in the SelfHelp admin — no code
+Task-based guides for people who manage content in the TPF Workbench admin — no code
 required. For exact contracts and internals, follow the "Developers" links inside
 each guide.
 

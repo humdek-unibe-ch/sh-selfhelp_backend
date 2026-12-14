@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend and the plugin/registry ecosystem.
+Applies to: TPF Workbench Symfony backend and the plugin/registry ecosystem.
 Last verified: 2026-12-10 (plugin API 0.6.0: manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`; mobile minimum 0.3.0); 2026-12-08 (the core-update preflight is `SystemUpdatePreflight`, task `2026-12-08-architecture-cleanup` part 10); 2026-12-04 (plugin API 0.5.0: one key per axis in a manifest); 2026-11-30 (bare `pluginApiVersion` rule).
 Source of truth: `src/Plugin/Versioning/PluginCompatibility.php`, `src/Plugin/Versioning/SemverHelper.php`, `src/Plugin/Versioning/PluginCompatibilityValidator.php`, `src/Plugin/Registry/Unified/PluginReleaseResolver.php`, `src/Service/System/SystemVersionService.php`, `src/Service/System/SystemUpdateService.php`, `src/Service/System/SystemAdvisoryService.php`.
 
@@ -16,18 +16,18 @@ page is the canonical definition of those rules.
 
 A plugin declares compatibility on two independent axes. Each is a
 `SemverHelper` range check (the narrow range subset backend and
-`@selfhelp/shared` agree on: exact, `^`, `~`, `>= <= > <`, and-joined,
+`@tpfwb/shared` agree on: exact, `^`, `~`, `>= <= > <`, and-joined,
 `||`-joined, `*`/empty).
 
 | Axis | Author field (`plugin.json`) | Registry release field | Host value checked against |
 | --- | --- | --- | --- |
-| **Core** | `compatibility.selfhelp` | `compatibility.core` | the SelfHelp **core** (backend) version |
+| **Core** | `compatibility.tpfwb` | `compatibility.core` | the TPF Workbench **core** (backend) version |
 | **Plugin API** | top-level `pluginApiVersion` | `compatibility.pluginApi` | the host **plugin-API (SDK)** version |
 
 The author-facing manifest and the registry release document use different field
-names for the **same** meaning; the publisher maps `selfhelp` → `core` at build
+names for the **same** meaning; the publisher maps `tpfwb` → `core` at build
 time (see `PluginRelease`). Each document is read by its own keys only:
-`PluginCompatibility::manifestCoreRange()` reads `compatibility.selfhelp` of a
+`PluginCompatibility::manifestCoreRange()` reads `compatibility.tpfwb` of a
 manifest and nothing else, and `PluginReleaseResolver` reads the release
 document. A manifest that carries `compatibility.core`, `compatibility.pluginApi`
 or no top-level `pluginApiVersion` is refused when it is validated (plugin API
@@ -41,7 +41,7 @@ On the plugin-API axis a bare version (`"pluginApiVersion": "0.2.0"`) means
 `||`) keeps its semver meaning (`PluginCompatibility::pluginApiSatisfied()`,
 decided 2026-11-27, rule 7.20). Host `0.3.0` therefore accepts `0.3.0`,
 `0.2.0` and `0.2.9` and refuses `0.3.1`, `0.4.0` and `1.0.0`. The plugin SDK
-in `@selfhelp/shared` reads it the same way.
+in `@tpfwb/shared` reads it the same way.
 
 ### Empty / absent range = unconstrained
 
@@ -67,10 +67,10 @@ range — see the authoring policy below.
 Plugins declare an **open-ended minimum** on the core axis:
 
 ```json
-"compatibility": { "selfhelp": ">=0.1.0" }
+"compatibility": { "tpfwb": ">=0.1.0" }
 ```
 
-- **The core axis is a floor, not a contract.** `compatibility.selfhelp` states
+- **The core axis is a floor, not a contract.** `compatibility.tpfwb` states
   the oldest core the plugin supports. It never declares an upper bound: a
   closed range (`>=0.1.0 <0.2.0`) wrongly blocks every future core minor in
   both the backend core-update preflight (`SystemUpdatePreflight`) and the
@@ -91,8 +91,8 @@ advisory blocks. `PluginCompatibility` already treats open ranges correctly on
 both the backend and the manager side — this policy needs no machinery, only
 correctly authored manifests.
 
-The reference implementation is the SurveyJS plugin (`sh2-shp-survey-js`
-`0.2.1`+, `compatibility.selfhelp: ">=0.1.0"`); its
+The reference implementation is the SurveyJS plugin (`tpfwb-pl-survey_js`
+`0.2.1`+, `compatibility.tpfwb: ">=0.1.0"`); its
 `frontend/tests/manifest.test.ts` guardrail fails the build if a closed core
 range is ever reintroduced. A closed range in a manifest should be treated as a
 review finding unless the author documents a concrete known-incompatible core
@@ -143,12 +143,12 @@ first" hint — they are never auto-updated).
 
 The ecosystem is pre-release `0.x`. On 2026-12-10 the backend is core
 **`0.2.0`** with plugin API **`0.6.0`** (`0.4.0` added `security.requestHeaders`; `0.5.0` removed the second names of manifest keys: a route's `permission`, `compatibility.core`, `compatibility.pluginApi`; `0.6.0` adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()`, refused in a manifest that declares less) (`config/services.yaml`
-`selfhelp_cms_version_default` / `selfhelp_plugin_api_version_default`, kept in
+`tpfwb_cms_version_default` / `tpfwb_plugin_api_version_default`, kept in
 sync with `release-manifest.json` by CI). A change to the plugin API raises
 `PLUGIN_API_VERSION` (rule 7.12). There is no `8.x` distribution;
-any historical reference to "SelfHelp 8" predates the pre-release reset and is
+any historical reference to "TPF Workbench 8" predates the pre-release reset and is
 not a current version. The minimum mobile release the backend accepts by default is `0.3.0`
-(`selfhelp_mobile_app_minimum_version_default`, raised with the text store: the update texts and the
+(`tpfwb_mobile_app_minimum_version_default`, raised with the text store: the update texts and the
 error messages changed shape). See
 [the registry & channels reference](../../docs/plugins/registry-and-channels.md)
 and the operations guide

@@ -1,4 +1,4 @@
-# SH-SelfHelp — AI Section Generation Prompt (BASE)
+# TPF Workbench — AI Section Generation Prompt (BASE)
 
 > This is the **hand-maintained base** of the prompt template. The final
 > user-facing prompt is rendered on demand by
@@ -17,7 +17,7 @@
 
 ## Your task
 
-You generate **CMS content for SH-SelfHelp** as a single JSON **section
+You generate **CMS content for TPF Workbench** as a single JSON **section
 bundle**: an object that holds the **array of sections** to import. The JSON
 is imported as-is via **Import Sections**
 (`POST /cms-api/v1/admin/pages/{page_id}/sections/import`).
@@ -42,7 +42,7 @@ three by default (see *Cross-platform authoring*).
 
 1. The top-level value MUST be a section **bundle** (an object), never a bare
    array of sections:
-   `{ "format": "selfhelp/section-bundle", "version": "3.0", "sections": [ … ] }`.
+   `{ "format": "tpfwb/section-bundle", "version": "3.0", "sections": [ … ] }`.
    Another `format`, another `version` or a bare array is refused.
 2. Every section MUST have a `style_name` that exists in the catalog below.
    `section_name` is optional (the backend auto-names from the style).
@@ -150,7 +150,7 @@ The same JSON is rendered by Mantine (web) and HeroUI Native + Uniwind
   - On **web** every token is auto-prefixed with `max-md:` (applies below
     the `md` breakpoint, <768px).
   - On **native** it is run through the shared Uniwind allow-list / remap
-    pipeline (`@selfhelp/shared` `cms-classes`). Tokens outside the
+    pipeline (`@tpfwb/shared` `cms-classes`). Tokens outside the
     allow-list — and any token carrying a prefix (`sm:`, `md:`, `dark:`,
     `hover:`, …) — are **silently dropped** on native (they are not
     stripped/recovered). So put **only bare, allow-listed utilities** in
@@ -261,7 +261,7 @@ sit plain under `properties`, defaults omitted.
 
 ```json
 {
-  "format": "selfhelp/section-bundle",
+  "format": "tpfwb/section-bundle",
   "version": "3.0",
   "sections": [
     {

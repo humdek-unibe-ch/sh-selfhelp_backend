@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend and web frontend.
+Applies to: TPF Workbench Symfony backend and web frontend.
 Last verified: 2026-12-08 (the manifest reads the defaults through `PluginAdminService::publicFeatureFlags`); 2026-12-02.
 Source of truth: `PluginManifestController` (`featureFlags`), `PluginAdminService::publicFeatureFlags` (manifest defaults with the global overrides), `PluginAdminService::setFeatureFlag`, `PluginFeatureFlag`, frontend `PluginRuntime.isFeatureEnabled`.
 
@@ -72,7 +72,7 @@ Host code reads the same map with `usePluginFeatureFlags()` from
 A switch takes effect when the page loads the manifest again; there is
 no live push.
 
-Not supported yet (open, sh2-concepts `findings.md` F410):
+Not supported yet (open, tpfwb-concepts `findings.md` F410):
 
 - rows with scope `role`, `user` or `group` are stored, but nothing reads
   them: the manifest is public and the same for every visitor;

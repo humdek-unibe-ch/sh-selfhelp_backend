@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-12 (generation and statistics counters use Redis `INCR` through `CacheCounters`, task `2026-12-11-database-fixes` P3); 2026-12-08 (this page is the one home of the usage guide; the stale guide in the `CacheService` docblocks, which named methods that do not exist such as `withUser()`, was removed, task `2026-12-08-architecture-cleanup` part 10); 2026-12-08 (the user cache examples are the code of `AdminUserReader`, `AdminUserService`, `AdminUserMembershipService` and `AdminUserCacheInvalidator` after the split of `AdminUserService`); 2026-12-04 (`users.acl_version` moves with the `acl` notice, no `acl-changed` event).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements an advanced generation-based cache system built around the `CacheService` (`src/Service/Cache/Core/CacheService.php`; its docblocks describe each method, this page is the usage guide). This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
+The TPF Workbench Symfony Backend implements an advanced generation-based cache system built around the `CacheService` (`src/Service/Cache/Core/CacheService.php`; its docblocks describe each method, this page is the usage guide). This system provides O(1) cache invalidation through generation counters, builder pattern configuration, and automatic statistics tracking. The architecture eliminates the need for cache scanning or deletion operations while providing precise control over cache invalidation.
 
 ## Architecture
 
@@ -46,7 +46,7 @@ Categories are constants on `CacheService` (`CATEGORY_*`): `pages`, `users`, `se
 
 `CacheService` takes a `TagAwareCacheInterface` (autowired; the application cache on Redis, `REDIS_URL`, configured in `config/packages/cache.yaml`), an optional logger, the registered plugin resource types (for `withResourceScope()`), the plugin cache categories, and `CacheCounters` (last argument; Redis-backed in the container, in-memory when unit tests `new` the service). Services inject `CacheService` by autowiring; nothing has to be configured per service.
 
-Generation and statistics counters live on the same Redis as the application cache, under the key prefix `selfhelp.cache_counters.prefix` (`selfhelp:cache_counters:`; under `when@test` it becomes `selfhelp:cache_counters:test{TEST_TOKEN}:` so parallel test databases never share counters). They are not a second cache: only integer `INCR` / `GET` / `DEL`.
+Generation and statistics counters live on the same Redis as the application cache, under the key prefix `tpfwb.cache_counters.prefix` (`tpfwb:cache_counters:`; under `when@test` it becomes `tpfwb:cache_counters:test{TEST_TOKEN}:` so parallel test databases never share counters). They are not a second cache: only integer `INCR` / `GET` / `DEL`.
 
 ### Redis outage (counters)
 

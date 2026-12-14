@@ -1,15 +1,15 @@
-# SH-Self-help Symfony Backend - Architecture Documentation
+# TPF Workbench Symfony Backend - Architecture Documentation
 
 Audience: Developers and technical operators.
 Status: outdated. Dated design notes from 2025; kept for reference until a decision is taken to archive it.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `findLowestLiveLanguageId` / `findLiveLanguages`; ACL from `AclRepository::getUserAcl()`); 2026-12-11 (`texts.id_text_owner_kinds` replaces `owner_kind`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (language and translation-table statements match the text store); 2026-12-08 (class locations and the ACL cache owner after the layer cleanup, and the `PageService` split by job in `src/Service/CMS/Frontend/`, task `2026-12-08-architecture-cleanup`; the callers of `User::bumpAclVersion()` after the split of `AdminUserService`; otherwise still outdated); 2026-12-07 (user overview matches the admin user schemas; no removed lookup fields).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Outdated (checked 2026-11-30).** This page is a log of 2025 design notes. Many
 > classes, tables and commands it names no longer exist (`BaseApiController`,
 > `AdminController`, `SectionController`, `LanguageAdminController`,
-> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../selfhelp_api.yaml`,
+> `TransactionHandlerTrait`, `app:import-api-routes`, `config/routes/.../tpfwb_api.yaml`,
 > the tables `users_groups`, `codes_groups`, `styles_fields`, `user_activity`,
 > `users_2fa_codes`, `version`), and it predates roles, data access, the generic data
 > store, the revision journal and plugins. Read instead:
@@ -20,13 +20,13 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 
 ## Overview
 
-This document provides comprehensive technical documentation for the SH-Selfhelp Symfony Backend project.
+This document provides comprehensive technical documentation for the TPF Workbench Symfony Backend project.
 
 **For development patterns and best practices, see [DEVELOPMENT_GUIDE.md](./development-guide.md).**
 
 ## Project Overview and Architecture
 
-The SH-Selfhelp backend is a REST API server built with **Symfony 7.4** and **PHP 8.4+**. It implements a service-oriented architecture with clean separation of concerns, dynamic API routing, JWT-based authentication, and comprehensive JSON schema validation.
+The TPF Workbench backend is a REST API server built with **Symfony 7.4** and **PHP 8.4+**. It implements a service-oriented architecture with clean separation of concerns, dynamic API routing, JWT-based authentication, and comprehensive JSON schema validation.
 
 ### Core Principles
 * **Service-Oriented Architecture**: Business logic is encapsulated in services; controllers are thin delegates
@@ -252,7 +252,7 @@ All API responses follow a standardized format:
 
 ## JSON Schema Validation
 
-The SH-Selfhelp backend uses JSON Schema for validating all API requests and responses. This ensures consistent data structures, clear API contracts, and automatic validation with detailed error messages.
+The TPF Workbench backend uses JSON Schema for validating all API requests and responses. This ensures consistent data structures, clear API contracts, and automatic validation with detailed error messages.
 
 ### Schema Organization
 
@@ -352,7 +352,7 @@ Validation errors are automatically captured and returned in standardized format
 
 ### Core Dynamic Controller System (2025-05-21)
 
-The SH-Selfhelp Symfony backend uses a database-driven routing system as the core architectural component for handling API routes. Routes are defined in the database and loaded at runtime by a custom Symfony route loader, without requiring code changes for new endpoints.
+The TPF Workbench Symfony backend uses a database-driven routing system as the core architectural component for handling API routes. Routes are defined in the database and loaded at runtime by a custom Symfony route loader, without requiring code changes for new endpoints.
 
 **Key Components:**
 
@@ -408,7 +408,7 @@ The API supports versioning to maintain backward compatibility while evolving th
 API versions can be specified in two ways:
 
 1. **URL Path**: `/cms-api/v1/...`
-2. **Accept Header**: `Accept: application/vnd.self-help.v1+json`
+2. **Accept Header**: `Accept: application/vnd.tpfwb.v1+json`
 
 If no version is specified, the default version (v1) is used.
 
@@ -442,7 +442,7 @@ without rewriting it.
 
 ### JWT Authentication System
 
-The SH-Self-help backend uses JSON Web Tokens (JWT) for stateless API authentication. This system provides secure access control without maintaining server-side sessions.
+The TPF Workbench backend uses JSON Web Tokens (JWT) for stateless API authentication. This system provides secure access control without maintaining server-side sessions.
 
 #### Key Components:
 
@@ -500,7 +500,7 @@ Two client patterns are in active use:
 
 | Client                                                | Access token                  | Refresh token                | Notes                                                                              |
 |-------------------------------------------------------|-------------------------------|------------------------------|------------------------------------------------------------------------------------|
-| **Next.js frontend** (`sh-selfhelp_frontend`)         | `sh_auth` httpOnly cookie     | `sh_refresh` httpOnly cookie | Full Backend-for-Frontend proxy: browser JS never sees the JWT. All `/api/*` calls are server-side forwarded, and 401s from Symfony trigger a silent refresh and retry, transparent to the UI. |
+| **Next.js frontend** (`tpfwb-frontend`)         | `tpfwb_auth` httpOnly cookie     | `tpfwb_refresh` httpOnly cookie | Full Backend-for-Frontend proxy: browser JS never sees the JWT. All `/api/*` calls are server-side forwarded, and 401s from Symfony trigger a silent refresh and retry, transparent to the UI. |
 | **Third-party API consumers / mobile / Postman**      | In-memory / secure storage    | Secure storage               | Standard Bearer flow as described above.                                          |
 
 The system will automatically load and map the routes to the correct controllers.
@@ -523,7 +523,7 @@ Three moving parts:
    queues one `changed` notice with the tag `acl` per buffered user once the
    SQL has actually committed (so a rolled-back transaction never leaks a
    stale notification). The notice goes to the private per-user sync topic
-   `https://selfhelp.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
+   `https://tpfwb.app/sync/users/{id}` with the body `{"v":1,"tags":["acl"]}`
    and is sent once when the request or job is done. The topic format is
    centralised in `App\Service\Mercure\MercureTopicResolver` so emitter and
    subscribers stay in lock-step.
@@ -631,7 +631,7 @@ If you encounter errors like `Unable to create a signed JWT from the given confi
 
 ### Overview
 
-The Self-help backend uses JSON Schema to validate all API requests and responses. This ensures consistency, enforces contracts between client and server, and provides clear error messages when validation fails.
+The TPF Workbench backend uses JSON Schema to validate all API requests and responses. This ensures consistency, enforces contracts between client and server, and provides clear error messages when validation fails.
 
 ### Schema Organization
 
@@ -908,7 +908,7 @@ use App\Service\Core\ApiResponseFormatter;
 
 ### Overview
 
-The Styles and Sections API provides endpoints for retrieving style information and creating sections on pages or within other sections. This API follows the standard patterns established for the Self-help backend, including JSON schema validation, standardized response envelopes, and database-driven routing.
+The Styles and Sections API provides endpoints for retrieving style information and creating sections on pages or within other sections. This API follows the standard patterns established for the TPF Workbench backend, including JSON schema validation, standardized response envelopes, and database-driven routing.
 
 ### Key Components
 
@@ -2355,17 +2355,17 @@ INSERT INTO `api_routes` (`route_name`,`version`,`path`,...) VALUES
 ### How to Add a New Version (v2+)
 1. **Database**: Insert new routes into `api_routes` with `version = 'v2'` and update `controller`/`path` as needed.
 2. **Controllers**: Place v2 controllers in `src/Controller/Api/V2/...` (and `Admin/` subfolder for admin routes).
-3. **Routing Config**: In `config/routes/.../selfhelp_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
+3. **Routing Config**: In `config/routes/.../tpfwb_api.yaml`, duplicate the v1 blocks, rename to v2, and update prefixes/resources:
     ```yaml
     # ── V2 API ROUTES ──
-    selfhelp_api_v2:
+    tpfwb_api_v2:
         resource: 'api_v2.yaml'
         prefix:   '/cms-api/v2'
-    selfhelp_api_v2_controllers:
+    tpfwb_api_v2_controllers:
         resource: ../../src/Controller/Api/V2/
         type: attribute
         prefix: '/cms-api/v2'
-    selfhelp_admin_v2_controllers:
+    tpfwb_admin_v2_controllers:
         resource: ../../src/Controller/Api/V2/Admin/
         type: attribute
         prefix: '/cms-api/v2/admin'

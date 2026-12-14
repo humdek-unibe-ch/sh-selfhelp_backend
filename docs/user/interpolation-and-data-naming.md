@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
-Applies to: SelfHelp2 admin UI (section editor, data config, data browser, mail config).
+Applies to: TPF Workbench admin UI (section editor, data config, data browser, mail config).
 Last verified: 2026-07-09.
 Source of truth: The live admin UI; developer details in [developer/10-interpolation-system.md](../developer/10-interpolation-system.md).
 

@@ -2,9 +2,9 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 (self-service account management, `@selfhelp/shared`, frontend renderer).
+Applies to: TPF Workbench (self-service account management, `@tpfwb/shared`, frontend renderer).
 Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-06-05.
-Source of truth: `IProfileStyle` in `@selfhelp/shared`, `ProfileStyle.tsx`, `App\Service\Auth\ProfileService`, and `App\Controller\Api\V1\Auth\ProfileController`.
+Source of truth: `IProfileStyle` in `@tpfwb/shared`, `ProfileStyle.tsx`, `App\Service\Auth\ProfileService`, and `App\Controller\Api\V1\Auth\ProfileController`.
 
 ## Summary
 
@@ -17,8 +17,8 @@ without code.
 
 - **Category:** auth
 - **Can have children:** no
-- **Renderer:** `sh-selfhelp_frontend/src/app/components/frontend/styles/ProfileStyle.tsx`
-- **Shared type:** `sh-selfhelp_shared/src/types/styles/auth.ts` (`IProfileStyle`)
+- **Renderer:** `tpfwb-frontend/src/app/components/frontend/styles/ProfileStyle.tsx`
+- **Shared type:** `tpfwb-shared/src/types/styles/auth.ts` (`IProfileStyle`)
 - **Backend:** `App\Service\Auth\ProfileService` (via `App\Controller\Api\V1\Auth\ProfileController`)
 
 ## For administrators
@@ -124,8 +124,8 @@ as confirmation.
 | `src/Service/Auth/ProfileService.php` | Name/timezone/password/communication-preferences/delete operations. |
 | `src/Controller/Api/V1/Auth/ProfileController.php` | Profile endpoints. |
 | `migrations/Version20260605083956.php` | Seeds the communication-preferences CMS fields/translations. |
-| `sh-selfhelp_frontend/.../styles/ProfileStyle.tsx` | Web renderer. |
-| `sh-selfhelp_mobile/components/styles/auth/Profile.tsx` | Mobile CMS renderer (+ `CommunicationPreferences.tsx`). |
+| `tpfwb-frontend/.../styles/ProfileStyle.tsx` | Web renderer. |
+| `tpfwb-mobile/components/styles/auth/Profile.tsx` | Mobile CMS renderer (+ `CommunicationPreferences.tsx`). |
 
 ## Related references
 

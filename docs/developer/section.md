@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (the field flag is `translatable`; a property carries `value`, a text carries `translations`; `item_texts`; no `global_fields`; the texts come from `texts` and the properties from `section_properties`); 2026-12-04 (a translation entry is `{language_id, content}`, the field `meta` is retired; route is under the page; fields carry `scope` and `title`; `data_table` and `list_source` added; read-only caller flags).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 

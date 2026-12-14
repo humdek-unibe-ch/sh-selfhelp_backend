@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -19,17 +19,17 @@ This project is multi-repository. The AI agent must always obey the `AGENTS.md` 
 
 ## Repositories in scope
 
-The SelfHelp plugin ecosystem touches at least these repositories:
+The TPF Workbench plugin ecosystem touches at least these repositories:
 
 | Repository                  | Role                          | Location                                                        |
 |-----------------------------|-------------------------------|-----------------------------------------------------------------|
-| `sh-selfhelp_backend`       | Symfony backend host          | `<workspace>/sh-selfhelp_backend` ([AGENTS.md](../../AGENTS.md)) |
-| `sh-selfhelp_frontend`      | Next.js frontend host         | `<workspace>/sh-selfhelp_frontend` (`AGENTS.md`)                |
-| `sh-selfhelp_shared`        | Shared TypeScript SDK         | `<workspace>/sh-selfhelp_shared` (`AGENTS.md`)                  |
-| `sh-selfhelp_mobile`        | Expo / React Native mobile    | `<workspace>/sh-selfhelp_mobile` (`AGENTS.md`)                  |
+| `tpfwb-backend`       | Symfony backend host          | `<workspace>/tpfwb-backend` ([AGENTS.md](../../AGENTS.md)) |
+| `tpfwb-frontend`      | Next.js frontend host         | `<workspace>/tpfwb-frontend` (`AGENTS.md`)                |
+| `tpfwb-shared`        | Shared TypeScript SDK         | `<workspace>/tpfwb-shared` (`AGENTS.md`)                  |
+| `tpfwb-mobile`        | Expo / React Native mobile    | `<workspace>/tpfwb-mobile` (`AGENTS.md`)                  |
 | `sh-selfhelp` (deprecated)  | Old PHP CMS, read-only        | optional sibling checkout                                       |
-| `plugins/sh2-plugin-registry` | Static `humdek-public` plugin registry served via GitHub Pages | `<workspace>/plugins/sh2-plugin-registry` (`AGENTS.md`) |
-| `plugins/<plugin-id>/`      | Individual plugin repositories | sibling sub-folder under `<workspace>/plugins/` (first one: `sh2-shp-survey-js`) |
+| `plugins/tpfwb-registry` | Static `humdek-public` plugin registry served via GitHub Pages | `<workspace>/plugins/tpfwb-registry` (`AGENTS.md`) |
+| `plugins/<plugin-id>/`      | Individual plugin repositories | sibling sub-folder under `<workspace>/plugins/` (first one: `tpfwb-pl-survey_js`) |
 
 `<workspace>` is the directory the operator clones the repositories into. Do not encode an absolute path — the layout works the same on any developer machine, CI runner, or container that follows this sibling-folder convention. Operators may override the paths in the git-ignored `AGENTS.local.md` file inside each repo if they need to record machine-specific locations.
 
@@ -63,9 +63,9 @@ Run through this list on every PR that touches more than one repo:
 
 A task to add a CMS style to the SurveyJS v2 plugin's frontend bundle requires editing:
 
-- `plugins/sh2-shp-survey-js/frontend/src/styles/SurveyJsStyle.tsx` — read the plugin repo's `AGENTS.md`.
-- `sh-selfhelp_shared/src/registry/styles.registry.ts` — re-read the shared package `AGENTS.md` before editing.
-- `sh-selfhelp_frontend/src/app/components/frontend/styles/BasicStyle.tsx` (only if the host dispatcher signature changes) — re-read the frontend `AGENTS.md`.
+- `plugins/tpfwb-pl-survey_js/frontend/src/styles/SurveyJsStyle.tsx` — read the plugin repo's `AGENTS.md`.
+- `tpfwb-shared/src/registry/styles.registry.ts` — re-read the shared package `AGENTS.md` before editing.
+- `tpfwb-frontend/src/app/components/frontend/styles/BasicStyle.tsx` (only if the host dispatcher signature changes) — re-read the frontend `AGENTS.md`.
 
 The mobile repo is not touched in this example, so its `AGENTS.md` does not need to be re-read.
 

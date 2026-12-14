@@ -1,8 +1,8 @@
-Audience: SelfHelp engineers, product owners, and CMS UX designers
+Audience: TPF Workbench engineers, product owners, and CMS UX designers
 Status: archived — superseded by `docs/developer/28-navigation-pages-and-page-icons.md`
-Applies to: SelfHelp backend page/navigation loading, web frontend navigation, and mobile app navigation as inspected on 2026-07-01
+Applies to: TPF Workbench backend page/navigation loading, web frontend navigation, and mobile app navigation as inspected on 2026-07-01
 Last verified: 2026-07-01
-Source of truth: Runtime code in `src/Service/CMS/Frontend/PageService.php`, `src/Entity/Page.php`, `migrations/Version20260630130327.php`, `../sh-selfhelp_shared/src/navigation/navRender.ts`, `../sh-selfhelp_shared/src/navigation/menuVisibility.ts`, `../sh-selfhelp_frontend/src/app/components/frontend/navigation/VirtualNavigation.tsx`, and `../sh-selfhelp_mobile/components/renderer/MobileNavRenderers.tsx`
+Source of truth: Runtime code in `src/Service/CMS/Frontend/PageService.php`, `src/Entity/Page.php`, `migrations/Version20260630130327.php`, `../tpfwb-shared/src/navigation/navRender.ts`, `../tpfwb-shared/src/navigation/menuVisibility.ts`, `../tpfwb-frontend/src/app/components/frontend/navigation/VirtualNavigation.tsx`, and `../tpfwb-mobile/components/renderer/MobileNavRenderers.tsx`
 
 # Page menu architecture brainstorm
 
@@ -311,7 +311,7 @@ For Option C:
 - Add `menus` and `menu_items` tables using lowercase snake_case.
 - Add a backend navigation service and API schemas.
 - Keep page ACL as the default access gate for menu items.
-- Update `@selfhelp/shared` types and render option contracts.
+- Update `@tpfwb/shared` types and render option contracts.
 - Update web and mobile consumers.
 - Update release manifests and the cross-repo compatibility matrix because this changes a frontend/backend contract.
 - Add focused backend contract/permission tests plus web/mobile renderer tests.

@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.2.0.
+Applies to: TPF Workbench Symfony backend 0.2.0.
 Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`); 2026-12-12 (task `2026-12-11-database-fixes` part 1: no stored procedures, D270); 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
 
-The SelfHelp Symfony Backend is built as a modern, database-driven REST API with a dynamic content management system. The architecture emphasizes flexibility, maintainability, and strict data integrity.
+The TPF Workbench Symfony Backend is built as a modern, database-driven REST API with a dynamic content management system. The architecture emphasizes flexibility, maintainability, and strict data integrity.
 
 ## System Components
 
@@ -124,11 +124,11 @@ The CMS is extended through a manifest-driven plugin ecosystem implemented under
   the host reconciles `plugin.json#apiRoutes` into DB rows so update /
   disable / uninstall remain symmetric for separately installed
   packages.
-- **Bundles loaded dynamically.** Installed plugins are listed in `config/selfhelp_plugin_bundles.php`, which is regenerated atomically by the installer. The default `config/bundles.php` includes that file.
+- **Bundles loaded dynamically.** Installed plugins are listed in `config/tpfwb_plugin_bundles.php`, which is regenerated atomically by the installer. The default `config/bundles.php` includes that file.
 - **Extension points only.** Plugins contribute through documented Symfony events (under `App\Plugin\Event\*`) and tagged services. There is no runtime proxy / method-interception hook system.
 - **Distributed locking.** `App\Plugin\Lifecycle\PluginOperationLock` ensures a single in-flight install/update/uninstall operation per plugin and cluster-wide.
-- **Deterministic builds.** `selfhelp.plugins.lock.json` at the repository root pins versions, capabilities, signatures, migrations, and styles per installed plugin. Frontend and mobile hosts derive their dependencies from the same lock through their `plugins:sync` scripts.
-- **Realtime-only.** Plugin state changes publish on the `selfhelp/plugins/state` Mercure topic; the admin UI never polls.
+- **Deterministic builds.** `tpfwb.plugins.lock.json` at the repository root pins versions, capabilities, signatures, migrations, and styles per installed plugin. Frontend and mobile hosts derive their dependencies from the same lock through their `plugins:sync` scripts.
+- **Realtime-only.** Plugin state changes publish on the `tpfwb/plugins/state` Mercure topic; the admin UI never polls.
 
 Full plugin documentation lives under `docs/plugins/` — `architecture.md` (system overview), `developer-guide.md` (plugin authors), `installation.md` (operators), `surveyjs-plugin.md` (reference plugin), `plugin-manifest.schema.json` (machine-readable schema), `multi-repo-agents-md.md` (AI agent rule), and `plugin-repo-agents-md-template.md` (drop-in `AGENTS.md` for new plugin repos).
 
@@ -136,7 +136,7 @@ Full plugin documentation lives under `docs/plugins/` — `architecture.md` (sys
 
 ```
 src/
-├── Command/            # Console commands (app:*, selfhelp:*, selfhelp:plugin:*)
+├── Command/            # Console commands (app:*, tpfwb:*, tpfwb:plugin:*)
 ├── Controller/
 │   ├── Api/V1/
 │   │   ├── Admin/      # /admin/* endpoints (AdminPageController, AdminDataController, AdminActionController, ...)
@@ -275,7 +275,7 @@ The table overview with relations is in the workspace [concepts/data-model.md](.
 
 ## Version Management Strategy
 
-- **Core version**: `selfhelp_cms_version_default` in `config/services.yaml`, `CHANGELOG.md` and the git tag, bumped together ([07-versioning-strategy.md](./07-versioning-strategy.md)).
+- **Core version**: `tpfwb_cms_version_default` in `config/services.yaml`, `CHANGELOG.md` and the git tag, bumped together ([07-versioning-strategy.md](./07-versioning-strategy.md)).
 - **Database**: Doctrine migrations only; there is no `version` table and no SQL update script.
 - **API version**: in the URL (`/cms-api/v1`), resolved by `ApiVersionResolver` / `ApiVersionListener`; controllers are namespaced per version.
 - **New route**: a generated migration inserts the `api_routes` and `rel_api_routes_permissions` rows; then `php bin/console app:access:export` refreshes `docs/reference/access/api-routes.json` and `docs/reference/permissions.md`.

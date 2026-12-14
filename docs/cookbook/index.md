@@ -7,11 +7,11 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers, technical operators, and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-07-01.
 Source of truth: Runtime backend code, migrations, and the linked docs.
 
-Task-based recipes for common SelfHelp authoring and operations tasks.
+Task-based recipes for common TPF Workbench authoring and operations tasks.
 
 ## Recipes
 

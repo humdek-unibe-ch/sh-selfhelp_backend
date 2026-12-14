@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend, core 0.1.43 and later.
-Last verified: 2026-12-10 (the upload checks moved to `AssetUploadInspector`, fix 1 of `2026-12-04-text-store`); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt of an asset is a text of the store (owner `asset`, key `alt`, one per real language, `AssetTexts`), not a column; the bundle is `selfhelp/asset-bundle` `3.0` in the one envelope of every bundle, an entry carries `texts` and `@group:` references, and the import is all or nothing in one transaction with the result `{ imported, warnings }`; migration `Version20261209182708`); 2026-12-08 (asset upload/replace is `AdminAssetWriter`, folders are `AdminAssetFolderService`, after the part 9 split of `AdminAssetService`; the mail attachment is resolved by `EmailJobExecutor::resolveAssetAttachment()` and pinned by `JobSchedulerService::pinAttachments()`, after the split of `JobSchedulerService`; the controller asks `AssetAccessService::findForDelivery()`; the default alt is added by `PageServeTimeAdditions` after the `PageService` split); 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
+Applies to: TPF Workbench Symfony backend, core 0.1.43 and later.
+Last verified: 2026-12-10 (the upload checks moved to `AssetUploadInspector`, fix 1 of `2026-12-04-text-store`); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the alt of an asset is a text of the store (owner `asset`, key `alt`, one per real language, `AssetTexts`), not a column; the bundle is `tpfwb/asset-bundle` `3.0` in the one envelope of every bundle, an entry carries `texts` and `@group:` references, and the import is all or nothing in one transaction with the result `{ imported, warnings }`; migration `Version20261209182708`); 2026-12-08 (asset upload/replace is `AdminAssetWriter`, folders are `AdminAssetFolderService`, after the part 9 split of `AdminAssetService`; the mail attachment is resolved by `EmailJobExecutor::resolveAssetAttachment()` and pinned by `JobSchedulerService::pinAttachments()`, after the split of `JobSchedulerService`; the controller asks `AssetAccessService::findForDelivery()`; the default alt is added by `PageServeTimeAdditions` after the `PageService` split); 2026-12-04 (bytes are read under the hash name only, a file named by the uuid is not found; the rest as verified on 2026-11-30).
 Source of truth: `src/Entity/{Asset,AssetFolder}.php`, `src/Service/CMS/AssetTexts.php`, `src/Service/CMS/Admin/{AdminAssetService,AdminAssetReader,AdminAssetWriter,AssetUploadInspector,AdminAssetFolderService,AssetAccessService,AssetStorageService,AssetVersionService,AssetFileTypes,AssetExportImportService,ActionAttachmentValidator}.php`, `src/Service/Revision/Kind/AssetRevisionAdapter.php`, `src/Controller/Api/V1/{AssetController,Admin/AdminAssetController}.php`, migrations `Version20261103112133` and `Version20261112103337`, and the tests named below.
 
 The endpoint-by-endpoint contract is in
@@ -191,9 +191,9 @@ Two separate questions, two mechanisms:
 ## Storage and delivery (`AssetStorageService`, `AssetController`)
 
 Files live outside the document root (`var/assets/`, parameter
-`selfhelp.asset_storage_dir`; form uploads use `selfhelp.form_file_storage_dir`,
+`tpfwb.asset_storage_dir`; form uploads use `tpfwb.form_file_storage_dir`,
 `var/form-files/`) so the web server can never serve them directly. Both folders
-must persist: sh-manager mounts the `assets` and `form_files` volumes there, and
+must persist: tpfwb-manager mounts the `assets` and `form_files` volumes there, and
 a non-Docker install must keep them across deploys. Tests use `var/test/assets<TEST_TOKEN>` and `var/test/form-files<TEST_TOKEN>` (one pair per test database; `app:test:reset-db` empties them, F425). `GET /assets/{uuid}` is the only way out: it asks `AssetAccessService::findForDelivery()` for the
 asset (an unknown uuid, or an asset marked deleted that is not shown to the caller, answers 404), checks
 `canView()`, resolves the file with `resolveForDelivery()` (which refuses
@@ -299,7 +299,7 @@ a deleted asset cannot be pinned any more. Covered by
 
 ## Export / import (`AssetExportImportService`)
 
-Bundle `selfhelp/asset-bundle` `3.0`: `manifest.json` plus
+Bundle `tpfwb/asset-bundle` `3.0`: `manifest.json` plus
 `files/<name>-<uuid>.<ext>` (the download name, so an unpacked bundle opens in
 the right program; the manifest's `bundle_path` names each file and the importer
 reads by it). The manifest is the envelope every bundle has

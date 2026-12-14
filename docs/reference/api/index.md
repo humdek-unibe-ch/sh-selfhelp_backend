@@ -1,8 +1,8 @@
-# SelfHelp Backend API Reference
+# TPF Workbench Backend API Reference
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (system texts and the error contract added); 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
 Source of truth: Controllers in `src/Controller/Api/V1`, JSON schemas in `config/schemas/api/v1`, and the `api_routes` rows seeded by the migrations.
 
@@ -80,7 +80,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [12-admin-audit.md](12-admin-audit.md) - Security audit logging.
 - [13-admin-scheduled-jobs.md](13-admin-scheduled-jobs.md) - Background job management.
 - [14-admin-actions.md](14-admin-actions.md) - Automated action system.
-- [20-admin-system-maintenance.md](20-admin-system-maintenance.md) - Instance-scoped version, update preflight, request, and status (SelfHelp Manager flow).
+- [20-admin-system-maintenance.md](20-admin-system-maintenance.md) - Instance-scoped version, update preflight, request, and status (TPF Workbench Manager flow).
 - [21-admin-analytics.md](21-admin-analytics.md) - Anonymous page-view analytics and the today's-operations dashboard snapshot.
 - [23-admin-resource-usage.md](23-admin-resource-usage.md) - Where a plugin resource is used (pages and actions).
 - [24-admin-plugin-settings.md](24-admin-plugin-settings.md) - Settings and secrets a plugin declares: list, save, encryption, environment override.

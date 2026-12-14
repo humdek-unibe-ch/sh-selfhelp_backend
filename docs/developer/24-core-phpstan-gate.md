@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -92,7 +92,7 @@ entity attributes via reflection.
   `DateTimeImmutable`) is still reported.
 - **`paths`** — `bin/`, `config/`, `public/`, `src/` (the whole core).
 - **`excludePaths`** — `tests/*` and the generated, git-ignored
-  `config/selfhelp_plugin_bundles.php` (an environment-specific artifact
+  `config/tpfwb_plugin_bundles.php` (an environment-specific artifact
   whose bundle classes live under the per-install `var/plugin-composer/`
   tree, outside the host autoloader).
 - **shipmonk dead-code detector OFF** — see below.

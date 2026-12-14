@@ -2,7 +2,7 @@
 
 Audience: Backend developers (and renderer authors who need the server rules).
 Status: active.
-Applies to: SelfHelp2 backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
+Applies to: TPF Workbench backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
 Last verified: 2026-12-09 (the label of a list column is the text `list_columns.<field>` of the list section; text store part 2: a label inside the JSON of a list answers `400 invalid_list_config` from the list's own validator, the text store refuses it with `text_in_structure` on every other way in); 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
 Source of truth: the classes above, `FormController` and `FormListGuard`, the JSON schemas under `config/schemas/api/v1/` (`common/_form_list_state.json`, `common/_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`), and the tests listed at the end.
 

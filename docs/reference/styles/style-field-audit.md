@@ -3,8 +3,8 @@
 Audience: Developers and maintainers.
 Status: outdated (historical snapshot; see the banner).
 Applies to: the 90 core CMS styles and their 473 distinct in-use fields.
-Last verified: 2026-12-10 (text store part 4: the JSON regenerated from the migrated test database after `@selfhelp/shared` 1.38.0 reconciled its style types; section 4 lists the drift that remains and why); 2026-12-09 (text store part 2: the companion JSON is regenerated from the migrated seed (93 styles, 511 fields) and the carousel row names no field the seed does not link; the rest of the tables is still the snapshot of 2026-06-22); 2026-12-09 (the flag is `translatable` (was `display`); the texts are `texts` rows); 2026-06-22.
-Source of truth: the live DB catalog (`admin/styles/schema`), `@selfhelp/shared` (registry + types + mapper), the web + mobile dispatch maps. Machine-readable companion: [`style-field-audit.generated.json`](./style-field-audit.generated.json), produced by `scripts/build-style-audit.php`.
+Last verified: 2026-12-10 (text store part 4: the JSON regenerated from the migrated test database after `@tpfwb/shared` 1.38.0 reconciled its style types; section 4 lists the drift that remains and why); 2026-12-09 (text store part 2: the companion JSON is regenerated from the migrated seed (93 styles, 511 fields) and the carousel row names no field the seed does not link; the rest of the tables is still the snapshot of 2026-06-22); 2026-12-09 (the flag is `translatable` (was `display`); the texts are `texts` rows); 2026-06-22.
+Source of truth: the live DB catalog (`admin/styles/schema`), `@tpfwb/shared` (registry + types + mapper), the web + mobile dispatch maps. Machine-readable companion: [`style-field-audit.generated.json`](./style-field-audit.generated.json), produced by `scripts/build-style-audit.php`.
 
 
 > **Historical snapshot (checked 2026-11-30).** This is the style field audit of 2026-06-22. Many of its
@@ -12,7 +12,7 @@ Source of truth: the live DB catalog (`admin/styles/schema`), `@selfhelp/shared`
 > fields by `Version20260622165615`, and `web_px`/`web_py` were removed), and the
 > `mobile.md` plan it cites no longer exists in any repository. Do not use it as the
 > current field list: the style pages of this folder, the `GET /admin/styles/schema`
-> endpoint and the `@selfhelp/shared` style types are. To refresh the numbers run
+> endpoint and the `@tpfwb/shared` style types are. To refresh the numbers run
 > `php scripts/build-style-audit.php` against a migrated database.
 
 > A deep, evidence-based comparison of what exists in the **database** (the truth)
@@ -29,8 +29,8 @@ php scripts/build-style-audit.php
 ```
 
 It reads the live DB through `DATABASE_URL` (read-only) and the sibling repos
-(`../sh-selfhelp_shared`, `../sh-selfhelp_frontend`, `../sh-selfhelp_mobile`;
-override with `SH_SHARED_DIR` / `SH_FRONTEND_DIR` / `SH_MOBILE_DIR`). Cross-repo
+(`../tpfwb-shared`, `../tpfwb-frontend`, `../tpfwb-mobile`;
+override with `TPFWB_SHARED_DIR` / `TPFWB_FRONTEND_DIR` / `TPFWB_MOBILE_DIR`). Cross-repo
 sections degrade gracefully when a repo is absent.
 
 ## 1. Headline numbers
@@ -74,7 +74,7 @@ was reconciled to 90 — see `mobile.md` §4.6.)
 This was the highest-impact cleanup; it is now **done**. The catalog previously
 carried two competing spacing fields (`web_spacing_margin`, 39 styles, margin-only
 web-only; and `spacing`, 37 styles, portable box-model). Migration
-`Version20260619100642` (paired with `@selfhelp/shared` v1.14.4) merged the
+`Version20260619100642` (paired with `@tpfwb/shared` v1.14.4) merged the
 margin-only field and its authored section values into the portable box-model
 field and dropped `web_spacing_margin` + its `spacing-margin` field type.
 
@@ -90,12 +90,12 @@ both platforms.
 
 ## 4. DB ↔ shared-type drift
 
-The generator parses every `I*Style` interface in `@selfhelp/shared`, compares
+The generator parses every `I*Style` interface in `@tpfwb/shared`, compares
 its fields against the DB catalog, and records the delta per style in
 `drift_db_fields_missing_from_type` / `drift_type_fields_missing_from_db`. The
 parser reads one field per line and only the interface's own body.
 
-State on 2026-12-10 (`@selfhelp/shared` 1.38.0, text store part 4, F415): the
+State on 2026-12-10 (`@tpfwb/shared` 1.38.0, text store part 4, F415): the
 shared types name every field the migrated catalog links, and the fields no
 style links are gone from them, except these, which the JSON still lists:
 
@@ -181,7 +181,7 @@ and [mobile mapping](./style-mobile-mapping.md):
 
 - `content` / `common` → read by **both** renderers (content interpolated per
   locale; common read as behaviour/data).
-- `shared` → read by **both** via the `@selfhelp/shared` mapper.
+- `shared` → read by **both** via the `@tpfwb/shared` mapper.
 - `web` → read by **web only**.
 - `mobile` → read by **mobile only** (none yet).
 

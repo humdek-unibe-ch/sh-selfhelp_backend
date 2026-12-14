@@ -3,11 +3,11 @@ SPDX-FileCopyrightText: 2026 Humdek, University of Bern
 SPDX-License-Identifier: MPL-2.0
 -->
 
-# `SELFHELP_PLUGIN_TRUSTED_KEYS`
+# `TPFWB_PLUGIN_TRUSTED_KEYS`
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (env format: `keyId=base64` pairs separated by `;`).
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -17,11 +17,11 @@ read at boot, cached, and re-read when the host process restarts.
 
 ## Format
 
-`SELFHELP_PLUGIN_TRUSTED_KEYS` is a list of `<keyId>=<base64-public-key>`
+`TPFWB_PLUGIN_TRUSTED_KEYS` is a list of `<keyId>=<base64-public-key>`
 pairs separated by `;` or a new line (`PluginSignatureVerifier::parseTrustedKeys()`):
 
 ```
-SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=MCowBQYDK2VwAyEAYg…==;humdek-staging=MCowBQYDK2VwAyEAGv…==
+TPFWB_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=MCowBQYDK2VwAyEAYg…==;humdek-staging=MCowBQYDK2VwAyEAGv…==
 ```
 
 - `<keyId>` matches the `keyId` field on every registry entry,
@@ -34,8 +34,8 @@ SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=MCowBQYDK2VwAyEAYg…==;humdek-sta
 
 Every host ships with the official Humdek public key under the keyId
 `humdek-prod-2026`. The publisher's CI signs releases with the
-matching private key (`SELFHELP_SIGNING_KEY` in
-[`sh2-plugin-registry`](https://github.com/humdek-unibe-ch/sh2-plugin-registry)
+matching private key (`TPFWB_SIGNING_KEY` in
+[`tpfwb-registry`](https://github.com/humdek-unibe-ch/tpfwb-registry)
 + every plugin's `.github/workflows/publish-to-registry.yml`).
 
 Operators may rotate this key by:
@@ -43,7 +43,7 @@ Operators may rotate this key by:
 1. Generating a new keypair in the registry repo
    (`npm run keygen`).
 2. Adding the new public key to every host's
-   `SELFHELP_PLUGIN_TRUSTED_KEYS` (keep the previous key during the
+   `TPFWB_PLUGIN_TRUSTED_KEYS` (keep the previous key during the
    grace period).
 3. Updating the registry's signing CI secret to the new private key.
 4. Removing the previous public key from every host once all
@@ -54,7 +54,7 @@ Operators may rotate this key by:
 Hosts that publish their own private plugins seed an additional key:
 
 ```
-SELFHELP_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=<base64>;my-org-prod=<base64>
+TPFWB_PLUGIN_TRUSTED_KEYS=humdek-prod-2026=<base64>;my-org-prod=<base64>
 ```
 
 The corresponding plugins set
@@ -65,15 +65,15 @@ depth against a registry compromise that swaps a manifest URL).
 ## Per-request trust helper (admin UI)
 
 The admin UI exposes a **one-off** trust helper inside
-**Plugins → Install plugin → Upload .shplugin**. When an uploaded
+**Plugins → Install plugin → Upload .tpfwbplugin**. When an uploaded
 archive is signed by a `keyId` that is not in
-`SELFHELP_PLUGIN_TRUSTED_KEYS`, the inspect-archive response carries
+`TPFWB_PLUGIN_TRUSTED_KEYS`, the inspect-archive response carries
 a `signature.unknownKey.keyId` field and the preview shows a yellow
 **Unknown publisher key** panel. The operator can:
 
 1. Paste the publisher's base64 Ed25519 public key into the panel's
    textarea (the publisher must share this out of band — email,
-   SFTP, an internal portal — never inside the `.shplugin` itself).
+   SFTP, an internal portal — never inside the `.tpfwbplugin` itself).
 2. Click **Re-test with this key**. The host re-runs
    `inspect-archive` with the override. Verification uses an
    in-memory `PluginSignatureVerifier` that merges the pasted key
@@ -81,7 +81,7 @@ a `signature.unknownKey.keyId` field and the preview shows a yellow
    validates, the preview flips to `signature.status=verified` and
    the **Install** button enables.
 3. (Optional) Click **Copy env line** to put the canonical
-   `SELFHELP_PLUGIN_TRUSTED_KEYS=<keyId>=<base64>` snippet on the
+   `TPFWB_PLUGIN_TRUSTED_KEYS=<keyId>=<base64>` snippet on the
    clipboard.
 
 > **Not persistent across requests.** The override applies only to
@@ -114,18 +114,18 @@ The override is intentionally limited:
 ### When NOT to use the helper
 
 - For routinely accepted publishers — pin them in
-  `SELFHELP_PLUGIN_TRUSTED_KEYS` and skip the per-request pasting.
+  `TPFWB_PLUGIN_TRUSTED_KEYS` and skip the per-request pasting.
 - For untrusted (`security.trustLevel=untrusted`) plugins — the
   host already accepts those without signature verification.
 
 ## Dev mode (`keyId=dev`)
 
-`SELFHELP_PLUGIN_DEV_SIGNING_KEY` is the local-developer fallback for
-`scripts/build-shplugin.mjs`. It always emits `keyId=dev`. To accept
+`TPFWB_PLUGIN_DEV_SIGNING_KEY` is the local-developer fallback for
+`scripts/build-tpfwbplugin.mjs`. It always emits `keyId=dev`. To accept
 those archives on a dev host:
 
 ```
-SELFHELP_PLUGIN_TRUSTED_KEYS=dev=<base64-of-the-matching-public-key>
+TPFWB_PLUGIN_TRUSTED_KEYS=dev=<base64-of-the-matching-public-key>
 ```
 
 > Format note: `keyId=base64Public` separated by `=`; multiple
@@ -136,7 +136,7 @@ The `keyId="dev"` bypass for `official`/`reviewed` plugins is gated
 on `APP_ENV`:
 
 - `APP_ENV=dev` — the host accepts `keyId="dev"` for any trust level
-  as long as `SELFHELP_PLUGIN_TRUSTED_KEYS` contains a matching
+  as long as `TPFWB_PLUGIN_TRUSTED_KEYS` contains a matching
   `dev=<base64>` entry. This is the "I'm developing my own
   `official` plugin locally" workflow.
 - `APP_ENV=prod` / `APP_ENV=test` — the host refuses `keyId="dev"` on
@@ -150,7 +150,7 @@ Production hosts **must not** include `dev` in their trusted set.
 
 | Scenario                                  | Behaviour                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------- |
-| `SELFHELP_PLUGIN_TRUSTED_KEYS` unset      | The host loads with `require_signature=false`. Untrusted-only installs.   |
+| `TPFWB_PLUGIN_TRUSTED_KEYS` unset      | The host loads with `require_signature=false`. Untrusted-only installs.   |
 | keyId in entry not in env                 | 400 `signature key not trusted (keyId=<id>)`. Install blocked.            |
 | Bad base64 / wrong length                 | Boot warning + the offending entry is skipped. Other keys still trusted.  |
 | Duplicate keyId with different keys       | Boot warning + the last entry wins. Audit the env immediately.            |
@@ -158,7 +158,7 @@ Production hosts **must not** include `dev` in their trusted set.
 ## Listing the trusted keys at runtime
 
 ```bash
-php bin/console selfhelp:plugin:doctor --json | jq '.trustedKeys'
+php bin/console tpfwb:plugin:doctor --json | jq '.trustedKeys'
 ```
 
 Returns the active keyId set so an operator can compare against the

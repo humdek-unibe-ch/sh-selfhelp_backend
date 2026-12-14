@@ -7,8 +7,8 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
-Applies to: SelfHelp2 admin UI (System texts screen, keys `mail.*`).
-Last verified: 2026-12-10 (the mail texts are system texts; `sh-mail-config` keeps only the sender settings).
+Applies to: TPF Workbench admin UI (System texts screen, keys `mail.*`).
+Last verified: 2026-12-10 (the mail texts are system texts; `tpfwb-mail-config` keeps only the sender settings).
 Source of truth: The live admin UI; exact preset/rendering contract in [reference/email-styles.md](../reference/email-styles.md).
 
 The platform sends a few automatic emails: two-factor codes, account
@@ -26,7 +26,7 @@ The subject and body of each email are system texts: `mail.<email>.subject` and
 
 Every email ships with a built-in text in English and German. What you save
 replaces the built-in text in that language; **Reset to built-in** brings it back.
-The sender settings stay on **System Pages → `sh-mail-config`**.
+The sender settings stay on **System Pages → `tpfwb-mail-config`**.
 
 ---
 

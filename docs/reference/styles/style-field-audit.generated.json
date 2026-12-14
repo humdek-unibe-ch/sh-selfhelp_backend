@@ -571,7 +571,7 @@
                     "type": "textarea",
                     "scope": "content",
                     "translatable": 1,
-                    "default": "<p>Choose which messages SelfHelp may send you. Account and security messages are always delivered.</p>"
+                    "default": "<p>Choose which messages TPF Workbench may send you. Account and security messages are always delivered.</p>"
                 },
                 "profile_communication_preferences_error_general": {
                     "type": "text",
@@ -853,7 +853,7 @@
                     "type": "textarea",
                     "scope": "content",
                     "translatable": 1,
-                    "default": "Allow scheduled (non-essential) emails from SelfHelp."
+                    "default": "Allow scheduled (non-essential) emails from TPF Workbench."
                 },
                 "profile_receive_emails_label": {
                     "type": "text",
@@ -865,7 +865,7 @@
                     "type": "textarea",
                     "scope": "content",
                     "translatable": 1,
-                    "default": "Allow scheduled push notifications from SelfHelp."
+                    "default": "Allow scheduled push notifications from TPF Workbench."
                 },
                 "profile_receive_notifications_label": {
                     "type": "text",

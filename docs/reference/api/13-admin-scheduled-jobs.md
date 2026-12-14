@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (the job runs through `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the routes and payloads are unchanged); 2026-11-28.
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 

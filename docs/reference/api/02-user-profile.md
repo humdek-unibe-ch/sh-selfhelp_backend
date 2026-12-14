@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (the client sample reads the text of an error from `message`, F515); 2026-11-30 (request bodies of timezone, password, account delete and validation checked against the schemas).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 

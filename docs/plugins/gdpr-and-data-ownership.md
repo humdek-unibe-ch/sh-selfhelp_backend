@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend >= 0.1.52.
+Applies to: TPF Workbench Symfony backend >= 0.1.52.
 Last verified: 2026-11-30.
 Source of truth: `UserDataCleanerService`, `UserDataCleanupEvent`, rule 7.6, concepts "Removing data".
 

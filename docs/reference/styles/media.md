@@ -2,7 +2,7 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 media styles (`@selfhelp/shared` `media` category).
+Applies to: TPF Workbench media styles (`@tpfwb/shared` `media` category).
 Last verified: 2026-12-09 (text store part 2: alt is translatable (F423), the default alt of an asset is a text of the asset per language, every field named under "Distinctive fields" is linked by its style in the seed; the slides of a `carousel` are its child sections); 2026-12-08 (the default alt is added by `PageServeTimeAdditions` after the `PageService` split); the rest 2026-11-03.
 Source of truth: `src/types/styles/media.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 

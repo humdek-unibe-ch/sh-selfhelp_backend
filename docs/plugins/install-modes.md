@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (signature env var name).
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -21,7 +21,7 @@ The active mode for an operation is resolved by
 [`InstallModeResolver`](../../src/Plugin/Lifecycle/InstallModeResolver.php):
 
 1. Explicit per-operation override (admin UI).
-2. `SELFHELP_PLUGIN_INSTALL_MODE` env var.
+2. `TPFWB_PLUGIN_INSTALL_MODE` env var.
 3. Env-derived default (dev → `development`, prod → `managed`).
 
 ## `development`
@@ -32,7 +32,7 @@ The active mode for an operation is resolved by
   the `sync://` transport in development. The handler runs in-process,
   shelling out to `composer require` via
   [`PackageManagerRunner`](../../src/Plugin/PackageManager/PackageManagerRunner.php),
-  promoting any `.shplugin` artifacts under `public/plugin-artifacts/`,
+  promoting any `.tpfwbplugin` artifacts under `public/plugin-artifacts/`,
   running the plugin's Doctrine migrations, and finalising in a single
   request. **The frontend is never asked to run `npm install` or
   rebuild Next.js** — plugin UI is an ESM runtime bundle loaded from
@@ -55,13 +55,13 @@ The active mode for an operation is resolved by
      `202 Accepted` immediately.
   2. A long-running `php bin/console messenger:consume plugin_ops`
      worker picks up the message. It runs `composer require` against
-     the manifest's coordinates, promotes any `.shplugin` artifacts
+     the manifest's coordinates, promotes any `.tpfwbplugin` artifacts
      under `public/plugin-artifacts/`, runs the plugin's Doctrine
      migrations, flips the row to `succeeded`, and publishes a
-     Mercure event on `selfhelp/plugins/state`.
+     Mercure event on `tpfwb/plugins/state`.
   3. The admin UI re-fetches the plugin list on the Mercure event.
      There is **no browser-side "Finalize" step**; the
-     `selfhelp:plugin:run-operation` CLI command is the operator
+     `tpfwb:plugin:run-operation` CLI command is the operator
      escape-hatch if a worker dies mid-install and the operation
      needs manual completion.
 - **Guard-rails**: every capability is checked against the granted
@@ -90,9 +90,9 @@ The active mode for an operation is resolved by
 
 | Variable                          | Purpose                                  |
 |-----------------------------------|------------------------------------------|
-| `SELFHELP_PLUGIN_INSTALL_MODE`    | Explicit mode override                   |
-| `SELFHELP_ALLOW_WEB_PLUGIN_INSTALL` | Required to allow `development`/`trusted` web-side composer/npm |
-| `SELFHELP_PLUGIN_REQUIRE_SIGNATURE` | `true` (default) / `false`: whether unsigned `untrusted` plugins are refused |
+| `TPFWB_PLUGIN_INSTALL_MODE`    | Explicit mode override                   |
+| `TPFWB_ALLOW_WEB_PLUGIN_INSTALL` | Required to allow `development`/`trusted` web-side composer/npm |
+| `TPFWB_PLUGIN_REQUIRE_SIGNATURE` | `true` (default) / `false`: whether unsigned `untrusted` plugins are refused |
 
 ## Related code
 

@@ -2,11 +2,11 @@
 
 - **Audience:** developers and integrators.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Applies to:** TPF Workbench backend 0.2.0.
 - **Last verified:** 2026-12-11 (task `2026-12-11-text-store-history` part 2: `override_hash`, `seen_hash` and `409 text_changed`, the history route `GET /admin/texts/system/history` (journal kind `system_texts`), a plugin purge records the removal of its overrides); 2026-12-10 (task `2026-12-04-text-store` part 3: the catalogue, `GET /texts/{audience}`, `GET`/`PUT /admin/texts/system`, the precedence, `meta.message_key`).
 - **Source of truth:** `config/texts/{server,web,mobile,mail}.yaml`, `src/Service/Text/` (`SystemTextCatalogue`, `SystemTextEntry`, `SystemTextResolver`, `SystemTextService`, `RequestLanguage`, `MessageText`), `src/Controller/Api/V1/Frontend/TextsController.php`, `src/Controller/Api/V1/Admin/AdminSystemTextController.php`, `src/Service/Revision/Kind/SystemTextsRevisionAdapter.php`, `src/Service/Core/ApiResponseFormatter.php`, `src/Exception/ServiceException.php`, `config/schemas/api/v1/responses/frontend/texts.json`, `config/schemas/api/v1/requests/admin/save_system_texts.json`, `config/schemas/api/v1/responses/admin/texts/system_texts.json`, `migrations/Version20261210101758.php` (the three route rows), `migrations/Version20261211183434.php` (the history route), and the tests `tests/Controller/Api/V1/Frontend/TextsControllerTest.php`, `tests/Controller/Api/V1/Admin/AdminSystemTextsControllerTest.php`, `tests/Integration/Text/SystemTextHistoryTest.php`, `tests/Integration/Text/SystemTextPrecedenceTest.php`, `tests/Integration/Text/SystemTextCatalogueTest.php`, `tests/Integration/Text/SystemTextNoticeTest.php`.
 
-The built-in texts of SelfHelp (the server's messages, the labels the web and the mobile app draw themselves, the mails) are **system texts**: one catalogue shipped with the backend, with an English text for every key and other languages where they are shipped. An administrator can override any of them in any language, the default language included; the clients read them from one public route. Texts an author writes on pages are not system texts (see [cms-translation.md](../../developer/cms-translation.md)).
+The built-in texts of TPF Workbench (the server's messages, the labels the web and the mobile app draw themselves, the mails) are **system texts**: one catalogue shipped with the backend, with an English text for every key and other languages where they are shipped. An administrator can override any of them in any language, the default language included; the clients read them from one public route. Texts an author writes on pages are not system texts (see [cms-translation.md](../../developer/cms-translation.md)).
 
 ## Routes
 

@@ -2,12 +2,12 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-27 (host services, renderer 0.4.0).
 Source of truth: Plugin layer code and the schemas under this folder.
 
-The SelfHelp mobile app (Expo / React Native) consumes plugins
-through the same `@selfhelp/shared/plugin-sdk` surface used by the
+The TPF Workbench mobile app (Expo / React Native) consumes plugins
+through the same `@tpfwb/shared/plugin-sdk` surface used by the
 web frontend. Mobile plugins are **opt-in** per plugin via the
 `mobile` block of `plugin.json`.
 
@@ -15,9 +15,9 @@ web frontend. Mobile plugins are **opt-in** per plugin via the
 
 ```jsonc
 {
-  "id": "sh2-shp-survey-js",
+  "id": "tpfwb-pl-survey_js",
   "version": "1.0.0",
-  "frontend": { "package": "@humdek/sh2-shp-survey-js" },
+  "frontend": { "package": "@tpfwb/pl-survey_js" },
   "compatibility": {
     "core": ">=0.1.19 <0.2.0",
     "pluginApi": ">=0.1.0 <0.2.0",
@@ -26,7 +26,7 @@ web frontend. Mobile plugins are **opt-in** per plugin via the
     "mobile": ">=0.2.0"
   },
   "mobile": {
-    "package": "@humdek/sh2-shp-survey-js-mobile",
+    "package": "@tpfwb/pl-survey_js-mobile",
     "version": "1.0.0",
     "readonly": true
   }
@@ -36,7 +36,7 @@ web frontend. Mobile plugins are **opt-in** per plugin via the
 When `mobile` is **absent**, the plugin is web-only and the mobile
 app renders plugin-owned styles through the web fallback. When
 `mobile.package` is set, the package is bundled into the mobile build
-by `sh-selfhelp_mobile/scripts/plugins-sync.mjs`, which generates the
+by `tpfwb-mobile/scripts/plugins-sync.mjs`, which generates the
 mobile style registry used by the renderer. The package exports the
 mobile SDK registration (`registerMobile` / `defineMobilePlugin`) from
 its normal package entrypoint; there is no manifest `entryPoint`,
@@ -47,8 +47,8 @@ contract versions the plugin supports. Declare an open lower bound
 (`>=0.2.0`), not a closed range: a range such as `>=0.1.0 <0.2.0` blocks
 every later renderer contract, and a caret range on `0.x` (`^0.3.0`) does
 not match `0.4.0`. The mobile app and the
-`selfhelp-mobile-preview` image advertise their renderer contract as
-`mobileRendererVersion`; the SelfHelp Manager blocks a preview image
+`tpfwb-mobile-preview` image advertise their renderer contract as
+`mobileRendererVersion`; the TPF Workbench Manager blocks a preview image
 when a plugin's `compatibility.mobile`, `compatibility.reactNative`, or
 `compatibility.expoSdk` range is not satisfied.
 
@@ -58,7 +58,7 @@ The shared SDK enforces three rules for `mobile` plugins:
 
 1. **No DOM access** — plugins importing `document` / `window` /
    `HTMLElement` from the global scope fail the
-   `@selfhelp/shared/plugin-sdk/lint-mobile`
+   `@tpfwb/shared/plugin-sdk/lint-mobile`
    step in CI.
 2. **No web-only host APIs** — `host.dom`, `host.fetchInBrowser`, and
    any other web-only `IPluginApi` field is `undefined` on mobile.
@@ -72,7 +72,7 @@ The shared SDK enforces three rules for `mobile` plugins:
 ## Host services on mobile
 
 A plugin reaches the backend and the device only through the host services
-bridge (`getMobileHostServices()` from `@selfhelp/shared/plugin-sdk`). It never
+bridge (`getMobileHostServices()` from `@tpfwb/shared/plugin-sdk`). It never
 imports a native module of the app, never asks the system for a permission
 itself and keeps no secret on the device. Every member below is optional: a
 plugin feature-detects it (`if (host.upload)`) because an older app binary does
@@ -93,24 +93,24 @@ stores accept a plugin asking for them. Recording inside a plugin's own WebView
 also needs WebView and CSP settings in the plugin itself.
 
 **HTML.** React Native does not render HTML. For native text use
-`parseInlineRich` and `stripHtmlToText` from `@selfhelp/shared/plugin-sdk`. For
+`parseInlineRich` and `stripHtmlToText` from `@tpfwb/shared/plugin-sdk`. For
 HTML inside the plugin's own WebView, bundle a sanitizer into the WebView
 runtime and keep a strict CSP; the host offers no sanitizer on mobile. The web
 part uses `api.sanitizeHtml` and never bundles one. See `concepts/plugins.md`.
 
 ## Realtime on mobile
 
-Mobile uses the [`usePluginRealtime`](../../../sh-selfhelp_mobile/hooks/usePluginRealtime.ts)
+Mobile uses the [`usePluginRealtime`](../../../tpfwb-mobile/hooks/usePluginRealtime.ts)
 wrapper around the shared SDK hook. The wrapper injects the
 `react-native-sse` transport on iOS/Android and falls back to the
 browser `EventSource` on web preview. Plugin authors call the shared
 hook directly:
 
 ```tsx
-import { usePluginRealtime } from '@selfhelp/shared/plugin-sdk';
+import { usePluginRealtime } from '@tpfwb/shared/plugin-sdk';
 
 usePluginRealtime({
-  pluginId: 'sh2-shp-survey-js',
+  pluginId: 'tpfwb-pl-survey_js',
   topics: ['survey/response'],
   onMessage: (m) => queryClient.invalidateQueries(['surveys']),
 });
@@ -128,19 +128,19 @@ mobile plugin under `dependencies`:
 ```jsonc
 {
   "dependencies": {
-    "@selfhelp/shared": "^1.0.4",
-    "@humdek/sh2-shp-survey-js-mobile": "^1.0.0"
+    "@tpfwb/shared": "^1.0.4",
+    "@tpfwb/pl-survey_js-mobile": "^1.0.0"
   }
 }
 ```
 
-Metro reads `node_modules/@humdek/sh2-shp-survey-js-mobile/dist/index.js`,
+Metro reads `node_modules/@tpfwb/pl-survey_js-mobile/dist/index.js`,
 calls its exported `register(api)` factory, and registers the plugin
 the same way the web does.
 
 ## Preview image compatibility
 
-The shared `selfhelp-mobile-preview` image bundles a curated set of
+The shared `tpfwb-mobile-preview` image bundles a curated set of
 official mobile plugin packages and publishes that set as
 `bundledPlugins` together with `mobileRendererVersion`. During
 install/update preflight the Manager reports:
@@ -164,7 +164,7 @@ Authorization: Bearer <jwt>
 
 {
   "plugins": {
-    "sh2-shp-survey-js": { "version": "1.0.0", "loaded": true }
+    "tpfwb-pl-survey_js": { "version": "1.0.0", "loaded": true }
   }
 }
 ```
@@ -177,4 +177,4 @@ panel (out of scope of the doctor).
 
 - [Realtime & no polling](./realtime-and-no-polling.md)
 - [Architecture](./architecture.md) (§ Mobile)
-- `@selfhelp/shared/plugin-sdk`
+- `@tpfwb/shared/plugin-sdk`

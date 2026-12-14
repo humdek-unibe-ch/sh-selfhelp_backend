@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: ACL and section tree are repository queries, no stored procedures); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `sh-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: ACL and section tree are repository queries, no stored procedures); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `tpfwb-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend includes a sophisticated Content Management System (CMS) built on a hierarchical structure of Pages, Sections, and Fields. This architecture provides flexible content organization with multi-language support, dynamic styling, and fine-grained access control.
+The TPF Workbench Symfony Backend includes a sophisticated Content Management System (CMS) built on a hierarchical structure of Pages, Sections, and Fields. This architecture provides flexible content organization with multi-language support, dynamic styling, and fine-grained access control.
 
 ## CMS Hierarchy
 
@@ -318,7 +318,7 @@ This logic is implemented in:
 
 ## Style System
 
-A style is the component type of a section (`button`, `form-record`, `entry-form-list`, `login`). Columns of `styles`: `id`, `name` (kebab-case, unique), `description`, `can_have_children`, `id_style_groups` (palette group in `style_groups`), `id_render_target` (lookup, NOT NULL: which platform renders it) and `id_plugins` (set for plugin styles). `rel_styles_allowed_relationships` (`id_parent_style`, `id_child_style`) restricts which styles may nest. The same catalogue exists in `@selfhelp/shared` (`STYLE_REGISTRY`), so web and mobile fail to compile when a renderer is missing; plugins add styles through their manifest. The editor reads the whole catalogue from `GET /admin/styles/schema` ([style-schema-endpoint.md](./style-schema-endpoint.md)); every core style is documented in [../reference/styles/index.md](../reference/styles/index.md).
+A style is the component type of a section (`button`, `form-record`, `entry-form-list`, `login`). Columns of `styles`: `id`, `name` (kebab-case, unique), `description`, `can_have_children`, `id_style_groups` (palette group in `style_groups`), `id_render_target` (lookup, NOT NULL: which platform renders it) and `id_plugins` (set for plugin styles). `rel_styles_allowed_relationships` (`id_parent_style`, `id_child_style`) restricts which styles may nest. The same catalogue exists in `@tpfwb/shared` (`STYLE_REGISTRY`), so web and mobile fail to compile when a renderer is missing; plugins add styles through their manifest. The editor reads the whole catalogue from `GET /admin/styles/schema` ([style-schema-endpoint.md](./style-schema-endpoint.md)); every core style is documented in [../reference/styles/index.md](../reference/styles/index.md).
 
 ## Field Management
 
@@ -495,7 +495,7 @@ Returns content with translated values in the selected language only:
     "id": 1,
     "keyword": "welcome",
     "url": "/welcome",
-    "title": "Welcome to SelfHelp",
+    "title": "Welcome to TPF Workbench",
     "sections": [
       {
         "id": 10,
@@ -534,8 +534,8 @@ Returns all field IDs, values, and translations for editing:
     "keyword": "welcome",
     "url": "/welcome",
     "title": {
-      "en": "Welcome to SelfHelp",
-      "de-CH": "Willkommen bei SelfHelp"
+      "en": "Welcome to TPF Workbench",
+      "de-CH": "Willkommen bei TPF Workbench"
     },
     "sections": [
       {
@@ -635,7 +635,7 @@ Restored content keeps translations, conditions, data configuration, CSS (web an
 The CMS includes a comprehensive preferences system that manages global application settings through a page-based configuration. This system handles default language, timezone settings, anonymous user access, and Firebase configuration.
 
 ### Page-Based Configuration
-CMS preferences are stored using the existing page-based content management system with the reserved keyword `sh-cms-preferences`. This approach leverages the existing multi-language field system while providing a unified interface for global application settings.
+CMS preferences are stored using the existing page-based content management system with the reserved keyword `tpfwb-cms-preferences`. This approach leverages the existing multi-language field system while providing a unified interface for global application settings.
 
 ### Core Components
 - **CmsPreferenceService**: Centralized service for accessing CMS preferences with intelligent caching

@@ -2,9 +2,9 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 (auth API, `@selfhelp/shared`, frontend renderer).
+Applies to: TPF Workbench (auth API, `@tpfwb/shared`, frontend renderer).
 Last verified: 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
-Source of truth: `ILoginStyle` in `@selfhelp/shared`, `LoginStyle.tsx`, the auth login endpoint, `migrations/Version20260604111011.php` (for `label_register`), and `migrations/Version20260619131830.php` (for `subtitle`).
+Source of truth: `ILoginStyle` in `@tpfwb/shared`, `LoginStyle.tsx`, the auth login endpoint, `migrations/Version20260604111011.php` (for `label_register`), and `migrations/Version20260619131830.php` (for `subtitle`).
 
 ## Summary
 
@@ -15,8 +15,8 @@ registration.
 
 - **Category:** auth
 - **Can have children:** no
-- **Renderer:** `sh-selfhelp_frontend/src/app/components/frontend/styles/LoginStyle.tsx`
-- **Shared type:** `sh-selfhelp_shared/src/types/styles/auth.ts` (`ILoginStyle`)
+- **Renderer:** `tpfwb-frontend/src/app/components/frontend/styles/LoginStyle.tsx`
+- **Shared type:** `tpfwb-shared/src/types/styles/auth.ts` (`ILoginStyle`)
 - **Backend:** auth login endpoint (`AuthApi.login`) issuing the JWT.
 
 ## Fields
@@ -56,7 +56,7 @@ de-CH translations seeded for `label_register`: `Konto erstellen`; for `alert_ra
   (`role="alert"`) above the submit button, with `{minutes}` filled from
   `data.retry_after` (rounded up, at least 1). It clears on the next submit.
   Mobile shows the same text as its inline error. Both use the shared
-  `getRateLimitRetryAfter` / `formatRateLimitMessage` helpers (`@selfhelp/shared`
+  `getRateLimitRetryAfter` / `formatRateLimitMessage` helpers (`@tpfwb/shared`
   `>= 1.22.0`), so the output is identical.
 
 ## Frontend rendering
@@ -92,8 +92,8 @@ backend seed default stays `dark`.
 | File | Purpose |
 |------|---------|
 | `migrations/Version20260604111011.php` | Seeds `label_register` (+ translation). |
-| `sh-selfhelp_frontend/.../styles/LoginStyle.tsx` | Renderer. |
-| `sh-selfhelp_frontend/.../styles/__tests__/LoginStyle.test.tsx` | Registration-link label coverage. |
+| `tpfwb-frontend/.../styles/LoginStyle.tsx` | Renderer. |
+| `tpfwb-frontend/.../styles/__tests__/LoginStyle.test.tsx` | Registration-link label coverage. |
 
 ## Change history
 

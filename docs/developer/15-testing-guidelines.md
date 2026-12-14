@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (the class that executes a scheduled job is `ScheduledJobExecutor` after the split of `JobSchedulerService`).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -35,7 +35,7 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 | Plugin CLI integration tests (beyond `--help`) | Implemented | `tests/Integration/Command/Plugin/PluginCliCommandsTest.php` |
 | Dedicated `/cms-api/v1/forms/*` route migration | Implemented | `migrations/Version20260602081706.php` |
 | Migration round-trip CI | Implemented | `.github/workflows/migration-test.yml` |
-| Coverage gate enforcement in CI | Implemented (shared, blocking) — see *Coverage gates* below | `sh-selfhelp_shared/vitest.config.ts`, `shared-tests.yml` |
+| Coverage gate enforcement in CI | Implemented (shared, blocking) — see *Coverage gates* below | `tpfwb-shared/vitest.config.ts`, `shared-tests.yml` |
 | Playwright golden E2E + perf budgets | Implemented (Slice 7) | frontend repo: `e2e/golden/`, `e2e-golden.yml` |
 | One-command frontend E2E harness (`npm run test:golden`) | Implemented | frontend repo: `scripts/e2e-stack.mjs` |
 | axe-core accessibility specs | Implemented (Slice 11) | frontend repo: `e2e/a11y/a11y.spec.ts`, `e2e/utils/a11y.ts` |
@@ -111,7 +111,7 @@ The test Mercure hub (host port 3002) lists its browser origins in `cors_origins
 
 `QaBaselineFixture` (group `qa`) seeds the QA personas through the **production permission model** (the same `Lookup`, `Group`, `Role`, `rel_groups_users` path `CreateAdminUserCommand` uses):
 
-- `qa.admin@selfhelp.test`, `qa.editor@selfhelp.test`, `qa.user@selfhelp.test`, `qa.guest@selfhelp.test`
+- `qa.admin@tpfwb.test`, `qa.editor@tpfwb.test`, `qa.user@tpfwb.test`, `qa.guest@tpfwb.test`
 - Shared password constant `QaBaselineFixture::QA_PASSWORD`.
 - `QaBaselineFixture::QA_FIXTURE_VERSION` (e.g. `2026_11_04_001`) is written to a DB marker. The smoke test prints and asserts it, so a stale/missing seed fails loudly.
 
@@ -125,14 +125,14 @@ Besides the four personas above, `QaBaselineFixture` seeds restricted ones for t
 
 | Permission | Role | User |
 | --- | --- | --- |
-| `admin.page_version.read` | `qa_read_page_version` | `qa.read.page-version@selfhelp.test` |
-| `admin.language.read` | `qa_read_language` | `qa.read.language@selfhelp.test` |
+| `admin.page_version.read` | `qa_read_page_version` | `qa.read.page-version@tpfwb.test` |
+| `admin.language.read` | `qa_read_language` | `qa.read.language@tpfwb.test` |
 
 The role holds exactly `admin.access` and that read right. The area keeps its underscores in the role name and uses `-` in the email (`QaBaselineFixture::readPersonaRole()` and `::readPersonaEmail()` build both). A new core `admin.<area>.read` permission gets its persona automatically on the next `composer test:reset-db`; the walk derives its persona list from the frontend screen registry by the same rule, so nobody keeps a list.
 
-**Read/update persona.** `qa.readupdate@selfhelp.test` holds role `qa_read_update`: `admin.access`, every core `admin.*.read` and every core `admin.*.update`. On the QA items it has the **view bit only** (`QaAccessPersonaFixture`, group `qa`): the `qa-feedback` page, the `qa_events_table` data table and the `qa_access_group` group. No QA fixture creates an asset, so no asset grant is seeded. So it proves that item controls follow the server's per-item flags (`rights.can_update`, `can_update`, `can_delete`) and not the route rights (rule 4.11, F234).
+**Read/update persona.** `qa.readupdate@tpfwb.test` holds role `qa_read_update`: `admin.access`, every core `admin.*.read` and every core `admin.*.update`. On the QA items it has the **view bit only** (`QaAccessPersonaFixture`, group `qa`): the `qa-feedback` page, the `qa_events_table` data table and the `qa_access_group` group. No QA fixture creates an asset, so no asset grant is seeded. So it proves that item controls follow the server's per-item flags (`rights.can_update`, `can_update`, `can_delete`) and not the route rights (rule 4.11, F234).
 
-**Role-update persona.** `qa.roleupdate@selfhelp.test` holds role `qa_role_update`: exactly `admin.access`, `admin.role.read` and `admin.role.update`, and no grants. It is a role editor without the permission catalogue right (`admin.permission.read`), so it proves that the role form reads names through `GET /admin/permissions` on `admin.role.update` (F224) and that role items carry `fully_held` (F219).
+**Role-update persona.** `qa.roleupdate@tpfwb.test` holds role `qa_role_update`: exactly `admin.access`, `admin.role.read` and `admin.role.update`, and no grants. It is a role editor without the permission catalogue right (`admin.permission.read`), so it proves that the role form reads names through `GET /admin/permissions` on `admin.role.update` (F224) and that role items carry `fully_held` (F219).
 
 **Blinded walk (C19, fix 1 of the December rework).** A walk that proves "no arm secret on any surface" is worth nothing when the surfaces are empty, so `QaAccessPersonaFixture` seeds something to be blind to. The randomized action `qa_blind_walk` listens to its own table `qa_blind_walk_table` (the rows of `qa_events_table` are pinned by other specs). Both of its blocks hold a task job that adds the participant to the group `qa-blind-walk-secret-group` and a mail with a secret subject (`qa-blind-walk-secret-a` or `-b`) that is due in 30 days. `qa.participant` has a record in that table, saved through `DataService` as `qa.admin` does; the data service plans the jobs of the action in the same process, so after `composer test:reset-db` the participant has drawn one block, the task job is done (the participant is in the secret group; its log names the group), the mail is queued, and the timeline, the membership history and the trigger log of the action have entries. The load stops with the reason when the planning did not run. Grants: `qa_blinded` also views `qa_blind_walk` (a grant, no route right: the timeline filter on the action has jobs to show, blinded); `qa_read_action` views the action and reads and updates `qa_blind_walk_table`, which is what a dry run with a `record_ref` asks of its caller. `tests/Smoke/QaBlindWalkFixtureSmokeTest.php` proves the rows and what each persona sees. The load leaves a done planning job in `scheduled_jobs`, so a test never counts "all jobs of a kind": `QaKernelTestCase::$jobsAtStart` is the highest job id when the test began, and `InteractsWithActionPlanning::planningJobRows()` reads only newer jobs. The names of the group and the subjects are listed in `e2e/utils/access.ts` of the frontend (`BLIND_WALK_SECRETS`, `BLIND_WALK_GROUP`). The group name is not hidden everywhere: the group list of a user shows it, as the documented limit of C19 says (current members of an arm group are visible to whoever may read the user).
 
@@ -153,7 +153,7 @@ a hand-built form page. It seeds:
 - a child `text-input` section whose CMS `name` is `qa_message` (the DOM
   `name="qa_message"` the spec fills);
 - a `select + insert` ACL for the seeded **`subject`** group, so
-  `qa.user@selfhelp.test` (a subject member) can view **and** submit the form —
+  `qa.user@tpfwb.test` (a subject member) can view **and** submit the form —
   the real authenticated form path.
 
 It follows the production entity/service patterns of
@@ -168,7 +168,7 @@ The canonical QA constants the frontend mirrors:
 
 | Frontend env | Value | Backend source |
 | --- | --- | --- |
-| `QA_USER_EMAIL` | `qa.user@selfhelp.test` | `QaBaselineFixture::QA_USER_EMAIL` |
+| `QA_USER_EMAIL` | `qa.user@tpfwb.test` | `QaBaselineFixture::QA_USER_EMAIL` |
 | `QA_USER_PASSWORD` | `QaPassw0rd!2026` | `QaBaselineFixture::QA_PASSWORD` |
 | `QA_FORM_PAGE_KEYWORD` | `qa-feedback` | `QaFrontendGoldenFixture::QA_FORM_PAGE_KEYWORD` |
 | `QA_FORM_FIELDS` | `{"qa_message":"qa automated golden entry"}` | `QaFrontendGoldenFixture::QA_FORM_FIELD_NAME` |
@@ -180,12 +180,12 @@ The frontend repo ships a reusable harness (`scripts/e2e-stack.mjs`) so a
 developer runs the whole stack with **one command and zero manual exports**:
 
 ```bash
-# in sh-selfhelp_frontend
+# in tpfwb-frontend
 npm run test:golden
 ```
 
-That harness locates this backend (via `SELFHELP_BACKEND_DIR` or the sibling
-`../sh-selfhelp_backend`), brings up `docker-compose.test.yml`, generates JWT
+That harness locates this backend (via `TPFWB_BACKEND_DIR` or the sibling
+`../tpfwb-backend`), brings up `docker-compose.test.yml`, generates JWT
 test keys if missing, runs `composer test:reset-db` (seeding both fixtures
 above), starts Symfony on `127.0.0.1:8000` and Next on `127.0.0.1:3000`, warms
 the auth/page/form paths, runs the Playwright golden suite, and stops only the
@@ -272,7 +272,7 @@ final class ExampleAdminPermissionTest extends QaWebTestCase
 
 **Golden workflow** — two canonical examples to copy:
 
-- `tests/Golden/FormActionJobChainTest.php` drives the real `DataService::saveData()` (what `FormController::submitForm` calls), asserts the saved record, the scheduled job (status `done`), the `send_mail_ok` audit transaction, the captured-but-not-sent email, zero Mercure publishes, then runs `app:scheduled-jobs:execute-due` and the `QaCleanupVerifier`. It also covers the **failure path** (`testScheduledEmailJobWithNoRecipientsFailsAndLogsSendMailFailWithoutOutbound`, `testFailedScheduledJobIsNotAutomaticallyRetriedByExecuteDue`): a job whose recipients cannot be resolved ends `failed`, logs exactly one `send_mail_fail` audit transaction (and is not retried), with no outbound email. **Deviation from the original plan (documented, intentional):** the failure path asserts the transaction-log audit only and `expectedMercurePublishes: 0` — the backend emits **no** Mercure event on scheduled-job execution, success *or* failure (`ScheduledJobExecutor` publishes nothing; verified, not assumed). Mercure is reserved for ACL/auth refreshes and plugin-operation progress (`selfhelp/plugins/state`). No fake "job-failed" event is fabricated to satisfy the test; if a real scheduled-job realtime event is ever added, assert it here with `$this->mercure->assertTopicPublished(...)`.
+- `tests/Golden/FormActionJobChainTest.php` drives the real `DataService::saveData()` (what `FormController::submitForm` calls), asserts the saved record, the scheduled job (status `done`), the `send_mail_ok` audit transaction, the captured-but-not-sent email, zero Mercure publishes, then runs `app:scheduled-jobs:execute-due` and the `QaCleanupVerifier`. It also covers the **failure path** (`testScheduledEmailJobWithNoRecipientsFailsAndLogsSendMailFailWithoutOutbound`, `testFailedScheduledJobIsNotAutomaticallyRetriedByExecuteDue`): a job whose recipients cannot be resolved ends `failed`, logs exactly one `send_mail_fail` audit transaction (and is not retried), with no outbound email. **Deviation from the original plan (documented, intentional):** the failure path asserts the transaction-log audit only and `expectedMercurePublishes: 0` — the backend emits **no** Mercure event on scheduled-job execution, success *or* failure (`ScheduledJobExecutor` publishes nothing; verified, not assumed). Mercure is reserved for ACL/auth refreshes and plugin-operation progress (`tpfwb/plugins/state`). No fake "job-failed" event is fabricated to satisfy the test; if a real scheduled-job realtime event is ever added, assert it here with `$this->mercure->assertTopicPublished(...)`.
 - `tests/Golden/PageVersioningWorkflowTest.php` drives the CMS publishing chain through the admin API: create page → publish (creates a version) → list versions → compare draft against the published version → unpublish → delete page → assert it is gone. It is also the slice's cleanup proof (the page it creates is deleted through the API; DAMA rolls back afterward).
 
 Copy whichever structure matches the new workflow.
@@ -301,7 +301,7 @@ final class Version20260602081706RoundTripTest extends MigrationRoundTripTestCas
 - `.github/workflows/plugin-host-check.yml` — static analysis + schema + migration + plugin-host gate.
 - `.github/workflows/migration-test.yml` — migration round-trip gate (release-tier / when migrations change): runs `composer test:migration` against an isolated throwaway DB.
 - `.github/workflows/post-deploy-smoke.yml` — **post-deploy tier** (plan §18.3). Reuses the backend-tests service/env setup, resets the DB (migrate + seed), and runs `composer test:smoke` — now including `HealthSmokeTest`, which hits the public `/cms-api/v1/health` probe, performs a real qa.admin login, round-trips a throwaway qa page (create → delete), executes a due scheduled job to `done`, and asserts one `changed` notice (tag `acl`) on Mercure, all under the 60s budget. Invoke it from the deployment pipeline (`workflow_dispatch` with the deployed `ref`) right after a release is promoted; roll back on failure.
-- `.github/workflows/ecosystem-compat.yml` — **cross-repo tier** (nightly + `workflow_dispatch`, not a PR gate). Checks the repos *together*: builds `@selfhelp/shared`, runs schema parity against the backend, boots the backend smoke + golden suites, and type-checks/tests the frontend and mobile against the **unreleased** shared build. Catches "green alone, broken together" regressions before publishing. See [Cross-repo compatibility matrix](./cross-repo-compatibility-matrix.md).
+- `.github/workflows/ecosystem-compat.yml` — **cross-repo tier** (nightly + `workflow_dispatch`, not a PR gate). Checks the repos *together*: builds `@tpfwb/shared`, runs schema parity against the backend, boots the backend smoke + golden suites, and type-checks/tests the frontend and mobile against the **unreleased** shared build. Catches "green alone, broken together" regressions before publishing. See [Cross-repo compatibility matrix](./cross-repo-compatibility-matrix.md).
 
 Keep them green before merging.
 
@@ -336,8 +336,8 @@ Canonical rule 20: ≥ 70% line coverage on `src/Service/**` + `src/Controller/*
 
 Implemented state:
 
-- **Shared** (`@selfhelp/shared`): a **blocking** Vitest coverage gate (`vitest.config.ts`, istanbul provider, ≥ 60% on the framework-free runtime-helper bundle — interpolation, condition, asset-URL, CMS-class classifier, page transform). `shared-tests.yml` runs `npm run test:coverage`; the job fails below threshold. Currently ~97% lines. (Istanbul, not v8: the v8 provider double-counts files on Windows — phantom 0% entries that halve the number — so the gate would fail locally; istanbul keys coverage by resolved path and is stable across Windows + CI.)
-- **Backend / frontend**: coverage is **advisory (non-blocking)** today — only `@selfhelp/shared` has a blocking gate. The 70%/60% targets are the documented policy, but because current baseline coverage on the large `src/Service`/`src/Controller` and `app/` trees is well below 70%/60%, the absolute gate is **staged**: turn it on as a blocking job only once the baseline reaches the target, so it ratchets up rather than blocking every merge from day one. Until then, generate reports on demand and do not let changed-file coverage regress:
+- **Shared** (`@tpfwb/shared`): a **blocking** Vitest coverage gate (`vitest.config.ts`, istanbul provider, ≥ 60% on the framework-free runtime-helper bundle — interpolation, condition, asset-URL, CMS-class classifier, page transform). `shared-tests.yml` runs `npm run test:coverage`; the job fails below threshold. Currently ~97% lines. (Istanbul, not v8: the v8 provider double-counts files on Windows — phantom 0% entries that halve the number — so the gate would fail locally; istanbul keys coverage by resolved path and is stable across Windows + CI.)
+- **Backend / frontend**: coverage is **advisory (non-blocking)** today — only `@tpfwb/shared` has a blocking gate. The 70%/60% targets are the documented policy, but because current baseline coverage on the large `src/Service`/`src/Controller` and `app/` trees is well below 70%/60%, the absolute gate is **staged**: turn it on as a blocking job only once the baseline reaches the target, so it ratchets up rather than blocking every merge from day one. Until then, generate reports on demand and do not let changed-file coverage regress:
   - Backend: `composer test:coverage` → HTML report under `build/coverage/html` (needs Xdebug/PCOV). No threshold is enforced.
   - Frontend: `npm run test:coverage` (`vitest run --coverage`) → istanbul provider (text-summary + html + lcov), **no `thresholds` block**, so the run never fails on a coverage number. (Istanbul, not v8, for the same Windows double-count reason as shared.)
 

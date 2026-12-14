@@ -7,9 +7,9 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: CMS administrators and developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend (`sh-mail-config` page + transactional emails).
+Applies to: TPF Workbench Symfony backend (`tpfwb-mail-config` page + transactional emails).
 Last verified: 2026-12-10 (subject and body are system texts in `config/texts/mail.yaml`; `templates/emails/` is gone); 2026-12-09 (the seed migration wrote the page translations that `Version20261209075307` moved into `texts`); 2026-12-08 (the mail is rendered and sent by `EmailJobExecutor`, after the split of `JobSchedulerService`); 2026-12-07 (every body is a fragment; no full-document passthrough).
-Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `config/texts/mail.yaml`, the frontend email-style extension (`sh-selfhelp_frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/EmailJobExecutor.php`.
+Source of truth: `src/Service/Auth/MailHtmlRenderer.php`, `config/texts/mail.yaml`, the frontend email-style extension (`tpfwb-frontend/src/app/components/shared/mentions/EmailStyleExtension.ts`), and `src/Service/Core/EmailJobExecutor.php`.
 
 This page is the contract for the small, named set of **email style presets**
 that the mail-config editor offers, and for how a mail body is turned into a real
@@ -23,7 +23,7 @@ renderer (which inlines that class into email-safe CSS).
 
 ### What you edit
 
-Open **System Pages → `sh-mail-config`** (`/admin/pages/sh-mail-config`). Each
+Open **System Pages → `tpfwb-mail-config`** (`/admin/pages/tpfwb-mail-config`). Each
 transactional email (2FA, account confirmation, welcome, password recovery,
 password changed) has a **Subject** and a **Body** field, per language.
 
@@ -120,7 +120,7 @@ text is never the default blue-on-blue.
 ### Adding or changing a preset
 
 1. Edit `EMAIL_STYLE_PRESETS` in
-   `sh-selfhelp_frontend/.../mentions/EmailStyleExtension.ts` (id, label, class,
+   `tpfwb-frontend/.../mentions/EmailStyleExtension.ts` (id, label, class,
    description) and the matching preview rule in `MentionEditor.module.css`.
 2. Edit `MailHtmlRenderer::PRESET_STYLES` (and `LINK_COLOR_CLASSES` if the preset
    wraps a link) with the **same class name** and the email-safe inline CSS.

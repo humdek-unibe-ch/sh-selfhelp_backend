@@ -2,11 +2,11 @@
 
 Audience: Operators and deployers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-08 (the rules of a form file are in `FormFileValidator`, split from `FormFileUploadService`; the types and limits below match its code and `FormFileUploadService::MAX_TOTAL_SIZE`); 2026-06-03.
 Source of truth: Runtime configuration, environment variables, scripts, and deployment services.
 
-This document explains how to configure file upload limits for the SelfHelp application across different layers: PHP, Apache, and Symfony.
+This document explains how to configure file upload limits for the TPF Workbench application across different layers: PHP, Apache, and Symfony.
 
 ## Overview
 
@@ -51,7 +51,7 @@ memory_limit = 512M
 
 You can also find it by running: `php --ini`
 
-### Recommended Settings for SelfHelp
+### Recommended Settings for TPF Workbench
 
 ```ini
 upload_max_filesize = 100M

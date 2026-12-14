@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: outdated. Kept until a decision to archive it; see the banner.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -33,7 +33,7 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 
 ## Overview
 
-The SelfHelp Symfony Backend follows a structured deployment process that emphasizes database version management, zero-downtime deployments, and comprehensive validation. The deployment strategy is built around the version management system where database changes trigger major version increments.
+The TPF Workbench Symfony Backend follows a structured deployment process that emphasizes database version management, zero-downtime deployments, and comprehensive validation. The deployment strategy is built around the version management system where database changes trigger major version increments.
 
 ## Deployment Architecture
 
@@ -221,10 +221,10 @@ head -10 db/update_scripts/40_update_v8.0.0_v8.1.0.sql | grep "UPDATE version"
 ### Database Backup
 ```bash
 # Create backup before deployment
-mysqldump -u username -p --routines --triggers selfhelp_production > backup_$(date +%Y%m%d_%H%M%S).sql
+mysqldump -u username -p --routines --triggers tpfwb_production > backup_$(date +%Y%m%d_%H%M%S).sql
 
 # Verify backup integrity
-mysql -u username -p selfhelp_test < backup_$(date +%Y%m%d_%H%M%S).sql
+mysql -u username -p tpfwb_test < backup_$(date +%Y%m%d_%H%M%S).sql
 ```
 
 ## Staging Deployment
@@ -232,7 +232,7 @@ mysql -u username -p selfhelp_test < backup_$(date +%Y%m%d_%H%M%S).sql
 ### Staging Environment Setup
 ```bash
 # 1. Deploy code to staging
-git clone https://github.com/your-org/selfhelp-backend.git /var/www/staging
+git clone https://github.com/your-org/tpfwb-backend.git /var/www/staging
 cd /var/www/staging
 git checkout main
 
@@ -253,13 +253,13 @@ mysql -u staging_user -p staging_db -e "SELECT version FROM version ORDER BY id 
 ### Staging Validation
 ```bash
 # 1. Health check
-curl -X GET https://staging.selfhelp.com/cms-api/v1/health
+curl -X GET https://staging.tpfwb.com/cms-api/v1/health
 
 # 2. Database connectivity
 php bin/console doctrine:schema:validate --env=prod
 
 # 3. API endpoints test
-curl -X GET https://staging.selfhelp.com/cms-api/v1/admin/pages \
+curl -X GET https://staging.tpfwb.com/cms-api/v1/admin/pages \
   -H "Authorization: Bearer $STAGING_TOKEN"
 
 # 4. Run integration tests against staging
@@ -275,8 +275,8 @@ php bin/phpunit --testsuite=Integration --env=staging
 
 set -e  # Exit on any error
 
-BACKUP_DIR="/var/backups/selfhelp"
-APP_DIR="/var/www/selfhelp"
+BACKUP_DIR="/var/backups/tpfwb"
+APP_DIR="/var/www/tpfwb"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 echo "🚀 Starting production deployment at $(date)"
@@ -284,7 +284,7 @@ echo "🚀 Starting production deployment at $(date)"
 # 1. Create backup
 echo "📦 Creating database backup..."
 mkdir -p $BACKUP_DIR
-mysqldump -u prod_user -p$DB_PASSWORD --routines --triggers selfhelp_production > $BACKUP_DIR/backup_$TIMESTAMP.sql
+mysqldump -u prod_user -p$DB_PASSWORD --routines --triggers tpfwb_production > $BACKUP_DIR/backup_$TIMESTAMP.sql
 
 # 2. Put application in maintenance mode
 echo "🔧 Enabling maintenance mode..."
@@ -309,10 +309,10 @@ php bin/console cache:warmup --env=prod --no-interaction
 # 6. Run database migration (if exists)
 if [ -f "db/update_scripts/40_update_v8.0.0_v8.1.0.sql" ]; then
     echo "🗄️ Running database migration..."
-    mysql -u prod_user -p$DB_PASSWORD selfhelp_production < db/update_scripts/40_update_v8.0.0_v8.1.0.sql
+    mysql -u prod_user -p$DB_PASSWORD tpfwb_production < db/update_scripts/40_update_v8.0.0_v8.1.0.sql
     
     # Verify version
-    NEW_VERSION=$(mysql -u prod_user -p$DB_PASSWORD selfhelp_production -e "SELECT version FROM version ORDER BY id DESC LIMIT 1;" -s -N)
+    NEW_VERSION=$(mysql -u prod_user -p$DB_PASSWORD tpfwb_production -e "SELECT version FROM version ORDER BY id DESC LIMIT 1;" -s -N)
     echo "✅ Database updated to version: $NEW_VERSION"
 fi
 
@@ -338,7 +338,7 @@ echo "🔍 Final verification..."
 sleep 5  # Wait for services to stabilize
 
 # Test API endpoint
-API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.selfhelp.com/cms-api/v1/admin/pages -H "Authorization: Bearer $PROD_TEST_TOKEN")
+API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.tpfwb.com/cms-api/v1/admin/pages -H "Authorization: Bearer $PROD_TEST_TOKEN")
 if [ "$API_STATUS" != "200" ]; then
     echo "❌ API test failed with status: $API_STATUS"
     echo "🔄 Consider rollback procedures"
@@ -356,13 +356,13 @@ echo "🔢 Database version: $NEW_VERSION"
 # zero-downtime-deploy.sh
 
 # Use blue-green deployment strategy
-CURRENT_ENV=$(readlink /var/www/selfhelp-current)
+CURRENT_ENV=$(readlink /var/www/tpfwb-current)
 if [[ $CURRENT_ENV == *"blue"* ]]; then
-    NEW_ENV="/var/www/selfhelp-green"
-    OLD_ENV="/var/www/selfhelp-blue"
+    NEW_ENV="/var/www/tpfwb-green"
+    OLD_ENV="/var/www/tpfwb-blue"
 else
-    NEW_ENV="/var/www/selfhelp-blue"
-    OLD_ENV="/var/www/selfhelp-green"
+    NEW_ENV="/var/www/tpfwb-blue"
+    OLD_ENV="/var/www/tpfwb-green"
 fi
 
 echo "🔄 Deploying to $NEW_ENV"
@@ -375,14 +375,14 @@ php bin/console cache:clear --env=prod
 
 # 2. Run database migration (shared database)
 if [ -f "db/update_scripts/40_update_v8.0.0_v8.1.0.sql" ]; then
-    mysql -u prod_user -p$DB_PASSWORD selfhelp_production < db/update_scripts/40_update_v8.0.0_v8.1.0.sql
+    mysql -u prod_user -p$DB_PASSWORD tpfwb_production < db/update_scripts/40_update_v8.0.0_v8.1.0.sql
 fi
 
 # 3. Validate new environment
 curl -f http://localhost:8080/cms-api/v1/health || exit 1
 
 # 4. Switch traffic (update symlink)
-ln -sfn $NEW_ENV /var/www/selfhelp-current
+ln -sfn $NEW_ENV /var/www/tpfwb-current
 
 # 5. Reload web server
 sudo systemctl reload nginx
@@ -400,36 +400,36 @@ echo "✅ Zero-downtime deployment completed"
 echo "🔍 Starting post-deployment validation..."
 
 # 1. Database version check
-DB_VERSION=$(mysql -u prod_user -p$DB_PASSWORD selfhelp_production -e "SELECT version FROM version ORDER BY id DESC LIMIT 1;" -s -N)
+DB_VERSION=$(mysql -u prod_user -p$DB_PASSWORD tpfwb_production -e "SELECT version FROM version ORDER BY id DESC LIMIT 1;" -s -N)
 echo "📊 Current database version: $DB_VERSION"
 
 # 2. API health check
 echo "🏥 Checking API health..."
-HEALTH_RESPONSE=$(curl -s https://api.selfhelp.com/cms-api/v1/health)
+HEALTH_RESPONSE=$(curl -s https://api.tpfwb.com/cms-api/v1/health)
 echo "Health response: $HEALTH_RESPONSE"
 
 # 3. Database connectivity
 echo "🗄️ Validating database schema..."
-cd /var/www/selfhelp
+cd /var/www/tpfwb
 php bin/console doctrine:schema:validate --env=prod
 
 # 4. Critical API endpoints
 echo "🔗 Testing critical API endpoints..."
 
 # Test authentication
-AUTH_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://api.selfhelp.com/cms-api/v1/auth/login \
+AUTH_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://api.tpfwb.com/cms-api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"test_user","password":"test_password"}')
 echo "Auth endpoint status: $AUTH_RESPONSE"
 
 # Test admin pages endpoint
-PAGES_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://api.selfhelp.com/cms-api/v1/admin/pages \
+PAGES_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://api.tpfwb.com/cms-api/v1/admin/pages \
   -H "Authorization: Bearer $PROD_TEST_TOKEN")
 echo "Pages endpoint status: $PAGES_RESPONSE"
 
 # 5. Performance check
 echo "⚡ Performance validation..."
-RESPONSE_TIME=$(curl -s -o /dev/null -w "%{time_total}" https://api.selfhelp.com/cms-api/v1/admin/pages \
+RESPONSE_TIME=$(curl -s -o /dev/null -w "%{time_total}" https://api.tpfwb.com/cms-api/v1/admin/pages \
   -H "Authorization: Bearer $PROD_TEST_TOKEN")
 echo "Response time: ${RESPONSE_TIME}s"
 
@@ -442,10 +442,10 @@ fi
 
 # 6. Log check
 echo "📋 Checking for errors in logs..."
-ERROR_COUNT=$(tail -100 /var/log/selfhelp/prod.log | grep -c "ERROR" || echo "0")
+ERROR_COUNT=$(tail -100 /var/log/tpfwb/prod.log | grep -c "ERROR" || echo "0")
 if [ "$ERROR_COUNT" -gt "0" ]; then
     echo "⚠️ Found $ERROR_COUNT errors in recent logs"
-    tail -20 /var/log/selfhelp/prod.log | grep "ERROR"
+    tail -20 /var/log/tpfwb/prod.log | grep "ERROR"
 else
     echo "✅ No recent errors in logs"
 fi
@@ -476,22 +476,22 @@ BACKUP_FILE=$1
 if [ -z "$BACKUP_FILE" ]; then
     echo "Usage: $0 <backup_file>"
     echo "Available backups:"
-    ls -la /var/backups/selfhelp/backup_*.sql
+    ls -la /var/backups/tpfwb/backup_*.sql
     exit 1
 fi
 
 echo "🚨 Starting emergency rollback..."
 
 # 1. Put application in maintenance mode
-touch /var/www/selfhelp/maintenance.lock
+touch /var/www/tpfwb/maintenance.lock
 
 # 2. Restore database
 echo "🗄️ Restoring database from $BACKUP_FILE..."
-mysql -u prod_user -p$DB_PASSWORD selfhelp_production < $BACKUP_FILE
+mysql -u prod_user -p$DB_PASSWORD tpfwb_production < $BACKUP_FILE
 
 # 3. Rollback code (if needed)
 echo "📥 Rolling back code..."
-cd /var/www/selfhelp
+cd /var/www/tpfwb
 git log --oneline -10  # Show recent commits
 read -p "Enter commit hash to rollback to: " COMMIT_HASH
 git checkout $COMMIT_HASH
@@ -503,7 +503,7 @@ composer install --no-dev --optimize-autoloader
 php bin/console cache:clear --env=prod
 
 # 6. Remove maintenance mode
-rm -f /var/www/selfhelp/maintenance.lock
+rm -f /var/www/tpfwb/maintenance.lock
 
 echo "✅ Emergency rollback completed"
 ```
@@ -514,17 +514,17 @@ echo "✅ Emergency rollback completed"
 # gradual-rollback.sh
 
 # Switch back to previous environment
-CURRENT_ENV=$(readlink /var/www/selfhelp-current)
+CURRENT_ENV=$(readlink /var/www/tpfwb-current)
 if [[ $CURRENT_ENV == *"blue"* ]]; then
-    ROLLBACK_ENV="/var/www/selfhelp-green"
+    ROLLBACK_ENV="/var/www/tpfwb-green"
 else
-    ROLLBACK_ENV="/var/www/selfhelp-blue"
+    ROLLBACK_ENV="/var/www/tpfwb-blue"
 fi
 
 echo "🔄 Rolling back to $ROLLBACK_ENV"
 
 # Switch symlink
-ln -sfn $ROLLBACK_ENV /var/www/selfhelp-current
+ln -sfn $ROLLBACK_ENV /var/www/tpfwb-current
 
 # Reload web server
 sudo systemctl reload nginx
@@ -552,16 +552,16 @@ send_notification() {
 
 # Monitor deployment status
 while true; do
-    if [ -f "/var/www/selfhelp/maintenance.lock" ]; then
+    if [ -f "/var/www/tpfwb/maintenance.lock" ]; then
         echo "🔧 Application in maintenance mode"
     else
         # Check health
-        HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.selfhelp.com/cms-api/v1/health)
+        HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.tpfwb.com/cms-api/v1/health)
         if [ "$HEALTH_STATUS" == "200" ]; then
             echo "✅ Application healthy"
         else
             echo "❌ Application unhealthy (status: $HEALTH_STATUS)"
-            send_notification "🚨 SelfHelp API is unhealthy (status: $HEALTH_STATUS)" "danger"
+            send_notification "🚨 TPF Workbench API is unhealthy (status: $HEALTH_STATUS)" "danger"
         fi
     fi
     
@@ -576,7 +576,7 @@ done
 # .env.dev
 APP_ENV=dev
 APP_DEBUG=true
-DATABASE_URL="mysql://dev_user:dev_pass@localhost:3306/selfhelp_dev"
+DATABASE_URL="mysql://dev_user:dev_pass@localhost:3306/tpfwb_dev"
 ```
 
 ### Staging Environment
@@ -584,7 +584,7 @@ DATABASE_URL="mysql://dev_user:dev_pass@localhost:3306/selfhelp_dev"
 # .env.staging
 APP_ENV=prod
 APP_DEBUG=false
-DATABASE_URL="mysql://staging_user:staging_pass@staging-db:3306/selfhelp_staging"
+DATABASE_URL="mysql://staging_user:staging_pass@staging-db:3306/tpfwb_staging"
 ```
 
 ### Production Environment
@@ -592,7 +592,7 @@ DATABASE_URL="mysql://staging_user:staging_pass@staging-db:3306/selfhelp_staging
 # .env.prod
 APP_ENV=prod
 APP_DEBUG=false
-DATABASE_URL="mysql://prod_user:prod_pass@prod-db:3306/selfhelp_production"
+DATABASE_URL="mysql://prod_user:prod_pass@prod-db:3306/tpfwb_production"
 ```
 
 ## Security Considerations
@@ -609,18 +609,18 @@ DATABASE_URL="mysql://prod_user:prod_pass@prod-db:3306/selfhelp_production"
 # production-hardening.sh
 
 # 1. Set proper file permissions
-chown -R www-data:www-data /var/www/selfhelp
-chmod -R 755 /var/www/selfhelp
-chmod -R 644 /var/www/selfhelp/config
+chown -R www-data:www-data /var/www/tpfwb
+chmod -R 755 /var/www/tpfwb
+chmod -R 644 /var/www/tpfwb/config
 
 # 2. Secure sensitive files
-chmod 600 /var/www/selfhelp/.env
-chmod 600 /var/www/selfhelp/config/jwt/*.pem
+chmod 600 /var/www/tpfwb/.env
+chmod 600 /var/www/tpfwb/config/jwt/*.pem
 
 # 3. Remove development files
-rm -f /var/www/selfhelp/.env.dev
-rm -f /var/www/selfhelp/phpunit.xml.dist
-rm -rf /var/www/selfhelp/tests
+rm -f /var/www/tpfwb/.env.dev
+rm -f /var/www/tpfwb/phpunit.xml.dist
+rm -rf /var/www/tpfwb/tests
 
 # 4. Configure web server security headers
 # (This would be in nginx/apache configuration)
@@ -662,4 +662,4 @@ echo "⏱️ Average deployment time: ${AVG_TIME} minutes"
 
 ---
 
-This completes the comprehensive developer documentation for the SelfHelp Symfony Backend. The documentation covers all aspects from system architecture to deployment processes, providing developers and AI coding agents with the complete knowledge needed to understand, maintain, and extend the system effectively.
+This completes the comprehensive developer documentation for the TPF Workbench Symfony Backend. The documentation covers all aspects from system architecture to deployment processes, providing developers and AI coding agents with the complete knowledge needed to understand, maintain, and extend the system effectively.

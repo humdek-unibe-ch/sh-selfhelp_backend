@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (fix 2: the error schemas check the code in `error` and accept any text in `message`; the `errors/` tree lists the five real files); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-08 (the service takes the project directory, not the kernel).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
-The SelfHelp Symfony Backend implements comprehensive JSON Schema validation for all API requests and responses. This ensures data consistency, clear API contracts, and automatic validation with detailed error messages.
+The TPF Workbench Symfony Backend implements comprehensive JSON Schema validation for all API requests and responses. This ensures data consistency, clear API contracts, and automatic validation with detailed error messages.
 
 ## Validation Architecture
 
@@ -753,7 +753,7 @@ public function testCreatePageValidation(): void
 
 ### Version Management
 Only `config/schemas/api/v1/` exists. Before 1.0 a schema changes in place, together with the shared
-`@selfhelp/shared` type and the web and mobile users of the field (backend `AGENTS.md`, testing rule 28). A second
+`@tpfwb/shared` type and the web and mobile users of the field (backend `AGENTS.md`, testing rule 28). A second
 directory (`v2/`) would only come with a second API version, which does not exist.
 
 ---

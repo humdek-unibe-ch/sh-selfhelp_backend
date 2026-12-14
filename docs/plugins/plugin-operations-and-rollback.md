@@ -2,7 +2,7 @@
 
 Audience: Plugin authors and backend developers.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-11-30 (routes, Mercure topic, CLI and cancellation checked against the code).
 Source of truth: Plugin layer code and the schemas under this folder.
 
@@ -82,8 +82,8 @@ reverse order** and executes each step:
   { "kind": "lockfile-restore", "previousContent": "..." },
   { "kind": "db-rows-restore", "table": "styles", "rows": [ ... ] },
   { "kind": "db-migration-down", "version": "Version20260522063620" },
-  { "kind": "composer-remove", "package": "humdek/sh2-shp-survey-js" },
-  { "kind": "npm-remove", "package": "@humdek/sh2-shp-survey-js" }
+  { "kind": "composer-remove", "package": "humdek/tpfwb-pl-survey_js" },
+  { "kind": "npm-remove", "package": "@tpfwb/pl-survey_js" }
 ]
 ```
 
@@ -94,7 +94,7 @@ silently. This is what allows partial rollbacks to converge.
 ## Cancellation
 
 `POST /admin/plugins/operations/{operationId}/cancel` (and the CLI
-`selfhelp:plugin:cancel-operation`) marks a `requested` or `running` row
+`tpfwb:plugin:cancel-operation`) marks a `requested` or `running` row
 `cancelled`, so that a stuck row no longer blocks new operations. It does
 not undo work the worker already did; use rollback or repair for that.
 
@@ -112,7 +112,7 @@ Every orchestrator and every check writes structured log entries:
 
 ```jsonc
 [
-  { "ts": "2026-05-22T08:46:57+00:00", "level": "info",  "message": "composer require humdek/sh2-shp-survey-js@1.0.0", "ctx": { "mode": "development" } },
+  { "ts": "2026-05-22T08:46:57+00:00", "level": "info",  "message": "composer require humdek/tpfwb-pl-survey_js@1.0.0", "ctx": { "mode": "development" } },
   { "ts": "2026-05-22T08:46:59+00:00", "level": "info",  "message": "migration Version20260522063620 applied" },
   { "ts": "2026-05-22T08:47:00+00:00", "level": "error", "message": "lookup row failed FK check", "ctx": { "table": "lookups", "row_id": 99 } }
 ]
@@ -128,9 +128,9 @@ The admin UI's "Logs" tab renders this array verbatim.
   cancels (all under the plugin admin permissions).
 - **Realtime**: every state change is published on the admin topic
   `<prefix>/plugins/state` (`MercureTopicResolver`); the admin UI never polls.
-- **CLI**: `php bin/console selfhelp:plugin:status [<id>]` shows plugin state;
-  `selfhelp:plugin:rollback`, `selfhelp:plugin:repair` and
-  `selfhelp:plugin:cancel-operation` act on operations.
+- **CLI**: `php bin/console tpfwb:plugin:status [<id>]` shows plugin state;
+  `tpfwb:plugin:rollback`, `tpfwb:plugin:repair` and
+  `tpfwb:plugin:cancel-operation` act on operations.
 
 ## Related docs
 

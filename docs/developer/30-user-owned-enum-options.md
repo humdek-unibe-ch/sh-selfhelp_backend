@@ -7,9 +7,9 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 option-based CMS form styles.
+Applies to: TPF Workbench option-based CMS form styles.
 Last verified: 2026-12-09 (the label of an option is the text `<field>.<code>` of the section in the text store; the field `option_labels` is gone; the catalogue has one shape); 2026-12-08 (`EntryRowResolver` and `SectionTreeProcessor` call the hydrator after the `PageService` split); 2026-12-01 (the labels follow the translation chain of `TranslationResolver`).
-Source of truth: `src/Service/CMS/Frontend/OptionLabelHydrator.php`, `src/Service/Text/StructureTexts.php`, `src/Service/CMS/DataColumnService.php`, migration `Version20261209075307`, and `@selfhelp/shared/src/content/optionLabels.ts`.
+Source of truth: `src/Service/CMS/Frontend/OptionLabelHydrator.php`, `src/Service/Text/StructureTexts.php`, `src/Service/CMS/DataColumnService.php`, migration `Version20261209075307`, and `@tpfwb/shared/src/content/optionLabels.ts`.
 
 User-owned enums are style configuration, not system lookups. Existing `select`, `radio`, `combobox`, and `segmented-control` styles use one field each:
 

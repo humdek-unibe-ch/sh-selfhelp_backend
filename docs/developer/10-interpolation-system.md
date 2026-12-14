@@ -2,7 +2,7 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (text store part 3: mail bodies are the system texts `mail.<type>.body`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the settings `css`, `css_mobile`, `condition`, `data_config` and `debug` are properties of the section and flat on the node, there is no `css_classes` field; the default language of a condition is never a sentinel row; part 2: the global values are the texts of the owner `global` (owner id 0, the key is the variable name) read and written by `GlobalVariableService`, the `global_values` field of the global-values page is gone); 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `EntryRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
@@ -13,7 +13,7 @@ Source of truth: Runtime code, configuration, migrations, and tests in this repo
 
 ## Overview
 
-The SelfHelp backend uses a sophisticated variable interpolation system that allows dynamic content rendering in pages and sections. Variables are properly namespaced and interpolated using Mustache.php templating engine.
+The TPF Workbench backend uses a sophisticated variable interpolation system that allows dynamic content rendering in pages and sections. Variables are properly namespaced and interpolated using Mustache.php templating engine.
 
 The system supports **preview pages** and **published pages** with different data sources and processing flows.
 
@@ -316,10 +316,10 @@ System variables contain context about the current request and user session.
 | `system.current_date` | string | Current date | `2025-10-24` |
 | `system.current_datetime` | string | Current date and time | `2025-10-24 12:58:24` |
 | `system.current_time` | string | Current time | `12:58` |
-| `system.project_name` | string | Project name | `SelfHelp` |
+| `system.project_name` | string | Project name | `TPF Workbench` |
 
 ### **2. Global Variables (`globals.*`)**
-Global variables are texts of the owner `global` of the text store (owner id 0, the key is the variable name, one row per language). They are edited on the global values screen of the `sh-global-values` settings page (`GET`/`PUT /admin/texts/global`) and in the Translations screen, and are language-specific.
+Global variables are texts of the owner `global` of the text store (owner id 0, the key is the variable name, one row per language). They are edited on the global values screen of the `tpfwb-global-values` settings page (`GET`/`PUT /admin/texts/global`) and in the Translations screen, and are language-specific.
 
 **Access Pattern:** `{{globals.variable_name}}`
 
@@ -436,7 +436,7 @@ frontend `FieldRenderer` maps field types to mention/`{{`-aware editors:
 | --- | --- | --- |
 | `text` | single-line mention input (`TextInputWithMentions`) | Gets the `{{` picker. The three structural identifiers `name` / `value` / `title` (`PLAIN_IDENTIFIER_FIELD_NAMES`) render as a **plain** input with no interpolation; everything else is a single-line mention input. |
 | `markdown-inline` | single-line mention input | Same as `text` plus inline **bold / italic / underline / link** shortcuts (those tags survive to the web/mobile renderers). |
-| `textarea` | `RichTextField` → `MentionEditor` (rich WYSIWYG) | Full toolbar (headings, lists, alignment, links) and **accepts Enter** — this is the home for longer / multiline / nicely-formatted copy. On the `sh-mail-config` page it also gets the email **Style** preset dropdown (`emailStyles`). |
+| `textarea` | `RichTextField` → `MentionEditor` (rich WYSIWYG) | Full toolbar (headings, lists, alignment, links) and **accepts Enter** — this is the home for longer / multiline / nicely-formatted copy. On the `tpfwb-mail-config` page it also gets the email **Style** preset dropdown (`emailStyles`). |
 | `markdown`, `json`, `code`, `css`, raw SQL filter | Monaco (`MonacoEditorField`) | `{{` completion provider injects the same `token => label` suggestions. `code` opens in **HTML** mode for raw markup (e.g. `html_tag_content`) that must not pass through the WYSIWYG. The data-config SQL filter is **locked (read-only) by default** and unlockable for manual editing. |
 
 The `token => label` map flows in as the `dataVariables` prop. The mention chip
@@ -594,7 +594,7 @@ childSectionData = {
 the time `processSectionsRecursively()` finishes a section, every
 `{{var}}` referenced in its `content`/`css`/etc has been
 substituted, and the field has no consumer outside the backend (verified
-by `rg retrieved_data sh-selfhelp_frontend/src` — zero matches).
+by `rg retrieved_data tpfwb-frontend/src` — zero matches).
 
 To keep API payloads lean (list widgets routinely retrieve hundreds of
 rows per section), `SectionTreeProcessor::cleanupInternalSectionScaffolding()`

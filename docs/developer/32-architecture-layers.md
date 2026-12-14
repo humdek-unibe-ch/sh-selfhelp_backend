@@ -7,7 +7,7 @@ SPDX-License-Identifier: MPL-2.0
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (`RequestContext::requestedLanguageId()`, `RequestLanguage`, message keys resolved only in `ApiResponseFormatter`, task `2026-12-04-text-store` part 3); 2026-12-09 (the baseline is empty: the two field translation repositories are gone with the text store (F575)); 2026-12-08 (state after task `2026-12-08-architecture-cleanup`: baseline of two entries, class sizes).
 Source of truth: `deptrac.yaml`, `deptrac.baseline.yaml`, `src/Http/RequestContext.php`, `src/Service/Text/RequestLanguage.php`, `src/Http/FileResponse.php`, `src/Service/CMS/DeliveredFile.php`, and `composer deptrac` in this repository.
 
@@ -83,7 +83,7 @@ and `AdminAuditService::getDataAccessLogs()` takes that value.
 Other facts a service used to get from the framework are injected values:
 `JsonSchemaValidationService` takes the project directory
 (`#[Autowire('%kernel.project_dir%')]`), `PlatformAboutService` takes the
-Symfony version (`#[Autowire('%selfhelp.symfony_version%')]`, parameter in
+Symfony version (`#[Autowire('%tpfwb.symfony_version%')]`, parameter in
 `config/services.yaml`), and `LanguageService` throws `ServiceException`
 (code = HTTP status) where it used to build a response.
 

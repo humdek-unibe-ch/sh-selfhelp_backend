@@ -2,7 +2,7 @@
 
 Audience: Developers and CMS administrators.
 Status: active.
-Applies to: SelfHelp2 typography styles (`@selfhelp/shared` `typography` category).
+Applies to: TPF Workbench typography styles (`@tpfwb/shared` `typography` category).
 Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `size`, `radius` and the `label` of `fieldset` instead of the names the seed does not link); 2026-06-29.
 Source of truth: `src/types/styles/typography.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 

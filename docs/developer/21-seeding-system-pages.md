@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend 0.2.0.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: open-access pages via `AclRepository::getUserAcl()`); 2026-12-11 (the `down()` sample deletes texts by the `textOwnerKinds` lookup `id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (`sh-mobile-config` and its page type `mobile_config` stay without fields and `sh-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
+Applies to: TPF Workbench Symfony backend 0.2.0.
+Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: open-access pages via `AclRepository::getUserAcl()`); 2026-12-11 (the `down()` sample deletes texts by the `textOwnerKinds` lookup `id_text_owner_kinds`, task `2026-12-11-text-store-history` part 1); 2026-12-10 (`tpfwb-mobile-config` and its page type `mobile_config` stay without fields and `tpfwb-mail-config` keeps only its four sender properties: the mail and mobile app texts are system texts, shown in place by the configuration editor, `Version20261210100452`, `Version20261210101012`); 2026-12-09 (the words of a page are rows of `texts` and its other field values rows of `page_properties` / `section_properties`; `Version20261209075307` converts what the earlier seeds wrote; `down()` deletes the texts of a page or section itself); 2026-12-04 (seed files in `db/seed/`, no SelfHelp 1 dump; page type kind `system` / `settings`; `pages.is_system` removed; route parameters are `{param}` only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > **Audience:** backend developers + DevOps. Anyone who needs to add a new
@@ -29,12 +29,12 @@ A system page is a CMS-managed page that
 - is reachable from the dynamic slug catch-all (`src/app/[[...slug]]/page.tsx`
   in the frontend) like any other CMS page.
 
-**Settings pages** (kind `settings`: `sh-cms-preferences`, `sh-global-values`,
-`sh-global-css`, `sh-mail-config`, `sh-mobile-config`) are also never deleted
+**Settings pages** (kind `settings`: `tpfwb-cms-preferences`, `tpfwb-global-values`,
+`tpfwb-global-css`, `tpfwb-mail-config`, `tpfwb-mobile-config`) are also never deleted
 (`rights.can_delete` false) and are read live without publish. Each has its own
 page type with `kind = settings` and its fields in `rel_fields_page_types`
-(`sh-mobile-config` has none: the configuration editor shows the `mobile.update_*`
-system texts on it, as it shows the `mail.*` texts on `sh-mail-config`). To
+(`tpfwb-mobile-config` has none: the configuration editor shows the `mobile.update_*`
+system texts on it, as it shows the `mail.*` texts on `tpfwb-mail-config`). To
 add a new settings page: create its type (name + kind settings), link its fields,
 seed the page row, all in a generated migration.
 
@@ -62,12 +62,12 @@ field translations (privacy notice URL, title, headless flag, …), the
 sections, the per-locale section translations, and the page ACL rows are
 all inserted by that single seed migration. It calls
 `SeedFilesTrait::seedTable()` (`migrations/SeedFilesTrait.php`) once per
-table, which loads the SelfHelp 2 seed files `db/seed/pages.sql`,
+table, which loads the TPF Workbench seed files `db/seed/pages.sql`,
 `sections.sql`, `rel_pages_sections.sql`, `sections_fields_translation.sql`,
 `pages_fields_translation.sql` and `page_acl_groups.sql`. Seed files use
-SelfHelp 2 table and column names only: one `INSERT` per file, one row per
+TPF Workbench table and column names only: one `INSERT` per file, one row per
 line, ids written out. No SelfHelp 1 dump is read, and rows nothing in
-SelfHelp 2 uses are not seeded. Before 1.0 a seeded row changes by editing
+TPF Workbench uses are not seeded. Before 1.0 a seeded row changes by editing
 its line in the file; the later migrations (`Version20260501000500..000900`
 and every follow-up) apply on top of the seeded state.
 

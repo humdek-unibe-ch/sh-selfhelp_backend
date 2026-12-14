@@ -2,8 +2,8 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
-Last verified: 2026-12-09 (the field flag is the boolean `translatable` (was `display`); the scopes are `content`, `common`, `web`, `mobile`); 2026-12-04 (`styles.id_render_target` is NOT NULL; no `NULL`-means-`both` default); 2026-11-30 (style types live in `@selfhelp/shared`; no frontend codegen).
+Applies to: TPF Workbench Symfony backend.
+Last verified: 2026-12-09 (the field flag is the boolean `translatable` (was `display`); the scopes are `content`, `common`, `web`, `mobile`); 2026-12-04 (`styles.id_render_target` is NOT NULL; no `NULL`-means-`both` default); 2026-11-30 (style types live in `@tpfwb/shared`; no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## `GET /cms-api/v1/admin/styles/schema`
@@ -76,7 +76,7 @@ section endpoint (`responses/admin/sections/section.json`).
 2. **Prompt-template generator** (`bin/console app:prompt-template:build`) —
    renders the style / field catalog appendix that gets concatenated with
    the hand-maintained base template.
-3. **Shared style types** — `@selfhelp/shared` keeps the style types
+3. **Shared style types** — `@tpfwb/shared` keeps the style types
    (`src/types/styles/`) and `STYLE_REGISTRY` (`src/registry/styles.registry.ts`)
    by hand; they must match this schema (there is no codegen step today).
 

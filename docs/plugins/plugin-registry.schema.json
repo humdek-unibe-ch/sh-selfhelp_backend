@@ -1,14 +1,14 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://selfhelp.app/schemas/plugin-registry.schema.json",
-    "title": "SelfHelp unified registry index (registry.json)",
-    "description": "UNIFIED registry.json — the single published catalogue consumed by BOTH installers: the SelfHelp Manager (core/frontend/scheduler/worker Docker releases) and the CMS/backend (plugin releases). This REPLACES the legacy single-version inline plugin registry: every component array is now a list of release REFS (id, version, channel, releaseUrl) pointing at standalone signed release documents. Canonical copies live in config/schemas/registry/ (registry-index.schema.json, plugin-release.schema.json, core-release.schema.json). Mirrors @selfhelp/shared RegistryIndex and the Manager Zod schema. See docs/plugins/registry-and-channels.md and docs/operations/platform-and-plugin-ecosystem.md.",
+    "$id": "https://tpfwb.app/schemas/plugin-registry.schema.json",
+    "title": "TPF Workbench unified registry index (registry.json)",
+    "description": "UNIFIED registry.json — the single published catalogue consumed by BOTH installers: the TPF Workbench Manager (core/frontend/scheduler/worker Docker releases) and the CMS/backend (plugin releases). This REPLACES the legacy single-version inline plugin registry: every component array is now a list of release REFS (id, version, channel, releaseUrl) pointing at standalone signed release documents. Canonical copies live in config/schemas/registry/ (registry-index.schema.json, plugin-release.schema.json, core-release.schema.json). Mirrors @tpfwb/shared RegistryIndex and the Manager Zod schema. See docs/plugins/registry-and-channels.md and docs/operations/platform-and-plugin-ecosystem.md.",
     "type": "object",
     "required": ["schemaVersion", "requiresManager", "baseUrl", "core", "frontend", "scheduler", "worker", "plugins"],
     "additionalProperties": true,
     "properties": {
         "schemaVersion": {"type": "string", "minLength": 1},
-        "requiresManager": {"type": "string", "minLength": 1, "description": "Semver range of SelfHelp Manager versions that can consume this registry."},
+        "requiresManager": {"type": "string", "minLength": 1, "description": "Semver range of TPF Workbench Manager versions that can consume this registry."},
         "publishedAt": {"type": "string", "format": "date-time"},
         "baseUrl": {"type": "string", "format": "uri", "pattern": "^https?://", "description": "Base URL used to resolve relative releaseUrl / artifact paths."},
         "publisher": {

@@ -2,9 +2,9 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 (account-activation API, `@selfhelp/shared`, frontend renderer).
+Applies to: TPF Workbench (account-activation API, `@tpfwb/shared`, frontend renderer).
 Last verified: 2026-12-09 (the field flag is `translatable` (was `display`); the note on the removed names no longer prints a field name that no style links, text store part 2); 2026-06-30.
-Source of truth: `IValidateStyle` in `@selfhelp/shared`, `ValidateStyle.tsx`, the token-validation endpoints, `migrations/Version20260604111011.php` (lifecycle status fields), and the seeded `page_routes` (migration `Version20260710093044`).
+Source of truth: `IValidateStyle` in `@tpfwb/shared`, `ValidateStyle.tsx`, the token-validation endpoints, `migrations/Version20260604111011.php` (lifecycle status fields), and the seeded `page_routes` (migration `Version20260710093044`).
 
 ## Summary
 
@@ -15,8 +15,8 @@ self-registered user (open or code-required) finishes onboarding.
 
 - **Category:** auth
 - **Can have children:** yes
-- **Renderer:** `sh-selfhelp_frontend/src/app/components/frontend/styles/ValidateStyle.tsx`
-- **Shared type:** `sh-selfhelp_shared/src/types/styles/auth.ts` (`IValidateStyle`)
+- **Renderer:** `tpfwb-frontend/src/app/components/frontend/styles/ValidateStyle.tsx`
+- **Shared type:** `tpfwb-shared/src/types/styles/auth.ts` (`IValidateStyle`)
 - **Backend:** token-validation + complete-validation endpoints (see `docs/reference/api/03-user-validation.md`).
 
 ## Lifecycle states
@@ -110,7 +110,7 @@ so the placeholder is mandatory for the countdown to show.
 |------|---------|
 | `migrations/Version20260604111011.php` | Seeds the seven lifecycle status fields (+ translations). |
 | `docs/reference/api/03-user-validation.md` | Token + complete-validation API contract. |
-| `sh-selfhelp_frontend/.../styles/__tests__/ValidateStyle.test.tsx` | Loading + invalid-link label coverage. |
+| `tpfwb-frontend/.../styles/__tests__/ValidateStyle.test.tsx` | Loading + invalid-link label coverage. |
 
 ## Change history
 

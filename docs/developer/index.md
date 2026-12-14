@@ -1,12 +1,12 @@
-# SelfHelp Symfony Backend - Developer Documentation
+# TPF Workbench Symfony Backend - Developer Documentation
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: ACL from `AclRepository::getUserAcl()`); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
-Technical documentation for the SelfHelp Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
+Technical documentation for the TPF Workbench Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
 
 ## Overviews
 
@@ -57,7 +57,7 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [19-data-access-management.md](19-data-access-management.md) - Role-based data access control with auditing.
 - [permission-system-guide.md](permission-system-guide.md) - How to add a route or a permission.
 - [17-global-cache-system.md](17-global-cache-system.md) - Redis-backed cache categories and invalidation.
-- [25-instance-scoped-system-layer.md](25-instance-scoped-system-layer.md) - Instance-scoped maintenance/update layer and the SelfHelp Manager loop.
+- [25-instance-scoped-system-layer.md](25-instance-scoped-system-layer.md) - Instance-scoped maintenance/update layer and the TPF Workbench Manager loop.
 
 ## Performance
 
@@ -75,14 +75,14 @@ Technical documentation for the SelfHelp Symfony backend: architecture, patterns
 - [23-ci-quality-gate.md](23-ci-quality-gate.md) - The `plugin-host-check` workflow.
 - [24-core-phpstan-gate.md](24-core-phpstan-gate.md) - The strict, no-baseline `core-backend-check` PHPStan gate.
 - [32-architecture-layers.md](32-architecture-layers.md) - Deptrac layer rules (`composer deptrac`) in the same CI job.
-- [cross-repo-compatibility-matrix.md](cross-repo-compatibility-matrix.md) - How `@selfhelp/shared` semver anchors cross-repo compatibility.
+- [cross-repo-compatibility-matrix.md](cross-repo-compatibility-matrix.md) - How `@tpfwb/shared` semver anchors cross-repo compatibility.
 - [branch-merge-order.md](branch-merge-order.md) - Merge order for coordinated cross-repo branches.
 - [26-plugin-compatibility-rules.md](26-plugin-compatibility-rules.md) - Core and plugin-API compatibility rules.
 
 ## Key principles
 
 1. Database-driven configuration: API routes and their permissions live in the database (`api_routes`, `rel_api_routes_permissions`), loaded at runtime by `ApiRouteLoader`.
-2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; the seed migrations load their rows from the SelfHelp 2 seed files in `db/seed/` (`SeedFilesTrait`); no SelfHelp 1 dump is read.
+2. Schema changes go through Doctrine migrations only. The baseline plus seed migrations are the canonical schema; the seed migrations load their rows from the TPF Workbench seed files in `db/seed/` (`SeedFilesTrait`); no SelfHelp 1 dump is read.
 3. Comprehensive validation: requests validate against JSON schemas; response-envelope validation is opt-in via `VALIDATE_RESPONSE_SCHEMA`.
 4. Transaction integrity: multi-step create/update/delete operations are wrapped in transactions and logged through `TransactionService`.
 5. Consistent responses: all endpoints return the `ApiResponseFormatter` envelope (`status`, `message`, `error`, `logged_in`, `meta`, `data`).

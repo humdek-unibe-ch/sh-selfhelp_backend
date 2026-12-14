@@ -2,13 +2,13 @@
 
 Audience: Developers and technical operators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-10 (every error answer names a code: `CODE_PATTERN`, `ErrorCodeShapeTest`, `withText` for admin texts, the `BaseService` default codes, the listener codes `request_invalid`, `invalid_argument`, `httpErrorCode()`, `internal_error`; checked against the code); 2026-12-10 (error contract: code in `error`, text in `message`, `meta.message_key`; `ServiceException::keyed`, `MessageText`, `language_id`; the 426 texts are system texts); 2026-12-08 (the user list service is `AdminUserReader::getFilteredUsers`, checked against the code); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## RESTful API Design
 
-The SelfHelp Symfony Backend follows strict RESTful principles with standardized patterns for consistency, maintainability, and developer experience.
+The TPF Workbench Symfony Backend follows strict RESTful principles with standardized patterns for consistency, maintainability, and developer experience.
 
 ## Response Format Standard
 
@@ -209,7 +209,7 @@ class ApiResponseFormatter
 ## API Discovery Pattern
 
 ### API Routes Endpoint
-The SelfHelp API provides an endpoint for frontend applications to discover available API routes and their required permissions. This allows frontend code to dynamically check permissions before making API calls, reducing unnecessary requests and improving user experience.
+The TPF Workbench API provides an endpoint for frontend applications to discover available API routes and their required permissions. This allows frontend code to dynamically check permissions before making API calls, reducing unnecessary requests and improving user experience.
 
 #### Endpoint
 ```

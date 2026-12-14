@@ -2,7 +2,7 @@
 
 - **Audience:** developers and integrators.
 - **Status:** active.
-- **Applies to:** SelfHelp 2 backend 0.2.0.
+- **Applies to:** TPF Workbench backend 0.2.0.
 - **Last verified:** 2026-12-12 (delete marks, restore, `deleted` query and `deleted_at`, D267; task `2026-12-11-database-fixes` P2); 2026-12-11 (`isDefault` on every language item, D261; the default is first also when the CMS setting is unset); 2026-12-09 (text store: languages are numbered from 1, there is no `all` row and no guard for id 1); 2026-11-30 (rewritten from the controller and service: response keys, the language-independent row, ordering; invented frontend samples removed).
 - **Source of truth:** `src/Controller/Api/V1/Admin/AdminLanguageController.php`, `src/Service/CMS/LanguageService.php`, `src/Service/CMS/LiveLanguages.php`, `config/schemas/api/v1/entities/languageEntity.json`, `config/schemas/api/v1/responses/languages/`, `config/schemas/api/v1/responses/admin/languages/delete_language.json`, `config/schemas/api/v1/responses/admin/restored.json`.
 

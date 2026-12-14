@@ -2,9 +2,9 @@
 
 Audience: Developers and technical product owners.
 Status: active.
-Applies to: SelfHelp2 backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@selfhelp/shared` `1.21.5`).
+Applies to: TPF Workbench backend `0.1.33+`, frontend/mobile/shared navigation contracts (`@tpfwb/shared` `1.21.5`).
 Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the label, description and aria label of a menu item and the logo alt are rows of the text store, owners `navigation_item` and `navigation_settings`; `navigation_menu_item_translations`, `navigation_menu_items.label` and `navigation_settings.logo_alt` are dropped; the navigation bundle is `3.0` with a `texts` map per item and `@page:` references, and its import is all or nothing; the journal kinds `navigation_menu` and `navigation_settings` have history routes); 2026-12-09 (there is no language-independent row, so no guard against it; languages are numbered from 1); 2026-12-07 (page-bundle `navigation` schema refuses `assignments` via request validation; public menu: kind not settings).
-Source of truth: `NavigationMenuService`, `NavigationItemTexts`, `NavigationSettingsTexts`, `NavigationBundleExporter`, `NavigationBundleImporter`, admin navigation APIs, `GET /navigation`, `@selfhelp/shared` navigation types.
+Source of truth: `NavigationMenuService`, `NavigationItemTexts`, `NavigationSettingsTexts`, `NavigationBundleExporter`, `NavigationBundleImporter`, admin navigation APIs, `GET /navigation`, `@tpfwb/shared` navigation types.
 
 ## Overview
 
@@ -118,7 +118,7 @@ The following were removed before the first public release:
 | `navigation_menu_items.id_child_source` + `auto_include_depth` columns, `navigationChildSources` lookups | Dropped entirely (navigation overhaul migration) — all items are manual |
 | `navigation_menus.config` JSON (`footer_layout` key) | Typed `id_preset` lookup on the menu (`columns` / `inline` in `navigationMenuPresets`) |
 | Bundle v1.0 `n` translation key | `aria_label` (the DB column was created as `aria_label` from the start — no column rename happened) |
-| `selfhelp/navigation-bundle` v1.0 and v2.0 | v3.0 only; an older bundle is refused with `400 bundle_version` |
+| `tpfwb/navigation-bundle` v1.0 and v2.0 | v3.0 only; an older bundle is refused with `400 bundle_version` |
 | `navigation_menu_item_translations` (table), `navigation_menu_items.label` (column) | The texts `label`, `description` and `aria_label` of owner `navigation_item` in the text store; the stored label and the fallback to it are gone |
 | `navigation_settings.logo_alt` (column) | The text `logo_alt` of owner `navigation_settings` (owner id 0), one per language |
 | `navigation_menu_item_exclusions` | Not needed — hide a page by not adding it (or remove its menu item) |
@@ -175,7 +175,7 @@ contract (`navigationChildrenNavModes` lookup type):
 - **Payload:** web menus always emit `children_nav` + `show_breadcrumbs`;
   mobile menus emit `null`/`false` (native presentation). The navigation
   bundle v3.0 carries both.
-- **Resolution** lives in `@selfhelp/shared` `branchNav`
+- **Resolution** lives in `@tpfwb/shared` `branchNav`
   (`resolveWebBranchNavContext`): effective mode (item override → menu default
   → `sidebar`), branch group, breadcrumb trail, and the prev/next pager
   (neighbour page titles, auto-translated). Migration
@@ -239,7 +239,7 @@ finds the page.
 - `id_logo_link_page` — page the logo links to (`link_url` in the payload;
   home when unset)
 - `logo_size` — `sm` | `md` | `lg` | `xl` (logo heights 24/32/44/56 px,
-  resolved identically on web and mobile via `@selfhelp/shared`
+  resolved identically on web and mobile via `@tpfwb/shared`
   `resolveBrandingPresentation` / `NAVIGATION_BRANDING_LOGO_HEIGHTS`)
 - `logo_variant` — `logo-and-name` (default) | `logo-only` | `name-only`
 
@@ -269,11 +269,11 @@ Admin page create/update accepts `navigationAssignments` to add the new page to 
 
 ## Page bundle import/export
 
-Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`selfhelp/navigation-bundle` v3.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. The page-bundle schema describes `navigation` as an object with no properties (`additionalProperties: false`); the export omits the key. A bundle that sends `navigation.assignments` is refused by request validation (400 naming the key). Assign pages to menus in the Navigation builder after import.
+Bundles export/import **pages and CMS parent/child relationships** (`id_parent_page`) only. Menu membership uses the separate **`tpfwb/navigation-bundle` v3.0** format via `POST /admin/navigation/export` and `POST /admin/navigation/import`. The page-bundle schema describes `navigation` as an object with no properties (`additionalProperties: false`); the export omits the key. A bundle that sends `navigation.assignments` is refused by request validation (400 naming the key). Assign pages to menus in the Navigation builder after import.
 
 ### Navigation bundle export/import
 
-- Format: `selfhelp/navigation-bundle` version `3.0`, the envelope every bundle has (`format`, `version`, `exported_at`, `core_version`; `BundleEnvelope`), independent from `selfhelp/page-bundle` `3.0`. Another format answers `400 bundle_format`; an older version (`1.0`, `2.0`) answers `400 bundle_version`; there is no legacy import path.
+- Format: `tpfwb/navigation-bundle` version `3.0`, the envelope every bundle has (`format`, `version`, `exported_at`, `core_version`; `BundleEnvelope`), independent from `tpfwb/page-bundle` `3.0`. Another format answers `400 bundle_format`; an older version (`1.0`, `2.0`) answers `400 bundle_version`; there is no legacy import path.
 - Menus (by menu key) carry `preset` / `max_depth` / `item_limit` (web menus also `children_nav`, `show_breadcrumbs`, `show_pager`) and `items`. An item carries `ref`, `parent_ref`, `item_type`, `position`, `layer`, `children_nav`, `show_pager`, `icon`, `mobile_icon`, `external_url`, `is_active`, `texts` and, for a page item, `page`. No `config` object exists anywhere in the bundle.
 - `texts` is `text key => locale => text` with the keys `label`, `description` and `aria_label`; a text in a locale this install does not have is left out on import. `page` is the reference `@page:<keyword>` of the shared reference mapper (`BundleReferences`, the one the page and action bundles use).
 - With `include_settings` the bundle carries `settings`: the search, start-page (as `@page:` references) and route-sync settings and `texts: { "logo_alt": { "<locale>": "<text>" } }`; the import applies it when the option `import_settings` is true.
@@ -287,7 +287,7 @@ Permissions: `admin.navigation.export`, `admin.navigation.import`.
 
 ## Example bundles
 
-Canonical location: **`sh-selfhelp_frontend/examples/`** (`pages/`, `cms-in-cms/`, `navigation/`). The backend resolves them from the monorepo sibling path and falls back to `tests/fixtures/examples/` for CI.
+Canonical location: **`tpfwb-frontend/examples/`** (`pages/`, `cms-in-cms/`, `navigation/`). The backend resolves them from the monorepo sibling path and falls back to `tests/fixtures/examples/` for CI.
 
 - `pages/hero-home.bundle.json` — full headless landing template (hero split,
   stats band, feature cards, how-it-works, quote, CTA; de-CH + en-GB); also

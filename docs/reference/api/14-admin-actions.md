@@ -2,7 +2,7 @@
 
 Audience: Developers and integrators.
 Status: active.
-Applies to: SelfHelp2 Symfony backend.
+Applies to: TPF Workbench Symfony backend.
 Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of an action are rows of the text store, owner `action`; a notification subject or body holds a text key and a literal text answers `400 action_text_literal`, an index key `400 action_text_index_key`; the two bundle routes `GET /admin/actions/export` and `POST /admin/actions/import`; there is no language-independent row, so `language_independent_not_translatable` is gone); 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
@@ -161,7 +161,7 @@ a skip says exactly why: `"inputs": { "score": 7 }`.
 
 ## Export and Import
 
-An action travels as an **action bundle**: `selfhelp/action-bundle`, version `3.0`, the same envelope as every other
+An action travels as an **action bundle**: `tpfwb/action-bundle`, version `3.0`, the same envelope as every other
 bundle (`format`, `version`, `exported_at`, `core_version`; a bundle of another format answers `400 bundle_format`, one of
 another version `400 bundle_version` with `data.expected` and `data.received`, and there is no path for an older one).
 
@@ -173,7 +173,7 @@ refuses the whole export.
 
 ```json
 {
-  "format": "selfhelp/action-bundle",
+  "format": "tpfwb/action-bundle",
   "version": "3.0",
   "exported_at": "<ISO 8601 time>",
   "core_version": "<core version>",
@@ -621,7 +621,7 @@ triggers and stop dates. Jobs that become due run on the next scheduler tick, so
           "notification": {
             "notification_types": "email",
             "from_email": "noreply@example.com",
-            "from_name": "SelfHelp",
+            "from_name": "TPF Workbench",
             "reply_to": "support@example.com",
             "recipient": "{{recipient.email}}",
             "subject": "block_7f3a9c1d0b2e4a65.job_c5e1d2a9b8f04713.notification.subject",
