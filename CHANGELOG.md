@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- PHP 8.5 and Node 26 everywhere (D294)
+- PHP 8.5 deprecations removed (F158)
+- The plugin Composer root (`var/plugin-composer/composer.json`) refreshes `config.platform`, `provide` and `require.php` from the host before every plugin operation, so plugins install after a PHP upgrade (F683)
+- Every table is InnoDB on any MySQL server: `engine: InnoDB` in `default_table_options`, `default_storage_engine=InnoDB` in the connection init command, `ENGINE = InnoDB` in the two migrations that lacked it; a unit and an integration guard (D302, F685)
+
 ## 0.1.0 - 2026-12-12
 
 First version as TPF Workbench (	pfwb-backend). The entries of the earlier versions follow below, under "Before TPF Workbench".
