@@ -340,11 +340,13 @@ class EntryRowResolver extends BaseService
     }
 
     /**
-     * Rows for a `loop` section without data binding: the style's `loop`
-     * field carries a static JSON array of row objects. The raw JSON is
-     * interpolated with the section's data first (authors may reference
-     * parent scopes inside the array), then decoded. Invalid JSON, a
-     * non-list value, or non-object items yield no rows.
+     * Rows for a `loop` section: the style's `loop` field holds a table
+     * (`columns` + `rows`). StructureTexts has already put each text into its
+     * cell. The raw JSON is interpolated with the section's data first
+     * (authors may reference parent scopes inside values), then decoded.
+     * A value that is not an object with list `columns` and `rows` yields no
+     * rows. Column keys that are not plain identifiers, or that name a public
+     * scope (`route`, `system`, `globals`, `record_id`), are left out.
      *
      * @param array<string, mixed> $section
      * @param array<array-key, mixed> $sectionData
@@ -364,20 +366,76 @@ class EntryRowResolver extends BaseService
         }
 
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || !array_is_list($decoded)) {
+        if (!is_array($decoded) || array_is_list($decoded)) {
+            return [];
+        }
+        $columns = $decoded['columns'] ?? null;
+        $rowsIn = $decoded['rows'] ?? null;
+        if (!is_array($columns) || !array_is_list($columns) || !is_array($rowsIn) || !array_is_list($rowsIn)) {
             return [];
         }
 
+        $allowedKeys = [];
+        foreach ($columns as $column) {
+            if (!is_array($column)) {
+                continue;
+            }
+            $key = is_string($column['key'] ?? null) ? $column['key'] : '';
+            if ($key === '' || preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1) {
+                continue;
+            }
+            if (in_array($key, ['route', 'system', 'globals', 'record_id'], true)) {
+                continue;
+            }
+            $allowedKeys[$key] = true;
+        }
+
+        $scope = $this->getSectionPropertyContent($section, 'scope');
         $rows = [];
-        foreach ($decoded as $item) {
+        $index = 0;
+        foreach ($rowsIn as $item) {
             if (!is_array($item)) {
                 continue;
             }
             $row = [];
-            foreach ($item as $key => $value) {
-                $row[(string) $key] = $value;
+            foreach (array_keys($allowedKeys) as $key) {
+                $row[$key] = '';
+            }
+            $values = is_array($item['values'] ?? null) ? $item['values'] : [];
+            foreach ($values as $key => $value) {
+                $name = (string) $key;
+                if (!isset($allowedKeys[$name])) {
+                    continue;
+                }
+                $row[$name] = is_scalar($value) ? (string) $value : '';
+            }
+            $cells = is_array($item['cells'] ?? null) ? $item['cells'] : [];
+            foreach ($cells as $cell) {
+                if (!is_array($cell)) {
+                    continue;
+                }
+                $column = is_string($cell['column'] ?? null) ? $cell['column'] : '';
+                if (!isset($allowedKeys[$column])) {
+                    continue;
+                }
+                $row[$column] = is_string($cell['text'] ?? null) ? $cell['text'] : '';
+            }
+            $row['_index'] = $index;
+            if ($scope !== '') {
+                $scoped = [];
+                foreach ($row as $key => $value) {
+                    if ($key === '_index' || str_contains((string) $key, '.')) {
+                        continue;
+                    }
+                    $scoped[$key] = $value;
+                    $row[$scope . '.' . $key] = $value;
+                }
+                if ($scoped !== []) {
+                    $row[$scope] = $scoped;
+                }
             }
             $rows[] = $row;
+            ++$index;
         }
 
         return $rows;

@@ -396,6 +396,58 @@ final class StructureTextsTest extends QaKernelTestCase
         self::assertSame(['a', 'd'], $this->values($world['sectionId']));
     }
 
+    public function testALoopKeepsItsTextsWithItsRows(): void
+    {
+        $page = $this->translationPages()->createPage('qa_st_loop', true);
+        $loop = $this->translationPages()->createSection('qa_st_loop_holder', 'loop');
+        $this->translationPages()->linkSectionToPage($page, $loop, 10);
+        $sectionId = (int) $loop->getId();
+
+        $columns = [
+            ['key' => 'name', 'type' => 'plain'],
+            ['key' => 'role', 'type' => 'text'],
+        ];
+        $this->saveLoop($sectionId, $columns, [
+            ['id' => 'r1', 'values' => ['name' => 'Ada'], 'cells' => [['column' => 'role']]],
+            ['id' => 'r2', 'values' => ['name' => 'Bea'], 'cells' => [['column' => 'role']]],
+        ]);
+        $this->service(FieldValueStore::class)->writeSectionItemText($sectionId, 'loop', 'r1', null, self::SOURCE, 'Lead', 'role');
+        $this->service(FieldValueStore::class)->writeSectionItemText($sectionId, 'loop', 'r2', null, self::SOURCE, 'Member', 'role');
+
+        $slots = $this->service(StructureTexts::class)->slots('loop', $this->loopJson($sectionId));
+        self::assertSame(
+            ['loop.r1.cell.role', 'loop.r2.cell.role'],
+            array_column($slots ?? [], 'key'),
+        );
+
+        // Swap the rows: texts stay with their row ids.
+        $this->saveLoop($sectionId, $columns, [
+            ['id' => 'r2', 'values' => ['name' => 'Bea'], 'cells' => [['column' => 'role']]],
+            ['id' => 'r1', 'values' => ['name' => 'Ada'], 'cells' => [['column' => 'role']]],
+        ]);
+        self::assertSame(
+            ['loop.r1.cell.role' => 'Lead', 'loop.r2.cell.role' => 'Member'],
+            $this->sectionTexts($sectionId, self::SOURCE),
+        );
+
+        // Drop the first row: its texts are gone.
+        $this->saveLoop($sectionId, $columns, [
+            ['id' => 'r2', 'values' => ['name' => 'Bea'], 'cells' => [['column' => 'role']]],
+        ]);
+        self::assertSame(['loop.r2.cell.role' => 'Member'], $this->sectionTexts($sectionId, self::SOURCE));
+
+        try {
+            $this->saveLoop($sectionId, $columns, [
+                ['id' => 'r2', 'values' => ['name' => 'Bea'], 'cells' => [['column' => 'role']]],
+                ['id' => 'r2', 'values' => ['name' => 'Dup'], 'cells' => [['column' => 'role']]],
+            ]);
+            self::fail('Two rows with the same id were accepted.');
+        } catch (ServiceException $e) {
+            self::assertSame(400, $e->getCode());
+            self::assertSame(StructureTexts::ITEM_ID_DUPLICATE, $e->getData()['code'] ?? null);
+        }
+    }
+
     public function testALabelOfAnItemThatIsNotInTheStoredPropertyIsRefused(): void
     {
         $world = $this->selectWorld('qa_st_unknown_item', [['a', 'Alpha']]);
@@ -555,6 +607,25 @@ final class StructureTextsTest extends QaKernelTestCase
         self::assertCount(count($values), $requests, 'Every unit is one the caller reads.');
 
         return $this->service(TranslationSaveService::class)->save(self::TARGET, null, $requests);
+    }
+
+    /**
+     * @param list<array{key: string, type: string}> $columns
+     * @param list<array{id: string, values: array<string, string>, cells: list<array<string, string>>}> $rows
+     */
+    private function saveLoop(int $sectionId, array $columns, array $rows): void
+    {
+        $this->service(FieldValueStore::class)->writeSectionField(
+            $sectionId,
+            $this->field('loop'),
+            null,
+            json_encode(['columns' => $columns, 'rows' => $rows], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    private function loopJson(int $sectionId): string
+    {
+        return $this->service(\App\Service\Text\PropertyStore::class)->ofSections([$sectionId], ['loop'])[$sectionId]['loop'] ?? '';
     }
 
     /**

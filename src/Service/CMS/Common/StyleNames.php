@@ -53,8 +53,8 @@ final class StyleNames
     public const STYLE_ENTRY_RECORD_DELETE = 'entry-record-delete';
 
     /**
-     * Generic repeater: clones its child template once per row, rows coming
-     * from `data_config` (like entry-list) or the style's `loop` JSON field.
+     * Generic repeater: clones its child template once per row of the style's
+     * `loop` table (columns and rows in that field).
      */
     public const STYLE_LOOP = 'loop';
 
