@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: TPF Workbench composite styles (`@tpfwb/shared` `composite` category).
-Last verified: 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `tabs`, `timeline`, `timeline-item`, `list`, `entry-record`, `loop`); 2026-12-09 (the data configuration is the `data_config` property of the section, not `global_fields.data_config`); 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
+Last verified: 2026-12-15 (loop table: columns and rows in the `loop` field; no rows from `data_config`); 2026-12-09 (text store part 2: every field named under "Distinctive fields" is linked by its style in the seed: `tabs`, `timeline`, `timeline-item`, `list`, `entry-record`, `loop`); 2026-12-09 (the data configuration is the `data_config` property of the section, not `global_fields.data_config`); 2026-12-08 (the entry rows and the render of a section are `EntryRowResolver` and `SectionTreeProcessor` after the `PageService` split); 2026-12-07 (bundle `data_config.table` tokenised for every style, including entry holders); the rest 2026-11-13.
 Source of truth: `src/types/styles/composite.ts`, `src/registry/styles.registry.ts`, the `admin/styles/schema` endpoint, and `src/app/components/frontend/styles/` renderers.
 
 Composite styles combine child sections into a richer widget (accordions, tabs,
@@ -213,9 +213,9 @@ There is **no author SQL filter** on this style. The server reads the named rout
 
 **Administrators.** Repeat a block of child sections once per item in a data set, interpolating each item's values. Use when you have a list of items to template that is not a form-log table.
 
-**Developers.** Server-hydrated repeater, same mechanism as `entry-list`: the backend clones the child template once per row and flattens the row's keys into the interpolation data, so `{{key}}` resolves per item (see `SectionTreeProcessor::processSectionsRecursively`). Rows come from the first `data_config` entry when one is bound; otherwise from the style's `loop` field — a static JSON array of row objects that is itself interpolated before decoding, so it may reference parent scopes. No rows means no children. Like the other holders it must **not** overwrite the read-only `route` interpolation scope, so child sections can still reference `{{route.*}}` URL params inside a loop.
+**Developers.** Server-hydrated repeater, same mechanism as `entry-list`: the backend clones the child template once per row and flattens the row's column values into the interpolation data, so `{{column}}` resolves per item (see `SectionTreeProcessor::processSectionsRecursively`). Rows come **only** from the style's `loop` field — a table of `columns` and `rows` (plain values in `values`, text columns in `cells` with texts `loop.<rowId>.cell.<column>`). The JSON is interpolated before decoding, so plain values may reference parent scopes. A column key that is not a plain identifier, or that names `route`, `system`, `globals` or `record_id`, is left out. No rows means no children. Like the other holders it must **not** overwrite the read-only `route` interpolation scope. A loop has **no** rows from `data_config`.
 
-**Distinctive fields.** `loop` (static JSON array of row objects, e.g. `[{"title":"First"},{"title":"Second"}]`); binding via `data_config` takes precedence; `scope` (text; when set, a prefix for the names of the row keys, `scope.title`).
+**Distinctive fields.** `loop` (table JSON, e.g. `{"columns":[{"key":"title","type":"plain"}],"rows":[{"id":"r1","values":{"title":"First"},"cells":[]}]}`); `scope` (text; when set, a prefix for the names of the row keys, `scope.title`).
 
 **Children.** Yes (the per-item template).
 

@@ -3,7 +3,7 @@
 Audience: Developers and integrators (web, mobile, scripts).
 Status: active.
 Applies to: TPF Workbench Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
-Last verified: 2026-12-10.
+Last verified: 2026-12-15 (export route, view_mode, capabilities.export / language_preview, text_length).
 Source of truth: `FormListController`, `PageController`, `FormController`, `App\Service\CMS\FormList\*`, and the JSON schemas `config/schemas/api/v1/common/_form_list_state.json`, `_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`.
 
 A list shows the records of a form with search, sort, filters and paging. The
@@ -53,6 +53,19 @@ switched `debug` on.
 in `data`, `private, no-store`. Errors are HTTP statuses (see [Errors](#errors)).
 There is no route permission; access is decided per request.
 
+`GET /cms-api/v1/lists/{section_id}/export?page_id=<id>&language_id=<id>&...`
+
+Same query as `state`. When `allow_export` is on, answers `200` with
+`text/csv; charset=UTF-8`, `Content-Disposition: attachment` (file name = the
+page keyword plus `.csv`), `Cache-Control: private, no-store`. The file starts
+with a UTF-8 BOM; the first line is the column labels; every following line is
+one visible row of the visitor's boundary (own entries, fixed filter, search and
+filters), written in batches with complete values (option labels in the chosen
+language, file names for file columns). A cell that starts with `=`, `+`, `-`,
+`@`, a tab or a line break and is not a number gets a leading `'`. Export off:
+`403 export_disabled`. Guest on an own-entries list: `401 sign_in_required`. The
+other refusals match `state` (`401 authentication_required`, `404 page_not_found`, …).
+
 A page with a route (`/team/{record_id}`) names its declared route parameters as
 `route[<name>]=<value>` (at most 8, values up to 255 characters), for example
 `...&route[record_id]=3`; `preview=true` asks for the draft of a caller who may edit the page.
@@ -89,15 +102,16 @@ inside the visitor's search, so a link to a record survives narrowing the list.
 ```json
 {
   "list": {"section_id": 311, "page_id": 12, "key": "news", "style": "entry-form-list", "layout": "table",
-           "row_css": "", "has_template": false,
+           "row_css": "", "has_template": false, "view_mode": "list",
            "form_presentation": "modal", "form_section_id": 312, "table_exists": true,
-           "labels": {"add": "Add entry", "empty": "No entries yet.", "search": "Search", "confirm_delete": "Delete this entry?"}},
+           "labels": {"add": "Add entry", "empty": "No entries yet.", "search": "Search", "confirm_delete": "Delete this entry?",
+                      "not_found": "This entry is not available.", "export": "Export CSV"}},
   "columns": [{"field": "title", "label": "Title", "format": "text", "sortable": true, "searchable": true}],
   "controls": [{"id": "status", "type": "select", "field": "status", "label": "Status",
                 "options": [{"value": "open", "label": "open", "count": 4}]}],
   "state": {"page": 1, "page_size": 25, "q": null, "sort": [{"field": "entry_date", "direction": "desc"}],
             "filters": {}, "record": null, "mode": null, "query": {}},
-  "capabilities": {"create": true, "search": true, "history": false,
+  "capabilities": {"create": true, "search": true, "history": false, "export": false, "language_preview": false,
                    "quick_actions": [{"id": "done", "label": "Mark done", "confirm": null}]},
   "rows": [{"record_id": 41, "entry_date": "2026-11-13 09:12:00", "version": 2, "values": {"title": "Write report"},
             "is_own": true, "can_update": true, "can_delete": true, "can_view_history": false,
@@ -107,7 +121,9 @@ inside the visitor's search, so a link to a record survives narrowing the list.
 }
 ```
 
-- `values` holds exactly the configured columns, keyed by column field. Formats `file` and `image` are `{ "files": [{ "index", "name", "mime", "size", "url" }] }` with `url` = `/lists/<section>/records/<record>/files/<field>?page_id=<id>&index=<n>` (section-scoped; never a storage path). Format `image` is drawn as a thumbnail, `file` as download links. Text longer than 1,000 bytes (8,000 for the open record) is cut.
+- `list.view_mode` is `list` or `record`. In `record` mode the record comes from the page address (`load_record_from`); URL list parameters do not change it; `rows` is empty (status 200) when the address names no record this page may show. Texts are always complete. Export and language preview are off.
+- `capabilities.export` and `capabilities.language_preview` say whether the list offers CSV download and a language preview switch (web draws them; the app ignores both).
+- `values` holds exactly the configured columns, keyed by column field. Formats `file` and `image` are `{ "files": [{ "index", "name", "mime", "size", "url" }] }` with `url` = `/lists/<section>/records/<record>/files/<field>?page_id=<id>&index=<n>` (section-scoped; never a storage path). Format `image` is drawn as a thumbnail, `file` as download links. `text_length` (0 = complete) shortens text columns of a list row that are not option codes; an opened entry and a one-record page always show the full text.
 - Prefill of an editable record (`selected.form_values` and form `record_prefill`) gives each `file-input` the same `{files:[…]}` shape. On update, omit the field to keep files; send `{ "remove": true }` to clear all, or `{ "remove_indexes": [0] }` to drop indexes (then an upload replaces a single-file field or appends to a multi-file field).
 - `state.query` is the set of URL parameters that express the served state; clients build links from it and keep unrelated parameters.
 - `capabilities.create` is false for a guest on an own-entries list. `rows[].can_*` are drawing hints, never authorization.
