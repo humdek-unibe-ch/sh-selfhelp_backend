@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 `.tpfwbplugin` is the canonical, single-file distribution format for
@@ -167,7 +167,7 @@ Required env (one of):
 | `TPFWB_SIGNING_KEY_ID`     | Publisher key id matching `TPFWB_PLUGIN_TRUSTED_KEYS`.  |
 | `TPFWB_PLUGIN_DEV_SIGNING_KEY`    | Local-dev fallback. KeyId defaults to `dev`. CI rejects it on the `official` channel. |
 
-The script auto-loads `<plugin>/.env` via Node 22's
+The script auto-loads `<plugin>/.env` via Node's
 `process.loadEnvFile`, so these can live in a single gitignored file
 next to `plugin.json` instead of being exported in every shell. Real
 `process.env` values still win over `.env`, which keeps CI secrets

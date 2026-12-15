@@ -329,7 +329,6 @@ final class PackageManagerRunner
             }
 
             $property = $ref->getProperty('missingClasses');
-            $property->setAccessible(true);
             $property->setValue($loader, []);
         } catch (\Throwable) {
             // Best-effort only. If Composer changes the internal field

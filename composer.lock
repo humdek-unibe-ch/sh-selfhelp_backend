@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9bc58f1a991cbd3a6f26f1e3cbf794e6",
+    "content-hash": "74d275b50ec4caf6eec259adb4fd93c4",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -8773,7 +8773,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-04-21T18:22:01+00:00"
+            "time": "2026-04-21T18:22:01+00:00",
+            "published-time": "2026-04-21T18:22:13+00:00"
         },
         {
             "name": "phpstan/phpstan-doctrine",
@@ -10941,7 +10942,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.4",
+        "php": ">=8.5",
         "ext-ctype": "*",
         "ext-iconv": "*"
     },

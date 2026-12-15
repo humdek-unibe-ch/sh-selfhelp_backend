@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (TPF Workbench rebrand: every range and the plugin API restart at 0.1.0; mobile minimum and recommended 0.1.0); 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.tpfwb` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-12 (TPF Workbench rebrand: every range and the plugin API restart at 0.1.0; mobile minimum and recommended 0.1.0); 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.tpfwb` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -775,8 +775,8 @@ the same change wave:
 ```jsonc
 "compatibility": {
   "tpfwb": ">=0.1.0 <0.2.0",   // host CMS SemVer range (pre-1.0: each MINOR is breaking)
-  "php": "^8.4",
-  "node": "^22",
+  "php": "^8.5",
+  "node": "^26",
   "react": "^19",
   "reactNative": "^0.83",         // RN runtime the native bundle targets
   "expoSdk": "^55",               // Expo SDK the native bundle targets

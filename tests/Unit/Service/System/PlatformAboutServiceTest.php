@@ -51,7 +51,7 @@ final class PlatformAboutServiceTest extends TestCase
     public function testLibrariesAreTheDirectRequirementsWithInstalledVersionAndLicence(): void
     {
         $this->writeComposerJson([
-            'php' => '>=8.4',
+            'php' => '>=8.5',
             'ext-ctype' => '*',
             'lib-curl' => '*',
             'composer-runtime-api' => '^2',

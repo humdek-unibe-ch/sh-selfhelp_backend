@@ -147,7 +147,6 @@ class FirebaseMessagingClient extends BaseService
             ]);
             $responseBody = (string) curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            curl_close($ch);
 
             return ['status' => $status, 'body' => $responseBody];
         }
@@ -162,7 +161,8 @@ class FirebaseMessagingClient extends BaseService
             ],
         ]);
         $responseBody = (string) @file_get_contents($url, false, $context);
-        if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $matches)) {
+        $responseHeaders = http_get_last_response_headers() ?? [];
+        if (isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', $responseHeaders[0], $matches)) {
             $status = (int) $matches[1];
         }
 

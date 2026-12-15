@@ -100,8 +100,6 @@ final class MarkedLanguageTest extends QaWebTestCase
 
         $ref = new \ReflectionClass($writer);
         $method = $ref->getMethod('assertTranslationsNameKnownLanguages');
-        $method->setAccessible(true);
-
         try {
             $method->invoke($writer, [
                 'section_1' => [['language_id' => $markedId, 'value' => 'nope']],

@@ -66,7 +66,6 @@ final class ApiRouteCacheRefreshTest extends QaKernelTestCase
             $loader = $this->service(ApiRouteLoader::class);
             $ref = new \ReflectionObject($loader);
             $prop = $ref->getProperty('isLoaded');
-            $prop->setAccessible(true);
             $prop->setValue($loader, false);
             $collection = $loader->load('.', 'api_database');
             $route = $collection->get($routeName . '_v1');

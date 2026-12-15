@@ -115,18 +115,18 @@ jobs:
       - name: Checkout backend
         uses: actions/checkout@v4
 
-      - name: Set up PHP 8.4
+      - name: Set up PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.5'
           extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium
           coverage: none
           tools: composer:v2
 
-      - name: Set up Node 22 (for ajv-cli JSON Schema validation)
+      - name: Set up Node 26 (for ajv-cli JSON Schema validation)
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
 
       - name: Locate the Composer download cache
         id: composer-cache

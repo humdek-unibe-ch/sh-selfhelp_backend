@@ -17,7 +17,7 @@
 # config) on :8080 behind the TPF Workbench Manager's Traefik proxy. The worker runs the
 # Symfony Messenger `plugin_ops` consumer; the scheduler runs the due-jobs loop.
 
-ARG FRANKENPHP_VERSION=1-php8.4
+ARG FRANKENPHP_VERSION=1-php8.5
 
 # --- base: runtime + PHP extensions ----------------------------------------
 FROM dunglas/frankenphp:${FRANKENPHP_VERSION} AS base

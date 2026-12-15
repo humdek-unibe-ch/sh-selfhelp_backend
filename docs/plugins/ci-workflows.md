@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08 (structure checks: Deptrac in the plugin backend job, ESLint in frontend and mobile jobs of `validate-plugin`).
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-08 (structure checks: Deptrac in the plugin backend job, ESLint in frontend and mobile jobs of `validate-plugin`).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document describes every GitHub Actions workflow that protects the plugin ecosystem. They are the executable contract of the plugin ecosystem (the original implementation plan file is no longer kept).
@@ -16,7 +16,7 @@ This document describes every GitHub Actions workflow that protects the plugin e
 Each repository in the ecosystem has its own workflow. They share a common structure:
 
 - run on every `pull_request` to `main` and on every `push` to `main`;
-- pin Node 22 and (where applicable) PHP 8.4;
+- pin Node 26 and (where applicable) PHP 8.5;
 - never depend on a live database or live Mercure hub;
 - fail fast on anything that would silently degrade the contract between hosts and plugins.
 

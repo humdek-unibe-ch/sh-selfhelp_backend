@@ -3,13 +3,13 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`, query only).
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`, query only).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Core Patterns & Best Practices
 
 ## Project Overview
-**TPF Workbench Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.4, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
+**TPF Workbench Symfony Backend** - A sophisticated database-driven REST API system built with Symfony 7.4 and PHP 8.5, implementing dynamic routing, comprehensive security, and strict data integrity patterns.
 
 ## Core Architecture Principles
 

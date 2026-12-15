@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-06-03.
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-06-03.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 A TPF Workbench plugin reaches an admin host through exactly one of four
@@ -104,7 +104,7 @@ Bash, WSL, macOS, and Linux:
 | `scripts/publish-to-registry.mjs`   | Reuse the signed payload to update `registry.json`, copy the manifest + runtime artifacts under `artifacts/<id>-<version>/`, and (with `--release`) create a GitHub Release with the `.tpfwbplugin` attached. |
 | `scripts/install-local.mjs`         | Local-dev convenience: upload the `.tpfwbplugin` to a localhost host (default), or the `--symlink` fast-path that wires a Composer path repo and the Vite dev server. |
 
-Every script auto-loads `<plugin-root>/.env` via Node 22's
+Every script auto-loads `<plugin-root>/.env` via Node's
 `process.loadEnvFile`, so the
 `TPFWB_PLUGIN_*_SIGNING_KEY` / `TPFWB_PLUGIN_*_SIGNING_KEY_ID` /
 `TPFWB_ADMIN_TOKEN` / `TPFWB_API_BASE` / `TPFWB_BACKEND_PATH`

@@ -10,9 +10,9 @@ the TPF Workbench Symfony backend (CMS host). This document is the canonical
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
 
-Last verified: 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
 
-> TPF Workbench CMS lives in `tpfwb-backend` (Symfony 7.4 + PHP 8.4). The
+> TPF Workbench CMS lives in `tpfwb-backend` (Symfony 7.4 + PHP 8.5). The
 > frontend lives in `tpfwb-frontend` (Next.js + Mantine). The
 > mobile app lives in `tpfwb-mobile` (Expo / React Native). The
 > shared TypeScript SDK lives in `tpfwb-shared`. Plugins always
@@ -71,8 +71,8 @@ A minimal manifest looks like this:
   "license": "MPL-2.0",
   "compatibility": {
     "tpfwb": ">=0.1.0",
-    "php": "^8.4",
-    "node": "^22"
+    "php": "^8.5",
+    "node": "^26"
   },
   "security": {
     "trustLevel": "reviewed",
@@ -1310,7 +1310,7 @@ shadowed Composer locks).
 
 ### 15.3 Host runtime requirements during plugin install
 
-- **PHP 8.4 + Composer 2** (already required by the host itself).
+- **PHP 8.5 + Composer 2** (already required by the host itself).
 - **Network reachable to Packagist OR a private Composer mirror**
   configured via the host's `composer.json#repositories` block.
 - **No Node, no npm, no Yarn, no `nvm`.** Adding any of these as

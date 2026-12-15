@@ -9,9 +9,12 @@ doctrine:
         wrapper_class: App\Doctrine\AfterCommitConnection
 
         # One charset and collation for every table (D269, F651); a column names another only in its entity.
+        # Every table is InnoDB (D302, F685): `engine` makes every generated migration write `ENGINE = InnoDB`, so a
+        # table never takes the server's default (MyISAM on some dev servers drops foreign keys without a word).
         default_table_options:
             charset: utf8mb4
             collation: utf8mb4_0900_ai_ci
+            engine: InnoDB
 
         # IMPORTANT: You MUST configure your server version,
         # either here or in the DATABASE_URL env var (see .env file)
@@ -27,8 +30,10 @@ doctrine:
         # procedures portable. REPLACE removes only that one flag and keeps the
         # strict-write modes; on a server that does not set it (e.g. an already
         # permissive dev MySQL) this is a no-op.
+        # The same command sets the session's default engine to InnoDB (D302, F685): a table created without an
+        # engine clause (a hand-written or plugin migration, the Messenger auto-setup) is InnoDB on every server.
         options:
-            !php/const PDO::MYSQL_ATTR_INIT_COMMAND: "SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', ''))"
+            !php/const Pdo\Mysql::ATTR_INIT_COMMAND: "SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', '')), default_storage_engine=InnoDB"
 
         # Exclude framework-managed tables from ORM schema introspection
         # so `doctrine:schema:validate`, `schema:update` and

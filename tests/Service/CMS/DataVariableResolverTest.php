@@ -38,8 +38,6 @@ final class DataVariableResolverTest extends TestCase
     {
         $resolver = (new \ReflectionClass(DataVariableResolver::class))->newInstanceWithoutConstructor();
         $method = new \ReflectionMethod(DataVariableResolver::class, 'getSystemVariables');
-        $method->setAccessible(true);
-
         /** @var list<string> $vars */
         $vars = $method->invoke($resolver);
 
@@ -107,7 +105,6 @@ final class DataVariableResolverTest extends TestCase
         $resolver = $this->resolverWithColumns('230', 5, $columns);
 
         $method = new \ReflectionMethod(DataVariableResolver::class, 'getTableVariablesFromConfig');
-        $method->setAccessible(true);
         /** @var array<string, string> $vars */
         $vars = $method->invoke($resolver, ['scope' => 'd', 'table' => '230']);
 
@@ -136,7 +133,6 @@ final class DataVariableResolverTest extends TestCase
         ])];
 
         $method = new \ReflectionMethod(DataVariableResolver::class, 'parseDataConfig');
-        $method->setAccessible(true);
         /** @var array<string, string> $vars */
         $vars = $method->invoke($resolver, $section);
 
@@ -150,7 +146,6 @@ final class DataVariableResolverTest extends TestCase
         $resolver = $this->resolverWithColumns('tpfwb_surveyjs_9', 9, $columns);
 
         $method = new \ReflectionMethod(DataVariableResolver::class, 'getTableVariablesFromConfig');
-        $method->setAccessible(true);
         /** @var array<string, string> $vars */
         $vars = $method->invoke($resolver, ['scope' => 'e', 'table' => 'tpfwb_surveyjs_9']);
 

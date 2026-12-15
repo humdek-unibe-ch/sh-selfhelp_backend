@@ -11,8 +11,8 @@
     "license": "MPL-2.0",
     "compatibility": {
         "tpfwb": ">=0.1.0 <0.2.0",
-        "php": "^8.4",
-        "node": "^22",
+        "php": "^8.5",
+        "node": "^26",
         "react": "^19"
     },
     "backend": {

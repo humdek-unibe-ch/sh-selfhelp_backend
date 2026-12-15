@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08.
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-08.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 Every TPF Workbench plugin repository must contain an `AGENTS.md` at the root. Subdirectories (`backend/`, `frontend/`, `mobile/`) may add their own optional `AGENTS.md` for overrides. Copy the template below verbatim into the new repo, then fill in the plugin-specific sections marked with `<…>`.
@@ -120,7 +120,7 @@ Plugin progress, dashboards, chat, collaborative editing, file upload status, an
 **No `.sh` / `.ps1` wrappers** — every script under `scripts/` is a
 single `.mjs` file that runs identically on PowerShell, Git Bash,
 WSL, macOS, and Linux. Each script auto-loads `<plugin>/.env` via
-Node 22's `process.loadEnvFile`, so `TPFWB_SIGNING_KEY`,
+Node's `process.loadEnvFile`, so `TPFWB_SIGNING_KEY`,
 `TPFWB_ADMIN_TOKEN`, `TPFWB_API_BASE`, `TPFWB_BACKEND_PATH`,
 `TPFWB_REGISTRY_PATH`, etc. can live next to `plugin.json` without
 being exported in every shell. Real `process.env` values still win

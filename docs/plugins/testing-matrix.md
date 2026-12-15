@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-11-30 (SurveyJS mobile tests; other rows not re-checked).
+Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-11-30 (SurveyJS mobile tests; other rows not re-checked).
 Source of truth: Plugin layer code and the schemas under this folder.
 
 A plugin is considered "release-ready" when **every** row of this
@@ -56,9 +56,9 @@ versions** before it is published to the `stable` channel:
 
 | Host version | Plugin API version | PHP version | Node version |
 |--------------|--------------------|-------------|--------------|
-| `8.0.x`      | `1.0`              | 8.4         | 20           |
-| `8.1.x`      | `1.0`              | 8.4         | 20           |
-| latest dev   | bleeding edge      | 8.4         | 20           |
+| `8.0.x`      | `1.0`              | 8.5         | 26           |
+| `8.1.x`      | `1.0`              | 8.5         | 26           |
+| latest dev   | bleeding edge      | 8.5         | 26           |
 
 A plugin that fails on the latest dev branch may still publish to
 `stable` (the dev branch is intentionally unstable), but it **may

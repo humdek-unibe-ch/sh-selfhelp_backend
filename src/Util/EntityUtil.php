@@ -43,7 +43,6 @@ class EntityUtil
         $properties = $reflection->getProperties();
         
         foreach ($properties as $property) {
-            $property->setAccessible(true);
             $name = $property->getName();
             
             // Skip already processed properties

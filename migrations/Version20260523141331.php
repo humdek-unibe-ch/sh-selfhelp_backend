@@ -74,7 +74,7 @@ final class Version20260523141331 extends AbstractMigration
         // aborts the whole migration chain. The schema is identical either way
         // (the framework generates exactly this table), and `doctrine.yaml`
         // already excludes `messenger_messages` from schema validation.
-        $this->addSql('CREATE TABLE IF NOT EXISTS messenger_messages (id BIGINT AUTO_INCREMENT NOT NULL, body LONGTEXT NOT NULL, headers LONGTEXT NOT NULL, queue_name VARCHAR(190) NOT NULL, created_at DATETIME NOT NULL, available_at DATETIME NOT NULL, delivered_at DATETIME DEFAULT NULL, INDEX IDX_75EA56E0FB7336F0E3BD61CE16BA31DBBF396750 (queue_name, available_at, delivered_at, id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4');
+        $this->addSql('CREATE TABLE IF NOT EXISTS messenger_messages (id BIGINT AUTO_INCREMENT NOT NULL, body LONGTEXT NOT NULL, headers LONGTEXT NOT NULL, queue_name VARCHAR(190) NOT NULL, created_at DATETIME NOT NULL, available_at DATETIME NOT NULL, delivered_at DATETIME DEFAULT NULL, INDEX IDX_75EA56E0FB7336F0E3BD61CE16BA31DBBF396750 (queue_name, available_at, delivered_at, id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB');
 
         $this->addSql('ALTER TABLE plugins ADD frontend_runtime_url VARCHAR(1024) DEFAULT NULL COMMENT \'ESM entrypoint URL or host-relative path served from public/plugin-artifacts\', ADD frontend_runtime_stylesheet_url VARCHAR(1024) DEFAULT NULL, ADD frontend_runtime_integrity VARCHAR(255) DEFAULT NULL COMMENT \'Subresource integrity hash for the runtime entrypoint\', ADD frontend_runtime_format VARCHAR(16) DEFAULT \'esm\' NOT NULL, DROP frontend_package, DROP frontend_package_version');
 

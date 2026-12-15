@@ -21,9 +21,9 @@ The default is `managed`. Override via the `TPFWB_PLUGIN_INSTALL_MODE` env var o
 
 ## 2. Prerequisites
 
-- Backend: PHP 8.4, Composer 2, Symfony 7.4. Doctrine migrations runnable.
-- Frontend: Node 22, npm 10, host frontend repo cloned.
-- Mobile: optional. Node 22 + Expo CLI + EAS CLI when bundling per profile.
+- Backend: PHP 8.5, Composer 2, Symfony 7.4. Doctrine migrations runnable.
+- Frontend: Node 26, npm 10, host frontend repo cloned.
+- Mobile: optional. Node 26 + Expo CLI + EAS CLI when bundling per profile.
 - Backend env vars:
   - `LOCK_DSN` (default `flock`) — the default lock backend, used by the scheduled-job runner and any unnamed `LockFactory`. `flock` only coordinates processes on a single host, so any multi-process / multi-container / multi-host deployment must point this at a shared backend such as `redis://…`. The bundled Docker stack sets `LOCK_DSN=redis://redis:6379`.
   - `PLUGIN_LOCK_DSN` (default `flock`) — dedicated lock for the plugin lifecycle; same single-host caveat as `LOCK_DSN`, so distributed setups should set it to `redis://…`.
@@ -651,7 +651,7 @@ files/folders/DB rows regardless of source. The full breakdown lives in
 
 | Location                                            | What lands there                                                                                         |
 |-----------------------------------------------------|----------------------------------------------------------------------------------------------------------|
-| `var/plugin-composer/composer.json` + `composer.lock` | Plugin-only Composer root. Auto-managed by `PluginComposerRoot::ensure()` on first install. **Never edit by hand.** |
+| `var/plugin-composer/composer.json` + `composer.lock` | Plugin-only Composer root. Auto-managed by `PluginComposerRoot::ensure()`: seeded on first install, its host blocks (`config.platform`, `provide`, `require.php`) refreshed before every plugin operation. **Never edit by hand.** |
 | `var/plugin-composer/vendor/<package>/`             | `composer require` result for plugin packages. Resolved by a SECONDARY autoloader registered at boot.    |
 | `var/plugins/<id>-<ver>/staging/<random>/`          | `.tpfwbplugin` uploads land here first. Deleted on success; TTL-purged on failure.                          |
 | `var/plugins/<id>-<ver>/installed/`                 | Promoted from staging; canonical artefact location for `.tpfwbplugin` installs.                             |
@@ -731,6 +731,8 @@ The seeded `var/plugin-composer/composer.json` materialises:
   `vendor/composer/installed.json` at the host's resolved version;
 - `config.platform` — the host's PHP version + every loaded `ext-*`.
 
+`ensure()` refreshes these two blocks and `require.php` before every plugin operation, so an upgraded host (new PHP, extension or framework version) is seen by the next install; plugin `require` entries stay (F683).
+
 Plugin packages may declare these in their `require` block normally;
 Composer's solver checks the constraint against the `provide` block
 and never downloads a duplicate vendor tree. Because the secondary
@@ -807,6 +809,8 @@ touched.
 > Do not delete `var/plugin-composer/composer.json`. It carries the
 > host-provided `provide` block + `config.platform` matrix that lets
 > plugin dependencies resolve against the host's framework versions.
+> The host blocks in it are rewritten from the running host on the next
+> plugin operation; deleting the file loses the plugin `require` entries.
 
 ## 14. Archive maintenance CLI
 

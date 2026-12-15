@@ -14,7 +14,7 @@ The application is built with a modular architecture where:
 ## Technical Stack
 
 - **Framework**: Symfony 7.4
-- **PHP**: 8.4+
+- **PHP**: 8.5+
 - **Database**: MySQL 8.0+ with Doctrine ORM 3.6 / DBAL 4.4
 - **API**: RESTful API with JWT authentication
 - **UI Components**: Mantine UI library integration
@@ -107,7 +107,7 @@ Everything below is the **manual developer setup** of this backend repository.
 
 ### System Requirements
 
-- **PHP**: 8.4 or higher (8.5 supported) with `pdo_mysql`, `xml`, `mbstring`,
+- **PHP**: 8.5 or higher with `pdo_mysql`, `xml`, `mbstring`,
   `intl`, `curl`, `zip`, `gd`, `opcache`
 - **Composer**: 2.x
 - **Database**: MySQL 8.0+
@@ -537,7 +537,7 @@ Create Apache virtual host configuration. Create `/etc/apache2/sites-available/_
 
         # Enable PHP-FPM
         <FilesMatch \.php$>
-            SetHandler "proxy:unix:/var/run/php/php8.4-fpm.sock|fcgi://localhost"
+            SetHandler "proxy:unix:/var/run/php/php8.5-fpm.sock|fcgi://localhost"
         </FilesMatch>
 
         # Security headers
@@ -570,7 +570,7 @@ Create Apache virtual host configuration. Create `/etc/apache2/sites-available/_
 
         # Enable PHP-FPM
         <FilesMatch \.php$>
-            SetHandler "proxy:unix:/var/run/php/php8.4-fpm.sock|fcgi://localhost"
+            SetHandler "proxy:unix:/var/run/php/php8.5-fpm.sock|fcgi://localhost"
         </FilesMatch>
     </Directory>
 
@@ -644,7 +644,7 @@ server {
 
     # PHP Configuration
     location ~ \.php$ {
-        fastcgi_pass unix:/var/run/php/php8.4-fpm.sock;
+        fastcgi_pass unix:/var/run/php/php8.5-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         include fastcgi_params;
         fastcgi_read_timeout 300;
@@ -931,11 +931,11 @@ The REST API (envelope, routes, schemas) is documented in-repo:
 #### Production Optimizations
 
 ```bash
-# Enable OPcache (already configured in PHP 8.4)
+# Enable OPcache (already configured in PHP 8.5)
 php -m | grep opcache
 
 # Preload configuration (PHP 7.4+)
-echo "opcache.preload=/var/www/project/config/preload.php" >> /etc/php/8.4/fpm/php.ini
+echo "opcache.preload=/var/www/project/config/preload.php" >> /etc/php/8.5/fpm/php.ini
 
 # Use Redis for sessions (optional)
 composer require symfony/redis-pack
