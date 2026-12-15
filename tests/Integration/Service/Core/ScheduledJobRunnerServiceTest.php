@@ -229,7 +229,7 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         self::assertSame([], $notifier->pending());
     }
 
-    public function testTheChangeNoticesOfAFailedJobAreDropped(): void
+    public function testTheChangeNoticesOfAFailedJobAreSent(): void
     {
         $hub = new MercureTestRecorder();
         $notifier = new ChangeNotifier($hub, new NullLogger());
@@ -248,8 +248,9 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         $result = $runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
 
         self::assertSame(ScheduledJobRunnerRun::STATUS_FAILED, $result->status, 'The runner records the failed run.');
-        self::assertSame([], $notifier->pending(), 'What a failed job queued is dropped (F136/F211).');
-        self::assertCount(0, $hub->getUpdates(), 'Nothing is sent for a job that failed.');
+        self::assertSame([], $notifier->pending(), 'What a failed job queued is sent, not kept (D306).');
+        self::assertCount(1, $hub->getUpdates(), 'The hub received the notice of the failed job.');
+        self::assertSame(['mercure/sync/public'], $hub->getPublishedTopics());
     }
 
     public function testTheNoticesOfTheChecksBeforeTheJobsAreSentAtOnce(): void

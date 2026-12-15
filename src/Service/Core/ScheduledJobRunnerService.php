@@ -162,8 +162,8 @@ class ScheduledJobRunnerService
                     try {
                         $executed = $this->jobExecutor->executeJob((int) $job->getId(), LookupService::TRANSACTION_BY_BY_CRON_JOB);
                     } catch (\Throwable $e) {
-                        // What the job queued for the live-sync hub belongs to this job only (F136/F211).
-                        $this->changeNotifier->reset();
+                        // Queued notices name committed changes only (ChangeNotifier), so they are sent although the job failed (D306), and never carried into the next job.
+                        $this->changeNotifier->flush();
                         throw $e;
                     }
                     // One job, one set of change notices: sent now, never carried into the next job.
