@@ -284,12 +284,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    /**
+     * null only on a new user that is not saved yet.
+     */
     public function getUserType(): ?Lookup
     {
         return $this->userType;
     }
 
-    public function setUserType(?Lookup $userType): self
+    public function setUserType(Lookup $userType): self
     {
         $this->userType = $userType;
         return $this;
