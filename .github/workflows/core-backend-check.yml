@@ -68,10 +68,10 @@ jobs:
       - name: Checkout backend
         uses: actions/checkout@v4
 
-      - name: Set up PHP 8.4
+      - name: Set up PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.5'
           # Match the runtime extension set so PHPStan can reflect the
           # internal functions/classes the code actually uses.
           extensions: ctype, iconv, intl, mbstring, json, pdo, pdo_mysql, redis, sodium
