@@ -367,6 +367,8 @@ class AdminDataController extends AbstractController
             return $this->responseFormatter->formatSuccess(['deleted_column_count' => $result]);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
+        } catch (RequestValidationException $e) {
+            return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {
             return $this->responseFormatter->formatError('failed_delete_columns', Response::HTTP_INTERNAL_SERVER_ERROR, message: 'Failed to delete columns');
         }

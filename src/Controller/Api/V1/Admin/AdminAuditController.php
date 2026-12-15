@@ -43,11 +43,7 @@ class AdminAuditController extends AbstractController
 
             return $this->responseFormatter->formatSuccess($result, 'responses/admin/audit/data_access_logs');
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                'failed_retrieve_audit_logs',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-                message: 'Failed to retrieve audit logs: ' . $e->getMessage(),
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -71,11 +67,7 @@ class AdminAuditController extends AbstractController
 
             return $this->responseFormatter->formatSuccess($auditLog, 'responses/admin/audit/data_access_log');
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                'failed_retrieve_audit_log',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-                message: 'Failed to retrieve audit log: ' . $e->getMessage(),
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 
@@ -92,11 +84,7 @@ class AdminAuditController extends AbstractController
 
             return $this->responseFormatter->formatSuccess($stats, 'responses/admin/audit/data_access_stats');
         } catch (\Exception $e) {
-            return $this->responseFormatter->formatError(
-                'failed_retrieve_audit_statistics',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-                message: 'Failed to retrieve audit statistics: ' . $e->getMessage(),
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 

@@ -458,6 +458,21 @@ final class AdminDataControllerTest extends QaWebTestCase
         self::assertNotContains('qa_field', array_column($this->asList($columns['columns']), 'fieldKey'), 'Deleted column must not reappear.');
     }
 
+    public function testDeleteColumnsWithAnInvalidBodyIs400(): void
+    {
+        $table = $this->dataTables->createTableWithRow('qa_data_delete_cols_invalid', $this->qaUserId())[0];
+
+        $envelope = $this->jsonRequest(
+            'DELETE',
+            self::BASE . '/tables/' . $table->getName() . '/columns',
+            [],
+            $this->loginAsQaAdmin(),
+        );
+
+        $this->assertEnvelope400($envelope);
+        self::assertSame('request_invalid', $envelope['error'] ?? null);
+    }
+
     /**
      * Issue #56: relabeling a column changes ONLY the human label
      * (`display_name`); the immutable `field_key` and the stored cells stay put,
