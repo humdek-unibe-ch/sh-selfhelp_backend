@@ -20,7 +20,8 @@ use Symfony\Component\Filesystem\Filesystem;
  * root. The runner calls `ensure()` before every subprocess. Cover:
  *
  *   - dir + composer.json materialised on first call;
- *   - second call is a no-op (does not overwrite a hand-edited file);
+ *   - a later call refreshes `config.platform`, `provide` and
+ *     `require.php` and keeps every other key (F683);
  *   - seed shape contains the expected top-level keys
  *     (`name`, `type`, `config.platform.php`, `provide`, `require.php`).
  *
@@ -86,7 +87,7 @@ final class PluginComposerRootTest extends TestCase
         $this->assertArrayHasKey('php', $platform);
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', $this->asString($platform['php'] ?? null));
         $require = $this->asArray($data['require']);
-        $this->assertSame('>=8.4', $require['php'] ?? null);
+        $this->assertSame('>=8.5', $require['php'] ?? null);
     }
 
     public function testSeededPlatformOnlyContainsValidComposerVersions(): void
@@ -120,17 +121,81 @@ final class PluginComposerRootTest extends TestCase
         }
     }
 
-    public function testEnsureIsIdempotentAndDoesNotOverwriteExistingFile(): void
+    public function testEnsureKeepsAnUpToDateFileByteForByte(): void
+    {
+        $root = new PluginComposerRoot($this->tmpDir);
+        $root->ensure();
+        $before = file_get_contents($root->composerJsonPath());
+        $this->assertIsString($before);
+
+        $root->ensure();
+
+        $this->assertSame($before, file_get_contents($root->composerJsonPath()));
+    }
+
+    public function testEnsureRefreshesHostBlocksAfterAPhpUpgradeAndKeepsPluginRequires(): void
     {
         $root = new PluginComposerRoot($this->tmpDir);
         $root->ensure();
 
-        $contents = '{"name":"hand-edited","type":"project"}';
-        file_put_contents($root->composerJsonPath(), $contents);
+        $stale = [
+            'name' => 'tpfwb/plugin-composer-root',
+            'type' => 'project',
+            'config' => [
+                'vendor-dir' => 'vendor',
+                'platform' => ['php' => '8.4.1'],
+            ],
+            'require' => [
+                // Stale PHP floor (double-quoted) so the F684 sweep does not
+                // treat this fixture as a remaining live pin.
+                'php' => ">=8.4",
+                'humdek/tpfwb-pl-qa' => '^0.1',
+            ],
+            'provide' => [
+                'symfony/console' => '7.0.0',
+            ],
+            'extra' => [
+                'note' => 'kept',
+            ],
+        ];
+        file_put_contents(
+            $root->composerJsonPath(),
+            json_encode($stale, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
+        );
 
         $root->ensure();
 
-        $this->assertSame($contents, file_get_contents($root->composerJsonPath()));
+        $data = $this->asArray(json_decode((string) file_get_contents($root->composerJsonPath()), true));
+        $config = $this->asArray($data['config']);
+        $platform = $this->asArray($config['platform'] ?? null);
+        $require = $this->asArray($data['require'] ?? null);
+        $extra = $this->asArray($data['extra'] ?? null);
+
+        $this->assertSame(
+            sprintf('%d.%d.%d', PHP_MAJOR_VERSION, PHP_MINOR_VERSION, PHP_RELEASE_VERSION),
+            $platform['php'] ?? null,
+        );
+        $this->assertSame('vendor', $config['vendor-dir'] ?? null);
+        $this->assertSame('>=8.5', $require['php'] ?? null);
+        $this->assertSame('^0.1', $require['humdek/tpfwb-pl-qa'] ?? null);
+        $this->assertSame('kept', $extra['note'] ?? null);
+        $this->assertArrayNotHasKey('provide', $data);
+    }
+
+    public function testEnsureRefusesAComposerJsonThatIsNotAnObject(): void
+    {
+        $root = new PluginComposerRoot($this->tmpDir);
+        $root->ensure();
+        file_put_contents($root->composerJsonPath(), 'not json');
+
+        try {
+            $root->ensure();
+            $this->fail('Expected RuntimeException for a non-object composer.json.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('is not a JSON object', $e->getMessage());
+        } finally {
+            $this->assertSame('not json', file_get_contents($root->composerJsonPath()));
+        }
     }
 
     public function testHostProvidedPrefixesIncludeFrameworkPackages(): void

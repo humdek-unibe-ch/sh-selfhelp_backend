@@ -21,8 +21,12 @@ namespace App\Plugin\PackageManager;
  * boot — see {@see PluginAutoloaderRegistry} and the boot snippets in
  * `public/index.php`.
  *
- * `ensure()` is idempotent and creates the dir + seeded `composer.json`
- * the first time it is called. The seed materialises:
+ * `ensure()` creates the dir + seeded `composer.json` the first time
+ * it is called and, on every later call, refreshes the three blocks
+ * taken from the host (`config.platform`, `provide`, `require.php`),
+ * so a host upgrade (new PHP, extension or framework version) reaches
+ * the plugin root; plugin `require` entries and every other key stay
+ * (F683). The seed materialises:
  *
  *   - `provide` for every host-provided package family
  *     (`symfony/*`, `doctrine/*`, `psr/*`, plus optional shared
@@ -56,6 +60,8 @@ final class PluginComposerRoot
         'psr/',
     ];
 
+    private const PHP_FLOOR = '>=8.5';
+
     public function __construct(
         private readonly string $projectDir,
     ) {
@@ -84,10 +90,11 @@ final class PluginComposerRoot
     }
 
     /**
-     * Idempotent. Creates the plugin Composer root + seeded
-     * `composer.json` if they do not exist yet. Safe to call before
-     * every `composer require` so a missing root never breaks an
-     * install.
+     * Creates the plugin Composer root + seeded `composer.json` if
+     * missing; on every later call refreshes `config.platform`,
+     * `provide` and `require.php` from the host so a host upgrade
+     * reaches the plugin root (F683). Safe to call before every
+     * `composer require`.
      */
     public function ensure(): void
     {
@@ -102,22 +109,78 @@ final class PluginComposerRoot
         }
 
         $composerJson = $this->composerJsonPath();
-        if (is_file($composerJson)) {
+        if (!is_file($composerJson)) {
+            $this->writeComposerJson($composerJson, $this->buildSeedComposerJson());
             return;
         }
+        $current = $this->readComposerJson($composerJson);
+        $refreshed = $this->withHostBlocks($current);
+        if ($refreshed === $current) {
+            return;
+        }
+        $this->writeComposerJson($composerJson, $refreshed);
+    }
 
-        $seed = $this->buildSeedComposerJson();
+    /**
+     * @return array<mixed>
+     */
+    private function readComposerJson(string $path): array
+    {
+        $raw = @file_get_contents($path);
+        if ($raw === false) {
+            throw new \RuntimeException(sprintf(
+                'Failed to read plugin composer.json at "%s".',
+                $path
+            ));
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            throw new \RuntimeException(sprintf(
+                'Plugin composer.json at "%s" is not a JSON object.',
+                $path
+            ));
+        }
+        return $decoded;
+    }
+
+    /**
+     * @param array<mixed> $current
+     *
+     * @return array<mixed>
+     */
+    private function withHostBlocks(array $current): array
+    {
+        $config = is_array($current['config'] ?? null) ? $current['config'] : [];
+        $config['platform'] = $this->collectHostPlatform();
+        $current['config'] = $config;
+        $require = is_array($current['require'] ?? null) ? $current['require'] : [];
+        $require['php'] = self::PHP_FLOOR;
+        $current['require'] = $require;
+        $provide = $this->collectHostProvidedPackages();
+        if ($provide === []) {
+            unset($current['provide']);
+        } else {
+            $current['provide'] = $provide;
+        }
+        return $current;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private function writeComposerJson(string $path, array $data): void
+    {
         $contents = json_encode(
-            $seed,
+            $data,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         );
         if ($contents === false) {
             throw new \RuntimeException('Failed to JSON-encode plugin composer.json seed.');
         }
-        if (file_put_contents($composerJson, $contents . "\n", LOCK_EX) === false) {
+        if (file_put_contents($path, $contents . "\n", LOCK_EX) === false) {
             throw new \RuntimeException(sprintf(
                 'Failed to write plugin composer.json at "%s".',
-                $composerJson
+                $path
             ));
         }
     }
@@ -142,7 +205,7 @@ final class PluginComposerRoot
                 'platform' => $platform,
             ],
             'require' => [
-                'php' => '>=8.4',
+                'php' => self::PHP_FLOOR,
             ],
             'minimum-stability' => 'stable',
             'prefer-stable' => true,
