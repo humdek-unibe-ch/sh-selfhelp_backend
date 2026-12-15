@@ -34,6 +34,9 @@ class SectionTreeProcessor extends BaseService
      */
     private const ROW_TEMPLATE_RESERVED_SCOPES = ['system', 'globals', 'route', 'route_requirements', '_index'];
 
+    /** Keys kept only when a section has `debug` on; otherwise stripped from the page payload (F11, F102). */
+    private const DEBUG_ONLY_KEYS = ['retrieved_data', 'condition', 'condition_debug', 'data_config'];
+
     public function __construct(
         private readonly SectionUtilityService $sectionUtilityService,
         private readonly DataService $dataService,
@@ -190,15 +193,10 @@ class SectionTreeProcessor extends BaseService
                     }
                 }
 
-                // Step 9: `retrieved_data` is internal scaffolding for the
-                // interpolation pass that just ran on this section. Once we're
-                // here every `{{var}}` in `content`/`css`/etc has been
-                // substituted, so the field has no FE consumer (verified by
-                // ripgrep against `tpfwb-frontend/src` — zero hits) and
-                // payload bloat is real for list widgets that load hundreds of
-                // rows. Keep it only for sections that explicitly opt into
-                // debug mode so the admin inspector can still show the data
-                // that drove the render.
+                // Step 9: drop server-only scaffolding (`retrieved_data`,
+                // `condition`, `condition_debug`, `data_config`) unless this
+                // section has `debug` on. Clients draw the finished tree; only
+                // the admin inspector needs those keys (F11, F102, D41).
                 $this->cleanupInternalSectionScaffolding($section);
 
                 $processedSections[] = $section;
@@ -362,16 +360,18 @@ class SectionTreeProcessor extends BaseService
 
     /**
      * Drop backend-only fields from a section before it ships in the API
-     * response. Currently this only removes `retrieved_data` from sections
-     * whose `debug` flag is not `true` — see Step 9 above for context.
+     * response: `retrieved_data`, `condition`, `condition_debug` and
+     * `data_config` stay only when `debug` is on — see Step 9 above.
      *
      * @param array<string, mixed> $section Section reference (mutated in place).
      */
     private function cleanupInternalSectionScaffolding(array &$section): void
     {
-        $debugEnabled = !empty($section['debug']);
-        if (!$debugEnabled && array_key_exists('retrieved_data', $section)) {
-            unset($section['retrieved_data']);
+        if (!empty($section['debug'])) {
+            return;
+        }
+        foreach (self::DEBUG_ONLY_KEYS as $key) {
+            unset($section[$key]);
         }
     }
 

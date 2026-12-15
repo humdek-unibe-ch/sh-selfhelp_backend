@@ -22,11 +22,11 @@
         },
         "condition": {
             "type": ["string", "null"],
-            "description": "CSS condition/classes for the section"
+            "description": "The JSON Logic condition of the section. Only sent for a section with debug on."
         },
         "condition_debug": {
             "type": "object",
-            "description": "Debug information for conditional sections",
+            "description": "How the server evaluated the condition. Only sent for a section with debug on.",
             "properties": {
                 "result": {
                     "type": "boolean",
@@ -65,7 +65,7 @@
         },
         "data_config": {
             "type": ["array", "null"],
-            "description": "The parsed data configuration of the section: a list of configuration objects, or null when the section has none.",
+            "description": "The parsed data configuration of the section: a list of configuration objects, or null when the section has none. Only sent for a section with debug on.",
             "items": {
                 "type": "object"
             }
