@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- One-record mode, CSV export, language preview and `text_length` on `data-view` / `entry-form-list`; loop table shape with text columns (`Version20261216080000`)
+- One reader for `own_entries_only` (`OwnEntriesSetting`): off only for `0`, `false`, `no`, `off` (F504)
+- A page the caller may not see answers 404 on both `/pages/by-keyword/` and `/pages/resolve` (F487)
+- Page payload drops `condition`, `condition_debug`, `data_config` and `retrieved_data` unless the section has `debug` on (F11, F102)
+- Malformed request parameters and analytics/audit/page catch blocks answer 4xx or a generic 500 without exception text (F256, F278); a missing or non-JSON `plugin.json` is 422 without a path (F625)
+- A background job that fails still sends the change notices of what it already saved (D306)
 - PHP 8.5 and Node 26 everywhere (D294)
 - PHP 8.5 deprecations removed (F158)
 - The plugin Composer root (`var/plugin-composer/composer.json`) refreshes `config.platform`, `provide` and `require.php` from the host before every plugin operation, so plugins install after a PHP upgrade (F683)
