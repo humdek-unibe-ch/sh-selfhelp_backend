@@ -147,6 +147,39 @@ final class OptionLabelHydrator
     }
 
     /**
+     * The fields of a form table whose stored values are option codes (never shortened in a list).
+     *
+     * @return list<string> input names and immutable field keys
+     */
+    public function optionFields(string $tableName): array
+    {
+        if (!ctype_digit($tableName)) {
+            return [];
+        }
+
+        $ownerSectionId = (int) ltrim($tableName, '0');
+        if ($ownerSectionId <= 0) {
+            return [];
+        }
+
+        $fieldDefinitions = $this->resolveFieldDefinitions($ownerSectionId, 1);
+        if ($fieldDefinitions === []) {
+            return [];
+        }
+
+        $fields = [];
+        $nameToFieldKey = $this->formFieldKeyResolver->getNameToFieldKey($tableName);
+        foreach (array_keys($fieldDefinitions) as $fieldName) {
+            $fields[] = $fieldName;
+            if (isset($nameToFieldKey[$fieldName])) {
+                $fields[] = $nameToFieldKey[$fieldName];
+            }
+        }
+
+        return array_values(array_unique($fields));
+    }
+
+    /**
      * @return array<string, array{labels: array<string, string>, multiple: bool}>
      */
     private function resolveFieldDefinitions(int $ownerSectionId, int $languageId): array

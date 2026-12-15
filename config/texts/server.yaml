@@ -572,6 +572,14 @@ texts:
     required_placeholders: []
     defaults:
       en-GB: "The version of the entry you are changing is required (expected_version)."
+  - key: server.form_list.export_disabled
+    format: text
+    audience: server
+    group: form_list
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "This list does not offer an export."
   - key: server.form_list.field_not_restorable
     format: text
     audience: server

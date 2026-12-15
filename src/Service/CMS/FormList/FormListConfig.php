@@ -27,6 +27,11 @@ final readonly class FormListConfig
     public const LAYOUT_CUSTOM = 'custom';
     public const LAYOUTS = [self::LAYOUT_TABLE, self::LAYOUT_CARDS, self::LAYOUT_CUSTOM];
 
+    /** What a data view shows: many records, or one from the page address. */
+    public const VIEW_LIST = 'list';
+    public const VIEW_RECORD = 'record';
+    public const VIEW_MODES = [self::VIEW_LIST, self::VIEW_RECORD];
+
     /** Longest value of `list_row_css`. */
     public const MAX_ROW_CSS = 300;
 
@@ -37,10 +42,14 @@ final readonly class FormListConfig
     /** Name of a list in the URL: `<key>.page`, `<key>.q`, ... */
     public const KEY_PATTERN = '/^[a-z][a-z0-9_]{0,31}$/';
 
+    /** Route parameter that holds the record id in one-record mode. */
+    public const LOAD_RECORD_FROM_PATTERN = '/^[a-z][a-z0-9_]*$/';
+
     public const MAX_COLUMNS = 30;
     public const MAX_CONTROLS = 12;
     public const MAX_QUICK_ACTIONS = 8;
     public const MAX_CHOICES = 50;
+    public const MAX_TEXT_LENGTH = 100000;
 
     /** The label fields of the styles; their values are translatable. */
     public const LABEL_FIELDS = [
@@ -48,6 +57,8 @@ final readonly class FormListConfig
         'empty' => 'label_empty',
         'search' => 'label_search',
         'confirm_delete' => 'label_confirm_delete',
+        'not_found' => 'label_not_found',
+        'export' => 'label_export',
     ];
 
     private const COMMON_DEFAULTS = [
@@ -61,6 +72,10 @@ final readonly class FormListConfig
         'list_fixed_filter' => '{"mode":"and","children":[]}',
         'label_empty' => 'No entries yet.',
         'label_search' => 'Search',
+        'allow_export' => '0',
+        'label_export' => 'Export CSV',
+        'show_language_preview' => '0',
+        'text_length' => '0',
     ];
 
     private const LIST_DEFAULTS = [
@@ -80,6 +95,9 @@ final readonly class FormListConfig
         'detail_url' => '',
         'list_row_css' => '',
         'label_empty' => 'Nothing to show yet.',
+        'view_mode' => self::VIEW_LIST,
+        'load_record_from' => 'record_id',
+        'label_not_found' => 'This entry is not available.',
     ];
 
     /**
@@ -96,6 +114,11 @@ final readonly class FormListConfig
      * @param string|null $detailUrl a data-view's link per record, with the `{record_id}` placeholder
      * @param array<string, string> $labels keyed by {@see self::LABEL_FIELDS} keys, in the visitor's language
      * @param string $rowCss the classes of the element that holds the records of a custom layout (web only)
+     * @param string $viewMode {@see self::VIEW_LIST} or {@see self::VIEW_RECORD}
+     * @param string $loadRecordFrom route parameter that holds the record id in one-record mode
+     * @param bool $allowExport the list offers a CSV download of what the visitor sees
+     * @param bool $showLanguagePreview the list offers a language choice for preview
+     * @param int $textLength characters of each text column in list rows; 0 = complete
      */
     public function __construct(
         public int $sectionId,
@@ -118,6 +141,11 @@ final readonly class FormListConfig
         public ?string $detailUrl,
         public array $labels,
         public string $rowCss = '',
+        public string $viewMode = self::VIEW_LIST,
+        public string $loadRecordFrom = '',
+        public bool $allowExport = false,
+        public bool $showLanguagePreview = false,
+        public int $textLength = 0,
     ) {
     }
 
@@ -165,7 +193,18 @@ final readonly class FormListConfig
             $this->detailUrl,
             $this->labels,
             $this->rowCss,
+            $this->viewMode,
+            $this->loadRecordFrom,
+            $this->allowExport,
+            $this->showLanguagePreview,
+            $this->textLength,
         );
+    }
+
+    /** A data view that shows one record from the page address. */
+    public function showsOneRecord(): bool
+    {
+        return $this->viewMode === self::VIEW_RECORD;
     }
 
     /** A data view whose records are drawn from the sections placed inside it. */

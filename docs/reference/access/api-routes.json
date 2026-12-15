@@ -3426,6 +3426,15 @@
       "permissions": []
     },
     {
+      "name": "form_list_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/lists/{section_id}/export",
+      "is_public": true,
+      "permissions": []
+    },
+    {
       "name": "form_list_quick_action",
       "methods": [
         "POST"

@@ -321,4 +321,62 @@ final class FormListStateTest extends QaWebTestCase
         $after = $this->assertEnvelopeSuccess($this->state($page, $view));
         self::assertSame(16, $this->at($after, 'pagination')['total']);
     }
+
+    /**
+     * @return iterable<string, array{0: int}>
+     */
+    public static function textLengths(): iterable
+    {
+        yield 'complete' => [0];
+        yield 'short' => [50];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('textLengths')]
+    public function testTheAuthorDecidesHowMuchTextAListShows(int $textLength): void
+    {
+        $long = mb_substr(str_repeat('alpha ', 4000), 0, 20000);
+        self::assertSame(20000, mb_strlen($long));
+        $html = '<b>' . str_repeat('tag ', 40) . '</b>';
+
+        [$page, $view] = $this->dataView('qa_lv_len_' . $textLength, [
+            'text_length' => (string) $textLength,
+            'page_size' => '5',
+            'list_columns' => json_encode([
+                ['field' => 'title', 'label' => 'Title', 'sortable' => true, 'searchable' => true],
+                ['field' => 'city', 'label' => 'City', 'sortable' => true, 'searchable' => true],
+                ['field' => 'note', 'label' => 'Note', 'sortable' => false, 'searchable' => false],
+            ], JSON_THROW_ON_ERROR),
+            'list_fixed_filter' => '{"mode":"and","children":[]}',
+        ]);
+        $tableId = $this->tableIdByName('qa_lv_len_' . $textLength . '_table');
+        $this->db->executeStatement('DELETE FROM data_rows WHERE id_data_tables = :t', ['t' => $tableId]);
+        $recordId = $this->grid->row($tableId, null, [
+            'title' => $long,
+            'city' => 'Bern',
+            'seats' => '1',
+            'starts' => '2026-01-01',
+            'published' => '1',
+            'note' => $html,
+        ]);
+        $this->pages->invalidatePageScopedCaches();
+
+        $list = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
+        $row = $this->listOf($list, 'rows')[0];
+        $values = $this->at($row, 'values');
+        $title = self::asString($values['title'] ?? null);
+        $note = self::asString($values['note'] ?? null);
+        if ($textLength === 0) {
+            self::assertSame(20000, mb_strlen($title));
+            self::assertStringContainsString('<', $note);
+        } else {
+            self::assertLessThanOrEqual($textLength + 1, mb_strlen($title));
+            self::assertStringEndsWith('…', $title);
+            self::assertStringNotContainsString('<', $note);
+            self::assertStringEndsWith('…', $note);
+        }
+
+        $open = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&list.record=' . $recordId));
+        $selected = $this->at($open, 'selected');
+        self::assertSame(20000, mb_strlen(self::asString($this->at($selected, 'values')['title'] ?? null)), 'An opened entry is always complete.');
+    }
 }

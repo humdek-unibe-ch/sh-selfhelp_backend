@@ -117,10 +117,26 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
         }
     }
 
+    public function testLanguagePreviewStaysOnEntryTableAfterTheListLinksWereAdded(): void
+    {
+        $fieldId = $this->db->fetchOne(
+            "SELECT id FROM fields WHERE name = 'show_language_preview' AND id_plugins IS NULL",
+        );
+        self::assertNotFalse($fieldId, 'The field show_language_preview exists (never deleted by Version20261216080000).');
+        $link = $this->db->fetchOne(
+            "SELECT 1 FROM rel_fields_styles rfs"
+            . ' JOIN styles s ON s.id = rfs.id_styles'
+            . ' JOIN fields f ON f.id = rfs.id_fields'
+            . " WHERE s.name = 'entry-table' AND f.name = 'show_language_preview' AND f.id_plugins IS NULL",
+        );
+        self::assertSame(1, self::coerceInt($link), 'entry-table keeps show_language_preview (P3-A8).');
+    }
+
     public function testEveryRouteOfTheListsIsRegisteredWithItsPathAndMethod(): void
     {
         $expected = [
             'form_list_state' => ['/lists/{section_id}/state', 'GET'],
+            'form_list_export' => ['/lists/{section_id}/export', 'GET'],
             'form_list_quick_action' => ['/lists/{section_id}/records/{record_id}/actions/{action_id}', 'POST'],
             'form_list_history' => ['/lists/{section_id}/records/{record_id}/history', 'GET'],
             'form_list_version' => ['/lists/{section_id}/records/{record_id}/versions/{version}', 'GET'],

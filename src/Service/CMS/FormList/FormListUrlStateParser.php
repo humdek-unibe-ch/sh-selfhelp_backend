@@ -39,6 +39,11 @@ final class FormListUrlStateParser
      */
     public function parse(string $queryString, FormListConfig $config): FormListUrlState
     {
+        if ($config->showsOneRecord()) {
+            // One-record mode ignores list URL parameters; the record comes from the page address.
+            return new FormListUrlState(1, null, [], [], null, null);
+        }
+
         $prefix = $config->key . '.';
         $own = [];
         foreach (explode('&', $queryString) as $pair) {

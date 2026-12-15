@@ -357,6 +357,21 @@ final class FormListConfigReaderTest extends TestCase
         self::assertSame('', $config->columns[2]->label, 'A column with no text along the chain has an empty label: the column\'s own label is used.');
     }
 
+    public function testRecordModeNeedsAPartOfTheAddress(): void
+    {
+        $this->assertRejected(
+            [
+                'data_table' => '1',
+                'list_columns' => '[{"field":"title"}]',
+                'view_mode' => 'record',
+                'load_record_from' => 'Record Id',
+            ],
+            'load_record_from',
+            'part of the address',
+            StyleNames::STYLE_DATA_VIEW,
+        );
+    }
+
     // -- helpers ----------------------------------------------------------------
 
     /**
