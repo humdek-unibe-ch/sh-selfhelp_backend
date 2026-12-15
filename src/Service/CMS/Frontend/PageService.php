@@ -245,6 +245,8 @@ class PageService extends BaseService
             $this->throwNotFound('Page not found');
         }
 
+        $this->assertPageVisible($page, $mode);
+
         return $this->resolvePageResponse($page, (int) $page->getId(), $languageId, $preview, $mode);
     }
 
@@ -282,21 +284,7 @@ class PageService extends BaseService
         $routeParams = $resolved['route_params'];
         $routeRequirements = $resolved['route_requirements'];
 
-        // Existence-leak guard (issue #30): a page-ACL denial is remapped to
-        // 404 whether or not the caller asked for a preview, so an unseen
-        // page cannot be told from a missing one by adding `preview=true`.
-        // The preview gate runs afterwards inside resolvePageResponse and
-        // keeps its own 401 (guest) / 403 (no edit rights) on a page the
-        // caller can already see.
-        try {
-            $this->assertPageAccessForMode($page, $mode);
-            $this->assertPageReadable($page);
-        } catch (\App\Exception\ServiceException $e) {
-            if ($e->getCode() === \Symfony\Component\HttpFoundation\Response::HTTP_FORBIDDEN) {
-                $this->throwNotFound('Page not found');
-            }
-            throw $e;
-        }
+        $this->assertPageVisible($page, $mode);
 
         $response = $this->resolvePageResponse(
             $page,
@@ -376,7 +364,7 @@ class PageService extends BaseService
      * - `$mode` is always checked; there is no skip path.
      *
      * Preview enforcement:
-     * - Readability is decided first (same 404/403 as without `preview`).
+     * - Readability is decided first (same 404 as without `preview`).
      * - `preview=true` then serves the unpublished draft only to a caller who
      *   may edit the page (`admin.page.update` plus the update grant; admin
      *   passes). Guests get 401; everyone else without those rights gets 403.
@@ -494,6 +482,26 @@ class PageService extends BaseService
             'depends_on' => $dependsOn,
             'valid_until' => $validUntil === null ? null : gmdate('Y-m-d\TH:i:s\Z', $validUntil),
         ];
+    }
+
+    /**
+     * Existence-leak guard (issue #30 / F487): a page-ACL or platform denial is
+     * remapped to 404 whether or not the caller asked for a preview, so an unseen
+     * page cannot be told from a missing one by adding `preview=true`.
+     * The preview gate runs afterwards inside resolvePageResponse and keeps its
+     * own 401 (guest) / 403 (no edit rights) on a page the caller can already see.
+     */
+    private function assertPageVisible(\App\Entity\Page $page, string $mode): void
+    {
+        try {
+            $this->assertPageAccessForMode($page, $mode);
+            $this->assertPageReadable($page);
+        } catch (\App\Exception\ServiceException $e) {
+            if ($e->getCode() === \Symfony\Component\HttpFoundation\Response::HTTP_FORBIDDEN) {
+                $this->throwNotFound('Page not found');
+            }
+            throw $e;
+        }
     }
 
     /**

@@ -126,14 +126,14 @@ final class PublicPageRenderingWorkflowTest extends QaWebTestCase
 
     public function testSubjectUserWithoutGrantIsForbidden(): void
     {
-        // Same page graph but no ACL grant -> the public API denies the read.
+        // Same page graph but no ACL grant -> the public API answers 404.
         $page = $this->pages->createPage('qa_public_render_denied', openAccess: false);
         $section = $this->pages->createSection('qa_render_denied_s', 'form-record');
         $this->pages->linkSectionToPage($page, $section, 10);
 
         $envelope = $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/qa_public_render_denied', null, $this->loginAsQaUser());
 
-        self::assertSame(Response::HTTP_FORBIDDEN, $envelope['status'] ?? null, 'No ACL grant must be forbidden.');
+        self::assertSame(Response::HTTP_NOT_FOUND, $envelope['status'] ?? null, 'No ACL grant must answer 404 (F487).');
     }
 
     /**
@@ -143,7 +143,7 @@ final class PublicPageRenderingWorkflowTest extends QaWebTestCase
      * group only. Before the fix the guest fallback resolved to user id 1 (the
      * admin account) — a member of that group — so `get_user_acl` returned the
      * group grant and leaked the page (200). The guest sentinel (id 0) is in no
-     * group, so branch 1 of `get_user_acl` is empty and the read is forbidden.
+     * group, so branch 1 of `get_user_acl` is empty and the read answers 404.
      * A fresh install seeds no admin group, so the test builds its own group.
      */
     public function testAnonymousVisitorCannotInheritTheAclOfUserOnesGroup(): void
@@ -156,9 +156,9 @@ final class PublicPageRenderingWorkflowTest extends QaWebTestCase
         $envelope = $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/qa_public_render_anon_admin');
 
         self::assertSame(
-            Response::HTTP_FORBIDDEN,
+            Response::HTTP_NOT_FOUND,
             $envelope['status'] ?? null,
-            'Anonymous callers must not inherit the ACL of the groups of user id 1.',
+            'Anonymous callers must not inherit the ACL of the groups of user id 1 (404, F487).',
         );
     }
 

@@ -89,7 +89,7 @@ final class PagePreviewExistenceTest extends QaWebTestCase
                 $without = $this->statusOf('GET', $uri, $user);
                 $with = $this->statusOf('GET', $uri . (str_contains($uri, '?') ? '&' : '?') . 'preview=true', $user);
                 self::assertSame($without, $with, 'Ordinary unseen ' . $label . ' with preview must match without preview');
-                self::assertContains($without, [403, 404], 'Ordinary unseen ' . $label . ' is refused');
+                self::assertSame(404, $without, 'Ordinary unseen ' . $label . ' answers 404');
             }
         } finally {
             $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $cmsId), null, $admin);
