@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * Schema fixes of task `2026-12-11-database-fixes` part 1: one collation (D269), no cascading catalogue keys (F650),
  * no stored routines (D270), and a foreign key on the record owner (rule 2.11).
+ * Every table is InnoDB, and the connection makes a table without an engine clause InnoDB (D302, F685).
  */
 #[Group('integration')]
 final class SchemaCharsetTest extends QaKernelTestCase
@@ -78,6 +79,21 @@ final class SchemaCharsetTest extends QaKernelTestCase
         // MySQL stores RESTRICT as NO ACTION in information_schema for InnoDB.
         self::assertContains($row['delete_rule'], ['RESTRICT', 'NO ACTION']);
         self::assertSame('users', $row['referenced_table_name']);
+    }
+
+    public function testEveryTableIsInnoDb(): void
+    {
+        $tables = $this->connection()->fetchFirstColumn(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() "
+            . "AND table_type = 'BASE TABLE' AND engine <> 'InnoDB' ORDER BY table_name"
+        );
+        self::assertSame([], $tables, 'Every table is InnoDB (D302, F685): MyISAM drops foreign keys without a word.');
+    }
+
+    public function testTheConnectionCreatesInnoDbTablesOnAnyServer(): void
+    {
+        // The connection's init command sets it (doctrine.yaml, D302), whatever the server's default is.
+        self::assertSame('InnoDB', $this->connection()->fetchOne('SELECT @@SESSION.default_storage_engine'));
     }
 
     public function testNoStoredRoutines(): void

@@ -109,7 +109,7 @@ final class Version20261209075307 extends AbstractMigration
               INDEX idx_texts_id_languages (id_languages),
               UNIQUE INDEX uq_texts_owner_key_language (owner_kind, owner_id, text_key, id_languages),
               PRIMARY KEY (id)
-            ) DEFAULT CHARACTER SET utf8mb4
+            ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
         SQL);
         $this->addSql(<<<'SQL'
             CREATE TABLE section_properties (
@@ -118,7 +118,7 @@ final class Version20261209075307 extends AbstractMigration
               id_fields INT NOT NULL,
               INDEX idx_section_properties_id_fields (id_fields),
               PRIMARY KEY (id_sections, id_fields)
-            ) DEFAULT CHARACTER SET utf8mb4
+            ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
         SQL);
         $this->addSql(<<<'SQL'
             CREATE TABLE page_properties (
@@ -127,7 +127,7 @@ final class Version20261209075307 extends AbstractMigration
               id_fields INT NOT NULL,
               INDEX idx_page_properties_id_fields (id_fields),
               PRIMARY KEY (id_pages, id_fields)
-            ) DEFAULT CHARACTER SET utf8mb4
+            ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
         SQL);
 
         // --- Fields: display becomes translatable; the five settings become fields ---------------------------------
@@ -316,7 +316,7 @@ final class Version20261209075307 extends AbstractMigration
               INDEX idx_sections_fields_translation_id_fields (id_fields),
               INDEX idx_sections_fields_translation_id_languages (id_languages),
               PRIMARY KEY (id_sections, id_fields, id_languages)
-            ) DEFAULT CHARACTER SET utf8mb3
+            ) DEFAULT CHARACTER SET utf8mb3 ENGINE = InnoDB
         SQL);
         $this->addSql(<<<'SQL'
             CREATE TABLE pages_fields_translation (
@@ -327,7 +327,7 @@ final class Version20261209075307 extends AbstractMigration
               INDEX idx_pages_fields_translation_id_fields (id_fields),
               INDEX idx_pages_fields_translation_id_languages (id_languages),
               PRIMARY KEY (id_pages, id_fields, id_languages)
-            ) DEFAULT CHARACTER SET utf8mb3
+            ) DEFAULT CHARACTER SET utf8mb3 ENGINE = InnoDB
         SQL);
         $this->addSql('ALTER TABLE sections_fields_translation ADD CONSTRAINT fk_sections_fields_translation_id_sections FOREIGN KEY (id_sections) REFERENCES sections (id) ON DELETE CASCADE');
         $this->addSql('ALTER TABLE sections_fields_translation ADD CONSTRAINT fk_sections_fields_translation_id_fields FOREIGN KEY (id_fields) REFERENCES fields (id) ON DELETE CASCADE');
