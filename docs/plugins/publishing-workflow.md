@@ -72,7 +72,7 @@ tpfwb-pl-<plugin-id>/
 Every script under `scripts/` is a single cross-platform Node `.mjs`
 file. There are **no** `.ps1` / `.sh` wrappers — PowerShell, Git
 Bash, WSL, macOS, and Linux all run the same code path. Each script
-auto-loads `<plugin-root>/.env` via Node 22's `process.loadEnvFile`,
+auto-loads `<plugin-root>/.env` via Node's `process.loadEnvFile`,
 so the signing key + admin token + host paths can live next to
 `plugin.json` instead of being exported in every shell. Real
 `process.env` values always win over `.env`, which keeps CI secrets
