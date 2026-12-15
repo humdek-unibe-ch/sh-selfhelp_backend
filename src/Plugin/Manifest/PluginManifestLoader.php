@@ -34,10 +34,18 @@ final class PluginManifestLoader
     ) {
     }
 
+    /**
+     * @throws ServiceException 422 plugin_manifest_invalid
+     */
     public function loadFromFile(string $path): PluginManifest
     {
         if (!is_file($path)) {
-            throw new \RuntimeException(sprintf('plugin.json not found at "%s".', $path));
+            throw ServiceException::withText(
+                self::ERROR_INVALID,
+                'plugin.json not found.',
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                ['errors' => ['plugin.json not found.']],
+            );
         }
         $raw = file_get_contents($path);
         if ($raw === false) {
@@ -45,7 +53,12 @@ final class PluginManifestLoader
         }
         $data = json_decode($raw, true);
         if (!is_array($data)) {
-            throw new \RuntimeException(sprintf('plugin.json at "%s" is not a JSON object.', $path));
+            throw ServiceException::withText(
+                self::ERROR_INVALID,
+                'plugin.json is not a JSON object.',
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+                ['errors' => ['plugin.json is not a JSON object.']],
+            );
         }
         $assoc = [];
         foreach ($data as $key => $value) {

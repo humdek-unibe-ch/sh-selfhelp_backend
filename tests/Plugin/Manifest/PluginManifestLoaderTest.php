@@ -131,4 +131,42 @@ final class PluginManifestLoaderTest extends TestCase
             self::assertStringContainsString('backendBundle', $e->displayText());
         }
     }
+
+    public function testAMissingFileIs422WithoutItsPath(): void
+    {
+        $folder = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'qa_plugin_missing_' . bin2hex(random_bytes(4));
+        self::assertTrue(mkdir($folder));
+        $path = $folder . DIRECTORY_SEPARATOR . 'plugin.json';
+
+        try {
+            $this->loader->loadFromFile($path);
+            self::fail('A missing plugin.json must be refused.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+            self::assertStringNotContainsString($folder, (string) $e->getText());
+        } finally {
+            @rmdir($folder);
+        }
+    }
+
+    public function testAFileThatIsNotJsonIs422(): void
+    {
+        $folder = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'qa_plugin_badjson_' . bin2hex(random_bytes(4));
+        self::assertTrue(mkdir($folder));
+        $path = $folder . DIRECTORY_SEPARATOR . 'plugin.json';
+        file_put_contents($path, 'not json');
+
+        try {
+            $this->loader->loadFromFile($path);
+            self::fail('A non-JSON plugin.json must be refused.');
+        } catch (ServiceException $e) {
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $e->getCode());
+            self::assertSame(PluginManifestLoader::ERROR_INVALID, $e->getMessage());
+            self::assertStringNotContainsString($folder, (string) $e->getText());
+        } finally {
+            @unlink($path);
+            @rmdir($folder);
+        }
+    }
 }
