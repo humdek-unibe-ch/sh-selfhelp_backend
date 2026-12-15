@@ -7,5 +7,5 @@
     },
     "minimumDirectUpgradeFrom": "0.1.0",
     "pluginApiVersion": "0.1.0",
-    "php": "8.4"
+    "php": "8.5"
 }
