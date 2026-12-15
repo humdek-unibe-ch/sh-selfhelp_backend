@@ -8,6 +8,7 @@
 namespace App\Service\CMS\Frontend;
 
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\Common\OwnEntriesSetting;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
@@ -169,8 +170,7 @@ class PageRenderCache extends BaseService
 
                     // own_entries_only defaults to true (mirrors applySectionData):
                     // own-records render is user-scoped, otherwise it is global.
-                    $ownEntriesOnly = !isset($fields['own_entries_only']['content'])
-                        || $this->asString($fields['own_entries_only']['content']) !== '0';
+                    $ownEntriesOnly = OwnEntriesSetting::isOnIn($fields);
 
                     $this->registerDataTableDependency($dataTableConfigs, $dataTableId, $ownEntriesOnly);
                 }
@@ -180,8 +180,7 @@ class PageRenderCache extends BaseService
                     // entry-record-form that names no table does the same on its own table.
                     $ownTableFields = $entryTableProperties[$formSectionId] ?? [];
                     $ownEntriesOnly = $style === StyleNames::STYLE_FORM_RECORD
-                        || !isset($ownTableFields['own_entries_only']['content'])
-                        || $this->asString($ownTableFields['own_entries_only']['content']) !== '0';
+                        || OwnEntriesSetting::isOnIn($ownTableFields);
                     try {
                         $ownTable = $this->dataService->getDataTableByName((string) $formSectionId);
                     } catch (\Exception) {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Service\Sync;
 
+use App\Service\CMS\Common\OwnEntriesSetting;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\Effective\EffectivePage;
 use Doctrine\DBAL\ArrayParameterType;
@@ -133,7 +134,7 @@ final class PageTableScanner implements ResetInterface
             return $style !== StyleNames::STYLE_DATA_VIEW;
         }
 
-        return in_array($text, ['1', 'true', 'yes', 'on'], true);
+        return OwnEntriesSetting::isOn($text);
     }
 
     /**

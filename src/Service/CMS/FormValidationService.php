@@ -11,6 +11,7 @@ namespace App\Service\CMS;
 use App\Exception\ServiceException;
 use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
+use App\Service\CMS\Common\OwnEntriesSetting;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\Effective\EffectiveFormFactory;
 use App\Service\CMS\Effective\EffectivePage;
@@ -341,7 +342,7 @@ class FormValidationService extends BaseService
         $stored = $effective->rawFields($sectionId)['own_entries_only'] ?? [];
         $content = $stored[PropertyStore::NO_LANGUAGE] ?? null;
 
-        return ($content ?? '1') === '1';
+        return OwnEntriesSetting::isOn($content);
     }
 
     /**

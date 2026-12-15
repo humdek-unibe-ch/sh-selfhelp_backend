@@ -12,6 +12,7 @@ namespace App\Service\CMS\Admin;
 use App\Entity\DataTable;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\DataTableFilterService;
+use App\Service\CMS\Common\OwnEntriesSetting;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryException;
@@ -67,7 +68,7 @@ final class DataQueryPreviewService
         $dataTableId = $this->resolveInt($draft['data_table'] ?? $input['data_table'] ?? null);
         $rawFilter = $this->asString($draft['filter'] ?? $input['filter'] ?? '');
         $selectedColumns = $this->asString($draft['selected_columns'] ?? $input['selected_columns'] ?? '');
-        $ownEntriesOnly = $this->resolveBool($draft['own_entries_only'] ?? $input['own_entries_only'] ?? null, true);
+        $ownEntriesOnly = OwnEntriesSetting::isOn($draft['own_entries_only'] ?? $input['own_entries_only'] ?? null);
         $languageId = $this->resolveInt($draft['language_id'] ?? $input['language_id'] ?? null) ?: DataQuery::NO_LANGUAGE;
         $timezoneCode = $this->asString($draft['timezone_code'] ?? $input['timezone_code'] ?? '') ?: 'UTC';
 
@@ -83,7 +84,7 @@ final class DataQueryPreviewService
                 $selectedColumns = $this->readPropertyField($sectionPayload, 'selected_columns');
             }
             if (!array_key_exists('own_entries_only', $draft) && !array_key_exists('own_entries_only', $input)) {
-                $ownEntriesOnly = $this->readPropertyBool($sectionPayload, 'own_entries_only', $ownEntriesOnly);
+                $ownEntriesOnly = OwnEntriesSetting::isOn($this->readPropertyField($sectionPayload, 'own_entries_only'));
             }
         }
 
@@ -230,19 +231,6 @@ final class DataQueryPreviewService
     }
 
     /**
-     * @param array<string, mixed> $sectionPayload
-     */
-    private function readPropertyBool(array $sectionPayload, string $fieldName, bool $default): bool
-    {
-        $raw = $this->readPropertyField($sectionPayload, $fieldName);
-        if ($raw === '') {
-            return $default;
-        }
-
-        return in_array(strtolower($raw), ['1', 'true', 'yes', 'on'], true);
-    }
-
-    /**
      * @return array<string, string>
      */
     private function defaultRouteParamsForSection(int $sectionId, int $userId): array
@@ -357,18 +345,4 @@ final class DataQueryPreviewService
         return 0;
     }
 
-    private function resolveBool(mixed $value, bool $default): bool
-    {
-        if ($value === null) {
-            return $default;
-        }
-        if (is_bool($value)) {
-            return $value;
-        }
-        if (is_int($value) || is_string($value)) {
-            return in_array(strtolower((string) $value), ['1', 'true', 'yes', 'on'], true);
-        }
-
-        return $default;
-    }
 }
