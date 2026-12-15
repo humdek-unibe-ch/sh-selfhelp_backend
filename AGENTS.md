@@ -17,7 +17,7 @@ This repository is the Symfony backend for the TPF Workbench platform. It provid
 - Service-oriented backend structure with thin controllers.
 
 ## Tech Stack
-- PHP >=8.4, Symfony 7.4, Composer
+- PHP >=8.5, Symfony 7.4, Composer
 - Doctrine ORM 3 / DBAL 4, Doctrine Migrations
 - MySQL 8
 - Redis via Symfony Cache and Predis
@@ -543,7 +543,7 @@ Codify in every plugin's `plugin.json` and respect when reviewing plugin migrati
 ### Plugin Composer root (`var/plugin-composer/`)
 
 - Plugin packages live in `var/plugin-composer/vendor/<package>/`. The host's `composer.json` / `composer.lock` / `vendor/` are NEVER touched by plugin install / update / uninstall.
-- `var/plugin-composer/composer.json` is generated on first install by `App\Plugin\PackageManager\PluginComposerRoot::ensure()`. It seeds `provide` from the host's `vendor/composer/installed.json` for the host-provided package families (`symfony/*`, `doctrine/*`, `psr/*`) at the host's resolved versions, plus `config.platform` mirroring the host's PHP + `ext-*` matrix. Plugin `require` constraints satisfy against this `provide` block — no duplicate vendor tree is fetched. Do NOT edit the file by hand; let the helper rewrite it.
+- `var/plugin-composer/composer.json` is generated on first install by `App\Plugin\PackageManager\PluginComposerRoot::ensure()`, and every later `ensure()` (before each plugin operation) refreshes its host blocks (`config.platform`, `provide`, `require.php`) from the running host and keeps every other key, so a host upgrade reaches the plugin root (F683). It seeds `provide` from the host's `vendor/composer/installed.json` for the host-provided package families (`symfony/*`, `doctrine/*`, `psr/*`) at the host's resolved versions, plus `config.platform` mirroring the host's PHP + `ext-*` matrix. Plugin `require` constraints satisfy against this `provide` block — no duplicate vendor tree is fetched. Do NOT edit the file by hand; let the helper rewrite it.
 - A SECONDARY `Composer\Autoload\ClassLoader` is registered immediately after the host autoloader at boot. The boot helper `App\Plugin\PackageManager\PluginAutoloaderBootstrap::register()` is called from `public/index.php`, `bin/console`, and `tests/bootstrap.php`. The plugin loader is APPENDED (not prepended) so on namespace collision the host's classes win — the plugin loader only resolves classes the host loader could not.
 - `App\Plugin\PackageManager\PluginAutoloaderRegistry` stashes the loader instance so `PackageManagerRunner::refreshComposerAutoloader()` can merge regenerated PSR-4 / classmap maps into it after `composer require` completes (without restarting the worker).
 - `PackageManagerRunner` invokes Composer with `cwd = var/plugin-composer/` and `COMPOSER=composer.json` env so a stray ambient `COMPOSER` cannot redirect plugin operations at the host root.

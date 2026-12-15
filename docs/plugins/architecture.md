@@ -3,7 +3,7 @@
 Audience: Plugin authors and backend developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-14 (host-provided packages are `symfony/*`, `doctrine/*`, `psr/*`; the dead pre-rename prefix removed, D295); 2026-12-08 (a plugin job type is dispatched by `ScheduledJobDispatcher::executeByType()`, after the split of `JobSchedulerService`; behaviour unchanged); 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
+Last verified: 2026-12-14 (plugin Composer root refreshes its host blocks, F683); 2026-12-14 (host-provided packages are `symfony/*`, `doctrine/*`, `psr/*`; the dead pre-rename prefix removed, D295); 2026-12-08 (a plugin job type is dispatched by `ScheduledJobDispatcher::executeByType()`, after the split of `JobSchedulerService`; behaviour unchanged); 2026-12-04 (the registry folder lists the unified client only); the rest 2026-06-23.
 Source of truth: Plugin layer code and the schemas under this folder.
 
 This document is the system-level overview of the TPF Workbench plugin
@@ -145,7 +145,8 @@ host's `composer.json`, `composer.lock`, and `vendor/` are read-only
 with respect to plugin lifecycle operations.
 
 `PluginComposerRoot::ensure()` materialises `var/plugin-composer/composer.json`
-on first install. The seed contains:
+on first install and refreshes its host blocks (`config.platform`, `provide`,
+`require.php`) before every later plugin operation (F683). The seed contains:
 
 - a `provide` block that mirrors every host-provided package
   (`symfony/*`, `doctrine/*`, `psr/*`) at the
