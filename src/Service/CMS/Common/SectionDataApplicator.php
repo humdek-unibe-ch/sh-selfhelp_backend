@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Common;
 
-use App\Service\Text\StructureTexts;
 use App\Entity\Section;
 use App\Service\Auth\UserContextService;
 use App\Service\CMS\Common\StyleNames;
@@ -15,7 +14,6 @@ use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataService;
 use App\Service\Core\VariableResolverService;
-use App\Service\Security\DataAccessSecurityService;
 
 /**
  * Runs a section's data_config and applies the result onto the section array (task 2026-12-08-architecture-cleanup part 9).
@@ -28,7 +26,6 @@ class SectionDataApplicator
         private readonly FormRecordReader $formRecords,
         private readonly UserContextService $userContextService,
         private readonly VariableResolverService $variableResolverService,
-        private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly DataTableFilterService $dataTableFilterService,
     ) {
     }
@@ -497,128 +494,6 @@ class SectionDataApplicator
             );
         }
 
-        // entry-record-form: dual-route create/edit via load_record_from.
-        if ($section['style_name'] == StyleNames::STYLE_ENTRY_RECORD_FORM) {
-            $loadRecordFrom = is_array($section['load_record_from'] ?? null)
-                ? trim($this->asString($section['load_record_from']['content'] ?? ''))
-                : '';
-            $tableName = $this->resolveFormDataTableName($section);
-
-            if ($loadRecordFrom !== '') {
-                $routeRecordId = is_numeric($routeParams[$loadRecordFrom] ?? null)
-                    ? (int) $routeParams[$loadRecordFrom]
-                    : 0;
-                if ($routeRecordId > 0) {
-                    $ownEntriesOnly = !is_array($section['own_entries_only'] ?? null)
-                        || ($section['own_entries_only']['content'] ?? '1') !== '0';
-                    $section['section_data'] = $this->formRecords->getFormRecordDataForRecord(
-                        $tableName,
-                        $routeRecordId,
-                        $ownEntriesOnly,
-                    );
-                }
-            }
-        }
-
-        // Handle entry-table data: fetch rows from the configured data_table
-        if ($section['style_name'] == StyleNames::STYLE_ENTRY_TABLE) {
-            $dataTableId = is_array($section['data_table'] ?? null)
-                ? (int) $this->asString($section['data_table']['content'] ?? '')
-                : 0;
-            $ownEntriesOnly = is_array($section['own_entries_only'] ?? null)
-                ? ($section['own_entries_only']['content'] === '1')
-                : true;
-
-            if ($dataTableId > 0) {
-                $entries = $this->dataRead->getData(
-                    $dataTableId,
-                    '',
-                    $ownEntriesOnly,
-                    null,
-                    false,
-                    true,
-                    $languageId
-                );
-
-                // Entries stay keyed by the immutable `field_key` (issue #56 v2).
-                // The renderer resolves column headers from the `field_labels`
-                // map (field_key => display_name) set below, so a renamed input
-                // or curated display name only moves the label, never the cell
-                // key. Standard projection columns (record_id, entry_date, …) are
-                // not in the map and render under their own key as before.
-
-                $deleteEntryEnabled = is_array($section['delete_entry'] ?? null)
-                    && ($section['delete_entry']['content'] ?? '0') === '1';
-                $editEntryEnabled = is_array($section['edit_url'] ?? null)
-                    && trim($this->asString($section['edit_url']['content'] ?? '')) !== '';
-
-                if ($deleteEntryEnabled || $editEntryEnabled) {
-                    // A delete is refused without the version of the record it is based on (409 when
-                    // it is old): offer the version every row has right now, next to its flags.
-                    $entries = $this->dataService->withRecordVersions($entries);
-                    $currentUser = $this->userContextService->getCurrentUser();
-                    $currentUserId = $currentUser ? (int) $currentUser->getId() : 0;
-                    // Resolve the data-table DELETE/UPDATE permissions once
-                    // (hoisted out of the per-row loop). Only relevant when the
-                    // section shows everyone's records; when own_entries_only is
-                    // true every visible row is the user's own and is always
-                    // deletable/editable.
-                    $hasDeletePermission = $deleteEntryEnabled
-                        && !$ownEntriesOnly
-                        && $currentUserId > 0
-                        && $this->dataAccessSecurityService->hasPermission(
-                            $currentUserId,
-                            'data_table',
-                            $dataTableId,
-                            DataAccessSecurityService::PERMISSION_DELETE
-                        );
-                    $hasUpdatePermission = $editEntryEnabled
-                        && !$ownEntriesOnly
-                        && $currentUserId > 0
-                        && $this->dataAccessSecurityService->hasPermission(
-                            $currentUserId,
-                            'data_table',
-                            $dataTableId,
-                            DataAccessSecurityService::PERMISSION_UPDATE
-                        );
-
-                    foreach ($entries as &$entry) {
-                        if (!is_array($entry)) {
-                            continue;
-                        }
-                        /** @var array<string, mixed> $entry */
-                        $rawOwner = $entry['id_users'] ?? null;
-                        $entryOwnerId = is_numeric($rawOwner) ? (int) $rawOwner : 0;
-                        $isOwnRecord = $entryOwnerId > 0 && $entryOwnerId === $currentUserId;
-                        if ($deleteEntryEnabled) {
-                            // Same rule as FormController::deleteForm enforcement.
-                            $entry['_can_delete'] = $this->dataAccessSecurityService->canDeleteOwnedRecord(
-                                $ownEntriesOnly,
-                                $isOwnRecord,
-                                $hasDeletePermission
-                            );
-                        }
-                        if ($editEntryEnabled) {
-                            // Same rule as FormController::updateForm enforcement.
-                            $entry['_can_edit'] = $this->dataAccessSecurityService->canUpdateOwnedRecord(
-                                $ownEntriesOnly,
-                                $isOwnRecord,
-                                $hasUpdatePermission
-                            );
-                        }
-                    }
-                    unset($entry);
-                }
-
-                $section['entries'] = $entries;
-                // field_key => display_name for this table's curated columns, so
-                // the entry-table renderer shows human headers while keying
-                // cells by the stable field_key (issue #56 v2).
-                $section['field_labels'] = $this->formRecords->getColumnDisplayLabels($dataTableId);
-                $this->applyFieldsMapLabelOverrides($section, $languageId);
-            }
-        }
-
         // Get variable values (flat array from VariableResolverService)
         $variableValues = $this->getGlobalAndSystemVariableValues($languageId);
 
@@ -713,45 +588,7 @@ class SectionDataApplicator
      */
     private function resolveFormDataTableName(array $section): string
     {
-        if (($section['style_name'] ?? '') === StyleNames::STYLE_ENTRY_RECORD_FORM) {
-            $raw = is_array($section['data_table'] ?? null)
-                ? trim($this->asString($section['data_table']['content'] ?? ''))
-                : '';
-            if ($raw !== '' && ctype_digit($raw)) {
-                $dataTable = $this->dataService->getDataTableById((int) $raw);
-                if ($dataTable !== null) {
-                    return (string) $dataTable->getName();
-                }
-            }
-        }
-
         return $this->asString($section['id']);
-    }
-
-    /**
-     * @param array<string, mixed> $section
-     */
-    private function applyFieldsMapLabelOverrides(array &$section, int $languageId): void
-    {
-        // The header label of a column of `fields_map` is a text of that item (`fields_map.<field key>`), filled by
-        // StructureTexts beside the property; it overrides the column's own name
-        $labels = is_array($section[StructureTexts::LABELS_MEMBER] ?? null) ? $section[StructureTexts::LABELS_MEMBER] : [];
-        $overrides = is_array($labels['fields_map'] ?? null) ? $labels['fields_map'] : [];
-        unset($section[StructureTexts::LABELS_MEMBER]);
-        if ($overrides === []) {
-            return;
-        }
-
-        if (!isset($section['field_labels']) || !is_array($section['field_labels'])) {
-            $section['field_labels'] = [];
-        }
-
-        foreach ($overrides as $fieldKey => $label) {
-            if (!is_string($fieldKey) || $fieldKey === '' || !is_string($label) || trim($label) === '') {
-                continue;
-            }
-            $section['field_labels'][$fieldKey] = $label;
-        }
     }
 
     /**
