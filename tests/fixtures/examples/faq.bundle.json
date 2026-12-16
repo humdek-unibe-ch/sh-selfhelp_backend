@@ -409,7 +409,7 @@
                             "children": [
                                 {
                                     "section_name": "faq-accordion-list",
-                                    "style_name": "entry-list",
+                                    "style_name": "data-view",
                                     "children": [
                                         {
                                             "section_name": "faq-accordion-item",
@@ -442,11 +442,38 @@
                                         }
                                     ],
                                     "properties": {
-                                        "data_table": "@section:faq-cms-list",
+                                        "list_layout": "custom",
+                                        "text_length": "0",
+                                        "page_size": "100",
+                                        "list_columns": [
+                                            {
+                                                "field": "category"
+                                            },
+                                            {
+                                                "field": "question"
+                                            },
+                                            {
+                                                "field": "answer"
+                                            }
+                                        ],
                                         "own_entries_only": "0",
-                                        "filter": "",
-                                        "scope": "",
+                                        "data_table": "@section:faq-cms-list",
+                                        "detail_url": "",
                                         "css_mobile": "flex flex-col gap-4"
+                                    },
+                                    "texts": {
+                                        "list_columns.category": {
+                                            "de-CH": "Kategorie",
+                                            "en-GB": "Category"
+                                        },
+                                        "list_columns.question": {
+                                            "de-CH": "Frage",
+                                            "en-GB": "Question"
+                                        },
+                                        "list_columns.answer": {
+                                            "de-CH": "Antwort",
+                                            "en-GB": "Answer"
+                                        }
                                     }
                                 }
                             ]
