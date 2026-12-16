@@ -11,13 +11,13 @@ use App\Service\Core\BaseService;
 
 /**
  * Applies the keyword prefix and the route prefix of an import: prefixes a keyword or a route, and moves the
- * bundle's own in-content links (card links, entry-table and form URLs) with the routes they point at.
+ * bundle's own in-content links (card links, list and form URLs) with the routes they point at.
  */
 class PageBundleRoutePrefix extends BaseService
 {
     /**
      * Content field names that carry an in-app URL and therefore must follow
-     * the route prefix on import: the `link`/`button` target, the entry-table
+     * the route prefix on import: the `link`/`button` target, the list
      * CRUD URLs, and the form redirect / cancel targets.
      */
     private const URL_FIELD_NAMES = [
