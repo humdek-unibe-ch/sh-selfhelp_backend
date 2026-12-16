@@ -32,10 +32,6 @@ final class PageTableScanner implements ResetInterface
 {
     /** Styles that name their table in the `data_table` field. */
     private const TABLE_FIELD_STYLES = [
-        StyleNames::STYLE_ENTRY_TABLE,
-        StyleNames::STYLE_ENTRY_LIST,
-        StyleNames::STYLE_ENTRY_RECORD,
-        StyleNames::STYLE_ENTRY_RECORD_FORM,
         StyleNames::STYLE_ENTRY_FORM_LIST,
         StyleNames::STYLE_DATA_VIEW,
     ];
@@ -43,7 +39,6 @@ final class PageTableScanner implements ResetInterface
     /** Styles whose own table is the one named after the section when `data_table` is empty. */
     private const OWN_TABLE_STYLES = [
         StyleNames::STYLE_FORM_RECORD,
-        StyleNames::STYLE_ENTRY_RECORD_FORM,
         StyleNames::STYLE_ENTRY_FORM_LIST,
     ];
 
