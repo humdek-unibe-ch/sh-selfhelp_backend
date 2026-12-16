@@ -79,9 +79,9 @@ class DataAccessSecurityService
     }
 
     /**
-     * Single source of truth for "may this user delete this form/entry-table
+     * Single source of truth for "may this user delete this form/list
      * record?". Shared by the delete endpoint (enforcement, FormController) and
-     * the entry-table renderer (per-row `_can_delete` flag, SectionUtilityService)
+     * the list renderer (per-row `_can_delete` flag, SectionUtilityService)
      * so the two never drift.
      *
      * - own_entries_only=true: the section only ever shows the user's own
