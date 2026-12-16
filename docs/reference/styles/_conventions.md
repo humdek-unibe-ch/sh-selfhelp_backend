@@ -109,7 +109,7 @@ it; that is not an error.
 | `css_mobile` | css | Class string used by the **mobile** app (the mobile renderer reads only this, never `css`). |
 | `condition` | condition | A JSON-Logic expression evaluated per request. When it resolves to false the section is hidden (mirrors the backend `ConditionService`). |
 | `debug` | checkbox | When on, the section emits debug data (condition result, resolved variables) for editors. |
-| `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `data-container`, and similar). On **`entry-list` / `entry-record` it must not choose the row table** — use the style's **Data table** property field instead. A `data_config.table` on an entry holder is a helper scope only (ignored for rows at render time); a page bundle still exports it as the `@section:<owner>` token like every other style. See [composite.md#entry-list](./composite.md#entry-list). |
+| `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `container`, and similar). On **`data-view`** it must not choose the row table — use the style's **Data table** property field instead. A `data_config.table` on a data-view is a helper scope only (ignored for rows at render time); a page bundle still exports it as the `@section:<owner>` token like every other style. See [forms.md#data-view](./forms.md#data-view). |
 
 These five fields (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are ordinary fields linked to every style (`SectionSettings`). They are not translatable: a section keeps each one as a property (`section_properties`; an empty value, or `debug` off, is not stored), and the section node of a page, a bundle and a snapshot carries them flat (`css`, `condition`, …) like any other property. There is no `global_fields`.
 
@@ -163,7 +163,7 @@ class that reads the declaration ([cms-translation.md](../../developer/cms-trans
   are removed on save; the server never guesses a rename).
 - A page is served with the resolved text of the active language filled into the
   item (`label`, `confirm`, `not_found_text`). A plain-value item has no place for its text: the
-  header label of a `fields_map` column is served in the `field_labels` map of the entry-table section
+  header label of a `fields_map` column is served in the `field_labels` map of the entry-form-list section
   (`field_key => header`), which the renderer already reads.
 
 | Property | Style | Item id | Text key (member) |
@@ -172,7 +172,7 @@ class that reads the declaration ([cms-translation.md](../../developer/cms-trans
 | `list_columns` | `data-view`, `entry-form-list` | `field` (the input shown) | `list_columns.<field>` (`label`, the column header) |
 | `list_controls` | `data-view`, `entry-form-list` | `id`; a choice: `value` | `list_controls.<id>` (`label`); `list_controls.<id>.option.<value>` (`label` of a choice) |
 | `quick_actions` | `entry-form-list` | `id` | `quick_actions.<id>` (`label`); `quick_actions.<id>.confirm` (`confirm`, the confirmation text) |
-| `fields_map` | `entry-table` | the `field_key` itself (a list of plain values) | `fields_map.<field_key>` (`label`, the column header; without it the header is the column's display name) |
+| `fields_map` | `entry-form-list` | the `field_key` itself (a list of plain values) | `fields_map.<field_key>` (`label`, the column header; without it the header is the column's display name) |
 | `slider_marks_values`, `range_slider_marks_values` | `slider`, `range-slider` | `value` (the position of the mark) | `<property>.<value>` (`label`) |
 | `data_config` | every style (a setting of the section) | `scope`; a field: `field_holder` | `data_config.<scope>.fields.<field_holder>.not_found_text` (`not_found_text`, the message shown when the field has no value) |
 
@@ -222,7 +222,7 @@ explicit gaps (not implicit drift) so they are visible when planning mobile work
   tags degrade to inline via `sanitizeContent`). Authored headings/lists therefore
   appear flattened on mobile. Closing this needs a mobile block renderer — until
   then keep critical structure out of mobile-facing copy.
-- **entry-table headers (then `show-user-input`) — parity restored (mobile
+- **entry-form-list headers (then `show-user-input`) — parity restored (mobile
   `0.1.30`).** Rows are keyed by the immutable `field_key`; both platforms now
   resolve human labels through the section's `field_labels`
   (`field_key => display_name`) map, so default headers and `fields_map`
