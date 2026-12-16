@@ -435,7 +435,7 @@ class FormListStateService extends BaseService
             return [];
         }
         $fields = [];
-        foreach ($this->optionLabels->optionFields((string) $table->getName()) as $field) {
+        foreach ($this->optionLabels->optionFields((string) $table->getName(), $ctx->languageId) as $field) {
             $fields[$field] = true;
         }
 
