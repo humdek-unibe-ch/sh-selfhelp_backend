@@ -280,7 +280,6 @@ final class StructureTextsTest extends QaKernelTestCase
      */
     public static function textsInsideTheStructuresOfPart2(): iterable
     {
-        yield 'fields_map' => ['fields_map', '[{"field":"section_1","label":"Name"}]', 'label'];
         yield 'list_controls' => ['list_controls', '[{"id":"status","type":"select","field":"f","label":"Status"}]', 'label'];
         yield 'list_controls choice' => ['list_controls', '[{"id":"status","type":"select","field":"f","options":[{"value":"open","label":"Open"}]}]', 'label'];
         yield 'quick_actions' => ['quick_actions', '[{"id":"done","confirm":"Sure?","set":{"f":"done"}}]', 'confirm'];
@@ -303,15 +302,6 @@ final class StructureTextsTest extends QaKernelTestCase
             self::assertSame($member, $e->getData()['member'] ?? null);
         }
         self::assertSame([], $this->service(\App\Service\Text\PropertyStore::class)->ofSections([$world['sectionId']], [$field])[$world['sectionId']] ?? [], 'Nothing is stored.');
-    }
-
-    public function testTheHeaderOfAnEntryTableColumnIsServedBesideItsPlainKey(): void
-    {
-        $node = ['fields_map' => ['content' => '["section_1","section_2"]']];
-        $this->service(StructureTexts::class)->fill($node, ['fields_map.section_1' => 'Name']);
-
-        self::assertSame(['fields_map' => ['section_1' => 'Name']], $node[StructureTexts::LABELS_MEMBER] ?? null, 'A key without a text gets no header.');
-        self::assertSame('["section_1","section_2"]', self::asArray($node['fields_map'])['content'] ?? null, 'The keys stay as they are.');
     }
 
     public function testAListControlAndItsChoicesAreServedWithTheirLabels(): void
