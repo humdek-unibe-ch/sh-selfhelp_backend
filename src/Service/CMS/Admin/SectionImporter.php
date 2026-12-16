@@ -403,7 +403,7 @@ class SectionImporter extends BaseService
             // section name (before the `-{timestamp}` collision suffix this
             // method appends) — the page bundle importer needs it to build a
             // deterministic `bundle section_name -> new section id` map so it can
-            // relink entry-list/entry-record `data_config` `@section:<name>`
+            // relink list `data_config` `@section:<name>`
             // references to the freshly-created form section's id (issue #30).
             $importedSections[] = [
                 'id' => $section->getId(),
