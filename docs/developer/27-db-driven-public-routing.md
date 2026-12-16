@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
+Last verified: 2026-12-15 (loop rows from the `loop` table field only, not `data_config`); 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -115,7 +115,7 @@ interpolation context under the `route` scope, so:
 
 The `route` scope is **read-only context**: recursive section processing (loops,
 nested holders) must not overwrite it. `processSectionsRecursively` guards the
-`route` key so a `loop`/`entry-list` data scope can never shadow the URL params.
+`route` key so a `loop`/`data-view` data scope can never shadow the URL params.
 
 ## Page surfaces: `public` vs `cms`
 
@@ -148,42 +148,43 @@ The `reset-password` / `validate` styles read `{{route.user_id}}` and
 
 ## Entry styles as data/context holders
 
-`entry-list`, `entry-record`, and `entry-record-delete` are **holders**: their
+`data-view`, `data-view`, and `entry-form-list` are **holders**: their
 job is to bind a data table and hydrate their children with row/record fields.
 They carry no presentational fields of their own.
 
 > **Authors:** configure **Data table** (and related property fields) in the
 > section inspector **Properties** panel. **Data configuration** → *Table* on an
-> `entry-list` / `entry-record` section does **not** load rows — it is ignored for
+> `data-view` / `data-view` section does **not** load rows — it is ignored for
 > row binding. Use Data configuration on the same section only when you need extra
 > helper scopes (e.g. `filters`) referenced from the **Filter** property field or
-> child `{{…}}` tokens. See [composite.md](../reference/styles/composite.md#entry-list).
+> child `{{…}}` tokens. See [forms.md](../reference/styles/forms.md#data-view).
 
-**Entry-list / entry-record load rows only through style property fields** (`data_table`, `own_entries_only`,
+**Entry-list / data-view load rows only through style property fields** (`data_table`, `own_entries_only`,
 `filter`, `scope`, …). the `data_config` of the section must not choose the row
 table or retrieve mode, but it may still run on the same section to populate
 helper scopes (e.g. `filters`) that the author `filter` field references via
 `{{filters.*}}`.
 
-- **List** (`entry-list`): property fields on the section (`data_table`,
+- **List** (`data-view`): property fields on the section (`data_table`,
   `own_entries_only`, optional `filter`, `scope`, `load_as_table`,
   `selected_columns`). The backend **clones the child template once per row**
   and merges each row's columns at the clone's interpolation root, so
   `{{name}}` / `{{record_id}}` resolve per card; each item links to the detail
   page with `/<base>/{{record_id}}`. No rows → no children.
-- **Detail** (`entry-record`): `data_table`, `own_entries_only`,
-  `load_record_from` (route param name, same as `entry-record-form`), and
+- **Detail** (`data-view`): `data_table`, `own_entries_only`,
+  `load_record_from` (route param name, same as `entry-form-list`), and
   optional `scope`. The backend reads the named route param and loads that
   `record_id` (no author SQL filter). Missing param → no row.
-- **Delete button** (`entry-record-delete`): inside an entry subtree the bound
+- **Delete button** (`entry-form-list`): inside an entry subtree the bound
   row's `record_id` is injected as a real field during hydration, which is what
   enables the per-row delete button on web and mobile.
-- **Admin grid** (`entry-table`, renamed from `show-user-input`): the built-in
+- **Admin grid** (`entry-form-list`, renamed from `show-user-input`): the built-in
   CRUD data table over a form's records — search/sort/pagination/CSV plus
   `add_url` / `edit_url` / inline delete, with server-computed per-row
   `_can_edit` / `_can_delete` flags.
-- `loop` is also a holder and may still bind rows through `data_config` or its
-  static `loop` JSON field; it must not overwrite the `route` context (see above).
+- `loop` is also a holder: its rows come from the style's `loop` table field
+  only (not from `data_config`); it must not overwrite the `route` context
+  (see above). A column named `route` in that table is ignored.
 
 See [`../reference/styles/composite.md`](../reference/styles/composite.md).
 
@@ -199,7 +200,7 @@ under `/admin/cms-apps/<slug>/content` (frontend). Permissions:
 |------|---------|
 | `cms_list` | The CMS list: one `entry-form-list` whose inline inputs are the form and own the data table |
 | `public_list` | Public read-only `data-view` of the same table |
-| `public_detail` | Public detail page (`entry-record`) |
+| `public_detail` | Public detail page (`data-view`) |
 | `form`, `cms_detail` | Still valid roles for pages assigned by hand; the scaffold no longer creates them |
 | `other` | Extra related page (unlimited) |
 
@@ -230,7 +231,7 @@ Scaffolded pages (`CmsAppWizardService`, when the matching flags are on):
 - **CMS** — `/cms/<base>`: one `entry-form-list` (create, edit, delete and,
   with history on, restore in a modal); no separate form or CMS detail page;
 - **public** pair — `/<base>` (`data-view`, published records only through a
-  typed `fixed_filter` when `with_status`) + `/<base>/{record_id}` (`entry-record`).
+  typed `fixed_filter` when `with_status`) + `/<base>/{record_id}` (`data-view`).
 
 The wizard writes every page through the same section import a bundle uses,
 so the list configuration is checked by the same validator. Conflicts are
@@ -284,13 +285,13 @@ Endpoints (admin):
 ### Portable data-table links (`@section:` owner token)
 
 Core CMS forms write to a data table **named by the form section id**, so an
-`entry-list` / `entry-record` / `entry-table` `properties.data_table` reference that
+`data-view` / `data-view` / `entry-form-list` `properties.data_table` reference that
 points at an in-bundle form section would break on import (the id changes). The
 exporter solves this without a naming convention (the token prefix is
 `BundleReferences::SECTION`; the export rewrite and the import relink both live in that class):
 
-- **Export** rewrites any `properties.data_table` on `entry-list`, `entry-record`, or
-  `entry-table` sections that is a numeric id of a form section *inside the
+- **Export** rewrites any `properties.data_table` on `data-view`, `data-view`, or
+  `entry-form-list` sections that is a numeric id of a form section *inside the
   bundle* to the portable token `"@section:<owner section name>"`, and records
   that owner. An entry style binds its rows through `properties.data_table` only; a
   numeric `data_config.table` on any style (entry holders included, as a helper
@@ -299,7 +300,7 @@ exporter solves this without a naming convention (the token prefix is
   same section legitimately reused on several pages counts once) so the token
   resolves deterministically. The page structure is always made portable this
   way, independent of whether data is exported. Validation warns about numeric
-  `entry-table` references that cannot be tokenized (unportable).
+  `entry-form-list` references that cannot be tokenized (unportable).
 - **Data is opt-in.** `options.includeDataTables` emits a `data_tables[]` block
   (one entry per owned table: `owner_section_name` + human `columns`);
   `includeDataRows` additionally exports `rows` keyed by human field name (read
@@ -319,7 +320,7 @@ exporter solves this without a naming convention (the token prefix is
   import.
 - **Prefixed imports stay clickable.** With `options.routePrefix` the importer
   also rewrites **in-bundle content URLs** that reference in-bundle route bases
-  — `link` `url` fields and the `entry-table` / entry-subtree `add_url`,
+  — `link` `url` fields and the `entry-form-list` / entry-subtree `add_url`,
   `edit_url`, `redirect_on_save`, `btn_cancel_url` fields — onto the prefixed
   routes, so a demo copy imported under `/demo-x` links to itself, not to the
   original app's URLs.
@@ -361,7 +362,7 @@ the **frontend** repo under `tpfwb-frontend/examples/cms-in-cms/` (see that
 repo's `examples/README.md`): `team-members` (flagship), `news`, `faq`,
 `events`, `contact-directory`, `testimonials`. Each carries a create/edit form
 that owns its table (referenced as `@section:<form>`), the public pages, an
-`entry-table` admin grid, translated de-CH/en-GB content, sample rows in
+`entry-form-list` admin grid, translated de-CH/en-GB content, sample rows in
 `data_tables[]`, and top-level `title` / `description` / `tags` gallery
 metadata. `GET /admin/pages/examples`
 (`PageExportImportService::listExampleBundles`) serves them to the admin UI's

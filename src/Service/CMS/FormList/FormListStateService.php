@@ -19,6 +19,7 @@ use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\FormFileUploadService;
+use App\Service\CMS\Frontend\OptionLabelHydrator;
 use App\Service\CMS\Frontend\RecordFileTemplateVars;
 use App\Service\CMS\Frontend\SectionTreeProcessor;
 use App\Service\Core\BaseService;
@@ -39,10 +40,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FormListStateService extends BaseService
 {
-    /** Longest value a list row carries; the open record carries more. */
-    private const ROW_VALUE_BYTES = 1000;
-    private const DETAIL_VALUE_BYTES = 8000;
-
     /** Quick-action conditions are checked for a page of rows in chunks this big. */
     private const CONDITION_CHUNK = 50;
 
@@ -54,6 +51,7 @@ class FormListStateService extends BaseService
         private readonly FormListCurrentFileService $currentFiles,
         private readonly EntityManagerInterface $entityManager,
         private readonly SectionTreeProcessor $sectionProcessor,
+        private readonly OptionLabelHydrator $optionLabels,
     ) {
     }
 
@@ -71,34 +69,41 @@ class FormListStateService extends BaseService
 
         $tableId = $ctx->tableId;
         $grants = $this->foreignGrants($ctx);
+        $oneRecord = $config->showsOneRecord();
 
-        $page = max(1, $url->page);
+        $page = 1;
+        $pageSize = $oneRecord ? 1 : $config->pageSize;
         $rows = [];
         $total = 0;
         $versions = [];
         $qualifying = [];
-        if ($tableId !== null) {
-            $filter = $this->filterFor($ctx, $url);
-            $search = $this->searchFor($ctx, $url);
-            $sorts = $url->sorts !== [] ? $url->sorts : $config->defaultSorts;
-            $query = new DataQuery(
-                tableId: $tableId,
-                ownerScope: $ctx->ownerScope(),
-                userId: $ctx->userId,
-                filter: $filter,
-                search: $search,
-                sorts: $sorts,
-                limit: $config->pageSize,
-                offset: ($page - 1) * $config->pageSize,
-                columns: $config->projectedFields(),
-                excludeDeleted: true,
-                languageId: $ctx->languageId,
-                timezone: $ctx->timezone,
-                withTotal: true,
-                optionalColumns: $ctx->optionalColumns,
-            );
+        if ($oneRecord) {
+            $recordId = $this->recordIdFromRoute($ctx);
+            if ($recordId > 0 && $tableId !== null) {
+                $query = (new DataQuery(
+                    tableId: $tableId,
+                    ownerScope: $ctx->ownerScope(),
+                    userId: $ctx->userId,
+                    filter: new DataFilterGroup(DataFilterGroup::MODE_AND, $this->boundary($config)),
+                    limit: 1,
+                    columns: $config->projectedFields(),
+                    excludeDeleted: true,
+                    languageId: $ctx->languageId,
+                    timezone: $ctx->timezone,
+                    withTotal: false,
+                    optionalColumns: $ctx->optionalColumns,
+                ))->forRecord($recordId);
+                $rows = $this->engine->run($query)->rows;
+                $total = count($rows);
+            }
+            $ids = array_map(fn (array $row): int => $this->asInt($row['record_id'] ?? null), $rows);
+            $versions = $this->versionsOf($ids);
+            $qualifying = $this->qualifyingActions($ctx, $ids);
+        } elseif ($tableId !== null) {
+            $query = $this->queryFor($ctx, $url, $config->pageSize, ($url->page - 1) * $config->pageSize);
             $result = $this->engine->run($query);
             $total = $result->total ?? 0;
+            $page = max(1, $url->page);
 
             if ($result->rows === [] && $total > 0 && $page > 1) {
                 // The page the visitor asked for no longer exists (records were
@@ -119,7 +124,7 @@ class FormListStateService extends BaseService
         }
         $rowPayloads = $this->withRowSections($ctx, $rowPayloads);
 
-        $selected = $this->selected($ctx, $url, $grants);
+        $selected = $oneRecord ? null : $this->selected($ctx, $url, $grants);
         $effective = $url->onPage($page);
 
         return [
@@ -129,6 +134,7 @@ class FormListStateService extends BaseService
                 'key' => $config->key,
                 'style' => $config->style,
                 'layout' => $config->layout,
+                'view_mode' => $config->viewMode,
                 'form_presentation' => $config->formPresentation,
                 'form_section_id' => $ctx->formSectionId,
                 'table_exists' => $tableId !== null,
@@ -146,7 +152,7 @@ class FormListStateService extends BaseService
             'controls' => $this->controlsPayload($ctx),
             'state' => [
                 'page' => $page,
-                'page_size' => $config->pageSize,
+                'page_size' => $pageSize,
                 'q' => $effective->search,
                 'sort' => array_map(
                     static fn (DataSort $sort): array => ['field' => $sort->column, 'direction' => $sort->direction],
@@ -166,16 +172,64 @@ class FormListStateService extends BaseService
                     'label' => $action->label,
                     'confirm' => $action->confirm,
                 ], $config->quickActions),
+                'export' => $config->allowExport,
+                'language_preview' => $config->showLanguagePreview,
             ],
             'rows' => $rowPayloads,
             'pagination' => [
                 'page' => $page,
-                'page_size' => $config->pageSize,
+                'page_size' => $pageSize,
                 'total' => $total,
-                'total_pages' => $total === 0 ? 0 : (int) ceil($total / $config->pageSize),
+                'total_pages' => $total === 0 ? 0 : (int) ceil($total / $pageSize),
             ],
             'selected' => $selected,
         ];
+    }
+
+    /**
+     * The query that builds the rows of a list page (filter, search, sorts).
+     * Shared by {@see state()} and the CSV export.
+     */
+    public function queryFor(FormListContext $ctx, FormListUrlState $url, int $limit, int $offset): DataQuery
+    {
+        $config = $ctx->config;
+        $tableId = $ctx->tableId;
+        if ($tableId === null) {
+            throw new \LogicException('A list without a table has no query.');
+        }
+
+        return new DataQuery(
+            tableId: $tableId,
+            ownerScope: $ctx->ownerScope(),
+            userId: $ctx->userId,
+            filter: $this->filterFor($ctx, $url),
+            search: $this->searchFor($ctx, $url),
+            sorts: $url->sorts !== [] ? $url->sorts : $config->defaultSorts,
+            limit: $limit,
+            offset: $offset,
+            columns: $config->projectedFields(),
+            excludeDeleted: true,
+            languageId: $ctx->languageId,
+            timezone: $ctx->timezone,
+            withTotal: true,
+            optionalColumns: $ctx->optionalColumns,
+        );
+    }
+
+    /** The record id named by the page address in one-record mode; 0 when missing or not a positive number. */
+    private function recordIdFromRoute(FormListContext $ctx): int
+    {
+        $name = $ctx->config->loadRecordFrom;
+        if ($name === '') {
+            return 0;
+        }
+        $raw = $ctx->routeParams[$name] ?? null;
+        if (!is_numeric($raw)) {
+            return 0;
+        }
+        $id = (int) $raw;
+
+        return $id > 0 ? $id : 0;
     }
 
     // -- the dataset ----------------------------------------------------------------------
@@ -338,15 +392,19 @@ class FormListStateService extends BaseService
             }
         }
 
+        $optionFields = $this->optionFieldsOf($ctx);
         $values = [];
         foreach ($config->columns as $column) {
+            $textLength = $column->format === FormListColumn::FORMAT_TEXT && !isset($optionFields[$column->field])
+                ? $config->textLength
+                : 0;
             $values[$column->field] = $this->cell(
                 $ctx,
                 $row[$column->field] ?? null,
                 $recordId,
                 $column->field,
                 $column->format,
-                self::ROW_VALUE_BYTES,
+                $textLength,
             );
         }
 
@@ -362,6 +420,26 @@ class FormListStateService extends BaseService
             'quick_actions' => $actions,
             'detail_url' => $config->detailUrl !== null ? str_replace('{record_id}', (string) $recordId, $config->detailUrl) : null,
         ];
+    }
+
+    /**
+     * @return array<string, true> field key or input name => true for option-code columns
+     */
+    private function optionFieldsOf(FormListContext $ctx): array
+    {
+        if ($ctx->tableId === null) {
+            return [];
+        }
+        $table = $this->dataService->getDataTableById($ctx->tableId);
+        if ($table === null) {
+            return [];
+        }
+        $fields = [];
+        foreach ($this->optionLabels->optionFields((string) $table->getName(), $ctx->languageId) as $field) {
+            $fields[$field] = true;
+        }
+
+        return $fields;
     }
 
     /**
@@ -457,6 +535,7 @@ class FormListStateService extends BaseService
      * or — for an uploaded file — `{files: [...]}` with server-built list URLs
      * (never a raw `uploads/form-files/...` key).
      *
+     * @param int $textLength 0 = complete text; otherwise shorten plain text columns
      * @return string|int|array{files: list<array{index: int, name: string, mime: string|null, size: int|null, url: string}>}|null
      */
     private function cell(
@@ -465,7 +544,7 @@ class FormListStateService extends BaseService
         int $recordId,
         string $field,
         string $format,
-        int $maxBytes,
+        int $textLength,
     ): string|int|array|null {
         if ($raw === null) {
             return null;
@@ -485,7 +564,32 @@ class FormListStateService extends BaseService
             }
         }
 
-        return strlen($text) > $maxBytes ? mb_strcut($text, 0, $maxBytes) : $text;
+        return $this->shortened($text, $textLength);
+    }
+
+    /**
+     * Cut a list text to at most `$length` characters, ending with an ellipsis.
+     * 0 leaves the text unchanged. HTML is turned into plain text first so a tag is never cut open.
+     */
+    private function shortened(string $text, int $length): string
+    {
+        if ($length === 0 || mb_strlen($text) <= $length) {
+            return $text;
+        }
+        if (str_contains($text, '<')) {
+            $text = trim(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            if (mb_strlen($text) <= $length) {
+                return $text;
+            }
+        }
+        $cut = mb_substr($text, 0, $length);
+        $secondHalf = (int) floor($length / 2);
+        $space = mb_strrpos($cut, ' ');
+        if ($space !== false && $space >= $secondHalf) {
+            $cut = mb_substr($cut, 0, $space);
+        }
+
+        return rtrim($cut) . '…';
     }
 
     /**
@@ -681,7 +785,7 @@ class FormListStateService extends BaseService
                 $url->recordId,
                 $column->field,
                 $column->format,
-                self::DETAIL_VALUE_BYTES,
+                0,
             );
         }
 

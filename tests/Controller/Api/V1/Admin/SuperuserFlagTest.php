@@ -102,7 +102,11 @@ final class SuperuserFlagTest extends QaWebTestCase
         $user->setPassword('unused');
         $template = $em->getRepository(User::class)->findOneBy(['email' => \App\DataFixtures\Test\QaBaselineFixture::QA_USER_EMAIL]);
         self::assertInstanceOf(User::class, $template);
-        $user->setUserType($template->getUserType());
+        $userType = $template->getUserType();
+        if ($userType === null) {
+            throw new \LogicException('The user type lookup is missing.');
+        }
+        $user->setUserType($userType);
         $user->setStatus($template->getStatus());
         $user->addRole($fake);
         $em->persist($user);

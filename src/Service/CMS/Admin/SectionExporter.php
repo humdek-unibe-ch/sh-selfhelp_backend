@@ -15,7 +15,6 @@ use App\Repository\PageRepository;
 use App\Repository\SectionRepository;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
-use App\Service\CMS\FormList\EntryTablePortability;
 use App\Service\CMS\FormList\FormListPortability;
 use App\Service\CMS\PageSectionsReader;
 use App\Service\Core\BaseService;
@@ -45,7 +44,6 @@ class SectionExporter extends BaseService
         private readonly UserContextAwareService $userContextAwareService,
         private readonly StyleSchemaService $styleSchemaService,
         private readonly FormListPortability $listPortability,
-        private readonly EntryTablePortability $entryTablePortability,
         private readonly TextStore $texts,
         private readonly PropertyStore $properties,
         private readonly LanguageRepository $languages,
@@ -207,12 +205,6 @@ class SectionExporter extends BaseService
                 $properties = $this->listPortability->toPortableProperties($sectionId, $properties);
                 $texts = $this->listPortability->toPortableTexts($sectionId, $texts);
             }
-            // An entry table names its columns the same way, in its `fields_map` and in the keys of its header texts
-            if ($styleName === StyleNames::STYLE_ENTRY_TABLE) {
-                $texts = $this->entryTablePortability->toPortableTexts($properties, $texts);
-                $properties = $this->entryTablePortability->toPortableProperties($properties);
-            }
-
             ksort($properties);
             ksort($texts);
             foreach ($texts as &$byLocale) {

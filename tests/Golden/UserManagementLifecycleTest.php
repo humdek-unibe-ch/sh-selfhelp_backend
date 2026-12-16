@@ -27,7 +27,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  *
  *   create a fresh group + an active member user -> the user logs in and
  *   bootstraps its identity through /auth/user-data (groups visible) -> the
- *   user reads a page its group is ACL-granted on, and is 403 on a page it is
+ *   user reads a page its group is ACL-granted on, and gets 404 on a page it is
  *   not -> admin blocks the user (state persisted) -> admin deletes the user
  *   (gone).
  *
@@ -102,16 +102,16 @@ final class UserManagementLifecycleTest extends QaWebTestCase
         $groupNames = array_column($this->asList($identity['groups'] ?? []), 'name');
         self::assertContains('qa_lifecycle_group', $groupNames, 'Identity payload must reflect the membership.');
 
-        // 4. ACL gating through the public API: granted page reads, ungranted 403.
+        // 4. ACL gating through the public API: granted page reads, ungranted 404.
         $allowed = $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . self::PAGE_KEYWORD . '_granted', null, $userToken);
         $pageData = $this->assertEnvelopeSuccess($allowed);
         self::assertSame($grantedId, $this->asArray($pageData['page'] ?? [])['id'] ?? null, 'Granted user must read the page.');
 
         $denied = $this->jsonRequest('GET', '/cms-api/v1/pages/by-keyword/' . self::PAGE_KEYWORD . '_denied', null, $userToken);
         self::assertSame(
-            Response::HTTP_FORBIDDEN,
+            Response::HTTP_NOT_FOUND,
             $denied['status'] ?? null,
-            'A group with no ACL grant must be denied the page.'
+            'A group with no ACL grant must get 404 for the page (F487).'
         );
 
         // 5. Admin blocks the user; the new state is persisted and observable.

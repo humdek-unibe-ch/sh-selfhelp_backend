@@ -17,6 +17,7 @@ use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\FormList\FormListBoundary;
 use App\Service\CMS\FormList\FormListContextResolver;
 use App\Service\CMS\FormList\FormListCurrentFileService;
+use App\Service\CMS\FormList\FormListExportService;
 use App\Service\CMS\FormList\FormListHistoryService;
 use App\Service\CMS\FormList\FormListQuickActionService;
 use App\Service\CMS\FormList\FormListStateService;
@@ -30,11 +31,13 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The server-rendered state of a list and the actions around it:
  *
  *   GET  /cms-api/v1/lists/{section_id}/state
+ *   GET  /cms-api/v1/lists/{section_id}/export
  *   POST /cms-api/v1/lists/{section_id}/records/{record_id}/actions/{action_id}
  *   GET  /cms-api/v1/lists/{section_id}/records/{record_id}/history
  *   GET  /cms-api/v1/lists/{section_id}/records/{record_id}/versions/{version}
@@ -66,6 +69,7 @@ class FormListController extends AbstractController
         private readonly FormListContextResolver $resolver,
         private readonly FormListUrlStateParser $parser,
         private readonly FormListStateService $stateService,
+        private readonly FormListExportService $exportService,
         private readonly FormListQuickActionService $quickActions,
         private readonly FormListHistoryService $history,
         private readonly FormListCurrentFileService $currentFiles,
@@ -105,6 +109,43 @@ class FormListController extends AbstractController
                 false,
                 true,
             ));
+        } catch (\Throwable $e) {
+            return $this->fail($e);
+        }
+    }
+
+    /**
+     * CSV of the rows the visitor sees. Query: the same as {@see state()}.
+     */
+    public function export(Request $request, int $section_id): Response
+    {
+        try {
+            $ctx = $this->resolver->resolve(
+                $this->pageIdOf($request->query->all()),
+                $section_id,
+                $this->languageOf($request->query->all()),
+                $this->platformOf($request),
+                $this->previewOf($request->query->all()),
+                $this->routeOf($request->query->all()),
+            );
+            $this->exportService->assertAllowed($ctx);
+            $queryString = $request->server->get('QUERY_STRING', '');
+            $url = $this->parser->parse(is_string($queryString) ? $queryString : '', $ctx->config);
+            $filename = $ctx->pageKeyword !== '' ? $ctx->pageKeyword . '.csv' : 'export.csv';
+
+            $response = new StreamedResponse(function () use ($ctx, $url): void {
+                $out = fopen('php://output', 'w');
+                if ($out === false) {
+                    return;
+                }
+                $this->exportService->write($ctx, $url, $out);
+                fclose($out);
+            });
+            $response->headers->set('Content-Type', 'text/csv; charset=UTF-8');
+            $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
         } catch (\Throwable $e) {
             return $this->fail($e);
         }

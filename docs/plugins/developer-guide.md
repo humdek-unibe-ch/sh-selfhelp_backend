@@ -10,7 +10,7 @@ the TPF Workbench Symfony backend (CMS host). This document is the canonical
 - `docs/plugins/plugin-repo-agents-md-template.md` (drop-in AGENTS.md for plugin repos)
 - `docs/plugins/architecture.md` (system-level architecture overview)
 
-Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
+Last verified: 2026-12-15 (`saveWithoutOwner` while signed in: call `userId()` first, F484); 2026-12-14 (PHP 8.5 / Node 26 pins, task `2026-12-14-runtime-and-brand` P2); 2026-12-10 (plugin API 0.6.0: manifest `texts[]`, `settings[].translatable`, `PluginTextServiceInterface`, `ServiceException::keyed`, task `2026-12-04-text-store` part 3).
 
 > TPF Workbench CMS lives in `tpfwb-backend` (Symfony 7.4 + PHP 8.5). The
 > frontend lives in `tpfwb-frontend` (Next.js + Mantine). The
@@ -656,7 +656,9 @@ Plugins usually fall into one of these patterns:
      (C31; optionally giving the editors of a plugin item full rights on it);
    - write records with `PluginRecordWriterInterface` (C20): `saveFor` for a
      user's record (the owner, a manager, or the system), `saveWithoutOwner`
-     for a visitor's (after the page and section check of rule 7.7),
+     for a visitor's (after the page and section check of rule 7.7; call
+     `PluginCallerInterface::userId()` first — while somebody is signed in,
+     `saveWithoutOwner` answers 400 `invalid_argument`, F484),
      `deleteRecord`; name the item version with `contentRef` (C19);
    - store files of a record with `PluginRecordFilesInterface` (C32);
    - read with the read side of `DataQueryEngine`.

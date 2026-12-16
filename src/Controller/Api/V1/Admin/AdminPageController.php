@@ -496,11 +496,7 @@ class AdminPageController extends AbstractController
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatException($e);
         } catch (\Throwable $e) {
-            return $this->responseFormatter->formatError(
-                'bulk_delete_failed',
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-                message: 'Bulk delete failed: ' . $e->getMessage(),
-            );
+            return $this->responseFormatter->formatThrowable($e);
         }
     }
 }

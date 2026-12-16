@@ -768,7 +768,7 @@
                     "children": [
                         {
                             "section_name": "events-detail",
-                            "style_name": "entry-record",
+                            "style_name": "data-view",
                             "children": [
                                 {
                                     "section_name": "events-detail-container",
@@ -790,8 +790,8 @@
                                             },
                                             "texts": {
                                                 "label": {
-                                                    "de-CH": "{{event.event_date}}",
-                                                    "en-GB": "{{event.event_date}}"
+                                                    "de-CH": "{{event_date}}",
+                                                    "en-GB": "{{event_date}}"
                                                 }
                                             }
                                         },
@@ -807,8 +807,8 @@
                                             },
                                             "texts": {
                                                 "content": {
-                                                    "de-CH": "{{event.title}}",
-                                                    "en-GB": "{{event.title}}"
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
                                                 }
                                             }
                                         },
@@ -821,8 +821,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "Ort: {{event._location_label}}",
-                                                    "en-GB": "Location: {{event._location_label}}"
+                                                    "de-CH": "Ort: {{location}}",
+                                                    "en-GB": "Location: {{location}}"
                                                 }
                                             }
                                         },
@@ -846,8 +846,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{event.description}}",
-                                                    "en-GB": "{{event.description}}"
+                                                    "de-CH": "{{description}}",
+                                                    "en-GB": "{{description}}"
                                                 }
                                             }
                                         },
@@ -875,10 +875,56 @@
                                 }
                             ],
                             "properties": {
-                                "data_table": "@section:events-cms-list",
+                                "view_mode": "record",
+                                "load_record_from": "record_id",
                                 "own_entries_only": "0",
-                                "scope": "event",
-                                "load_record_from": "record_id"
+                                "data_table": "@section:events-cms-list",
+                                "list_columns": [
+                                    {
+                                        "field": "title"
+                                    },
+                                    {
+                                        "field": "event_date",
+                                        "format": "datetime"
+                                    },
+                                    {
+                                        "field": "location"
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "description"
+                                    }
+                                ],
+                                "list_layout": "custom"
+                            },
+                            "texts": {
+                                "label_not_found": {
+                                    "de-CH": "Diese Veranstaltung ist nicht verfügbar.",
+                                    "en-GB": "This event is not available."
+                                },
+                                "list_columns.title": {
+                                    "de-CH": "Titel",
+                                    "en-GB": "Title"
+                                },
+                                "list_columns.event_date": {
+                                    "de-CH": "Datum",
+                                    "en-GB": "Date"
+                                },
+                                "list_columns.location": {
+                                    "de-CH": "Ort",
+                                    "en-GB": "Location"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
+                                },
+                                "list_columns.description": {
+                                    "de-CH": "Beschreibung",
+                                    "en-GB": "Description"
+                                }
                             }
                         }
                     ]

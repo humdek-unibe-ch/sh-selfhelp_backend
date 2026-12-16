@@ -280,6 +280,25 @@ class FormListConfigReader extends BaseService
             $pageSize = 25;
         }
 
+        $viewMode = $isList ? FormListConfig::VIEW_LIST : trim($value('view_mode'));
+        if (!in_array($viewMode, FormListConfig::VIEW_MODES, true)) {
+            $errors[] = ['field' => 'view_mode', 'message' => 'Show "list" or "record".'];
+            $viewMode = FormListConfig::VIEW_LIST;
+        }
+        $loadRecordFrom = !$isList ? trim($value('load_record_from')) : '';
+        if ($viewMode === FormListConfig::VIEW_RECORD && preg_match(FormListConfig::LOAD_RECORD_FROM_PATTERN, $loadRecordFrom) !== 1) {
+            $errors[] = ['field' => 'load_record_from', 'message' => 'Choose the part of the address that holds the record.'];
+        }
+
+        $allowExport = $flag('allow_export');
+        $showLanguagePreview = $flag('show_language_preview');
+        $textLengthText = trim($value('text_length'));
+        $textLength = ctype_digit($textLengthText) ? (int) $textLengthText : -1;
+        if ($textLength < 0 || $textLength > FormListConfig::MAX_TEXT_LENGTH) {
+            $errors[] = ['field' => 'text_length', 'message' => 'The text length is a number from 0 (complete) to 100000.'];
+            $textLength = 0;
+        }
+
         $columns = $this->parseColumns($value('list_columns'), $columnLabel, $errors);
         $sorts = $this->parseSorts($value('list_sort'), $errors);
         $controls = $this->parseControls($value('list_controls'), $text, $errors);
@@ -296,6 +315,16 @@ class FormListConfigReader extends BaseService
                     $detailUrl = $detail;
                 }
             }
+        }
+
+        // One-record mode: no list tools; the sections inside are the layout of that record.
+        if ($viewMode === FormListConfig::VIEW_RECORD) {
+            $allowExport = false;
+            $showLanguagePreview = false;
+            $textLength = 0;
+            $layout = FormListConfig::LAYOUT_CUSTOM;
+            $controls = [];
+            $sorts = [];
         }
 
         if (!$ownEntriesOnly && $columns === [] && $errors === []) {
@@ -334,6 +363,11 @@ class FormListConfigReader extends BaseService
             detailUrl: $detailUrl,
             labels: $labels,
             rowCss: $layout === FormListConfig::LAYOUT_CUSTOM ? $rowCss : '',
+            viewMode: $viewMode,
+            loadRecordFrom: $loadRecordFrom,
+            allowExport: $allowExport,
+            showLanguagePreview: $showLanguagePreview,
+            textLength: $textLength,
         );
     }
 

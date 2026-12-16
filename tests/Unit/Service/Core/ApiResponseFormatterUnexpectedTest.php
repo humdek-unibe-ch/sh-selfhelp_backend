@@ -16,6 +16,7 @@ use App\Tests\Support\NarrowsJson;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\Exception\BadRequestException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
@@ -95,5 +96,23 @@ final class ApiResponseFormatterUnexpectedTest extends TestCase
         $payload = self::asArray(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
         self::assertSame('bad_request', $payload['error'] ?? null);
         self::assertSame('Bad payload shape', $payload['message'] ?? null);
+    }
+
+    public function testABadRequestParameterIs400(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+
+        $formatter = new ApiResponseFormatter(
+            $this->createStub(Security::class),
+            $this->createStub(JsonSchemaValidationService::class),
+            $logger,
+        );
+
+        $response = $formatter->formatThrowable(new BadRequestException('qa_leak'));
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        $payload = self::asArray(json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR));
+        self::assertSame(ApiResponseFormatter::ERROR_REQUEST_INVALID, $payload['error'] ?? null);
+        self::assertStringNotContainsString('qa_leak', (string) $response->getContent());
     }
 }

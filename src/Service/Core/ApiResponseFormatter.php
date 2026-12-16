@@ -14,6 +14,7 @@ use App\Service\System\MobileClientVersionService;
 use App\Service\Text\MessageText;
 use App\Service\Text\RequestLanguage;
 use App\Service\Text\SystemTextResolver;
+use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -306,6 +307,10 @@ class ApiResponseFormatter
                 Response::HTTP_BAD_REQUEST,
                 message: $exception->getMessage() ?: null,
             );
+        }
+
+        if ($exception instanceof RequestExceptionInterface) {
+            return $this->formatError(self::ERROR_REQUEST_INVALID, Response::HTTP_BAD_REQUEST, message: self::REQUEST_INVALID_TEXT);
         }
 
         if ($exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {

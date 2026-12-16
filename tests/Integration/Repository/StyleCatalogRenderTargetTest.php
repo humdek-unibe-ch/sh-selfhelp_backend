@@ -22,24 +22,23 @@ use App\Tests\Support\QaKernelTestCase;
  * backfill to `both`):
  *   - every catalog style exposes a `renderTarget` in {web, mobile, both};
  *   - ordinary core styles report `both`;
- *   - the established catalog has exactly 93 styles (milestone-one + entry-record-form
- *     + entry-form-list and data-view of Version20261113120844);
- *   - the 8 styles previously missing from shared/mobile are present;
+ *   - the established catalog has exactly 87 styles (93 before Version20261216090000
+ *     removed entry-list, entry-record, entry-table, entry-record-delete,
+ *     entry-record-form and data-container);
+ *   - the styles previously missing from shared/mobile that remain are present;
  *   - none of the 16 deferred speculative styles are seeded.
  */
 final class StyleCatalogRenderTargetTest extends QaKernelTestCase
 {
     /**
-     * Established backend catalog size: milestone one + entry-record-form (91), plus the two
-     * styles `entry-form-list` and `data-view` that Version20261113120844 added (93).
+     * Established backend catalog size after removing the six legacy entry styles.
      */
-    private const ESTABLISHED_STYLE_COUNT = 93;
+    private const ESTABLISHED_STYLE_COUNT = 87;
 
     /** Styles that must exist (previously absent from shared/mobile registries). */
     private const FORMERLY_MISSING = [
-        'data-container', 'timeline-item', 'version', 'no-access',
-        // `entry-table` is the renamed `show-user-input` (Version20260710093048).
-        'missing', 'not-found', 'ref-container', 'entry-table',
+        'timeline-item', 'version', 'no-access',
+        'missing', 'not-found', 'ref-container',
     ];
 
     /** Deferred speculative styles that must NOT be in the milestone-one catalog. */
@@ -116,7 +115,7 @@ final class StyleCatalogRenderTargetTest extends QaKernelTestCase
         self::assertCount(
             self::ESTABLISHED_STYLE_COUNT,
             $this->catalogStyles(),
-            'The established catalog must contain exactly 93 styles.'
+            'The established catalog must contain exactly 87 styles.'
         );
     }
 

@@ -541,13 +541,47 @@
                         },
                         {
                             "section_name": "team-members-list",
-                            "style_name": "entry-list",
+                            "style_name": "data-view",
                             "properties": {
-                                "data_table": "@section:team-members-cms-list",
+                                "list_layout": "custom",
+                                "page_size": "12",
+                                "list_columns": [
+                                    {
+                                        "field": "name"
+                                    },
+                                    {
+                                        "field": "role",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "email"
+                                    },
+                                    {
+                                        "field": "portrait",
+                                        "format": "image"
+                                    },
+                                    {
+                                        "field": "bio"
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    }
+                                ],
                                 "own_entries_only": "0",
-                                "filter": "status = 'published'",
-                                "scope": "team_member",
-                                "css": "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8",
+                                "data_table": "@section:team-members-cms-list",
+                                "list_fixed_filter": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "published"
+                                        }
+                                    ]
+                                },
+                                "detail_url": "",
+                                "list_row_css": "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8",
                                 "css_mobile": "flex flex-col gap-4"
                             },
                             "children": [
@@ -576,7 +610,7 @@
                                                     "section_name": "team-members-list-card-avatar",
                                                     "style_name": "avatar",
                                                     "properties": {
-                                                        "name": "{{team_member.name}}",
+                                                        "name": "{{name}}",
                                                         "color": "initials",
                                                         "size": "xl",
                                                         "radius": "50%",
@@ -584,12 +618,12 @@
                                                     },
                                                     "texts": {
                                                         "img_src": {
-                                                            "de-CH": "{{team_member.portrait__url}}",
-                                                            "en-GB": "{{team_member.portrait__url}}"
+                                                            "de-CH": "{{portrait__url}}",
+                                                            "en-GB": "{{portrait__url}}"
                                                         },
                                                         "alt": {
-                                                            "de-CH": "Porträt von {{team_member.name}}",
-                                                            "en-GB": "Portrait of {{team_member.name}}"
+                                                            "de-CH": "Porträt von {{name}}",
+                                                            "en-GB": "Portrait of {{name}}"
                                                         }
                                                     }
                                                 },
@@ -610,8 +644,8 @@
                                                             },
                                                             "texts": {
                                                                 "content": {
-                                                                    "de-CH": "{{team_member.name}}",
-                                                                    "en-GB": "{{team_member.name}}"
+                                                                    "de-CH": "{{name}}",
+                                                                    "en-GB": "{{name}}"
                                                                 }
                                                             }
                                                         },
@@ -625,8 +659,8 @@
                                                             },
                                                             "texts": {
                                                                 "label": {
-                                                                    "de-CH": "{{team_member._role_label}}",
-                                                                    "en-GB": "{{team_member._role_label}}"
+                                                                    "de-CH": "{{_role_label}}",
+                                                                    "en-GB": "{{_role_label}}"
                                                                 }
                                                             }
                                                         }
@@ -648,8 +682,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{team_member.bio}}",
-                                                    "en-GB": "{{team_member.bio}}"
+                                                    "de-CH": "{{bio}}",
+                                                    "en-GB": "{{bio}}"
                                                 }
                                             }
                                         },
@@ -677,12 +711,12 @@
                                                     "section_name": "team-members-list-card-email",
                                                     "style_name": "link",
                                                     "properties": {
-                                                        "url": "mailto:{{team_member.email}}"
+                                                        "url": "mailto:{{email}}"
                                                     },
                                                     "texts": {
                                                         "label": {
-                                                            "de-CH": "{{team_member.email}}",
-                                                            "en-GB": "{{team_member.email}}"
+                                                            "de-CH": "{{email}}",
+                                                            "en-GB": "{{email}}"
                                                         }
                                                     }
                                                 },
@@ -691,7 +725,7 @@
                                                     "style_name": "button",
                                                     "properties": {
                                                         "is_link": "1",
-                                                        "url": "/team-members/{{team_member.record_id}}",
+                                                        "url": "/team-members/{{record_id}}",
                                                         "variant": "filled",
                                                         "size": "sm",
                                                         "color": "blue",
@@ -708,7 +742,33 @@
                                         }
                                     ]
                                 }
-                            ]
+                            ],
+                            "texts": {
+                                "list_columns.name": {
+                                    "de-CH": "Name",
+                                    "en-GB": "Name"
+                                },
+                                "list_columns.role": {
+                                    "de-CH": "Rolle",
+                                    "en-GB": "Role"
+                                },
+                                "list_columns.email": {
+                                    "de-CH": "E-Mail",
+                                    "en-GB": "Email"
+                                },
+                                "list_columns.portrait": {
+                                    "de-CH": "Porträt",
+                                    "en-GB": "Portrait"
+                                },
+                                "list_columns.bio": {
+                                    "de-CH": "Bio",
+                                    "en-GB": "Bio"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
+                                }
+                            }
                         }
                     ]
                 }
@@ -758,7 +818,7 @@
                     "children": [
                         {
                             "section_name": "team-members-detail",
-                            "style_name": "entry-record",
+                            "style_name": "data-view",
                             "children": [
                                 {
                                     "section_name": "team-members-detail-container",
@@ -796,7 +856,7 @@
                                                             "section_name": "team-members-detail-avatar",
                                                             "style_name": "avatar",
                                                             "properties": {
-                                                                "name": "{{team_member.name}}",
+                                                                "name": "{{name}}",
                                                                 "color": "initials",
                                                                 "size": "xl",
                                                                 "radius": "50%",
@@ -804,12 +864,12 @@
                                                             },
                                                             "texts": {
                                                                 "img_src": {
-                                                                    "de-CH": "{{team_member.portrait__url}}",
-                                                                    "en-GB": "{{team_member.portrait__url}}"
+                                                                    "de-CH": "{{portrait__url}}",
+                                                                    "en-GB": "{{portrait__url}}"
                                                                 },
                                                                 "alt": {
-                                                                    "de-CH": "Porträt von {{team_member.name}}",
-                                                                    "en-GB": "Portrait of {{team_member.name}}"
+                                                                    "de-CH": "Porträt von {{name}}",
+                                                                    "en-GB": "Portrait of {{name}}"
                                                                 }
                                                             }
                                                         },
@@ -829,8 +889,8 @@
                                                                     },
                                                                     "texts": {
                                                                         "content": {
-                                                                            "de-CH": "{{team_member.name}}",
-                                                                            "en-GB": "{{team_member.name}}"
+                                                                            "de-CH": "{{name}}",
+                                                                            "en-GB": "{{name}}"
                                                                         }
                                                                     }
                                                                 },
@@ -843,8 +903,8 @@
                                                                     },
                                                                     "texts": {
                                                                         "label": {
-                                                                            "de-CH": "{{team_member._role_label}}",
-                                                                            "en-GB": "{{team_member._role_label}}"
+                                                                            "de-CH": "{{_role_label}}",
+                                                                            "en-GB": "{{_role_label}}"
                                                                         }
                                                                     }
                                                                 }
@@ -872,8 +932,8 @@
                                                     },
                                                     "texts": {
                                                         "text": {
-                                                            "de-CH": "{{team_member.bio}}",
-                                                            "en-GB": "{{team_member.bio}}"
+                                                            "de-CH": "{{bio}}",
+                                                            "en-GB": "{{bio}}"
                                                         }
                                                     }
                                                 },
@@ -893,12 +953,12 @@
                                                             "section_name": "team-members-detail-email",
                                                             "style_name": "link",
                                                             "properties": {
-                                                                "url": "mailto:{{team_member.email}}"
+                                                                "url": "mailto:{{email}}"
                                                             },
                                                             "texts": {
                                                                 "label": {
-                                                                    "de-CH": "{{team_member.email}}",
-                                                                    "en-GB": "{{team_member.email}}"
+                                                                    "de-CH": "{{email}}",
+                                                                    "en-GB": "{{email}}"
                                                                 }
                                                             }
                                                         },
@@ -926,11 +986,11 @@
                                 }
                             ],
                             "properties": {
-                                "data_table": "@section:team-members-cms-list",
-                                "own_entries_only": "0",
-                                "scope": "team_member",
+                                "view_mode": "record",
                                 "load_record_from": "record_id",
-                                "fixed_filter": {
+                                "own_entries_only": "0",
+                                "data_table": "@section:team-members-cms-list",
+                                "list_fixed_filter": {
                                     "mode": "and",
                                     "children": [
                                         {
@@ -939,6 +999,60 @@
                                             "value": "published"
                                         }
                                     ]
+                                },
+                                "list_columns": [
+                                    {
+                                        "field": "name"
+                                    },
+                                    {
+                                        "field": "role",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "email"
+                                    },
+                                    {
+                                        "field": "portrait",
+                                        "format": "image"
+                                    },
+                                    {
+                                        "field": "bio"
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    }
+                                ],
+                                "list_layout": "custom"
+                            },
+                            "texts": {
+                                "label_not_found": {
+                                    "de-CH": "Dieses Profil ist nicht verfügbar.",
+                                    "en-GB": "This profile is not available."
+                                },
+                                "list_columns.name": {
+                                    "de-CH": "Name",
+                                    "en-GB": "Name"
+                                },
+                                "list_columns.role": {
+                                    "de-CH": "Rolle",
+                                    "en-GB": "Role"
+                                },
+                                "list_columns.email": {
+                                    "de-CH": "E-Mail",
+                                    "en-GB": "Email"
+                                },
+                                "list_columns.portrait": {
+                                    "de-CH": "Porträt",
+                                    "en-GB": "Portrait"
+                                },
+                                "list_columns.bio": {
+                                    "de-CH": "Bio",
+                                    "en-GB": "Bio"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
                                 }
                             }
                         }

@@ -100,11 +100,11 @@ shared types name every field the migrated catalog links, and the fields no
 style links are gone from them, except these, which the JSON still lists:
 
 - `drift_db_fields_missing_from_type` of `data-view`, `entry-form-list`,
-  `entry-record-form`, `form-log`, `form-record`: the fields come through
+  `entry-form-list`, `form-log`, `form-record`: the fields come through
   `extends` (`IFormStyle`, `IFormListBaseStyle`), which the parser does not
   follow; the compiler confirms each is a member of the type.
-- `drift_type_fields_missing_from_db` of `version` (`about`), `entry-table`
-  (`entries`, `field_labels`) and `entry-record-delete` (`record_id`,
+- `drift_type_fields_missing_from_db` of `version` (`about`), `entry-form-list`
+  (`entries`, `field_labels`) and `entry-form-list` (`record_id`,
   `record_version`): members the server adds to the payload, not CMS fields.
 - `drift_type_fields_missing_from_db` of `segmented-control` (`fullwidth`),
   `slider` (`web_slider_thumb_size`), `switch` (`web_switch_off_value`), `tabs`
@@ -237,7 +237,7 @@ only the **style-specific** notes on top of those.
 | `paper`/`card` | `radius`; `web_*shadow`/`web_*padding`/`web_border` web-only → consider `shared_elevation` later (RF-16). Mobile → HeroUI `surface`/`card`. |
 | `card-segment` | Minimal (only `spacing`) — fine. |
 | `center`/`scroll-area`/`aspect-ratio`/`background-image` | Layout wrappers; `web_*` sizing stays web-only; mobile RN equivalents (mapping §6). |
-| `ref-container`/`data-container` | Structural (0 / scope-only). Same behaviour both platforms; verify `data-container` actually does something on both (mobile.md §11.2). |
+| `ref-container`/`container` | Structural (0 / scope-only). Same behaviour both platforms; verify `container` actually does something on both (mobile.md §11.2). |
 
 ### Typography (mobile = RN `Text`/`View`)
 
@@ -298,7 +298,7 @@ only the **style-specific** notes on top of those.
 | `rating` | `web_color`→`color`; `web_rating_*` web-only; mobile custom stars; **Pro `Rating`** (RF-27). |
 | `progress`/`progress-root`/`progress-section` | `web_tooltip_label` translatable → un-prefix (RF-35); `web_color`→`color`; mobile RN bar; **Pro ProgressBar/Circle** (RF-28). |
 | `rich-text-editor` | `web_rich_text_editor_placeholder` translatable → un-prefix (RF-35); web-first (Tiptap); mobile read-only viewer v1. |
-| `entry-table` (ex `show-user-input`) | `web_table_*` web-only; **mobile must render list/cards, not a table** (mobile.md §11.6); Pro `EmptyState` for the empty case. |
+| `entry-form-list` (ex `show-user-input`) | `web_table_*` web-only; **mobile must render list/cards, not a table** (mobile.md §11.6); Pro `EmptyState` for the empty case. |
 
 ### Composite / collection / data
 
@@ -306,7 +306,7 @@ only the **style-specific** notes on top of those.
 |-------|----------------------------|
 | `timeline`/`timeline-item` | `web_color`→`color`; `web_timeline_*` web-only; mobile custom RN; **Pro `Stepper`** vertical (RF-31). |
 | `list`/`list-item` | `web_list_item_content` translatable → un-prefix (RF-35); `size`; `web_list_*` web-only; mobile HeroUI `list-group`. |
-| `entry-list`/`entry-record`/`entry-record-delete` | Data-scope styles (`data_table`,`filter`,`scope`,`own_entries_only`). Add these to the shared types (audit §4). `entry-record-delete` confirm dialog → mobile HeroUI `dialog`; preserve delete permission. |
+| `data-view`/`data-view`/`entry-form-list` | Data-scope styles (`data_table`,`filter`,`scope`,`own_entries_only`). Add these to the shared types (audit §4). `entry-form-list` confirm dialog → mobile HeroUI `dialog`; preserve delete permission. |
 | `loop` | Structural repeater (`loop`,`scope`); same behaviour both platforms. |
 
 ## Related references

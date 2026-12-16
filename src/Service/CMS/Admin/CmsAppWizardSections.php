@@ -222,16 +222,17 @@ class CmsAppWizardSections extends BaseService
         array $contentLocales
     ): array {
         $dataTableId = $this->plan->resolveDataTableId($dataTableName);
-        $scope = $this->plan->entryScopeFromBaseName($baseName);
         $recordProperties = [
+            'view_mode' => 'record',
+            'load_record_from' => $this->plan->entryRecordRouteParam($recordParam),
             'data_table' => (string) $dataTableId,
             'own_entries_only' => '0',
-            'load_record_from' => $this->plan->entryRecordRouteParam($recordParam),
-            'scope' => $scope,
+            'list_layout' => 'custom',
+            'list_columns' => $this->detailColumnsJson($formFields),
         ];
-        // F166: typed fixed_filter bounds the public detail (and its files).
+        // F166: typed list_fixed_filter bounds the public detail (and its files).
         if ($withStatus) {
-            $recordProperties['fixed_filter'] = self::STATUS_FILTER;
+            $recordProperties['list_fixed_filter'] = self::STATUS_FILTER;
         }
 
         $children = [
@@ -266,7 +267,7 @@ class CmsAppWizardSections extends BaseService
                 'section_name' => $baseName . '-detail-image',
                 'style_name' => 'image',
                 'texts' => [
-                    'img_src' => $this->plan->texts('{{' . $scope . '.' . $imageField['name'] . '__url}}', $contentLocales),
+                    'img_src' => $this->plan->texts('{{' . $imageField['name'] . '__url}}', $contentLocales),
                     'alt' => $this->plan->texts($imageField['label'], $contentLocales),
                 ],
             ];
@@ -275,7 +276,7 @@ class CmsAppWizardSections extends BaseService
             'section_name' => $baseName . '-detail-fields',
             'style_name' => 'text',
             'texts' => [
-                'text' => $this->plan->texts($this->plan->fieldInterpolationBlock($textFields !== [] ? $textFields : $formFields, $scope), $contentLocales),
+                'text' => $this->plan->texts($this->plan->fieldInterpolationBlock($textFields !== [] ? $textFields : $formFields), $contentLocales),
             ],
         ];
         if ($filesField !== null) {
@@ -285,17 +286,57 @@ class CmsAppWizardSections extends BaseService
                 'section_name' => $baseName . '-detail-downloads',
                 'style_name' => 'text',
                 'texts' => [
-                    'text' => $this->plan->texts('{{' . $scope . '.' . $filesField['name'] . '__links}}', $contentLocales),
+                    'text' => $this->plan->texts('{{' . $filesField['name'] . '__links}}', $contentLocales),
                 ],
             ];
         }
 
         return [[
             'section_name' => $baseName . '-detail',
-            'style_name' => 'entry-record',
+            'style_name' => 'data-view',
             'properties' => $recordProperties,
+            'texts' => $this->detailColumnTexts($formFields, $contentLocales),
             'children' => $children,
         ]];
+    }
+
+    /**
+     * Every form field as a list column so one-record templates can resolve tokens.
+     *
+     * @param list<array{name: string, style: string, label: string, kind?: string}> $formFields
+     */
+    private function detailColumnsJson(array $formFields): string
+    {
+        $items = [];
+        foreach ($formFields as $field) {
+            $item = ['field' => $field['name']];
+            $kind = $field['kind'] ?? null;
+            if ($kind === 'image' || ($field['style'] === 'file-input' && $kind !== 'files')) {
+                $item['format'] = 'image';
+            } elseif ($kind === 'files' || $field['style'] === 'file-input') {
+                $item['format'] = 'file';
+            } elseif ($field['name'] === 'status' || ($field['style'] === 'select' || $field['style'] === 'radio')) {
+                $item['format'] = 'badge';
+            }
+            $items[] = $item;
+        }
+
+        return json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
+    }
+
+    /**
+     * @param list<array{name: string, style: string, label: string, kind?: string}> $formFields
+     * @param list<string> $contentLocales
+     * @return array<string, array<string, string>>
+     */
+    private function detailColumnTexts(array $formFields, array $contentLocales): array
+    {
+        $texts = [];
+        foreach ($formFields as $field) {
+            $texts[TextKey::item('list_columns', $field['name'])] = $this->plan->texts($field['label'], $contentLocales);
+        }
+
+        return $texts;
     }
 
 }

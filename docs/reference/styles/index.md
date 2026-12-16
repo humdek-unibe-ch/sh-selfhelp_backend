@@ -78,7 +78,6 @@ the per-style web/mobile mapping and the recommended targeting.
 | `aspect-ratio` | yes | [layout.md#aspect-ratio](./layout.md#aspect-ratio) |
 | `background-image` | yes | [layout.md#background-image](./layout.md#background-image) |
 | `ref-container` | yes | [layout.md#ref-container](./layout.md#ref-container) |
-| `data-container` | yes | [layout.md#data-container](./layout.md#data-container) |
 
 ## typography
 
@@ -126,7 +125,6 @@ the per-style web/mobile mapping and the recommended targeting.
 |-------|-------------------|---------------|
 | `form-log` | yes | [forms.md#form-log](./forms.md#form-log) |
 | `form-record` | yes | [forms.md#form-record](./forms.md#form-record) |
-| `entry-record-form` | yes | [forms.md#entry-record-form](./forms.md#entry-record-form) |
 | `entry-form-list` | yes | [forms.md#entry-form-list](./forms.md#entry-form-list) |
 | `input` | no | [forms.md#input](./forms.md#input) |
 | `text-input` | no | [forms.md#text-input](./forms.md#text-input) |
@@ -149,7 +147,6 @@ the per-style web/mobile mapping and the recommended targeting.
 | `progress` | no | [forms.md#progress](./forms.md#progress) |
 | `progress-root` | yes | [forms.md#progress-root](./forms.md#progress-root) |
 | `progress-section` | no | [forms.md#progress-section](./forms.md#progress-section) |
-| `entry-table` | no | [forms.md#entry-table](./forms.md#entry-table) |
 | `data-view` | yes | [forms.md#data-view](./forms.md#data-view) |
 
 ## composite
@@ -164,9 +161,6 @@ the per-style web/mobile mapping and the recommended targeting.
 | `timeline-item` | yes | [composite.md#timeline-item](./composite.md#timeline-item) |
 | `list` | yes | [composite.md#list](./composite.md#list) |
 | `list-item` | yes | [composite.md#list-item](./composite.md#list-item) |
-| `entry-list` | yes | [composite.md#entry-list](./composite.md#entry-list) |
-| `entry-record` | yes | [composite.md#entry-record](./composite.md#entry-record) |
-| `entry-record-delete` | no | [composite.md#entry-record-delete](./composite.md#entry-record-delete) |
 | `loop` | yes | [composite.md#loop](./composite.md#loop) |
 
 ## system

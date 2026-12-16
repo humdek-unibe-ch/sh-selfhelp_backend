@@ -494,10 +494,7 @@ final class AdminStyleEndpointsTest extends QaWebTestCase
         self::assertSame('common', $notification['with_close_button']['scope'] ?? null, 'notification.with_close_button must be common (ex-shared_with_close_button, unprefixed).');
         self::assertArrayNotHasKey('web_notification_with_close_button', $notification, 'notification.web_notification_with_close_button must be promoted away.');
 
-        // entry-table: optional heading + empty-state copy.
-        $entryTable = $this->fieldsOf($data, 'entry-table');
-        self::assertSame('content', $entryTable['title']['scope'] ?? null, 'entry-table.title must be translatable content.');
-        self::assertSame('content', $entryTable['empty_text']['scope'] ?? null, 'entry-table.empty_text must be translatable content.');
+        self::assertArrayNotHasKey('entry-table', $data, 'entry-table was removed (use entry-form-list / data-view).');
     }
 
     /**

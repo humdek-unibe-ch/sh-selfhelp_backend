@@ -161,16 +161,42 @@ abstract class MigrationRoundTripTestCase extends TestCase
      * Full chain: migrate to latest, validate, revert the latest migration,
      * re-apply it, validate again. Proves the head migration is reversible and
      * the whole chain produces the ORM-mapped schema.
+     *
+     * A head migration named in `$irreversible` is one-way by decision: for it
+     * the test proves instead that `prev` is refused and leaves the schema as it
+     * was. Every other head must still go down and up again.
+     *
+     * @param list<string> $irreversible class names without the namespace
      */
-    protected function assertChainRoundTrips(): void
+    protected function assertChainRoundTrips(array $irreversible = []): void
     {
         $this->migrate('latest');
         $this->assertSchemaInSync('after first migrate to latest');
+
+        $head = $this->headMigration();
+        if (in_array($head, $irreversible, true)) {
+            $result = $this->console(['doctrine:migrations:migrate', 'prev', '--no-interaction', '--allow-no-migration']);
+            self::assertNotSame(0, $result['exit'], $head . ' is listed as irreversible, but it went down. Take it off the list.');
+            self::assertStringContainsString('irreversible', $result['output'], $head . ' must refuse to go down, not fail in some other way.');
+            $this->assertSchemaInSync('after the refused prev of ' . $head);
+
+            return;
+        }
 
         // Round-trip the head migration: down one, then back up.
         $this->migrate('prev');
         $this->migrate('latest');
         $this->assertSchemaInSync('after prev -> latest round-trip');
+    }
+
+    /** The class name (without the namespace) of the newest migration file. */
+    private function headMigration(): string
+    {
+        $files = glob($this->projectDir . '/migrations/Version*.php') ?: [];
+        self::assertNotSame([], $files, 'No migrations found.');
+        sort($files);
+
+        return basename((string) end($files), '.php');
     }
 
     /**

@@ -69,7 +69,7 @@ shape, so a bundle is read in one shape only. A section node is
   its header texts, and the import turns both into the keys of the new inputs.
 
 The page import validation reads a bundle the same way. For example, an
-`entry-record` section without `load_record_from` means the default route
+`data-view` section without `load_record_from` means the default route
 parameter `record_id`; only a value that is present and empty, or that is not a
 parameter name, is refused (`missing_entry_record_load_record_from`,
 `invalid_entry_record_load_record_from`).

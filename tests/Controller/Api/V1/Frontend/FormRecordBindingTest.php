@@ -168,7 +168,7 @@ final class FormRecordBindingTest extends QaWebTestCase
 
         // A delete trigger that names no data table (and has none above it) cannot
         // be bound to a record's table, so it must not delete anything.
-        $unbound = $this->pages->createSection('qa_bind_no_table_unbound', 'entry-record-delete');
+        $unbound = $this->pages->createSection('qa_bind_no_table_unbound', 'entry-form-list');
         $this->pages->linkSectionToPage($this->freshPage($world['pageA']), $unbound, 40);
 
         $envelope = $this->delete($token, $world['pageA'], $unbound, $record);
@@ -216,7 +216,7 @@ final class FormRecordBindingTest extends QaWebTestCase
         // (later steps therefore re-read sections/pages by id).
         [$pageA, $sectionA] = $this->pages->createFormPage($prefix . '_a', openAccess: false);
         [$pageB, $sectionB] = $this->pages->createFormPage($prefix . '_b', openAccess: false);
-        $deleteA = $this->pages->createSection($prefix . '_delete_a', 'entry-record-delete');
+        $deleteA = $this->pages->createSection($prefix . '_delete_a', 'entry-form-list');
         $this->pages->linkSectionToPage($pageA, $deleteA, 30);
         foreach ([$pageA, $pageB] as $page) {
             $this->pages->grantGroupAcl($page, $this->subjectGroup());
@@ -224,6 +224,8 @@ final class FormRecordBindingTest extends QaWebTestCase
         if ($sharedA) {
             $this->setSectionField($sectionA, 'own_entries_only', '0');
             $this->setSectionField($deleteA, 'own_entries_only', '0');
+            // A list that shows other people's records must name its columns, else its configuration is refused.
+            $this->setSectionField($deleteA, 'list_columns', '[{"field":"qa_answer"}]');
         }
 
         // Table A only exists once something was saved into it; the delete

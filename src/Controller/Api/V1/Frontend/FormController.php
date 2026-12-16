@@ -454,7 +454,7 @@ class FormController extends AbstractController
             // Users may always delete their own records; deleting another user's
             // record requires DELETE permission on the data table. The rule lives
             // in DataAccessSecurityService::canDeleteOwnedRecord() so it stays in
-            // lockstep with the entry-table renderer's per-row _can_delete flag.
+            // lockstep with the list renderer's per-row _can_delete flag.
             $userId = (int) $currentUser->getId();
             $recordOwnerId = $targetRow->getIdUsers();
             $isOwnRecord = $recordOwnerId !== null && $recordOwnerId === $actingOwnerId;

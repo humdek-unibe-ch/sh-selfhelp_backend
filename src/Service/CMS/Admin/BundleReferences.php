@@ -40,9 +40,8 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see relinkTableProperties()}). Both directions live here so a reference has one home. The sections it reads and
  * writes are bundle nodes: their `properties` map carries `data_config` and `data_table`.
  *
- * The column keys inside a list ({@see \App\Service\CMS\FormList\FormListPortability}) and the columns of an entry
- * table ({@see \App\Service\CMS\FormList\EntryTablePortability}) are mapped by their own classes, in both directions,
- * after the references here are resolved.
+ * The column keys inside a list are mapped by {@see \App\Service\CMS\FormList\FormListPortability}, in both
+ * directions, after the references here are resolved.
  */
 class BundleReferences extends BaseService
 {
@@ -233,7 +232,7 @@ class BundleReferences extends BaseService
                     $changed = true;
                 }
             }
-            if ($style !== StyleNames::STYLE_ENTRY_RECORD_FORM && $this->isDataTableFieldStyle($style) && isset($properties['data_table'])) {
+            if ($this->isDataTableFieldStyle($style) && isset($properties['data_table'])) {
                 $token = $this->tableTokenForExport($properties['data_table'], $idToName, $nameCounts, $ownerTableIds);
                 if ($token !== null) {
                     $properties['data_table'] = $token;
@@ -435,7 +434,7 @@ class BundleReferences extends BaseService
                 $dataTable = BundlePropertyValue::toStored($properties['data_table'] ?? null);
                 if ($dataTable !== null && is_numeric($dataTable)) {
                     $name = $this->asString($section['section_name'] ?? '');
-                    $numericRefs[$name !== '' ? $name : 'entry-table'] = (int) $dataTable;
+                    $numericRefs[$name !== '' ? $name : 'data-table'] = (int) $dataTable;
                 }
             }
             if (is_array($section['children'] ?? null)) {
@@ -617,16 +616,10 @@ class BundleReferences extends BaseService
     }
 
     /**
-     * Styles whose `data_table` property holds a data table id: the entry styles and the two list styles.
+     * Styles whose `data_table` property holds a data table id: the two list styles.
      */
     private function isDataTableFieldStyle(string $styleName): bool
     {
-        return in_array($styleName, [
-            StyleNames::STYLE_ENTRY_TABLE,
-            StyleNames::STYLE_ENTRY_LIST,
-            StyleNames::STYLE_ENTRY_RECORD,
-            StyleNames::STYLE_ENTRY_RECORD_FORM,
-            ...StyleNames::LIST_STYLE_NAMES,
-        ], true);
+        return in_array($styleName, StyleNames::LIST_STYLE_NAMES, true);
     }
 }

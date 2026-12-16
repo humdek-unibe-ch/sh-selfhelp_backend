@@ -3,7 +3,7 @@
 Audience: Backend developers (and renderer authors who need the server rules).
 Status: active.
 Applies to: TPF Workbench backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
-Last verified: 2026-12-09 (the label of a list column is the text `list_columns.<field>` of the list section; text store part 2: a label inside the JSON of a list answers `400 invalid_list_config` from the list's own validator, the text store refuses it with `text_in_structure` on every other way in); 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
+Last verified: 2026-12-15 (one-record mode, CSV export, language preview, `text_length`; fixed byte cuts removed); 2026-12-09 (the label of a list column is the text `list_columns.<field>` of the list section; text store part 2: a label inside the JSON of a list answers `400 invalid_list_config` from the list's own validator, the text store refuses it with `text_in_structure` on every other way in); 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
 Source of truth: the classes above, `FormController` and `FormListGuard`, the JSON schemas under `config/schemas/api/v1/` (`common/_form_list_state.json`, `common/_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`), and the tests listed at the end.
 
 An `entry-form-list` **is** the form: its input children are the form body and
@@ -31,7 +31,21 @@ second list that should work on another list's records names that table in
 | Style | Writes | Typical use |
 | --- | --- | --- |
 | `entry-form-list` | create, update, delete, quick actions, history/restore | participant to-do lists, journals; team-managed CMS-in-CMS lists |
-| `data-view` | never (the server refuses a forged write whatever the caller may do elsewhere) | public news/FAQ/team lists; read-only personal views |
+| `data-view` | never (the server refuses a forged write whatever the caller may do elsewhere) | public news/FAQ/team lists; one-record detail pages; read-only personal views |
+
+**One-record mode** (`data-view` with `view_mode` = `record`): the record comes from the
+page address (`load_record_from`, for example `record_id` on `/news/{record_id}`). Search,
+filter, page and record URL parameters do not change it. A missing or out-of-bound record
+answers with empty `rows` and status 200 (`label_not_found` is for the client). Texts are
+always complete. Export and language preview are not offered.
+
+**CSV export** (`allow_export` on either style, list mode only): `GET /lists/{id}/export`
+with the same query as `state`. The file holds the visible columns and the rows of the
+visitor's boundary, written in batches. **Language preview** (`show_language_preview`) is a
+web switch that sends `language_id` to the existing state route. **Text length**
+(`text_length`, 0 = complete) shortens text columns of a list row that are not option codes;
+an opened entry and a one-record page always show everything. The fixed 1,000 / 8,000 byte
+cuts are gone.
 
 Both read their configuration from the **section's own fields** through
 `FormListConfigReader`, the only class that knows how those fields are stored
@@ -77,8 +91,8 @@ the snapshot: they stay live, as everywhere else in the platform.
 
 1. **Resolve** (`FormListContextResolver`): the page is readable by the visitor, the section sits on that page, is visible and is a list, every ancestor condition and its own condition hold, and only then are the configuration and table read, all from the effective page above. A page the caller may not see answers `404` on every list route (`401` for a guest on a page that is not open). A list that does not exist on a page the caller can open answers like one on another page (`403`).
 2. **Parse** (`FormListUrlStateParser`): the raw query string, namespace `<list_key>.`, strict (unknown, repeated, array-style or malformed parameters are refused, never ignored). PHP rewrites a dot in a parameter name, so the raw string is read. Modes are `view`, `edit`, `create` and `history`. `history` needs a `record` and answers `403 history_disabled` when the list offers no history.
-3. **Build** (`FormListStateService`): one engine call pages the ids, a second reads only the projected cells of that page, a count gives the total, and controls with `options_from: data` get their facets. Rows carry `can_update`, `can_delete`, `can_view_history` and the quick actions whose condition holds now. Long text is cut; files are described without paths.
-4. **Deliver**: embedded in the page payload (`list_state` / `list_error`, added by `PageController::withListStates` after the page cache, so the cached page stays shared and rows are per visitor) and on interaction by `GET /cms-api/v1/lists/{section_id}/state`. Pages with lists and every list endpoint are `Cache-Control: private, no-store`. A list that cannot render becomes `list_error` on its own section; the rest of the page is served.
+3. **Build** (`FormListStateService`): one engine call pages the ids, a second reads only the projected cells of that page, a count gives the total, and controls with `options_from: data` get their facets. Rows carry `can_update`, `can_delete`, `can_view_history` and the quick actions whose condition holds now. Text columns follow `text_length`; files are described without paths. In record mode the engine loads at most the one record of the address.
+4. **Deliver**: embedded in the page payload (`list_state` / `list_error`, added by `PageController::withListStates` after the page cache, so the cached page stays shared and rows are per visitor) and on interaction by `GET /cms-api/v1/lists/{section_id}/state` (and `.../export` for CSV). Pages with lists and every list endpoint are `Cache-Control: private, no-store`. A list that cannot render becomes `list_error` on its own section; the rest of the page is served.
 
 ## The record template of a data view
 
@@ -239,7 +253,7 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 ## Decisions worth knowing
 
 - **Column types live on `data_cols`** (`id_value_type`, lookup group `dataColValueTypes`, NULL = text); a known form input supplies it when its column is created and refreshes it when the form is saved.
-- **Column labels are texts.** The label of a list column is the text `list_columns.<field>` of the list section in the text store, one per language ([`StructureTexts`](./cms-translation.md#where-translations-live), declared by `fields.config.text_keys` of `list_columns`). The stored `list_columns` JSON holds no label (an admin save that puts one in is refused by the list's own validator with `400 invalid_list_config`, `Unknown property "label"`; the text store refuses it with `text_in_structure` on every other way in), and `FormListConfigReader` reads the text along the visitor's translation chain; a column with no text in the chain has an empty label.
+- **Column labels are texts.** The label of a list column is the text `list_columns.<field>` of the list section in the text store, one per language ([`StructureTexts`](./cms-translation.md#where-translations-live), declared by `fields.config.text_keys` of `list_columns`). The stored `list_columns` JSON holds no label (an admin save that puts one in is refused by the list's own validator with `400 invalid_list_config`, `Unknown property "label"`; the text store refuses it with `text_in_structure` on every other way in), and `FormListConfigReader` reads the text along the visitor's translation chain; a column with no text in the chain is named after its input (`FormListContextResolver::withTableColumns`; a row field shows its own name, `Entry date`), in the list and in the CSV.
 - **Declared, never-saved fields read as empty (F169).** A list column, filter, sort or `fixed_filter` / `list_fixed_filter` that names an input the form declares but that has no `data_cols` row yet (nobody has saved a value for it) is treated as an empty value: `eq 'published'` matches nothing, `empty` / `ne` behave as on a missing cell, a projected column shows empty, and the list answers 200 — never `Unknown column`. Columns are still created on the first save that holds the field. A name the form does not declare stays refused.
 - **Search** is a case-insensitive substring over author-marked searchable columns (2 to 100 characters).
 - **Structured filters only.** Lists never take SQL; `list_fixed_filter` and `list_controls` are JSON validated twice.
@@ -248,13 +262,13 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 
 ## Known limits (kept on purpose)
 
-- A condition of a section of a record template reads the record, the declared route and the supporting values of the view; the condition of a section outside a template, and the clones of an `entry-list`, are still not interpolated outside the `debug` view.
+- A condition of a section of a record template reads the record, the declared route and the supporting values of the view; the condition of a section outside a template, and the clones of an `data-view`, are still not interpolated outside the `debug` view.
 - A template section that links to the record writes the address itself (`/events/{{record_id}}`); `detail_url` is for the table and cards layouts.
 - A duplicate `list_key` on one page is a configuration fault (`500`).
 - A save that does not touch the configuration fields is not blocked by an already-invalid list.
 - Quick-action `set` values are default-language literals.
 - File URLs appear in public lists only for `files_public` fields (section-scoped current-file route) or for the owner / table READ (`/forms/files`). Anyone-with-link is gone (F165).
-- Template tokens for a file field on entry-list / entry-record / data-view row layouts: `{{field__url}}` (first file), `{{field__files}}` (JSON), `{{field__links}}` (HTML `<a>` list for the `text` style). `__url` / `__links` are marked server-built at interpolate time so they stay raw; visitor text is always escaped. Same string for every viewer; access is on the file request (rule 3.6b).
+- Template tokens for a file field on data-view / data-view / data-view row layouts: `{{field__url}}` (first file), `{{field__files}}` (JSON), `{{field__links}}` (HTML `<a>` list for the `text` style). `__url` / `__links` are marked server-built at interpolate time so they stay raw; visitor text is always escaped. Same string for every viewer; access is on the file request (rule 3.6b).
 - Lists are not recorded by `extractDataTableDependencies` (the dependency scan of imports); the table binding is still checked on import.
 - `data_rows.id_users` is unindexed; a composite `(id_data_tables, id_users)` index is a candidate if own-record lists on very large tables need it.
 

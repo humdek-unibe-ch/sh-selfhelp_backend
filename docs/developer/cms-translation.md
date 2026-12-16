@@ -149,7 +149,7 @@ A data cell is the one kind that decides this in SQL: it is missing when it is
 | Titles in the admin page tree | `AdminPageLister::attachPageTitles()` | no language requested: the effective default |
 | Page titles in "where is this resource used" | `ResourceUsageService::usage()` | no language requested: the effective default; `null` when it has none (no other language's title stands in) |
 | Labels of a list (`label_add`, `label_empty`, `label_search`, `label_confirm_delete` of `entry-form-list` and `data-view`) | `FormListConfigReader::parse()` | requested, default; the style's own default text last |
-| The children of a draft `entry-list` / `entry-record` that the current-file route checks for a field reference | `FormListContextResolver::entryChildrenTemplate()` | requested, default, then the property value (no language) |
+| The children of a draft `data-view` / `data-view` that the current-file route checks for a field reference | `FormListContextResolver::entryChildrenTemplate()` | requested, default, then the property value (no language) |
 
 Notes on single readers:
 

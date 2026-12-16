@@ -133,7 +133,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertSame((string) $tableId, $publicField('data_table'), 'The public view reads the table of the list.');
             self::assertSame(
                 (string) $tableId,
-                $this->sectionFieldValue($byRole['public_detail'], 'entry-record', 'data_table', $admin),
+                $this->sectionFieldValue($byRole['public_detail'], 'data-view', 'data_table', $admin),
                 'The public detail reads the same table.'
             );
             self::assertSame(
@@ -146,10 +146,10 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertNull($this->pageProperty($byRole['public_detail'], 'open_in_modal', $admin));
             self::assertSame(
                 'record_id',
-                $this->sectionFieldValue($byRole['public_detail'], 'entry-record', 'load_record_from', $admin)
+                $this->sectionFieldValue($byRole['public_detail'], 'data-view', 'load_record_from', $admin)
             );
-            self::assertNull($this->sectionFieldValue($byRole['public_detail'], 'entry-record', 'filter', $admin));
-            self::assertNull($this->sectionFieldValue($byRole['public_detail'], 'entry-record', 'url_param', $admin));
+            self::assertNull($this->sectionFieldValue($byRole['public_detail'], 'data-view', 'filter', $admin));
+            self::assertNull($this->sectionFieldValue($byRole['public_detail'], 'data-view', 'url_param', $admin));
 
             // Hub sync: the form of the app is the CMS list itself.
             $appDetail = $this->assertEnvelopeSuccess(
@@ -249,7 +249,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             self::assertContains('badge', $formats);
             $publicFilter = (string) $this->sectionFieldValue($byRole['public_list'], 'data-view', 'list_fixed_filter', $admin);
             self::assertStringContainsString('published', $publicFilter);
-            $detailFilter = (string) $this->sectionFieldValue($byRole['public_detail'], 'entry-record', 'fixed_filter', $admin);
+            $detailFilter = (string) $this->sectionFieldValue($byRole['public_detail'], 'data-view', 'list_fixed_filter', $admin);
             self::assertStringContainsString('published', $detailFilter);
             self::assertStringContainsString('"operator":"eq"', $detailFilter);
             $imgSrc = (string) $this->sectionFieldValue($byRole['public_detail'], 'image', 'img_src', $admin);
@@ -604,7 +604,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             $formId = $this->firstSectionIdByStyle($byRole['cms_list'], 'entry-form-list', $admin);
             $this->uploadFormIds[] = $formId;
             $viewId = $this->firstSectionIdByStyle($byRole['public_list'], 'data-view', $admin);
-            $detailSectionId = $this->firstSectionIdByStyle($byRole['public_detail'], 'entry-record', $admin);
+            $detailSectionId = $this->firstSectionIdByStyle($byRole['public_detail'], 'data-view', $admin);
             $columns = $this->jsonField($byRole['cms_list'], 'entry-form-list', 'list_columns', $admin);
             $portraitKey = null;
             foreach ($columns as $column) {
@@ -640,7 +640,7 @@ final class CmsAppWizardTest extends QaWebTestCase
             $guestView = $this->assertEnvelopeSuccess($this->listState($viewId, $byRole['public_list'], null));
             self::assertSame([], $this->recordIds($guestView), 'Draft must be absent from the public list.');
 
-            // Unknown / out-of-filter record_id: page still 200, entry-record children empty (F166).
+            // Unknown / out-of-filter record_id: page still 200, data-view children empty (F166).
             $detailDraft = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'GET',
                 '/cms-api/v1/pages/resolve?path=' . rawurlencode('/' . $base . '/' . $recordId),
@@ -833,7 +833,7 @@ final class CmsAppWizardTest extends QaWebTestCase
                 null,
                 $admin
             ));
-            self::assertNotNull($this->findSectionByStyleInPage($detail, 'entry-record'));
+            self::assertNotNull($this->findSectionByStyleInPage($detail, 'data-view'));
             self::assertStringContainsString('qa Alice B. first', self::jsonEncodeMessage($detail), 'The detail text shows the fields of the record of its address.');
 
             // The public view cannot write; its table is only reachable through the form of the CMS list.
@@ -1729,6 +1729,7 @@ final class CmsAppWizardTest extends QaWebTestCase
 
     /**
      * Text field content of a section in a resolved public page payload.
+     * A data-view keeps its template on each list row (`rows[].sections`), not as page children.
      *
      * @param array<string, mixed> $payload
      */
@@ -1744,6 +1745,19 @@ final class CmsAppWizardTest extends QaWebTestCase
             foreach (self::asList($section['children'] ?? null) as $child) {
                 if (is_array($child)) {
                     $stack[] = $child;
+                }
+            }
+            $listState = $section['list_state'] ?? null;
+            if (is_array($listState)) {
+                foreach (self::asList($listState['rows'] ?? null) as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    foreach (self::asList($row['sections'] ?? null) as $rowSection) {
+                        if (is_array($rowSection)) {
+                            $stack[] = $rowSection;
+                        }
+                    }
                 }
             }
             if (self::coerceInt($section['id'] ?? null) !== $sectionId) {

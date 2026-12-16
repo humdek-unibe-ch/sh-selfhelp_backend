@@ -392,7 +392,14 @@ final class FormListRowTemplateTest extends QaWebTestCase
         self::assertSame(['Drawn without the note'], array_slice($this->textsOf($this->listOf($data, 'rows')[0]), 1), 'The condition did read the note and held.');
         $encoded = json_encode($data, JSON_THROW_ON_ERROR);
         self::assertStringNotContainsString('internal note', $encoded, 'What a condition was resolved with is not part of the answer.');
-        self::assertStringContainsString('{{picked.note}}', $encoded, 'The condition is shown as the author wrote it.');
+        self::assertStringNotContainsString('{{picked.note}}', $encoded, 'Without debug, the condition itself does not travel to the visitor (P1).');
+
+        $line = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_rt_debug_line']);
+        self::assertInstanceOf(Section::class, $line);
+        $this->pages->setSectionField($line, 'debug', '1');
+        $this->pages->invalidatePageScopedCaches();
+        $debug = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $recordId));
+        self::assertStringContainsString('{{picked.note}}', json_encode($debug, JSON_THROW_ON_ERROR), 'With debug on, the condition is shown as the author wrote it.');
     }
 
     public function testAnyOtherLayoutIgnoresTheSectionsInsideTheView(): void

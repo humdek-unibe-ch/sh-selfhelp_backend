@@ -121,10 +121,12 @@ final class RouteVariableVisibilityTest extends QaWebTestCase
         $page = $this->pages->createPage('qa_route_vis_' . $suffix, openAccess: false);
         $this->attachParameterizedRoute($page, '/qa-route-vis-' . $suffix . '/{record_id}');
 
-        $section = $this->pages->createSection('qa_route_vis_section_' . $suffix, 'entry-record');
+        $section = $this->pages->createSection('qa_route_vis_section_' . $suffix, 'data-view');
         $this->pages->linkSectionToPage($page, $section, 10);
         $this->setSectionField($section, 'data_table', (string) $table->getId(), 1);
+        $this->setSectionField($section, 'view_mode', 'record', 1);
         $this->setSectionField($section, 'load_record_from', 'record_id', 1);
+        $this->setSectionField($section, 'list_columns', '[{"field":"title"}]', 1);
 
         $role = $this->roles->createRole('qa_route_vis_role_' . $suffix);
         $this->roles->grantPermission($role, 'admin.page.read');

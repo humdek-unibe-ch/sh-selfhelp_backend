@@ -162,7 +162,7 @@ class FormRecordReader
     }
 
     /**
-     * Remap entry-table entries (keyed by `field_key`) back to the current
+     * Remap grid-style entries (keyed by `field_key`) back to the current
      * human input name for display, so a renamed input shows the new label and
      * one logical column instead of section ids. No-op for non-form data tables
      * (e.g. SurveyJS tables keep `question.name` headers).
@@ -230,7 +230,7 @@ class FormRecordReader
 
     /**
      * `field_key => display_name` for a data table's curated columns, so
-     * renderers (e.g. entry-table) can show human labels as headers while
+     * renderers can show human labels as headers while
      * keying cells by the immutable `field_key` (issue #56 v2). `display_name`
      * falls back to the `field_key` when not curated. Standard projection
      * columns (record_id, entry_date, …) are not included — they render under

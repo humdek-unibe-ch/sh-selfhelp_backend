@@ -9,9 +9,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Bundle;
 
+use App\Entity\Section;
+use App\Service\ACL\ACLService;
 use App\Service\CMS\Admin\BundleEnvelope;
+use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Service\Text\FieldValueStore;
+use App\Tests\Support\Factories\PageSectionFactory;
 use App\Tests\Support\QaWebTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -55,6 +61,112 @@ final class ExampleBundleRoundTripTest extends QaWebTestCase
         foreach ($paths as $name => $path) {
             yield $name => [$path];
         }
+    }
+
+    public function testALoopTravelsWithItsTexts(): void
+    {
+        $em = $this->service(EntityManagerInterface::class);
+        $pages = new PageSectionFactory(
+            $em,
+            $this->service(ACLService::class),
+            $this->service(LookupService::class),
+            $this->service(CacheService::class),
+        );
+        $page = $pages->createPage('qa_rt_loop_src', true);
+        $loop = $pages->createSection('qa_rt_loop_holder', 'loop');
+        $pages->linkSectionToPage($page, $loop, 10);
+        $loopJson = json_encode([
+            'columns' => [
+                ['key' => 'name', 'type' => 'plain'],
+                ['key' => 'role', 'type' => 'text'],
+            ],
+            'rows' => [
+                ['id' => 'r1', 'values' => ['name' => 'Ada'], 'cells' => [['column' => 'role']]],
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $pages->setSectionField($loop, 'loop', $loopJson);
+        $store = $this->service(FieldValueStore::class);
+        $store->writeSectionItemText((int) $loop->getId(), 'loop', 'r1', null, 1, 'Leitung', 'role');
+        $store->writeSectionItemText((int) $loop->getId(), 'loop', 'r1', null, 2, 'Lead', 'role');
+        $pages->invalidatePageScopedCaches();
+
+        $admin = $this->loginAsQaAdmin();
+        $pageId = (int) $page->getId();
+        $exported = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages/export', ['pageIds' => [$pageId]], $admin));
+        $imported = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages/import', [
+            'bundle' => $exported,
+            'options' => ['keywordPrefix' => 'qa_rt_loop_copy_', 'routePrefix' => '/qa-rt-loop-copy'],
+        ], $admin), 201);
+        $newIds = [];
+        foreach ($this->asList($imported['created'] ?? null) as $entry) {
+            $newIds[] = $this->asInt($this->asArray($entry)['page_id'] ?? null);
+        }
+        self::assertCount(1, $newIds);
+
+        $again = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/admin/pages/export', ['pageIds' => $newIds], $admin));
+        $expected = $this->textMaps($exported, true);
+        $actual = $this->textMaps($again, true);
+        $roleMaps = array_filter($expected, static fn (string $json): bool => str_contains($json, 'loop.r1.cell.role'));
+        self::assertNotSame([], $roleMaps, 'The export carries the loop role texts.');
+        foreach ($roleMaps as $json) {
+            self::assertContains($json, $actual, 'The imported page keeps the same loop texts.');
+        }
+
+        $sourceLoop = $this->loopPayload($exported);
+        $copyLoop = $this->loopPayload($again);
+        self::assertSame($sourceLoop['columns'] ?? null, $copyLoop['columns'] ?? null);
+        $idsOf = function (array $payload): array {
+            $ids = [];
+            foreach ($this->asList($payload['rows'] ?? null) as $row) {
+                $cell = $this->asArray($row);
+                if (is_scalar($cell['id'] ?? null)) {
+                    $ids[] = (string) $cell['id'];
+                }
+            }
+
+            return $ids;
+        };
+        self::assertSame($idsOf($sourceLoop), $idsOf($copyLoop));
+        self::assertInstanceOf(Section::class, $loop);
+    }
+
+    /**
+     * @param array<string, mixed> $bundle
+     * @return array{columns?: mixed, rows?: mixed}
+     */
+    private function loopPayload(array $bundle): array
+    {
+        $found = null;
+        $walk = function (mixed $node) use (&$walk, &$found): void {
+            if (!is_array($node) || $found !== null) {
+                return;
+            }
+            $style = $node['styleName'] ?? $node['style_name'] ?? null;
+            if ($style === 'loop') {
+                $props = $node['properties'] ?? null;
+                if (is_array($props) && is_array($props['loop'] ?? null)) {
+                    $found = $props['loop'];
+
+                    return;
+                }
+                if (is_array($props) && is_string($props['loop'] ?? null) && $props['loop'] !== '') {
+                    $decoded = json_decode($props['loop'], true);
+                    if (is_array($decoded)) {
+                        $found = $decoded;
+
+                        return;
+                    }
+                }
+            }
+            foreach ($node as $child) {
+                $walk($child);
+            }
+        };
+        $walk($bundle);
+        $snippet = json_encode($bundle);
+        self::assertIsArray($found, 'The bundle holds a loop property: ' . (is_string($snippet) ? substr($snippet, 0, 1200) : ''));
+
+        return $found;
     }
 
     #[DataProvider('exampleFiles')]

@@ -34,6 +34,7 @@
       "key": "events",
       "style": "data-view",
       "layout": "custom",
+      "view_mode": "list",
       "form_presentation": "page",
       "form_section_id": null,
       "table_exists": true,
@@ -84,7 +85,9 @@
       "create": false,
       "search": true,
       "history": false,
-      "quick_actions": []
+      "quick_actions": [],
+      "export": false,
+      "language_preview": false
     },
     "rows": [
       {

@@ -85,7 +85,7 @@ class PageBundleImporter extends BaseService
         $warnings = $this->warningsOf($validation['issues']);
 
         // A route prefix moves every bundle page to a new URL base, so the
-        // bundle's own cross-page links (card "Open" links, entry-table
+        // bundle's own cross-page links (card "Open" links, list
         // add/edit URLs, form redirect/cancel URLs) must move with them or
         // they would 404 / hit the unprefixed original pages after import.
         if ($routePrefix !== '') {
@@ -213,7 +213,6 @@ class PageBundleImporter extends BaseService
             $this->references->relinkDataConfigs($allNewSectionIds, $sourceNameToNewId);
             $this->dataTables->restoreDataTables($bundle, $sourceNameToNewId, $importData, $localeMap);
             $this->references->relinkTableProperties($allNewSectionIds, $sourceNameToNewId);
-            $this->columnRelinker->relinkEntryTableColumns($allNewSectionIds);
             $this->columnRelinker->relinkListColumns($allNewSectionIds, $sourceNameToNewId);
 
             $importedCmsApp = null;

@@ -22,6 +22,7 @@
         "key",
         "style",
         "layout",
+        "view_mode",
         "form_presentation",
         "form_section_id",
         "table_exists",
@@ -59,6 +60,14 @@
           ],
           "description": "custom (a data view only): every row carries `sections`, the author's row template rendered for that record."
         },
+        "view_mode": {
+          "type": "string",
+          "enum": [
+            "list",
+            "record"
+          ],
+          "description": "list: many records with search and paging. record: one record from the page address."
+        },
         "form_presentation": {
           "type": "string",
           "enum": [
@@ -79,7 +88,7 @@
         },
         "labels": {
           "type": "object",
-          "description": "Author text in the visitor's language, keyed add, empty, search, confirm_delete (a data view has empty and search).",
+          "description": "Author text in the visitor's language, keyed add, empty, search, confirm_delete, not_found, export (a data view has empty, search, not_found and export).",
           "additionalProperties": {
             "type": "string"
           }
@@ -297,7 +306,9 @@
         "create",
         "search",
         "history",
-        "quick_actions"
+        "quick_actions",
+        "export",
+        "language_preview"
       ],
       "properties": {
         "create": {
@@ -334,6 +345,14 @@
             },
             "additionalProperties": false
           }
+        },
+        "export": {
+          "type": "boolean",
+          "description": "True when the list offers a CSV download of the rows the visitor sees."
+        },
+        "language_preview": {
+          "type": "boolean",
+          "description": "True when the list offers a language choice to preview translated values."
         }
       },
       "additionalProperties": false

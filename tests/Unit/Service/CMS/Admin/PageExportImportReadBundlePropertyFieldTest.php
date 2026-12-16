@@ -68,9 +68,9 @@ final class PageExportImportReadBundlePropertyFieldTest extends TestCase
     private function read(array $section, string $fieldName): string
     {
         $schema = $this->createStub(StyleSchemaService::class);
-        $schema->method('getDefaultValuesByStyleName')->willReturn(['entry-table' => ['filter' => 'AND default = 1']]);
+        $schema->method('getDefaultValuesByStyleName')->willReturn(['data-view' => ['filter' => 'AND default = 1']]);
         $reader = new PageBundleReader($this->createStub(EntityManagerInterface::class), $schema);
 
-        return $reader->readBundlePropertyFieldOrDefault($section, 'entry-table', $fieldName);
+        return $reader->readBundlePropertyFieldOrDefault($section, 'data-view', $fieldName);
     }
 }

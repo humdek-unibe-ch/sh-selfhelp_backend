@@ -306,20 +306,6 @@ padding** on (web) to align the segment with the card's horizontal padding.
 
 ---
 
-## data-container
-
-**Purpose.** A **data-scoped** structural container: it renders its child subtree against a backend-resolved data scope (so the children can interpolate `{{field}}` values from that scope) without adding any visual chrome.
-
-**Administrators.** Wrap a block of sections that should read from a specific data source. Bind the scope via the section's data config; the children then interpolate the scoped values. Like `ref-container`, it is transparent — it adds no visual styling of its own.
-
-**Developers.** The backend resolves the `scope` data context and interpolates the subtree server-side, so both renderers render the already-resolved children through the normal recursive dispatcher (no second renderer): web `DataContainerStyle`, mobile `components/styles/layout/DataContainer.tsx`. Binding is via `data_config` (see [_conventions.md](./_conventions.md)).
-
-**Distinctive fields.** None beyond the common fields; data binding via `data_config`.
-
-**Children.** Yes (the scoped subtree).
-
----
-
 ## Related references
 
 - [_conventions.md](./_conventions.md) — common fields and Mantine prop conventions.

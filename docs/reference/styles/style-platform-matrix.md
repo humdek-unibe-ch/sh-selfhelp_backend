@@ -85,7 +85,6 @@ There is deliberately **no** `pages.id_platform`; page targeting stays on
 | `aspect-ratio` | yes | `AspectRatio` | RN `View` (`aspectRatio`) | 1:1 | both |
 | `background-image` | yes | `BackgroundImage` | RN `ImageBackground` | 1:1 | both |
 | `ref-container` | yes | renders referenced section | same (no UI) | structural | both |
-| `data-container` | yes | data-scope wrapper | same (no UI) | structural | both — verify it has real behaviour both sides (mobile.md §11.2) |
 
 ## typography
 
@@ -154,7 +153,6 @@ There is deliberately **no** `pages.id_platform`; page targeting stays on
 | `progress` | no | `Progress` | RN `View` bar (no HeroUI progress) | adapted | both |
 | `progress-root` | yes | `Progress.Root` | RN `View` | adapted | both |
 | `progress-section` | no | `Progress.Section` | RN `View` | adapted | both |
-| `entry-table` | no | data table | RN list/cards (not a table) | web-first | both — mobile must not copy the desktop table |
 | `entry-form-list` | yes | server-rendered record list + inline form (table/cards, modal/page) | RN list/cards + full-screen participant form | adapted | both — own entries by default; no CMS administration on mobile |
 | `data-view` | yes | read-only record list (table/cards, or the sections of one record drawn per record) | RN list/cards, or the section renderer for each record | adapted | both — read only, public or signed-in; children only with the layout `custom` |
 
@@ -170,9 +168,6 @@ There is deliberately **no** `pages.id_platform`; page targeting stays on
 | `timeline-item` | yes | `Timeline.Item` | RN custom | adapted | both — child-only placement |
 | `list` | yes | `List` | HeroUI `list-group` / RN | adapted | both |
 | `list-item` | yes | `List.Item` | HeroUI `list-group` item / RN | adapted | both |
-| `entry-list` | yes | data-driven list | RN list | structural/adapted | both — preserve data-access scope |
-| `entry-record` | yes | single-record container | RN `View` | structural | both |
-| `entry-record-delete` | no | inline delete confirm | HeroUI `dialog`+`button` | adapted | both — preserve delete permission |
 | `loop` | yes | repeater over rows | same (no UI) | structural | both |
 
 ## How to read the "render-target note"
@@ -183,10 +178,10 @@ Every style is currently `both`. The notes flag where a deliberate
 - `version` is the one concrete candidate for **`web`** (or removal) — it is a
   build/diagnostic surface with 0 author fields.
 - The `web-first` styles (`html-tag`, `typography`, `rich-text-editor`,
-  `color-picker`, `color-input`, `entry-table`) stay `both` but need an
+  `color-picker`, `color-input`, `entry-form-list`) stay `both` but need an
   explicit, documented **mobile fallback** so they are not silently broken.
-- The `structural` styles (`ref-container`, `data-container`, `loop`,
-  `entry-record`) carry behaviour, not UI; keep `both` and verify the behaviour
+- The `structural` styles (`ref-container`, `container`, `loop`,
+  `data-view`) carry behaviour, not UI; keep `both` and verify the behaviour
   exists on both platforms.
 
 Reassigning a render target is a small, intentional migration that writes

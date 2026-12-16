@@ -119,7 +119,7 @@ editing (`rich-text-editor`, read-only on mobile v1), carousel
 §4.6/§10): `bottom-sheet`, `dialog`, `popover`, `menu`, `sub-menu`, `skeleton`,
 `skeleton-group`, `spinner`, `toast`, `input-otp`, `search-field`. They power
 app workflows (e.g. OTP inside `two-factor-auth`, dialog inside
-`entry-record-delete`) without being author-selectable styles.
+`entry-form-list`) without being author-selectable styles.
 
 ## 4. Mobile UI capability contract
 
@@ -271,7 +271,7 @@ first**, then register the Pro override where it exists.
 | `radio` | `radio-group` | `RadioButtonGroup` |
 | `range-slider` | `slider` (range) | `WheelPicker` family where it fits |
 | `button` (variants) | `button` | `ProgressButton` / `SlideButton` / `SocialAuthButton` / `ToggleButton(+Group)` (opt-in via `variant` or dedicated styles) |
-| `entry-table` empty state | RN text | `EmptyState` |
+| `entry-form-list` empty state | RN text | `EmptyState` |
 | future data/chart styles | — | `AreaChart` / `BarChart` / `LineChart` / `PieChart` / `RadarChart` / `RadialChart` / `ComposedChart` (+ `ChartCrosshair` / `ChartIndicator` / `ChartTooltip`) |
 | future KPI/dashboard styles | — | `Widget` / `NumberValue` / `TrendChip` |
 | future multi-pane layout | RN stack | `SplitView` |

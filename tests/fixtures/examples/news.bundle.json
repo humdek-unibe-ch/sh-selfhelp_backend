@@ -624,13 +624,51 @@
                         },
                         {
                             "section_name": "news-list",
-                            "style_name": "entry-list",
+                            "style_name": "data-view",
                             "properties": {
-                                "data_table": "@section:news-cms-list",
+                                "list_layout": "custom",
+                                "page_size": "12",
+                                "list_columns": [
+                                    {
+                                        "field": "image",
+                                        "format": "image"
+                                    },
+                                    {
+                                        "field": "title"
+                                    },
+                                    {
+                                        "field": "category",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "published_on",
+                                        "format": "date"
+                                    },
+                                    {
+                                        "field": "tags"
+                                    },
+                                    {
+                                        "field": "summary"
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    }
+                                ],
                                 "own_entries_only": "0",
-                                "filter": "status = 'published'",
-                                "scope": "news_item",
-                                "css": "grid grid-cols-1 md:grid-cols-2 gap-6",
+                                "data_table": "@section:news-cms-list",
+                                "list_fixed_filter": {
+                                    "mode": "and",
+                                    "children": [
+                                        {
+                                            "column": "status",
+                                            "operator": "eq",
+                                            "value": "published"
+                                        }
+                                    ]
+                                },
+                                "detail_url": "",
+                                "list_row_css": "grid grid-cols-1 md:grid-cols-2 gap-6",
                                 "css_mobile": "flex flex-col gap-4"
                             },
                             "children": [
@@ -656,12 +694,12 @@
                                             },
                                             "texts": {
                                                 "img_src": {
-                                                    "de-CH": "{{news_item.image__url}}",
-                                                    "en-GB": "{{news_item.image__url}}"
+                                                    "de-CH": "{{image__url}}",
+                                                    "en-GB": "{{image__url}}"
                                                 },
                                                 "alt": {
-                                                    "de-CH": "{{news_item.title}}",
-                                                    "en-GB": "{{news_item.title}}"
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
                                                 }
                                             }
                                         },
@@ -683,8 +721,8 @@
                                                     },
                                                     "texts": {
                                                         "label": {
-                                                            "de-CH": "{{news_item._category_label}}",
-                                                            "en-GB": "{{news_item._category_label}}"
+                                                            "de-CH": "{{_category_label}}",
+                                                            "en-GB": "{{_category_label}}"
                                                         }
                                                     }
                                                 },
@@ -697,8 +735,8 @@
                                                     },
                                                     "texts": {
                                                         "text": {
-                                                            "de-CH": "{{news_item.published_on}}",
-                                                            "en-GB": "{{news_item.published_on}}"
+                                                            "de-CH": "{{published_on}}",
+                                                            "en-GB": "{{published_on}}"
                                                         }
                                                     }
                                                 }
@@ -713,8 +751,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{news_item._tags_labels}}",
-                                                    "en-GB": "{{news_item._tags_labels}}"
+                                                    "de-CH": "{{_tags_labels}}",
+                                                    "en-GB": "{{_tags_labels}}"
                                                 }
                                             }
                                         },
@@ -729,8 +767,8 @@
                                             },
                                             "texts": {
                                                 "content": {
-                                                    "de-CH": "{{news_item.title}}",
-                                                    "en-GB": "{{news_item.title}}"
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
                                                 }
                                             }
                                         },
@@ -748,8 +786,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{news_item.summary}}",
-                                                    "en-GB": "{{news_item.summary}}"
+                                                    "de-CH": "{{summary}}",
+                                                    "en-GB": "{{summary}}"
                                                 }
                                             }
                                         },
@@ -758,7 +796,7 @@
                                             "style_name": "button",
                                             "properties": {
                                                 "is_link": "1",
-                                                "url": "/news/{{news_item.record_id}}",
+                                                "url": "/news/{{record_id}}",
                                                 "variant": "light",
                                                 "size": "xs"
                                             },
@@ -771,7 +809,37 @@
                                         }
                                     ]
                                 }
-                            ]
+                            ],
+                            "texts": {
+                                "list_columns.image": {
+                                    "de-CH": "Bild",
+                                    "en-GB": "Image"
+                                },
+                                "list_columns.title": {
+                                    "de-CH": "Titel",
+                                    "en-GB": "Title"
+                                },
+                                "list_columns.category": {
+                                    "de-CH": "Kategorie",
+                                    "en-GB": "Category"
+                                },
+                                "list_columns.published_on": {
+                                    "de-CH": "Datum",
+                                    "en-GB": "Date"
+                                },
+                                "list_columns.tags": {
+                                    "de-CH": "Tags",
+                                    "en-GB": "Tags"
+                                },
+                                "list_columns.summary": {
+                                    "de-CH": "Zusammenfassung",
+                                    "en-GB": "Summary"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
+                                }
+                            }
                         }
                     ]
                 }
@@ -821,7 +889,7 @@
                     "children": [
                         {
                             "section_name": "news-detail",
-                            "style_name": "entry-record",
+                            "style_name": "data-view",
                             "children": [
                                 {
                                     "section_name": "news-detail-container",
@@ -850,8 +918,8 @@
                                                     },
                                                     "texts": {
                                                         "label": {
-                                                            "de-CH": "{{news_item._category_label}}",
-                                                            "en-GB": "{{news_item._category_label}}"
+                                                            "de-CH": "{{_category_label}}",
+                                                            "en-GB": "{{_category_label}}"
                                                         }
                                                     }
                                                 },
@@ -864,8 +932,8 @@
                                                     },
                                                     "texts": {
                                                         "text": {
-                                                            "de-CH": "{{news_item.published_on}}",
-                                                            "en-GB": "{{news_item.published_on}}"
+                                                            "de-CH": "{{published_on}}",
+                                                            "en-GB": "{{published_on}}"
                                                         }
                                                     }
                                                 }
@@ -880,8 +948,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{news_item._tags_labels}}",
-                                                    "en-GB": "{{news_item._tags_labels}}"
+                                                    "de-CH": "{{_tags_labels}}",
+                                                    "en-GB": "{{_tags_labels}}"
                                                 }
                                             }
                                         },
@@ -897,8 +965,8 @@
                                             },
                                             "texts": {
                                                 "content": {
-                                                    "de-CH": "{{news_item.title}}",
-                                                    "en-GB": "{{news_item.title}}"
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
                                                 }
                                             }
                                         },
@@ -914,12 +982,12 @@
                                             },
                                             "texts": {
                                                 "img_src": {
-                                                    "de-CH": "{{news_item.image__url}}",
-                                                    "en-GB": "{{news_item.image__url}}"
+                                                    "de-CH": "{{image__url}}",
+                                                    "en-GB": "{{image__url}}"
                                                 },
                                                 "alt": {
-                                                    "de-CH": "{{news_item.title}}",
-                                                    "en-GB": "{{news_item.title}}"
+                                                    "de-CH": "{{title}}",
+                                                    "en-GB": "{{title}}"
                                                 }
                                             }
                                         },
@@ -943,8 +1011,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "{{news_item.body}}",
-                                                    "en-GB": "{{news_item.body}}"
+                                                    "de-CH": "{{body}}",
+                                                    "en-GB": "{{body}}"
                                                 }
                                             }
                                         },
@@ -979,8 +1047,8 @@
                                             },
                                             "texts": {
                                                 "text": {
-                                                    "de-CH": "Downloads:<br>{{news_item.attachments__links}}",
-                                                    "en-GB": "Downloads:<br>{{news_item.attachments__links}}"
+                                                    "de-CH": "Downloads:<br>{{attachments__links}}",
+                                                    "en-GB": "Downloads:<br>{{attachments__links}}"
                                                 }
                                             }
                                         }
@@ -988,11 +1056,11 @@
                                 }
                             ],
                             "properties": {
-                                "data_table": "@section:news-cms-list",
-                                "own_entries_only": "0",
-                                "scope": "news_item",
+                                "view_mode": "record",
                                 "load_record_from": "record_id",
-                                "fixed_filter": {
+                                "own_entries_only": "0",
+                                "data_table": "@section:news-cms-list",
+                                "list_fixed_filter": {
                                     "mode": "and",
                                     "children": [
                                         {
@@ -1001,6 +1069,75 @@
                                             "value": "published"
                                         }
                                     ]
+                                },
+                                "list_columns": [
+                                    {
+                                        "field": "image",
+                                        "format": "image"
+                                    },
+                                    {
+                                        "field": "title"
+                                    },
+                                    {
+                                        "field": "category",
+                                        "format": "badge"
+                                    },
+                                    {
+                                        "field": "published_on",
+                                        "format": "date"
+                                    },
+                                    {
+                                        "field": "tags"
+                                    },
+                                    {
+                                        "field": "body"
+                                    },
+                                    {
+                                        "field": "attachments"
+                                    },
+                                    {
+                                        "field": "status",
+                                        "format": "badge"
+                                    }
+                                ],
+                                "list_layout": "custom"
+                            },
+                            "texts": {
+                                "label_not_found": {
+                                    "de-CH": "Dieser Beitrag ist nicht verfügbar.",
+                                    "en-GB": "This article is not available."
+                                },
+                                "list_columns.image": {
+                                    "de-CH": "Bild",
+                                    "en-GB": "Image"
+                                },
+                                "list_columns.title": {
+                                    "de-CH": "Titel",
+                                    "en-GB": "Title"
+                                },
+                                "list_columns.category": {
+                                    "de-CH": "Kategorie",
+                                    "en-GB": "Category"
+                                },
+                                "list_columns.published_on": {
+                                    "de-CH": "Datum",
+                                    "en-GB": "Date"
+                                },
+                                "list_columns.tags": {
+                                    "de-CH": "Tags",
+                                    "en-GB": "Tags"
+                                },
+                                "list_columns.body": {
+                                    "de-CH": "Text",
+                                    "en-GB": "Body"
+                                },
+                                "list_columns.attachments": {
+                                    "de-CH": "Anhänge",
+                                    "en-GB": "Attachments"
+                                },
+                                "list_columns.status": {
+                                    "de-CH": "Status",
+                                    "en-GB": "Status"
                                 }
                             }
                         }

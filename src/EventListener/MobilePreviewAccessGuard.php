@@ -27,7 +27,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
      * A token minted by {@see JWTService::createMobilePreviewToken()} carries the
      * admin's identity (so pages render exactly as the admin sees them) but is
      * restricted here to a GET allowlist of read-only core render routes PLUS the
-     * core frontend form routes (`/cms-api/v{n}/forms/*`) PLUS the entry-list /
+     * core frontend form routes (`/cms-api/v{n}/forms/*`) PLUS the form-list /
      * data-view routes (`/cms-api/v{n}/lists/*`) PLUS any plugin PUBLIC runtime
      * route (`/cms-api/v{n}/plugins/...`). The latter three let the previewed
      * page's forms and lists be exercised end-to-end — a plugin style (e.g. the
@@ -51,7 +51,7 @@ class MobilePreviewAccessGuard implements EventSubscriberInterface
      * languages, read the plugin manifest, read the (admin) user data the
      * shared renderer expects, serve restricted assets by UUID (images,
      * audio, video the page embeds — without it the preview pane shows empty
-     * media while the live app loads them), and read entry-list / data-view
+     * media while the live app loads them), and read form-list / data-view
      * state (rows, filters, history, files — without it the list draws
      * "You may not use this list" after the page loads). Plugin PUBLIC runtime
      * routes are allowed in addition to this list — see {@see isPluginPublicRoute()}.

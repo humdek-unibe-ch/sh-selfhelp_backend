@@ -47,6 +47,7 @@ class FormListPageStateService
         'data_table', 'own_entries_only', 'allow_create', 'allow_update', 'allow_delete',
         'list_layout', 'list_row_css', 'page_size', 'list_columns', 'list_sort', 'list_controls',
         'list_fixed_filter', 'quick_actions', 'detail_url', 'data_config',
+        'view_mode', 'load_record_from', 'allow_export', 'show_language_preview', 'text_length',
     ];
 
     public function __construct(

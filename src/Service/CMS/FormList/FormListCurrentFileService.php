@@ -162,7 +162,7 @@ class FormListCurrentFileService extends BaseService
             return true;
         }
 
-        // A row template / entry-list / entry-record layout only exposes a file
+        // A row template / data-view layout only exposes a file
         // when the template references that field ({{field}}, __url, __files) —
         // never because the table happens to have another file column.
         if ($ctx->template !== [] && $ctx->tableId !== null) {

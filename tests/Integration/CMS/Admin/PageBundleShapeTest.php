@@ -120,7 +120,6 @@ final class PageBundleShapeTest extends QaKernelTestCase
         return [
             'a loop' => ['loop'],
             'a section of any other style' => ['text'],
-            'an entry list' => ['entry-list'],
         ];
     }
 

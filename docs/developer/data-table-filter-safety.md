@@ -3,11 +3,11 @@
 **Audience:** Developers and security reviewers  
 **Status:** Active  
 **Applies to:** `tpfwb-backend` with the data query engine (`App\Service\CMS\DataQuery\*`)  
-**Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `EntryRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
+**Last verified:** 2026-12-12 (task `2026-12-11-database-fixes` fix 3: `get_data_table_*` procedures dropped by `Version20261211235651`, D270); 2026-12-08 (call site 3 is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the reads of call sites 4, 5 and 7 are `DataReadService` and `DataBrowserReader`, after the split of `DataService` and `AdminDataController`; the legacy reads sit in `LegacyDataTableReader`, not in the repository; the entry rows and the `data_config` interpolation moved out of `PageService` into `LoopRowResolver` and `SectionDataConfigLoader`); 2026-12-07 (`data_config.table` on entry holders is a helper scope, not a legacy row binding)  
 **Source of truth:** `App\Service\CMS\Common\DataTableFilterService`, `App\Service\CMS\DataQuery\LegacyFilterTranslator`, `App\Service\CMS\DataQuery\DataQueryEngine`, `App\Service\CMS\LegacyDataTableReader`, `App\Service\CMS\DataRead\DataReadService`, `App\Service\CMS\Admin\DataBrowserReader`
 
 Authors write filter fragments in the CMS (`data_config` filters, the `filter` of
-an `entry-list`). They are **never trusted** from the CMS UI or from a bundle
+an `data-view`). They are **never trusted** from the CMS UI or from a bundle
 import. Since the data query engine ([data-query-engine.md](./data-query-engine.md))
 a fragment is **never pasted into SQL**: it is checked by `DataTableFilterService`,
 read by `LegacyFilterTranslator` into a structured filter (columns, operators,
@@ -31,14 +31,14 @@ that has no structured form, so there is no text left to inject into).
 | AND glue | Bare conditions receive a leading `AND` in one place (`glueLeadingAnd`) |
 | Translation | `LegacyFilterTranslator` accepts comparisons, `[NOT] IN`, `BETWEEN`, `IS [NOT] NULL`, `LIKE` with only a leading/trailing `%`, `AND`/`OR`/parentheses, `ORDER BY`, `LIMIT`. Functions, sub-queries, arithmetic, `GROUP BY`, inner wildcards and unknown columns are refused with a message naming the part. A refused read returns nothing; the admin preview reports it |
 | Binding | The engine binds every value; a number written without quotes compares as a number; a quoted value compares as the column's declared type (`data_cols.id_value_type`) |
-| `record_id` on entry-record | **Not via author filter.** `load_record_from` names the route param; `EntryRowResolver::resolveEntryRows()` builds `AND record_id = <int>` from the matched route (same idea as `entry-record-form`) |
+| `record_id` on data-view | **Not via author filter.** `load_record_from` names the route param; `LoopRowResolver::resolveEntryRows()` builds `AND record_id = <int>` from the matched route (same idea as `entry-form-list`) |
 
 ## Audited call sites
 
 | # | Call site | Used by | Protection |
 |---|-----------|---------|------------|
-| 1 | `DataTableFilterService::prepareFilter()` | entry-list `filter`, `SectionDataConfigLoader::interpolateDataConfig()` | Full pipeline (tokens, denylist, length) |
-| 2 | `EntryRowResolver::resolveEntryRows()` | entry-list / entry-record hydration | Lists: `prepareFilter()`. Records: typed int from `load_record_from` + route params (no author SQL) |
+| 1 | `DataTableFilterService::prepareFilter()` | data-view `filter`, `SectionDataConfigLoader::interpolateDataConfig()` | Full pipeline (tokens, denylist, length) |
+| 2 | `LoopRowResolver::resolveEntryRows()` | data-view / data-view hydration | Lists: `prepareFilter()`. Records: typed int from `load_record_from` + route params (no author SQL) |
 | 3 | `SectionDataApplicator::fetchData()` | `data_config` retrieval | `resolveDataConfigFilter()` → `prepareFilter()` |
 | 4 | `DataReadService::getData()` / `getDataWithUserGroupFilter()` / `getDataWithAllLanguages()` / `getDataInBatches*()` | all callers that pass a fragment | Strips `{{` + `isSafeFilterFragment()`; then `guardForStoredProcedure()` |
 | 5 | `LegacyDataTableReader::getDataTableWith*()` / `batchesWith*()` | reader boundary (`DataReadService` calls it; the repository holds no query engine) | `guardForStoredProcedure()` (length + unresolved tokens), then `LegacyFilterTranslator`, then `DataQueryEngine` (bound values, allowlisted columns) |
@@ -51,7 +51,7 @@ that has no structured form, so there is no text left to inject into).
 
 `data_config` remains supported on any section for generic retrieved data and
 interpolation context (helper scopes such as `filters`, parent scopes, route
-tokens). **`entry-list` and `entry-record` never use `data_config` to choose
+tokens). **`data-view` and `data-view` never use `data_config` to choose
 their row table or retrieve mode.** Entry row loading is configured only through
 `fields.data_table`, `own_entries_only`, `filter` (lists), `load_record_from`
 (records), `scope`, and related style fields. Missing `fields.data_table` means
@@ -87,5 +87,5 @@ preview calls separately from auto-save.
 ## Related references
 
 - [data-query-engine.md](./data-query-engine.md) — the engine, its limits and the reader inventory
-- [composite.md](../reference/styles/composite.md) — entry-list / entry-record binding fields
+- [composite.md](../reference/styles/composite.md) — data-view / data-view binding fields
 - [27-db-driven-public-routing.md](./27-db-driven-public-routing.md) — `{{route.*}}` interpolation scope

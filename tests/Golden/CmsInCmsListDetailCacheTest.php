@@ -69,7 +69,8 @@ final class CmsInCmsListDetailCacheTest extends QaWebTestCase
             $bodyA = $this->resolveBody(self::LIST_PATH . '/' . $ids[0], $admin);
             $bodyB = $this->resolveBody(self::LIST_PATH . '/' . $ids[1], $admin);
 
-            $names = ['Ada Lovelace', 'Alan Turing', 'Grace Hopper'];
+            // Every sample record of the bundle: the order of the list decides which two are opened.
+            $names = $this->sampleNames($bundle);
             $inA = array_values(array_filter($names, static fn (string $n): bool => str_contains($bodyA, $n)));
             $inB = array_values(array_filter($names, static fn (string $n): bool => str_contains($bodyB, $n)));
 
@@ -85,6 +86,25 @@ final class CmsInCmsListDetailCacheTest extends QaWebTestCase
                 $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $pageId), null, $admin);
             }
         }
+    }
+
+    /**
+     * @param array<string, mixed> $bundle
+     * @return list<string> the names of the published sample records of the bundle
+     */
+    private function sampleNames(array $bundle): array
+    {
+        $names = [];
+        foreach (is_array($bundle['data_tables'] ?? null) ? $bundle['data_tables'] : [] as $table) {
+            foreach (is_array($table) && is_array($table['rows'] ?? null) ? $table['rows'] : [] as $row) {
+                if (is_array($row) && is_string($row['name'] ?? null) && ($row['status'] ?? null) === 'published') {
+                    $names[] = $row['name'];
+                }
+            }
+        }
+        self::assertGreaterThanOrEqual(2, count($names), 'The bundle holds sample records.');
+
+        return $names;
     }
 
     private function resolveBody(string $path, string $token): string

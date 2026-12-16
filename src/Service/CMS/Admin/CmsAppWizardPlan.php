@@ -401,37 +401,16 @@ class CmsAppWizardPlan extends BaseService
 
     /**
      * One editable interpolation line listing every field token (e.g.
-     * "{{team_member.name}} {{team_member.email}}"). Row data is exposed under
-     * the configured entry scope so templates stay explicit and searchable.
+     * "{{name}} {{email}}"). Row data of a data-view record template is bare.
      *
      * @param list<array{name: string, style: string, label: string}> $formFields
      */
-    public function fieldInterpolationBlock(array $formFields, string $scope): string
+    public function fieldInterpolationBlock(array $formFields): string
     {
         return implode(' ', array_map(
-            static fn (array $field): string => '{{' . $scope . '.' . $field['name'] . '}}',
+            static fn (array $field): string => '{{' . $field['name'] . '}}',
             $formFields,
         ));
-    }
-
-    /**
-     * Derive a snake_case entry scope from the app base slug (e.g. team-members → team_member).
-     */
-    public function entryScopeFromBaseName(string $baseName): string
-    {
-        $parts = explode('-', $baseName);
-        $last = (string) array_pop($parts);
-        if ($last === '') {
-            $last = $baseName;
-        }
-        if (str_ends_with($last, 'ies') && strlen($last) > 3) {
-            $last = substr($last, 0, -3) . 'y';
-        } elseif (str_ends_with($last, 's') && strlen($last) > 1 && !str_ends_with($last, 'ss')) {
-            $last = substr($last, 0, -1);
-        }
-        $parts[] = $last;
-
-        return implode('_', $parts);
     }
 
     public function entryRecordRouteParam(string $recordParam): string

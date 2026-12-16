@@ -427,7 +427,7 @@ class PageBundleValidator extends BaseService
                     $tableId,
                 )
                 : sprintf(
-                    'Page "%s": entry-table section "%s" is bound to data table id %d, which is install-specific. The imported grid may show the wrong table; rebind it after import.',
+                    'Page "%s": list section "%s" is bound to data table id %d, which is install-specific. The imported list may show the wrong table; rebind it after import.',
                     $keyword,
                     $sectionName,
                     $tableId
@@ -539,30 +539,33 @@ class PageBundleValidator extends BaseService
             $styleName = $this->asString($section['style_name'] ?? '');
             $sectionName = $this->asString($section['section_name'] ?? $styleName);
 
-            if ($styleName === StyleNames::STYLE_ENTRY_RECORD) {
-                $loadRecordFrom = trim($this->reader->readBundlePropertyFieldOrDefault($section, $styleName, 'load_record_from'));
-                if ($loadRecordFrom === '') {
-                    $issues[] = $this->issue(
-                        self::ISSUE_ERROR,
-                        'missing_entry_record_load_record_from',
-                        sprintf(
-                            'Page "%s": entry-record section "%s" must set "Load record from route parameter" (e.g. record_id).',
+            if ($styleName === StyleNames::STYLE_DATA_VIEW) {
+                $viewMode = trim($this->reader->readBundlePropertyFieldOrDefault($section, $styleName, 'view_mode'));
+                if ($viewMode === 'record') {
+                    $loadRecordFrom = trim($this->reader->readBundlePropertyFieldOrDefault($section, $styleName, 'load_record_from'));
+                    if ($loadRecordFrom === '') {
+                        $issues[] = $this->issue(
+                            self::ISSUE_ERROR,
+                            'missing_data_view_load_record_from',
+                            sprintf(
+                                'Page "%s": data-view section "%s" in record mode must set "Load record from route parameter" (e.g. record_id).',
+                                $keyword,
+                                $sectionName,
+                            ),
                             $keyword,
-                            $sectionName,
-                        ),
-                        $keyword,
-                    );
-                } elseif (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $loadRecordFrom)) {
-                    $issues[] = $this->issue(
-                        self::ISSUE_ERROR,
-                        'invalid_entry_record_load_record_from',
-                        sprintf(
-                            'Page "%s": entry-record section "%s" load_record_from must be a route parameter name (e.g. record_id).',
+                        );
+                    } elseif (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $loadRecordFrom)) {
+                        $issues[] = $this->issue(
+                            self::ISSUE_ERROR,
+                            'invalid_data_view_load_record_from',
+                            sprintf(
+                                'Page "%s": data-view section "%s" load_record_from must be a route parameter name (e.g. record_id).',
+                                $keyword,
+                                $sectionName,
+                            ),
                             $keyword,
-                            $sectionName,
-                        ),
-                        $keyword,
-                    );
+                        );
+                    }
                 }
             }
 
@@ -572,7 +575,7 @@ class PageBundleValidator extends BaseService
                     self::ISSUE_ERROR,
                     'stale_url_param',
                     sprintf(
-                        'Page "%s": section "%s" still carries the removed url_param field. Use load_record_from on entry-record (same as entry-record-form).',
+                        'Page "%s": section "%s" still carries the removed url_param field. Use load_record_from on a data-view in record mode.',
                         $keyword,
                         $sectionName,
                     ),

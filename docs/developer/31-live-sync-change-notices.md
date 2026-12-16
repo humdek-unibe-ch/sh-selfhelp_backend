@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-12-10 (the `texts` tag: `ChangeNoticeService::systemTextsChanged()`, sent by `SystemTextService` and `PluginTextsListener`); 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
+Last verified: 2026-12-15 (a job that throws still sends what it queued, D306); 2026-12-10 (the `texts` tag: `ChangeNoticeService::systemTextsChanged()`, sent by `SystemTextService` and `PluginTextsListener`); 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
 Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/CMS/Frontend/PageRenderCache.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
@@ -70,7 +70,7 @@ A write, its cache clear and its notice belong together. After the commit, next 
 
 1. `ChangeNotifier` collects the notices and merges them **per topic**.
 2. `ChangeNoticeFlushListener` sends them once, after the response (`kernel.terminate`), after a console command, or after a Messenger message. `ScheduledJobRunnerService` flushes after every job.
-3. A request or job that fails before its commit never reaches a call site, so nothing is sent for a write that did not happen. A job that throws drops what it queued (`reset()`); a long-running worker also resets between units (F136/F211).
+3. A request or job that fails before its commit never reaches a call site, so nothing is sent for a write that did not happen. A job that throws still sends what it queued, because only committed writes queue a notice (D306); a long-running worker still resets between units so one job's notices never carry into the next (F136/F211).
 4. A hub that is down is logged and swallowed. The next API reply corrects the screen.
 
 Never put content in a notice, and never send to a topic the table above does not name.

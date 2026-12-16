@@ -131,9 +131,7 @@ shows (the cached page is scoped to the form's data table and is rebuilt after e
 
 | Style | Where the version is |
 | --- | --- |
-| `form-record`, `entry-record-form` | every row of `section_data` (one per language) carries `_version`, next to `record_id`; it is not a form field and is never sent back inside `form_data` |
-| `entry-table` | every entry that offers edit or delete carries `_version` next to `_can_edit` / `_can_delete` |
-| `entry-record-delete` | the section carries `record_version` (`{content}`, like `record_id`); it is absent when the record no longer exists |
+| `form-record`, `entry-form-list` | every row of `section_data` (one per language) carries `_version`, next to `record_id`; it is not a form field and is never sent back inside `form_data` |
 | `entry-form-list` | `selected.version` and `rows[].version` of the list state |
 
 The form's table must be the table of the section named in `section_id`; a form that belongs to
@@ -158,7 +156,7 @@ Remove a form submission from the system.
 }
 ```
 
-`section_id` is a section of style `entry-table`, `entry-record-delete` or
+`section_id` is a section of style `entry-form-list`, `entry-form-list` or
 `entry-form-list` on `page_id`; the record must belong to that section's table
 (`400 table_mismatch` otherwise). `expected_version` is required and behaves as for
 updates (`400` when missing or malformed, `409` when stale).
@@ -306,7 +304,7 @@ Archives are built on demand and deleted after sending; more than 500 MB returns
 > carries the name along as the auto `display_name`. Because the key is tied to
 > the input **section id** (which never changes), renaming an input only updates
 > its `display_name` and **never** forks the column or splits old and new
-> submissions (issue #56). On read, prefill / `entry-table` / export remap
+> submissions (issue #56). On read, prefill / `entry-form-list` / export remap
 > `field_key → current name`, so every human-facing surface shows the current
 > label. SurveyJS submits its own stable key (`question.name`) with the question
 > `title` as the label; see the per-source `field_key` derivation contract in
