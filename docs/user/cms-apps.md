@@ -140,7 +140,7 @@ When the wizard's **with status** option is on (the news and team templates
 use it), each record has a `status` field: `draft` or `published` (default
 `draft`). The CMS list shows every record and offers **Publish** /
 **Unpublish** quick actions. Public list and detail pages only show
-**published** rows (`list_fixed_filter` / `entry-record.fixed_filter`).
+**published** rows (`list_fixed_filter` / `data-view.fixed_filter`).
 
 Once a record is published, **later edits are public at once** — there is no
 separate "published version". Unpublish hides the record (and its images /
@@ -160,29 +160,29 @@ on upload and never shown inline on a public page.
 
 - The **CMS list** (`entry-form-list`) **is** the form: its inputs sit directly
   inside it and it owns the table (`@section:<slug>-cms-list`). The
-  **public list** (`data-view`, or an `entry-list` for custom layouts) and the
-  **detail page** (`entry-record`) take that table in **Data table** (the importer
+  **public list** (`data-view`, or an `data-view` for custom layouts) and the
+  **detail page** (`data-view`) take that table in **Data table** (the importer
   fills it in).
 - A public **data view** can draw each record with your own design: set **Layout** to
   *Custom* and put sections (a card, a title, a button ...) inside the view, with the column
   names in double braces (`{{title}}`). The shipped Events, Contact directory and
   Testimonials templates do this; the template README lists a *compact* and a *spacious*
   set of classes for each template.
-- **Detail pages** (`entry-record`) use **Load record from route parameter**
+- **Detail pages** (`data-view`) use **Load record from route parameter**
   (`load_record_from`, usually `record_id`) and an optional typed **`fixed_filter`**
   (same JSON shape as a list fixed filter). A record outside that filter is
   treated as missing: the page still answers **200** with an empty detail (same
   as an unknown `record_id`); its file URL answers **404**.
-- **Public lists** (`entry-list`) may use an optional **Filter**; a `data-view`
+- **Public lists** (`data-view`) may use an optional **Filter**; a `data-view`
   uses **list fixed filter** instead (the Testimonials wall shows only
   `status = Approved`; news/team public surfaces filter `status = published`).
 - Select inputs keep a short **code** in the record; each language has its own
   label (see the option-label guide of the frontend docs).
-- Older apps may still use an admin grid (`entry-table`, column mapping with
+- Older apps may still use an admin grid (`entry-form-list`, column mapping with
   `fields_map`); they keep working, new apps do not need it.
 
 ## Related
 
-- Entry lists in detail (search, filters, history): [`entry-lists.md`](./entry-lists.md)
+- Form lists in detail (search, filters, history): [`entry-lists.md`](./entry-lists.md)
 - Developer cookbook: backend `docs/cookbook/cms-in-cms-list-detail.md`
 - Example bundle notes: frontend `examples/cms-in-cms/README.md`
