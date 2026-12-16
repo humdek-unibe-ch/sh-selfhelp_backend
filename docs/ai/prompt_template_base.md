@@ -397,12 +397,12 @@ default audience.
 
 ---
 
-## CMS app entry-record detail pages
+## CMS app data-view detail pages
 
-For `entry-record` sections on parameterized detail routes (for example
+For `data-view` sections on parameterized detail routes (for example
 `/news/{record_id}`), set `load_record_from` to the route parameter name
-(usually `record_id`) — the same field as on `entry-record-form`. Do **not**
-emit an author `filter` or the removed `url_param` field on `entry-record`.
+(usually `record_id`) — the same field as on `entry-form-list`. Do **not**
+emit an author `filter` or the removed `url_param` field on `data-view`.
 Route placeholders are only visible when the caller has page read access to
 the linked page.
 
