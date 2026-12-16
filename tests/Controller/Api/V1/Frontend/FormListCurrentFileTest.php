@@ -170,15 +170,15 @@ final class FormListCurrentFileTest extends QaWebTestCase
         self::assertStringNotContainsString(trim(self::BODY), $body);
     }
 
-    public function testEntryRecordPublished200Draft404(): void
+    public function testRecordViewPublished200Draft404(): void
     {
-        $pub = $this->entryRecordWorld('qa_lcf_er_pub', publish: true);
+        $pub = $this->recordViewWorld('qa_lcf_er_pub', publish: true);
         [$ok, $okBody] = $this->currentFile(null, $pub['page'], $pub['recordSection'], $pub['record'], $pub['doc'], [
             'route' => ['record_id' => (string) $pub['record']],
         ]);
         self::assertSame(Response::HTTP_OK, $ok->getStatusCode(), $okBody);
 
-        $draft = $this->entryRecordWorld('qa_lcf_er_draft', publish: false);
+        $draft = $this->recordViewWorld('qa_lcf_er_draft', publish: false);
         [$denied, $deniedBody] = $this->currentFile(null, $draft['page'], $draft['recordSection'], $draft['record'], $draft['doc'], [
             'route' => ['record_id' => (string) $draft['record']],
         ]);
@@ -186,18 +186,18 @@ final class FormListCurrentFileTest extends QaWebTestCase
         self::assertStringNotContainsString(trim(self::BODY), $deniedBody);
     }
 
-    public function testEntryListPublished200Draft404AndGuestClosed401(): void
+    public function testCustomListPublished200Draft404AndGuestClosed401(): void
     {
-        $pub = $this->entryListWorld('qa_lcf_el_pub', openAccess: true, publish: true, filterPublished: true);
+        $pub = $this->customListWorld('qa_lcf_el_pub', openAccess: true, publish: true, filterPublished: true);
         [$ok, $okBody] = $this->currentFile(null, $pub['page'], $pub['list'], $pub['record'], $pub['doc']);
         self::assertSame(Response::HTTP_OK, $ok->getStatusCode(), $okBody);
 
-        $draft = $this->entryListWorld('qa_lcf_el_draft', openAccess: true, publish: false, filterPublished: true);
+        $draft = $this->customListWorld('qa_lcf_el_draft', openAccess: true, publish: false, filterPublished: true);
         [$denied, $deniedBody] = $this->currentFile(null, $draft['page'], $draft['list'], $draft['record'], $draft['doc']);
         self::assertSame(Response::HTTP_NOT_FOUND, $denied->getStatusCode());
         self::assertStringNotContainsString(trim(self::BODY), $deniedBody);
 
-        $closed = $this->entryListWorld('qa_lcf_el_closed', openAccess: false, publish: true, filterPublished: true);
+        $closed = $this->customListWorld('qa_lcf_el_closed', openAccess: false, publish: true, filterPublished: true);
         [$auth, $authBody] = $this->currentFile(null, $closed['page'], $closed['list'], $closed['record'], $closed['doc']);
         self::assertSame(Response::HTTP_UNAUTHORIZED, $auth->getStatusCode());
         self::assertStringNotContainsString(trim(self::BODY), $authBody);
@@ -221,7 +221,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
 
     public function testTemplateFieldNotReferencedIs404(): void
     {
-        $w = $this->entryListWorld('qa_lcf_tpl', openAccess: true, publish: true, filterPublished: false, referenceDoc: false);
+        $w = $this->customListWorld('qa_lcf_tpl', openAccess: true, publish: true, filterPublished: false, referenceDoc: false);
         [$response, $body] = $this->currentFile(null, $w['page'], $w['list'], $w['record'], $w['doc']);
         self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
         self::assertStringNotContainsString(trim(self::BODY), $body);
@@ -229,7 +229,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
 
     public function testTheTemplateIsReadAlongTheTranslationChain(): void
     {
-        $w = $this->entryListWorld('qa_lcf_tpl_chain', openAccess: true, publish: true, filterPublished: false);
+        $w = $this->customListWorld('qa_lcf_tpl_chain', openAccess: true, publish: true, filterPublished: false);
         $card = $this->em->getRepository(Section::class)->findOneBy(['name' => 'qa_lcf_tpl_chain_card']);
         self::assertInstanceOf(Section::class, $card);
 
@@ -409,7 +409,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
     /**
      * @return array{page: Page, recordSection: Section, doc: string, record: int}
      */
-    private function entryRecordWorld(string $prefix, bool $publish): array
+    private function recordViewWorld(string $prefix, bool $publish): array
     {
         [$cmsPage, , $tableId, $form, $keys] = $this->declaredList(
             $prefix . '_cms',
@@ -448,34 +448,31 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $this->em->persist($route);
         $this->em->flush();
 
-        $holder = $this->pages->createSection($prefix . '_er', StyleNames::STYLE_ENTRY_RECORD);
+        $holder = $this->pages->createSection($prefix . '_er', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($page, $holder, 10);
         $filter = json_encode([
             'mode' => 'and',
             'children' => [['column' => $keys['status'], 'operator' => 'eq', 'value' => 'published']],
         ], JSON_THROW_ON_ERROR);
+        $docName = $this->inputName($keys['doc']);
         foreach ([
             'data_table' => (string) $tableId,
             'own_entries_only' => '0',
+            'view_mode' => 'record',
             'load_record_from' => 'record_id',
-            'scope' => 'item',
-            'fixed_filter' => $filter,
+            'list_layout' => 'custom',
+            'list_fixed_filter' => $filter,
+            'list_columns' => json_encode([
+                ['field' => $keys['title']],
+                ['field' => $keys['doc'], 'format' => 'file'],
+                ['field' => $keys['status'], 'format' => 'badge'],
+            ], JSON_THROW_ON_ERROR),
         ] as $name => $content) {
             $this->pages->setSectionField($holder, $name, $content);
         }
-        // Sanity: the fixed_filter field must exist after the F166 migration.
-        self::assertNotFalse(
-            $this->em->getConnection()->fetchOne(
-                'SELECT 1 FROM rel_fields_styles rfs
-                 JOIN styles s ON s.id = rfs.id_styles JOIN fields f ON f.id = rfs.id_fields
-                 WHERE s.name = ? AND f.name = ?',
-                ['entry-record', 'fixed_filter'],
-            ),
-            'entry-record.fixed_filter must be seeded',
-        );
         $img = $this->pages->createSection($prefix . '_img', 'image');
         $this->pages->linkSectionToParent($holder, $img, 1);
-        $urlToken = '{{item.' . $this->inputName($keys['doc']) . '__url}}';
+        $urlToken = '{{' . $docName . '__url}}';
         foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($img, 'img_src', $urlToken, $languageId);
         }
@@ -487,7 +484,7 @@ final class FormListCurrentFileTest extends QaWebTestCase
     /**
      * @return array{page: Page, list: Section, doc: string, record: int}
      */
-    private function entryListWorld(string $prefix, bool $openAccess, bool $publish, bool $filterPublished, bool $referenceDoc = true): array
+    private function customListWorld(string $prefix, bool $openAccess, bool $publish, bool $filterPublished, bool $referenceDoc = true): array
     {
         [$cmsPage, , $tableId, $form, $keys] = $this->declaredList(
             $prefix . '_cms',
@@ -517,25 +514,38 @@ final class FormListCurrentFileTest extends QaWebTestCase
         $record = self::coerceInt($created['record_id'] ?? null);
 
         $page = $this->pages->createPage($prefix . '_list', $openAccess);
-        $list = $this->pages->createSection($prefix . '_el', StyleNames::STYLE_ENTRY_LIST);
+        $list = $this->pages->createSection($prefix . '_el', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($page, $list, 10);
+        $docName = $this->inputName($keys['doc']);
+        // File access for a custom layout follows the row template tokens, not a
+        // projected file column (a format=file column would always allow the file).
+        $columns = [
+            ['field' => $keys['title']],
+            ['field' => $keys['status'], 'format' => 'badge'],
+        ];
+        if ($referenceDoc) {
+            $columns[] = ['field' => $keys['doc']];
+        }
         $fields = [
             'data_table' => (string) $tableId,
             'own_entries_only' => '0',
-            'scope' => 'item',
-            // Engine columns are field keys; authors often write input names —
-            // both must work. Prefer the field key here so the page SQL path
-            // and the file-route structured filter agree.
-            'filter' => $filterPublished ? $keys['status'] . " = 'published'" : '',
+            'list_layout' => 'custom',
+            'list_columns' => json_encode($columns, JSON_THROW_ON_ERROR),
         ];
+        if ($filterPublished) {
+            $fields['list_fixed_filter'] = json_encode([
+                'mode' => 'and',
+                'children' => [['column' => $keys['status'], 'operator' => 'eq', 'value' => 'published']],
+            ], JSON_THROW_ON_ERROR);
+        }
         foreach ($fields as $name => $content) {
             $this->pages->setSectionField($list, $name, $content);
         }
         $card = $this->pages->createSection($prefix . '_card', 'text');
         $this->pages->linkSectionToParent($list, $card, 1);
         $text = $referenceDoc
-            ? '{{item.title}} {{item.' . $this->inputName($keys['doc']) . '__url}}'
-            : '{{item.title}}';
+            ? '{{title}} {{' . $docName . '__url}}'
+            : '{{title}}';
         foreach ([1, 2] as $languageId) {
             $this->pages->setSectionField($card, 'text', $text, $languageId);
         }
