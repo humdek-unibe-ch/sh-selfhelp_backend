@@ -253,7 +253,7 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 ## Decisions worth knowing
 
 - **Column types live on `data_cols`** (`id_value_type`, lookup group `dataColValueTypes`, NULL = text); a known form input supplies it when its column is created and refreshes it when the form is saved.
-- **Column labels are texts.** The label of a list column is the text `list_columns.<field>` of the list section in the text store, one per language ([`StructureTexts`](./cms-translation.md#where-translations-live), declared by `fields.config.text_keys` of `list_columns`). The stored `list_columns` JSON holds no label (an admin save that puts one in is refused by the list's own validator with `400 invalid_list_config`, `Unknown property "label"`; the text store refuses it with `text_in_structure` on every other way in), and `FormListConfigReader` reads the text along the visitor's translation chain; a column with no text in the chain has an empty label.
+- **Column labels are texts.** The label of a list column is the text `list_columns.<field>` of the list section in the text store, one per language ([`StructureTexts`](./cms-translation.md#where-translations-live), declared by `fields.config.text_keys` of `list_columns`). The stored `list_columns` JSON holds no label (an admin save that puts one in is refused by the list's own validator with `400 invalid_list_config`, `Unknown property "label"`; the text store refuses it with `text_in_structure` on every other way in), and `FormListConfigReader` reads the text along the visitor's translation chain; a column with no text in the chain is named after its input (`FormListContextResolver::withTableColumns`; a row field shows its own name, `Entry date`), in the list and in the CSV.
 - **Declared, never-saved fields read as empty (F169).** A list column, filter, sort or `fixed_filter` / `list_fixed_filter` that names an input the form declares but that has no `data_cols` row yet (nobody has saved a value for it) is treated as an empty value: `eq 'published'` matches nothing, `empty` / `ne` behave as on a missing cell, a projected column shows empty, and the list answers 200 — never `Unknown column`. Columns are still created on the first save that holds the field. A name the form does not declare stays refused.
 - **Search** is a case-insensitive substring over author-marked searchable columns (2 to 100 characters).
 - **Structured filters only.** Lists never take SQL; `list_fixed_filter` and `list_controls` are JSON validated twice.
@@ -262,13 +262,13 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 
 ## Known limits (kept on purpose)
 
-- A condition of a section of a record template reads the record, the declared route and the supporting values of the view; the condition of a section outside a template, and the clones of an `entry-list`, are still not interpolated outside the `debug` view.
+- A condition of a section of a record template reads the record, the declared route and the supporting values of the view; the condition of a section outside a template, and the clones of an `data-view`, are still not interpolated outside the `debug` view.
 - A template section that links to the record writes the address itself (`/events/{{record_id}}`); `detail_url` is for the table and cards layouts.
 - A duplicate `list_key` on one page is a configuration fault (`500`).
 - A save that does not touch the configuration fields is not blocked by an already-invalid list.
 - Quick-action `set` values are default-language literals.
 - File URLs appear in public lists only for `files_public` fields (section-scoped current-file route) or for the owner / table READ (`/forms/files`). Anyone-with-link is gone (F165).
-- Template tokens for a file field on entry-list / entry-record / data-view row layouts: `{{field__url}}` (first file), `{{field__files}}` (JSON), `{{field__links}}` (HTML `<a>` list for the `text` style). `__url` / `__links` are marked server-built at interpolate time so they stay raw; visitor text is always escaped. Same string for every viewer; access is on the file request (rule 3.6b).
+- Template tokens for a file field on data-view / data-view / data-view row layouts: `{{field__url}}` (first file), `{{field__files}}` (JSON), `{{field__links}}` (HTML `<a>` list for the `text` style). `__url` / `__links` are marked server-built at interpolate time so they stay raw; visitor text is always escaped. Same string for every viewer; access is on the file request (rule 3.6b).
 - Lists are not recorded by `extractDataTableDependencies` (the dependency scan of imports); the table binding is still checked on import.
 - `data_rows.id_users` is unindexed; a composite `(id_data_tables, id_users)` index is a candidate if own-record lists on very large tables need it.
 
