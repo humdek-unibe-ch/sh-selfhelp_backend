@@ -98,7 +98,7 @@ class FormValidationService extends BaseService
         $styleName = $section->getStyle()?->getName();
         $isDelete = $operation === FormListGuard::OP_DELETE;
         $allowedStyles = $isDelete
-            ? [StyleNames::STYLE_ENTRY_TABLE, StyleNames::STYLE_ENTRY_RECORD_DELETE, StyleNames::STYLE_ENTRY_FORM_LIST]
+            ? [StyleNames::STYLE_ENTRY_FORM_LIST]
             : StyleNames::FORM_STYLE_NAMES;
         if (!in_array($styleName, $allowedStyles, true)) {
             throw ServiceException::keyed(
@@ -360,8 +360,8 @@ class FormValidationService extends BaseService
 
     /**
      * The data table a section acts on: its own `data_table` property, otherwise
-     * the nearest ancestor that names one (an `entry-record-delete` inside an
-     * `entry-list` acts on the list's table). Occurrences are the section's
+     * the nearest ancestor that names one (a delete control inside a
+     * list acts on the list's table). Occurrences are the section's
      * places in the page tree; when they disagree on the table the binding is
      * ambiguous and resolves to null, so nothing is deleted through it.
      */
