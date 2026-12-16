@@ -382,9 +382,9 @@ leaves the field blank for the default audience.
 
 ---
 
-## CMS app entry-record detail pages
+## CMS app data-view detail pages
 
-For `entry-record` sections on parameterized detail routes (for example
+For `data-view` sections on parameterized detail routes (for example
 `/news/{record_id}`), scope the loaded row with an explicit `filter` property
 that references the route placeholder, for example
 `AND record_id = {{route.record_id}}`. The removed `url_param` field is not
@@ -818,7 +818,7 @@ Fields:
 
 Allowed children: (any)
 
-### data-container (Wrapper, renderTarget=both) — can_have_children
+### container (Wrapper, renderTarget=both) — can_have_children
 
 Data container style which propagate all loaded data to its children.
 
@@ -873,7 +873,7 @@ Fields:
 - size (common, slider, default="sm") — options: "sm" | "md" | "lg" — help: Sets the thickness of the divider line. For more information check https://mantine.dev/core/divider
 - spacing (common, spacing, default="") — help: Sets the margin and padding of the Divider component
 
-### entry-list (Wrapper, renderTarget=both) — can_have_children
+### data-view (Wrapper, renderTarget=both) — can_have_children
 
 Wrap other styles that later visualize list of entries (inserted via `formUserInput`).
 
@@ -887,7 +887,7 @@ Fields:
 
 Allowed children: (any)
 
-### entry-record (Wrapper, renderTarget=both) — can_have_children
+### data-view (Wrapper, renderTarget=both) — can_have_children
 
 Wrap other styles that later visualize a record from the entry list
 
@@ -899,7 +899,7 @@ Fields:
 
 Allowed children: (any)
 
-### entry-record-delete (Wrapper, renderTarget=both)
+### entry-form-list (Wrapper, renderTarget=both)
 
 Style that allows the user to delete entry record
 
@@ -911,7 +911,7 @@ Fields:
 - label_delete (content, text, default="Delete") — help: The label for the delete button.
 - own_entries_only (common, checkbox, default="1") — help: If enabled the `entryRecordDelete` will be able to delete only entries that belong to the user.
 
-### entry-record-form (Form, renderTarget=both) — can_have_children
+### entry-form-list (Form, renderTarget=both) — can_have_children
 
 Route-aware form for CMS and public surfaces: blank route creates a row; a route record id loads that row for edit (permission-gated).
 
@@ -946,7 +946,7 @@ Fields:
 
 Allowed children: (any)
 
-### entry-table (Form, renderTarget=both)
+### entry-form-list (Form, renderTarget=both)
 
 Built-in admin data grid for a form's entries: search, sorting, pagination, CSV export and add/edit/delete row actions.
 
