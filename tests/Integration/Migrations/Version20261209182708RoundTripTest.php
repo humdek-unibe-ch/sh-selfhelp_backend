@@ -289,10 +289,9 @@ final class Version20261209182708RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(1, $this->queryInt($global(2, 'site_name', 'My site')));
         self::assertSame(0, $this->queryInt('SELECT COUNT(*) FROM texts WHERE owner_kind IN ' . self::OWNERS), 'No text of the new owners stays.');
 
-        // Structured properties: the field is back, the declarations and the texts of the new keys are gone, the other text stays
+        // Structured properties: the field is back (entry-table itself was removed by a later migration).
         self::assertSame(1, $this->queryInt(
-            "SELECT COUNT(*) FROM fields f INNER JOIN rel_fields_styles rfs ON rfs.id_fields = f.id INNER JOIN styles s ON s.id = rfs.id_styles "
-            . "WHERE f.name = 'fields_map_labels' AND f.translatable = 1 AND s.name = 'entry-table'"
+            "SELECT COUNT(*) FROM fields f WHERE f.name = 'fields_map_labels' AND f.translatable = 1 AND f.id_plugins IS NULL"
         ));
         self::assertSame(2, $this->queryInt('SELECT COUNT(*) FROM fields WHERE translatable = 1 AND id_plugins IS NULL AND name IN ' . self::SLIDER_MARKS));
         self::assertSame(0, $this->queryInt('SELECT COUNT(*) FROM fields WHERE id_plugins IS NULL AND name IN ' . self::DECLARING_FIELDS . " AND JSON_CONTAINS_PATH(config, 'one', '$.text_keys')"));
