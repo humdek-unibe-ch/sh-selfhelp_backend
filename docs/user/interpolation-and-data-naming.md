@@ -133,7 +133,7 @@ picker immediately — you do **not** need to reload the whole page.
 
 ### Entry list and entry record (different rule)
 
-For **`entry-list`** and **`entry-record`** sections, which rows appear is **not**
+For **`data-view`** and **`data-view`** sections, which rows appear is **not**
 controlled by Data configuration. Use the **Properties** panel instead:
 
 - **Data table** — which table to load (required for rows to appear).
@@ -143,7 +143,7 @@ controlled by Data configuration. Use the **Properties** panel instead:
 Data configuration on the same section is only for **helper scopes** you want to
 reference elsewhere (for example `{{filters.status}}` inside the **Filter**
 field). Putting a table in Data configuration alone will **not** show list cards or
-a detail record. See [composite.md#entry-list](../reference/styles/composite.md#entry-list).
+a detail record. See [forms.md#data-view](../reference/styles/forms.md#data-view).
 
 ### The SQL filter box
 
