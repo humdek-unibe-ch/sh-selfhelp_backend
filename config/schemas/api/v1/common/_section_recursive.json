@@ -122,7 +122,7 @@
         },
         "entries": {
             "type": "array",
-            "description": "entry-table rows, each keyed by the immutable data column field_key (issue #56 v2)",
+            "description": "Deprecated grid rows payload (removed style); keyed by data column field_key",
             "items": {
                 "type": "object",
                 "additionalProperties": true
@@ -130,7 +130,7 @@
         },
         "field_labels": {
             "type": "object",
-            "description": "entry-table header map: data column field_key => display_name (issue #56 v2)",
+            "description": "Deprecated grid header map (removed style); field_key => display_name",
             "additionalProperties": { "type": "string" }
         },
         "plugin": {
