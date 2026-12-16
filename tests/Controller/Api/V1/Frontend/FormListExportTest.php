@@ -74,6 +74,20 @@ final class FormListExportTest extends QaWebTestCase
         self::assertStringNotContainsString('Beta', $body);
     }
 
+    public function testAColumnWithoutAHeaderTextIsNamedAfterItsInput(): void
+    {
+        [$page, $list] = $this->formList('qa_lex_names', [
+            'own_entries_only' => '0',
+            'allow_export' => '1',
+            'list_columns' => '[{"field":"title"},{"field":"entry_date","format":"date"}]',
+        ], true);
+
+        [$response, $body] = $this->export($page, $list);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode(), $body);
+        self::assertSame(['title', 'Entry date'], $this->csvLines($body)[0]);
+    }
+
     public function testAFormulaIsWrittenAsText(): void
     {
         [$page, $list, $tableId] = $this->formList('qa_lex_formula', [
