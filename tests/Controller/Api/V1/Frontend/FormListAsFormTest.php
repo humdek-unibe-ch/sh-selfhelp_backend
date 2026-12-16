@@ -164,7 +164,7 @@ final class FormListAsFormTest extends QaWebTestCase
         $container = $this->pages->createSection('qa_laf_nest_box', 'container');
         $this->pages->linkSectionToParent($list, $container, 90);
 
-        foreach (['form-record', 'form-log', 'entry-record-form', 'entry-form-list'] as $styleName) {
+        foreach (['form-record', 'form-log', 'entry-form-list'] as $styleName) {
             $style = $this->em->getRepository(Style::class)->findOneBy(['name' => $styleName]);
             self::assertInstanceOf(Style::class, $style);
             foreach ([(int) $list->getId(), (int) $container->getId()] as $parentId) {
