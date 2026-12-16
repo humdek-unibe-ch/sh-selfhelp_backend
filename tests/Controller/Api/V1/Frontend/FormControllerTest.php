@@ -391,52 +391,13 @@ final class FormControllerTest extends QaWebTestCase
         $this->pages->grantGroupAcl($page, $this->subjectGroup(), affectedUserIds: [$this->qaUserId()]);
 
         // ACL delete passes, but a form-record section is not a delete-capable
-        // style (entry-table / entry-record-delete) → 400.
+        // style (entry-form-list / data-view) → 400.
         $envelope = $this->jsonRequest('DELETE', self::DELETE, [
             'record_id' => 1,
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $section->getId(),
         ], $this->loginAsQaUser());
         $this->assertEnvelope400($envelope);
-    }
-
-    public function testEntryRecordDeleteSectionDeletesOwnRecord(): void
-    {
-        // Regression: the CMS-in-CMS entry subtree renders per-row delete
-        // buttons through the `entry-record-delete` style; the delete endpoint
-        // must accept that style (previously only the entry-table grid passed).
-        [$page, $formSection] = $this->pages->createFormPage('qa_form_entry_del', openAccess: false);
-        $deleteSection = $this->pages->createSection('qa_form_entry_del_btn', 'entry-record-delete');
-        $this->pages->linkSectionToPage($page, $deleteSection, 20);
-        $this->pages->grantGroupAcl($page, $this->subjectGroup(), affectedUserIds: [$this->qaUserId()]);
-
-        $token = $this->loginAsQaUser();
-        $submit = $this->jsonRequest('POST', self::SUBMIT, [
-            'page_id' => (int) $page->getId(),
-            'section_id' => (int) $formSection->getId(),
-            'form_data' => ['qa_answer' => 'row to delete'],
-        ], $token);
-        $recordId = $this->assertEnvelopeSuccess($submit)['record_id'] ?? null;
-        self::assertIsInt($recordId);
-
-        // F127: a delete trigger acts on ONE data table (the generator and the
-        // entry-list ancestor set it); here the trigger names the form's table.
-        $this->bindSectionToTable($deleteSection, $formSection);
-
-        $envelope = $this->jsonRequest('DELETE', self::DELETE, [
-            'record_id' => $recordId,
-            'page_id' => (int) $page->getId(),
-            'section_id' => (int) $deleteSection->getId(),
-            'expected_version' => $this->assertEnvelopeSuccess($submit)['version'] ?? null,
-        ], $token);
-        $this->assertEnvelopeSuccess($envelope);
-
-        // Public side effect: the row is tombstoned with the `deleted` trigger.
-        $row = $this->em->getRepository(DataRow::class)->find($recordId);
-        self::assertInstanceOf(DataRow::class, $row);
-        $deletedTrigger = $this->service(LookupService::class)
-            ->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
-        self::assertSame($deletedTrigger, $row->getIdActionTriggerTypes());
     }
 
     /**
@@ -618,20 +579,6 @@ final class FormControllerTest extends QaWebTestCase
     }
 
     // -- helpers ------------------------------------------------------------
-
-    /**
-     * Point a section's `data_table` property at the data table of a form section
-     * (the table is named after the form section id and exists after its first
-     * submission).
-     */
-    private function bindSectionToTable(Section $section, Section $formSection): void
-    {
-        $table = $this->em->getRepository(DataTable::class)->findOneBy(['name' => (string) $formSection->getId()]);
-        self::assertInstanceOf(DataTable::class, $table, 'The form submission must have created its data table.');
-        // The request that created the table reset the entity manager, so the section handed in is detached;
-        // the factory only needs its id.
-        $this->pages->setSectionField($section, 'data_table', (string) $table->getId());
-    }
 
     private function subjectGroup(): Group
     {
