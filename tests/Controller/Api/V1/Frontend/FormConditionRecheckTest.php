@@ -119,7 +119,7 @@ final class FormConditionRecheckTest extends QaWebTestCase
     public function testUpdateAndDeleteAreRefusedOnceTheFormBecomesHidden(): void
     {
         [$page, $form] = $this->pages->createFormPage('qa_cond_flip', openAccess: false);
-        $delete = $this->pages->createSection('qa_cond_flip_delete', 'entry-record-delete');
+        $delete = $this->pages->createSection('qa_cond_flip_delete', 'entry-form-list');
         $this->pages->linkSectionToPage($page, $delete, 20);
         $this->grantSubjects($page);
 
