@@ -11,7 +11,7 @@ use App\Service\Core\InterpolationService;
 
 /**
  * Validates and normalizes the filter fragments authors write (`data_config`
- * filters, entry-list `filter`) before
+ * filters, legacy list `filter`) before
  * {@see \App\Service\CMS\DataQuery\LegacyFilterTranslator} turns them into the
  * structured filter of the data query engine. A fragment is never pasted into
  * SQL any more (the engine binds every value and allowlists every column); these
@@ -112,7 +112,7 @@ class DataTableFilterService
     }
 
     /**
-     * Read the literal record id from a prepared entry-record filter fragment.
+     * Read the literal record id from a prepared record filter fragment.
      */
     public function extractRecordIdFromFilter(string $filter): ?int
     {
