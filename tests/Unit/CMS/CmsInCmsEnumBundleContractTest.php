@@ -19,12 +19,12 @@ use PHPUnit\Framework\TestCase;
  * renders. Every option input of a shipped template therefore ships stable
  * codes with a label per locale, and its sample rows store codes.
  *
- * Two public shapes exist. A composition (`entry-list`, `entry-record`) reads the
- * label of a code through the hydrated token `{{scope._field_label}}`. A data
- * view shows the stored value as it is, so a template whose data view shows a
- * field uses free text for it, not a code; a field that only the managers see
- * (publish status on news/team-members, or the status of a testimonial) may stay
- * an option input without a public composition token.
+ * A data-view row template reads the label of a code through the hydrated token
+ * `{{_field_label}}`. A data view in table/cards layout shows the stored value
+ * as it is, so a template whose data view shows a field uses free text for it,
+ * not a code; a field that only the managers see (publish status on
+ * news/team-members, or the status of a testimonial) may stay an option input
+ * without a public template token.
  */
 final class CmsInCmsEnumBundleContractTest extends TestCase
 {
