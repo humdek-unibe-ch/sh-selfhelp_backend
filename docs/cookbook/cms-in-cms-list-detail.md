@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and developers.
 Status: active.
 Applies to: TPF Workbench Symfony backend + frontend Host Admin.
-Last verified: 2026-11-17.
+Last verified: 2026-12-15.
 Source of truth: Runtime `cms_apps` APIs, `CmsAppWizardService::scaffoldCmsApp`, and the linked architecture doc.
 
 This recipe builds a working **list → detail** pattern bound to a data table —
@@ -25,7 +25,7 @@ One dataset, two surfaces, **no input defined twice**. For a base name `team-mem
 |------|-----|---------|------|---------|
 | CMS list | `/cms/team-members` | cms | `cms_list` | one **`entry-form-list`** that **is** the form: inputs sit directly inside it and it **owns the data table** |
 | Public list | `/team-members` | public | `public_list` | a read-only **`data-view`** of the same table, every row links to its detail page |
-| Public detail | `/team-members/{record_id}` | public | `public_detail` | an `entry-record`, normal shareable page |
+| Public detail | `/team-members/{record_id}` | public | `public_detail` | an `data-view`, normal shareable page |
 
 The two surfaces are presented differently on purpose:
 
@@ -46,24 +46,24 @@ There is no separate form page and no separate CMS detail page: the list holds t
 record is edited in the list. The roles `form` and `cms_detail` stay valid for apps assembled by
 hand or imported from older bundles.
 
-The detail page loads exactly one row: set **Data table** on the `entry-record`
+The detail page loads exactly one row: set **Data table** on the `data-view`
 section and **Load record from route parameter** to the route param name (usually
 `record_id`). The backend reads that param from the matched URL and loads the row;
-there is no author SQL **Filter** on `entry-record`. A blank `load_record_from` takes
+there is no author SQL **Filter** on `data-view`. A blank `load_record_from` takes
 the style default, `record_id`; when the matched URL has no parameter of that name the
-section stays empty (fail-closed). Because `entry-record` has no filter, a detail page shows
+section stays empty (fail-closed). Because `data-view` has no filter, a detail page shows
 any record whose address is requested: do not offer a detail page for data that has a
 visibility state, such as a moderation status (the Testimonials template has none; its public
 list is a `data-view` with a fixed filter).
 
-> **Common mistake:** On `entry-list` / `entry-record` sections, authors sometimes
+> **Common mistake:** On `data-view` / `data-view` sections, authors sometimes
 > configure **Data configuration** with a table and expect rows to appear. Since
 > core `0.1.35`, row loading uses **only** the property fields (**Data table**,
 > **Load record from route parameter** on detail, optional **Filter** on lists,
 > **Own entries only**, …). Data configuration on the same section is for
 > **helper scopes** on lists (e.g. a `filters` scope referenced as
-> `{{filters.category}}` inside an entry-list **Filter**), not for choosing which
-> table to hydrate. See [composite.md#entry-list](../reference/styles/composite.md#entry-list).
+> `{{filters.category}}` inside an data-view **Filter**), not for choosing which
+> table to hydrate. See [forms.md#data-view](../reference/styles/forms.md#data-view).
 
 Select inputs keep a short **code** in the record; a composition shows the label of the visitor's
 language through the hydrated token `{{scope._field_label}}` (`{{team_member._role_label}}`), also
@@ -113,12 +113,12 @@ Permissions: `admin.cms_app.*` (separate from `admin.page.*`).
    *modal*, **List columns**, **History** on). Put the inputs **directly inside** the list (no nested
    form style): the list owns the data table on first submit.
 3. **Create the public list page**: surface = *public*, URL `/team-members`. Add a **data-view**
-   (or an **entry-list** for a composition that filters in SQL). For the data view set **Data table**
+   (or an **data-view** for a composition that filters in SQL). For the data view set **Data table**
    to the list section of step 2, **List columns**, **Detail URL** `/team-members/{record_id}`.
    For a card of your own set **Layout** to *Custom*, put a `card` inside the view with a `title`
    (`{{name}}`) and a `button` to `/team-members/{{record_id}}`, and give **Record container
    classes** such as `grid grid-cols-1 md:grid-cols-3 gap-6`; use 6 to 12 records per page.
-   For an `entry-list` set in the **Properties** panel:
+   For an `data-view` set in the **Properties** panel:
    - **Data table** — the owning form's table (or pick from the dropdown).
    - **Own entries only** — off for a public directory; on for a personal journal.
    - **Filter** (optional) — SQL WHERE fragment; route tokens like `{{route.category}}` are validated server-side.
@@ -129,12 +129,12 @@ Permissions: `admin.cms_app.*` (separate from `admin.page.*`).
 4. **Create the detail page**: surface = *public*, URL `/team-members/{record_id}`.
    In the page editor's **Routes** panel confirm the canonical route
    `/team-members/{record_id}` with requirement `record_id = \d+`.
-5. Add an **entry-record** section. Set **Data table** to the same table and
+5. Add an **data-view** section. Set **Data table** to the same table and
    **Load record from route parameter** to `record_id`.
 6. Add child fields that reference the record (`{{name}}`, `{{role}}`, …).
 
-Older pages used an **entry-table** admin grid with `add_url` / `edit_url` pointing at a separate
-create form and an `/cms/.../{record_id}` edit page (an `entry-record-form` section with
+Older pages used an **entry-form-list** admin grid with `add_url` / `edit_url` pointing at a separate
+create form and an `/cms/.../{record_id}` edit page (an `entry-form-list` section with
 `load_record_from`). They keep working; a new app does not need them.
 
 ## Open in modal (web)
@@ -186,7 +186,7 @@ own public layout and a feature of its own:
 
 | Template | Pages | Public surface | What it shows |
 |----------|-------|----------------|---------------|
-| **Team members** (flagship) | CMS list + public list + public detail | card grid (`entry-list`) + profile page | portraits (public `file-input`), role select with translated labels, translatable bio, role filter |
+| **Team members** (flagship) | CMS list + public list + public detail | card grid (`data-view`) + profile page | portraits (public `file-input`), role select with translated labels, translatable bio, role filter |
 | **News & updates** | CMS list + public list + public detail | article cards + article page | category and tags with translated labels, date, translatable body |
 | **FAQ accordion** | CMS list + public list | accordion, one item per row | category label per language, translatable question and answer |
 | **Events** | CMS list + public list + public detail | event cards (`data-view`, custom layout: date and status badges, title, place, teaser, *View details*) + event page | location and date-range filters, **quick actions** *Cancel* / *Reopen*, status label |
@@ -209,8 +209,8 @@ The bundle files live in the **frontend** repo under
 `examples/README.md`); each is self-contained — the CMS list that owns the
 table (inputs directly inside it), the public pages, with the list and detail bound through portable
 `fields.data_table` (`@section:<slug>-cms-list`) tokens and sample rows in `data_tables[]`. The
-backend keeps byte-identical copies under `tests/fixtures/examples/`; the frontend script
-`scripts/build-cms-example-bundles.mjs` writes both. Nothing is auto-seeded.
+backend keeps byte-identical copies under `tests/fixtures/examples/`. Edit the
+bundles directly (there is no generator). Nothing is auto-seeded.
 
 To import a bundle **file** instead (e.g. one exported from another install):
 Import tab → upload the file → the dialog runs a dry-run validation and shows
