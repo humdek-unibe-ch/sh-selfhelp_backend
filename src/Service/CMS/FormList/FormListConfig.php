@@ -42,8 +42,8 @@ final readonly class FormListConfig
     /** Name of a list in the URL: `<key>.page`, `<key>.q`, ... */
     public const KEY_PATTERN = '/^[a-z][a-z0-9_]{0,31}$/';
 
-    /** Route parameter that holds the record id in one-record mode. */
-    public const LOAD_RECORD_FROM_PATTERN = '/^[a-z][a-z0-9_]*$/';
+    /** Route parameter that holds the record id in one-record mode; the names a page route accepts. */
+    public const LOAD_RECORD_FROM_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*$/';
 
     public const MAX_COLUMNS = 30;
     public const MAX_CONTROLS = 12;
