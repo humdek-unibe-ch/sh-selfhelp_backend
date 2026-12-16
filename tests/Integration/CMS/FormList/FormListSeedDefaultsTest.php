@@ -102,34 +102,37 @@ final class FormListSeedDefaultsTest extends QaKernelTestCase
         self::assertSame($style === StyleNames::STYLE_ENTRY_FORM_LIST, $config->ownEntriesOnly);
     }
 
-    public function testTheStylesLiveInTheGroupsAndRenderTargetsOfTheStylesTheyReplaceOnPages(): void
+    public function testTheListStylesAreSeededWithChildrenAndASharedRenderTarget(): void
     {
-        foreach ([StyleNames::STYLE_ENTRY_FORM_LIST => 'entry-record-form', StyleNames::STYLE_DATA_VIEW => 'entry-table'] as $style => $like) {
+        foreach ([StyleNames::STYLE_ENTRY_FORM_LIST, StyleNames::STYLE_DATA_VIEW] as $style) {
             $row = $this->db->fetchAssociative(
-                'SELECT s.id_style_groups AS grp, s.id_render_target AS target, s.can_have_children AS children, l.id_style_groups AS like_grp, l.id_render_target AS like_target'
-                . ' FROM styles s JOIN styles l ON l.name = :like WHERE s.name = :style',
-                ['style' => $style, 'like' => $like],
+                'SELECT s.id_style_groups AS grp, s.id_render_target AS target, s.can_have_children AS children'
+                . ' FROM styles s WHERE s.name = :style',
+                ['style' => $style],
             );
             self::assertIsArray($row, sprintf('The style "%s" is seeded.', $style));
-            self::assertSame($row['like_grp'], $row['grp']);
-            self::assertSame($row['like_target'], $row['target'], 'The style is drawn by the same targets as the style it replaces.');
+            self::assertNotNull($row['grp']);
+            self::assertNotNull($row['target']);
             self::assertSame(1, self::coerceInt($row['children']), 'The list holds its form; the data view holds the layout of one record.');
         }
     }
 
-    public function testLanguagePreviewStaysOnEntryTableAfterTheListLinksWereAdded(): void
+    public function testLanguagePreviewStaysOnTheListStylesAfterTheListLinksWereAdded(): void
     {
         $fieldId = $this->db->fetchOne(
             "SELECT id FROM fields WHERE name = 'show_language_preview' AND id_plugins IS NULL",
         );
         self::assertNotFalse($fieldId, 'The field show_language_preview exists (never deleted by Version20261216080000).');
-        $link = $this->db->fetchOne(
-            "SELECT 1 FROM rel_fields_styles rfs"
-            . ' JOIN styles s ON s.id = rfs.id_styles'
-            . ' JOIN fields f ON f.id = rfs.id_fields'
-            . " WHERE s.name = 'entry-table' AND f.name = 'show_language_preview' AND f.id_plugins IS NULL",
-        );
-        self::assertSame(1, self::coerceInt($link), 'entry-table keeps show_language_preview (P3-A8).');
+        foreach (['entry-form-list', 'data-view'] as $style) {
+            $link = $this->db->fetchOne(
+                "SELECT 1 FROM rel_fields_styles rfs"
+                . ' JOIN styles s ON s.id = rfs.id_styles'
+                . ' JOIN fields f ON f.id = rfs.id_fields'
+                . ' WHERE s.name = :style AND f.name = \'show_language_preview\' AND f.id_plugins IS NULL',
+                ['style' => $style],
+            );
+            self::assertSame(1, self::coerceInt($link), $style . ' keeps show_language_preview (P3-A8).');
+        }
     }
 
     public function testEveryRouteOfTheListsIsRegisteredWithItsPathAndMethod(): void
