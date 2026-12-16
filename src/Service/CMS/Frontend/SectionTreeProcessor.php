@@ -7,7 +7,6 @@
 
 namespace App\Service\CMS\Frontend;
 
-use App\Exception\ServiceException;
 use App\Service\CMS\Common\SectionUtilityService;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataService;
@@ -24,7 +23,7 @@ use App\Service\Sync\ClockBoundaries;
  *
  * The order of the steps in {@see processSectionsRecursively()} is part of the contract (data flows from parent
  * to child, a condition sees the interpolated values) and must not change. The data_config work is
- * {@see SectionDataConfigLoader}, the rows of a repeater are {@see EntryRowResolver}.
+ * {@see SectionDataConfigLoader}, the rows of a loop are {@see LoopRowResolver}.
  */
 class SectionTreeProcessor extends BaseService
 {
@@ -46,7 +45,7 @@ class SectionTreeProcessor extends BaseService
         private readonly OptionLabelHydrator $optionLabelHydrator,
         private readonly ClockBoundaries $clockBoundaries,
         private readonly SectionDataConfigLoader $dataConfigLoader,
-        private readonly EntryRowResolver $entryRows,
+        private readonly LoopRowResolver $loopRows,
     ) {
     }
 
@@ -93,60 +92,18 @@ class SectionTreeProcessor extends BaseService
             $sectionData = $this->mergeDataEfficiently($parentData, $this->asArray($section['retrieved_data'] ?? []));
 
             // Step 4b: Guarantee the public route scope ({{route.*}}) survives
-            // data binding (issue #30). `loop` may still bind rows through
-            // `data_config`, but entry-list / entry-record load rows from style
-            // property fields. A retrieved scope accidentally named `route` must
-            // never shadow the URL-derived route params that descendant sections
-            // (e.g. entry-list filters with `{{route.*}}`, or entry-record
-            // `load_record_from`) depend on.
+            // data binding. A retrieved scope accidentally named `route` must
+            // never shadow the URL-derived route params.
             if (isset($parentData['route'])) {
                 $sectionData['route'] = $parentData['route'];
             }
 
-            // Step 4c: Entry row hydration (issue #30). entry-list / entry-record
-            // load their rows ONLY from style property fields (`data_table`,
-            // `own_entries_only`, `filter` on lists, `load_record_from` on
-            // entry-record, …) — never from `data_config.table`.
-            // `data_config` on the same section may still run above (Step 3) to
-            // populate helper scopes in `$sectionData` (e.g. `filters`) that an
-            // entry-list author `filter` may reference via `{{filters.*}}`.
+            // Step 4c: Loop row hydration from the style's `loop` field.
             $styleName = isset($section['style_name']) ? $this->asString($section['style_name']) : '';
-            $isRepeater = $styleName === StyleNames::STYLE_ENTRY_LIST || $styleName === StyleNames::STYLE_LOOP;
+            $isRepeater = $styleName === StyleNames::STYLE_LOOP;
             $entryRows = [];
-            if ($isRepeater || $styleName === StyleNames::STYLE_ENTRY_RECORD) {
-                $entryRows = $this->entryRows->resolveEntryRows($section, $sectionData, $languageId, $pageId);
-                if ($entryRows === [] && $styleName === StyleNames::STYLE_LOOP) {
-                    $entryRows = $this->entryRows->resolveLoopFieldRows($section, $sectionData);
-                }
-                if (!$isRepeater && isset($entryRows[0])) {
-                    $sectionData = array_merge($sectionData, $entryRows[0]);
-                    if (isset($parentData['route'])) {
-                        $sectionData['route'] = $parentData['route'];
-                    }
-                }
-            }
-
-            // entry-record-delete needs the bound row's record id as a real
-            // FIELD (both renderers read `record_id` off the section to call
-            // the delete API), not just as an interpolation token.
-            if ($styleName === StyleNames::STYLE_ENTRY_RECORD_DELETE && !isset($section['record_id'])) {
-                $recordId = $sectionData['record_id'] ?? null;
-                if (is_int($recordId) || is_float($recordId) || (is_string($recordId) && $recordId !== '')) {
-                    $section['record_id'] = ['content' => (string) $recordId];
-                }
-            }
-            // A delete is refused without the version of the record it is based on (409 when it is old),
-            // so the page also offers the version the bound record has right now, read live next to its
-            // id. A record that no longer exists offers none and the renderers keep the button off.
-            if ($styleName === StyleNames::STYLE_ENTRY_RECORD_DELETE) {
-                $boundId = is_array($section['record_id'] ?? null) ? ($section['record_id']['content'] ?? null) : null;
-                if (is_string($boundId) && ctype_digit($boundId) && (int) $boundId > 0) {
-                    try {
-                        $section['record_version'] = ['content' => (string) $this->dataService->getRecordVersion((int) $boundId)];
-                    } catch (ServiceException) {
-                        unset($section['record_version']);
-                    }
-                }
+            if ($isRepeater) {
+                $entryRows = $this->loopRows->rows($section, $sectionData);
             }
 
             // Step 5: CRITICAL - Interpolate ALL content fields using combined data
@@ -172,10 +129,8 @@ class SectionTreeProcessor extends BaseService
                 }
 
                 // Step 8: Process children recursively with inherited data.
-                // entry-list / loop are data-bound repeaters: their children
-                // are a TEMPLATE cloned once per bound row (the web/mobile
-                // renderers just render the already-cloned children). No rows
-                // -> no children.
+                // A loop is a data-bound repeater: its children are a TEMPLATE
+                // cloned once per bound row. No rows -> no children.
                 // A data view is a list whose records are served page by page
                 // by its own endpoint: its children are the TEMPLATE of one
                 // record and stay as stored here; they are rendered once per
@@ -224,13 +179,13 @@ class SectionTreeProcessor extends BaseService
      * Render the row template of a data view once per record of a list page.
      *
      * The sections placed inside a data view are the layout of ONE record. Like
-     * the children of an `entry-list`, they are processed once per row with the
+     * the children of a list row template, they are processed once per row with the
      * row's values as interpolation data, so `{{title}}`, `{{record_id}}` and
      * `{{_<field>_label}}` resolve per record and every normal section feature
      * (translations, conditions, classes) keeps working. The values arrive
      * already limited to what the list shows, keyed by the stored field key; they
      * are mapped to the input names of a form-owned table and get the translated
-     * option labels exactly as the rows of an `entry-list` do.
+     * option labels exactly as list row templates do.
      *
      * The context of every section is built in one order, and what comes first cannot be changed by what
      * comes later:
@@ -331,7 +286,7 @@ class SectionTreeProcessor extends BaseService
     }
 
     /**
-     * Clone the entry-list / loop child template once per bound row and
+     * Clone the loop child template once per bound row and
      * process each clone with the row's columns flattened into the
      * interpolation data (so `{{name}}` / `{{record_id}}` resolve per row).
      * The inherited `route` scope is re-pinned after the flatten (same rule
