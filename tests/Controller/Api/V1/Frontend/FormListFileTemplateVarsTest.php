@@ -20,8 +20,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * P1-A4 / F5-P2-A1: entry-list, entry-record and data-view row templates expose
- * section-scoped `{{field__url}}` / `{{field__files}}` / `{{field__links}}`.
+ * P1-A4 / F5-P2-A1: data-view row templates expose section-scoped
+ * `{{field__url}}` / `{{field__files}}` / `{{field__links}}`.
  */
 #[PhpUnitGroup('form-list')]
 final class FormListFileTemplateVarsTest extends QaWebTestCase
@@ -37,7 +37,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $this->setUpFormLists();
     }
 
-    public function testEntryListAndEntryRecordAndDataViewCarrySectionScopedUrlsAndLinks(): void
+    public function testDataViewListAndRecordCarrySectionScopedUrlsAndLinks(): void
     {
         [$cmsPage, , $tableId, $form, $keys] = $this->declaredList(
             'qa_ftv_cms',
@@ -61,7 +61,6 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $pathB = (string) tempnam(sys_get_temp_dir(), 'qa_ftv_b_');
         file_put_contents($pathA, self::BODY_A);
         file_put_contents($pathB, self::BODY_B);
-        // Two files via the FormFileDeliveryTest multi-file shape.
         $uploads = [
             new UploadedFile($pathA, 'alpha.txt', null, null, true),
             new UploadedFile($pathB, 'beta.txt', null, null, true),
@@ -90,7 +89,6 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         self::assertNotSame('', $stored, 'Uploads must land in the doc cell; response=' . json_encode($created));
         self::assertGreaterThanOrEqual(2, count(\App\Service\CMS\FormFileUploadService::keysIn($stored)), $stored);
 
-        // --- data-view state cell + row-template tokens ---
         $viewPage = $this->pages->createPage('qa_ftv_view', true);
         $view = $this->pages->createSection('qa_ftv_dv', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($viewPage, $view, 10);
@@ -136,17 +134,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         self::assertStringContainsString('page_id=' . $viewPage->getId(), $url0);
         self::assertStringNotContainsString('uploads/form-files/', $url0);
 
-        $rowSections = self::asList(self::asArray($rows[0])['sections'] ?? null);
-        $rowText = '';
-        foreach ($rowSections as $section) {
-            if (!is_array($section)) {
-                continue;
-            }
-            $text = $section['text'] ?? null;
-            if (is_array($text) && is_string($text['content'] ?? null)) {
-                $rowText .= $text['content'];
-            }
-        }
+        $rowText = $this->rowTemplateText(self::asArray($rows[0]));
         self::assertStringContainsString('alpha.txt', $rowText);
         self::assertStringContainsString('beta.txt', $rowText);
         self::assertMatchesRegularExpression(
@@ -158,41 +146,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             $rowText,
         );
 
-        // --- entry-list page render ---
-        $listPage = $this->pages->createPage('qa_ftv_el', true);
-        $list = $this->pages->createSection('qa_ftv_el_sec', StyleNames::STYLE_ENTRY_LIST);
-        $this->pages->linkSectionToPage($listPage, $list, 10);
-        foreach ([
-            'data_table' => (string) $tableId,
-            'own_entries_only' => '0',
-            'scope' => 'item',
-            'filter' => $keys['status'] . " = 'published'",
-        ] as $name => $content) {
-            $this->pages->setSectionField($list, $name, $content);
-        }
-        $card = $this->pages->createSection('qa_ftv_el_card', 'text');
-        $this->pages->linkSectionToParent($list, $card, 1);
-        foreach ([1, 2] as $languageId) {
-            $this->pages->setSectionField($card, 'text', '{{item.' . $docName . '__links}}', $languageId);
-        }
-        $this->pages->invalidatePageScopedCaches();
-
-        $this->client->request(
-            'GET',
-            '/cms-api/v1/pages/by-keyword/' . $listPage->getKeyword() . '?language_id=1',
-            [],
-            [],
-            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
-        );
-        $listPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $listJson = json_encode($listPayload, JSON_UNESCAPED_SLASHES) ?: '';
-        self::assertStringContainsString('alpha.txt', $listJson);
-        self::assertStringContainsString('beta.txt', $listJson);
-        self::assertStringContainsString('/lists/' . $list->getId() . '/records/' . $record . '/files/', $listJson);
-        self::assertStringContainsString('page_id=' . $listPage->getId(), $listJson);
-        self::assertStringContainsString('<a href=', $listJson);
-
-        // --- entry-record page render ---
+        // One-record data-view on a detail route.
         $detailPage = $this->pages->createPage('qa_ftv_er', true);
         $route = new PageRoute();
         $route->setPage($detailPage);
@@ -202,7 +156,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $route->setIsActive(true);
         $this->em->persist($route);
         $this->em->flush();
-        $holder = $this->pages->createSection('qa_ftv_er_sec', StyleNames::STYLE_ENTRY_RECORD);
+        $holder = $this->pages->createSection('qa_ftv_er_sec', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($detailPage, $holder, 10);
         $filter = json_encode([
             'mode' => 'and',
@@ -211,16 +165,21 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         foreach ([
             'data_table' => (string) $tableId,
             'own_entries_only' => '0',
+            'view_mode' => 'record',
             'load_record_from' => 'record_id',
-            'scope' => 'item',
-            'fixed_filter' => $filter,
+            'list_layout' => 'custom',
+            'list_fixed_filter' => $filter,
+            'list_columns' => json_encode([
+                ['field' => $keys['title']],
+                ['field' => $keys['doc'], 'format' => 'file'],
+            ], JSON_THROW_ON_ERROR),
         ] as $name => $content) {
             $this->pages->setSectionField($holder, $name, $content);
         }
         $dl = $this->pages->createSection('qa_ftv_er_dl', 'text');
         $this->pages->linkSectionToParent($holder, $dl, 1);
         foreach ([1, 2] as $languageId) {
-            $this->pages->setSectionField($dl, 'text', '{{item.' . $docName . '__links}}', $languageId);
+            $this->pages->setSectionField($dl, 'text', '{{' . $docName . '__links}}', $languageId);
         }
         $this->pages->invalidatePageScopedCaches();
 
@@ -229,23 +188,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-er/' . $record),
         );
         $detailPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $detailText = '';
-        $stack = self::asList(self::asArray($detailPayload['page'] ?? null)['sections'] ?? null);
-        while ($stack !== []) {
-            $section = array_shift($stack);
-            if (!is_array($section)) {
-                continue;
-            }
-            foreach (self::asList($section['children'] ?? null) as $child) {
-                if (is_array($child)) {
-                    $stack[] = $child;
-                }
-            }
-            $text = $section['text'] ?? null;
-            if (is_array($text) && is_string($text['content'] ?? null)) {
-                $detailText .= $text['content'];
-            }
-        }
+        $detailText = $this->collectRowTemplateText($detailPayload);
         self::assertStringContainsString('alpha.txt', $detailText);
         self::assertStringContainsString('beta.txt', $detailText);
         self::assertStringContainsString('/lists/' . $holder->getId() . '/records/' . $record . '/files/', $detailText);
@@ -253,13 +196,10 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         self::assertMatchesRegularExpression('#<a href="/lists/[^"]+">alpha\.txt</a>#', $detailText);
         self::assertMatchesRegularExpression('#<a href="/lists/[^"]+">beta\.txt</a>#', $detailText);
 
-        // File bytes last: a BinaryFileResponse can leave the test client unable
-        // to match later JSON routes in this process.
         $this->client->request('GET', '/cms-api/v1' . $url0);
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertSame(self::BODY_A, (string) $this->client->getInternalResponse()->getContent());
 
-        // Guest on a closed page that reuses the same URL shape → 401
         $closed = $this->pages->createPage('qa_ftv_closed', false);
         $this->client->request(
             'GET',
@@ -315,13 +255,20 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $titleName = $this->inputName($keys['title']);
 
         $listPage = $this->pages->createPage('qa_ftv_xss_el', true);
-        $list = $this->pages->createSection('qa_ftv_xss_el_sec', StyleNames::STYLE_ENTRY_LIST);
+        $list = $this->pages->createSection('qa_ftv_xss_el_sec', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($listPage, $list, 10);
         foreach ([
             'data_table' => (string) $tableId,
             'own_entries_only' => '0',
-            'scope' => 'item',
-            'filter' => $keys['status'] . " = 'published'",
+            'list_layout' => 'custom',
+            'list_fixed_filter' => json_encode([
+                'mode' => 'and',
+                'children' => [['column' => $keys['status'], 'operator' => 'eq', 'value' => 'published']],
+            ], JSON_THROW_ON_ERROR),
+            'list_columns' => json_encode([
+                ['field' => $keys['title']],
+                ['field' => $keys['doc'], 'format' => 'file'],
+            ], JSON_THROW_ON_ERROR),
         ] as $name => $content) {
             $this->pages->setSectionField($list, $name, $content);
         }
@@ -331,7 +278,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             $this->pages->setSectionField(
                 $card,
                 'text',
-                '{{item.' . $titleName . '}} {{item.' . $docName . '__links}}',
+                '{{' . $titleName . '}} {{' . $docName . '__links}}',
                 $languageId,
             );
         }
@@ -345,7 +292,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_TYPE' => 'web'],
         );
         $listPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $listText = $this->collectTextContents($listPayload);
+        $listText = $this->collectRowTemplateText($listPayload);
         self::assertStringContainsString('&lt;a href=', $listText);
         self::assertStringNotContainsString('<img src=https://evil.example/t.png>', $listText);
         self::assertStringNotContainsString('onerror="alert(1)"', $listText);
@@ -360,7 +307,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         $route->setIsActive(true);
         $this->em->persist($route);
         $this->em->flush();
-        $holder = $this->pages->createSection('qa_ftv_xss_er_sec', StyleNames::STYLE_ENTRY_RECORD);
+        $holder = $this->pages->createSection('qa_ftv_xss_er_sec', StyleNames::STYLE_DATA_VIEW);
         $this->pages->linkSectionToPage($detailPage, $holder, 10);
         $filter = json_encode([
             'mode' => 'and',
@@ -369,9 +316,14 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
         foreach ([
             'data_table' => (string) $tableId,
             'own_entries_only' => '0',
+            'view_mode' => 'record',
             'load_record_from' => 'record_id',
-            'scope' => 'item',
-            'fixed_filter' => $filter,
+            'list_layout' => 'custom',
+            'list_fixed_filter' => $filter,
+            'list_columns' => json_encode([
+                ['field' => $keys['title']],
+                ['field' => $keys['doc'], 'format' => 'file'],
+            ], JSON_THROW_ON_ERROR),
         ] as $name => $content) {
             $this->pages->setSectionField($holder, $name, $content);
         }
@@ -381,7 +333,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             $this->pages->setSectionField(
                 $body,
                 'text',
-                '{{item.' . $titleName . '}} {{item.' . $docName . '__links}}',
+                '{{' . $titleName . '}} {{' . $docName . '__links}}',
                 $languageId,
             );
         }
@@ -392,7 +344,7 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
             '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-ftv-xss-er/' . $record),
         );
         $detailPayload = $this->assertEnvelopeSuccess($this->decode($this->client->getResponse()));
-        $detailText = $this->collectTextContents($detailPayload);
+        $detailText = $this->collectRowTemplateText($detailPayload);
         self::assertStringContainsString('&lt;a href=', $detailText);
         self::assertStringNotContainsString('<img src=https://evil.example/t.png>', $detailText);
         self::assertStringNotContainsString('onerror="alert(1)"', $detailText);
@@ -400,11 +352,30 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
     }
 
     /**
-     * Concatenate every `text.content` in a page payload (list card or detail).
+     * @param array<string, mixed> $row
+     */
+    private function rowTemplateText(array $row): string
+    {
+        $out = '';
+        foreach (self::asList($row['sections'] ?? null) as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            $text = $section['text'] ?? null;
+            if (is_array($text) && is_string($text['content'] ?? null)) {
+                $out .= $text['content'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Text of every data-view row template in a resolved page payload.
      *
      * @param array<string, mixed> $payload
      */
-    private function collectTextContents(array $payload): string
+    private function collectRowTemplateText(array $payload): string
     {
         $out = '';
         $stack = self::asList(self::asArray($payload['page'] ?? null)['sections'] ?? null);
@@ -418,18 +389,19 @@ final class FormListFileTemplateVarsTest extends QaWebTestCase
                     $stack[] = $child;
                 }
             }
-            $text = $section['text'] ?? null;
-            if (is_array($text) && is_string($text['content'] ?? null)) {
-                $out .= $text['content'];
+            $listState = $section['list_state'] ?? null;
+            if (is_array($listState)) {
+                foreach (self::asList($listState['rows'] ?? null) as $row) {
+                    if (is_array($row)) {
+                        $out .= $this->rowTemplateText(self::asArray($row));
+                    }
+                }
             }
         }
 
         return $out;
     }
 
-    /**
-     * Remapped input name for a section_<id> field key (template tokens use names).
-     */
     private function inputName(string $fieldKey): string
     {
         if (!str_starts_with($fieldKey, 'section_')) {
