@@ -317,10 +317,8 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
         self::assertSame($version, self::coerceInt($row['version'] ?? null));
 
         // Page viewers open the portrait through the public composition's list route (F165).
-        // Team-members uses entry-list / entry-record, not a data-view.
         $portraitKey = $app['keys']['portrait'];
-        $publicSectionId = $this->findSectionId((int) $app['public']->getId(), 'entry-list', $admin)
-            ?? $this->findSectionId((int) $app['public']->getId(), 'entry-record', $admin)
+        $publicSectionId = $this->findSectionId((int) $app['public']->getId(), 'data-view', $admin)
             ?? ($app['view'] instanceof Section ? (int) $app['view']->getId() : null);
         self::assertNotNull($publicSectionId, 'Public page must expose a section that can serve the portrait.');
         $this->forgetUser();
@@ -533,7 +531,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
      * Install a template as the "Start from template" flow does, then publish its
      * public pages (a manager does that in the CMS; an import never opens a page).
      *
-     * @return array{id: string, cms: Page, public: Page, list: Section, form: Section, view: ?Section, keys: array<string, string>, rows: int}
+     * @return array{id: string, cms: Page, public: Page, detail: ?Page, list: Section, form: Section, view: ?Section, keys: array<string, string>, rows: int}
      */
     private function install(string $id): array
     {
@@ -572,6 +570,7 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             'id' => $id,
             'cms' => $this->pageOf($byRole['cms_list']),
             'public' => $this->pageOf($byRole['public_list']),
+            'detail' => isset($byRole['public_detail']) ? $this->pageOf($byRole['public_detail']) : null,
             'list' => $list,
             'form' => $form,
             'view' => $viewId === null ? null : $this->sectionOf($viewId),
@@ -835,5 +834,194 @@ final class CmsInCmsTemplateWorkflowTest extends QaWebTestCase
             is_dir($entry) ? $this->removeDir($entry) : @unlink($entry);
         }
         @rmdir($dir);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function detailTemplates(): array
+    {
+        return [
+            'news' => ['news'],
+            'team-members' => ['team-members'],
+            'events' => ['events'],
+        ];
+    }
+
+    /**
+     * The text of a detail page without its record follows the language of the visitor.
+     */
+    #[DataProvider('detailTemplates')]
+    public function testTheNotFoundTextFollowsTheLanguage(string $id): void
+    {
+        $app = $this->install($id);
+        $path = $this->detailPath($app, 999999);
+        $texts = [];
+        foreach (['de-CH', 'en-GB'] as $locale) {
+            $language = self::coerceInt($this->db->fetchOne('SELECT id FROM languages WHERE locale = :l', ['l' => $locale]));
+            $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode($path) . '&language_id=' . $language));
+            self::assertSame([], $this->detailRows($payload));
+            $texts[$locale] = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        self::assertStringContainsString('ist nicht verfügbar.', $texts['de-CH']);
+        self::assertStringContainsString('is not available.', $texts['en-GB']);
+        self::assertStringNotContainsString('ist nicht verfügbar.', $texts['en-GB']);
+    }
+
+    /**
+     * An event shows where it takes place, on the list and on its own page.
+     */
+    public function testAnEventPageShowsItsLocation(): void
+    {
+        $app = $this->install('events');
+        $created = $this->assertEnvelopeSuccess($this->submit($this->loginAsQaAdmin(), $app['cms'], $app['form'], self::RECORDS['events']['values']));
+        $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode($this->detailPath($app, self::coerceInt($created['record_id'] ?? null)))));
+
+        self::assertStringContainsString(': QA hall', (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * A detail page shows the whole record text and hides a draft (P4-A1).
+     */
+    #[DataProvider('detailTemplates')]
+    public function testADetailPageShowsTheWholeRecordAndHidesADraft(string $id): void
+    {
+        $app = $this->install($id);
+        $admin = $this->loginAsQaAdmin();
+        $long = str_repeat('a', 5000);
+        self::assertSame(5000, strlen($long));
+
+        $bodyFields = [
+            'news' => 'body',
+            'team-members' => 'bio',
+            'events' => 'description',
+        ];
+        self::assertArrayHasKey($id, $bodyFields);
+        $bodyField = $bodyFields[$id];
+        $record = self::RECORDS[$id];
+        $values = $record['values'];
+        $values[$bodyField] = $long;
+
+        $created = $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], $values));
+        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $version = self::coerceInt($created['version'] ?? 1);
+        $detailPath = $this->detailPath($app, $recordId);
+        $publishAction = $record['publish'] ?? null;
+
+        if (is_string($publishAction)) {
+            $draftPayload = $this->assertEnvelopeSuccess($this->jsonRequest(
+                'GET',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode($detailPath),
+            ));
+            $draftEncoded = (string) json_encode($draftPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            self::assertFalse(self::has($draftEncoded, $long), $id . ': a draft detail holds none of the body.');
+            self::assertSame([], $this->detailRows($draftPayload), $id . ': draft detail rows are empty.');
+
+            $this->assertEnvelopeSuccess($this->action(
+                $admin,
+                $app['cms'],
+                $app['list'],
+                $recordId,
+                $publishAction,
+                $version,
+            ));
+        }
+
+        $live = $this->assertEnvelopeSuccess($this->jsonRequest(
+            'GET',
+            '/cms-api/v1/pages/resolve?path=' . rawurlencode($detailPath),
+        ));
+        $encoded = (string) json_encode($live, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        self::assertTrue(self::has($encoded, $long), $id . ': the detail carries the whole text.');
+        self::assertCount(1, $this->detailRows($live), $id . ': the detail has one row.');
+
+        if (is_string($publishAction)) {
+            $draftValues = $values;
+            $draftTitle = 'Draft only title ' . $id;
+            $draftValues[$record['rename']] = $draftTitle;
+            $draftValues[$bodyField] = 'Draft body must not appear';
+            $draftValues['status'] = 'draft';
+            $draftCreated = $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], $draftValues));
+            $draftId = self::coerceInt($draftCreated['record_id'] ?? null);
+            $draftDetail = $this->assertEnvelopeSuccess($this->jsonRequest(
+                'GET',
+                '/cms-api/v1/pages/resolve?path=' . rawurlencode($this->detailPath($app, $draftId)),
+            ));
+            $draftEncoded = (string) json_encode($draftDetail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            self::assertFalse(self::has($draftEncoded, $draftTitle), $id . ': draft title is absent.');
+            self::assertFalse(self::has($draftEncoded, 'Draft body must not appear'), $id . ': draft body is absent.');
+            self::assertSame([], $this->detailRows($draftDetail), $id . ': a draft has no detail rows.');
+        }
+    }
+
+    /**
+     * FAQ answers are not cut (P4-A1).
+     */
+    public function testALongFaqAnswerIsComplete(): void
+    {
+        $app = $this->install('faq');
+        $admin = $this->loginAsQaAdmin();
+        $tail = 'FINALWORD';
+        $answer = str_repeat('x', 20000 - strlen($tail)) . $tail;
+        self::assertSame(20000, strlen($answer));
+        $this->assertEnvelopeSuccess($this->submit($admin, $app['cms'], $app['form'], [
+            'category' => 'Privacy',
+            'question' => 'Long answer question?',
+            'answer' => $answer,
+        ]));
+        $payload = $this->publicPayload($app, 2);
+        self::assertTrue(self::has($payload, $tail), 'The last word of a long FAQ answer must be in the payload.');
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function detailRows(array $payload): array
+    {
+        $sections = self::asList(self::asArray($payload['page'] ?? null)['sections'] ?? null);
+        $stack = $sections;
+        while ($stack !== []) {
+            $section = array_shift($stack);
+            if (!is_array($section)) {
+                continue;
+            }
+            foreach (self::asList($section['children'] ?? null) as $child) {
+                if (is_array($child)) {
+                    $stack[] = $child;
+                }
+            }
+            $listState = $section['list_state'] ?? null;
+            if (!is_array($listState)) {
+                continue;
+            }
+            $listInfo = self::asArray($listState['list'] ?? null);
+            if (($listInfo['view_mode'] ?? null) === 'record') {
+                $rows = [];
+                foreach (self::asList($listState['rows'] ?? null) as $row) {
+                    if (is_array($row)) {
+                        /** @var array<string, mixed> $row */
+                        $rows[] = $row;
+                    }
+                }
+
+                return $rows;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @param array{id: string, detail: ?Page, ...} $app
+     */
+    private function detailPath(array $app, int $recordId): string
+    {
+        self::assertInstanceOf(Page::class, $app['detail'] ?? null, $app['id'] . ' has no public detail page.');
+        $url = self::coerceString($this->db->fetchOne('SELECT url FROM pages WHERE id = :id', ['id' => $app['detail']->getId()]));
+
+        return str_replace('{record_id}', (string) $recordId, $url);
     }
 }
