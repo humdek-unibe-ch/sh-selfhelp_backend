@@ -8,7 +8,6 @@
 namespace App\Service\CMS\Frontend;
 
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\Common\OwnEntriesSetting;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataService;
 use App\Service\Core\BaseService;
@@ -24,7 +23,6 @@ class PageRenderCache extends BaseService
         private readonly CacheService $cache,
         private readonly ClockBoundaries $clockBoundaries,
         private readonly DataService $dataService,
-        private readonly PageTextReader $pageTexts,
     ) {
     }
 
@@ -122,73 +120,26 @@ class PageRenderCache extends BaseService
                     }
                 }
 
-                // entry-table sections reference their data table through the
-                // `data_table` property field, NOT data_config. Without registering
-                // it here the page render cache never carries the data-table entity
-                // scope, so DataService's write-path invalidation
-                // (invalidateEntityScope(DATA_TABLE, id) on submit/update/delete)
-                // cannot bust the cached page and the rendered rows stay stale until
-                // a manual cache clear.
+                // A list (entry-form-list, data-view) is not registered: its rows are read after the page cache
+                // (rule 3.6b), so a saved record does not touch the cached page.
                 //
-                // A record form (form-record, entry-record-form) prefills from its own data
-                // table, and the prefill carries the record's version: a save names that version
-                // and is refused when it is old. So a cached prefill has to go with the record it
-                // shows: the table that holds the record is registered for these too. The table of
-                // a form-record, and of an entry-record-form that names none, is the one named
-                // after the section.
-                $entryHolderSectionIds = [];
-                $ownTableSectionIds = [];
+                // A record form (form-record) prefills the person's own record from the table named after the
+                // section, and the prefill carries the record's version: a save names that version and is
+                // refused when it is old. So a cached prefill has to go with the record it shows.
                 foreach ($flatSections as $section) {
-                    $style = $section['style_name'] ?? null;
                     $rawSectionId = $section['id'] ?? null;
                     $sectionId = is_numeric($rawSectionId) ? (int) $rawSectionId : 0;
-                    if ($sectionId <= 0) {
+                    if ($sectionId <= 0 || ($section['style_name'] ?? null) !== StyleNames::STYLE_FORM_RECORD) {
                         continue;
                     }
-                    if ($style === StyleNames::STYLE_ENTRY_TABLE
-                        || $style === StyleNames::STYLE_ENTRY_LIST
-                        || $style === StyleNames::STYLE_ENTRY_RECORD
-                        || $style === StyleNames::STYLE_ENTRY_RECORD_FORM) {
-                        $entryHolderSectionIds[] = $sectionId;
-                    }
-                    if ($style === StyleNames::STYLE_FORM_RECORD || $style === StyleNames::STYLE_ENTRY_RECORD_FORM) {
-                        $ownTableSectionIds[$sectionId] = $style;
-                    }
-                }
-
-                $entryTableProperties = $this->pageTexts->sectionProperties($entryHolderSectionIds);
-
-                foreach ($entryTableProperties as $holderId => $fields) {
-                    $dataTableId = isset($fields['data_table']['content'])
-                        ? (int) $this->asString($fields['data_table']['content'])
-                        : 0;
-                    if ($dataTableId <= 0) {
-                        continue;
-                    }
-                    // A form that names its table is registered by it, not by the section's own name.
-                    unset($ownTableSectionIds[(int) $holderId]);
-
-                    // own_entries_only defaults to true (mirrors applySectionData):
-                    // own-records render is user-scoped, otherwise it is global.
-                    $ownEntriesOnly = OwnEntriesSetting::isOnIn($fields);
-
-                    $this->registerDataTableDependency($dataTableConfigs, $dataTableId, $ownEntriesOnly);
-                }
-
-                foreach ($ownTableSectionIds as $formSectionId => $style) {
-                    // A plain form-record always prefills the person's own record; an
-                    // entry-record-form that names no table does the same on its own table.
-                    $ownTableFields = $entryTableProperties[$formSectionId] ?? [];
-                    $ownEntriesOnly = $style === StyleNames::STYLE_FORM_RECORD
-                        || OwnEntriesSetting::isOnIn($ownTableFields);
                     try {
-                        $ownTable = $this->dataService->getDataTableByName((string) $formSectionId);
+                        $ownTable = $this->dataService->getDataTableByName((string) $sectionId);
                     } catch (\Exception) {
                         // A table that cannot be read cannot be a dependency; the page still renders.
                         $ownTable = null;
                     }
                     if ($ownTable !== null) {
-                        $this->registerDataTableDependency($dataTableConfigs, (int) $ownTable->getId(), $ownEntriesOnly);
+                        $this->registerOwnRecordsDependency($dataTableConfigs, (int) $ownTable->getId());
                     }
                 }
 
@@ -197,19 +148,15 @@ class PageRenderCache extends BaseService
     }
 
     /**
-     * Note that a page depends on a data table: a user's own records scope the cached page to the
-     * person, records everyone sees scope it to the table alone.
+     * Note that a page shows the person's own records of a data table: the cached page is scoped to the table and to
+     * the person.
      *
      * @param array<int, array{has_current_user_config: bool, has_global_config: bool}> $dataTableConfigs
      */
-    private function registerDataTableDependency(array &$dataTableConfigs, int $dataTableId, bool $ownEntriesOnly): void
+    private function registerOwnRecordsDependency(array &$dataTableConfigs, int $dataTableId): void
     {
         $dataTableConfigs[$dataTableId] ??= ['has_current_user_config' => false, 'has_global_config' => false];
-        if ($ownEntriesOnly) {
-            $dataTableConfigs[$dataTableId]['has_current_user_config'] = true;
-        } else {
-            $dataTableConfigs[$dataTableId]['has_global_config'] = true;
-        }
+        $dataTableConfigs[$dataTableId]['has_current_user_config'] = true;
     }
 
     /**
