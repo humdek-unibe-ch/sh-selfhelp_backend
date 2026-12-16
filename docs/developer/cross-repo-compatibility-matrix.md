@@ -534,19 +534,19 @@ the same change wave:
 
 > **CMS-in-CMS polish wave (same core 0.1.33 ⇄ frontend 0.1.59 pairing —
 > breaking style contract):** the list/detail feature ships polished in the same
-> release pair. The **`show-user-input` style is renamed `entry-table`**
+> release pair. The **`show-user-input` style is renamed `entry-form-list`**
 > (migration `Version20260710093048`; sections keep their `id_styles` FK) — a
 > breaking render-contract change, so the cross-layer anchor moves to
 > `@tpfwb/shared` **`1.21.5`** (breaking wave previously staged as shared 3.0.0: `IEntryTableStyle` /
 > `IEntryTableEntry` replace the `IShowUserInput*` types, `STYLE_REGISTRY` key
-> `entry-table`, `IEntryTableEntry._can_edit`, `IFormRecordStyle` gains
+> `entry-form-list`, `IEntryTableEntry._can_edit`, `IFormRecordStyle` gains
 > `load_record_from` + `own_entries_only`); frontend and mobile adopt `1.21.5`
 > in the same wave (renderers renamed `EntryTableStyle.tsx` / `EntryTable.tsx`).
 > The same wave ships **record edit mode** (`form-record` `load_record_from`;
 > `PUT /cms-api/v1/forms/update` accepts an explicit `record_id` under the
 > shared `canUpdateOwnedRecord` rule with three ownership modes), the
-> per-row `_can_edit` flag in the `entry-table` payload, **portable bundles**
-> (`entry-table` `data_table` exported as `@section:<owner>` and relinked on
+> per-row `_can_edit` flag in the `entry-form-list` payload, **portable bundles**
+> (`entry-form-list` `data_table` exported as `@section:<owner>` and relinked on
 > import; prefixed imports rewrite in-bundle content links so demo copies stay
 > clickable), and the **template gallery** (six curated CMS-in-CMS bundles;
 > `GET /admin/pages/examples` emits `tags` for the frontend's one-click "Start
@@ -606,21 +606,21 @@ the same change wave:
 > (the new fields are web-only, so mobile ignores them — no behavior change).
 
 > **Core 0.1.35 / frontend 0.1.62 (CMS app entry binding + filter preview —
-> breaking):** restores field-based `entry-list` / `entry-record` hydration
+> breaking):** restores field-based `data-view` / `data-view` hydration
 > (`data_table`, `filter`, `scope`, `own_entries_only`; explicit
 > `{{route.record_id}}` in `filter` — `url_param` removed). Core adds
 > `DataTableFilterService`, `POST /admin/data/query-preview` (`admin.data.read`),
-> bundle import relink for `entry-table` `fields_map`, and
+> bundle import relink for `entry-form-list` `fields_map`, and
 > `SectionAccessibleRouteService` so interpolation + query-preview expose route
 > placeholders only from pages the caller can read. **Frontend 0.1.62** ships
-> column mapper / fields-map editors, filter preview UI, and entry-record edit
+> column mapper / fields-map editors, filter preview UI, and data-view edit
 > support. Floors move in lockstep: frontend `supports.core` `0.1.34 → 0.1.35`
 > and backend `supports.frontend` `0.1.60 → 0.1.62`. *(Superseded for
-> entry-record scoping by core 0.1.36 / frontend 0.1.63.)*
+> data-view scoping by core 0.1.36 / frontend 0.1.63.)*
 
-> **Core 0.1.36 / frontend 0.1.63 (entry-record `load_record_from` — breaking):**
-> `entry-record` drops author SQL `filter` and uses the same visible
-> **Load record from route parameter** field as `entry-record-form`. Floors:
+> **Core 0.1.36 / frontend 0.1.63 (data-view `load_record_from` — breaking):**
+> `data-view` drops author SQL `filter` and uses the same visible
+> **Load record from route parameter** field as `entry-form-list`. Floors:
 > frontend `supports.core` `0.1.35 → 0.1.36`, backend `supports.frontend`
 > `0.1.62 → 0.1.63`. Live pairing: **frontend `>=0.1.63` ⇄ core `>=0.1.36`**.
 > `@tpfwb/shared` `1.21.7` (catalog wave landed as `1.21.5`; resolve +
@@ -717,9 +717,9 @@ the same change wave:
 |-----------|---------|-------------|
 | Host CMS (`tpfwb.cms_version`) | `0.3.0` | the text store wave (core 0.3.0; it also carries the untagged 0.2.0 December 2026 revision rework) |
 | Host plugin API (`tpfwb.plugin_api_version`) | `0.6.0` | consumed by a manifest's top-level `pluginApiVersion` (a registry release document's `compatibility.pluginApi`); 0.3.0 adds the journal API and the plugin seed, 0.4.0 the manifest key `security.requestHeaders` (both additive), 0.5.0 removes the second names of manifest keys (a route's `permission`, `compatibility.core`, `compatibility.pluginApi`) and requires the `archive` block in an archive's `plugin.json`, 0.6.0 adds the manifest `texts`, `settings[].translatable`, `PluginTextServiceInterface` and `ServiceException::keyed()` (additive; unreleased, text store). The web frontend loads a plugin only up to the `PLUGIN_API_VERSION` of its `@tpfwb/shared` (`PluginRuntime`), so a plugin that declares 0.5.0 needs a frontend on shared 1.37.0 or newer |
-| `@tpfwb/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; entry-list types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
+| `@tpfwb/shared` | `1.24.0` | npm (1.21.x wave + rate-limit helpers / `alert_rate_limited` in 1.22.0 + `files_public` in 1.22.1; data-view types, URL grammar and form-error helpers in 1.24.0). Not published yet: the consumers already pin `1.24.0`, so a registry-backed `npm ci` fails with a 404 until it is published. Do not use staged git tags `v2*` / `v3*` from this branch. |
 | `tpfwb-frontend` | `0.1.73` | scaffold wizard sends `form_fields[].translatable`; remembered splitter, inspector search, sidebar header (P2/P3 of admin-editor-polish) |
-| `tpfwb-frontend` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-table style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
+| `tpfwb-frontend` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + header layer + footer preset contract + entry-form-list style types + cms-app types + resolve helpers + `should_fallback` + rate-limit helpers + `files_public`; 1.24.0 adds the data-view types, URL grammar and form-error helpers |
 | `tpfwb-frontend` → core (`release-manifest.json` `supports.core`) | `>=0.1.48 <0.2.0` | core 0.1.48 wave (role-scope) |
 | `tpfwb-backend` → frontend (`release-manifest.json` `supports.frontend`) | `>=0.3.0 <0.4.0` | frontend 0.3.0 reads the code in `error` and the text in `message`, the system texts of `GET /texts/{audience}` and bundles at `3.0` (core 0.3.0, the text store); before it, frontend 0.2.2 sent only the one shape of each request and read only the one shape of each response (plugin API 0.5.0, shared 1.37.0); 0.2.0 adopted the December 2026 rework screens and routes |
 | `tpfwb-backend` → manager (`release-manifest.json` `supports.manager`) | `>=1.7.0` | manager that backs up form_files/assets/plugin volumes (registry `requiresManager` raised at publish) |
@@ -727,7 +727,7 @@ the same change wave:
 | `tpfwb-mobile-preview` → core (`release-manifest.json` `supports.core`) | `>=0.1.45 <0.2.0` | list is the form; pair via `supports.core` |
 | `tpfwb-mobile-preview` `mobileRendererVersion` | `0.1.0` | the mobile renderer contract the image advertises; plugin `compatibility.mobile` ranges gate against it |
 | `tpfwb-mobile` | `0.1.35` | `entry-form-list` / `data-view` renderer, participant create/edit/delete, history and conflict handling, uploads |
-| `tpfwb-mobile` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-table style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the entry-list types, URL grammar and form-error helpers |
+| `tpfwb-mobile` → `@tpfwb/shared` | `1.24.0` (not on npm yet) | strict menu payload + active-trail helpers + entry-form-list style types + `buildPagesResolveUrl` (pinned via `overrides`; SurveyJS mobile peer raised to `^1.22.1`); 1.24.0 adds the data-view types, URL grammar and form-error helpers |
 | `tpfwb-manager` (tool) | `1.6.6` | installs/routes/updates the mobile-preview service; **provisions it by default on every install** (auxiliary — a registry with no compatible preview does not fail the install) and bootstraps it via `update-mobile-preview`; runs the dual-axis plugin mobile gate (RN/Expo read from the descriptor's top-level `reactNativeVersion`/`expoSdkVersion`) |
 | `tpfwb-pl-survey_js` (`compatibility.tpfwb`) | `>=0.3.0` | open range (manifest 0.6.0): needs core `0.3.0`, the first core with the text store and the error contract. The registry lists no release of the plugin yet: its 11 earlier release records (`compatibility.pluginApi` `>=0.1.0 <0.2.0`, a closed range no current host accepts) were removed on 2026-12-05, and the plugin reaches the registry through its signed release flow |
 | `tpfwb-pl-survey_js` (`pluginApiVersion`) | `0.6.0` | host plugin API `0.6.0` (manifest 0.6.0 declares its `texts`; its refusals throw `ServiceException` with a code) |
