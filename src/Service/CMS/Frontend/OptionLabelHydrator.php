@@ -151,7 +151,7 @@ final class OptionLabelHydrator
      *
      * @return list<string> input names and immutable field keys
      */
-    public function optionFields(string $tableName): array
+    public function optionFields(string $tableName, int $languageId): array
     {
         if (!ctype_digit($tableName)) {
             return [];
@@ -162,7 +162,7 @@ final class OptionLabelHydrator
             return [];
         }
 
-        $fieldDefinitions = $this->resolveFieldDefinitions($ownerSectionId, 1);
+        $fieldDefinitions = $this->resolveFieldDefinitions($ownerSectionId, $languageId);
         if ($fieldDefinitions === []) {
             return [];
         }
