@@ -144,7 +144,7 @@ final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
 
         try {
             // The public entry page resolves through the PREFIXED route and
-            // renders the hydrated sample rows (entry-list cloning worked and
+            // renders the hydrated sample rows (data-view row template and
             // the sample data import seeded the owned table).
             $this->client->request(
                 'GET',
@@ -209,5 +209,44 @@ final class CmsInCmsTemplateBundlesImportTest extends QaWebTestCase
                 $this->jsonRequest('DELETE', sprintf('/cms-api/v1/admin/pages/%d', $pageId), null, $admin);
             }
         }
+    }
+
+    public function testNoTemplateUsesARemovedStyle(): void
+    {
+        $removed = [
+            'entry-list',
+            'entry-record',
+            'entry-table',
+            'entry-record-delete',
+            'entry-record-form',
+            'data-container',
+        ];
+        $found = [];
+        foreach (ExampleBundleTestPaths::cmsInCmsBundles() as $id => $path) {
+            $bundle = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($bundle, $id);
+            $stack = is_array($bundle['pages'] ?? null) ? $bundle['pages'] : [];
+            while ($stack !== []) {
+                $node = array_shift($stack);
+                if (!is_array($node)) {
+                    continue;
+                }
+                if (isset($node['sections']) && is_array($node['sections'])) {
+                    foreach ($node['sections'] as $section) {
+                        $stack[] = $section;
+                    }
+                }
+                if (isset($node['children']) && is_array($node['children'])) {
+                    foreach ($node['children'] as $child) {
+                        $stack[] = $child;
+                    }
+                }
+                $style = is_string($node['style_name'] ?? null) ? $node['style_name'] : '';
+                if (in_array($style, $removed, true)) {
+                    $found[] = $id . ':' . $style;
+                }
+            }
+        }
+        self::assertSame([], $found, 'No CMS-in-CMS template may use a removed style.');
     }
 }
