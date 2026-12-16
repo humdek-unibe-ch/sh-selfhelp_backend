@@ -166,7 +166,7 @@ class PageBundleDataTables extends BaseService
 
     /**
      * Recreate the bundle's owned data tables against the freshly-imported form
-     * sections. The empty table is always created (so an `entry-list` binding
+     * sections. The empty table is always created (so a list binding
      * resolves even with no data); sample rows are re-inserted through the normal
      * form-save path only when `importData` is set and the bundle carries rows.
      *
