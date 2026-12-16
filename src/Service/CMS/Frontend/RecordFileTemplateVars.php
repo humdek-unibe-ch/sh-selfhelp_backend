@@ -22,8 +22,8 @@ class RecordFileTemplateVars
     }
 
     /**
-     * For every file-input cell of a record shown by entry-list / entry-record /
-     * a data-view row template: `{{field__url}}` (first file), `{{field__files}}`
+     * For every file-input cell of a record shown by a data-view
+     * row template: `{{field__url}}` (first file), `{{field__files}}`
      * (JSON list) and `{{field__links}}` (HTML `<a>` list for the `text` style).
      * URLs are section-scoped; names are HTML-escaped. Never a storage path.
      * The same string for every viewer of that page (rule 3.6b): access is
