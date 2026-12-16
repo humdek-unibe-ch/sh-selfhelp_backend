@@ -37,7 +37,7 @@ person never saw. Only the trusted internal entry points that have no draft to p
 (scheduled jobs, imports) take the lock, advance the version and do not compare; a
 client cannot select them. A list sends the version of its state; the classic record
 styles read it from the page (`section_data[]._version`, `entries[]._version`,
-`record_version` of an `entry-record-delete`, see
+`record_version` of an `entry-form-list`, see
 [17-form-submissions.md](../reference/api/17-form-submissions.md)).
 
 ## Storage
