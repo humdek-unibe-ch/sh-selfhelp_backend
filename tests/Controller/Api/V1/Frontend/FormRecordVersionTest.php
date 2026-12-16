@@ -264,7 +264,7 @@ final class FormRecordVersionTest extends QaWebTestCase
     private function world(string $prefix): array
     {
         [$page, $form] = $this->pages->createFormPage($prefix, openAccess: false);
-        $delete = $this->pages->createSection($prefix . '_delete', 'entry-record-delete');
+        $delete = $this->pages->createSection($prefix . '_delete', 'entry-form-list');
         $this->pages->linkSectionToPage($page, $delete, 30);
         $subject = $this->em->getRepository(Group::class)->findOneBy(['name' => 'subject']);
         self::assertInstanceOf(Group::class, $subject);
