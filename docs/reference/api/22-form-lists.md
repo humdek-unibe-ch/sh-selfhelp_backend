@@ -163,11 +163,11 @@ right of their group; the operation switches (`allow_create`, `allow_update`,
 
 `GET /cms-api/v1/lists/{section_id}/records/{record_id}/files/{field_key}?page_id=<id>&index=0&language_id=&preview=`
 
-`section_id` is the `entry-form-list`, `data-view`, `entry-record` or
-`entry-list` that shows the record. Access follows the **page** (F165): the
+`section_id` is the `entry-form-list`, `data-view`, `data-view` or
+`data-view` that shows the record. Access follows the **page** (F165): the
 caller must see **the page being rendered** (`page_id`) and the record must be
 inside the section's boundary (owner scope; list `filter` / data-view fixed
-filter / `entry-record.fixed_filter`, including `status = published` on public
+filter / `data-view.fixed_filter`, including `status = published` on public
 surfaces). The field must be a `file-input` the section shows or a row template
 references (`{{…field…}}`, `__url`, `__files`), and for page viewers
 `files_public` must be on (owner and table READ still get it without that
@@ -176,7 +176,7 @@ and other non-image types are `attachment`. Headers match form-file delivery
 (`private, no-store`, sandbox CSP). Hidden page or record: `404` (never `403`
 that reveals it). Guest on a non-open page: `401`.
 
-Entry-list / entry-record / data-view row templates also get
+Entry-list / data-view / data-view row templates also get
 `{{scope.field__url}}` (first file), `{{scope.field__files}}` (JSON of the
 `files` list above) and `{{scope.field__links}}` (HTML: one `<a href="{url}">`
 per file with the escaped name, joined by `<br>`; empty string when there are
