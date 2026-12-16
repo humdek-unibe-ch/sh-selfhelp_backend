@@ -40,6 +40,12 @@ use PHPUnit\Framework\Attributes\Group;
  *    reads them in the language of the render and puts them back into the item. Like the items of 2, the items of
  *    `list_controls` and `quick_actions` are compared as data: the members of every item (and of every object inside
  *    it) in a fixed order, because the text is a member of the item wherever the encoder put it.
+ * 6. (task `2026-12-15-contracts-and-record-styles`, F11 and F102) a section of the payload no longer carries its
+ *    `condition` and `data_config`: the server has already applied both. They are dropped from the baseline and must be
+ *    absent from the render (a render that carries one fails as "new in the render"). Exception: the sections inside a
+ *    `data-view` are the raw template of one record here; `FormListPageStateService` empties them before a page is sent.
+ * 7. (same task, D308, D310, D311) the list styles have new settings. A list that does not use them renders them with the
+ *    default; a new setting is dropped from the render only with that default, so any other value is a difference.
  *
  * Nothing else is normalized: every other text, property, setting and structure of every section must be identical.
  * The settings page `tpfwb-mobile-config` is in the baseline as it renders after part 3: the page stays without fields (its
@@ -56,6 +62,20 @@ final class RenderParityTest extends QaKernelTestCase
 
     /** @var list<string> the settings whose empty string of the baseline is "no stored value" (null) now (normalization 4) */
     private const EMPTY_SETTINGS = ['css', 'css_mobile'];
+
+    /** @var list<string> the section members the payload no longer carries (normalization 6) */
+    private const REMOVED_MEMBERS = ['condition', 'data_config'];
+
+    /** The new settings of the list styles with their default; null = a text, whose default depends on the language (normalization 7) */
+    private const NEW_LIST_SETTINGS = [
+        'view_mode' => 'list',
+        'load_record_from' => 'record_id',
+        'allow_export' => '0',
+        'show_language_preview' => '0',
+        'text_length' => '0',
+        'label_not_found' => null,
+        'label_export' => null,
+    ];
 
     /** @var list<string> the cache categories the capture command drops before it renders */
     private const CACHE_CATEGORIES = [
@@ -197,7 +217,7 @@ final class RenderParityTest extends QaKernelTestCase
     // -- the documented normalization -------------------------------------------------------------------------------
 
     /**
-     * The baseline as the new render is expected to look: normalization 2 and 3.
+     * The baseline as the new render is expected to look: normalization 2, 3, 4 and 6.
      *
      * @param array<string, mixed> $tree
      *
@@ -222,19 +242,28 @@ final class RenderParityTest extends QaKernelTestCase
 
     /**
      * @param array<mixed> $node
+     * @param bool $inTemplate the node is inside a `data-view`, whose sections are the raw template of one record
      *
      * @return array<mixed>
      */
-    private static function normalizeNode(array $node, string $locale, bool $isBaseline): array
+    private static function normalizeNode(array $node, string $locale, bool $isBaseline, bool $inTemplate = false): array
     {
         if ($isBaseline && array_key_exists('option_labels', $node)) {
             $node = self::withLabelsInItems($node, $locale);
         }
 
+        $style = $node['style_name'] ?? null;
+        $isList = in_array($style, ['data-view', 'entry-form-list'], true);
         $out = [];
         foreach ($node as $key => $value) {
-            if ($isBaseline && $key === 'option_labels') {
+            if ($isBaseline && ($key === 'option_labels' || (!$inTemplate && in_array($key, self::REMOVED_MEMBERS, true)))) {
                 continue;
+            }
+            if (!$isBaseline && $isList && is_string($key) && array_key_exists($key, self::NEW_LIST_SETTINGS)) {
+                $default = self::NEW_LIST_SETTINGS[$key];
+                if ($default === null || (is_array($value) && ($value['content'] ?? null) === $default)) {
+                    continue;
+                }
             }
             if ($isBaseline && is_string($key) && $value === '' && in_array($key, self::EMPTY_SETTINGS, true)) {
                 $out[$key] = null;
@@ -250,7 +279,7 @@ final class RenderParityTest extends QaKernelTestCase
                 // The items of a catalogue are compared as data: `label` is a member of the item wherever it sits
                 $value['content'] = self::itemsOf($value['content']);
             }
-            $out[$key] = is_array($value) ? self::normalizeNode($value, $locale, $isBaseline) : $value;
+            $out[$key] = is_array($value) ? self::normalizeNode($value, $locale, $isBaseline, $inTemplate || ($style === 'data-view' && $key === 'children')) : $value;
         }
 
         return $out;
