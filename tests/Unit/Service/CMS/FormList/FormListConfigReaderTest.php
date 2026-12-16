@@ -372,6 +372,18 @@ final class FormListConfigReaderTest extends TestCase
         );
     }
 
+    public function testRecordModeAcceptsEveryNameAPageRouteAccepts(): void
+    {
+        $config = $this->parse([
+            'data_table' => '1',
+            'list_columns' => '[{"field":"title"}]',
+            'view_mode' => 'record',
+            'load_record_from' => 'recordId',
+        ], StyleNames::STYLE_DATA_VIEW);
+
+        self::assertSame('recordId', $config->loadRecordFrom);
+    }
+
     // -- helpers ----------------------------------------------------------------
 
     /**
