@@ -42,8 +42,8 @@ class PageBundleExporter extends BaseService
     /**
      * Build a portable bundle for the given page ids.
      *
-     * The page structure is always made portable: `entry-list` / `entry-record` /
-     * `entry-table` sections rewrite their `data_table` property when it points at
+     * The page structure is always made portable: list and data-view
+     * sections rewrite their `data_table` property when it points at
      * an in-bundle form section from the install-specific numeric id to the
      * `@section:<owner name>` reference (a named table: `@table:<name>`) so the import can relink it (issue #30).
      * An entry style binds its rows through `data_table` only; a numeric
