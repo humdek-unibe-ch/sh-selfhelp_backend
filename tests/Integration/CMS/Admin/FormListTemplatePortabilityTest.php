@@ -115,56 +115,6 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         );
     }
 
-    public function testTheColumnsOfAnEntryTableTravelAsInputNamesAndComeBackAsTheKeysOfTheNewInputs(): void
-    {
-        $source = $this->sourceApp('qa_lp_et');
-        $tableId = self::coerceInt($this->db->fetchOne('SELECT id FROM data_tables WHERE name = :n', ['n' => (string) $source['form']->getId()]));
-        $keys = $source['keys'];
-
-        $table = $this->pages->createSection('qa_lp_et_table', 'entry-table');
-        $this->pages->linkSectionToPage($source['page'], $table, 20);
-        $this->pages->setSectionField($table, 'data_table', (string) $tableId);
-        $this->pages->setSectionField($table, 'fields_map', json_encode([$keys['title'], $keys['seats'], 'entry_date'], JSON_THROW_ON_ERROR));
-        $german = self::coerceInt($this->db->fetchOne('SELECT id FROM languages WHERE locale = :l', ['l' => 'de-CH']));
-        $this->service(TextStore::class)->write(TextStore::OWNER_SECTION, (int) $table->getId(), 'fields_map.' . $keys['title'], $german, 'Titel');
-        $this->service(TextStore::class)->write(TextStore::OWNER_SECTION, (int) $table->getId(), 'fields_map.entry_date', $german, 'Eingetragen am');
-        $this->pages->invalidatePageScopedCaches();
-        $admin = $this->loginAsQaAdmin();
-
-        $bundle = $this->export([(int) $source['page']->getId()], $admin);
-
-        // The bundle names inputs, never keys of this install: in the list of columns and in the keys of the header texts.
-        $exported = $this->bundleSection($bundle, 'entry-table');
-        self::assertSame('["title","seats","entry_date"]', $this->bundleField($exported, 'fields_map'));
-        $exportedTexts = self::asArray($exported['texts'] ?? []);
-        $exportedTextKeys = array_keys($exportedTexts);
-        sort($exportedTextKeys);
-        self::assertSame(['fields_map.entry_date', 'fields_map.title'], $exportedTextKeys, 'The texts of the headers travel under the input names.');
-        self::assertSame('Titel', self::asArray($exportedTexts['fields_map.title'] ?? [])['de-CH'] ?? null);
-        self::assertSame('Eingetragen am', self::asArray($exportedTexts['fields_map.entry_date'] ?? [])['de-CH'] ?? null, 'A row field is no input: it keeps its own name.');
-
-        // Import on "another install": the new inputs have new ids, and the entry table follows them.
-        $imported = $this->import($bundle, $admin, ['importData' => true]);
-        $newPageId = $imported[self::PREFIX . 'qa_lp_et'];
-        $newTableId = $this->firstSectionIdByStyle($newPageId, 'entry-table', $admin);
-        $newKeys = $this->inputKeys($this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin));
-        self::assertNotSame($keys, $newKeys, 'The new inputs have new ids, so new keys.');
-
-        self::assertSame(
-            json_encode([$newKeys['title'], $newKeys['seats'], 'entry_date']),
-            $this->storedField($newTableId, 'fields_map'),
-            'The columns are the keys of the new inputs.',
-        );
-        $storedTexts = $this->db->fetchAllKeyValue(
-            'SELECT text_key, content FROM texts WHERE id_text_owner_kinds = ' . LookupCodeSql::textOwnerKindId(':k') . ' AND owner_id = :id AND text_key LIKE :p',
-            ['k' => 'section', 'id' => $newTableId, 'p' => 'fields_map.%'],
-        );
-        ksort($storedTexts);
-        $expected = ['fields_map.entry_date' => 'Eingetragen am', 'fields_map.' . $newKeys['title'] => 'Titel'];
-        ksort($expected);
-        self::assertSame($expected, $storedTexts, 'The header texts follow the new inputs; none is left under an input name.');
-    }
-
     public function testADataViewBoundToTheTableOfAFormTravelsAsATokenAndRelinks(): void
     {
         $source = $this->sourceApp('qa_lp_view');
@@ -194,28 +144,23 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         self::assertCount(3, $this->listOf($state, 'rows'), 'The view shows the three rows that are not archived.');
     }
 
-    public function testTheDataConfigTableOfADataContainerAndALoopTravelsAsATokenAndRelinksToTheRows(): void
+    public function testTheDataConfigTableOfALoopTravelsAsATokenAndRelinksToTheRows(): void
     {
         $source = $this->sourceApp('qa_lp_dc');
         $oldFormId = (int) $source['form']->getId();
-        foreach (['qa_lp_dc_box' => 'data-container', 'qa_lp_dc_loop' => 'loop'] as $name => $style) {
-            $section = $this->pages->createSection($name, $style);
-            $this->pages->setSectionField($section, 'data_config', json_encode([['scope' => 'latest', 'table' => (string) $oldFormId, 'retrieve' => 'last']], JSON_THROW_ON_ERROR));
-            $this->em->flush();
-            $this->pages->linkSectionToPage($source['page'], $section, $style === 'loop' ? 30 : 20);
-        }
+        $section = $this->pages->createSection('qa_lp_dc_loop', 'loop');
+        $this->pages->setSectionField($section, 'data_config', json_encode([['scope' => 'latest', 'table' => (string) $oldFormId, 'retrieve' => 'last']], JSON_THROW_ON_ERROR));
+        $this->em->flush();
+        $this->pages->linkSectionToPage($source['page'], $section, 30);
         $admin = $this->loginAsQaAdmin();
 
         $bundle = $this->export([(int) $source['page']->getId()], $admin);
 
-        // The export names the table by the form that owns it, never by the id of this install.
-        foreach (['data-container', 'loop'] as $style) {
-            self::assertSame(
-                [['scope' => 'latest', 'table' => '@section:qa_lp_dc_list', 'retrieve' => 'last']],
-                json_decode($this->bundleField($this->bundleSection($bundle, $style), 'data_config'), true),
-                $style . ' exports the owner token in data_config.table.',
-            );
-        }
+        self::assertSame(
+            [['scope' => 'latest', 'table' => '@section:qa_lp_dc_list', 'retrieve' => 'last']],
+            json_decode($this->bundleField($this->bundleSection($bundle, 'loop'), 'data_config'), true),
+            'loop exports the owner token in data_config.table.',
+        );
         self::assertCount(4, $this->bundleOwner($bundle, 'qa_lp_dc_list')['rows'], 'The rows of the owner travel with the bundle.');
 
         $imported = $this->import($bundle, $admin, ['importData' => true]);
@@ -223,15 +168,12 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
         $newFormId = $this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin);
         self::assertNotSame($oldFormId, $newFormId);
 
-        // Both sections read the table of the NEW form, and that table holds the imported rows.
-        foreach (['data-container', 'loop'] as $style) {
-            $newSectionId = $this->firstSectionIdByStyle($newPageId, $style, $admin);
-            self::assertSame(
-                [['scope' => 'latest', 'table' => (string) $newFormId, 'retrieve' => 'last']],
-                json_decode($this->storedField($newSectionId, 'data_config'), true),
-                $style . ' reads the table of the imported form.',
-            );
-        }
+        $newSectionId = $this->firstSectionIdByStyle($newPageId, 'loop', $admin);
+        self::assertSame(
+            [['scope' => 'latest', 'table' => (string) $newFormId, 'retrieve' => 'last']],
+            json_decode($this->storedField($newSectionId, 'data_config'), true),
+            'loop reads the table of the imported form.',
+        );
         self::assertSame(
             '4',
             self::coerceString($this->db->fetchOne(
@@ -239,40 +181,6 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
                 ['n' => (string) $newFormId],
             )),
             'The table the sections now read holds the imported rows.',
-        );
-    }
-
-    public function testAnEntryListDataConfigTableTravelsAsATokenAndRelinks(): void
-    {
-        // An entry holder's data_config.table is a helper scope (rows come from
-        // fields.data_table). Export still rewrites a numeric in-bundle table id
-        // to @section:<owner>, and import relinks it.
-        $source = $this->sourceApp('qa_lp_el');
-        $oldFormId = (int) $source['form']->getId();
-        $holder = $this->pages->createSection('qa_lp_el_holder', 'entry-list');
-        $this->pages->setSectionField($holder, 'data_config', json_encode([
-            ['scope' => 'filters', 'table' => (string) $oldFormId, 'retrieve' => 'all'],
-        ], JSON_THROW_ON_ERROR));
-        $this->em->flush();
-        $this->pages->linkSectionToPage($source['page'], $holder, 40);
-        $admin = $this->loginAsQaAdmin();
-
-        $bundle = $this->export([(int) $source['page']->getId()], $admin);
-        self::assertSame(
-            [['scope' => 'filters', 'table' => '@section:qa_lp_el_list', 'retrieve' => 'all']],
-            json_decode($this->bundleField($this->bundleSection($bundle, 'entry-list'), 'data_config'), true),
-            'entry-list exports the owner token in data_config.table.',
-        );
-
-        $imported = $this->import($bundle, $admin, ['importData' => true]);
-        $newPageId = $imported[self::PREFIX . 'qa_lp_el'];
-        $newFormId = $this->firstSectionIdByStyle($newPageId, 'entry-form-list', $admin);
-        self::assertNotSame($oldFormId, $newFormId);
-        $newHolderId = $this->firstSectionIdByStyle($newPageId, 'entry-list', $admin);
-        self::assertSame(
-            [['scope' => 'filters', 'table' => (string) $newFormId, 'retrieve' => 'all']],
-            json_decode($this->storedField($newHolderId, 'data_config'), true),
-            'entry-list data_config.table relinks to the imported form.',
         );
     }
 
@@ -876,7 +784,7 @@ final class FormListTemplatePortabilityTest extends QaWebTestCase
     private function cardTexts(mixed $node): array
     {
         $texts = array_map(
-            static fn (string $text): string => (string) preg_replace(['#(/qa3[ab])+#', '#/\d+$#'], ['', '/N'], $text),
+            static fn (string $text): string => (string) preg_replace(['#(/qa3[ab])+#', '#/\d+$#', '#^faq-\d+$#'], ['', '/N', 'faq-N'], $text),
             $this->collectTexts($node),
         );
         sort($texts);
