@@ -134,11 +134,19 @@ final class SectionTableBindingTest extends QaWebTestCase
 
     public function testClearingTheBindingIsAlwaysAllowed(): void
     {
+        // A data view always needs a table; a list with a form falls back to its own one, so there the binding can go.
         $world = $this->world('qa_f07_clear');
+        $list = $this->pages->createSection('qa_f07_clear_list', 'entry-form-list');
+        $page = $this->em->getRepository(Page::class)->find($world['page']->getId());
+        self::assertInstanceOf(Page::class, $page);
+        $this->pages->linkSectionToPage($page, $list, 20);
+        $this->pages->setSectionField($list, 'data_table', (string) $world['tableX']);
+        self::assertSame((string) $world['tableX'], $this->storedDataTable($list));
 
-        $envelope = $this->bindProperty($world['token'], $world['page'], $world['section'], null);
+        $envelope = $this->bindProperty($world['token'], $page, $list, null);
 
         $this->assertEnvelopeSuccess($envelope);
+        self::assertNull($this->storedDataTable($list), 'The editor may clear a binding to a table they cannot read.');
     }
 
     public function testAdminCanBindAnyTable(): void
@@ -158,8 +166,11 @@ final class SectionTableBindingTest extends QaWebTestCase
 
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_f07_imported',
-            'style_name' => 'entry-table',
-            'properties' => ['data_table' => (string) $world['tableX']],
+            'style_name' => 'data-view',
+            'properties' => [
+                'data_table' => (string) $world['tableX'],
+                'list_columns' => '[{"field":"title"}]',
+            ],
         ]);
 
         $this->assertEnvelope403($envelope);
@@ -194,8 +205,11 @@ final class SectionTableBindingTest extends QaWebTestCase
 
         $envelope = $this->importSection($world['token'], $world['page'], [
             'section_name' => 'qa_f07_imported_ok',
-            'style_name' => 'entry-table',
-            'properties' => ['data_table' => (string) $world['tableY']],
+            'style_name' => 'data-view',
+            'properties' => [
+                'data_table' => (string) $world['tableY'],
+                'list_columns' => '[{"field":"title"}]',
+            ],
         ]);
 
         $this->assertEnvelopeSuccess($envelope);
@@ -366,7 +380,8 @@ final class SectionTableBindingTest extends QaWebTestCase
     }
 
     /**
-     * A page with one `entry-table` section, an editor who may update the page
+     * A page with one `data-view` section that names its columns (a data view shows
+     * other people's records by default, so it may not be saved without), an editor who may update the page
      * (route permission + page ACL) and holds READ on table Y only, plus tables
      * X (no grant) and Y. Table names are `<prefix>_x` / `<prefix>_y`.
      *
@@ -375,7 +390,8 @@ final class SectionTableBindingTest extends QaWebTestCase
     private function world(string $prefix): array
     {
         $page = $this->pages->createPage($prefix . '_page', openAccess: false);
-        $section = $this->pages->createSection($prefix . '_section', 'entry-table');
+        $section = $this->pages->createSection($prefix . '_section', 'data-view');
+        $this->pages->setSectionField($section, 'list_columns', '[{"field":"qa_field"}]');
         $this->pages->linkSectionToPage($page, $section, 10);
 
         $group = $this->em->getRepository(Group::class)->findOneBy(['name' => 'subject']);
