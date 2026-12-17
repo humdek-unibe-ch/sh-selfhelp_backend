@@ -92,7 +92,7 @@ final class PageBundleShapeTest extends QaKernelTestCase
     public function testAnOwnerTokenOfADataConfigWhoseOwnerIsNotInTheBundleIsRefused(string $style): void
     {
         $bundle = $this->bundle([
-            $this->section('qa_bundle_shape_bound', $style, [['scope' => 'rows', 'table' => '@section:qa_bundle_shape_absent', 'retrieve' => 'all']]),
+            $this->section('qa_bundle_shape_bound', $style, [['scope' => 'rows', 'table' => '@section:qa_bundle_shape_absent', 'retrieve' => 'all', 'limit' => 10, 'sort' => [['column' => 'record_id', 'direction' => 'asc']]]]),
         ]);
 
         $import = $this->service(PageExportImportService::class);

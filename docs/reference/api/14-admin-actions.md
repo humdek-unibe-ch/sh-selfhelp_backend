@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of an action are rows of the text store, owner `action`; a notification subject or body holds a text key and a literal text answers `400 action_text_literal`, an index key `400 action_text_index_key`; the two bundle routes `GET /admin/actions/export` and `POST /admin/actions/import`; there is no language-independent row, so `language_independent_not_translatable` is gone); 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
+Last verified: 2026-12-16 (a form's table travels as `@form:<page keyword>/<section name>`, F607); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the texts of an action are rows of the text store, owner `action`; a notification subject or body holds a text key and a literal text answers `400 action_text_literal`, an index key `400 action_text_index_key`; the two bundle routes `GET /admin/actions/export` and `POST /admin/actions/import`; there is no language-independent row, so `language_independent_not_translatable` is gone); 2026-12-04 (an action condition has one shape, the text the action editor saves, and any other shape is refused on save); 2026-12-01 (the refusal of an action text under language id `1` and the Translations screen's save; the rest as verified on 2026-11-28).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 ## Overview
@@ -219,11 +219,14 @@ An action is `{ name, trigger, table?, trigger_config?, config?, texts? }`: `tri
 blocks, jobs and reminders, and `texts` is `text key => locale => text` (the texts of every language of the install, by
 the locale of the language). Where the config names a thing of this install by its id, the bundle names it by a
 **reference** that another install can resolve: `@table:<name>` for the trigger table and the data tables of stop rules
-and reminder forms, `@group:<name>` for the groups of a trigger, a stop rule, the target groups and the `add_group` /
+and reminder forms, `@form:<page keyword>/<section name>` for a table that belongs to a form (its name is the id of the
+form section), `@group:<name>` for the groups of a trigger, a stop rule, the target groups and the `add_group` /
 `remove_group` jobs, `@asset:<uuid>` for the attachments of a notification. The paused state, the random seed, the
-assignments, the planned jobs, the trigger logs and the versions belong to the install and are not exported. A table that
-belongs to a form (its name is the id of the form section) has no name another install knows, so an action that names one
-cannot be exported: the answer is `400` and names the action and the table.
+assignments, the planned jobs, the trigger logs and the versions belong to the install and are not exported. The form
+token names the live page that holds the form section and that section's name. A form section without a name, a page
+without a keyword, or a form table that no live page holds still refuses the export: the answer is `400` and names the
+action and the table. Import finds the live page by keyword, the section by name among its sections, and calls
+`DataTableService::createDataTableForFormSection`. A `@form:` that this install cannot resolve is `400 bundle_reference`.
 
 **Import:** `POST /cms-api/v1/admin/actions/import` with `{ "bundle": { ... } }` (right `admin.action.create`; `401`
 without a session). It creates **new** actions with new ids, through the path of a normal creation
@@ -238,7 +241,7 @@ whole bundle and lists every problem it finds:
 | Status | `error` | Meaning |
 | --- | --- | --- |
 | 400 | `bundle_format`, `bundle_version` | the file is no action bundle of version `3.0` |
-| 400 | `bundle_reference` | a `@table:`, `@group:` or `@asset:` that nothing on this install resolves; `data.errors` is a list of `{ path, code, message }` with the place in the bundle (`actions[0].table`) |
+| 400 | `bundle_reference` | a `@table:`, `@form:`, `@group:` or `@asset:` that nothing on this install resolves; `data.errors` is a list of `{ path, code, message }` with the place in the bundle (`actions[0].table`) |
 | 400 | `bundle_invalid` | any other problem (no name, a trigger code this install lacks, `texts` that is not `key => locale => text`, an entry that is no object, no actions or more than 100); the same `data.errors` list |
 | 403 | | the caller may not create an action, read the trigger table, update a named task group or view an attachment |
 

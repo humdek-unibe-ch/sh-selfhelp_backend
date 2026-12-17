@@ -12,9 +12,10 @@ namespace App\Tests\Integration\Repository;
 use App\Entity\DataTable;
 use App\Entity\Section;
 use App\Service\ACL\ACLService;
+use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
 use App\Service\CMS\DataQuery\DataQueryException;
+use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\FormFieldKeyResolver;
-use App\Service\CMS\LegacyDataTableReader;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Tests\Support\AssertsServiceRefusal;
@@ -23,8 +24,8 @@ use App\Tests\Support\QaWebTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Authors write input names (`status`) in legacy filters, sorts and selected
- * columns; {@see LegacyDataTableReader} rewrites them to field keys (`section_N`)
+ * Authors write input names (`status`) in structured filters and sorts;
+ * {@see DataConfigQueryBuilder} rewrites them to field keys (`section_N`)
  * the same way FormList / fixed_filter already do.
  */
 final class DataTableRepositoryNameRemapTest extends QaWebTestCase
@@ -32,7 +33,8 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
     use AssertsServiceRefusal;
 
     private EntityManagerInterface $em;
-    private LegacyDataTableReader $reader;
+    private DataReadService $reader;
+    private DataConfigQueryBuilder $builder;
     private FormFieldKeyResolver $keys;
     private PageSectionFactory $pages;
 
@@ -40,7 +42,8 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
     {
         parent::setUp();
         $this->em = $this->service(EntityManagerInterface::class);
-        $this->reader = $this->service(LegacyDataTableReader::class);
+        $this->reader = $this->service(DataReadService::class);
+        $this->builder = $this->service(DataConfigQueryBuilder::class);
         $this->keys = $this->service(FormFieldKeyResolver::class);
         $this->pages = new PageSectionFactory(
             $this->em,
@@ -81,24 +84,21 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
         self::assertSame($statusKey, $map['status'] ?? null);
         self::assertSame($titleKey, $map['title'] ?? null);
 
-        $byName = $this->reader->getDataTableWithFilter(
-            $tableId,
-            0,
-            "status = 'open' ORDER BY title ASC",
-            true,
-            1,
-            'UTC',
-            'status,title',
-        );
-        $byKey = $this->reader->getDataTableWithFilter(
-            $tableId,
-            0,
-            sprintf("%s = 'open' ORDER BY %s ASC", $statusKey, $titleKey),
-            true,
-            1,
-            'UTC',
-            $statusKey . ',' . $titleKey,
-        );
+        $now = new \DateTimeImmutable('2026-01-01 00:00:00');
+        $byName = $this->reader->rows($this->builder->build([
+            'retrieve' => 'all',
+            'current_user' => false,
+            'limit' => 10,
+            'sort' => [['column' => 'title', 'direction' => 'asc']],
+            'filter' => ['mode' => 'and', 'children' => [['column' => 'status', 'operator' => 'eq', 'value' => 'open']]],
+        ], $tableId, null, 1, $now));
+        $byKey = $this->reader->rows($this->builder->build([
+            'retrieve' => 'all',
+            'current_user' => false,
+            'limit' => 10,
+            'sort' => [['column' => $titleKey, 'direction' => 'asc']],
+            'filter' => ['mode' => 'and', 'children' => [['column' => $statusKey, 'operator' => 'eq', 'value' => 'open']]],
+        ], $tableId, null, 1, $now));
 
         self::assertNotEmpty($byName);
         self::assertSame(
@@ -129,13 +129,22 @@ final class DataTableRepositoryNameRemapTest extends QaWebTestCase
         self::assertInstanceOf(DataTable::class, $table);
         $tableId = (int) $table->getId();
 
-        $all = $this->reader->getDataTableWithFilter($tableId, 0, '', true);
+        $all = $this->reader->rows($this->builder->build([
+            'retrieve' => 'all',
+            'current_user' => false,
+            'limit' => 10,
+            'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+        ], $tableId, null, 1, new \DateTimeImmutable('2026-01-01 00:00:00')));
         self::assertNotEmpty($all);
 
-        // Remap leaves unknown names alone; the engine then refuses the column
-        // (it was not rewritten to a real field key).
         $refused = self::assertRefused(
-            fn () => $this->reader->getDataTableWithFilter($tableId, 0, "no_such_input = 'x'", true),
+            fn () => $this->service(\App\Service\CMS\DataQuery\DataQueryEngine::class)->run($this->builder->build([
+                'retrieve' => 'all',
+                'current_user' => false,
+                'limit' => 10,
+                'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+                'filter' => ['mode' => 'and', 'children' => [['column' => 'no_such_input', 'operator' => 'eq', 'value' => 'x']]],
+            ], $tableId, null, 1, new \DateTimeImmutable('2026-01-01 00:00:00'))),
             DataQueryException::ERROR,
             'Unknown column "no_such_input"',
         );

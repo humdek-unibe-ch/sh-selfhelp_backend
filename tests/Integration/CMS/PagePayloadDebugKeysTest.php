@@ -51,9 +51,9 @@ final class PagePayloadDebugKeysTest extends QaWebTestCase
             'section_id' => (int) $formSection->getId(),
             'form_data' => ['qa_answer' => 'payload-keys'],
         ]);
-        $recordId = $this->assertEnvelopeSuccess($envelope)['record_id'] ?? null;
-        self::assertIsInt($recordId);
-        $firstRow = $this->em->getRepository(DataRow::class)->find($recordId);
+        $publicId = $this->assertEnvelopeSuccess($envelope)['record_id'] ?? null;
+        self::assertIsString($publicId);
+        $firstRow = $this->em->getRepository(DataRow::class)->findOneBy(['publicId' => $publicId]);
         self::assertInstanceOf(DataRow::class, $firstRow);
         $dataTable = $firstRow->getDataTable();
         self::assertInstanceOf(DataTable::class, $dataTable);
@@ -68,7 +68,7 @@ final class PagePayloadDebugKeysTest extends QaWebTestCase
         $this->pages->linkSectionToPage($page, $debug, 20);
 
         $dataConfig = json_encode([
-            ['scope' => 'rows', 'table' => $tableName, 'retrieve' => 'all', 'current_user' => false],
+            ['scope' => 'rows', 'table' => $tableName, 'retrieve' => 'all', 'current_user' => false, 'limit' => 10, 'sort' => [['column' => 'record_id', 'direction' => 'asc']]],
         ], JSON_THROW_ON_ERROR);
         $condition = '{"==":[1,1]}';
 

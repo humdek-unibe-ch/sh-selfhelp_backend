@@ -10,6 +10,8 @@ namespace App\Service\CMS\DataRead;
 use App\Repository\DataTableRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\CMS\DataQuery\DataQuery;
+use App\Service\CMS\DataQuery\DataSort;
 use App\Service\CMS\DataService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Security\DataAccessSecurityService;
@@ -47,7 +49,14 @@ class FormRecordReader
             return [];
         }
         $dataTableId = (int) $dataTable->getId();
-        $data = $this->dataRead->getData($dataTableId, 'ORDER BY record_id DESC LIMIT 1', true, $this->userContextService->getCurrentUser()?->getId(), false, true);
+        $data = $this->dataRead->rows(new DataQuery(
+            tableId: $dataTableId,
+            ownerScope: DataQuery::OWNER_USER,
+            userId: $this->userContextService->getCurrentUser()?->getId(),
+            sorts: [new DataSort('record_id', DataSort::DESC)],
+            limit: 1,
+            excludeDeleted: true,
+        ));
         return $data;
     }
 
@@ -79,7 +88,15 @@ class FormRecordReader
             ->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $dataTableId)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getList($cacheKey, function () use ($dataTableId, $userId) {
-                return $this->dataRead->getDataWithAllLanguages($dataTableId, 'ORDER BY record_id DESC LIMIT 1', true, $userId, false, true);
+                return $this->dataRead->rows(new DataQuery(
+                    tableId: $dataTableId,
+                    ownerScope: DataQuery::OWNER_USER,
+                    userId: $userId,
+                    sorts: [new DataSort('record_id', DataSort::DESC)],
+                    limit: 1,
+                    excludeDeleted: true,
+                    allLanguages: true,
+                ));
             });
 
         // Records are stored keyed by the immutable section-id field_key; rename
@@ -146,14 +163,13 @@ class FormRecordReader
             ->withEntityScope(CacheService::ENTITY_SCOPE_DATA_TABLE, $dataTableId)
             ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
             ->getList($cacheKey, function () use ($dataTableId, $recordId) {
-                return $this->dataRead->getDataWithAllLanguages(
-                    $dataTableId,
-                    sprintf('AND record_id = %d', $recordId),
-                    false,
-                    null,
-                    false,
-                    true
-                );
+                return $this->dataRead->rows((new DataQuery(
+                    tableId: $dataTableId,
+                    ownerScope: DataQuery::OWNER_ANY,
+                    limit: 1,
+                    excludeDeleted: true,
+                    allLanguages: true,
+                ))->forRecord($recordId));
             });
 
         $records = $this->remapRecordKeysToInputNames($dataTableName, $records);

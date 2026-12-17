@@ -22,6 +22,8 @@ use App\Service\CMS\Admin\Traits\FieldValidatorTrait;
 use App\Service\CMS\DataColumnService;
 use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFieldKeyResolver;
+use App\Service\CMS\Common\SectionSettings;
+use App\Service\CMS\DataQuery\DataConfigValidator;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\Core\BaseService;
@@ -59,6 +61,7 @@ class SectionFieldService extends BaseService
         private readonly NavigationCacheInvalidator $navigationCacheInvalidator,
         private readonly AssetAccessService $assetAccessService,
         private readonly SectionTableBindingGuard $tableBindingGuard,
+        private readonly DataConfigValidator $dataConfigValidator,
         private readonly FormListConfigValidator $listConfigValidator,
         private readonly TextStore $texts,
         private readonly PropertyStore $properties,
@@ -510,6 +513,9 @@ class SectionFieldService extends BaseService
      */
     public function updateSectionFields(Section $section, array $contentFields, array $propertyFields, array $itemTexts = []): void
     {
+        // A structured data_config that cannot be read is refused before any table binding.
+        $this->assertDataConfigSaveValid($propertyFields);
+
         // F07: an editor may bind only tables their role can read, and (C8) only the
         // plugin resources they hold the view grant on; checked before anything is written.
         $this->tableBindingGuard->assertPropertyFieldsBindable(
@@ -686,6 +692,34 @@ class SectionFieldService extends BaseService
     /**
      * @throws ServiceException 404 when the field does not exist
      */
+    /**
+     * @param list<array<string, mixed>> $propertyFields
+     */
+    private function assertDataConfigSaveValid(array $propertyFields): void
+    {
+        foreach ($propertyFields as $fieldData) {
+            $field = $this->entityManager->getRepository(Field::class)->find($this->asInt($fieldData['fieldId'] ?? null));
+            if (!$field instanceof Field || $field->getName() !== SectionSettings::DATA_CONFIG) {
+                continue;
+            }
+            $value = $fieldData['value'] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $problems = $this->dataConfigValidator->problems($value);
+            if ($problems === []) {
+                continue;
+            }
+            $first = $problems[0];
+            throw ServiceException::withText(
+                $first['code'],
+                'The data_config of this section cannot be read.',
+                \Symfony\Component\HttpFoundation\Response::HTTP_BAD_REQUEST,
+                ['path' => $first['path']],
+            );
+        }
+    }
+
     private function fieldOf(mixed $fieldId): Field
     {
         $field = $this->entityManager->getRepository(Field::class)->find($this->asInt($fieldId));

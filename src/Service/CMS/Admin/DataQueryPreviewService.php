@@ -10,26 +10,26 @@ declare(strict_types=1);
 namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
+use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
-use App\Service\CMS\Common\DataTableFilterService;
-use App\Service\CMS\Common\OwnEntriesSetting;
+use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\SectionAccessibleRouteService;
+use App\Service\CMS\DataColumnAdminService;
+use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
+use App\Service\CMS\DataQuery\DataConfigValidator;
 use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataQuery\DataQueryException;
-use App\Service\CMS\DataQuery\LegacyFilterTranslator;
-use App\Service\CMS\DataColumnAdminService;
 use App\Service\CMS\DataService;
 use App\Service\CMS\DataTableService;
+use App\Service\Core\InterpolationService;
+use App\Service\Core\UserClock;
 use App\Service\Security\DataAccessSecurityService;
-use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Read-only admin preview of how an entry-style filter will be read: prepared
- * (route tokens resolved, unsafe fragments refused) and turned into the
- * structured filter the data query engine runs -- the same translation the real
- * read uses, so a filter the preview accepts is a filter that returns rows. No
- * query is executed.
+ * Read-only admin preview of how a structured data_config entry will be read.
+ * Nothing is executed: the same validator and query builder the real read uses
+ * describe the engine call.
  *
  * The response key `stored_procedure` keeps its old name so existing clients
  * still render it; it describes the engine call.
@@ -41,13 +41,16 @@ final class DataQueryPreviewService
 
     public function __construct(
         private readonly AdminSectionService $adminSectionService,
-        private readonly DataTableFilterService $dataTableFilterService,
         private readonly DataTableService $dataTableService,
         private readonly DataColumnAdminService $dataColumnAdminService,
         private readonly DataService $dataService,
         private readonly UserContextService $userContextService,
         private readonly SectionAccessibleRouteService $sectionAccessibleRouteService,
-        private readonly LegacyFilterTranslator $legacyFilterTranslator,
+        private readonly DataConfigValidator $dataConfigValidator,
+        private readonly DataConfigQueryBuilder $queryBuilder,
+        private readonly InterpolationService $interpolationService,
+        private readonly UserClock $userClock,
+        private readonly CmsPreferenceService $cmsPreferences,
     ) {
     }
 
@@ -63,39 +66,51 @@ final class DataQueryPreviewService
         }
 
         $sectionId = $this->resolveInt($input['section_id'] ?? null);
-        $draft = is_array($input['draft'] ?? null) ? $input['draft'] : [];
-
-        $dataTableId = $this->resolveInt($draft['data_table'] ?? $input['data_table'] ?? null);
-        $rawFilter = $this->asString($draft['filter'] ?? $input['filter'] ?? '');
-        $selectedColumns = $this->asString($draft['selected_columns'] ?? $input['selected_columns'] ?? '');
-        $ownEntriesOnly = OwnEntriesSetting::isOn($draft['own_entries_only'] ?? $input['own_entries_only'] ?? null);
-        $languageId = $this->resolveInt($draft['language_id'] ?? $input['language_id'] ?? null) ?: DataQuery::NO_LANGUAGE;
-        $timezoneCode = $this->asString($draft['timezone_code'] ?? $input['timezone_code'] ?? '') ?: 'UTC';
+        $dataTableId = $this->resolveInt($input['table'] ?? null);
+        $filter = $input['filter'] ?? null;
+        $timeRange = $input['time_range'] ?? null;
+        $sort = $input['sort'] ?? null;
+        $limit = $input['limit'] ?? null;
+        $currentUser = array_key_exists('current_user', $input) ? (bool) $input['current_user'] : true;
+        $languageId = DataQuery::NO_LANGUAGE;
+        $timezoneCode = $this->cmsPreferences->getDefaultTimezoneCode();
 
         if ($sectionId > 0 && $this->sectionAccessibleRouteService->hasAccessiblePagesForSection($sectionId, $userId)) {
             $sectionPayload = $this->adminSectionService->getSection(null, $sectionId);
             $dataTableId = $dataTableId > 0
                 ? $dataTableId
                 : $this->resolveInt($this->readPropertyField($sectionPayload, 'data_table'));
-            if ($rawFilter === '') {
-                $rawFilter = $this->readPropertyField($sectionPayload, 'filter');
-            }
-            if ($selectedColumns === '') {
-                $selectedColumns = $this->readPropertyField($sectionPayload, 'selected_columns');
-            }
-            if (!array_key_exists('own_entries_only', $draft) && !array_key_exists('own_entries_only', $input)) {
-                $ownEntriesOnly = OwnEntriesSetting::isOn($this->readPropertyField($sectionPayload, 'own_entries_only'));
-            }
         }
 
-        $routeParams = $this->normalizeStringMap($input['route_params'] ?? $draft['route_params'] ?? []);
-        $routeRequirements = $this->normalizeStringMap($input['route_requirements'] ?? $draft['route_requirements'] ?? []);
+        $routeParams = $this->normalizeStringMap($input['route_params'] ?? []);
+        $routeRequirements = $this->normalizeStringMap($input['route_requirements'] ?? []);
 
         if ($sectionId > 0 && $routeParams === []) {
             $routeParams = $this->defaultRouteParamsForSection($sectionId, $userId);
         }
         if ($sectionId > 0 && $routeRequirements === []) {
             $routeRequirements = $this->routeRequirementsForSection($sectionId, $userId);
+        }
+
+        $entry = [
+            'scope' => 'preview',
+            'table' => $dataTableId > 0 ? $dataTableId : 1,
+            'retrieve' => 'all',
+            'current_user' => $currentUser,
+            'filter' => $filter,
+            'time_range' => $timeRange,
+            'sort' => $sort ?? [['column' => 'record_id', 'direction' => 'desc']],
+            'limit' => $limit ?? 25,
+        ];
+        $problems = $this->dataConfigValidator->problems([$entry]);
+        if ($problems !== []) {
+            $first = $problems[0];
+            throw ServiceException::withText(
+                $first['code'],
+                'The data_config of this preview cannot be read.',
+                Response::HTTP_BAD_REQUEST,
+                ['path' => $first['path']],
+            );
         }
 
         $errors = [];
@@ -116,44 +131,35 @@ final class DataQueryPreviewService
             throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
         }
 
-        $normalizedColumns = $this->dataTableFilterService->sanitizeSelectedColumns($selectedColumns);
-        if ($selectedColumns !== '' && $normalizedColumns === '') {
-            $errors[] = 'Selected columns contain invalid identifiers or exceed the allowed length.';
-        }
-
         $context = [
             'route' => $routeParams,
             'route_requirements' => $routeRequirements,
         ];
+        $interpolatedFilter = $this->interpolateFilter($filter, $context);
+        $rawFilter = $this->encodeFilter($filter);
+        $preparedFilter = $this->encodeFilter($interpolatedFilter);
 
-        $preparedFilter = '';
-        if ($rawFilter !== '') {
-            $preparedFilter = $this->dataTableFilterService->prepareFilter(
-                $rawFilter,
-                $context,
-                $routeRequirements !== [] ? $routeRequirements : null,
-            );
-            if ($preparedFilter === '') {
-                if ($this->containsUnresolvedInterpolation($rawFilter)) {
-                    $errors[] = 'The filter still contains unresolved {{ }} tokens. Provide sample route parameter values or fix the filter.';
-                } else {
-                    $errors[] = 'The filter was rejected by the SQL safety rules or could not be normalized. Check route parameters, comparisons, and dangerous SQL patterns.';
-                }
-            } else {
-                // The real read translates the prepared filter into the structured form and reads
-                // nothing when that is impossible; say so here instead of showing an empty list later.
-                try {
-                    $this->legacyFilterTranslator->translate($preparedFilter);
-                } catch (DataQueryException $e) {
-                    $errors[] = 'The filter cannot be read and returns no rows: ' . $e->displayText();
-                }
-            }
+        if ($this->hasUnresolved($interpolatedFilter)) {
+            $errors[] = 'The filter still contains unresolved {{ }} tokens. Provide sample route parameter values or fix the filter.';
+            $preparedFilter = '';
         }
 
         foreach ($this->findUnresolvedRouteTokens($rawFilter) as $token) {
             $param = substr($token, strlen('route.'));
             if (!array_key_exists($param, $routeParams) || $routeParams[$param] === '') {
                 $warnings[] = sprintf('Route token {{%s}} has no sample value in this preview.', $token);
+            }
+        }
+
+        if ($dataTable instanceof DataTable && $preparedFilter !== '' && $interpolatedFilter !== null) {
+            $built = $entry;
+            $built['filter'] = $interpolatedFilter;
+            $built['table'] = (int) $dataTable->getId();
+            try {
+                $this->queryBuilder->build($built, (int) $dataTable->getId(), $userId, $languageId, $this->userClock->now($userId));
+            } catch (DataQueryException $e) {
+                $errors[] = 'The filter cannot be read and returns no rows: ' . $e->displayText();
+                $preparedFilter = '';
             }
         }
 
@@ -175,12 +181,12 @@ final class DataQueryPreviewService
         $excludeDeleted = true;
         $procedureParams = [
             'tableId' => $dataTableId > 0 ? $dataTableId : null,
-            'userId' => $ownEntriesOnly ? $userId : null,
+            'userId' => $currentUser ? $userId : null,
             'filter' => $preparedFilter,
             'excludeDeleted' => $excludeDeleted,
             'languageId' => $languageId,
             'timezoneCode' => $timezoneCode,
-            'selectedColumns' => $normalizedColumns,
+            'selectedColumns' => '',
         ];
 
         return [
@@ -194,8 +200,8 @@ final class DataQueryPreviewService
             'route_requirements' => $routeRequirements,
             'raw_filter' => $rawFilter,
             'prepared_filter' => $preparedFilter,
-            'selected_columns' => $normalizedColumns,
-            'own_entries_only' => $ownEntriesOnly,
+            'selected_columns' => '',
+            'own_entries_only' => $currentUser,
             'language_id' => $languageId,
             'timezone_code' => $timezoneCode,
             'errors' => $errors,
@@ -208,7 +214,7 @@ final class DataQueryPreviewService
                 ),
                 'parameters' => $procedureParams,
             ],
-            'sql_shape' => $this->buildSqlShape($tableName, $preparedFilter, $normalizedColumns, $ownEntriesOnly, $userId),
+            'sql_shape' => $this->buildSqlShape($tableName, $preparedFilter, $currentUser, $userId),
         ];
     }
 
@@ -223,7 +229,6 @@ final class DataQueryPreviewService
                 continue;
             }
 
-            // These fields are properties: one value for everybody
             return $this->asString($field['value'] ?? '');
         }
 
@@ -280,6 +285,54 @@ final class DataQueryPreviewService
     }
 
     /**
+     * @param array<string, mixed> $context
+     */
+    private function interpolateFilter(mixed $filter, array $context): mixed
+    {
+        if (is_string($filter)) {
+            return $this->interpolationService->interpolate($filter, $context);
+        }
+        if (!is_array($filter)) {
+            return $filter;
+        }
+        $out = [];
+        foreach ($filter as $key => $value) {
+            $out[$key] = $this->interpolateFilter($value, $context);
+        }
+
+        return $out;
+    }
+
+    private function encodeFilter(mixed $filter): string
+    {
+        if ($filter === null) {
+            return '';
+        }
+        if (is_string($filter)) {
+            return $filter;
+        }
+
+        return (string) json_encode($filter);
+    }
+
+    private function hasUnresolved(mixed $filter): bool
+    {
+        if (is_string($filter)) {
+            return str_contains($filter, '{{');
+        }
+        if (!is_array($filter)) {
+            return false;
+        }
+        foreach ($filter as $value) {
+            if ($this->hasUnresolved($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @return list<string>
      */
     private function findUnresolvedRouteTokens(string $filter): array
@@ -296,36 +349,22 @@ final class DataQueryPreviewService
         return array_keys($tokens);
     }
 
-    private function containsUnresolvedInterpolation(string $value): bool
-    {
-        return preg_match('/\{\{[^}]+\}\}/', $value) === 1;
-    }
-
     private function buildSqlShape(
         string $tableName,
         string $preparedFilter,
-        string $selectedColumns,
         bool $ownEntriesOnly,
         int $userId,
     ): string {
         $tableLabel = $tableName !== '' ? $tableName : '<data_table>';
         $where = 'WHERE 1=1';
         if ($preparedFilter !== '') {
-            $fragment = $preparedFilter;
-            if (!preg_match('/^\s*(AND|OR)\b/i', $fragment)) {
-                $fragment = 'AND ' . $fragment;
-            }
-            $where .= ' ' . $fragment;
+            $where .= ' filter ' . $preparedFilter;
         }
         if ($ownEntriesOnly) {
             $where .= sprintf(' AND id_users = %d', $userId);
         }
-        $shape = sprintf('SELECT the cells of the matching records FROM data table "%s" %s', $tableLabel, $where);
-        if ($selectedColumns !== '') {
-            $shape .= sprintf(' [column subset: %s]', $selectedColumns);
-        }
 
-        return $shape;
+        return sprintf('SELECT the cells of the matching records FROM data table "%s" %s', $tableLabel, $where);
     }
 
     private function asString(mixed $value): string
@@ -344,5 +383,4 @@ final class DataQueryPreviewService
 
         return 0;
     }
-
 }

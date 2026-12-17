@@ -16,6 +16,7 @@ use App\Repository\AssetRepository;
 use App\Repository\RoleDataAccessRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\UserContextService;
+use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Security\CreatorGrantService;
@@ -52,6 +53,7 @@ class AssetAccessService extends BaseService
         private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly LookupService $lookupService,
         private readonly AssetRepository $assetRepository,
+        private readonly CacheService $cacheService,
     ) {
     }
 
@@ -70,7 +72,7 @@ class AssetAccessService extends BaseService
 
         if ($asset->isDeleted()
             && !$this->canReadAsManager($asset)
-            && !$this->assetRepository->isShownByPublishedPage($asset->getUuid())
+            && !$this->shownByPublishedPage($asset)
         ) {
             return null;
         }
@@ -422,5 +424,22 @@ class AssetAccessService extends BaseService
         $userId = $this->userId();
 
         return $userId !== null && $this->dataAccessSecurityService->userHasAdminRole($userId);
+    }
+
+    /**
+     * Whether a live published page still shows this asset. The answer is a list entry of the pages
+     * category with the asset scope, so a publish or an unpublish (which drops those lists) recomputes it.
+     */
+    private function shownByPublishedPage(Asset $asset): bool
+    {
+        $shown = $this->cacheService
+            ->withCategory(CacheService::CATEGORY_PAGES)
+            ->withEntityScope(CacheService::ENTITY_SCOPE_ASSET, (int) $asset->getId())
+            ->getList(
+                'shown_by_published_page',
+                fn (): bool => $this->assetRepository->isShownByPublishedPage($asset->getUuid()),
+            );
+
+        return $shown === true;
     }
 }

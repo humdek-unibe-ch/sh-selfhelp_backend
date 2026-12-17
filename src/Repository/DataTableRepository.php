@@ -15,9 +15,7 @@ use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * Plain queries on the data table entity. The reads of the generic data store
- * (rows by a filter fragment, a user and a language) run through the data query
- * engine and live in {@see \App\Service\CMS\LegacyDataTableReader}: a repository
- * calls no service (rule 1.4b).
+ * run through the data query engine: a repository calls no service (rule 1.4b).
  *
  * @extends ServiceEntityRepository<DataTable>
  */

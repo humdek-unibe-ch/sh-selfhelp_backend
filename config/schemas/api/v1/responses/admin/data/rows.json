@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tpfwb://schemas/api/v1/responses/admin/data/rows",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rows", "optionLabelMaps", "pagination"],
+  "properties": {
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["record_id", "public_id"],
+        "properties": {
+          "record_id": { "type": "integer" },
+          "public_id": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "optionLabelMaps": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "string" }
+      }
+    },
+    "pagination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "page_size", "total"],
+      "properties": {
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

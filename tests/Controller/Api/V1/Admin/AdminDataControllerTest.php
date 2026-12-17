@@ -110,9 +110,8 @@ final class AdminDataControllerTest extends QaWebTestCase
             null,
             $this->loginAsQaAdmin(),
         );
-        $data = $this->assertEnvelopeSuccess($envelope);
-
-        self::assertContains($recordId, $this->recordIds($data['rows'] ?? []), 'Admin grid must ignore client-supplied filter params.');
+        $this->assertEnvelope400($envelope);
+        self::assertSame('data_config_filter_invalid', $envelope['error'] ?? null);
     }
 
     public function testGetDataMissingTableNameReturns400(): void

@@ -11,7 +11,11 @@ namespace App\Service\CMS\Admin;
 
 use App\Entity\DataTable;
 use App\Entity\Group;
+use App\Entity\Page;
+use App\Entity\PagesSection;
+use App\Entity\Section;
 use App\Repository\DataTableRepository;
+use App\Service\CMS\DataTableService;
 use App\Service\Core\BaseService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -37,10 +41,11 @@ use Doctrine\ORM\EntityManagerInterface;
  * the id of a table as a number in `stop_rules` and as a string in `reminder_form_id`, the delivery URL of an asset.
  *
  * Export turns the values into tokens; a value that names nothing on this install stays as it is. A table that
- * belongs to a form (its name is the id of the form section) has no name another install knows, so an action that
- * names it cannot be exported. Import turns every token into the value of its slot; a token that cannot be resolved is
- * a `bundle_reference` problem, and every problem of the bundle is collected before anything is written. A value that
- * is no token stays as written, so the save that follows judges it like any save.
+ * belongs to a form (its name is the id of the form section) travels as `@form:<page keyword>/<section name>` when a
+ * live page holds that section and both names are set; otherwise the export is refused. Import turns every token into
+ * the value of its slot; a token that cannot be resolved is a `bundle_reference` problem, and every problem of the
+ * bundle is collected before anything is written. A value that is no token stays as written, so the save that follows
+ * judges it like any save.
  */
 final class ActionBundleReferences extends BaseService
 {
@@ -50,6 +55,7 @@ final class ActionBundleReferences extends BaseService
     private const TABLE_ID = 'table_id';
     private const TABLE_SPEC = 'table_spec';
     private const ASSET = 'asset';
+    private const FORM = '@form:';
 
     /** The place in the settings of an action (`trigger_config.`, `config.` and the keys below it) => the kind of the value. */
     private const SLOTS = [
@@ -68,6 +74,7 @@ final class ActionBundleReferences extends BaseService
         private readonly DataTableRepository $dataTableRepository,
         private readonly BundleReferences $references,
         private readonly AssetStorageService $assetStorage,
+        private readonly DataTableService $dataTableService,
     ) {
     }
 
@@ -120,6 +127,10 @@ final class ActionBundleReferences extends BaseService
     {
         $name = (string) $table->getName();
         if ($name === '' || ctype_digit($name)) {
+            $form = $this->formTokenOf($table);
+            if ($form !== null) {
+                return $form;
+            }
             $this->throwBadRequest(sprintf(
                 'Cannot export the action "%s": it names the data table "%s" (id %d), which belongs to a form and has no name another install knows.',
                 $actionName,
@@ -140,6 +151,15 @@ final class ActionBundleReferences extends BaseService
      */
     public function table(mixed $token, string $path, array &$errors): ?DataTable
     {
+        if (is_string($token) && str_starts_with($token, self::FORM)) {
+            $table = $this->formTableOf($token);
+            if ($table === null) {
+                $errors[] = $this->unresolved($path, self::FORM, $token, 'The form table "%s" does not exist on this install');
+            }
+
+            return $table;
+        }
+
         $table = $this->references->tableOf($token);
         if ($table === null) {
             $errors[] = $this->unresolved($path, BundleReferences::TABLE, $token, 'The data table "%s" does not exist on this install');
@@ -230,10 +250,8 @@ final class ActionBundleReferences extends BaseService
 
             case self::TABLE_ID:
             case self::TABLE_SPEC:
-                $table = $this->references->tableOf($value);
+                $table = $this->table($value, $path, $errors);
                 if ($table === null) {
-                    $errors[] = $this->unresolved($path, BundleReferences::TABLE, $value, 'The data table "%s" does not exist on this install');
-
                     return $value;
                 }
 
@@ -270,6 +288,9 @@ final class ActionBundleReferences extends BaseService
      */
     private function tableOfValue(string $kind, int|string $value): ?DataTable
     {
+        if (is_string($value) && str_starts_with($value, self::FORM)) {
+            return $this->formTableOf($value);
+        }
         if (is_int($value) || ctype_digit($value)) {
             return $this->dataTableRepository->find((int) $value);
         }
@@ -296,5 +317,90 @@ final class ActionBundleReferences extends BaseService
         }
 
         return ['path' => $path, 'code' => BundleEnvelope::CODE_REFERENCE, 'message' => sprintf($message, $name)];
+    }
+
+    /**
+     * `@form:<page keyword>/<section name>` when a live page holds the form section of this table; null when
+     * the section has no name, the page has no keyword, or no live page holds it (the export then refuses).
+     */
+    private function formTokenOf(DataTable $table): ?string
+    {
+        $name = (string) $table->getName();
+        if ($name === '' || !ctype_digit($name)) {
+            return null;
+        }
+        $section = $this->entityManager->find(Section::class, (int) $name);
+        if (!$section instanceof Section) {
+            return null;
+        }
+        $sectionName = (string) $section->getName();
+        if ($sectionName === '') {
+            return null;
+        }
+        $page = $this->livePageOf($section);
+        if ($page === null) {
+            return null;
+        }
+        $keyword = (string) $page->getKeyword();
+        if ($keyword === '') {
+            return null;
+        }
+
+        return self::FORM . $keyword . '/' . $sectionName;
+    }
+
+    /**
+     * The form table `@form:<keyword>/<section name>` names on this install: the live page, the section of
+     * that name on it, then the table of that section (created when it is still missing).
+     */
+    private function formTableOf(string $token): ?DataTable
+    {
+        $rest = BundleReferences::nameOf(self::FORM, $token);
+        if ($rest === null) {
+            return null;
+        }
+        $slash = strpos($rest, '/');
+        if ($slash === false) {
+            return null;
+        }
+        $keyword = substr($rest, 0, $slash);
+        $sectionName = substr($rest, $slash + 1);
+        if ($keyword === '' || $sectionName === '') {
+            return null;
+        }
+
+        $page = $this->entityManager->getRepository(Page::class)->findOneBy([
+            'keyword' => $keyword,
+            'deletedAt' => null,
+        ]);
+        if (!$page instanceof Page) {
+            return null;
+        }
+
+        foreach ($this->entityManager->getRepository(PagesSection::class)->findBy(['page' => $page]) as $link) {
+            $section = $link->getSection();
+            if ($section instanceof Section && (string) $section->getName() === $sectionName) {
+                return $this->dataTableService->createDataTableForFormSection($section);
+            }
+        }
+
+        return null;
+    }
+
+    /** The live page of lowest id that holds the section, or null. */
+    private function livePageOf(Section $section): ?Page
+    {
+        $chosen = null;
+        foreach ($this->entityManager->getRepository(PagesSection::class)->findBy(['section' => $section]) as $link) {
+            $page = $link->getPage();
+            if (!$page instanceof Page || $page->isDeleted()) {
+                continue;
+            }
+            if ($chosen === null || (int) $page->getId() < (int) $chosen->getId()) {
+                $chosen = $page;
+            }
+        }
+
+        return $chosen;
     }
 }

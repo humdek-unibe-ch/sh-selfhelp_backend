@@ -350,7 +350,7 @@ final class BundleEnvelopeTest extends QaWebTestCase
         return [
             'section_name' => 'qa_bundle_envelope_bound',
             'style_name' => 'text',
-            'properties' => ['data_config' => [['scope' => 'rows', 'table' => $reference, 'retrieve' => 'all']]],
+            'properties' => ['data_config' => [['scope' => 'rows', 'table' => $reference, 'retrieve' => 'all', 'limit' => 10, 'sort' => [['column' => 'record_id', 'direction' => 'asc']]]]],
         ];
     }
 

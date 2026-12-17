@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend 0.2.0.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`); 2026-12-12 (task `2026-12-11-database-fixes` part 1: no stored procedures, D270); 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
+Last verified: 2026-12-16 (`DataReadService` reads with a structured query, D304); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: page ACL from `AclRepository::getUserAcl()`); 2026-12-12 (task `2026-12-11-database-fixes` part 1: no stored procedures, D270); 2026-12-09 (the translation tables are `texts`, `section_properties` and `page_properties`); 2026-12-08 (the data store is `DataService` (the write door), `DataReadService` (legacy reads) and `DataQueryEngine` (structured reads), after the split of `DataService`; the scheduled-job classes after the split of `JobSchedulerService`: it creates a job, `ScheduledJobExecutor` runs one; class locations after the layer cleanup: `src/Http`, `src/Security`, `src/EventListener`, `src/Util`); 2026-11-30.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## High-Level Architecture
@@ -190,7 +190,7 @@ src/
 ### System Services
 - **TransactionService**: Audit trail and change logging
 - **JobSchedulerService** (creates a job) / **ScheduledJobExecutor** (runs one) / **ScheduledJobRunnerService** (the due-runner): scheduled jobs (the one queue for deferred work)
-- **DataService** / **DataReadService** / **DataQueryEngine**: writes and reads of the generic data store (`DataService::saveData()` and `deleteData()` are the one write door; `DataReadService` reads with a filter fragment, `DataQueryEngine` reads with a structured query)
+- **DataService** / **DataReadService** / **DataQueryEngine**: writes and reads of the generic data store (`DataService::saveData()` and `deleteData()` are the one write door; `DataReadService` and `DataQueryEngine` read with a structured query)
 - **RevisionJournal**: the one history of every versioned kind
 - **ChangeNoticeService**: live-sync notices over Mercure
 - **ApiResponseFormatter**: Standardized response formatting

@@ -27,7 +27,12 @@ use App\Service\Core\LookupService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
 use App\Service\CMS\DataQuery\AnalysisScope;
+use App\Service\CMS\DataQuery\DataFilterGroup;
+use App\Service\CMS\DataQuery\DataFilterJson;
 use App\Service\CMS\DataQuery\DataQuery;
+use App\Service\CMS\DataQuery\DataQueryException;
+use App\Service\CMS\DataQuery\DataQueryLimits;
+use App\Service\CMS\DataQuery\DataSort;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Security\DeletedListAccess;
 use Psr\Log\LoggerInterface;
@@ -114,8 +119,9 @@ class AdminDataController extends AbstractController
     /**
      * Get data rows from a data table
      * Filtered by table access permissions
-     * Supported query params: table_name (string, required), user_id (int|null), exclude_deleted (bool, default true), language_id (int, default 1)
-     * Other legacy parameters are fixed: filter = '', own_entries_only = false, db_first = false
+     * Query keys of 3h.2: page (default 1), page_size (default 25, 1 to 100), sort (default record_id),
+     * direction (default desc), filter (URL-encoded JSON group, optional), plus today's table_name, user_id,
+     * exclude_deleted, language_id, include_test, include_excluded.
      */
     public function getData(Request $request): JsonResponse
     {
@@ -134,13 +140,48 @@ class AdminDataController extends AbstractController
             $excludeDeleted = filter_var($request->query->get('exclude_deleted', 'true'), FILTER_VALIDATE_BOOLEAN);
             $languageId = $request->query->has('language_id') ? (int) $request->query->get('language_id') : DataQuery::NO_LANGUAGE;
 
+            $page = $request->query->has('page') ? (int) $request->query->get('page') : 1;
+            $pageSize = $request->query->has('page_size') ? (int) $request->query->get('page_size') : DataQueryLimits::DEFAULT_PAGE_SIZE;
+            $sort = $request->query->has('sort') ? (string) $request->query->get('sort') : 'record_id';
+            $direction = $request->query->has('direction') ? strtolower((string) $request->query->get('direction')) : DataSort::DESC;
+            if ($page < 1 || $pageSize < 1 || $pageSize > DataQueryLimits::MAX_PAGE_SIZE || $sort === '' || !in_array($direction, [DataSort::ASC, DataSort::DESC], true)) {
+                return $this->responseFormatter->formatError('request_invalid', Response::HTTP_BAD_REQUEST, message: 'The data grid query is not valid');
+            }
+
+            $filter = null;
+            if ($request->query->has('filter')) {
+                $rawFilter = $request->query->get('filter');
+                $decoded = is_string($rawFilter) ? json_decode($rawFilter, true) : $rawFilter;
+                if (!is_array($decoded)) {
+                    throw ServiceException::withText('data_config_filter_invalid', 'The filter is not a valid group.', Response::HTTP_BAD_REQUEST);
+                }
+                try {
+                    $filter = DataFilterJson::parse($decoded);
+                } catch (DataQueryException) {
+                    throw ServiceException::withText('data_config_filter_invalid', 'The filter is not a valid group.', Response::HTTP_BAD_REQUEST);
+                }
+            }
+
             // The data browser is an analysis read: records of test users (`include_test=1`) and excluded records
             // (`include_excluded=1`) are left out unless asked for, and every row carries the marks (C11, C12).
             $analysis = AnalysisScope::fromFlags($request->query->get('include_test'), $request->query->get('include_excluded'));
 
-            return $this->responseFormatter->formatSuccess(
-                $this->browser->read($dataTable, $currentUserId, $userId, $excludeDeleted, $languageId, $analysis)
+            $payload = $this->browser->read(
+                $dataTable,
+                $currentUserId,
+                $userId,
+                $excludeDeleted,
+                $languageId,
+                $analysis,
+                $page,
+                $pageSize,
+                $sort,
+                $direction,
+                $filter,
             );
+            $this->jsonSchemaValidationService->validate($payload, 'responses/admin/data/rows');
+
+            return $this->responseFormatter->formatSuccess($payload);
         } catch (ServiceException $e) {
             return $this->responseFormatter->formatThrowable($e);
         } catch (\Throwable $e) {

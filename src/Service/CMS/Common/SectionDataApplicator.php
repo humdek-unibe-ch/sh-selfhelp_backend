@@ -9,11 +9,19 @@ namespace App\Service\CMS\Common;
 
 use App\Entity\Section;
 use App\Service\Auth\UserContextService;
+use App\Service\CMS\CmsPreferenceService;
 use App\Service\CMS\Common\StyleNames;
+use App\Service\CMS\DataQuery\DataConfigQueryBuilder;
+use App\Service\CMS\DataQuery\DataQueryException;
+use App\Service\CMS\DataQuery\TimeRange;
 use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataService;
+use App\Service\CMS\Frontend\RecordFileTemplateVars;
+use App\Service\Core\InterpolationService;
+use App\Service\Core\UserClock;
 use App\Service\Core\VariableResolverService;
+use App\Service\Sync\ClockBoundaries;
 
 /**
  * Runs a section's data_config and applies the result onto the section array (task 2026-12-08-architecture-cleanup part 9).
@@ -26,7 +34,12 @@ class SectionDataApplicator
         private readonly FormRecordReader $formRecords,
         private readonly UserContextService $userContextService,
         private readonly VariableResolverService $variableResolverService,
-        private readonly DataTableFilterService $dataTableFilterService,
+        private readonly DataConfigQueryBuilder $queryBuilder,
+        private readonly InterpolationService $interpolationService,
+        private readonly UserClock $userClock,
+        private readonly ClockBoundaries $clockBoundaries,
+        private readonly CmsPreferenceService $cmsPreferences,
+        private readonly RecordFileTemplateVars $fileVars,
     ) {
     }
 
@@ -93,65 +106,38 @@ class SectionDataApplicator
             return [];
         }
 
-        $tableName = $this->asString($dataConfig['table']);
-        $retrieve = $dataConfig['retrieve'] ?? 'all';
-        $rawFilter = trim($this->asString($dataConfig['filter'] ?? ''));
-        $filter = $this->resolveDataConfigFilter($rawFilter, $interpolationContext);
-        if ($rawFilter !== '' && $filter === '') {
+        $tableRef = $dataConfig['table'];
+        $retrieve = is_string($dataConfig['retrieve'] ?? null) ? (string) $dataConfig['retrieve'] : 'all';
+        if (isset($dataConfig['filter']) && is_string($dataConfig['filter']) && trim($dataConfig['filter']) !== '') {
             return [];
         }
-        $currentUser = $dataConfig['current_user'] ?? true;
+        if ($interpolationContext !== []) {
+            $dataConfig['filter'] = $this->interpolateFilter($dataConfig['filter'] ?? null, $interpolationContext);
+        }
 
-        // Get data table
-        $dataTable = $this->dataService->getDataTableByName($tableName);
+        $dataTable = $this->tableOf($tableRef);
         if (!$dataTable) {
             return [];
         }
 
         $dataTableId = (int) $dataTable->getId();
+        $viewer = $this->userContextService->getCurrentUser();
+        $viewerId = $viewer?->getId();
+        $now = $this->userClock->now($viewerId);
 
-        // Determine user filtering
-        $userId = null;
-        $ownEntriesOnly = (bool) $currentUser;
-        if ($currentUser) {
-            $currentUserObj = $this->userContextService->getCurrentUser();
-            $userId = $currentUserObj ? $currentUserObj->getId() : -1;
+        try {
+            $query = $this->queryBuilder->build($dataConfig, $dataTableId, $viewerId, $languageId, $now);
+            $data = $this->dataRead->rows($query);
+        } catch (DataQueryException) {
+            return [];
         }
 
-        // Build filter based on retrieve type
-        $additionalFilter = '';
-        switch ($retrieve) {
-            case 'first':
-                $additionalFilter = 'ORDER BY record_id ASC LIMIT 1';
-                break;
-            case 'last':
-                $additionalFilter = 'ORDER BY record_id DESC LIMIT 1';
-                break;
-            case 'all':
-                // No additional filter
-                break;
-            case 'all_as_array':
-                // No additional filter, will be handled in post-processing
-                break;
-            case 'JSON':
-                // No additional filter, will be handled in post-processing
-                break;
+        $this->noteTimeRange($dataConfig, $data, $viewerId);
+        $data = $this->withPublicRecordIds($data);
+        $tableName = (string) $dataTable->getName();
+        foreach ($data as $index => $row) {
+            $data[$index] = $this->fileVars->withPublicFileVars($row, $tableName);
         }
-
-        // Combine filters
-        $combinedFilter = trim($filter . ' ' . $additionalFilter);
-
-        // Get data
-        /** @var list<array<string, mixed>> $data */
-        $data = $this->dataRead->getData(
-            $dataTableId,
-            $combinedFilter,
-            $ownEntriesOnly,
-            $userId,
-            false, // dbFirst - we'll handle this ourselves
-            true,  // excludeDeleted
-            $languageId
-        );
 
         // The interpolation `retrieved_data` scope is keyed by the immutable
         // `field_key` (issue #56 v2): authors insert rename-safe
@@ -207,26 +193,81 @@ class SectionDataApplicator
     }
 
     /**
-     * Resolve a data_config filter that may already have been canonicalized by
-     * {@see \App\Service\CMS\Frontend\SectionDataConfigLoader::interpolateDataConfig()} or still carry `{{ }}` tokens.
-     *
-     * @param array<array-key, mixed> $interpolationContext
+     * @param mixed $tableRef
      */
-    private function resolveDataConfigFilter(string $rawFilter, array $interpolationContext): string
+    private function tableOf(mixed $tableRef): ?\App\Entity\DataTable
     {
-        if ($rawFilter === '') {
-            return '';
-        }
-
-        if (!str_contains($rawFilter, '{{')) {
-            if (!$this->dataTableFilterService->isSafeFilterFragment($rawFilter)) {
-                return '';
+        if (is_int($tableRef) || (is_string($tableRef) && $tableRef !== '' && ctype_digit($tableRef))) {
+            $byId = $this->dataService->getDataTableById((int) $tableRef);
+            if ($byId !== null) {
+                return $byId;
             }
-
-            return $this->dataTableFilterService->glueLeadingAnd($rawFilter);
         }
 
-        return $this->dataTableFilterService->prepareFilter($rawFilter, $interpolationContext);
+        return $this->dataService->getDataTableByName($this->asString($tableRef));
+    }
+
+    /**
+     * @param array<array-key, mixed> $context
+     */
+    private function interpolateFilter(mixed $filter, array $context): mixed
+    {
+        if (is_string($filter)) {
+            return $this->interpolationService->interpolate($filter, $context);
+        }
+        if (!is_array($filter)) {
+            return $filter;
+        }
+        $out = [];
+        foreach ($filter as $key => $value) {
+            $out[$key] = $this->interpolateFilter($value, $context);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $dataConfig
+     * @param list<array<string, mixed>> $rows
+     */
+    private function noteTimeRange(array $dataConfig, array $rows, ?int $viewerId): void
+    {
+        $range = $dataConfig['time_range'] ?? null;
+        if (!is_string($range) || $range === '') {
+            return;
+        }
+        $timezone = $this->cmsPreferences->getDefaultTimezoneCode();
+        $seconds = TimeRange::seconds($range);
+        $offset = $this->userClock->offsetSeconds($viewerId);
+        foreach ($rows as $row) {
+            $entryDate = $row['entry_date'] ?? null;
+            if (!is_string($entryDate) || $entryDate === '') {
+                continue;
+            }
+            $dt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $entryDate, new \DateTimeZone($timezone));
+            if ($dt === false) {
+                continue;
+            }
+            $this->clockBoundaries->note($dt->getTimestamp() + $seconds - $offset);
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withPublicRecordIds(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $row) {
+            $publicId = $row['public_id'] ?? null;
+            if (is_string($publicId) && $publicId !== '') {
+                $row['record_id'] = $publicId;
+            }
+            $out[] = $row;
+        }
+
+        return $out;
     }
 
     /**

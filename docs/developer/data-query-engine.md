@@ -3,8 +3,8 @@
 Audience: Backend developers.
 Status: active.
 Applies to: TPF Workbench backend, `App\Service\CMS\DataQuery\*` (migrations `Version20261113104850`, `Version20261113120844` and `Version20261113135247`).
-Last verified: 2026-12-09 (the chain has no language-independent cell: the requested language, the cell without a language, the effective default (`ENGINE_VERSION` 5)); 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; legacy reads in `LegacyDataTableReader`; entry rows in `LoopRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
-Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `LegacyFilterTranslator`, `LegacyDataTableReader`, `DataTableRepository`, `DataService`, `DataReadService`, `FormRecordReader`, `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator`, `DataQueryAggregator`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
+Last verified: 2026-12-16 (`data_config` and the admin grid read through structured `DataQuery`s; the SQL-text translator is gone, D304, D322); 2026-12-09 (the chain has no language-independent cell: the requested language, the cell without a language, the effective default (`ENGINE_VERSION` 5)); 2026-12-08 (`data_config` retrieval is `SectionDataApplicator::fetchData()` after the part 9 split of `SectionUtilityService`; the engine is `DataQueryEngine` (entry points, cache) with `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator` and `DataQueryAggregator`, and `DataService` reads through `DataReadService` and `FormRecordReader`, after the split of both; entry rows in `LoopRowResolver` and the bundle dataset export in `PageBundleDataTables` after the `PageService` / `PageExportImportService` split); 2026-11-26.
+Source of truth: `DataQuery`, `DataQueryEngine`, `AggregateSpec`, `DataFilter`, `DataFilterGroup`, `DataFilterJson`, `DataQueryLimits`, `DataConfigValidator`, `DataConfigQueryBuilder`, `DataTableRepository`, `DataService`, `DataReadService`, `FormRecordReader`, `DataQueryPlanner`, `DataQueryExpressions`, `DataQueryHydrator`, `DataQueryAggregator`, and `tests/Integration/Repository/FormListQueryTest.php`, `tests/Integration/CMS/DataQueryAggregateTest.php`.
 
 One structured reader of the generic data store (`data_tables`, `data_cols`,
 `data_rows`, `data_cells`). Every part of the platform that **reads** records
@@ -72,13 +72,13 @@ and must be chosen on purpose.
 ## Safety
 
 Values are always bound parameters; column names are allowlisted against the
-table's own columns; there is no text path from a request into SQL. The legacy
-SQL fragment authors wrote in `data_config` is read by `LegacyFilterTranslator`
-into the same structured filter (or refused with a message naming the part that
-has no structured form); see [data-table-filter-safety.md](./data-table-filter-safety.md).
-Structured JSON filters (`list_fixed_filter`, `list_controls`) are validated by
-`FormListConfigValidator` when saved or imported and again by `DataFilterJson`
-before planning.
+table's own columns; there is no text path from a request into SQL. A
+`data_config` entry carries a structured `filter` group; `DataConfigValidator`
+checks it on save, import and preview, and `DataFilterJson` parses it before
+planning. See [data-table-filter-safety.md](./data-table-filter-safety.md) and
+[form-lists.md](./form-lists.md). Structured JSON filters (`list_fixed_filter`,
+`list_controls`) are validated by `FormListConfigValidator` when saved or
+imported and again by `DataFilterJson` before planning.
 
 ## Caching
 
@@ -128,27 +128,26 @@ $rows = $engine->aggregate(
 ## Reader inventory
 
 Every place that reads generic-store records, how it reads now, and the test that
-pins it. `LegacyDataTableReader::getDataTableWith*()` and `batchesWith*()` (`App\Service\CMS`,
-called by `DataReadService`; a repository calls no service) are thin
-adapters (legacy fragment → structured query → engine); the three `get_data_table_*`
-stored procedures are no longer called by any code path.
+pins it. `DataReadService::rows` and `run` take a `DataQuery`; complete unfiltered
+wrappers still pass `limit: null`. The three `get_data_table_*` stored procedures
+are no longer called by any code path.
 
 | Reader | Where | Reads through | Notes | Tests |
 | --- | --- | --- | --- | --- |
 | Form lists and data views | `FormListStateService`, `FormListContextResolver`, `FormListQuickActionService`, `FormListHistoryService` | the engine directly | paged, searched, sorted, projected, counted, faceted; owner scope and fixed filter bound every read | `FormListQueryTest`, `FormListStateTest`, `FormListSecurityTest` |
-| Entry lists and records, repeaters | `LoopRowResolver::resolveEntryRows()` | `DataReadService::getData*` → `LegacyDataTableReader` → engine | complete result on purpose (the style has no paging); unchanged semantics | `EntryListHydrationTest`, `EntryRecordHydrationTest`, `FormListQueryTest` (equivalence block) |
-| `data_config` retrieval | `SectionDataApplicator::fetchData()` (two sites; entry point `SectionUtilityService::retrieveData()`) | `DataReadService::getData` | complete result on purpose; filter prepared by `DataTableFilterService` | `FilterSafetyTest` |
-| Form prefill and record edit | `FormRecordReader` (`getFormRecordDataForRecord`, latest-record prefill, all-languages reads) | `DataReadService` → `LegacyDataTableReader` → engine | one record or the latest record | `FormRecordEditModeTest`, `FormRecordBindingTest`, `DataServiceTest` |
-| Update by field match | `DataService::saveData` (match branch) | `DataReadService::getData` | equality predicate built from identifier-checked names | `FilterSafetyTest` |
-| Admin data grid | `AdminDataController::getData` (through `DataBrowserReader::read`) | `DataReadService::getData` / `getDataWithUserGroupFilter` | complete result on purpose (the endpoint has no paging contract); bounded replacement is a finding | `AdminDataControllerTest`, `DataTableRepositoryTest` |
+| Entry lists and records, repeaters | `LoopRowResolver::resolveEntryRows()` | `DataReadService` → engine | complete result on purpose (the style has no paging); unchanged semantics | `EntryListHydrationTest`, `EntryRecordHydrationTest`, `FormListQueryTest` (equivalence block) |
+| `data_config` retrieval | `SectionDataApplicator::fetchData()` | `DataConfigQueryBuilder` → `DataReadService::rows` | `all` / `all_as_array` / `JSON` use the author's `limit` (1 to 1000); `first` / `last` read one row | `DataConfigReadTest`, `FilterSafetyTest` |
+| Form prefill and record edit | `FormRecordReader` (`getFormRecordDataForRecord`, latest-record prefill, all-languages reads) | `DataReadService` → engine | one record or the latest record | `FormRecordEditModeTest`, `FormRecordBindingTest`, `DataServiceTest` |
+| Update by field match | `DataService::saveData` (match branch) | `DataReadService::rows` | equality `DataFilter` nodes from identifier-checked names | `FilterSafetyTest` |
+| Admin data grid | `AdminDataController::getData` (through `DataBrowserReader::read`) | `DataReadService::run` | one page (`page`, `page_size` 1 to 100, `sort`, `direction`, optional `filter`); `withTotal: true` | `AdminDataGridPagingTest`, `AdminDataControllerTest` |
 | Admin data export (one table, selected tables) | `DataTableExportService` | `DataReadService::getDataInBatches*` | batches of 500, written as they arrive (CSV spools rows through a temporary buffer to write its header once), identical output | `DataTableExportTest` |
 | Page-bundle dataset export | `PageBundleDataTables` (called by `PageBundleExporter`) | `DataReadService::getDataInBatches` | batched; identical output | `PageBundleEntryTablePortabilityTest`, `PageBundleEntryRecordLoadRecordFromTest` |
-| Admin filter preview | `DataQueryPreviewService` | `LegacyFilterTranslator` (no read) | reports what the engine would run | `DataQueryPreviewServiceTest`, `DataQueryPreviewSchemaContractTest` |
+| Admin filter preview | `DataQueryPreviewService` | `DataConfigValidator` and `DataConfigQueryBuilder` (no read) | reports what the engine would run | `DataQueryPreviewServiceTest`, `DataQueryPreviewSchemaContractTest` |
 | Single-file delivery, file clean-up | `FormFileUploadService` | one cell by record id and column key; reachability scans after an explicit erasure | not list reads; primary-key lookups and maintenance scans | `FormFileFieldSubmitTest`, `DataRevisionErasureTest` |
 
-The readers that return complete results keep their existing, bounded-by-author
-configuration; moving them to a paged contract changes their observable output and
-is a proposal, not part of this change.
+Entry lists and exports still return complete results on purpose. A
+`data_config` complete retrieve is bounded by the author's `limit`. The admin
+grid pages on the server.
 
 ## Performance
 

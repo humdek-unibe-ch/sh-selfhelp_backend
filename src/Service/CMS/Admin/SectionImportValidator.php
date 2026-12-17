@@ -12,6 +12,8 @@ namespace App\Service\CMS\Admin;
 use App\Exception\ServiceException;
 use App\Service\CMS\Common\StyleNames;
 use App\Service\CMS\DataService;
+use App\Service\CMS\Common\SectionSettings;
+use App\Service\CMS\DataQuery\DataConfigValidator;
 use App\Service\CMS\FormList\FormListConfigValidator;
 use App\Service\Core\BaseService;
 use App\Service\Text\StructureTexts;
@@ -40,6 +42,7 @@ class SectionImportValidator extends BaseService
         private readonly StyleSchemaService $styleSchemaService,
         private readonly SectionTableBindingGuard $tableBindingGuard,
         private readonly FormListConfigValidator $listConfigValidator,
+        private readonly DataConfigValidator $dataConfigValidator,
         private readonly StructureTexts $structureTexts,
         private readonly BundleReferences $references,
         private readonly PageBundleReader $reader,
@@ -284,6 +287,17 @@ class SectionImportValidator extends BaseService
             } catch (ServiceException $e) {
                 $code = $e->getData()['code'] ?? null;
                 $errors[] = $this->problem($propertyPath, is_string($code) ? $code : StructureTexts::INVALID_STRUCTURE, $e->displayText());
+            }
+
+            if ($name === SectionSettings::DATA_CONFIG) {
+                foreach ($this->dataConfigValidator->problems($value) as $dataConfigProblem) {
+                    $suffix = $dataConfigProblem['path'] === '' ? '' : $dataConfigProblem['path'];
+                    $errors[] = $this->problem(
+                        $propertyPath . $suffix,
+                        $dataConfigProblem['code'],
+                        'The data_config of this section cannot be read.',
+                    );
+                }
             }
         }
 

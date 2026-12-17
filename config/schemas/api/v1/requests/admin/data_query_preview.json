@@ -4,28 +4,28 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "table": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "filter": {
+      "type": ["object", "string", "null"]
+    },
+    "time_range": {
+      "type": ["string", "null"]
+    },
+    "sort": {
+      "type": ["array", "null"]
+    },
+    "limit": {
+      "type": "integer"
+    },
+    "current_user": {
+      "type": "boolean"
+    },
     "section_id": {
       "type": "integer",
       "minimum": 1
-    },
-    "data_table": {
-      "type": ["integer", "string"]
-    },
-    "filter": {
-      "type": "string"
-    },
-    "selected_columns": {
-      "type": "string"
-    },
-    "own_entries_only": {
-      "type": "boolean"
-    },
-    "language_id": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "timezone_code": {
-      "type": "string"
     },
     "route_params": {
       "type": "object",
@@ -37,43 +37,6 @@
       "type": "object",
       "additionalProperties": {
         "type": "string"
-      }
-    },
-    "draft": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "data_table": {
-          "type": ["integer", "string"]
-        },
-        "filter": {
-          "type": "string"
-        },
-        "selected_columns": {
-          "type": "string"
-        },
-        "own_entries_only": {
-          "type": "boolean"
-        },
-        "language_id": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "timezone_code": {
-          "type": "string"
-        },
-        "route_params": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "route_requirements": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
       }
     }
   }

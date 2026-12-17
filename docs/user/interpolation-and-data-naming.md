@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: CMS administrators and content editors (non-technical).
 Status: active.
 Applies to: TPF Workbench admin UI (section editor, data config, data browser, mail config).
-Last verified: 2026-07-09.
+Last verified: 2026-12-16 (`data_config` and list filters are structured groups; a SQL-looking filter string is refused on save, D304).
 Source of truth: The live admin UI; developer details in [developer/10-interpolation-system.md](../developer/10-interpolation-system.md).
 
 This guide explains, without any code, how to put **dynamic values** into your
@@ -137,7 +137,7 @@ For **`data-view`** and **`data-view`** sections, which rows appear is **not**
 controlled by Data configuration. Use the **Properties** panel instead:
 
 - **Data table** — which table to load (required for rows to appear).
-- **Filter** — optional SQL constraints on those rows.
+- **Filter** — optional structured constraints on those rows (the list's filter shape).
 - **Own entries only** — whether to hide other users' rows.
 
 Data configuration on the same section is only for **helper scopes** you want to
@@ -145,11 +145,10 @@ reference elsewhere (for example `{{filters.status}}` inside the **Filter**
 field). Putting a table in Data configuration alone will **not** show list cards or
 a detail record. See [forms.md#data-view](../reference/styles/forms.md#data-view).
 
-### The SQL filter box
+### The filter
 
-Advanced users can edit the raw filter directly. The filter box is **locked** by
-default (it is normally produced by the builder). Click **Unlock** to edit it by
-hand; you can use `{{` there too to insert variables.
+The visual builder writes a structured filter group. A string that looks like SQL
+is refused when the section is saved. Filter values may hold `{{` variables.
 
 ---
 

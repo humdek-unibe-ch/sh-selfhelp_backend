@@ -41,8 +41,16 @@ final class DataQueryPreviewSchemaContractTest extends QaWebTestCase
 
         $this->assertEnvelopeSuccess(
             $this->jsonRequest('POST', '/cms-api/v1/admin/data/query-preview', [
-                'data_table' => (int) $table->getId(),
-                'filter' => 'AND record_id = {{route.record_id}}',
+                'table' => (int) $table->getId(),
+                'filter' => [
+                    'mode' => 'and',
+                    'children' => [
+                        ['column' => 'record_id', 'operator' => 'eq', 'value' => '{{route.record_id}}'],
+                    ],
+                ],
+                'limit' => 10,
+                'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+                'current_user' => false,
                 'route_params' => ['record_id' => '7'],
             ], $admin),
         );
@@ -58,12 +66,14 @@ final class DataQueryPreviewSchemaContractTest extends QaWebTestCase
     {
         $admin = $this->loginAsQaAdmin();
 
-        $preview = $this->assertEnvelopeSuccess(
-            $this->jsonRequest('POST', '/cms-api/v1/admin/data/query-preview', [
-                'filter' => 'AND 1=1; DROP TABLE data_rows',
-            ], $admin),
-        );
-        self::assertNotEmpty($preview['errors'] ?? []);
-        self::assertSame('', $preview['prepared_filter'] ?? 'not-empty');
+        $preview = $this->jsonRequest('POST', '/cms-api/v1/admin/data/query-preview', [
+            'table' => 1,
+            'filter' => 'AND 1=1; DROP TABLE data_rows',
+            'limit' => 10,
+            'sort' => [['column' => 'record_id', 'direction' => 'asc']],
+            'current_user' => false,
+        ], $admin);
+        $this->assertEnvelope400($preview);
+        self::assertSame('data_config_filter_text', $preview['error'] ?? null);
     }
 }
