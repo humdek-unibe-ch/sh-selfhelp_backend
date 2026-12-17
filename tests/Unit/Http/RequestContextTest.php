@@ -29,6 +29,8 @@ final class RequestContextTest extends TestCase
         // Request keeps the trusted proxies in a process-wide static.
         $this->trustedProxies = array_values(Request::getTrustedProxies());
         Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
+        // So are the trusted hosts, which a kernel of an earlier test may have set.
+        Request::setTrustedHosts([]);
     }
 
     protected function tearDown(): void
@@ -54,6 +56,7 @@ final class RequestContextTest extends TestCase
         self::assertNull($context->clientAddress());
         self::assertNull($context->userAgent());
         self::assertNull($context->clientType());
+        self::assertNull($context->clientVersion());
         self::assertNull($context->referrerHost());
     }
 
@@ -72,6 +75,7 @@ final class RequestContextTest extends TestCase
                 'REMOTE_ADDR' => '203.0.113.7',
                 'HTTP_USER_AGENT' => 'QaAgent/1.0',
                 'HTTP_X_CLIENT_TYPE' => 'mobile',
+                'HTTP_X_CLIENT_VERSION' => '0.1.0',
                 'HTTP_X_REFERRER_HOST' => 'qa-search.example',
                 'HTTP_HOST' => 'api.tpfwb.test',
             ],
@@ -91,6 +95,7 @@ final class RequestContextTest extends TestCase
         self::assertSame('203.0.113.7', $context->clientAddress());
         self::assertSame('QaAgent/1.0', $context->userAgent());
         self::assertSame('mobile', $context->clientType());
+        self::assertSame('0.1.0', $context->clientVersion());
         self::assertSame('qa-search.example', $context->referrerHost());
     }
 
@@ -101,6 +106,7 @@ final class RequestContextTest extends TestCase
         self::assertTrue($context->hasRequest());
         self::assertNull($context->tokenPayload(), 'The token authenticator never ran.');
         self::assertNull($context->clientType());
+        self::assertNull($context->clientVersion());
         self::assertNull($context->referrerHost());
     }
 

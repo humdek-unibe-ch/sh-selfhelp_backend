@@ -29,6 +29,7 @@ final class PageKindTest extends QaWebTestCase
         'tpfwb-global-css',
         'tpfwb-mail-config',
         'tpfwb-mobile-config',
+        'tpfwb-activity-tracking',
     ];
 
     public function testSettingsAndSystemPagesRefuseDeleteAsAdmin(): void
