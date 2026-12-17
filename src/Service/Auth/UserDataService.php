@@ -18,6 +18,11 @@ use App\Service\CMS\LiveLanguages;
 use App\Service\CMS\UserPermissionService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\UserRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
+use App\Service\Activity\ActivityPolicy;
+use App\Service\Auth\UserContextService;
 use App\Service\Sync\AclStampService;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -40,6 +45,10 @@ class UserDataService
         private readonly AclStampService $aclStamp,
         private readonly LanguageRepository $languageRepository,
         private readonly LiveLanguages $liveLanguages,
+        private readonly RevisionRecorder $recorder,
+        private readonly UserRevisionAdapter $userAdapter,
+        private readonly ActivityPolicy $activityPolicy,
+        private readonly UserContextService $userContext,
     ) {
     }
 
@@ -94,6 +103,9 @@ class UserDataService
         // The stamp is read fresh, never cached: it must equal the X-Acl-Stamp header of this very reply, or a
         // client that compares the two would refetch user data on every response.
         $data['acl_stamp'] = $this->aclStamp->stampFor($user);
+
+        // Per caller and per request: tracking follows the layers of D321 and is off while impersonating.
+        $data['activity'] = $this->activityPolicy->decide($user, $this->userContext->isImpersonating())->toUserData();
 
         return $data;
     }
@@ -250,19 +262,21 @@ class UserDataService
                 throw ServiceException::keyed('invalid_language', 'server.auth.invalid_language', Response::HTTP_BAD_REQUEST);
             }
 
-            // Update user's language
-            $user->setLanguage($language);
-            $this->entityManager->flush();
+            $this->recorder->around($this->userAdapter, (int) $user->getId(), new RevisionWrite(), function () use ($user, $language): void {
+                // Update user's language
+                $user->setLanguage($language);
+                $this->entityManager->flush();
 
-            // Log the transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'user',
-                $user->getId(),
-                $user,
-                'User language updated to: ' . $language->getLanguage() . ' (' . $language->getLocale() . ')'
-            );
+                // Log the transaction
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'user',
+                    $user->getId(),
+                    $user,
+                    'User language updated to: ' . $language->getLanguage() . ' (' . $language->getLocale() . ')'
+                );
+            });
 
             $this->entityManager->commit();
 

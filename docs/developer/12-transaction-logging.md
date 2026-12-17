@@ -3,12 +3,14 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-08.
+Last verified: 2026-12-17 (`POST /activity/events` stores no request body; D323); 2026-12-16 (`transactions` is the one operations log; request-log retention, masking of `service_account`, and the `token` path segment; D317, D323); 2026-12-14 (PHP 8.5 / Node 26 pins, task `2026-12-14-runtime-and-brand` P2); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
 
 The TPF Workbench Symfony Backend implements comprehensive transaction logging to track all create, update, and delete operations throughout the application. This provides a complete audit trail of changes made to the system, enhancing security, accountability, and debugging capabilities.
+
+`transactions` is the one operations log. `plugin_operations`, trigger logs and runner runs stay the state of their own operation. History of CMS values is the revision journal ([record-history.md](./record-history.md)), not this table.
 
 ## Transaction Logging Architecture
 
@@ -365,8 +367,14 @@ When a user is cleaned or deleted, their transaction rows stay with `id_users` s
 ### Data Sensitivity
 - **Sensitive Data**: Passwords and tokens are never logged
 - **PII Protection**: Personal information is logged only when necessary
-- **Data Retention**: Consider implementing log retention policies
+- **Data Retention**: The request log is kept for `request_log_retention_days` (default 90; `0` keeps every row). The core job `retention_cleanup` runs daily at 02:30 UTC and deletes older `api_request_logs` rows.
 - **Access Control**: Transaction logs are only accessible to admin users
+
+### The request log
+
+`api_request_logs` is an operations and debugging log. It is not research activity (that is `activity_events`, D323). It may still hold copies of what an admin read (the activity list, a timeline, the data grid, each up to the 10,000 characters it keeps of a response). Activity retention does not remove those copies; only request-log retention does.
+
+`ApiRequestLoggerService::maskSecrets()` hides the exact key `service_account`. The stored `path` replaces the value of a route parameter named `token` with `********` (`/cms-api/v1/validate/********`). Routes in `BODY_NOT_LOGGED_ROUTES` (`POST /activity/events`, route names `activity_events_ingest` and `activity_events_ingest_v1`) store `request_params` as `{"omitted": true}`. A throwing request is logged once.
 
 ### Log Sanitization
 ```php
