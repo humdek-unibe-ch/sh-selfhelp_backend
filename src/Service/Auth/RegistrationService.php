@@ -19,10 +19,15 @@ use App\Plugin\Event\Domain\UserCreatedEvent;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Core\TransactionService;
 use App\Service\Membership\MembershipRecorder;
+use App\Service\Revision\Kind\RegistrationCodeRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -62,6 +67,9 @@ class RegistrationService extends BaseService
         private readonly RegistrationCodeService $registrationCodeService,
         private readonly PluginDomainEventDispatcher $pluginEvents,
         private readonly MembershipRecorder $membership,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly RegistrationCodeRevisionAdapter $registrationCodeAdapter,
     ) {
     }
 
@@ -123,7 +131,7 @@ class RegistrationService extends BaseService
                 $groups = $sectionGroups;
             }
 
-            $user = new User();
+            $user = new User(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), PublicId::generate());
             $user->setEmail($email);
 
             // The column has no database default: the type is always set by code.
@@ -145,20 +153,25 @@ class RegistrationService extends BaseService
                 registration: true,
             );
 
-            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
 
             // Link + consume the code only now that the user has an ID. The
             // owning side (ValidationCode.user) writes validation_codes.id_users.
+            $generated = null;
             if ($vc !== null) {
-                // Closed mode: consume the code the visitor supplied.
-                $vc->setConsumed($now);
-                $vc->setUser($user);
+                $itemId = RegistrationCodeRevisionAdapter::itemId((string) $vc->getCode());
+                $this->recorder->around($this->registrationCodeAdapter, $itemId, new RevisionWrite(), function () use ($vc, $now, $user): void {
+                    // Closed mode: consume the code the visitor supplied.
+                    $vc->setConsumed($now);
+                    $vc->setUser($user);
+                    $this->entityManager->flush();
+                });
             } else {
                 // Open mode: mint a fresh, already-consumed code so every
                 // self-registered account still owns a unique historical code
                 // (surfaced as a used code in the admin registration-code list).
                 // It carries every section group, mirroring a multi-group code.
-                $generated = new ValidationCode();
+                $generated = new ValidationCode($now);
                 $generated->setCode($this->registrationCodeService->generateUnique());
                 $generated->setUser($user);
                 $generated->setConsumed($now);
@@ -172,6 +185,10 @@ class RegistrationService extends BaseService
             }
 
             $this->entityManager->flush();
+            if ($generated !== null) {
+                $scope = $this->recorder->begin($this->registrationCodeAdapter, RegistrationCodeRevisionAdapter::itemId((string) $generated->getCode()), []);
+                $this->recorder->finish($scope, new RevisionWrite(operation: LookupService::DATA_REVISION_OPERATIONS_CREATE));
+            }
 
             $validationResult = $this->userValidationService->setupUserValidation($user);
             if (!($validationResult['success'] ?? false)) {

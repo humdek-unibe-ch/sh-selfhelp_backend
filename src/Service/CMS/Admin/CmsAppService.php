@@ -18,9 +18,15 @@ use App\Repository\PageRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
-use App\Util\DeletedFilter;
 use App\Service\Core\DeletedMarker;
+use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\CmsAppRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
+use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -39,6 +45,10 @@ final class CmsAppService extends BaseService
         private readonly CacheService $cache,
         private readonly DeletedMarker $deletedMarker,
         private readonly UserContextService $userContext,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly CmsAppRevisionAdapter $cmsAppAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -83,6 +93,21 @@ final class CmsAppService extends BaseService
     }
 
     /**
+     * History of one CMS app, including an app marked deleted.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(int $id, int $page = 1, int $pageSize = 20): array
+    {
+        $app = $this->cmsAppRepository->find($id);
+        if (!$app instanceof CmsApp) {
+            $this->throwNotFound(sprintf('CMS app %d not found.', $id));
+        }
+
+        return $this->revisionHistory->page(CmsAppRevisionAdapter::KIND, $id, $page, $pageSize);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function createApp(string $name, string $slug, ?string $description = null): array
@@ -98,13 +123,16 @@ final class CmsAppService extends BaseService
             $this->throwBadRequest('name is required.');
         }
 
-        $app = new CmsApp();
+        $app = new CmsApp(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $app->setName($name);
         $app->setSlug($slug);
         $app->setDescription($description !== null && trim($description) !== '' ? trim($description) : null);
 
         $this->entityManager->persist($app);
         $this->entityManager->flush();
+
+        $scope = $this->recorder->begin($this->cmsAppAdapter, (int) $app->getId(), []);
+        $this->recorder->finish($scope, new RevisionWrite(operation: LookupService::DATA_REVISION_OPERATIONS_CREATE));
 
         return $this->detail($app);
     }
@@ -117,37 +145,39 @@ final class CmsAppService extends BaseService
     {
         $app = $this->requireApp($id);
 
-        if (array_key_exists('name', $input)) {
-            $name = trim($this->asString($input['name']));
-            if ($name === '') {
-                $this->throwBadRequest('name cannot be empty.');
+        $this->recorder->around($this->cmsAppAdapter, $id, new RevisionWrite(), function () use ($app, $input): void {
+            if (array_key_exists('name', $input)) {
+                $name = trim($this->asString($input['name']));
+                if ($name === '') {
+                    $this->throwBadRequest('name cannot be empty.');
+                }
+                $app->setName($name);
             }
-            $app->setName($name);
-        }
 
-        if (array_key_exists('slug', $input)) {
-            $slug = strtolower(trim($this->asString($input['slug'])));
-            $this->assertValidSlug($slug);
-            $existing = $this->cmsAppRepository->findOneBySlug($slug);
-            if ($existing !== null && $existing->getId() !== $app->getId()) {
-                $this->throwConflict(sprintf('A CMS app with slug "%s" already exists.', $slug));
+            if (array_key_exists('slug', $input)) {
+                $slug = strtolower(trim($this->asString($input['slug'])));
+                $this->assertValidSlug($slug);
+                $existing = $this->cmsAppRepository->findOneBySlug($slug);
+                if ($existing !== null && $existing->getId() !== $app->getId()) {
+                    $this->throwConflict(sprintf('A CMS app with slug "%s" already exists.', $slug));
+                }
+                $app->setSlug($slug);
             }
-            $app->setSlug($slug);
-        }
 
-        if (array_key_exists('description', $input)) {
-            $description = $input['description'];
-            if ($description === null) {
-                $app->setDescription(null);
-            } else {
-                $trimmed = trim($this->asString($description));
-                $app->setDescription($trimmed !== '' ? $trimmed : null);
+            if (array_key_exists('description', $input)) {
+                $description = $input['description'];
+                if ($description === null) {
+                    $app->setDescription(null);
+                } else {
+                    $trimmed = trim($this->asString($description));
+                    $app->setDescription($trimmed !== '' ? $trimmed : null);
+                }
             }
-        }
 
-        // Never trust client hub FKs — ignored if present.
-        $app->touchUpdatedAt();
-        $this->entityManager->flush();
+            // Never trust client hub FKs — ignored if present.
+            $app->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
+            $this->entityManager->flush();
+        });
 
         return $this->detail($app);
     }
@@ -162,9 +192,14 @@ final class CmsAppService extends BaseService
     {
         $app = $this->requireApp($id);
 
-        $this->deletedMarker->mark('cms_apps', (int) $app->getId(), $this->userContext->getCurrentUser()?->getId());
-        $this->entityManager->refresh($app);
-        $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+        $this->recorder->around($this->cmsAppAdapter, $id, new RevisionWrite(
+            operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+            force: true,
+        ), function () use ($app): void {
+            $this->deletedMarker->mark('cms_apps', (int) $app->getId(), $this->userContext->getCurrentUser()?->getId());
+            $this->entityManager->refresh($app);
+            $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+        });
     }
 
     /**
@@ -187,9 +222,14 @@ final class CmsAppService extends BaseService
             throw new NameTakenException('cms app', $slug);
         }
 
-        $this->deletedMarker->restore('cms_apps', $id);
-        $this->entityManager->refresh($app);
-        $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+        $this->recorder->around($this->cmsAppAdapter, $id, new RevisionWrite(
+            operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+            force: true,
+        ), function () use ($app, $id): void {
+            $this->deletedMarker->restore('cms_apps', $id);
+            $this->entityManager->refresh($app);
+            $this->invalidatePageListCachesForMembershipChange($this->assignedPageIds($app));
+        });
 
         return $this->detail($app);
     }
@@ -230,11 +270,13 @@ final class CmsAppService extends BaseService
 
         $this->assertPrimaryRoleAvailable($app, $role, $page->getId());
 
-        $page->setCmsApp($app);
-        $page->setCmsAppRole($role);
-        $this->entityManager->flush();
-        $this->hubSyncService->sync($app);
-        $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        $this->recorder->around($this->cmsAppAdapter, $appId, new RevisionWrite(), function () use ($app, $page, $role): void {
+            $page->setCmsApp($app);
+            $page->setCmsAppRole($role);
+            $this->entityManager->flush();
+            $this->hubSyncService->sync($app);
+            $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        });
 
         return $this->detail($app);
     }
@@ -254,10 +296,12 @@ final class CmsAppService extends BaseService
 
         $this->assertPrimaryRoleAvailable($app, $role, $page->getId());
 
-        $page->setCmsAppRole($role);
-        $this->entityManager->flush();
-        $this->hubSyncService->sync($app);
-        $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        $this->recorder->around($this->cmsAppAdapter, $appId, new RevisionWrite(), function () use ($app, $page, $role): void {
+            $page->setCmsAppRole($role);
+            $this->entityManager->flush();
+            $this->hubSyncService->sync($app);
+            $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        });
 
         return $this->detail($app);
     }
@@ -274,11 +318,13 @@ final class CmsAppService extends BaseService
             $this->throwBadRequest(sprintf('Page %d is not assigned to CMS app %d.', $pageId, $appId));
         }
 
-        $page->setCmsApp(null);
-        $page->setCmsAppRole(null);
-        $this->entityManager->flush();
-        $this->hubSyncService->sync($app);
-        $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        $this->recorder->around($this->cmsAppAdapter, $appId, new RevisionWrite(), function () use ($app, $page): void {
+            $page->setCmsApp(null);
+            $page->setCmsAppRole(null);
+            $this->entityManager->flush();
+            $this->hubSyncService->sync($app);
+            $this->invalidatePageListCachesForMembershipChange([(int) $page->getId()]);
+        });
 
         return $this->detail($app);
     }
@@ -291,8 +337,10 @@ final class CmsAppService extends BaseService
         if ($formerApp instanceof CmsApp && $formerApp->getId() !== null) {
             // Re-fetch in case the entity was detached.
             $app = $this->cmsAppRepository->find($formerApp->getId());
-            if ($app instanceof CmsApp) {
-                $this->hubSyncService->sync($app);
+            if ($app instanceof CmsApp && $app->getId() !== null) {
+                $this->recorder->around($this->cmsAppAdapter, (int) $app->getId(), new RevisionWrite(), function () use ($app): void {
+                    $this->hubSyncService->sync($app);
+                });
             }
         }
     }

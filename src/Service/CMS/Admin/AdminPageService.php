@@ -24,12 +24,14 @@ use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Revision\Kind\PageAccessRevisionAdapter;
+use App\Service\Revision\Kind\SettingsPageRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
 use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\DataAccessSecurityService;
 use App\Service\Sync\ChangeNoticeService;
 use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -72,6 +74,7 @@ class AdminPageService extends BaseService
         private readonly RevisionHistoryService $revisionHistory,
         private readonly AdminPageWriter $writer,
         private readonly AdminPageLister $lister,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -282,7 +285,7 @@ class AdminPageService extends BaseService
             $pageIdForLog = (int) $page->getId();
 
             $currentUser = $this->userContextAwareService->getCurrentUser();
-            $page->markDeleted($currentUser !== null ? $this->entityManager->getReference(\App\Entity\User::class, (int) $currentUser->getId()) : null);
+            $page->markDeleted(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), $currentUser !== null ? $this->entityManager->getReference(\App\Entity\User::class, (int) $currentUser->getId()) : null);
             $this->entityManager->flush();
 
             if ($formerCmsApp !== null && $formerCmsApp->getId() !== null) {
@@ -326,6 +329,22 @@ class AdminPageService extends BaseService
         $this->userContextAwareService->checkAdminAccessById($pageId, 'select');
 
         return $this->revisionHistory->page(PageAccessRevisionAdapter::KIND, $pageId, $page, $pageSize);
+    }
+
+    /**
+     * History of a settings page's fields. 404 when the page is missing or is not of kind settings.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getSettingsHistory(int $pageId, int $page = 1, int $pageSize = 20): array
+    {
+        $this->userContextAwareService->checkAdminAccessById($pageId, 'select');
+        $found = $this->pageRepository->find($pageId);
+        if (!$found instanceof Page || !$found->isSettings()) {
+            $this->throwNotFound('Page not found');
+        }
+
+        return $this->revisionHistory->page(SettingsPageRevisionAdapter::KIND, $pageId, $page, $pageSize);
     }
 
     /**

@@ -24,6 +24,9 @@ use App\Repository\Plugin\PluginSettingRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\PluginSettingsRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
 use App\Tests\Support\Plugin\QaItemPluginFixture;
 use App\Tests\Support\Plugin\QaPlatformPluginFixture;
 use App\Tests\Support\Plugin\ReloadsApiRoutes;
@@ -208,6 +211,10 @@ final class PluginSettingsControllerTest extends QaWebTestCase
             $this->em,
             $this->service(TransactionService::class),
             $this->service(UserContextService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(PluginSettingsRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
         );
 
         $service->update(self::PLUGIN, ['label' => 'first', 'api_key' => self::SECRET]);
@@ -705,7 +712,7 @@ final class PluginSettingsControllerTest extends QaWebTestCase
      */
     private function insertPluginRow(): void
     {
-        $plugin = new Plugin(self::PLUGIN, 'QA platform plugin', '1.0.0', '0.2.0');
+        $plugin = new Plugin(self::PLUGIN, 'QA platform plugin', '1.0.0', '0.2.0', new \DateTimeImmutable('now'));
         $plugin->setEnabled(true);
         $plugin->setManifestJson(QaPlatformPluginFixture::manifestData());
         $this->em->persist($plugin);

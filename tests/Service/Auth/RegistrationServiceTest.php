@@ -323,7 +323,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
 
     private function seedCode(string $code, ?Group $group, bool $consumed = false): string
     {
-        $entity = new ValidationCode();
+        $entity = new ValidationCode(new \DateTimeImmutable('now'));
         $entity->setCode($code);
         if ($consumed) {
             $entity->setConsumed(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
@@ -347,7 +347,7 @@ final class RegistrationServiceTest extends QaKernelTestCase
      */
     private function seedCodeWithGroups(string $code, Group ...$groups): string
     {
-        $entity = new ValidationCode();
+        $entity = new ValidationCode(new \DateTimeImmutable('now'));
         $entity->setCode($code);
         $this->em->persist($entity);
 

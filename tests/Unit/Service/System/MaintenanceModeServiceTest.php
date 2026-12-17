@@ -16,12 +16,11 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 
 /**
- * Unit coverage for the persistent maintenance-mode switch (MEDIUM 4).
+ * Unit coverage for the persistent maintenance-mode switch.
  *
  * Asserts the observable contract: the file-backed toggle survives across
- * service instances, the env hard switch forces it on and cannot be cleared by
- * disable(), the state carries the operator note + audit fields, and a corrupt
- * state file still reports enabled with empty fields (never throws).
+ * service instances, the state carries the operator note + audit fields, and a
+ * corrupt state file still reports enabled with empty fields (never throws).
  */
 final class MaintenanceModeServiceTest extends TestCase
 {
@@ -42,58 +41,48 @@ final class MaintenanceModeServiceTest extends TestCase
         @rmdir($this->projectDir);
     }
 
-    public function testDefaultsToDisabledWhenNoFileAndNoEnv(): void
+    private function service(?CacheService $cache = null): MaintenanceModeService
     {
-        $service = new MaintenanceModeService($this->projectDir, false);
+        return new MaintenanceModeService($this->projectDir, new \Symfony\Component\Clock\NativeClock(), $cache);
+    }
+
+    public function testDefaultsToDisabledWhenNoFile(): void
+    {
+        $service = $this->service();
 
         self::assertFalse($service->isEnabled());
-        self::assertFalse($service->isForcedByEnv());
         $state = $service->getState();
         self::assertFalse($state['enabled']);
         self::assertSame('', $state['message']);
         self::assertSame('', $state['since']);
         self::assertSame('', $state['updated_by']);
+        self::assertSame(['enabled', 'message', 'since', 'updated_by'], array_keys($state));
     }
 
     public function testEnablePersistsAcrossInstances(): void
     {
-        (new MaintenanceModeService($this->projectDir, false))->enable('Upgrading to 8.1.0', 'user:42');
+        $this->service()->enable('Upgrading to 8.1.0', 'user:42');
 
-        // A fresh instance (simulating a later request/restart) sees the state.
-        $reloaded = new MaintenanceModeService($this->projectDir, false);
+        $reloaded = $this->service();
         self::assertTrue($reloaded->isEnabled());
 
         $state = $reloaded->getState();
         self::assertTrue($state['enabled']);
-        self::assertFalse($state['forced_by_env']);
         self::assertSame('Upgrading to 8.1.0', $state['message']);
         self::assertSame('user:42', $state['updated_by']);
         self::assertNotSame('', $state['since']);
+        self::assertSame(['enabled', 'message', 'since', 'updated_by'], array_keys($state));
     }
 
     public function testDisableRemovesFileBackedState(): void
     {
-        $service = new MaintenanceModeService($this->projectDir, false);
+        $service = $this->service();
         $service->enable('msg', 'user:1');
         self::assertTrue($service->isEnabled());
 
         $state = $service->disable();
         self::assertFalse($state['enabled']);
-        self::assertFalse((new MaintenanceModeService($this->projectDir, false))->isEnabled());
-    }
-
-    public function testEnvForcedIsEnabledAndNotClearableByDisable(): void
-    {
-        $service = new MaintenanceModeService($this->projectDir, true);
-
-        self::assertTrue($service->isEnabled());
-        self::assertTrue($service->isForcedByEnv());
-
-        // disable() removes any file but the env switch keeps it on.
-        $state = $service->disable();
-        self::assertTrue($state['enabled']);
-        self::assertTrue($state['forced_by_env']);
-        self::assertSame('server-config', $state['updated_by']);
+        self::assertFalse($this->service()->isEnabled());
     }
 
     public function testCorruptStateFileReportsEnabledWithEmptyFields(): void
@@ -102,7 +91,7 @@ final class MaintenanceModeServiceTest extends TestCase
         @mkdir(dirname($lock), 0o775, true);
         file_put_contents($lock, 'this is not json{');
 
-        $service = new MaintenanceModeService($this->projectDir, false);
+        $service = $this->service();
         self::assertTrue($service->isEnabled(), 'A present (even corrupt) lock file means maintenance is on.');
         $state = $service->getState();
         self::assertTrue($state['enabled']);
@@ -119,7 +108,7 @@ final class MaintenanceModeServiceTest extends TestCase
         $cache = new CacheService(new TagAwareAdapter(new ArrayAdapter()));
         $this->seedRenderedCaches($cache);
 
-        (new MaintenanceModeService($this->projectDir, false, $cache))->enable('Upgrading to 8.1.0', 'user:42');
+        $this->service($cache)->enable('Upgrading to 8.1.0', 'user:42');
 
         self::assertSame('FRESH', $cache->withCategory(CacheService::CATEGORY_PAGES)->getList('maint_probe', fn() => 'FRESH'));
         self::assertSame('FRESH', $cache->withCategory(CacheService::CATEGORY_SECTIONS)->getList('maint_probe', fn() => 'FRESH'));
@@ -132,7 +121,7 @@ final class MaintenanceModeServiceTest extends TestCase
     public function testDisableInvalidatesRenderedPageAndSectionCaches(): void
     {
         $cache = new CacheService(new TagAwareAdapter(new ArrayAdapter()));
-        $service = new MaintenanceModeService($this->projectDir, false, $cache);
+        $service = $this->service($cache);
         $service->enable('msg', 'user:1');
         $this->seedRenderedCaches($cache);
 

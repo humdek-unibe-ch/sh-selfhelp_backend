@@ -51,8 +51,9 @@ final class PluginLockFileLifecycleTest extends TestCase
         $this->fs = new Filesystem();
         $this->projectDir = sys_get_temp_dir() . '/tpfwb-lockfile-' . bin2hex(random_bytes(4));
         $this->fs->mkdir($this->projectDir);
-        $this->writer = new PluginLockFileWriter($this->projectDir);
-        $this->reader = new PluginLockFileReader($this->projectDir);
+        $clock = new \Symfony\Component\Clock\NativeClock();
+        $this->writer = new PluginLockFileWriter($this->projectDir, $clock);
+        $this->reader = new PluginLockFileReader($this->projectDir, $clock);
     }
 
     protected function tearDown(): void

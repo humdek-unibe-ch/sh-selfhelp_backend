@@ -23,6 +23,9 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UnfinishedJobService;
+use App\Service\Revision\Kind\SchedulerSettingsRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
 use App\Service\Sync\ChangeNotifier;
 use App\Tests\Support\MercureTestRecorder;
 use Psr\Log\LoggerInterface;
@@ -67,24 +70,23 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         );
     }
 
-    public function testIntervalNotElapsedSkips(): void
+    public function testATickAlwaysRunsAfterAFinishedRun(): void
     {
-        // A forced run finishes "now", so a default 60s interval has not elapsed.
         $this->runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
-        $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_interval');
+        $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_tick');
 
         $result = $this->runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER);
 
-        self::assertSame(ScheduledJobRunnerRun::STATUS_SKIPPED_INTERVAL, $result->status);
+        self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $result->status);
         $this->em->refresh($job);
         self::assertSame(
-            LookupService::SCHEDULED_JOBS_STATUS_QUEUED,
+            LookupService::SCHEDULED_JOBS_STATUS_DONE,
             $job->getStatus()->getLookupCode(),
-            'A tick within the interval window must not execute due jobs.'
+            'A tick always runs; there is no interval gate (D316).'
         );
     }
 
-    public function testForceBypassesIntervalAndExecutes(): void
+    public function testForceBypassesTheEnabledFlagAndExecutes(): void
     {
         $this->runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
         $job = $this->jobs->createDueQueuedEmailJob($this->qaUser(), 'qa_runner_force');
@@ -92,7 +94,7 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         $result = $this->runner->runDueJobs(ScheduledJobRunnerRun::TRIGGER_SCHEDULER, null, true);
 
         self::assertSame(ScheduledJobRunnerRun::STATUS_SUCCEEDED, $result->status);
-        self::assertGreaterThanOrEqual(1, $result->doneCount, 'Force must execute the due job despite the interval.');
+        self::assertGreaterThanOrEqual(1, $result->doneCount, 'Force must execute the due job.');
         $this->em->refresh($job);
         self::assertSame(LookupService::SCHEDULED_JOBS_STATUS_DONE, $job->getStatus()->getLookupCode());
     }
@@ -125,9 +127,9 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
         // Reproduce the controller's detached current user.
         $this->em->detach($user);
 
-        $updated = $this->runner->updateSettings(['enabled' => true, 'interval_seconds' => 90], $user);
+        $updated = $this->runner->updateSettings(['enabled' => true, 'lock_ttl_seconds' => 90], $user);
         self::assertTrue($updated->isEnabled());
-        self::assertSame(90, $updated->getIntervalSeconds());
+        self::assertSame(90, $updated->getLockTtlSeconds());
         self::assertSame((int) $user->getId(), $updated->getUpdatedBy()?->getId());
 
         // The disable path delegates to updateSettings() with the same detached
@@ -290,6 +292,10 @@ final class ScheduledJobRunnerServiceTest extends QaKernelTestCase
             $this->service(LockFactory::class),
             $this->service(LoggerInterface::class),
             $notifier,
+            $this->service(\Psr\Clock\ClockInterface::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(SchedulerSettingsRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
         );
     }
 

@@ -8,10 +8,12 @@
 
 namespace App\Controller\Api\V1\Admin;
 
+use App\Service\Cache\ApiRouteCacheRefresh;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Cache\Core\CacheStatsService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Controller\Trait\RequestValidatorTrait;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,8 +35,10 @@ class AdminCacheController extends AbstractController
     public function __construct(
         private CacheService $cacheService,
         private CacheStatsService $statsService,
+        private ApiRouteCacheRefresh $apiRouteCacheRefresh,
         private ApiResponseFormatter $responseFormatter,
         private LoggerInterface $logger,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -82,7 +86,7 @@ class AdminCacheController extends AbstractController
             $this->statsService->resetStats();
 
             return $this->responseFormatter->formatSuccess(
-                ['cleared' => true, 'timestamp' => date('c')],
+                ['cleared' => true, 'timestamp' => $this->clock->now()->format('c')],
                 null,
                 Response::HTTP_OK
             );
@@ -131,7 +135,7 @@ class AdminCacheController extends AbstractController
                 [
                     'category' => $category,
                     'cleared' => true,
-                    'timestamp' => date('c')
+                    'timestamp' => $this->clock->now()->format('c')
                 ],
                 null,
                 Response::HTTP_OK
@@ -178,7 +182,7 @@ class AdminCacheController extends AbstractController
                 [
                     'user_id' => $userId,
                     'cleared' => true,
-                    'timestamp' => date('c')
+                    'timestamp' => $this->clock->now()->format('c')
                 ],
                 null,
                 Response::HTTP_OK
@@ -202,14 +206,14 @@ class AdminCacheController extends AbstractController
     public function clearApiRoutesCache(Request $request): Response
     {
         try {
-            $this->cacheService->withCategory(CacheService::CATEGORY_API_ROUTES)->invalidateCategory();
+            $this->apiRouteCacheRefresh->clear();
 
             return $this->responseFormatter->formatSuccess(
                 [
                     'cleared' => true,
                     'cache_type' => 'api_routes',
                     'message' => 'API routes cache cleared successfully',
-                    'timestamp' => date('c')
+                    'timestamp' => $this->clock->now()->format('c')
                 ],
                 null,
                 Response::HTTP_OK
@@ -262,7 +266,7 @@ class AdminCacheController extends AbstractController
             $this->statsService->resetStats();
 
             return $this->responseFormatter->formatSuccess(
-                ['reset' => true, 'timestamp' => date('c')],
+                ['reset' => true, 'timestamp' => $this->clock->now()->format('c')],
                 null,
                 Response::HTTP_OK
             );

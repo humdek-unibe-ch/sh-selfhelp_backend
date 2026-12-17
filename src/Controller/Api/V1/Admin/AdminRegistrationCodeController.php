@@ -14,6 +14,7 @@ use App\Exception\RequestValidationException;
 use App\Service\Auth\RegistrationCodeService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +29,7 @@ class AdminRegistrationCodeController extends AbstractController
         private readonly RegistrationCodeService $registrationCodeService,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -81,7 +83,7 @@ class AdminRegistrationCodeController extends AbstractController
         ];
 
         $rows     = $this->registrationCodeService->export($filters);
-        $filename = 'registration_codes_' . (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Ymd_His') . '.csv';
+        $filename = 'registration_codes_' . \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Ymd_His') . '.csv';
 
         $response = new StreamedResponse(function () use ($rows): void {
             $out = fopen('php://output', 'w');
@@ -111,6 +113,25 @@ class AdminRegistrationCodeController extends AbstractController
         $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
 
         return $response;
+    }
+
+    /**
+     * @route GET /admin/registration-codes/{id}/history
+     */
+    public function getCodeHistory(Request $request, string $id): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->registrationCodeService->getHistory(
+                    $id,
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
     }
 
     /**

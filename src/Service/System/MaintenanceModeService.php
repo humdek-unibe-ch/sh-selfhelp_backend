@@ -11,18 +11,14 @@ declare(strict_types=1);
 namespace App\Service\System;
 
 use App\Service\Cache\Core\CacheService;
+use Psr\Clock\ClockInterface;
 
 /**
  * Persistent, admin-toggleable maintenance-mode switch for the CURRENT instance.
  *
- * Two layers, OR-combined:
- *   - an env hard switch (`TPFWB_MAINTENANCE_MODE=true`) the TPF Workbench Manager
- *     can inject per instance. This FORCES maintenance on and cannot be cleared
- *     from the web — the API reports it as `forced_by_env` so the UI disables the
- *     toggle and tells the operator to clear it in the instance `.env`;
- *   - a persistent state file `var/maintenance_mode.lock` (small JSON) that the
- *     admin API toggles. It survives restarts without editing `.env` (the same
- *     pattern {@see \App\Plugin\Lifecycle\PluginSafeMode} uses for safe mode).
+ * Maintenance is the lock file `var/maintenance_mode.lock` (small JSON) that the
+ * admin API and `tpfwb:maintenance` toggle. It survives restarts and works
+ * while the database is down. There is no env switch (D316).
  *
  * The state carries an operator-facing message plus audit fields (who/when). It
  * NEVER contains secrets — only a human note and the acting user id.
@@ -39,45 +35,31 @@ class MaintenanceModeService
 {
     public function __construct(
         private readonly string $projectDir,
-        private readonly bool $envForced,
+        private readonly ClockInterface $clock,
         private readonly ?CacheService $cache = null,
     ) {
     }
 
-    /** Whether maintenance mode is currently active (env hard switch OR the file). */
+    /** Whether maintenance mode is currently active (the lock file is present). */
     public function isEnabled(): bool
     {
-        return $this->envForced || is_file($this->statePath());
-    }
-
-    /** Whether the env hard switch is forcing maintenance on (not web-clearable). */
-    public function isForcedByEnv(): bool
-    {
-        return $this->envForced;
+        return is_file($this->statePath());
     }
 
     /**
-     * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string}
+     * @return array{enabled: bool, message: string, since: string, updated_by: string}
      */
     public function getState(): array
     {
         $file = $this->readStateFile();
-        $enabled = $this->envForced || $file !== null;
+        $enabled = $file !== null;
 
         $message = is_array($file) && isset($file['message']) && is_string($file['message']) ? $file['message'] : '';
         $since = is_array($file) && isset($file['since']) && is_string($file['since']) ? $file['since'] : '';
         $updatedBy = is_array($file) && isset($file['updated_by']) && is_string($file['updated_by']) ? $file['updated_by'] : '';
 
-        if ($message === '' && $this->envForced) {
-            $message = 'Maintenance mode is enforced by server configuration (TPFWB_MAINTENANCE_MODE).';
-        }
-        if ($updatedBy === '' && $this->envForced) {
-            $updatedBy = 'server-config';
-        }
-
         return [
             'enabled' => $enabled,
-            'forced_by_env' => $this->envForced,
             'message' => $message,
             'since' => $since,
             'updated_by' => $updatedBy,
@@ -85,11 +67,9 @@ class MaintenanceModeService
     }
 
     /**
-     * Turn maintenance mode on (writes the state file). No-op semantics when the
-     * env hard switch is already forcing it on: the file is still written so the
-     * operator note/audit fields are recorded, but `forced_by_env` stays true.
+     * Turn maintenance mode on (writes the state file).
      *
-     * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string}
+     * @return array{enabled: bool, message: string, since: string, updated_by: string}
      */
     public function enable(string $message, string $actor): array
     {
@@ -98,7 +78,7 @@ class MaintenanceModeService
 
         $payload = [
             'message' => $message,
-            'since' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM),
+            'since' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
             'updated_by' => $actor,
         ];
         file_put_contents($path, json_encode($payload, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n");
@@ -108,11 +88,9 @@ class MaintenanceModeService
     }
 
     /**
-     * Turn maintenance mode off (removes the state file). If the env hard switch
-     * is set, the instance STAYS in maintenance and the returned state reflects
-     * that (`enabled` + `forced_by_env` remain true).
+     * Turn maintenance mode off (removes the state file).
      *
-     * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string}
+     * @return array{enabled: bool, message: string, since: string, updated_by: string}
      */
     public function disable(): array
     {

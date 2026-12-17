@@ -58,7 +58,7 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
 
     public function testSurfacesTheOperatorNoteWhenMaintenanceIsOn(): void
     {
-        $maintenance = new MaintenanceModeService($this->projectDir, false);
+        $maintenance = new MaintenanceModeService($this->projectDir, new \Symfony\Component\Clock\NativeClock());
         $maintenance->enable('Back online at 14:00 UTC.', 'qa.admin@tpfwb.test');
 
         $variables = $this->makeResolver($maintenance)->getAllVariables(null, 1, false);
@@ -68,7 +68,7 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
 
     public function testFallsBackToTheDefaultMessageWhenNoNoteIsSet(): void
     {
-        $maintenance = new MaintenanceModeService($this->projectDir, false);
+        $maintenance = new MaintenanceModeService($this->projectDir, new \Symfony\Component\Clock\NativeClock());
 
         $variables = $this->makeResolver($maintenance)->getAllVariables(null, 1, false);
 
@@ -93,6 +93,10 @@ final class VariableResolverMaintenanceMessageTest extends TestCase
             $this->createStub(GlobalVariableService::class),
             $maintenance,
             $this->unusedLiveLanguages(),
+            new \App\Service\Core\UserClock(
+                $this->createStub(EntityManagerInterface::class),
+                new \Symfony\Component\Clock\NativeClock(),
+            ),
         );
     }
 

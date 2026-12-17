@@ -17,7 +17,9 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Revision\Kind\MembershipRevisionAdapter;
+use App\Service\Revision\Kind\UserRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
+use App\Service\Core\UserClock;
 use App\Service\Security\DataAccessSecurityService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -65,6 +67,7 @@ class AdminUserReader extends BaseService
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly RoleDataAccessRepository $roleDataAccessRepository,
         private readonly RevisionHistoryService $revisionHistory,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -173,11 +176,12 @@ class AdminUserReader extends BaseService
         }
 
         // Check if user is admin - use repository method for all users
+        $now = $this->userClock->now($userId);
         if ($this->dataAccessSecurityService->userHasAdminRole($userId)) {
-            return $this->roleDataAccessRepository->getAllUsersForAdmin($page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId);
+            return $this->roleDataAccessRepository->getAllUsersForAdmin($now, $page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId);
         } else {
             // Use repository method for accessible users (via group permissions)
-            return $this->roleDataAccessRepository->getAccessibleUsersForUser($userId, $resourceTypeId, $page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId);
+            return $this->roleDataAccessRepository->getAccessibleUsersForUser($userId, $resourceTypeId, $now, $page, $pageSize, $search, $sort, $sortDirection, $status, $groupId, $roleId);
         }
     }
 
@@ -322,6 +326,19 @@ class AdminUserReader extends BaseService
     }
 
     /**
+     * The history of a user's own fields (kind `user`).
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     * @throws ServiceException 404 when the user does not exist
+     */
+    public function getUserHistory(int $userId, int $page = 1, int $pageSize = 20): array
+    {
+        $this->findUserOrThrow($userId);
+
+        return $this->revisionHistory->page(UserRevisionAdapter::KIND, $userId, $page, $pageSize);
+    }
+
+    /**
      * Validate and normalize pagination parameters
      *
      * @return array{0: int, 1: int, 2: string}
@@ -437,13 +454,6 @@ class AdminUserReader extends BaseService
      */
     private function formatUserForList(User $user): array
     {
-        $lastLogin = $user->getLastLogin();
-        $lastLoginFormatted = 'never';
-        if ($lastLogin) {
-            $daysDiff = (new \DateTime())->diff($lastLogin)->days;
-            $lastLoginFormatted = $lastLogin->format('Y-m-d') . ' (' . $daysDiff . ' days ago)';
-        }
-
         $groups = array_map(fn(Group $g) => $g->getName(), $user->getGroups()->toArray());
         $roles = array_map(fn(Role $r) => $r->getName(), $user->getUserRoles()->toArray());
 
@@ -452,9 +462,12 @@ class AdminUserReader extends BaseService
 
         return [
             'id' => $user->getId(),
+            'public_id' => $user->getPublicId(),
             'email' => $user->getEmail(),
             'name' => $user->getName(),
-            'last_login' => $lastLoginFormatted,
+            'created_at' => $this->isoUtc($user->getCreatedAt()),
+            'activated_at' => $this->isoUtc($user->getActivatedAt()),
+            'last_login' => $this->isoUtc($user->getLastLogin()),
             'status' => $user->getStatus()?->getLookupValue(),
             'blocked' => $user->isBlocked(),
             'is_system' => $user->isSystem(),
@@ -487,6 +500,15 @@ class AdminUserReader extends BaseService
             'groups' => $fresh ? $this->fetchUserGroupsFromEntity($user) : $this->getUserGroups((int) $user->getId()),
             'roles' => $fresh ? $this->fetchUserRolesFromEntity($user) : $this->getUserRoles((int) $user->getId())
         ]);
+    }
+
+    private function isoUtc(?\DateTimeImmutable $at): ?string
+    {
+        if ($at === null) {
+            return null;
+        }
+
+        return $at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
     }
 
     /**

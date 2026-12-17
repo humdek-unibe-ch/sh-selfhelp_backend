@@ -10,9 +10,17 @@ declare(strict_types=1);
 namespace App\Service\Auth;
 
 use App\Entity\Group;
+use App\Exception\ServiceException;
 use App\Service\Core\BaseService;
+use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\RegistrationCodeRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\DBAL\ArrayParameterType;
+use Symfony\Component\HttpFoundation\Response;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Manages admin-facing registration codes stored in validation_codes.
@@ -30,6 +38,10 @@ class RegistrationCodeService extends BaseService
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly RegistrationCodeRevisionAdapter $registrationCodeAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
         private readonly int $totalMax = 10000,
         private readonly int $requestMax = 10000,
     ) {
@@ -257,6 +269,29 @@ class RegistrationCodeService extends BaseService
     }
 
     /**
+     * History of one registration code. `{id}` is the code string.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(string $code, int $page = 1, int $pageSize = 20): array
+    {
+        $exists = $this->entityManager->getConnection()->fetchOne(
+            'SELECT code FROM validation_codes WHERE code = :code',
+            ['code' => $code],
+        );
+        if (!is_string($exists) || $exists === '') {
+            throw ServiceException::withText('registration_code_not_found', 'Registration code not found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->revisionHistory->page(
+            RegistrationCodeRevisionAdapter::KIND,
+            RegistrationCodeRevisionAdapter::itemId($code),
+            $page,
+            $pageSize,
+        );
+    }
+
+    /**
      * Generates $count unique random 8-character alphanumeric codes and persists them in one transaction.
      *
      * Each code may grant several groups: the full set is written to
@@ -312,7 +347,7 @@ class RegistrationCodeService extends BaseService
         }
 
         $conn      = $this->entityManager->getConnection();
-        $now       = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        $now       = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $batchSize = 500;
 
         /** @var list<string> $inserted */
@@ -400,6 +435,8 @@ class RegistrationCodeService extends BaseService
 
                     foreach ($toInsert as $code) {
                         $inserted[] = $code;
+                        $scope = $this->recorder->begin($this->registrationCodeAdapter, RegistrationCodeRevisionAdapter::itemId($code), []);
+                        $this->recorder->finish($scope, new RevisionWrite(operation: LookupService::DATA_REVISION_OPERATIONS_CREATE));
                     }
                 }
             }

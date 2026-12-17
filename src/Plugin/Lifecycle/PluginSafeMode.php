@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace App\Plugin\Lifecycle;
 
 use App\Plugin\Bundle\PluginBundlesFileWriter;
+use Psr\Clock\ClockInterface;
 
 /**
  * Persistent safe-mode toggle.
@@ -18,9 +19,7 @@ use App\Plugin\Bundle\PluginBundlesFileWriter;
  * When safe mode is on:
  *   - `var/plugin_safe_mode.lock` exists,
  *   - `config/bundles.php` short-circuits and returns only core
- *     bundles (the env-based `TPFWB_DISABLE_PLUGINS` check is the
- *     primary gate; the persistent file lets ops keep the gate across
- *     restarts without editing `.env`).
+ *     bundles. The lock file is the only source (D316).
  *
  * The CLI command `tpfwb:safe-mode --enable` writes the
  * file; `--disable` removes it.
@@ -30,6 +29,7 @@ final class PluginSafeMode
     public function __construct(
         private readonly string $projectDir,
         private readonly PluginBundlesFileWriter $bundlesWriter,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -42,7 +42,7 @@ final class PluginSafeMode
     {
         $path = $this->safeModePath();
         @mkdir(dirname($path), 0o775, true);
-        file_put_contents($path, sprintf("safe-mode enabled at %s\n", (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(DATE_ATOM)));
+        file_put_contents($path, sprintf("safe-mode enabled at %s\n", \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)));
     }
 
     public function disable(): void

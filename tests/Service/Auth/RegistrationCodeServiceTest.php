@@ -13,6 +13,9 @@ use App\Entity\Group;
 use App\Entity\ValidationCode;
 use App\Entity\ValidationCodeGroup;
 use App\Service\Auth\RegistrationCodeService;
+use App\Service\Revision\Kind\RegistrationCodeRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
 use App\Tests\Support\Factories\GroupFactory;
 use App\Tests\Support\QaKernelTestCase;
 use PHPUnit\Framework\Attributes\Group as TestGroup;
@@ -78,7 +81,7 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
     {
         // requestMax = 5: the schema deliberately has no hardcoded maximum, the
         // service is the single source of truth (also surfaced as config.generate_max).
-        $service = new RegistrationCodeService($this->em, 10000, 5);
+        $service = $this->codesWithLimits(10000, 5);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Count must be between 1 and 5.');
@@ -173,12 +176,25 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
 
         // totalMax equal to the current available count => zero headroom, so any
         // generation must be refused without inserting a row.
-        $service = new RegistrationCodeService($this->em, $available, 10000);
+        $service = $this->codesWithLimits($available, 10000);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('table limit');
 
         $service->generate(1, [$this->qaGroupId()]);
+    }
+
+    private function codesWithLimits(int $totalMax, int $requestMax): RegistrationCodeService
+    {
+        return new RegistrationCodeService(
+            $this->em,
+            new \Symfony\Component\Clock\NativeClock(),
+            $this->service(RevisionRecorder::class),
+            $this->service(RegistrationCodeRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
+            $totalMax,
+            $requestMax,
+        );
     }
 
     private function qaGroupId(): int
@@ -206,7 +222,7 @@ final class RegistrationCodeServiceTest extends QaKernelTestCase
 
     private function seedCode(string $code): string
     {
-        $entity = new ValidationCode();
+        $entity = new ValidationCode(new \DateTimeImmutable('now'));
         $entity->setCode($code);
         $this->em->persist($entity);
 

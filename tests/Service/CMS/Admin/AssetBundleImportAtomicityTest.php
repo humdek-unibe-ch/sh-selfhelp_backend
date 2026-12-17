@@ -30,6 +30,7 @@ use App\Service\CMS\Admin\BundleReferences;
 use App\Service\CMS\AssetTexts;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetFolderRevisionAdapter;
 use App\Service\Revision\Kind\AssetRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
 use App\Service\Revision\RevisionRecorder;
@@ -99,6 +100,9 @@ final class AssetBundleImportAtomicityTest extends QaKernelTestCase
             $this->service(AssetAccessService::class),
             $this->service(DeletedMarker::class),
             $this->service(UserContextService::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(AssetFolderRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
         );
         $writer = new AdminAssetWriter(
             $repository,
@@ -116,6 +120,7 @@ final class AssetBundleImportAtomicityTest extends QaKernelTestCase
             $reader,
             $this->folders,
             $this->service(AssetTexts::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->adminAssets = new AdminAssetService($reader, $this->folders, $writer);
         $this->import = new AssetExportImportService(
@@ -127,6 +132,7 @@ final class AssetBundleImportAtomicityTest extends QaKernelTestCase
             $this->service(LanguageRepository::class),
             $this->service(BundleReferences::class),
             $this->service(SystemInstanceService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
     }
 
@@ -294,6 +300,7 @@ final class AssetBundleImportAtomicityTest extends QaKernelTestCase
             $zip->addFromString('manifest.json', (string) json_encode(BundleEnvelope::wrap(
                 BundleEnvelope::FORMAT_ASSET,
                 '0.0.0',
+                new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
                 ['assets' => array_column($entries, 'manifest')],
             )));
             if ($zip->close()) {

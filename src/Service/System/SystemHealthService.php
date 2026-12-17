@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace App\Service\System;
 
 use Doctrine\DBAL\Connection;
+use Psr\Clock\ClockInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
 
@@ -55,6 +56,7 @@ class SystemHealthService
         private readonly string $mercureUrl,
         private readonly string $mailerDsn,
         private readonly string $messengerTransportDsn,
+        private readonly ClockInterface $clock,
         private readonly ?\DateTimeImmutable $now = null,
     ) {
     }
@@ -92,7 +94,7 @@ class SystemHealthService
         return [
             'instance_id' => $this->instance->getInstanceId(),
             'overall' => $this->overall($components),
-            'checked_at' => ($this->now ?? new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            'checked_at' => ($this->now ?? \DateTimeImmutable::createFromInterface($this->clock->now()))->format(\DateTimeInterface::ATOM),
             'safe_mode' => $this->instance->isSafeMode(),
             'maintenance_mode' => $this->instance->isMaintenanceMode(),
             'version' => [
@@ -282,7 +284,7 @@ class SystemHealthService
         } catch (\Throwable) {
             // Unparseable timestamp: fall through to the stale branch below.
         }
-        $now = $this->now ?? new \DateTimeImmutable();
+        $now = $this->now ?? \DateTimeImmutable::createFromInterface($this->clock->now());
         if ($seenAt === null || ($now->getTimestamp() - $seenAt->getTimestamp()) > self::MANAGER_STALE_AFTER_SECONDS) {
             return $this->component(
                 'manager_loop',
@@ -315,7 +317,7 @@ class SystemHealthService
      */
     private function checkRegistry(): array
     {
-        $nowIso = ($this->now ?? new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        $nowIso = ($this->now ?? \DateTimeImmutable::createFromInterface($this->clock->now()))->format(\DateTimeInterface::ATOM);
 
         if ($this->registry->isReachable()) {
             try {

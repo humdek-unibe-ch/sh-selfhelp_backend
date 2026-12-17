@@ -18,16 +18,23 @@ use App\Repository\ScheduledJobRunnerSettingRepository;
 use App\Service\Action\ActionLifecycleService;
 use App\Service\Action\CoreRecurringJobs;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Revision\Kind\SchedulerSettingsRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Sync\ChangeNotifier;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 
 /**
  * Docker-safe orchestrator for executing due scheduled jobs.
  *
- * Owns runner settings, the run-history audit, interval gating, and a shared
- * non-blocking lock so overlapping ticks cannot run concurrently. Per-job
+ * Owns runner settings, the run-history audit, and a shared
+ * non-blocking lock so overlapping ticks cannot run concurrently. Tick,
+ * concurrency and per-run limit come from env (D316). Per-job
  * execution stays in {@see ScheduledJobExecutor::executeJob()}, which also
  * applies the atomic queued->running claim for double-execution safety.
  */
@@ -47,32 +54,42 @@ class ScheduledJobRunnerService
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
         private readonly ChangeNotifier $changeNotifier,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly SchedulerSettingsRevisionAdapter $schedulerSettingsAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
         // Optional so that a runner built by hand (tests) keeps the in-process way of running jobs.
         private readonly ?ScheduledJobProcessPool $processPool = null,
         // Optional for the same reason: a runner built by hand does not create the recurring jobs of the core.
         private readonly ?CoreRecurringJobs $coreRecurringJobs = null,
         // Optional for the same reason: the "needs attention" items of paused actions with overdue jobs (C13).
         private readonly ?ActionLifecycleService $actionLifecycle = null,
+        #[Autowire('%tpfwb.scheduled_jobs.tick_seconds%')]
+        private readonly int $tickSeconds = 60,
+        #[Autowire('%tpfwb.scheduled_jobs.concurrency%')]
+        private readonly int $concurrencyFromEnv = 4,
+        #[Autowire('%tpfwb.scheduled_jobs.limit%')]
+        private readonly int $limitPerRun = 50,
     ) {
     }
 
     /**
-     * Execute due queued jobs subject to runner settings, interval, and lock.
+     * Execute due queued jobs subject to runner settings and the lock.
      *
      * @param string $trigger
      *   One of the {@see ScheduledJobRunnerRun} TRIGGER_* values.
      * @param int|null $limit
      *   Per-invocation override for the maximum number of jobs.
      * @param bool $force
-     *   Bypass the enabled flag and the interval gate (manual run-now).
+     *   Bypass the enabled flag (manual run-now).
      * @param bool $dryRun
      *   Report due counts and policy state without executing any job.
      * @param int $concurrency
      *   0 runs the jobs one after the other in this process (as ever). 1 or more runs each job in
      *   its own child process, up to that many at once, with the timeout of the job type (C22).
      * @param bool $woken
-     *   The tick follows a wake signal (C13): a job was created that is due at once. The interval
-     *   gate is skipped, so the job starts within seconds; the enabled flag and the lock still apply.
+     *   The tick follows a wake signal (C13): a job was created that is due at once. A tick always
+     *   runs; the enabled flag and the lock still apply. `--force` and `--woken` keep meaning "run now".
      */
     public function runDueJobs(
         string $trigger,
@@ -83,15 +100,13 @@ class ScheduledJobRunnerService
         bool $woken = false,
     ): ScheduledJobRunResult {
         $settings = $this->getOrCreateSettings();
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
+        $now = \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
 
         if (!$settings->isEnabled() && !$force) {
             return $this->recordSkippedRun($trigger, ScheduledJobRunnerRun::STATUS_SKIPPED_DISABLED, $settings, $now);
         }
-
-        if (!$force && !$woken && !$dryRun && !$this->intervalElapsed($settings, $now)) {
-            return $this->recordSkippedRun($trigger, ScheduledJobRunnerRun::STATUS_SKIPPED_INTERVAL, $settings, $now);
-        }
+        // `--woken` still means "run now"; a tick always runs, so the flag does not skip work.
+        unset($woken);
 
         $lock = $this->lockFactory->createLock(self::LOCK_NAME, (float) $settings->getLockTtlSeconds());
         if (!$lock->acquire()) {
@@ -118,7 +133,7 @@ class ScheduledJobRunnerService
                 return $this->finishRun($run, ScheduledJobRunnerRun::STATUS_SUCCEEDED, true);
             }
 
-            $effectiveLimit = $this->resolveLimit($limit, $settings);
+            $effectiveLimit = $this->resolveLimit($limit);
             $jobs = $this->scheduledJobRepository->findDueQueuedJobs($now, $effectiveLimit);
 
             $attempted = 0;
@@ -133,16 +148,16 @@ class ScheduledJobRunnerService
                 foreach ($jobs as $job) {
                     $pairs[] = ['id' => (int) $job->getId(), 'type' => (string) $job->getJobType()->getLookupCode()];
                 }
-                $lastRefresh = microtime(true);
+                $lastRefresh = (int) hrtime(true);
                 $outcomes = $this->processPool->run(
                     $pairs,
                     $concurrency,
                     LookupService::TRANSACTION_BY_BY_CRON_JOB,
                     function () use ($lock, &$lastRefresh, $settings): void {
-                        $refreshEvery = max(1.0, $settings->getLockTtlSeconds() / 3);
-                        if (microtime(true) - $lastRefresh >= $refreshEvery) {
+                        $refreshEveryNs = (int) round(max(1.0, $settings->getLockTtlSeconds() / 3) * 1_000_000_000);
+                        if ((int) hrtime(true) - $lastRefresh >= $refreshEveryNs) {
                             $lock->refresh();
-                            $lastRefresh = microtime(true);
+                            $lastRefresh = (int) hrtime(true);
                         }
                     }
                 );
@@ -234,7 +249,7 @@ class ScheduledJobRunnerService
         }
 
         $settings = new ScheduledJobRunnerSetting();
-        $settings->setUpdatedAt(new \DateTime('now', new \DateTimeZone('UTC')));
+        $settings->setUpdatedAt(\DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $this->entityManager->persist($settings);
         $this->entityManager->flush();
 
@@ -254,7 +269,7 @@ class ScheduledJobRunnerService
     public function buildStatusPayload(): array
     {
         $settings = $this->getOrCreateSettings();
-        $now = new \DateTime('now', new \DateTimeZone('UTC'));
+        $now = \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
 
         $lastRun = $this->runRepository->findLatestRun();
         $lastFinished = $this->runRepository->findLatestFinishedRun();
@@ -263,12 +278,12 @@ class ScheduledJobRunnerService
         $lastFinishedAt = $lastFinished?->getFinishedAt();
         if ($lastFinishedAt !== null) {
             $nextEligibleRunAt = \DateTime::createFromInterface($lastFinishedAt)
-                ->modify(sprintf('+%d seconds', $settings->getIntervalSeconds()))
+                ->modify(sprintf('+%d seconds', max(1, $this->tickSeconds)))
                 ->format(\DateTimeInterface::ATOM);
         }
 
-        // Stale if the scheduler has not produced a run within ~3 intervals.
-        $staleThresholdSeconds = max($settings->getIntervalSeconds() * 3, 300);
+        // Stale if the scheduler has not produced a run within ~3 ticks.
+        $staleThresholdSeconds = max($this->tickSeconds * 3, 300);
         $schedulerAppearsStale = $settings->isEnabled() && (
             $lastRun?->getStartedAt() === null
             || ($now->getTimestamp() - $lastRun->getStartedAt()->getTimestamp()) > $staleThresholdSeconds
@@ -279,11 +294,12 @@ class ScheduledJobRunnerService
         return [
             'settings' => [
                 'enabled' => $settings->isEnabled(),
-                'interval_seconds' => $settings->getIntervalSeconds(),
-                'max_jobs_per_run' => $settings->getMaxJobsPerRun(),
                 'lock_ttl_seconds' => $settings->getLockTtlSeconds(),
                 'stale_running_after_seconds' => $settings->getStaleRunningAfterSeconds(),
                 'retention_max_runs' => $settings->getRetentionMaxRuns(),
+                'tick_seconds' => $this->tickSeconds,
+                'concurrency' => $this->concurrencyFromEnv,
+                'limit_per_run' => $this->limitPerRun,
             ],
             'last_run' => $lastRun === null ? null : [
                 'id' => $lastRun->getId(),
@@ -316,54 +332,56 @@ class ScheduledJobRunnerService
      * Update runner settings from a validated request payload.
      *
      * @param array<string, mixed> $data
-     *   Validated settings fields (enabled, interval_seconds, ...).
+     *   Validated settings fields (enabled, lock_ttl_seconds, ...).
      */
     public function updateSettings(array $data, ?\App\Entity\User $updatedBy): ScheduledJobRunnerSetting
     {
         $settings = $this->getOrCreateSettings();
 
-        if (array_key_exists('enabled', $data)) {
-            $settings->setEnabled((bool) $data['enabled']);
-        }
-        if (array_key_exists('interval_seconds', $data) && is_numeric($data['interval_seconds'])) {
-            // Scheduler mode requires a >= 60s interval.
-            $settings->setIntervalSeconds(max(60, (int) $data['interval_seconds']));
-        }
-        if (array_key_exists('max_jobs_per_run', $data)) {
-            $maxJobs = $data['max_jobs_per_run'];
-            if ($maxJobs === null) {
-                $settings->setMaxJobsPerRun(null);
-            } elseif (is_numeric($maxJobs)) {
-                $settings->setMaxJobsPerRun(max(1, (int) $maxJobs));
+        $this->recorder->around($this->schedulerSettingsAdapter, (int) $settings->getId(), new RevisionWrite(), function () use ($settings, $data, $updatedBy): void {
+            if (array_key_exists('enabled', $data)) {
+                $settings->setEnabled((bool) $data['enabled']);
             }
-        }
-        if (array_key_exists('lock_ttl_seconds', $data) && is_numeric($data['lock_ttl_seconds'])) {
-            $settings->setLockTtlSeconds(max(1, (int) $data['lock_ttl_seconds']));
-        }
-        if (array_key_exists('stale_running_after_seconds', $data) && is_numeric($data['stale_running_after_seconds'])) {
-            $settings->setStaleRunningAfterSeconds(max(1, (int) $data['stale_running_after_seconds']));
-        }
-        if (array_key_exists('retention_max_runs', $data)) {
-            $retention = $data['retention_max_runs'];
-            if ($retention === null) {
-                // Explicit null disables pruning (operators archiving externally).
-                $settings->setRetentionMaxRuns(null);
-            } elseif (is_numeric($retention)) {
-                $settings->setRetentionMaxRuns(max(1, (int) $retention));
+            if (array_key_exists('lock_ttl_seconds', $data) && is_numeric($data['lock_ttl_seconds'])) {
+                $settings->setLockTtlSeconds(max(1, (int) $data['lock_ttl_seconds']));
             }
-        }
+            if (array_key_exists('stale_running_after_seconds', $data) && is_numeric($data['stale_running_after_seconds'])) {
+                $settings->setStaleRunningAfterSeconds(max(1, (int) $data['stale_running_after_seconds']));
+            }
+            if (array_key_exists('retention_max_runs', $data)) {
+                $retention = $data['retention_max_runs'];
+                if ($retention === null) {
+                    // Explicit null disables pruning (operators archiving externally).
+                    $settings->setRetentionMaxRuns(null);
+                } elseif (is_numeric($retention)) {
+                    $settings->setRetentionMaxRuns(max(1, (int) $retention));
+                }
+            }
 
-        $settings->setUpdatedAt(new \DateTime('now', new \DateTimeZone('UTC')));
-        // The current user from the security context may be detached for this
-        // EntityManager; associate a managed reference so flush() does not try to
-        // cascade-persist it as a new entity.
-        $updatedById = $updatedBy?->getId();
-        $settings->setUpdatedBy(
-            $updatedById !== null ? $this->entityManager->getReference(User::class, $updatedById) : null
-        );
-        $this->entityManager->flush();
+            $settings->setUpdatedAt(\DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
+            // The current user from the security context may be detached for this
+            // EntityManager; associate a managed reference so flush() does not try to
+            // cascade-persist it as a new entity.
+            $updatedById = $updatedBy?->getId();
+            $settings->setUpdatedBy(
+                $updatedById !== null ? $this->entityManager->getReference(User::class, $updatedById) : null
+            );
+            $this->entityManager->flush();
+        });
 
         return $settings;
+    }
+
+    /**
+     * History of the runner settings row.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getSettingsHistory(int $page = 1, int $pageSize = 20): array
+    {
+        $settings = $this->getOrCreateSettings();
+
+        return $this->revisionHistory->page(SchedulerSettingsRevisionAdapter::KIND, (int) $settings->getId(), $page, $pageSize);
     }
 
     /**
@@ -384,38 +402,24 @@ class ScheduledJobRunnerService
      */
     public function countStaleRunningJobs(ScheduledJobRunnerSetting $settings): int
     {
-        $threshold = (new \DateTime('now', new \DateTimeZone('UTC')))
+        $threshold = \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))
             ->modify(sprintf('-%d seconds', max(1, $settings->getStaleRunningAfterSeconds())));
 
         return count($this->scheduledJobRepository->findStaleRunningJobs($threshold));
     }
 
-    private function intervalElapsed(ScheduledJobRunnerSetting $settings, \DateTimeInterface $now): bool
-    {
-        $last = $this->runRepository->findLatestFinishedRun();
-        if ($last === null || $last->getFinishedAt() === null) {
-            return true;
-        }
-
-        $elapsed = $now->getTimestamp() - $last->getFinishedAt()->getTimestamp();
-
-        return $elapsed >= $settings->getIntervalSeconds();
-    }
-
-    private function resolveLimit(?int $limit, ScheduledJobRunnerSetting $settings): int
+    private function resolveLimit(?int $limit): int
     {
         if ($limit !== null && $limit > 0) {
             return $limit;
         }
 
-        $configured = $settings->getMaxJobsPerRun();
-
-        return ($configured !== null && $configured > 0) ? $configured : 1000;
+        return max(1, $this->limitPerRun);
     }
 
     private function startRun(string $trigger, ScheduledJobRunnerSetting $settings, \DateTimeInterface $startedAt): ScheduledJobRunnerRun
     {
-        $run = new ScheduledJobRunnerRun();
+        $run = new ScheduledJobRunnerRun(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $run->setTriggerType($trigger)
             ->setStatus(ScheduledJobRunnerRun::STATUS_RUNNING)
             ->setStartedAt($startedAt)
@@ -430,7 +434,7 @@ class ScheduledJobRunnerService
 
     private function finishRun(ScheduledJobRunnerRun $run, string $status, bool $lockAcquired, ?string $error = null): ScheduledJobRunResult
     {
-        $finishedAt = new \DateTime('now', new \DateTimeZone('UTC'));
+        $finishedAt = \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $durationMs = (int) (($finishedAt->getTimestamp() - $run->getStartedAt()->getTimestamp()) * 1000);
 
         $run->setStatus($status)
@@ -456,7 +460,7 @@ class ScheduledJobRunnerService
 
     private function recordSkippedRun(string $trigger, string $status, ScheduledJobRunnerSetting $settings, \DateTimeInterface $now): ScheduledJobRunResult
     {
-        $run = new ScheduledJobRunnerRun();
+        $run = new ScheduledJobRunnerRun(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $run->setTriggerType($trigger)
             ->setStatus($status)
             ->setStartedAt($now)
@@ -513,8 +517,6 @@ class ScheduledJobRunnerService
     {
         return [
             'enabled' => $settings->isEnabled(),
-            'interval_seconds' => $settings->getIntervalSeconds(),
-            'max_jobs_per_run' => $settings->getMaxJobsPerRun(),
             'lock_ttl_seconds' => $settings->getLockTtlSeconds(),
             'stale_running_after_seconds' => $settings->getStaleRunningAfterSeconds(),
             'retention_max_runs' => $settings->getRetentionMaxRuns(),

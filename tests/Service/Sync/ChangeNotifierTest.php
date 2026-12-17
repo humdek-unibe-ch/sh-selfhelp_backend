@@ -25,6 +25,7 @@ use App\Service\CMS\Admin\AssetStorageService;
 use App\Service\CMS\Admin\AssetUploadInspector;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\AssetFolderRevisionAdapter;
 use App\Service\Revision\Kind\AssetRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
 use App\Service\Revision\RevisionRecorder;
@@ -205,6 +206,9 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $this->service(AssetAccessService::class),
             $this->service(DeletedMarker::class),
             $this->service(UserContextService::class),
+            $this->service(RevisionRecorder::class),
+            $this->service(AssetFolderRevisionAdapter::class),
+            $this->service(RevisionHistoryService::class),
         );
         $writer = new AdminAssetWriter(
             $repository,
@@ -222,6 +226,7 @@ final class ChangeNotifierTest extends QaKernelTestCase
             $reader,
             $folders,
             $this->service(AssetTexts::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
 
         return new AdminAssetService($reader, $folders, $writer);

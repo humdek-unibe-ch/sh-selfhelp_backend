@@ -30,9 +30,14 @@ use App\Service\Core\ScheduledJobEraser;
 use App\Service\Core\TransactionService;
 use App\Service\Core\BaseService;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Revision\Kind\DataTableRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -62,6 +67,10 @@ class DataTableService extends BaseService
         private readonly UserContextService $userContext,
         private readonly PluginDomainEventDispatcher $domainEvents,
         private readonly DataTableAdminAccessListener $dataTableAdminAccess,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly DataTableRevisionAdapter $dataTableAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -173,17 +182,19 @@ class DataTableService extends BaseService
         $this->entityManager->beginTransaction();
         
         try {
-            $dataTable->setDisplayName($newDisplayName);
-            
-            // Log transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_SYSTEM,
-                'data_tables',
-                $dataTable->getId()
-            );
+            $this->recorder->around($this->dataTableAdapter, (int) $dataTable->getId(), new RevisionWrite(), function () use ($dataTable, $newDisplayName): void {
+                $dataTable->setDisplayName($newDisplayName);
+                
+                // Log transaction
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_SYSTEM,
+                    'data_tables',
+                    $dataTable->getId()
+                );
 
-            $this->entityManager->flush();
+                $this->entityManager->flush();
+            });
             $this->entityManager->commit();
             
             // Invalidate cache after updating data table
@@ -328,15 +339,20 @@ class DataTableService extends BaseService
         $this->entityManager->beginTransaction();
 
         try {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_DELETE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $tableId,
-                false,
-                'Data table marked deleted: ' . $tableName
-            );
-            $this->deletedMarker->mark('data_tables', $tableId, $this->userContext->getCurrentUser()?->getId());
+            $this->recorder->around($this->dataTableAdapter, $tableId, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                force: true,
+            ), function () use ($tableId, $tableName): void {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_DELETE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $tableId,
+                    false,
+                    'Data table marked deleted: ' . $tableName
+                );
+                $this->deletedMarker->mark('data_tables', $tableId, $this->userContext->getCurrentUser()?->getId());
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -377,15 +393,20 @@ class DataTableService extends BaseService
         $this->entityManager->beginTransaction();
 
         try {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $tableId,
-                false,
-                'Data table restored: ' . $name
-            );
-            $this->deletedMarker->restore('data_tables', $tableId);
+            $this->recorder->around($this->dataTableAdapter, $tableId, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                force: true,
+            ), function () use ($tableId, $name): void {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $tableId,
+                    false,
+                    'Data table restored: ' . $name
+                );
+                $this->deletedMarker->restore('data_tables', $tableId);
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -432,10 +453,19 @@ class DataTableService extends BaseService
         }
 
         $connection = $this->entityManager->getConnection();
-        $liveRecords = $connection->fetchAllAssociative(
-            'SELECT id, id_users FROM data_rows WHERE id_data_tables = :tbl AND deleted_at IS NULL',
-            ['tbl' => $tableId],
+        $liveIds = $connection->fetchFirstColumn(
+            'SELECT id FROM data_rows WHERE id_data_tables = :t AND deleted_at IS NULL',
+            ['t' => $tableId],
         );
+        $ownerById = [];
+        foreach ($connection->fetchAllAssociative(
+            'SELECT id, id_users FROM data_rows WHERE id_data_tables = :t AND deleted_at IS NULL',
+            ['t' => $tableId],
+        ) as $row) {
+            if (is_numeric($row['id'] ?? null)) {
+                $ownerById[(int) $row['id']] = is_numeric($row['id_users'] ?? null) ? (int) $row['id_users'] : null;
+            }
+        }
         $counted = $connection->fetchOne('SELECT COUNT(*) FROM data_rows WHERE id_data_tables = :tbl', ['tbl' => $tableId]);
         $recordCount = is_numeric($counted) ? (int) $counted : 0;
 
@@ -450,7 +480,7 @@ class DataTableService extends BaseService
             // restricting reference to its record, and its texts and values quote the record. The fact that the job
             // existed stays; a queued one is cancelled. The trigger logs of those records lose the record reference
             // and the values their conditions were judged on (C4).
-            $redaction = $this->scheduledJobs->redactForRecordsOfTable($tableId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+            $redaction = $this->scheduledJobs->redactForRecordsOfTable($tableId, \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
             $jobs = $redaction['redacted'];
             $this->scheduledJobs->redactTriggerLogsOfTable($tableId);
             $history = $this->historyErasure->eraseTable($tableId);
@@ -495,13 +525,17 @@ class DataTableService extends BaseService
         // A file cannot roll back, so it goes only once the data is gone for good.
         $this->formFileUploadService->deleteUnreferencedFiles($history->fileKeys);
 
-        // The plugins that listen hear of the records that went (F249).
-        foreach ($liveRecords as $record) {
-            if (!is_numeric($record['id'] ?? null)) {
-                continue;
+        // The plugins that listen hear of the records that went (F249). Events are built
+        // after the commit, 500 ids at a time, so a large table does not hold every event
+        // in memory at once (F369).
+        foreach (array_chunk($liveIds, 500) as $batch) {
+            foreach ($batch as $recordId) {
+                if (!is_numeric($recordId)) {
+                    continue;
+                }
+                $id = (int) $recordId;
+                $this->domainEvents->dispatchAfterCommit(new RecordDeletedEvent($tableId, $id, $ownerById[$id] ?? null));
             }
-            $ownerId = is_numeric($record['id_users'] ?? null) ? (int) $record['id_users'] : null;
-            $this->domainEvents->dispatchAfterCommit(new RecordDeletedEvent($tableId, (int) $record['id'], $ownerId));
         }
 
         $this->invalidateTable($tableId, true);
@@ -632,34 +666,36 @@ class DataTableService extends BaseService
         $this->entityManager->beginTransaction();
 
         try {
-            $normalized = is_string($displayName) && $displayName !== '' ? $displayName : null;
+            $this->recorder->around($this->dataTableAdapter, (int) $dataTable->getId(), new RevisionWrite(), function () use ($dataTable, $displayName): void {
+                $normalized = is_string($displayName) && $displayName !== '' ? $displayName : null;
 
-            if ($normalized === null) {
-                // Reset to auto: re-derive from the owning form section's `name`
-                // field (the table name is the form section id), matching the live
-                // Save path so the label stays readable and consistent.
-                $section = $this->entityManager->getRepository(Section::class)
-                    ->find((int) $dataTable->getName());
-                $dataTable->setDisplayName($section !== null ? $this->getNameFieldContentFromSection($section) : null);
-                $dataTable->setDisplayNameSource(null);
-            } else {
-                $dataTable->setDisplayName($normalized);
-                $dataTable->setDisplayNameSource(
-                    $this->lookupService->findByTypeAndCode(
-                        LookupService::DATA_COL_DISPLAY_NAME_SOURCE,
-                        LookupService::DATA_COL_DISPLAY_NAME_SOURCE_MANUAL
-                    )
+                if ($normalized === null) {
+                    // Reset to auto: re-derive from the owning form section's `name`
+                    // field (the table name is the form section id), matching the live
+                    // Save path so the label stays readable and consistent.
+                    $section = $this->entityManager->getRepository(Section::class)
+                        ->find((int) $dataTable->getName());
+                    $dataTable->setDisplayName($section !== null ? $this->getNameFieldContentFromSection($section) : null);
+                    $dataTable->setDisplayNameSource(null);
+                } else {
+                    $dataTable->setDisplayName($normalized);
+                    $dataTable->setDisplayNameSource(
+                        $this->lookupService->findByTypeAndCode(
+                            LookupService::DATA_COL_DISPLAY_NAME_SOURCE,
+                            LookupService::DATA_COL_DISPLAY_NAME_SOURCE_MANUAL
+                        )
+                    );
+                }
+
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $dataTable->getId()
                 );
-            }
 
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $dataTable->getId()
-            );
-
-            $this->entityManager->flush();
+                $this->entityManager->flush();
+            });
             $this->entityManager->commit();
 
             $this->cache
@@ -715,6 +751,29 @@ class DataTableService extends BaseService
                 $cacheKey,
                 fn() => $this->fetchFilteredDataTablesFromRepository($userId, $filters, $deleted)
             );
+    }
+
+    /**
+     * History of one data table, including a table marked deleted. The caller needs READ on the table.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(int $tableId, int $page = 1, int $pageSize = 20): array
+    {
+        $table = $this->dataTableRepository->find($tableId);
+        if (!$table instanceof DataTable) {
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $userId = $this->userContext->getCurrentUser()?->getId();
+        if ($userId === null) {
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
+        }
+        if (!$this->canAccessDataTable($userId, $tableId, DataAccessSecurityService::PERMISSION_READ)) {
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
+        }
+
+        return $this->revisionHistory->page(DataTableRevisionAdapter::KIND, $tableId, $page, $pageSize);
     }
 
     /**

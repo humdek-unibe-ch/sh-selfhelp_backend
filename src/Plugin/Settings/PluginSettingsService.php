@@ -19,7 +19,12 @@ use App\Repository\Plugin\PluginSettingRepository;
 use App\Service\Auth\UserContextService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\PluginSettingsRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -68,6 +73,10 @@ final class PluginSettingsService implements PluginSettingsInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly TransactionService $transactions,
         private readonly UserContextService $userContext,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly PluginSettingsRevisionAdapter $pluginSettingsAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -154,38 +163,40 @@ final class PluginSettingsService implements PluginSettingsInterface
         $changed = [];
         $this->entityManager->beginTransaction();
         try {
-            $by = $this->currentUser();
-            foreach ($texts as $key => $text) {
-                $row = $this->settings->findOneByPluginIdAndKey($pluginId, $key);
+            $this->recorder->around($this->pluginSettingsAdapter, (int) $plugin->getId(), new RevisionWrite(), function () use ($pluginId, $definitions, $texts, &$changed): void {
+                $by = $this->currentUser();
+                foreach ($texts as $key => $text) {
+                    $row = $this->settings->findOneByPluginIdAndKey($pluginId, $key);
 
-                if ($text === null) {
-                    if ($row !== null) {
-                        $this->entityManager->remove($row);
-                        $changed[] = $key;
+                    if ($text === null) {
+                        if ($row !== null) {
+                            $this->entityManager->remove($row);
+                            $changed[] = $key;
+                        }
+                        continue;
                     }
-                    continue;
-                }
 
-                $secret = $definitions[$key]['secret'];
-                if ($row !== null && $row->isSecret() === $secret && $this->plainOf($row) === $text) {
-                    continue; // the same value again: not a change
-                }
+                    $secret = $definitions[$key]['secret'];
+                    if ($row !== null && $row->isSecret() === $secret && $this->plainOf($row) === $text) {
+                        continue; // the same value again: not a change
+                    }
 
-                $stored = $secret ? $this->crypto->encrypt($text) : $text;
-                if ($row === null) {
-                    // A first value is written with one upsert: two administrators saving the same new key at the
-                    // same moment both find no row, and a plain insert would make the second one hit
-                    // `uq_plugin_settings_plugin_key` (and close the entity manager). The last save wins.
-                    $this->upsertNew($pluginId, $key, $secret, $stored, $by);
+                    $stored = $secret ? $this->crypto->encrypt($text) : $text;
+                    if ($row === null) {
+                        // A first value is written with one upsert: two administrators saving the same new key at the
+                        // same moment both find no row, and a plain insert would make the second one hit
+                        // `uq_plugin_settings_plugin_key` (and close the entity manager). The last save wins.
+                        $this->upsertNew($pluginId, $key, $secret, $stored, $by);
+                        $changed[] = $key;
+                        continue;
+                    }
+
+                    $row->setSecret($secret)->setValue($stored)->touch($by, \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
+                    $this->entityManager->persist($row);
                     $changed[] = $key;
-                    continue;
                 }
-
-                $row->setSecret($secret)->setValue($stored)->touch($by);
-                $this->entityManager->persist($row);
-                $changed[] = $key;
-            }
-            $this->entityManager->flush();
+                $this->entityManager->flush();
+            });
             $this->entityManager->commit();
         } catch (\Throwable $exception) {
             $this->entityManager->rollback();
@@ -222,7 +233,7 @@ final class PluginSettingsService implements PluginSettingsInterface
                 'setting_key' => $key,
                 'value' => $stored,
                 'is_secret' => $secret ? 1 : 0,
-                'updated_at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'updated_at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
                 'id_users_updated' => $by?->getId(),
             ],
         );
@@ -235,7 +246,16 @@ final class PluginSettingsService implements PluginSettingsInterface
      */
     public function purge(string $pluginId): int
     {
-        $deleted = $this->settings->deleteByPluginId($pluginId);
+        $plugin = $this->registry->findByPluginId($pluginId);
+        $purge = function () use ($pluginId): int {
+            return $this->settings->deleteByPluginId($pluginId);
+        };
+
+        if ($plugin !== null && $plugin->getId() !== null) {
+            $deleted = (int) $this->recorder->around($this->pluginSettingsAdapter, (int) $plugin->getId(), new RevisionWrite(), $purge);
+        } else {
+            $deleted = $purge();
+        }
 
         if ($deleted > 0) {
             $this->transactions->logTransaction(
@@ -249,6 +269,18 @@ final class PluginSettingsService implements PluginSettingsInterface
         }
 
         return $deleted;
+    }
+
+    /**
+     * History of the settings of an installed plugin.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(string $pluginId, int $page = 1, int $pageSize = 20): array
+    {
+        $plugin = $this->installed($pluginId);
+
+        return $this->revisionHistory->page(PluginSettingsRevisionAdapter::KIND, (int) $plugin->getId(), $page, $pageSize);
     }
 
     /**
