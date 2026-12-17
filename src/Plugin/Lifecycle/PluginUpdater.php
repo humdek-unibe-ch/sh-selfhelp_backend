@@ -30,6 +30,7 @@ use App\Repository\Plugin\PluginRepository;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -73,6 +74,7 @@ final class PluginUpdater
         private readonly MessageBusInterface $messageBus,
         private readonly PluginCacheInvalidator $cacheInvalidator,
         private readonly PluginDependencyGuard $dependencyGuard,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -261,7 +263,7 @@ final class PluginUpdater
                 $plugin->setDescription($newManifest->getDescription());
                 $plugin->setName($newManifest->getName());
                 $this->applySigningMetadata($plugin, $operation);
-                $plugin->touchUpdatedAt();
+                $plugin->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
                 $this->em->flush();
                 $this->em->commit();
             } catch (\Throwable $e) {

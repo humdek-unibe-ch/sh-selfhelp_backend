@@ -12,6 +12,7 @@ namespace App\Plugin\RateLimit;
 use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Registry\PluginRegistryService;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -43,6 +44,7 @@ final class PluginRateLimiter implements PluginRateLimiterInterface
         #[Autowire(service: 'cache.rate_limiter')]
         private readonly CacheItemPoolInterface $pool,
         private readonly LockFactory $lockFactory,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -60,7 +62,7 @@ final class PluginRateLimiter implements PluginRateLimiterInterface
             return;
         }
 
-        throw new PluginRateLimitedException($pluginId, $name, max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+        throw new PluginRateLimitedException($pluginId, $name, max(1, $limit->getRetryAfter()->getTimestamp() - $this->clock->now()->getTimestamp()));
     }
 
     private function factory(string $pluginId, string $name): RateLimiterFactory

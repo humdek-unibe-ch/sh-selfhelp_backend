@@ -13,6 +13,7 @@ namespace App\Plugin\Lifecycle;
 use App\Entity\Plugin\PluginOperation;
 use App\Repository\Plugin\PluginOperationRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 
@@ -63,6 +64,7 @@ final class PluginOperationLock
     public function __construct(
         private readonly PluginOperationRepository $operations,
         private readonly EntityManagerInterface $em,
+        private readonly ClockInterface $clock,
         private readonly ?LockFactory $lockFactory = null,
     ) {
     }
@@ -78,7 +80,7 @@ final class PluginOperationLock
     {
         $active = $this->operations->findActive();
         $toSupersede = [];
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $staleBefore = $now->sub(new \DateInterval('PT' . self::TTL_SECONDS . 'S'));
         foreach ($active as $operation) {
             if ($operation->getStatus() === PluginOperation::STATUS_RUNNING) {
@@ -157,7 +159,8 @@ final class PluginOperationLock
     {
         $previousStatus = $operation->getStatus();
         $operation->setStatus(PluginOperation::STATUS_CANCELLED);
-        $operation->setFinishedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $operation->setFinishedAt($now);
         $reason = $previousStatus === PluginOperation::STATUS_RUNNING
             ? sprintf(
                 'Operation auto-superseded: previous %s operation was stuck in "running" state for plugin "%s" (older than %d seconds; worker or web request likely died without finalising).',
@@ -173,7 +176,7 @@ final class PluginOperationLock
         $operation->appendLog([
             'event' => 'superseded',
             'message' => $reason,
-        ]);
+        ], $now);
         $this->em->persist($operation);
         $this->em->flush();
     }

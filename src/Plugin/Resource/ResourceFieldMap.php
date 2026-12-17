@@ -88,7 +88,7 @@ class ResourceFieldMap implements ResetInterface
 
     private function load(): void
     {
-        if ($this->styles !== null && (time() - $this->loadedAt) < self::KEEP_SECONDS) {
+        if ($this->styles !== null && (((int) hrtime(true) - $this->loadedAt) / 1_000_000_000) < self::KEEP_SECONDS) {
             return;
         }
 
@@ -121,6 +121,6 @@ class ResourceFieldMap implements ResetInterface
 
         $this->styles = $styles;
         $this->jobTypes = $jobTypes;
-        $this->loadedAt = time();
+        $this->loadedAt = (int) hrtime(true);
     }
 }

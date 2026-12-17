@@ -49,7 +49,7 @@ class PluginCacheCategories implements ResetInterface
      */
     public function enabled(): array
     {
-        if ($this->enabled !== null && (time() - $this->loadedAt) < self::KEEP_SECONDS) {
+        if ($this->enabled !== null && (((int) hrtime(true) - $this->loadedAt) / 1_000_000_000) < self::KEEP_SECONDS) {
             return $this->enabled;
         }
 
@@ -67,7 +67,7 @@ class PluginCacheCategories implements ResetInterface
         ksort($categories);
 
         $this->enabled = $categories;
-        $this->loadedAt = time();
+        $this->loadedAt = (int) hrtime(true);
 
         return $categories;
     }

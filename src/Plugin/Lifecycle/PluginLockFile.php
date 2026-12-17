@@ -50,12 +50,12 @@ final class PluginLockFile
     }
 
     /** @param array<string,mixed> $data */
-    public static function fromArray(array $data): self
+    public static function fromArray(array $data, \DateTimeImmutable $now): self
     {
         $generatedAtRaw = $data['generatedAt'] ?? null;
         $generatedAt = is_scalar($generatedAtRaw)
             ? new \DateTimeImmutable((string) $generatedAtRaw)
-            : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            : $now;
 
         $plugins = [];
         if (isset($data['plugins']) && is_array($data['plugins'])) {

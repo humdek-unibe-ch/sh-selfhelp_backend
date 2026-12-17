@@ -12,6 +12,7 @@ namespace App\Plugin\Lifecycle;
 
 use App\Entity\Plugin\Plugin;
 use App\Plugin\Manifest\PluginManifest;
+use Psr\Clock\ClockInterface;
 
 /**
  * Atomically writes `tpfwb.plugins.lock.json`.
@@ -30,6 +31,7 @@ final class PluginLockFileWriter
 
     public function __construct(
         private readonly string $projectDir,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -71,7 +73,7 @@ final class PluginLockFileWriter
      */
     public function upsertPlugin(Plugin $plugin, PluginManifest $manifest): void
     {
-        $reader = new PluginLockFileReader($this->projectDir);
+        $reader = new PluginLockFileReader($this->projectDir, $this->clock);
         $existing = $reader->read();
         $plugins = $existing !== null ? $existing->plugins : [];
 
@@ -91,7 +93,7 @@ final class PluginLockFileWriter
         $this->write(new PluginLockFile(
             self::SCHEMA_VERSION,
             'plugin-installer',
-            new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
             $plugin->getInstallMode(),
             $plugins,
         ));
@@ -102,7 +104,7 @@ final class PluginLockFileWriter
      */
     public function removePlugin(string $pluginId, string $installMode): void
     {
-        $reader = new PluginLockFileReader($this->projectDir);
+        $reader = new PluginLockFileReader($this->projectDir, $this->clock);
         $existing = $reader->read();
         if ($existing === null) {
             return;
@@ -118,7 +120,7 @@ final class PluginLockFileWriter
         $this->write(new PluginLockFile(
             self::SCHEMA_VERSION,
             'plugin-uninstaller',
-            new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
             $installMode,
             $plugins,
         ));

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Backup;
 
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -21,6 +22,7 @@ use Psr\Log\NullLogger;
 final class NoopPluginBackupHook implements PluginBackupHookInterface
 {
     public function __construct(
+        private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
@@ -34,7 +36,7 @@ final class NoopPluginBackupHook implements PluginBackupHookInterface
                 implode(' ', $affectedTables),
                 $pluginId,
                 $operationType,
-                (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Ymd_His')
+                \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Ymd_His')
             );
 
         $this->logger->warning('Plugin operation reached destructive step without configured backup hook', [

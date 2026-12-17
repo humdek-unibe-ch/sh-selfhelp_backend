@@ -50,7 +50,7 @@ class RegisteredResourceTypes implements ResetInterface
      */
     public function all(): array
     {
-        if ($this->types !== null && (time() - $this->loadedAt) < self::KEEP_SECONDS) {
+        if ($this->types !== null && (((int) hrtime(true) - $this->loadedAt) / 1_000_000_000) < self::KEEP_SECONDS) {
             return $this->types;
         }
 
@@ -80,7 +80,7 @@ class RegisteredResourceTypes implements ResetInterface
         }
 
         $this->types = $types;
-        $this->loadedAt = time();
+        $this->loadedAt = (int) hrtime(true);
 
         return $types;
     }

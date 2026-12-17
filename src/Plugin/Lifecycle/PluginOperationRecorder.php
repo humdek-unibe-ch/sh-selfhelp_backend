@@ -21,6 +21,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -61,6 +62,7 @@ final class PluginOperationRecorder
         private readonly TransactionService $transactions,
         private readonly EventDispatcherInterface $events,
         private readonly Connection $connection,
+        private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
@@ -72,7 +74,7 @@ final class PluginOperationRecorder
         ?string $requestedVersion = null,
         ?string $fromVersion = null,
     ): PluginOperation {
-        $operation = new PluginOperation($pluginId, $type);
+        $operation = new PluginOperation($pluginId, $type, $this->now());
         $operation->setInstallMode($installMode);
         if ($requestedVersion !== null) {
             $operation->setRequestedVersion($requestedVersion);
@@ -107,7 +109,7 @@ final class PluginOperationRecorder
     public function markRunning(PluginOperation $operation, ?string $stage = null): void
     {
         $operation->setStatus(PluginOperation::STATUS_RUNNING);
-        $operation->setStartedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $operation->setStartedAt($this->now());
         $this->em->flush();
         $this->logOperation($stage ?? 'Plugin operation running', $operation);
         $this->emitProgress($operation, $stage ?? 'Running', 5);
@@ -138,7 +140,7 @@ final class PluginOperationRecorder
     public function appendLog(PluginOperation $operation, string $stage, array $extra = [], ?int $percent = null): void
     {
         $entry = array_merge(['stage' => $stage], $extra);
-        $operation->appendLog($entry);
+        $operation->appendLog($entry, $this->now());
         $this->em->flush();
         $this->emitProgress($operation, $stage, $percent);
     }
@@ -152,8 +154,9 @@ final class PluginOperationRecorder
             $operation->setToVersion($toVersion);
         }
         $operation->setStatus(PluginOperation::STATUS_SUCCEEDED);
-        $operation->setFinishedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
-        $operation->appendLog(['stage' => $stage ?? 'Completed', 'status' => 'succeeded']);
+        $now = $this->now();
+        $operation->setFinishedAt($now);
+        $operation->appendLog(['stage' => $stage ?? 'Completed', 'status' => 'succeeded'], $now);
         $this->em->flush();
         $this->logOperation('Plugin operation succeeded', $operation);
         $this->emitProgress($operation, $stage ?? 'Completed', 100);
@@ -178,7 +181,7 @@ final class PluginOperationRecorder
             return;
         }
 
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $now = $this->now();
         $operation->setStatus(PluginOperation::STATUS_FAILED);
         $operation->setFinishedAt($now);
         $operation->setErrorSummary($error->getMessage());
@@ -187,7 +190,7 @@ final class PluginOperationRecorder
             'status' => 'failed',
             'error' => $error->getMessage(),
             'class' => $error::class,
-        ]);
+        ], $now);
 
         // Orchestrators frequently land in this method *because* the EM was
         // poisoned by an earlier DB error (an exception during flush()
@@ -268,11 +271,12 @@ final class PluginOperationRecorder
     public function markRolledBack(PluginOperation $operation, ?string $stage = null): void
     {
         $operation->setStatus(PluginOperation::STATUS_ROLLED_BACK);
-        $operation->setFinishedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $now = $this->now();
+        $operation->setFinishedAt($now);
         $operation->appendLog([
             'stage' => $stage ?? 'Rolled back',
             'status' => 'rolled_back',
-        ]);
+        ], $now);
         $this->em->flush();
         $this->emitProgress($operation, $stage ?? 'Rolled back', null);
     }
@@ -292,5 +296,10 @@ final class PluginOperationRecorder
             false,
             sprintf('%s: plugin=%s op=%s status=%s', $verbalLog, $operation->getPluginId(), $operation->getType(), $operation->getStatus())
         );
+    }
+
+    private function now(): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 }

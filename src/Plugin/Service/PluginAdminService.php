@@ -46,6 +46,7 @@ use App\Repository\Plugin\PluginRepository;
 use App\Repository\Plugin\PluginSourceRepository;
 use App\Service\Core\BaseService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -102,6 +103,7 @@ final class PluginAdminService extends BaseService
         private readonly string $cmsVersion,
         private readonly string $sdkApiVersion,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -888,7 +890,7 @@ final class PluginAdminService extends BaseService
     {
         $plugin = $this->mustFindPlugin($pluginId);
         $plugin->setPinned($pinned);
-        $plugin->touchUpdatedAt();
+        $plugin->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $this->em->flush();
         return $this->formatPlugin($plugin, deep: true);
     }
@@ -972,7 +974,8 @@ final class PluginAdminService extends BaseService
         }
 
         $op->setStatus(PluginOperation::STATUS_CANCELLED);
-        $op->setFinishedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $op->setFinishedAt($now);
         $op->appendLog([
             'event' => 'cancelled-by-operator',
             'message' => sprintf(
@@ -982,7 +985,7 @@ final class PluginAdminService extends BaseService
                 $op->getType(),
                 $status
             ),
-        ]);
+        ], $now);
         $this->em->persist($op);
         $this->em->flush();
 
@@ -1005,6 +1008,7 @@ final class PluginAdminService extends BaseService
             $this->asString($data['name'] ?? ''),
             $this->asString($data['kind'] ?? ''),
             $this->asString($data['url'] ?? ''),
+            \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
         );
         if (isset($data['authHeaderName'])) {
             $source->setAuthHeaderName($this->asString($data['authHeaderName']));
@@ -1080,7 +1084,7 @@ final class PluginAdminService extends BaseService
         if (array_key_exists('enabled', $data)) {
             $source->setEnabled((bool) $data['enabled']);
         }
-        $source->touchUpdatedAt();
+        $source->touchUpdatedAt(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $this->em->flush();
         return $this->formatSource($source);
     }
@@ -1152,12 +1156,13 @@ final class PluginAdminService extends BaseService
         $scope = isset($data['scope']) ? $this->asString($data['scope']) : PluginFeatureFlag::SCOPE_GLOBAL;
         $scopeValue = isset($data['scopeValue']) ? $this->asString($data['scopeValue']) : '';
         $enabled = (bool) ($data['enabled'] ?? true);
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
 
         $flag = $this->featureFlags->findOneByKey($plugin, $flagKey, $scope, $scopeValue);
         if ($flag === null) {
-            $flag = new PluginFeatureFlag($plugin, $flagKey, $scope, $scopeValue);
+            $flag = new PluginFeatureFlag($plugin, $flagKey, $now, $scope, $scopeValue);
         }
-        $flag->setEnabled($enabled);
+        $flag->setEnabled($enabled, $now);
         $this->em->persist($flag);
         $this->em->flush();
         return $this->formatFeatureFlag($flag);

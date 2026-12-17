@@ -22,6 +22,7 @@ final class PluginLockFileReader
 {
     public function __construct(
         private readonly string $projectDir,
+        private readonly \Psr\Clock\ClockInterface $clock,
     ) {
     }
 
@@ -49,7 +50,10 @@ final class PluginLockFileReader
         if (!is_array($data)) {
             throw new \RuntimeException(sprintf('Lock file at "%s" is not a JSON object.', $path));
         }
-        return PluginLockFile::fromArray(self::toAssoc($data));
+        return PluginLockFile::fromArray(
+            self::toAssoc($data),
+            \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
+        );
     }
 
     /**

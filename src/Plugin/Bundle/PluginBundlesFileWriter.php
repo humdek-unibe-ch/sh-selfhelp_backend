@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace App\Plugin\Bundle;
 
 use App\Repository\Plugin\PluginRepository;
+use Psr\Clock\ClockInterface;
 
 /**
  * Writes `config/tpfwb_plugin_bundles.php` atomically.
@@ -34,6 +35,7 @@ final class PluginBundlesFileWriter
     public function __construct(
         private readonly PluginRepository $plugins,
         private readonly string $projectDir,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -81,7 +83,7 @@ final class PluginBundlesFileWriter
      */
     private function renderFile(array $bundleLines): string
     {
-        $now = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(DATE_ATOM);
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);
         $bundleBlock = $bundleLines === [] ? "    // no plugin bundles enabled" : implode("\n", $bundleLines);
 
         return <<<PHP
@@ -100,8 +102,8 @@ final class PluginBundlesFileWriter
  * installer / updater / uninstaller and by the doctor command. Any
  * manual changes will be lost on the next operation.
  *
- * `config/bundles.php` includes this file when TPFWB_DISABLE_PLUGINS
- * is not set. See docs/plugins/installation.md for details.
+ * `config/bundles.php` includes this file when
+ * `var/plugin_safe_mode.lock` is absent. See docs/plugins/installation.md.
  */
 
 return [

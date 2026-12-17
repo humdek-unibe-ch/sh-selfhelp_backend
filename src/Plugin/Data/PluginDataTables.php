@@ -21,6 +21,7 @@ use App\Service\Security\CallerHoldingsService;
 use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * {@see PluginDataTableInterface} on the core's data store: the table rows are
@@ -40,6 +41,7 @@ final class PluginDataTables implements PluginDataTableInterface
         private readonly LookupService $lookups,
         private readonly CallerHoldingsService $holdings,
         private readonly EntityManagerInterface $em,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -75,7 +77,7 @@ final class PluginDataTables implements PluginDataTableInterface
             return (int) $existing->getId();
         }
 
-        $table = new DataTable();
+        $table = new DataTable(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $table->setName($tableName);
         $table->setDisplayName($displayName);
         $table->setPlugin($plugin);

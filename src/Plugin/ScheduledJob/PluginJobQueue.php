@@ -15,6 +15,7 @@ use App\Plugin\Registry\PluginRegistryService;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * {@see PluginJobQueueInterface}: creates the job through
@@ -31,12 +32,13 @@ final class PluginJobQueue implements PluginJobQueueInterface
         private readonly PluginRegistryService $plugins,
         private readonly JobSchedulerService $scheduler,
         private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
     ) {
     }
 
     public function queueNow(string $pluginId, string $type, array $config, ?int $userId): int
     {
-        return $this->queue($pluginId, $type, $config, $userId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        return $this->queue($pluginId, $type, $config, $userId, \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
     }
 
     public function queueAt(string $pluginId, string $type, array $config, ?int $userId, \DateTimeImmutable $at): int

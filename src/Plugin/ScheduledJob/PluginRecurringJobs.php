@@ -17,6 +17,7 @@ use App\Repository\ScheduledJobRepository;
 use App\Service\Core\JobSchedulerService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\LockFactory;
 
@@ -53,6 +54,7 @@ final class PluginRecurringJobs
         private readonly TransactionService $transactions,
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -160,7 +162,7 @@ final class PluginRecurringJobs
             return;
         }
 
-        $next = $schedule->nextRunAfter(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $next = $schedule->nextRunAfter(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         if ($next === null) {
             $this->logger->warning('Recurring plugin job never runs; nothing queued.', ['entry' => $entry]);
 

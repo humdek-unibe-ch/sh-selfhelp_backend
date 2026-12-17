@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace App\Plugin\Archive;
 
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -21,6 +22,7 @@ final class PluginArchiveCleaner
 {
     public function __construct(
         private readonly string $projectDir,
+        private readonly ClockInterface $clock,
         private readonly int $retentionDays = 7,
         private readonly Filesystem $filesystem = new Filesystem(),
     ) {
@@ -35,7 +37,7 @@ final class PluginArchiveCleaner
         if (!is_dir($base)) {
             return [];
         }
-        $cutoff = time() - ($this->retentionDays * 86400);
+        $cutoff = $this->clock->now()->getTimestamp() - ($this->retentionDays * 86400);
         $purged = [];
         foreach (glob($base . '/*-*/staging') ?: [] as $stagingDir) {
             $mtime = @filemtime($stagingDir);

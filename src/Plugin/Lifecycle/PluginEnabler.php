@@ -22,6 +22,7 @@ use App\Repository\Plugin\PluginRepository;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -55,6 +56,7 @@ final class PluginEnabler
         private readonly InstallModeResolver $installModeResolver,
         private readonly PluginCacheInvalidator $cacheInvalidator,
         private readonly PluginDependencyGuard $dependencyGuard,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -103,13 +105,13 @@ final class PluginEnabler
             $this->em->beginTransaction();
             try {
                 $plugin->setEnabled($enabled);
-                $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+                $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
                 if ($enabled) {
                     $plugin->setEnabledAt($now);
                 } else {
                     $plugin->setDisabledAt($now);
                 }
-                $plugin->touchUpdatedAt();
+                $plugin->touchUpdatedAt($now);
                 $this->em->flush();
                 $this->em->commit();
             } catch (\Throwable $e) {

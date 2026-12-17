@@ -19,6 +19,7 @@ use App\Plugin\Manifest\PluginManifest;
 use App\Plugin\Versioning\PluginCompatibilityValidator;
 use App\Repository\Plugin\PluginOperationRepository;
 use App\Repository\Plugin\PluginRepository;
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpFoundation\Response;
@@ -52,6 +53,7 @@ final class PluginHealthService
         private readonly PluginSafeMode $safeMode,
         private readonly PluginCompatibilityValidator $compatibility,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ClockInterface $clock,
         private readonly iterable $pluginChecks = [],
         private readonly ?HubInterface $mercureHub = null,
         private readonly ?HttpClientInterface $httpClient = null,
@@ -195,7 +197,7 @@ final class PluginHealthService
         }
 
         return [
-            'generatedAt' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(DATE_ATOM),
+            'generatedAt' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),
             'siteChecks' => $checks,
             'realtimeTopicCatalog' => $this->getRealtimeTopicCatalog(),
             'plugins' => $pluginReports,

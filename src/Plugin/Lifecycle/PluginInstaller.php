@@ -30,6 +30,7 @@ use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Response;
@@ -76,6 +77,7 @@ final class PluginInstaller
         private readonly MessageBusInterface $messageBus,
         private readonly PluginCacheInvalidator $cacheInvalidator,
         private readonly PluginDependencyGuard $dependencyGuard,
+        private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
@@ -223,7 +225,8 @@ final class PluginInstaller
                     $manifest->getPluginId(),
                     $manifest->getName(),
                     $manifest->getVersion(),
-                    $manifest->getPluginApiVersion()
+                    $manifest->getPluginApiVersion(),
+                    \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
                 );
                 $plugin->setDescription($manifest->getDescription());
                 $plugin->setTrustLevel($manifest->getTrustLevel());
