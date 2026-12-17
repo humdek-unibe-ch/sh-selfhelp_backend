@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-15 (loop rows from the `loop` table field only, not `data_config`); 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
+Last verified: 2026-12-16 (a page route named `record_id` requires `PublicId::PATTERN`, D313; `GET /admin/cms-apps/{id}/history`, journal kind `cms_app`, D319; `data_config` filters are structured groups whose values may hold `{{route.*}}`; seeded validate and reset routes carry only `{token}`, D313, D322); 2026-12-15 (loop rows from the `loop` table field only, not `data_config`); 2026-12-09 (a bundle is the envelope `3.0`, a section node keeps its values in `texts` and `properties`, the references are `BundleReferences`, and an unresolved owner is `400 bundle_reference`; text store part 2: the references `@page:`, `@asset:` and `@group:` beside `@section:` and `@table:`, one mapper for every bundle kind); 2026-12-08 (the rows a bundle exports are read by `DataReadService` and mapped to input names by `FormRecordReader`, after the split of `DataService`; `PageExportImportService` split by job into the `PageBundle*` classes); 2026-12-07 (bundle `data_config.table`: the export writes the owner token for every style, including entry holders; the import relinks it and refuses a token whose owner is not in the bundle); 2026-12-04 (`{param}` is the only placeholder syntax).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository (issue #30).
 
 This document describes how **public page URLs** are resolved from the database,
@@ -40,7 +40,7 @@ ask the backend "what page is at this path?".
 | `id` | PK |
 | `id_pages` | FK → `pages.id` (the owning page) |
 | `path_pattern` | the public path with `{param}` placeholders, e.g. `/team-members/{record_id}` |
-| `requirements` | JSON map `{param: regex}` constraining placeholders, e.g. `{"record_id":"\\d+"}` |
+| `requirements` | JSON map `{param: regex}` constraining placeholders, e.g. `{"record_id":"<PublicId::PATTERN>"}` |
 | `is_canonical` | exactly one canonical route per page; used to build the page's canonical URL |
 | `is_active` | inactive routes are ignored at resolve time (kept for authoring) |
 | `priority` | tie-break ordering when more than one pattern could match |
@@ -109,7 +109,7 @@ interpolation context under the `route` scope, so:
 
 - any field content can reference `{{route.record_id}}`, `{{route.token}}`, …;
 - a section's `data_config` filter can bind to a param, e.g.
-  `"filter": "record_id = {{route.record_id}}"`;
+  `{"mode":"and","children":[{"column":"record_id","operator":"eq","value":"{{route.record_id}}"}]}`;
 - the `route_params` are folded into the **page cache key hash**, so two requests
   to the same page with different params cache independently.
 
@@ -140,11 +140,10 @@ application** pages in the admin UI.
 The password-reset and account-validation flows are now authored routes, not
 hardcoded client logic:
 
-- `/reset` → reset-password page; params `user_id`, `token` arrive via the route.
-- `/validate/{user_id}/{token}` → validation page.
+- `/reset` → reset-password page; `/reset/{token}` (`token` `[a-f0-9]{64}`) is the set-password address.
+- `/validate/{token}` → validation page (`token` `[a-f0-9]{32}`).
 
-The `reset-password` / `validate` styles read `{{route.user_id}}` and
-`{{route.token}}` instead of parsing the URL on the client.
+The `reset-password` / `validate` styles read `{{route.token}}` instead of parsing the URL on the client.
 
 ## Entry styles as data/context holders
 
@@ -240,6 +239,7 @@ checked up front; failures roll back scaffolded pages. The legacy
 
 Other routes: `GET /admin/cms-apps`, `GET /admin/cms-apps/{id}`,
 `GET /admin/cms-apps/by-slug/{slug}`, `PATCH`/`DELETE /admin/cms-apps/{id}`,
+`GET /admin/cms-apps/{id}/history` (`admin.cms_app.read`, journal kind `cms_app`),
 `POST /admin/cms-apps/{id}/pages`, `PATCH`/`DELETE /admin/cms-apps/{id}/pages/{page_id}`.
 Mutations always use the numeric app `id`; the slug is for display and URLs.
 
