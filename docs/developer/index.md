@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: ACL from `AclRepository::getUserAcl()`); 2026-12-08.
+Last verified: 2026-12-17 (activity tracking doc linked; D321); 2026-12-17 (push notifications doc linked); 2026-12-16 (filter safety is structured groups, D304); 2026-12-14 (PHP 8.5 / Node 26 pins, task 2026-12-14-runtime-and-brand P2); 2026-12-12 (task `2026-12-11-database-fixes` fix 3: ACL from `AclRepository::getUserAcl()`); 2026-12-08.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 Technical documentation for the TPF Workbench Symfony backend: architecture, patterns, and conventions. This is the developer-area index; see [../README.md](../README.md) for the whole-repo docs map.
@@ -36,7 +36,7 @@ Technical documentation for the TPF Workbench Symfony backend: architecture, pat
 - [form-lists.md](form-lists.md) - Entry lists with forms (`entry-form-list`, `data-view`): dataset boundary, request flow, writes, quick actions, portability.
 - [data-query-engine.md](data-query-engine.md) - The one structured reader of the generic data store, its semantics and limits, and the reader inventory.
 - [record-history.md](record-history.md) - Record versions, revisions, restore and explicit erasure.
-- [data-table-filter-safety.md](data-table-filter-safety.md) - How author filter fragments are checked and translated.
+- [data-table-filter-safety.md](data-table-filter-safety.md) - How structured author filters are checked before the engine.
 - [section.md](section.md) - Section internals and rendering.
 - [section-export-import.md](section-export-import.md) - Section export/import format.
 - [09-asset-management.md](09-asset-management.md) - File upload and asset handling.
@@ -48,6 +48,8 @@ Technical documentation for the TPF Workbench Symfony backend: architecture, pat
 - [style-schema-endpoint.md](style-schema-endpoint.md) - Style schema endpoint and the AI prompt catalog.
 - [30-user-owned-enum-options.md](30-user-owned-enum-options.md) - Stable option codes, language-bound labels, runtime hydration, and reserved template keys.
 - [31-live-sync-change-notices.md](31-live-sync-change-notices.md) - Change notices (Mercure `changed`), topics and audiences, the `X-Acl-Stamp` header, the page `sync` block, page views.
+- [push-notifications.md](push-notifications.md) - Devices, Firebase apps per app id, sending, opened, `prompt_ref`, erase.
+- [activity-tracking.md](activity-tracking.md) - Participant page time and marked clicks: five layers, ingest, admin read, retention.
 
 ## System services
 
