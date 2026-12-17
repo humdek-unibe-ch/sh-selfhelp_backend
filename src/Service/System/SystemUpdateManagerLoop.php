@@ -15,6 +15,7 @@ use App\Exception\ServiceException;
 use App\Repository\System\SystemUpdateOperationRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -47,6 +48,7 @@ class SystemUpdateManagerLoop
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
         private readonly CacheItemPoolInterface $cache,
+        private readonly ClockInterface $clock,
         private readonly string $managerToken = '',
         private readonly ?\DateTimeImmutable $now = null,
     ) {
@@ -169,7 +171,7 @@ class SystemUpdateManagerLoop
 
     private function utcNow(): \DateTimeImmutable
     {
-        return $this->now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        return $this->now ?? \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**
@@ -267,12 +269,13 @@ class SystemUpdateManagerLoop
             );
         }
 
-        $operation->setStatus($status)->setProgressPercent($progressPercent);
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $operation->setStatus($status, $now)->setProgressPercent($progressPercent, $now);
         if ($steps !== null) {
-            $operation->setStepsJson($steps);
+            $operation->setStepsJson($steps, $now);
         }
         if ($message !== null) {
-            $operation->setMessage($message);
+            $operation->setMessage($message, $now);
         }
         $this->entityManager->flush();
 

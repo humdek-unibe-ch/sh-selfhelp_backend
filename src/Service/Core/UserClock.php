@@ -11,6 +11,7 @@ namespace App\Service\Core;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * The one clock the scheduling paths ask (contract C11): the planner, the runner, the inactivity scan and the time
@@ -21,8 +22,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * that person (planning dates, due jobs, execution conditions, inactivity, time triggers, stop dates) uses
  * {@see self::now()} with their id. Everybody else, and a decision that has no person, gets the real time.
  *
- * The real time comes from `time()` (not from a clock object) so the tests can move it with the clock mock; this
- * class lives in a namespace the tests register for it.
+ * The real time comes from the injected clock, so tests freeze it with `MockClock` (D320).
  */
 final class UserClock
 {
@@ -31,13 +31,14 @@ final class UserClock
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ClockInterface $clock,
     ) {
     }
 
     /** The real time, in UTC. */
     public function realNow(): \DateTimeImmutable
     {
-        return (new \DateTimeImmutable('@' . time()))->setTimezone(new \DateTimeZone('UTC'));
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**

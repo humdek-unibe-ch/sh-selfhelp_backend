@@ -10,7 +10,10 @@ declare(strict_types=1);
 namespace App\Service\Auth;
 
 use App\Entity\User;
+use App\Exception\ServiceException;
 use App\Repository\LanguageRepository;
+use App\Repository\UserRepository;
+use Symfony\Component\HttpFoundation\Response;
 use App\Service\CMS\LiveLanguages;
 use App\Service\Core\BaseService;
 use App\Service\Core\JobSchedulerService;
@@ -18,6 +21,7 @@ use App\Service\Core\LookupService;
 use App\Service\Core\ScheduledJobExecutor;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -60,6 +64,8 @@ class PasswordResetService extends BaseService
         private readonly string $frontendBaseUrl,
         private readonly LiveLanguages $liveLanguages,
         private readonly LanguageRepository $languageRepository,
+        private readonly ClockInterface $clock,
+        private readonly UserRepository $userRepository,
     ) {
     }
 
@@ -104,9 +110,9 @@ class PasswordResetService extends BaseService
 
         try {
             $token = bin2hex(random_bytes(32));
-            $expiresAt = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            $expiresAt = $this->utcNow()
                 ->add(new \DateInterval('PT' . self::RESET_TOKEN_TTL_SECONDS . 'S'));
-            $user->setPasswordResetToken($token);
+            $user->setPasswordResetToken(hash('sha256', $token));
             $user->setPasswordResetExpiresAt($expiresAt);
             $this->entityManager->flush();
 
@@ -116,7 +122,7 @@ class PasswordResetService extends BaseService
                 MailTemplateDefaults::TYPE_RECOVERY,
                 [
                     'user_name' => $user->getName() ?: $user->getEmail(),
-                    'reset_url' => $this->buildResetUrl($userId, $token),
+                    'reset_url' => $this->buildResetUrl($token),
                 ],
                 ['recipient_emails' => $user->getEmail()],
                 $this->resolveUserMailLocale($user)
@@ -124,7 +130,7 @@ class PasswordResetService extends BaseService
 
             $jobId = $this->jobSchedulerService->scheduleDirectEmailJob(
                 $resolved,
-                new \DateTime('now', new \DateTimeZone('UTC')),
+                \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
                 $userId
             );
 
@@ -181,36 +187,31 @@ class PasswordResetService extends BaseService
      *
      * @return bool True on success, false when the token is missing/invalid.
      */
-    public function resetPassword(int $userId, string $token, string $newPassword): bool
+    public function resetPassword(string $token, string $newPassword): bool
     {
         $token = trim($token);
-        if ($userId <= 0 || $token === '' || $newPassword === '') {
-            return false;
+        if ($token === '' || $newPassword === '') {
+            throw ServiceException::keyed('reset_token_invalid', 'server.password_reset.invalid_link', Response::HTTP_BAD_REQUEST);
         }
 
         try {
             $this->entityManager->beginTransaction();
 
-            $user = $this->entityManager->getRepository(User::class)->find($userId);
+            $user = $this->userRepository->findOneByPasswordResetTokenHash(hash('sha256', $token));
             if (!$user instanceof User) {
                 $this->entityManager->rollback();
-                return false;
+                throw ServiceException::keyed('reset_token_invalid', 'server.password_reset.invalid_link', Response::HTTP_BAD_REQUEST);
             }
 
-            $storedToken = $user->getPasswordResetToken();
             $expiresAt = $user->getPasswordResetExpiresAt();
-            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $now = $this->utcNow();
 
-            if (
-                $storedToken === null
-                || !hash_equals($storedToken, $token)
-                || $expiresAt === null
-                || $expiresAt < $now
-            ) {
+            if ($expiresAt === null || $expiresAt < $now) {
                 $this->entityManager->rollback();
-                return false;
+                throw ServiceException::keyed('reset_token_invalid', 'server.password_reset.invalid_link', Response::HTTP_BAD_REQUEST);
             }
 
+            $userId = (int) $user->getId();
             $user->setPassword($this->passwordHasher->hashPassword($user, $newPassword));
             $user->setPasswordResetToken(null);
             $user->setPasswordResetExpiresAt(null);
@@ -233,10 +234,14 @@ class PasswordResetService extends BaseService
             $this->entityManager->commit();
 
             return true;
+        } catch (ServiceException $e) {
+            if ($this->entityManager->getConnection()->isTransactionActive()) {
+                $this->entityManager->rollback();
+            }
+            throw $e;
         } catch (\Throwable $e) {
             $this->entityManager->rollback();
             $this->logger->error('Failed to reset password', [
-                'userId' => $userId,
                 'error' => $e->getMessage(),
             ]);
 
@@ -244,11 +249,11 @@ class PasswordResetService extends BaseService
         }
     }
 
-    private function buildResetUrl(int $userId, string $token): string
+    private function buildResetUrl(string $token): string
     {
         $baseUrl = rtrim($this->frontendBaseUrl, '/');
 
-        return $baseUrl . sprintf('/reset/%d/%s', $userId, $token);
+        return $baseUrl . sprintf('/reset/%s', $token);
     }
 
     private function resolveUserMailLocale(User $user): ?string
@@ -282,7 +287,7 @@ class PasswordResetService extends BaseService
 
         $jobId = $this->jobSchedulerService->scheduleDirectEmailJob(
             $resolved,
-            new \DateTime('now', new \DateTimeZone('UTC')),
+            \DateTime::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
             $userId
         );
 
@@ -293,5 +298,10 @@ class PasswordResetService extends BaseService
         if ($this->jobExecutor->executeJob($jobId, LookupService::TRANSACTION_BY_BY_SYSTEM) === false) {
             throw new \RuntimeException('Failed to send password-changed email');
         }
+    }
+
+    private function utcNow(): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 }

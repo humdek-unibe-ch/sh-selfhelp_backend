@@ -26,6 +26,7 @@ use App\Service\ACL\ACLService;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Text\TextStore;
+use Psr\Clock\ClockInterface;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\ORM\EntityManagerInterface;
@@ -100,6 +101,7 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
         private readonly LookupService $lookupService,
         private readonly CacheService $cache,
         private readonly TextStore $texts,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -187,7 +189,7 @@ final class QaFrontendGoldenFixture extends Fixture implements FixtureGroupInter
         $this->em->persist($page);
 
         // A page is reached by its public path through `page_routes`; without a row the frontend answers "Page not found".
-        $route = new PageRoute();
+        $route = new PageRoute(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $route->setPage($page);
         $route->setPathPattern(self::QA_FORM_PAGE_URL);
         $route->setIsCanonical(true);

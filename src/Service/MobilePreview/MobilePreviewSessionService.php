@@ -15,6 +15,7 @@ use App\Exception\ServiceException;
 use App\Security\JWTService;
 use App\Service\Auth\UserDataService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -51,6 +52,7 @@ class MobilePreviewSessionService
         private readonly JWTService $jwtService,
         private readonly UserDataService $userDataService,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -64,12 +66,12 @@ class MobilePreviewSessionService
     public function createCode(int $adminUserId, array $scope): array
     {
         $code = bin2hex(random_bytes(32));
-        $expiresAt = (new \DateTimeImmutable())->modify('+' . self::CODE_TTL_SECONDS . ' seconds');
+        $expiresAt = \DateTimeImmutable::createFromInterface($this->clock->now())->modify('+' . self::CODE_TTL_SECONDS . ' seconds');
 
         $payload = json_encode([
             'id_users'   => $adminUserId,
             'scope'      => $scope,
-            'created_at' => time(),
+            'created_at' => $this->clock->now()->getTimestamp(),
         ], JSON_THROW_ON_ERROR);
 
         $cacheKey = $this->cacheKey($code);

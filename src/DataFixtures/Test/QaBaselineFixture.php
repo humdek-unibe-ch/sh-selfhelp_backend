@@ -20,9 +20,11 @@ use App\Entity\ValidationCode;
 use App\Service\CMS\Admin\AdminRolePermissionService;
 use App\Service\CMS\Admin\AdminRoleService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\Persistence\ObjectManager;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
@@ -165,6 +167,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly AdminRoleService $adminRoleService,
         private readonly AdminRolePermissionService $adminRolePermissions,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -471,7 +474,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
         array $groups,
         ?Role $role,
     ): User {
-        $user = new User();
+        $user = new User(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), PublicId::generate());
         $user->setEmail($email);
         $user->setName($displayName);
         $user->setUserName($email);
@@ -479,6 +482,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
         $user->setStatus($activeStatus);
         $user->setUserType($userType);
         $user->setPassword($this->passwordHasher->hashPassword($user, self::QA_PASSWORD));
+        $user->markActivated(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $user->bumpAclVersion();
         $manager->persist($user);
 
@@ -495,7 +499,7 @@ final class QaBaselineFixture extends Fixture implements FixtureGroupInterface
 
         // Deterministic validation code (no randomness, anti-flakiness §9):
         // derived from the email so re-seeding a fresh DB is reproducible.
-        $code = new ValidationCode();
+        $code = new ValidationCode(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $code->setCode(strtoupper(substr(hash('sha256', 'qa-validation-' . $email), 0, 16)));
         $code->setUser($user);
         $manager->persist($code);

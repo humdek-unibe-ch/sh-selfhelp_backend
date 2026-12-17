@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -84,6 +85,7 @@ class SystemUpdateService
         private readonly UserContextService $userContext,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -271,11 +273,13 @@ class SystemUpdateService
             );
         }
 
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
             $targetVersion,
-            SystemUpdateOperation::KIND_CORE
+            SystemUpdateOperation::KIND_CORE,
+            $now,
         );
         // Attach a managed reference (the security-context User may belong to a
         // different unit of work, which would make flush() treat it as new).
@@ -287,11 +291,11 @@ class SystemUpdateService
             ->setPreflightId($preflightId)
             ->setAcceptedMigrationRisk($acceptedRisk)
             ->setRequestedBy($requestedBy)
-            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
-            ->setProgressPercent(0)
+            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED, $now)
+            ->setProgressPercent(0, $now)
             ->setStepsJson([
                 ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Update requested from the CMS; awaiting the TPF Workbench Manager.'],
-            ]);
+            ], $now);
 
         $this->entityManager->persist($operation);
         $this->entityManager->flush();
@@ -337,11 +341,13 @@ class SystemUpdateService
             );
         }
 
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
             $targetVersion,
-            SystemUpdateOperation::KIND_FRONTEND
+            SystemUpdateOperation::KIND_FRONTEND,
+            $now,
         );
         $requesterId = $this->userContext->getCurrentUser()?->getId();
         $requestedBy = $requesterId !== null
@@ -353,11 +359,11 @@ class SystemUpdateService
             // Frontend swaps carry no destructive migrations, so risk is never accepted.
             ->setAcceptedMigrationRisk(false)
             ->setRequestedBy($requestedBy)
-            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
-            ->setProgressPercent(0)
+            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED, $now)
+            ->setProgressPercent(0, $now)
             ->setStepsJson([
                 ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Frontend update requested from the CMS; awaiting the TPF Workbench Manager.'],
-            ]);
+            ], $now);
 
         $this->entityManager->persist($operation);
         $this->entityManager->flush();
@@ -409,11 +415,13 @@ class SystemUpdateService
             );
         }
 
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
         $operation = new SystemUpdateOperation(
             $this->instance->getInstanceId(),
             $this->makeOperationId(),
             $targetVersion,
-            SystemUpdateOperation::KIND_MOBILE_PREVIEW
+            SystemUpdateOperation::KIND_MOBILE_PREVIEW,
+            $now,
         );
         $requesterId = $this->userContext->getCurrentUser()?->getId();
         $requestedBy = $requesterId !== null
@@ -425,11 +433,11 @@ class SystemUpdateService
             // Preview swaps carry no destructive migrations, so risk is never accepted.
             ->setAcceptedMigrationRisk(false)
             ->setRequestedBy($requestedBy)
-            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED)
-            ->setProgressPercent(0)
+            ->setStatus(SystemUpdateOperation::STATUS_REQUESTED, $now)
+            ->setProgressPercent(0, $now)
             ->setStepsJson([
                 ['name' => 'requested', 'status' => 'succeeded', 'detail' => 'Mobile-preview update requested from the CMS; awaiting the TPF Workbench Manager.'],
-            ]);
+            ], $now);
 
         $this->entityManager->persist($operation);
         $this->entityManager->flush();

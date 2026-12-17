@@ -16,9 +16,12 @@ use App\Util\ActionConfig;
  *
  * Date calculation supports immediate jobs, fixed datetimes, after-period jobs,
  * day/time scheduling, repeating schedules, and diary-style reminder validity windows.
+ * Every calculation takes the planning time; the calculator does not read the clock.
  */
 class ActionScheduleCalculatorService extends BaseService
 {
+
+
     /**
      * Coerce a mixed JSON-config section into a string-keyed array.
      *
@@ -44,9 +47,9 @@ class ActionScheduleCalculatorService extends BaseService
      * @return \DateTimeImmutable[]
      *   One or more execution dates (UTC) for the supplied job configuration.
      */
-    public function calculateDates(array $actionConfig, array $job, ?ActionScheduleContext $context = null): array
+    public function calculateDates(array $actionConfig, array $job, \DateTimeImmutable $now, ?ActionScheduleContext $context = null): array
     {
-        $context ??= ActionScheduleContext::forTimezone(null);
+        $context ??= ActionScheduleContext::forTimezone('UTC', $now);
 
         if (($actionConfig[ActionConfig::REPEAT] ?? false) === true) {
             return $this->calculateRepeaterDates($this->toConfigArray($actionConfig[ActionConfig::REPEATER] ?? null), $job, $context);
@@ -56,7 +59,7 @@ class ActionScheduleCalculatorService extends BaseService
             return $this->calculateRepeaterUntilDates($this->toConfigArray($actionConfig[ActionConfig::REPEATER_UNTIL_DATE] ?? null), $context);
         }
 
-        return [$this->calculateBaseDate($this->toConfigArray($job[ActionConfig::SCHEDULE_TIME] ?? null), $context)];
+        return [$this->calculateBaseDate($this->toConfigArray($job[ActionConfig::SCHEDULE_TIME] ?? null), $now, $context)];
     }
 
     /**
@@ -92,9 +95,9 @@ class ActionScheduleCalculatorService extends BaseService
      * @return \DateTimeImmutable
      *   The base execution date (UTC) for a non-repeating job.
      */
-    public function calculateBaseDate(array $schedule, ?ActionScheduleContext $context = null): \DateTimeImmutable
+    public function calculateBaseDate(array $schedule, \DateTimeImmutable $now, ?ActionScheduleContext $context = null): \DateTimeImmutable
     {
-        $context ??= ActionScheduleContext::forTimezone(null);
+        $context ??= ActionScheduleContext::forTimezone('UTC', $now);
         $now = $context->now;
         $scheduleType = $schedule[ActionConfig::JOB_SCHEDULE_TYPES] ?? LookupService::ACTION_SCHEDULE_TYPES_IMMEDIATELY;
 
@@ -160,7 +163,7 @@ class ActionScheduleCalculatorService extends BaseService
         $daysOfMonth = array_values($this->asArray($repeater[ActionConfig::DAYS_OF_MONTH] ?? null));
 
         $dates = [];
-        $baseDate = $this->calculateBaseDate($this->toConfigArray($job[ActionConfig::SCHEDULE_TIME] ?? null), $context);
+        $baseDate = $this->calculateBaseDate($this->toConfigArray($job[ActionConfig::SCHEDULE_TIME] ?? null), $context->now, $context);
         // Iterate in the recipient timezone so the wall-clock time is preserved
         // across DST transitions, converting each occurrence back to UTC.
         $utc = new \DateTimeZone('UTC');

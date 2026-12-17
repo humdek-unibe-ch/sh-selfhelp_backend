@@ -31,17 +31,17 @@ final class ActionScheduleContext
     }
 
     /**
-     * Build a context for the given timezone identifier with the current UTC time.
+     * Build a context for the given timezone identifier with the planning time.
      *
      * Falls back to UTC when the identifier is empty or invalid.
      */
     /**
      * @param array<string, mixed> $recordValues
      */
-    public static function forTimezone(?string $timezoneId, ?\DateTimeImmutable $now = null, array $recordValues = []): self
+    public static function forTimezone(string $timezoneId, \DateTimeImmutable $now, array $recordValues = []): self
     {
         $timezone = new \DateTimeZone('UTC');
-        if ($timezoneId !== null && $timezoneId !== '') {
+        if ($timezoneId !== '') {
             try {
                 $timezone = new \DateTimeZone($timezoneId);
             } catch (\Throwable) {
@@ -50,7 +50,7 @@ final class ActionScheduleContext
         }
 
         return new self(
-            $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            $now,
             $timezone,
             true,
             $recordValues,

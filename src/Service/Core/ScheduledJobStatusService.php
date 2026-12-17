@@ -254,7 +254,7 @@ class ScheduledJobStatusService
                 'skipped' => $skippedId,
                 'queued' => $queuedId,
                 'reason' => $reason,
-                'now' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'now' => $this->clock->realNow()->format('Y-m-d H:i:s'),
                 'id' => $jobId,
             ],
         );

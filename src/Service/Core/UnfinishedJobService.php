@@ -55,7 +55,7 @@ class UnfinishedJobService
         try {
             $this->em->beginTransaction();
 
-            $marked = $this->scheduledJobRepository->markFailedIfPending($jobId, new \DateTime('now', new \DateTimeZone('UTC')));
+            $marked = $this->scheduledJobRepository->markFailedIfPending($jobId, \DateTime::createFromInterface($this->clock->realNow()));
             if ($marked) {
                 $this->transactionService->logTransaction(
                     LookupService::TRANSACTION_TYPES_UPDATE,

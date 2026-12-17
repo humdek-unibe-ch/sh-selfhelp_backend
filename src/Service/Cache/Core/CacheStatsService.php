@@ -12,6 +12,7 @@ use App\Plugin\Cache\PluginCacheCategories;
 use App\Plugin\Resource\RegisteredResourceTypes;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -29,15 +30,18 @@ use Psr\Log\LoggerInterface;
  */
 class CacheStatsService extends CacheService
 {
+    private readonly ClockInterface $clock;
 
     public function __construct(
         TagAwareCacheInterface $cache,
+        ClockInterface $clock,
         ?LoggerInterface $logger = null,
         ?RegisteredResourceTypes $resourceTypes = null,
         ?PluginCacheCategories $pluginCategories = null,
         ?CacheCounters $counters = null,
     ) {
         parent::__construct($cache, $logger, $resourceTypes, $pluginCategories, $counters);
+        $this->clock = $clock;
     }
 
     /**
@@ -76,7 +80,7 @@ class CacheStatsService extends CacheService
                 'category_stats' => $categoryStats,
             ],
             'cache_categories' => $this->allCategories(),
-            'timestamp' => date('c'),
+            'timestamp' => $this->clock->now()->format('c'),
         ];
     }
 
@@ -133,7 +137,7 @@ class CacheStatsService extends CacheService
             'invalidations' => $stats['invalidate'] ?? 0,
             'hit_rate' => $this->calculateHitRate($stats),
             'total_operations' => ($stats['hit'] ?? 0) + ($stats['miss'] ?? 0),            
-            'last_activity' => date('c'),
+            'last_activity' => $this->clock->now()->format('c'),
         ];
     }
 
@@ -207,7 +211,7 @@ class CacheStatsService extends CacheService
             'hit_rate' => $hitRate,
             'total_operations' => $totalOps,
             'recommendations' => $recommendations,
-            'timestamp' => date('c')
+            'timestamp' => $this->clock->now()->format('c')
         ];
     }
 
@@ -244,7 +248,7 @@ class CacheStatsService extends CacheService
                 'invalidations' => $stats['invalidate'] ?? 0,
                 'hit_rate' => $this->calculateHitRate($stats),
                 'total_operations' => ($stats['hit'] ?? 0) + ($stats['miss'] ?? 0),
-                'last_activity' => date('c')
+                'last_activity' => $this->clock->now()->format('c')
             ];
         }
         
@@ -323,7 +327,7 @@ class CacheStatsService extends CacheService
             'invalidations' => $totalInvalidations,
             'hit_rate' => $totalOps > 0 ? round(($totalHits / $totalOps) * 100, 2) : 0.0,
             'total_operations' => $totalOps,
-            'last_updated' => date('c')
+            'last_updated' => $this->clock->now()->format('c')
         ];
     }
 

@@ -15,6 +15,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -29,6 +30,7 @@ final class RevisionJournalWriter extends BaseService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly LookupService $lookupService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -114,7 +116,7 @@ final class RevisionJournalWriter extends BaseService
             'UPDATE revisions SET hidden_at = :at WHERE id_revision_kinds = ' . LookupCodeSql::revisionKindId(':kind')
             . ' AND item_id = :item AND version = :version AND hidden_at IS NULL',
             [
-                'at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
                 'kind' => $kind,
                 'item' => $itemId,
                 'version' => $version,
@@ -136,7 +138,7 @@ final class RevisionJournalWriter extends BaseService
                 'item' => $draft->itemId,
                 'version' => $draft->version,
                 'scope' => $draft->scopeKey,
-                'at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
                 'actor' => $trace->userId,
                 'impersonator' => $trace->impersonatingUserId,
                 'actorKind' => $trace->actorKind->value,

@@ -72,7 +72,7 @@ class ScheduledJobProcessPool
         $concurrency = max(1, min(self::MAX_CONCURRENCY, $concurrency));
 
         $pending = $jobs;
-        /** @var array<int, array{process: Process, type: string, started: float, timeout: int}> $running */
+        /** @var array<int, array{process: Process, type: string, started: int, timeout: int}> $running */
         $running = [];
         $outcomes = [];
 
@@ -82,7 +82,7 @@ class ScheduledJobProcessPool
                 $running[$job['id']] = [
                     'process' => $this->start($job['id']),
                     'type' => $job['type'],
-                    'started' => microtime(true),
+                    'started' => (int) hrtime(true),
                     'timeout' => $this->timeouts->secondsFor($job['type']),
                 ];
             }
@@ -91,7 +91,7 @@ class ScheduledJobProcessPool
                 if (!$entry['process']->isRunning()) {
                     unset($running[$jobId]);
                     $outcomes[] = ['id' => $jobId, 'status' => $this->finished($jobId, $entry['process'])];
-                } elseif (microtime(true) - $entry['started'] > $entry['timeout']) {
+                } elseif (((int) hrtime(true) - $entry['started']) / 1_000_000_000 > $entry['timeout']) {
                     unset($running[$jobId]);
                     $outcomes[] = ['id' => $jobId, 'status' => $this->timedOut($jobId, $entry, $transactionBy)];
                 }

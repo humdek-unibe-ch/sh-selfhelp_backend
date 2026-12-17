@@ -26,8 +26,10 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\CMS\NavigationAssignmentService;
 use App\Service\CMS\NavigationCacheInvalidator;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Text\TextKey;
 use App\Service\Text\TextStore;
+use Psr\Clock\ClockInterface;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\DBAL\ParameterType;
@@ -118,6 +120,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         private readonly NavigationAssignmentService $navigationAssignment,
         private readonly NavigationCacheInvalidator $navigationCache,
         private readonly TextStore $texts,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -441,9 +444,9 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $cities = ['Bern', 'Zurich', 'Basel'];
         for ($i = 1; $i <= self::EVENT_COUNT; ++$i) {
             $db->executeStatement(
-                'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types) VALUES (:t, UTC_TIMESTAMP(), NULL, :a)',
-                ['t' => $tableId, 'a' => $finished],
-                ['t' => ParameterType::INTEGER, 'a' => ParameterType::INTEGER]
+                'INSERT INTO data_rows (id_data_tables, `timestamp`, id_users, id_action_trigger_types, public_id) VALUES (:t, UTC_TIMESTAMP(), NULL, :a, :p)',
+                ['t' => $tableId, 'a' => $finished, 'p' => PublicId::generate()],
+                ['t' => ParameterType::INTEGER, 'a' => ParameterType::INTEGER, 'p' => ParameterType::STRING]
             );
             $rowId = (int) $db->lastInsertId();
             $cells = [
@@ -488,7 +491,7 @@ final class QaFormListFixture extends Fixture implements FixtureGroupInterface
         $this->em->persist($page);
 
         // A page is reached by its public path through `page_routes`; without a row the frontend answers "Page not found".
-        $route = new PageRoute();
+        $route = new PageRoute(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $route->setPage($page);
         $route->setPathPattern($url);
         $route->setIsCanonical(true);

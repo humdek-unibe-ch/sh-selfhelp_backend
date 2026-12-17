@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Exception\JWTDecodeFailureException;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\JWTEncoderInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -62,7 +63,8 @@ class JWTService
         private readonly EntityManagerInterface $entityManager,
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger,
-        private readonly ParameterBagInterface $params
+        private readonly ParameterBagInterface $params,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -94,7 +96,7 @@ class JWTService
         $plain = bin2hex(random_bytes(32));
         $userId = (int) $user->getId();
         $this->entityManager->getRepository(RefreshToken::class)
-            ->deleteExpiredForUser($userId, new \DateTime());
+            ->deleteExpiredForUser($userId, \DateTime::createFromInterface($this->clock->now()));
 
         $refreshToken = new RefreshToken();
         $refreshToken->setUser($user);
@@ -102,7 +104,7 @@ class JWTService
 
         // Get refresh token TTL from environment (in seconds) and convert to DateInterval
         $refreshTokenTtl = (int) $this->params->get('jwt_refresh_token_ttl');
-        $expiresAt = new \DateTime();
+        $expiresAt = \DateTime::createFromInterface($this->clock->now());
         $expiresAt->modify('+' . $refreshTokenTtl . ' seconds');
 
         $refreshToken->setExpiresAt($expiresAt);
@@ -171,8 +173,8 @@ class JWTService
 
             $tokenTtl = (int) $this->params->get('jwt_token_ttl');
             $expValue = $payload['exp'] ?? null; // Use configured TTL if 'exp' is not present
-            $expiresAt = is_numeric($expValue) ? (int) $expValue : (time() + $tokenTtl);
-            $remainingLifetime = $expiresAt - time();
+            $expiresAt = is_numeric($expValue) ? (int) $expValue : ($this->clock->now()->getTimestamp() + $tokenTtl);
+            $remainingLifetime = $expiresAt - $this->clock->now()->getTimestamp();
             $this->logger->debug('[JWTService] Calculated remaining lifetime for blacklist entry.', ['expiresAt' => $expiresAt, 'remainingLifetime' => $remainingLifetime]);
 
             if ($remainingLifetime > 0) {
@@ -241,7 +243,7 @@ class JWTService
             throw new AuthenticationException('Invalid or expired refresh token.');
         }
 
-        if ($tokenEntity->getExpiresAt() < new \DateTime()) {
+        if ($tokenEntity->getExpiresAt() < \DateTime::createFromInterface($this->clock->now())) {
             $this->entityManager->remove($tokenEntity);
             $this->entityManager->flush();
             throw new AuthenticationException('Invalid or expired refresh token.');
@@ -317,7 +319,7 @@ class JWTService
 
         $replacement = $this->entityManager->getRepository(RefreshToken::class)
             ->findOneBy(['tokenHash' => hash('sha256', $stored)]);
-        if (!$replacement instanceof RefreshToken || $replacement->getExpiresAt() < new \DateTime()) {
+        if (!$replacement instanceof RefreshToken || $replacement->getExpiresAt() < \DateTime::createFromInterface($this->clock->now())) {
             return null;
         }
         $user = $replacement->getUser();
@@ -394,7 +396,7 @@ class JWTService
             ],
             'purpose'       => 'impersonation',
             'impersonation' => true,
-            'exp'           => time() + $ttl,
+            'exp'           => $this->clock->now()->getTimestamp() + $ttl,
         ];
 
         $token = $this->jwtManager->createFromPayload($targetUser, $payload);
@@ -457,7 +459,7 @@ class JWTService
             'purpose'        => 'mobile_preview',
             'mobile_preview' => true,
             'mobile_preview_scope' => $scope,
-            'exp'            => time() + $ttl,
+            'exp'            => $this->clock->now()->getTimestamp() + $ttl,
         ];
 
         $token = $this->jwtManager->createFromPayload($user, $payload);

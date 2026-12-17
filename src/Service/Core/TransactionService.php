@@ -15,6 +15,7 @@ use App\Service\Auth\UserContextService;
 use App\Service\Core\LookupService;
 use App\Util\EntityUtil;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 
 /**
  * Service for logging transactions in the system
@@ -28,7 +29,8 @@ class TransactionService
         private readonly EntityManagerInterface $entityManager,
         private readonly UserContextService $userContextService,
         private readonly RequestContext $request,
-        private readonly LookupService $lookupService
+        private readonly LookupService $lookupService,
+        private readonly ClockInterface $clock,
     ) {}
 
     /**
@@ -86,7 +88,7 @@ class TransactionService
         }
         
         // Create transaction entity
-        $transaction = new Transaction();
+        $transaction = new Transaction(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         
         // Check if we're in an active transaction to avoid EntityManager conflicts
         

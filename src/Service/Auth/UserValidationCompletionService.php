@@ -15,6 +15,7 @@ use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -33,6 +34,7 @@ class UserValidationCompletionService
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly TransactionService $transactionService,
         private readonly DataService $dataService,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -44,10 +46,9 @@ class UserValidationCompletionService
      * @return User the user whose account is set up
      * @throws ServiceException 400 with the message of the token check when it fails; 404 when the user does not exist
      */
-    public function complete(int $userId, string $token, string $password, ?string $name, array $formInputs, ?int $sectionId): User
+    public function complete(string $token, string $password, ?string $name, array $formInputs, ?int $sectionId): User
     {
-        // Validate the token first
-        $validationResult = $this->userValidationService->validateToken($userId, $token);
+        $validationResult = $this->userValidationService->validateToken($token);
         if (!$validationResult['success']) {
             $messageKey = $validationResult['message_key'] ?? null;
             $messageKey = is_string($messageKey) ? $messageKey : 'server.validation.token_failed';
@@ -55,6 +56,7 @@ class UserValidationCompletionService
             throw ServiceException::keyed(substr($messageKey, strrpos($messageKey, '.') + 1), $messageKey, Response::HTTP_BAD_REQUEST);
         }
 
+        $userId = isset($validationResult['user_id']) && is_numeric($validationResult['user_id']) ? (int) $validationResult['user_id'] : 0;
         $user = $this->entityManager->getRepository(User::class)->find($userId);
         if (!$user) {
             throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_NOT_FOUND);
@@ -117,7 +119,7 @@ class UserValidationCompletionService
             'user_id' => $userId,
             'section_id' => $sectionId,
             'form_name' => $formName,
-            'created_at' => gmdate('Y-m-d H:i:s'),
+            'created_at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
         ];
 
         foreach ($formInputs as $key => $value) {

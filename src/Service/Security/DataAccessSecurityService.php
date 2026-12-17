@@ -16,6 +16,7 @@ use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
 use App\Service\Sync\ChangeNoticeService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -48,6 +49,7 @@ class DataAccessSecurityService
         private RequestContext $request,
         private LoggerInterface $logger,
         private ChangeNoticeService $notices,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -211,7 +213,7 @@ class DataAccessSecurityService
 
         try {
             // Create and save audit log entry with all mandatory FKs populated.
-            $audit = new DataAccessAudit();
+            $audit = new DataAccessAudit(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
 
             $user = $this->entityManager->getReference(User::class, $userId);
             assert($user instanceof User);

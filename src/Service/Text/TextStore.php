@@ -12,6 +12,7 @@ namespace App\Service\Text;
 use App\Repository\TextRepository;
 use App\Service\CMS\Translation\TranslationResolver;
 use App\Util\TranslationContentHelper;
+use Psr\Clock\ClockInterface;
 
 /**
  * The text store: every text a person reads in a language, one row per owner, key and real language (`texts`).
@@ -44,6 +45,7 @@ final class TextStore
 
     public function __construct(
         private readonly TextRepository $texts,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -154,7 +156,7 @@ final class TextStore
             throw new \InvalidArgumentException('A text belongs to a real language: ' . $languageId . ' is none.');
         }
 
-        $this->texts->upsert($ownerKind, $ownerId, $key, $languageId, $content);
+        $this->texts->upsert($ownerKind, $ownerId, $key, $languageId, $content, $this->utcNow());
     }
 
     /**
@@ -205,7 +207,12 @@ final class TextStore
         TextKey::assertOwnerKind($ownerKind);
 
         $this->texts->deleteOwner($ownerKind, $toId);
-        $this->texts->copyOwner($ownerKind, $fromId, $toId);
+        $this->texts->copyOwner($ownerKind, $fromId, $toId, $this->utcNow());
+    }
+
+    private function utcNow(): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**

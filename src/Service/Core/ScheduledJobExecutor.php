@@ -251,7 +251,7 @@ class ScheduledJobExecutor extends BaseService
         // All terminal statuses (done, failed, skipped) record an execution time.
         $job->setStatus($finalStatus);
         $job->setReason($result->getReason());
-        $job->setDateExecuted(new \DateTime('now', new \DateTimeZone('UTC')));
+        $job->setDateExecuted(\DateTime::createFromInterface($this->clock->realNow()));
         $this->em->flush();
 
         $this->transactionService->logTransaction(

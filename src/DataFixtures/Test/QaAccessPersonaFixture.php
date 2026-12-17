@@ -26,6 +26,7 @@ use App\Service\CMS\Admin\AdminUserService;
 use App\Service\CMS\DataService;
 use App\Service\Core\LookupService;
 use App\Service\Security\DataAccessSecurityService;
+use Psr\Clock\ClockInterface;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Bundle\FixturesBundle\FixtureGroupInterface;
 use Doctrine\Common\DataFixtures\DependentFixtureInterface;
@@ -99,6 +100,7 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
         private readonly UserContextService $userContextService,
         private readonly DataService $dataService,
         private readonly Connection $connection,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -415,10 +417,11 @@ final class QaAccessPersonaFixture extends Fixture implements FixtureGroupInterf
             return $table;
         }
 
-        $table = new DataTable();
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $table = new DataTable($now);
         $table->setName(self::QA_BLIND_WALK_TABLE);
         $table->setDisplayName('QA blind walk');
-        $table->setTimestamp(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        $table->setTimestamp($now);
         $manager->persist($table);
         $manager->flush();
 

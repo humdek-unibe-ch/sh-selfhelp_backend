@@ -92,7 +92,8 @@ class ActionSchedulerService extends BaseService
             $firstJobDates = $this->scheduleCalculator->calculateDates(
                 $runtimeConfig,
                 $firstJob,
-                ActionScheduleContext::forTimezone(null, $this->clock->realNow(), $context->submittedValues),
+                $this->clock->realNow(),
+                ActionScheduleContext::forTimezone('UTC', $this->clock->realNow(), $context->submittedValues),
             );
         } catch (ActionScheduleException) {
             $firstJobDates = [];
@@ -142,14 +143,15 @@ class ActionSchedulerService extends BaseService
 
                         $recipientUser = $this->userRepository->find($recipientUserId);
                         $clockUserId = $this->clock->isTestUser($context->userId) ? $context->userId : $recipientUserId;
+                        $planningNow = $this->clock->now($clockUserId);
                         $scheduleContext = ActionScheduleContext::forTimezone(
                             $this->resolveRecipientTimezoneId($recipientUser instanceof User ? $recipientUser : null),
-                            $this->clock->now($clockUserId),
+                            $planningNow,
                             $context->submittedValues,
                         );
 
                         try {
-                            $executionDates = $this->scheduleCalculator->calculateDates($runtimeConfig, $job, $scheduleContext);
+                            $executionDates = $this->scheduleCalculator->calculateDates($runtimeConfig, $job, $planningNow, $scheduleContext);
                         } catch (ActionScheduleException $e) {
                             $outcomes->jobSkipped($blockIndex, $jobIndex, $recipientUserId, $e->reason);
                             $reasons[$e->reason] = true;

@@ -20,6 +20,7 @@ use App\Service\Security\CreatorGrantService;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
@@ -74,6 +75,7 @@ final class DataTableAdminAccessListener
         private readonly CacheService $cache,
         private readonly DataAccessSecurityService $dataAccessSecurityService,
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -218,7 +220,7 @@ final class DataTableAdminAccessListener
             return false;
         }
 
-        $grant = new RoleDataAccess();
+        $grant = new RoleDataAccess(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $grant->setRole($role)
             ->setResourceType($resourceType)
             ->setResourceId($dataTableId)

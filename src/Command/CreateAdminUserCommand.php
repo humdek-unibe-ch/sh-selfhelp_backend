@@ -17,8 +17,10 @@ use App\Entity\User;
 use App\Entity\ValidationCode;
 use App\Service\Cache\Core\CacheService;
 use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Membership\MembershipRecorder;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -69,6 +71,7 @@ class CreateAdminUserCommand extends Command
         private readonly CacheService $cache,
         private readonly MembershipRecorder $membership,
         private readonly LookupService $lookupService,
+        private readonly ClockInterface $clock,
     ) {
         parent::__construct();
     }
@@ -137,7 +140,7 @@ class CreateAdminUserCommand extends Command
         $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
         $isNew = false;
         if (!$user instanceof User) {
-            $user = new User();
+            $user = new User(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), PublicId::generate());
             $user->setEmail($email);
             $isNew = true;
         }
@@ -151,6 +154,7 @@ class CreateAdminUserCommand extends Command
 
         $hashed = $this->passwordHasher->hashPassword($user, $password);
         $user->setPassword($hashed);
+        $user->markActivated(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
 
         if ($isNew) {
             $em->persist($user);
@@ -229,7 +233,7 @@ class CreateAdminUserCommand extends Command
             }
         }
 
-        $validationCode = new ValidationCode();
+        $validationCode = new ValidationCode(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $validationCode->setCode($this->generateUniqueValidationCode());
         $validationCode->setUser($user);
         $this->entityManager->persist($validationCode);

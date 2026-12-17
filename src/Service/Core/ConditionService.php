@@ -43,6 +43,7 @@ class ConditionService
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly ClockBoundaries $clockBoundaries,
         private readonly JsonLogicOperationRegistrar $pluginOperations,
+        private readonly UserClock $userClock,
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -93,6 +94,8 @@ class ConditionService
             $user = $this->userContextAwareService->getCurrentUser();
             $userId = $user ? $user->getId() : null;
         }
+
+        $now = $this->userClock->now($userId);
 
         $result = ['result' => false, 'fields' => []];
 
@@ -162,7 +165,13 @@ class ConditionService
             // A condition that reads the clock gives the page a moment at which its
             // answer can change on its own (live-sync `valid_until`, F06).
             if (is_array($fixedCondition)) {
-                $this->clockBoundaries->noteCondition($fixedCondition, $variables);
+                $this->clockBoundaries->noteCondition(
+                    $fixedCondition,
+                    $variables,
+                    $now->getTimestamp(),
+                    fn (array $node): mixed => $this->applyWithOperations($node, $variables),
+                    $this->userClock->offsetSeconds($userId),
+                );
             }
 
             // Add debugging information
@@ -182,6 +191,19 @@ class ConditionService
         }
 
         return $result;
+    }
+
+    /**
+     * Hand the plugin operations to the engine, then evaluate one node.
+     *
+     * @param array<array-key, mixed> $node
+     * @param array<string, mixed> $variables
+     */
+    private function applyWithOperations(array $node, array $variables): mixed
+    {
+        $this->pluginOperations->registerFor($node);
+
+        return \JWadhams\JsonLogic::apply($node, $variables);
     }
 
     /**

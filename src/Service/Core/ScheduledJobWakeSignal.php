@@ -103,7 +103,7 @@ final class ScheduledJobWakeSignal
      */
     public function wait(int $timeoutSeconds): bool
     {
-        $deadline = microtime(true) + max(0, $timeoutSeconds);
+        $deadlineNs = (int) hrtime(true) + (max(0, $timeoutSeconds) * 1_000_000_000);
 
         try {
             if ($timeoutSeconds <= 0) {
@@ -111,16 +111,17 @@ final class ScheduledJobWakeSignal
             }
 
             do {
-                $chunk = (int) min(self::WAIT_CHUNK_SECONDS, max(1.0, ceil($deadline - microtime(true))));
+                $remainingSeconds = ($deadlineNs - (int) hrtime(true)) / 1_000_000_000;
+                $chunk = (int) min(self::WAIT_CHUNK_SECONDS, max(1.0, ceil($remainingSeconds)));
                 if ($this->isEntry($this->call('blpop', $this->key, $chunk))) {
                     return true;
                 }
-            } while (microtime(true) < $deadline - 0.05);
+            } while ((int) hrtime(true) < $deadlineNs - 50_000_000);
 
             return false;
         } catch (\Throwable $e) {
             $this->logger->warning('Could not wait on the scheduled-job wake signal; sleeping for the rest of the time.', ['exception' => $e]);
-            $remaining = $deadline - microtime(true);
+            $remaining = ($deadlineNs - (int) hrtime(true)) / 1_000_000_000;
             if ($remaining > 0) {
                 usleep((int) ($remaining * 1_000_000));
             }

@@ -14,6 +14,7 @@ use App\Service\Sync\ChangeNoticeService;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Psr\Clock\ClockInterface;
 
 /**
  * Writes the "needs attention" list (contract C13): what a person must look at because a job could not be planned or
@@ -34,6 +35,7 @@ final class AttentionService
     public function __construct(
         private readonly Connection $connection,
         private readonly ChangeNoticeService $notices,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -59,7 +61,7 @@ final class AttentionService
                     'id_users' => $cause['user_id'] ?? null,
                     'id_scheduled_jobs' => $cause['job_id'] ?? null,
                     'detail' => $json,
-                    'created_at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                    'created_at' => $this->now(),
                     'open_key' => $key,
                 ]);
                 $this->notify($cause['action_id'] ?? null);
@@ -190,7 +192,7 @@ final class AttentionService
 
     private function now(): string
     {
-        return (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        return \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
     /** Tell the people who edit the action that the list changed (rule 3; names only). */

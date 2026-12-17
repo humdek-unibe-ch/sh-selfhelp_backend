@@ -56,6 +56,7 @@ class VariableResolverService
         private readonly GlobalVariableService $globalVariableService,
         private readonly MaintenanceModeService $maintenanceMode,
         private readonly LiveLanguages $liveLanguages,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -80,9 +81,10 @@ class VariableResolverService
             $cached = $this->memoizedAllVariables[$memoKey];
             // Refresh only the cheap/time-sensitive variables on each call so cached
             // values never drift noticeably in long-running requests.
-            $cached['current_date'] = date('Y-m-d');
-            $cached['current_datetime'] = date('Y-m-d H:i:s');
-            $cached['current_time'] = date('H:i');
+            $personNow = $this->userClock->now($userId);
+            $cached['current_date'] = $personNow->format('Y-m-d');
+            $cached['current_datetime'] = $personNow->format('Y-m-d H:i:s');
+            $cached['current_time'] = $personNow->format('H:i');
             return $cached;
         }
 
@@ -106,9 +108,10 @@ class VariableResolverService
         }
 
         // Date/time variables
-        $variables['current_date'] = date('Y-m-d');
-        $variables['current_datetime'] = date('Y-m-d H:i:s');
-        $variables['current_time'] = date('H:i');
+        $personNow = $this->userClock->now($userId);
+        $variables['current_date'] = $personNow->format('Y-m-d');
+        $variables['current_datetime'] = $personNow->format('Y-m-d H:i:s');
+        $variables['current_time'] = $personNow->format('H:i');
 
         // Context variables (read from the request through the request context)
         $variables['page_keyword'] = $this->getCurrentPageKeyword();
@@ -134,7 +137,7 @@ class VariableResolverService
             }
         }
 
-        $variables['user_id'] = $currentUser ? $currentUser->getId() : '';
+        $variables['user_id'] = $currentUser ? $currentUser->getPublicId() : '';
         $variables['project_name'] = 'TPF Workbench'; // Default project name
 
         // Add global variables if requested

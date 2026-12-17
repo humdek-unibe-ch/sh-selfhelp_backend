@@ -290,7 +290,7 @@ final class ActionPlanner
             ]);
         }
         if ($log === null) {
-            $log = new ActionTriggerLog();
+            $log = new ActionTriggerLog($this->clock->realNow());
             $this->entityManager->persist($log);
         }
 

@@ -14,6 +14,7 @@ use App\Service\Core\AttentionService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Core\UserClock;
 
 /**
  * Applies action-driven cleanup rules to queued scheduled jobs.
@@ -46,6 +47,7 @@ class ActionCleanupService
         private readonly LookupService $lookupService,
         private readonly TransactionService $transactionService,
         private readonly AttentionService $attention,
+        private readonly UserClock $userClock,
     ) {
     }
 
@@ -109,7 +111,11 @@ class ActionCleanupService
      */
     public function deleteQueuedReminderJobsForUserAndTable(int $userId, int $tableId, string $transactionBy): void
     {
-        $jobs = $this->scheduledJobRepository->findQueuedReminderJobsForUserAndTable($userId, $tableId);
+        $jobs = $this->scheduledJobRepository->findQueuedReminderJobsForUserAndTable(
+            $userId,
+            $tableId,
+            $this->userClock->now($userId),
+        );
         $this->markJobsDeleted($jobs, $transactionBy, self::REASON_FORM_COMPLETED);
     }
 

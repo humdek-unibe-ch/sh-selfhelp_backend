@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace App\Service\Sync;
 
-use JWadhams\JsonLogic;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -23,6 +22,9 @@ use Symfony\Contracts\Service\ResetInterface;
  * (its sections) carries its own moment and the page that reuses it still sees
  * it ({@see note()}). Outside a scope every report is dropped, so actions, jobs
  * and commands that evaluate conditions cost nothing.
+ *
+ * Every moment held here is real UTC: a moment worked out in a viewer's time
+ * is stored as `moment − offsetSeconds` of that viewer.
  *
  * What counts as clock use (the system variables `current_date`,
  * `current_datetime`, `current_time`):
@@ -47,9 +49,17 @@ final class ClockBoundaries implements ResetInterface
     /** @var list<int|null> one entry per open scope: its earliest moment */
     private array $scopes = [];
 
+    /** Viewer's offset while a note is in progress; moments are stored real. */
+    private int $offsetSeconds = 0;
+
+    /** @var (callable(array<array-key, mixed>): mixed)|null */
+    private $evaluate = null;
+
     public function reset(): void
     {
         $this->scopes = [];
+        $this->offsetSeconds = 0;
+        $this->evaluate = null;
     }
 
     public function begin(): void
@@ -93,7 +103,7 @@ final class ClockBoundaries implements ResetInterface
         return ['value' => $value, 'valid_until' => $this->end()];
     }
 
-    /** Report a moment (Unix timestamp); null is ignored. */
+    /** Report a moment (Unix timestamp, real UTC); null is ignored. */
     public function note(?int $moment): void
     {
         if ($moment === null || $this->scopes === []) {
@@ -109,20 +119,23 @@ final class ClockBoundaries implements ResetInterface
      *
      * @param array<array-key, mixed> $logic the decoded condition
      * @param array<string, mixed> $variables what it was evaluated with (to read a user's moment)
+     * @param callable(array<array-key, mixed>): mixed $evaluate
      */
-    public function noteCondition(array $logic, array $variables): void
+    public function noteCondition(array $logic, array $variables, int $now, callable $evaluate, int $offsetSeconds): void
     {
         if ($this->scopes === [] || !$this->usesClock($logic)) {
             return;
         }
 
-        $this->visit($logic, $variables, time());
+        $this->offsetSeconds = $offsetSeconds;
+        $this->evaluate = $evaluate;
+        $this->visit($logic, $variables, $now);
     }
 
     /**
      * A text is about to be interpolated.
      */
-    public function noteText(string $text): void
+    public function noteText(string $text, int $now, int $offsetSeconds): void
     {
         if ($this->scopes === [] || !str_contains($text, 'current_')) {
             return;
@@ -131,30 +144,30 @@ final class ClockBoundaries implements ResetInterface
             return;
         }
 
-        $now = time();
+        $this->offsetSeconds = $offsetSeconds;
         $floor = $now + self::MIN_TEXT_SECONDS;
         foreach ($matches[1] as $name) {
             $next = $name === 'current_date' ? $this->nextMidnight($now) : $floor;
-            $this->note(max($next, $floor));
+            $this->noteViewer(max($next, $floor));
         }
     }
 
     /**
      * @param mixed $value any decoded JSON value
      */
-    public function noteTexts(mixed $value): void
+    public function noteTexts(mixed $value, int $now, int $offsetSeconds): void
     {
         if ($this->scopes === []) {
             return;
         }
         if (is_string($value)) {
-            $this->noteText($value);
+            $this->noteText($value, $now, $offsetSeconds);
 
             return;
         }
         if (is_array($value)) {
             foreach ($value as $item) {
-                $this->noteTexts($item);
+                $this->noteTexts($item, $now, $offsetSeconds);
             }
         }
     }
@@ -199,7 +212,7 @@ final class ClockBoundaries implements ResetInterface
         if ($op === 'var') {
             // Reached only when no comparison took the clock: it is used some other way.
             if ($this->clockName($args) !== null) {
-                $this->note($now + self::UNBOUNDED_SECONDS);
+                $this->noteViewer($now + self::UNBOUNDED_SECONDS);
             }
 
             return;
@@ -232,19 +245,19 @@ final class ClockBoundaries implements ResetInterface
 
             $peers = array_values(array_filter($args, static fn (int|string $i): bool => $i !== $index, ARRAY_FILTER_USE_KEY));
             if ($peers === []) {
-                $this->note($now + self::UNBOUNDED_SECONDS);
+                $this->noteViewer($now + self::UNBOUNDED_SECONDS);
                 continue;
             }
             foreach ($peers as $peer) {
                 if ($this->usesClock($peer)) {
-                    $this->note($now + self::UNBOUNDED_SECONDS);
+                    $this->noteViewer($now + self::UNBOUNDED_SECONDS);
                     continue;
                 }
-                $moment = $this->momentOf($peer, $variables);
+                $moment = $this->momentOf($peer, $variables, $now);
                 $boundary = $moment === null
                     ? $now + self::UNBOUNDED_SECONDS
                     : $this->nextFlip($clock, $moment, $now, count($args) === 2 ? $this->clockOnLeft($op, $index) : null);
-                $this->note($boundary);
+                $this->noteViewer($boundary);
             }
         }
     }
@@ -289,10 +302,11 @@ final class ClockBoundaries implements ResetInterface
      *
      * @param array<string, mixed> $variables
      */
-    private function momentOf(mixed $peer, array $variables): ?int
+    private function momentOf(mixed $peer, array $variables, int $now): ?int
     {
         try {
-            $value = is_array($peer) ? JsonLogic::apply($peer, $variables) : $peer;
+            $evaluate = $this->evaluate;
+            $value = is_array($peer) && $evaluate !== null ? $evaluate($peer) : $peer;
         } catch (\Throwable) {
             return null;
         }
@@ -303,12 +317,27 @@ final class ClockBoundaries implements ResetInterface
         $text = trim($value);
         // A time of day alone ("08:30") has no date: it is today's moment, read below.
         if (preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $text) === 1) {
-            return strtotime($text) ?: null;
+            $today = (new \DateTimeImmutable('@' . $now))
+                ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+            $parsed = \DateTimeImmutable::createFromFormat(
+                strlen($text) > 5 ? 'H:i:s' : 'H:i',
+                $text,
+                $today->getTimezone(),
+            );
+            if ($parsed === false) {
+                return null;
+            }
+
+            return $today->setTime((int) $parsed->format('H'), (int) $parsed->format('i'), (int) $parsed->format('s'))->getTimestamp() ?: null;
         }
 
-        $moment = strtotime($text);
+        try {
+            $moment = new \DateTimeImmutable($text, new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            return null;
+        }
 
-        return $moment === false ? null : $moment;
+        return $moment->getTimestamp();
     }
 
     /**
@@ -408,5 +437,15 @@ final class ClockBoundaries implements ResetInterface
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
             ->modify('tomorrow')
             ->getTimestamp();
+    }
+
+    /** Store a moment of the viewer's clock as real UTC. */
+    private function noteViewer(?int $moment): void
+    {
+        if ($moment === null) {
+            return;
+        }
+
+        $this->note($moment - $this->offsetSeconds);
     }
 }
