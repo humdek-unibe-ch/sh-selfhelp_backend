@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-12 (task `2026-12-11-database-fixes` part 1: ACL and section tree are repository queries, no stored procedures); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `tpfwb-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
+Last verified: 2026-12-17 (sixth section setting `track_clicks`; D321); 2026-12-17 (CMS preferences no longer hold a Firebase key, D315, F695); 2026-12-12 (task `2026-12-11-database-fixes` part 1: ACL and section tree are repository queries, no stored procedures); 2026-12-11 (the owner kind of a text is a `textOwnerKinds` lookup, task `2026-12-11-text-store-history` part 1); 2026-12-10 (text store part 3: the settings type `mobile_config` and its page `tpfwb-mobile-config` stay without fields; the configuration editor shows the `mobile.update_*` system texts in place); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: texts in `texts`, properties in `section_properties` and `page_properties`, languages from 1, `fields.translatable`, the five section settings are properties); 2026-12-08 (section export/import/restore are `SectionExporter` / `SectionImporter` / `SectionVersionRestorer` after the part 9 split; the section processing order lives in `SectionTreeProcessor` after the `PageService` split); 2026-12-04 (page type `kind`; `pages.is_system` and `rel_fields_pages` removed; `pages.id_page_access_types` and `styles.id_render_target` NOT NULL).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 ## Overview
@@ -327,7 +327,7 @@ A field is a named property of a style or a page (`fields`: `id`, `name` in snak
 - **Which fields a style has:** `rel_fields_styles` (`id_styles`, `id_fields`, `default_value`, `help`, `title`, `disabled`, `hidden`).
 - **Which fields a page type has:** `rel_fields_page_types` only (the one page field schema).
 - **Texts of a section or a page** (fields with `translatable = 1`, and the texts of the items of a structured property such as the label of an option): `texts` (owner kind `section` or `page`, a `textOwnerKinds` lookup in `id_text_owner_kinds`, `owner_id`, `text_key`, `id_languages`, `content`), one row per owner, key and real language. The key is the field name, or `<field>.<item id>[.<member>]` for an item text. Only `App\Service\Text\TextStore` writes it. There is no `sections_fields` link table.
-- **Properties of a section or a page** (fields with `translatable = 0`: a colour, a switch, the five section settings `condition`, `data_config`, `css`, `css_mobile`, `debug`): `section_properties` (`id_sections`, `id_fields`, `content`) and `page_properties` (`id_pages`, `id_fields`, `content`), one value per owner and field, no language. Only `App\Service\Text\PropertyStore` writes them. `App\Service\Text\FieldValueStore` decides which of the two a field's value goes to.
+- **Properties of a section or a page** (fields with `translatable = 0`: a colour, a switch, the six section settings `condition`, `data_config`, `css`, `css_mobile`, `debug`, `track_clicks`): `section_properties` (`id_sections`, `id_fields`, `content`) and `page_properties` (`id_pages`, `id_fields`, `content`), one value per owner and field, no language. Only `App\Service\Text\PropertyStore` writes them. `App\Service\Text\FieldValueStore` decides which of the two a field's value goes to.
 - The page title and description are texts of the page (`texts`, owner kind `page`, keys `title` and `description`).
 
 ## Multi-language Support
@@ -632,7 +632,7 @@ Restored content keeps translations, conditions, data configuration, CSS (web an
 ## CMS Preferences System
 
 ### Overview
-The CMS includes a comprehensive preferences system that manages global application settings through a page-based configuration. This system handles default language, timezone settings, anonymous user access, and Firebase configuration.
+The CMS includes a comprehensive preferences system that manages global application settings through a page-based configuration. This system handles default language, timezone settings, anonymous user access, and request-log retention. Firebase keys that send push are `firebase_apps` rows ([push-notifications.md](push-notifications.md)).
 
 ### Page-Based Configuration
 CMS preferences are stored using the existing page-based content management system with the reserved keyword `tpfwb-cms-preferences`. This approach leverages the existing multi-language field system while providing a unified interface for global application settings.
@@ -647,7 +647,7 @@ CMS preferences are stored using the existing page-based content management syst
 - **Default Language**: System-wide default language setting with fallback support
 - **Timezone Configuration**: Global and user-specific timezone preferences
 - **Anonymous User Control**: Configurable anonymous user access levels
-- **Firebase Integration**: Centralized Firebase configuration management
+- **Request-log retention**: `request_log_retention_days` (default 90; `0` keeps rows for ever)
 - **Advanced Caching**: Entity-scoped caching with automatic invalidation
 
 ### API Endpoints

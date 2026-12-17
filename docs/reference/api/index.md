@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (system texts and the error contract added); 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
+Last verified: 2026-12-17 (`activity.md`, preference, user-data `activity`, group `track_activity`; D321); 2026-12-17 (auth devices and `push.md`); 2026-12-10 (system texts and the error contract added); 2026-12-02 (Translations export and import added; the rest as verified on 2026-11-30: coverage note, outdated page marked).
 Source of truth: Controllers in `src/Controller/Api/V1`, JSON schemas in `config/schemas/api/v1`, and the `api_routes` rows seeded by the migrations.
 
 This is the endpoint-by-endpoint usage reference for the public and admin API. For the architectural patterns behind these endpoints, see [../../developer/05-api-patterns.md](../../developer/05-api-patterns.md).
@@ -55,8 +55,8 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 
 ### Authentication and user management
 
-- [01-authentication.md](01-authentication.md) - Login, logout, token refresh, 2FA.
-- [02-user-profile.md](02-user-profile.md) - Profile, name, password, timezone, account deletion.
+- [01-authentication.md](01-authentication.md) - Login, logout, token refresh, 2FA, devices.
+- [02-user-profile.md](02-user-profile.md) - Profile, name, password, timezone, activity preference, account deletion.
 - [03-user-validation.md](03-user-validation.md) - Email validation and account activation.
 - [user-management-api.md](user-management-api.md) - Outdated; superseded by 07.
 
@@ -71,7 +71,7 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 
 ### Admin - users and access
 
-- [07-admin-users.md](07-admin-users.md) - Users, groups, roles, memberships, timeline, impersonation, on-behalf picker.
+- [07-admin-users.md](07-admin-users.md) - Users, groups (`track_activity`), roles, memberships, timeline, impersonation, on-behalf picker.
 - [19-admin-registration-codes.md](19-admin-registration-codes.md) - Single-use self-registration codes.
 
 ### Admin - system management
@@ -84,6 +84,8 @@ See [01-authentication.md](01-authentication.md) for the login, refresh, 2FA, an
 - [21-admin-analytics.md](21-admin-analytics.md) - Anonymous page-view analytics and the today's-operations dashboard snapshot.
 - [23-admin-resource-usage.md](23-admin-resource-usage.md) - Where a plugin resource is used (pages and actions).
 - [24-admin-plugin-settings.md](24-admin-plugin-settings.md) - Settings and secrets a plugin declares: list, save, encryption, environment override.
+- [push.md](push.md) - Firebase apps that send push, and `POST /notifications/opened`.
+- [activity.md](activity.md) - Ingest of page time and clicks, activity settings, event list and CSV export.
 
 ### Public and forms
 

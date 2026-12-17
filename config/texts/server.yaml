@@ -260,6 +260,38 @@ texts:
     required_placeholders: []
     defaults:
       en-GB: "An unexpected error occurred during logout."
+  - key: server.auth.device_register_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred while registering the device."
+  - key: server.auth.device_remove_failed
+    format: text
+    audience: server
+    group: auth
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred while removing the device."
+  - key: server.notifications.opened_failed
+    format: text
+    audience: server
+    group: notifications
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred while recording that the notification was opened."
+  - key: server.activity.ingest_failed
+    format: text
+    audience: server
+    group: activity
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An unexpected error occurred while recording activity."
   - key: server.auth.not_authenticated
     format: text
     audience: server
@@ -812,6 +844,22 @@ texts:
     required_placeholders: []
     defaults:
       en-GB: "An error occurred while deleting account."
+  - key: server.profile.activity_missing
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "The activity status of this account could not be read."
+  - key: server.profile.activity_preference_update_failed
+    format: text
+    audience: server
+    group: profile
+    placeholders: []
+    required_placeholders: []
+    defaults:
+      en-GB: "An error occurred while updating activity sharing."
   - key: server.profile.email_mismatch
     format: text
     audience: server

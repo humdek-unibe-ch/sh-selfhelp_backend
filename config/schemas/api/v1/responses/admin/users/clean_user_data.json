@@ -87,6 +87,16 @@
                             "minimum": 0,
                             "description": "Rows of the last page the user visited (deleted)"
                         },
+                        "devices": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Push devices of the user (deleted)"
+                        },
+                        "activity_events": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Activity events of the user (deleted)"
+                        },
                         "transactions": {
                             "type": "integer",
                             "minimum": 0,
@@ -123,6 +133,8 @@
                         "data_cells",
                         "data_rows",
                         "user_navigation_state",
+                        "devices",
+                        "activity_events",
                         "transactions",
                         "data_access_audits",
                         "api_request_logs",

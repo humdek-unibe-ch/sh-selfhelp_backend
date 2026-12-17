@@ -8,10 +8,30 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: core 0.1.50 and later.
-Last verified: 2026-12-15 (a job that throws still sends what it queued, D306); 2026-12-10 (the `texts` tag: `ChangeNoticeService::systemTextsChanged()`, sent by `SystemTextService` and `PluginTextsListener`); 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
-Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/CMS/Frontend/PageRenderCache.php`.
+Last verified: 2026-12-17 (tag `activity` when activity settings change; page payload `activity` next to `sync`; D321); 2026-12-17 (one stream, event names of D318, `topics` of `/auth/events`); 2026-12-15 (a job that throws still sends what it queued, D306); 2026-12-10 (the `texts` tag: `ChangeNoticeService::systemTextsChanged()`, sent by `SystemTextService` and `PluginTextsListener`); 2026-12-08 (the `sync` block is built in `PageService`, the cache entry that never outlives `valid_until` is `PageRenderCache::rememberUntilClockChanges()`, after the `PageService` split); 2026-12-04 (the per-user `acl-changed` event and the `topic` field of `/auth/events` are gone).
+Source of truth: `src/Service/Sync/`, `src/EventListener/ChangeNoticeFlushListener.php`, `src/EventListener/AclStampResponseListener.php`, `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/CMS/Frontend/PageService.php`, `src/Service/CMS/Frontend/PageRenderCache.php`, `src/EventListener/PluginStateMercurePublisher.php`, `src/Plugin/Realtime/PluginRealtimePublisher.php`.
 
 An open screen follows a change made elsewhere without polling. The server tells the clients that something changed (a **change notice**, pushed through Mercure). It never tells them what changed. A client that holds a matching tag fetches again through the normal API, so every read is checked by the ACL again.
+
+## One stream (D318)
+
+A client opens **one** Mercure stream, with the token of `GET /auth/events`. That token carries every topic the caller may hear. Two kinds of message travel on it:
+
+1. A change of stored data is a tag of the event `changed`. The client reads again.
+2. Transient state that no read returns (operation progress, presence, impersonation, system update) is a named event on a private topic that `/auth/events` grants.
+
+Event names live in `App\Service\Sync\RealtimeEventNames`. No new SSE route is added.
+
+| Event | Topic | Payload |
+| --- | --- | --- |
+| `changed` | sync topics, plugin topics | `{"v": 1, "tags": string[]}` |
+| `system-update` | `<prefix>/users/<id>/system-update` | `{"operationId": string, "status": string, "progressPercent": number}` |
+| `impersonation-status` | `<prefix>/users/<id>/impersonation` | `{"active": boolean, "targetUserId": number, "adminUserId": number, "targetEmail"?: string, "expiresAt"?: string, "expiresIn"?: number}` |
+| `plugin-state` | `<prefix>/plugins/state` | `{"pluginId": string, "version": string, "enabled": boolean, "operationId": string, "change": "installed"\|"enabled"\|"disabled"\|"updated"\|"uninstalled"\|"purged"}` |
+| `plugin-operation-progress` | `<prefix>/plugins/state` | `{"operationId": string, "pluginId": string, "type": string, "status": string, "stage": string, "percent": number}` |
+| `plugin` | a plugin topic | `{"pluginId": string, "event": string, "payload": unknown}` (transient state only: presence, progress) |
+
+A stored-data change a plugin reports is a `res:` tag in `changed`, not a contentful event.
 
 ## The change notice
 
@@ -30,6 +50,7 @@ A message carries names and ids only, never content. A client ignores tags it do
 | `global_values` | Global values were saved. |
 | `texts` | The system texts changed (an override written or reset, a plugin's texts added or removed): refetch `GET /texts/{audience}` ([26-texts.md](../reference/api/26-texts.md)). |
 | `attention` | The needs-attention list changed: refetch `GET /admin/attention`. |
+| `activity` | Activity settings were saved: refetch user data (`GET /auth/user-data`) and the open page. |
 | `page:<id>` | The published page changed (publish, unpublish, version published, its ACL). |
 | `page_draft:<id>` | A draft write on the page, or a section of it was saved. |
 | `page_lock:<id>` | The edit lock of the page changed (sent by the page-lock service). |
@@ -58,6 +79,7 @@ Groups see, roles edit. `ChangeNoticeService` is the one place that decides who 
 | Global values saved | `global_values` | `public` |
 | System texts changed (`systemTextsChanged`) | `texts` | `public` |
 | Needs-attention item opened or closed (`attentionChanged`) | `attention` | roles with a grant on the action; superuser roles (an item of no action: superuser roles only) |
+| Activity settings saved (`activitySettingsChanged`) | `activity` | `public` |
 | Section saved in the admin | `section:<id>`, `page_draft:<page id>` (per page) | roles with a grant on the page; superuser roles |
 | Asset changed | `asset:<id>` | roles with a grant on the asset; superuser roles |
 | Plugin item changed (`resourceChanged($type, $id, $published)`) | `res:<type>:<id>` | roles with a grant on the item; superuser roles; the same roles of every page whose **draft** holds the item (a reference in a section field the plugin lists in `styles[].resourceFields`); with `$published`, also groups with `select` and `public` (open page) for every page whose **published** version holds it |
@@ -77,12 +99,12 @@ Never put content in a notice, and never send to a topic the table above does no
 
 ## Subscriber bootstrap
 
-`GET /cms-api/v1/auth/events` also answers **guests** (200, never 401). The data gains `syncTopics`:
+`GET /cms-api/v1/auth/events` also answers **guests** (200, never 401). The data includes `syncTopics` and `topics`:
 
-- guest: `[<prefix>/sync/public]`; `impersonationTopic` and `systemUpdateTopic` are `null`;
-- signed in: `[user, each group, each role, public]`.
+- guest: `syncTopics` is `[<prefix>/sync/public]`; `impersonationTopic` and `systemUpdateTopic` are `null`; `topics` lists that public topic with `["changed"]`;
+- signed in: `syncTopics` is `[user, each group, each role, public]`. `topics` lists every topic the token grants: those sync topics with `["changed"]`, the system-update topic with `["system-update"]`, the impersonation topic with `["impersonation-status"]`, the plugin state topic (only with `admin.plugins.manage`) with `["plugin-state", "plugin-operation-progress"]`, and each plugin topic with `["plugin", "changed"]`.
 
-The token's `mercure.subscribe` equals the list. When a client receives `acl`, it fetches a new bootstrap and reconnects, so its topic list follows its groups and roles.
+The token's `mercure.subscribe` equals the granted topics. When a client receives `acl`, it fetches a new bootstrap and reconnects, so its topic list follows its groups and roles. Shape: [01-authentication.md](../reference/api/01-authentication.md#real-time-events-stream-mercure-subscriber-bootstrap).
 
 ## The access stamp
 
@@ -106,6 +128,8 @@ Every page payload (published and draft) carries:
 - `valid_until`: UTC ISO 8601, or `null`. The earliest moment the result can change because time passes. A condition that compares the clock with a fixed or user-specific moment gives that moment; the operator decides whether the day itself or the next day flips it. A text that shows the clock gives the next change of what it shows, never less than 5 minutes ahead. Any clock use the server cannot bound gives now + 5 minutes. `ClockBoundaries` collects these while the page is rendered.
 - The cached page entry never outlives `valid_until`: the cache stores the entry with that moment and drops it on read once it has passed. A cache hit before that moment reports the earlier stored `valid_until`, which may be under 5 minutes away (the 5-minute floor applies when the entry is built).
 - The client refetches at `valid_until` plus up to 2 seconds of random delay, while the page is open.
+
+Every page payload also carries `activity` `{ "track", "page_ref" }` next to `sync`, added after the page cache. Clients read the open page again when a notice carries the tag `activity`. See [activity-tracking.md](activity-tracking.md).
 
 ## Page views
 
