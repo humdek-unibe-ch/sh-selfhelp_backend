@@ -158,6 +158,50 @@
             }
         },
         {
+            "key": "mobile.common.close",
+            "format": "text",
+            "audience": "mobile",
+            "group": "common",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Close"
+            }
+        },
+        {
+            "key": "mobile.common.dismiss",
+            "format": "text",
+            "audience": "mobile",
+            "group": "common",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Dismiss"
+            }
+        },
+        {
+            "key": "mobile.common.loading",
+            "format": "text",
+            "audience": "mobile",
+            "group": "common",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Loading"
+            }
+        },
+        {
+            "key": "mobile.editor.nothing_to_preview",
+            "format": "text",
+            "audience": "mobile",
+            "group": "editor",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Nothing to preview yet."
+            }
+        },
+        {
             "key": "mobile.entry_table.add_new",
             "format": "text",
             "audience": "mobile",
@@ -294,6 +338,17 @@
             }
         },
         {
+            "key": "mobile.error.generic",
+            "format": "text",
+            "audience": "mobile",
+            "group": "error",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Something went wrong"
+            }
+        },
+        {
             "key": "mobile.error_screen.continue",
             "format": "text",
             "audience": "mobile",
@@ -324,6 +379,17 @@
             "required_placeholders": [],
             "defaults": {
                 "en-GB": "Something went wrong"
+            }
+        },
+        {
+            "key": "mobile.file.remove",
+            "format": "text",
+            "audience": "mobile",
+            "group": "file",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Remove file"
             }
         },
         {
@@ -1640,6 +1706,138 @@
             }
         },
         {
+            "key": "mobile.list.after",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "After"
+            }
+        },
+        {
+            "key": "mobile.list.before",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Before"
+            }
+        },
+        {
+            "key": "mobile.list.entry_after_version",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The entry after this version"
+            }
+        },
+        {
+            "key": "mobile.list.entry_date",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Entry date"
+            }
+        },
+        {
+            "key": "mobile.list.files",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Files"
+            }
+        },
+        {
+            "key": "mobile.list.value_shortened",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The value is shown shortened."
+            }
+        },
+        {
+            "key": "mobile.list.version_changes",
+            "format": "text",
+            "audience": "mobile",
+            "group": "list",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "What this version changed"
+            }
+        },
+        {
+            "key": "mobile.menu.empty",
+            "format": "text",
+            "audience": "mobile",
+            "group": "menu",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No menu pages."
+            }
+        },
+        {
+            "key": "mobile.menu.open",
+            "format": "text",
+            "audience": "mobile",
+            "group": "menu",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Open menu"
+            }
+        },
+        {
+            "key": "mobile.page.close",
+            "format": "text",
+            "audience": "mobile",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Close page"
+            }
+        },
+        {
+            "key": "mobile.page.missing_keyword",
+            "format": "text",
+            "audience": "mobile",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Missing keyword"
+            }
+        },
+        {
+            "key": "mobile.page.open_on_web",
+            "format": "text",
+            "audience": "mobile",
+            "group": "page",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Open on web"
+            }
+        },
+        {
             "key": "mobile.page_list.empty",
             "format": "text",
             "audience": "mobile",
@@ -1721,6 +1919,17 @@
             }
         },
         {
+            "key": "mobile.preview.draft_banner",
+            "format": "text",
+            "audience": "mobile",
+            "group": "preview",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Preview mode. This page shows draft content."
+            }
+        },
+        {
             "key": "mobile.reset_password.failed_title",
             "format": "text",
             "audience": "mobile",
@@ -1773,6 +1982,17 @@
             "required_placeholders": [],
             "defaults": {
                 "en-GB": "Reset link sent"
+            }
+        },
+        {
+            "key": "mobile.server.unreachable",
+            "format": "text",
+            "audience": "mobile",
+            "group": "server",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "Cannot reach the selected server"
             }
         },
         {
@@ -2007,6 +2227,28 @@
             }
         },
         {
+            "key": "mobile.video.no_source",
+            "format": "text",
+            "audience": "mobile",
+            "group": "video",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "No video source"
+            }
+        },
+        {
+            "key": "server.activity.ingest_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "activity",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred while recording activity."
+            }
+        },
+        {
             "key": "server.auth.access_token_missing",
             "format": "text",
             "audience": "server",
@@ -2026,6 +2268,28 @@
             "required_placeholders": [],
             "defaults": {
                 "en-GB": "Authentication required"
+            }
+        },
+        {
+            "key": "server.auth.device_register_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred while registering the device."
+            }
+        },
+        {
+            "key": "server.auth.device_remove_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "auth",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred while removing the device."
             }
         },
         {
@@ -3082,6 +3346,17 @@
             }
         },
         {
+            "key": "server.notifications.opened_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "notifications",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An unexpected error occurred while recording that the notification was opened."
+            }
+        },
+        {
             "key": "server.page.not_found",
             "format": "text",
             "audience": "server",
@@ -3156,6 +3431,28 @@
             "required_placeholders": [],
             "defaults": {
                 "en-GB": "An error occurred while deleting account."
+            }
+        },
+        {
+            "key": "server.profile.activity_missing",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "The activity status of this account could not be read."
+            }
+        },
+        {
+            "key": "server.profile.activity_preference_update_failed",
+            "format": "text",
+            "audience": "server",
+            "group": "profile",
+            "placeholders": [],
+            "required_placeholders": [],
+            "defaults": {
+                "en-GB": "An error occurred while updating activity sharing."
             }
         },
         {
