@@ -22,6 +22,10 @@ services:
     # `tpfwb.plugin.json_logic_operation` tag (declared on the interface), so they
     # are collected into the real JsonLogicOperationRegistrar. Whether the engine
     # knows one depends on an enabled plugin's manifest declaring it.
+    App\Tests\Support\Plugin\QaTomorrowJsonLogicOperation:
+        autowire: true
+        autoconfigure: true
+
     App\Tests\Support\Plugin\QaDoubleJsonLogicOperation:
         autowire: true
         autoconfigure: true
