@@ -13,6 +13,8 @@ use App\Plugin\Cache\PluginCacheInvalidator;
 use App\Plugin\Lifecycle\PluginCatalogueSynchronizer;
 use App\Plugin\Manifest\PluginManifest;
 use App\Service\Cache\Core\CacheService;
+use App\Service\Core\LookupService;
+use App\Service\Core\PublicId;
 use App\Service\Core\ScheduledJobProcessPool;
 use App\Service\Core\ScheduledJobTimeouts;
 use App\Tests\Support\Plugin\QaPlatformPluginFixture;
@@ -21,6 +23,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -46,6 +49,7 @@ use Symfony\Component\Process\Process;
  * write the time they started and ended to a marker file, which is what the tests measure: how long the
  * jobs overlapped, which jobs began at all, and how often.
  */
+#[Group('alone')] // it measures time: split-tests.py runs it with nothing beside it
 final class ScheduledJobConcurrencyTest extends QaKernelTestCase
 {
     private const SLEEP = QaPlatformPluginFixture::SLEEP_JOB;
@@ -322,6 +326,25 @@ final class ScheduledJobConcurrencyTest extends QaKernelTestCase
         }
         $this->committed = true;
 
+        // The runner always queues retention_cleanup (D317). Park one due a day ahead so the tick
+        // finds it already queued and runs only the jobs of this test.
+        $retentionTypeId = $db->fetchOne(
+            "SELECT id FROM lookups WHERE type_code = 'jobTypes' AND lookup_code = :code",
+            ['code' => LookupService::JOB_TYPES_RETENTION_CLEANUP],
+        );
+        $queuedId = $db->fetchOne("SELECT id FROM lookups WHERE type_code = 'scheduledJobsStatus' AND lookup_code = 'queued'");
+        self::assertNotFalse($retentionTypeId);
+        self::assertNotFalse($queuedId);
+        $db->insert('scheduled_jobs', [
+            'public_id' => PublicId::generate(),
+            'id_job_types' => $retentionTypeId,
+            'id_job_status' => $queuedId,
+            'date_create' => $now,
+            'date_to_be_executed' => gmdate('Y-m-d H:i:s', time() + 86400),
+            'description' => 'qa c22 parked retention cleanup',
+            'config' => '{"recurring":"retention_cleanup"}',
+        ]);
+
         $this->service(PluginCacheInvalidator::class)->invalidatePluginSurfaceCaches();
     }
 
@@ -337,6 +360,7 @@ final class ScheduledJobConcurrencyTest extends QaKernelTestCase
         self::assertNotFalse($statusId);
 
         $db->insert('scheduled_jobs', [
+            'public_id' => PublicId::generate(),
             'id_job_types' => $typeId,
             'id_job_status' => $statusId,
             'date_create' => gmdate('Y-m-d H:i:s'),
@@ -540,6 +564,10 @@ final class ScheduledJobConcurrencyTest extends QaKernelTestCase
             "DELETE sj FROM scheduled_jobs sj INNER JOIN lookups jt ON jt.id = sj.id_job_types AND jt.type_code = 'jobTypes' AND jt.lookup_code IN (:types)",
             ['types' => [self::SLEEP, self::SLOW]],
             ['types' => ArrayParameterType::STRING],
+        );
+        $db->executeStatement(
+            'DELETE FROM scheduled_jobs WHERE description = :description',
+            ['description' => 'qa c22 parked retention cleanup'],
         );
         $db->executeStatement(
             "DELETE FROM lookups WHERE type_code = 'jobTypes' AND lookup_code IN (:types)",
