@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
+Last verified: 2026-12-17 (user-data `activity`, `PUT /auth/user/activity-preference`; D321); 2026-12-17 (`POST /auth/devices`, logout `device_token`, `/auth/events` `topics`, D315, D318); 2026-12-16 (two-factor login answers an opaque `challenge`; reset links and `POST /auth/reset-password` carry only the token, D313); 2026-12-08 (the code paths that bump `acl_version`, named after the split of `AdminUserService`, `AdminGroupService` and `AdminRoleService`); 2026-12-04 (`/auth/events` without the `topic` field and the `acl-changed` event; request bodies of timezone, password, account delete and validation checked against the schemas on 2026-11-30).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository (auth-events: `src/Controller/Api/V1/Auth/AuthEventsController.php`, `src/Service/Mercure/MercureTopicResolver.php`, `src/EventListener/SystemUpdateMercurePublisher.php`, `config/schemas/api/v1/responses/auth/events.json`).
 
 ## Overview
@@ -55,8 +55,8 @@ sequenceDiagram
     API->>DB: Validate credentials
     DB-->>API: User data + 2FA status
     alt 2FA Required
-        API-->>Client: 2FA required + user_id
-        Client->>API: POST /auth/two-factor-verify (code, user_id)
+        API-->>Client: 2FA required + challenge
+        Client->>API: POST /auth/two-factor-verify (challenge, code)
         API->>DB: Verify 2FA code
         DB-->>API: Code valid
     end
@@ -127,7 +127,7 @@ Authenticate a user and receive JWT tokens.
   },
   "data": {
     "requires_2fa": true,
-    "id_users": 123
+    "challenge": "136ccb04-6028-4d11-94c7-3a0e7aef99ca"
   }
 }
 ```
@@ -150,8 +150,8 @@ Complete the login process when 2FA is enabled.
 [View JSON Schema](../../../config/schemas/api/v1/requests/auth/2fa_verify.json)
 ```json
 {
-  "code": "123456",
-  "id_users": 123
+  "challenge": "136ccb04-6028-4d11-94c7-3a0e7aef99ca",
+  "code": "123456"
 }
 ```
 
@@ -181,9 +181,8 @@ Complete the login process when 2FA is enabled.
 ```
 
 **Error Responses:**
-- `401 Unauthorized`: Invalid or expired verification code
-- `429 Too Many Requests`: too many wrong codes for this user, or from this visitor address; wait `Retry-After` seconds (also in `data.retry_after`)
-- `404 Not Found`: User not found
+- `401 Unauthorized`: `two_factor_invalid` (unknown, used, expired or wrong challenge or code)
+- `429 Too Many Requests`: too many wrong codes for this challenge's user, or from this visitor address; wait `Retry-After` seconds (also in `data.retry_after`)
 - `400 Bad Request`: Missing or invalid fields
 
 **Permissions:** None (public endpoint)
@@ -240,9 +239,12 @@ Authorization: Bearer your_jwt_token
 **Request Body (Optional):**
 ```json
 {
-  "refresh_token": "abc123def456..."
+  "refresh_token": "abc123def456...",
+  "device_token": "the-native-push-token-of-this-device"
 }
 ```
+
+`device_token` is optional. When it is a non-empty string, logout removes that device of the caller (`DeviceService::remove`).
 
 **Success Response:**
 ```json
@@ -266,6 +268,38 @@ Authorization: Bearer your_jwt_token
 - `400 Bad Request`: Invalid JSON payload
 
 **Permissions:** None (requires valid JWT token)
+
+### Register a device
+
+Register the signed-in caller's native Firebase token.
+
+**Endpoint:** `POST /cms-api/v1/auth/devices`
+
+**Authentication:** signed in (same as `/auth/user/timezone`). The user id comes from the token.
+
+**Request Body:**
+```json
+{
+  "token": "fcm-token",
+  "platform": "android",
+  "app_id": "ch.unibe.study",
+  "device_name": "Pixel",
+  "os_version": "15",
+  "app_version": "0.1.0"
+}
+```
+
+`token` (1 to 512 characters), `platform` (`ios` or `android`) and `app_id` (1 to 191 characters) are required. The other fields are optional. A token that another user holds moves to the caller. Answer `data`: `{ "registered": true }`. A malformed body is `400 request_invalid`.
+
+### Remove a device
+
+**Endpoint:** `POST /cms-api/v1/auth/devices/remove`
+
+**Authentication:** signed in.
+
+**Request Body:** `{ "token": "fcm-token" }`
+
+Answer `data`: `{ "removed": true }` when that token was the caller's device; `{ "removed": false }` otherwise. A malformed body is `400 request_invalid`.
 
 ### Self-Registration
 
@@ -343,7 +377,7 @@ Request a password-recovery email for an account. The response is **always a gen
 ```
 
 **Behaviour:**
-- For a known **active** account a one-time recovery token is stored on the user and a recovery email (`mail_recovery`) is sent immediately. The email links to `<FRONTEND_BASE_URL>/reset/{user_id}/{token}`.
+- For a known **active** account a one-time recovery token is stored on the user as SHA-256 hex and a recovery email (`mail_recovery`) is sent immediately. The email links to `<FRONTEND_BASE_URL>/reset/{token}` (64 hex characters).
 - The recovery email is a **system mail** (`required_system` delivery policy), so it is delivered even when the recipient disabled platform emails in their profile (issue #29).
 - Unknown emails and non-active accounts are silently ignored.
 - Requests are counted per email (3 per hour) and per visitor address over all emails (20 per hour), known account or not. Beyond a limit no email is sent and the answer is `429 Too Many Requests` with `Retry-After` and `data.retry_after`; below the limits the answer stays the generic `200`, so the `429` cannot be used to find out which emails are registered.
@@ -360,8 +394,7 @@ Consume the one-time recovery token from the reset email and set a new password.
 [View JSON Schema](../../../config/schemas/api/v1/requests/auth/reset_password.json)
 ```json
 {
-  "id_users": 123,
-  "token": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "token": "0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "password": "newsecurepassword123"
 }
 ```
@@ -379,7 +412,7 @@ Consume the one-time recovery token from the reset email and set a new password.
 ```
 
 **Error Responses:**
-- `400 Bad Request`: `"This password-reset link is invalid or has expired."` (unknown or mismatched token)
+- `400 Bad Request`: `reset_token_invalid` (unknown or expired token); a body with `id_users` is `400 request_invalid`
 - `422 Unprocessable Entity`: Validation errors (e.g. password shorter than 8 characters)
 
 **Permissions:** None (public endpoint)
@@ -388,7 +421,7 @@ Consume the one-time recovery token from the reset email and set a new password.
 
 ### Get Current User Data
 
-`GET /cms-api/v1/auth/user-data` returns the signed-in user with roles, permissions, groups, language, timezone and the access stamp. Shape and fields: [02-user-profile.md](./02-user-profile.md#get-current-user-data).
+`GET /cms-api/v1/auth/user-data` returns the signed-in user with roles, permissions, groups, language, timezone, the access stamp and `activity`. Shape and fields: [02-user-profile.md](./02-user-profile.md#get-current-user-data).
 
 ### Real-time Events Stream (Mercure subscriber bootstrap)
 
@@ -431,6 +464,9 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
       "https://tpfwb.app/sync/roles/2",
       "https://tpfwb.app/sync/public"
     ],
+    "topics": [
+      { "topic": "https://tpfwb.app/sync/users/123", "events": ["changed"] }
+    ],
     "token": "eyJhbGciOiJIUzI1NiJ9.eyJtZXJjdXJlIjp7InN1YnNjcmliZSI6Wy4uLl19fQ.…",
     "expiresIn": 3600
   }
@@ -443,7 +479,8 @@ The payload is wrapped in the standard `ApiResponseFormatter` envelope
 | `impersonationTopic` | string  | Per-user impersonation-lifecycle topic IRI (`impersonation-status` events).                                                   |
 | `systemUpdateTopic`  | string  | Per-user system-update progress topic IRI (`system-update` events) — fired when an update operation this user requested changes state (CMS request or manager write-back), so the System Maintenance page tracks progress live instead of polling. |
 | `pluginTopics`       | array   | Admin plugin-manager topic IRIs the user may subscribe to (empty for non-admins).                                            |
-| `syncTopics`         | array   | Live-sync topics (`changed` events): `[user, each group, each role, public]` for a signed-in user, `[public]` for a guest. The token's subscribe claim covers this list. For a guest `impersonationTopic` and `systemUpdateTopic` are `null` (never `401`). See [live sync](../../developer/31-live-sync-change-notices.md). |
+| `syncTopics`         | array   | Live-sync topics (`changed` events): `[user, each group, each role, public]` for a signed-in user, `[public]` for a guest. For a guest `impersonationTopic` and `systemUpdateTopic` are `null` (never `401`). See [live sync](../../developer/31-live-sync-change-notices.md). |
+| `topics`             | array   | Every topic the token grants, as `{ "topic": string, "events": string[] }`. Sync topics: `["changed"]`. System-update: `["system-update"]`. Impersonation: `["impersonation-status"]`. Plugin state (only with `admin.plugins.manage`): `["plugin-state", "plugin-operation-progress"]`. Each plugin topic: `["plugin", "changed"]`. |
 | `token`              | string  | One HMAC-SHA256 JWT scoped to **all** the topics above; send as `Authorization: Bearer …`. One JWT ⇒ one upstream socket.    |
 | `expiresIn`          | integer | Lifetime of `token` in seconds. The frontend should treat this as an upper bound and re-call `/auth/events` on every reconnect. |
 
@@ -471,6 +508,9 @@ all of them, so the client holds **one** connection.
 | `changed`              | `{ "v": 1, "tags": ["acl", …] }`                                    | A change notice (names and ids, never content). The tag `acl` says the user's `users.acl_version` changed: the client reads the access stamp (`X-Acl-Stamp`) and fetches what it shows again (`/auth/user-data`, navigation and permission-gated data). See [live sync](../../developer/31-live-sync-change-notices.md). |
 | `impersonation-status` | `{ "active": bool, … }`                                             | An admin started or stopped impersonating this user.                                                                                                                   |
 | `system-update`        | `{ "operationId": string, "status": string, "progressPercent": int }` | An update operation **this user requested** changed state (CMS request or manager write-back). The System Maintenance page refetches the update status to repaint its live step tracker. |
+| `plugin-state`         | `{ "pluginId", "version", "enabled", "operationId", "change" }` | A plugin was installed, enabled, disabled, updated, uninstalled or purged (`change`). Topic `<prefix>/plugins/state`. |
+| `plugin-operation-progress` | `{ "operationId", "pluginId", "type", "status", "stage", "percent" }` | A plugin operation changed stage. Same topic. |
+| `plugin`               | `{ "pluginId", "event", "payload" }` | Transient plugin state (presence, progress) on a plugin topic. |
 
 The Mercure hub also injects synthetic events of its own (`ping` keep-alives,
 `Last-Event-ID` cursor) — they are protocol-level bookkeeping the
@@ -515,11 +555,11 @@ API/browser CORS notes, and production-deployment guidance.
 
 ### Profile, language and account
 
-Name, timezone, password, communication preferences, language and account deletion (`PUT /auth/user/name`, `PUT /auth/user/timezone`, `PUT /auth/user/password`, `PUT /auth/user/communication-preferences`, `POST /auth/set-language`, `DELETE /auth/user/account`): [02-user-profile.md](./02-user-profile.md).
+Name, timezone, password, communication preferences, activity preference, language and account deletion (`PUT /auth/user/name`, `PUT /auth/user/timezone`, `PUT /auth/user/password`, `PUT /auth/user/communication-preferences`, `PUT /auth/user/activity-preference`, `POST /auth/set-language`, `DELETE /auth/user/account`): [02-user-profile.md](./02-user-profile.md). Ingest of page time and clicks: [activity.md](./activity.md).
 
 ## User Validation (Account Activation)
 
-`GET /validate/{user_id}/{token}` and `POST /validate/{user_id}/{token}/complete`: [03-user-validation.md](./03-user-validation.md).
+`GET /validate/{token}` and `POST /validate/{token}/complete`: [03-user-validation.md](./03-user-validation.md).
 
 ## API Discovery
 

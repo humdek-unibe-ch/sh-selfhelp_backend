@@ -19,6 +19,9 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 #[ORM\Table(name: 'users')]
 #[ORM\UniqueConstraint(name: 'uq_users_email', columns: ['email'])]
 #[ORM\UniqueConstraint(name: 'uq_users_user_name', columns: ['user_name'])]
+#[ORM\UniqueConstraint(name: 'uq_users_public_id', columns: ['public_id'])]
+#[ORM\UniqueConstraint(name: 'uq_users_token', columns: ['token'])]
+#[ORM\UniqueConstraint(name: 'uq_users_password_reset_token', columns: ['password_reset_token'])]
 #[ORM\Index(name: 'idx_users_id_languages', columns: ['id_languages'])]
 #[ORM\Index(name: 'idx_users_id_status', columns: ['id_status'])]
 #[ORM\Index(name: 'idx_users_id_user_types', columns: ['id_user_types'])]
@@ -100,13 +103,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     )]
     private Collection $roles;
 
-    public function __construct()
+    public function __construct(\DateTimeImmutable $createdAt, string $publicId)
     {
         $this->usersGroups = new ArrayCollection();
         $this->transactions = new ArrayCollection();
         $this->refreshTokens = new ArrayCollection();
         $this->validationCodes = new ArrayCollection();
         $this->roles = new ArrayCollection();
+        $this->publicId = $publicId;
+        $this->createdAt = $createdAt;
 
         // Set default userType in service layer or controller when creating new users
         // The default value should be the 'user' type from lookups table
@@ -147,6 +152,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private bool $isTest = false;
 
     /**
+     * Personal activity choice (D321): `null` not chosen, `1` share, `0` do not share.
+     */
+    #[ORM\Column(name: 'activity_choice', type: 'smallint', nullable: true)]
+    private ?int $activityChoice = null;
+
+    /**
      * The clock skew of a test user in seconds (contract C11): every clock decision for the user uses `now + offset`.
      * 0 for everyone else; only a test user's offset is ever read.
      */
@@ -164,6 +175,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      */
     #[ORM\Column(type: 'string', length: 64, nullable: true)]
     private ?string $token = null;
+
+    #[ORM\Column(name: 'public_id', type: 'string', length: 36, unique: true, options: ['fixed' => true])]
+    private string $publicId;
+
+    #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
+    private \DateTimeImmutable $createdAt;
+
+    #[ORM\Column(name: 'activated_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $activatedAt = null;
 
     /**
      * One-time password-recovery token, separate from the account-validation
@@ -186,9 +206,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $last_login = null;
-
-    #[ORM\Column(type: 'string', length: 200, nullable: true)]
-    private ?string $device_token = null;
 
     /**
      * Whether the user wants to receive push notifications scheduled by the
@@ -334,6 +351,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    public function getActivityChoice(): ?int
+    {
+        return $this->activityChoice;
+    }
+
+    public function setActivityChoice(?int $activityChoice): static
+    {
+        $this->activityChoice = $activityChoice;
+
+        return $this;
+    }
+
     public function getTestClockOffsetSeconds(): int
     {
         return $this->testClockOffsetSeconds;
@@ -349,6 +378,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getIdStatus(): ?int
     {
         return $this->id_status;
+    }
+
+    public function getPublicId(): string
+    {
+        return $this->publicId;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getActivatedAt(): ?\DateTimeImmutable
+    {
+        return $this->activatedAt;
+    }
+
+    public function markActivated(\DateTimeImmutable $at): void
+    {
+        if ($this->activatedAt === null) {
+            $this->activatedAt = $at;
+        }
     }
 
     public function getToken(): ?string
@@ -383,18 +434,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setPasswordResetExpiresAt(?\DateTimeImmutable $passwordResetExpiresAt): static
     {
         $this->password_reset_expires_at = $passwordResetExpiresAt;
-
-        return $this;
-    }
-
-    public function getDeviceToken(): ?string
-    {
-        return $this->device_token;
-    }
-
-    public function setDeviceToken(?string $deviceToken): static
-    {
-        $this->device_token = $deviceToken;
 
         return $this;
     }
