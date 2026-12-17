@@ -57,6 +57,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * tests below assert that item and that publish, and that a second run adds none.
  */
 #[Group('golden')]
+#[Group('alone')] // it measures time: split-tests.py runs it with nothing beside it
 final class FormActionJobChainTest extends QaWebTestCase
 {
     private EntityManagerInterface $em;

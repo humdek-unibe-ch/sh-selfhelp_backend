@@ -29,6 +29,7 @@ use PHPUnit\Framework\Attributes\Group;
  * @group smoke
  */
 #[Group('smoke')]
+#[Group('alone')] // it measures time: split-tests.py runs it with nothing beside it
 final class QaLoginSmokeTest extends QaWebTestCase
 {
     public function testQaAdminCanLoginAndListAdminPagesAfterFreshFixture(): void

@@ -53,6 +53,7 @@ use PHPUnit\Framework\Attributes\Group;
  * target by design of the four-table store (documented in data-query-engine.md).
  */
 #[Group('performance')]
+#[Group('alone')] // it measures time: split-tests.py runs it with nothing beside it
 final class FormListPerformanceTest extends QaWebTestCase
 {
     use InteractsWithFormLists;
