@@ -12,6 +12,7 @@ use App\Controller\Trait\RequestValidatorTrait;
 use App\Exception\RequestValidationException;
 use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
+use App\Service\Core\PublicId;
 use App\Service\CMS\DataRevision\RecordWriteContext;
 use App\Service\CMS\DataService;
 use App\Service\CMS\Effective\FormInputValidator;
@@ -26,7 +27,9 @@ use App\Service\CMS\OnBehalf\OnBehalfGuard;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\Core\LookupService;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Service\Push\PushOpenService;
 use App\Service\Security\DataAccessSecurityService;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -67,7 +70,7 @@ class FormController extends AbstractController
     use RequestValidatorTrait;
 
     /** Control fields of a multipart request: never a value of the form. */
-    private const MULTIPART_CONTROL_KEYS = ['page_id', 'section_id', '__id_sections', 'preview', 'on_behalf_of_user_id'];
+    private const MULTIPART_CONTROL_KEYS = ['page_id', 'section_id', '__id_sections', 'preview', 'on_behalf_of', 'on_behalf_of_user_id', 'prompt'];
 
     public function __construct(
         private readonly DataService $dataService,
@@ -82,6 +85,8 @@ class FormController extends AbstractController
         private readonly OnBehalfGuard $onBehalfGuard,
         private readonly FormRequestValues $values,
         private readonly FormWriteFiles $files,
+        private readonly ClockInterface $clock,
+        private readonly PushOpenService $pushOpen,
     ) {}
 
     /**
@@ -100,13 +105,16 @@ class FormController extends AbstractController
                 $sectionId = $this->asIntField($requestData, 'section_id');
                 $formData = $this->asArrayField($requestData, 'form_data');
                 $preview = ($requestData['preview'] ?? false) === true;
-                $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+                $onBehalfOf = $this->participantIdOf($requestData);
+                $prompt = $this->promptOf($requestData);
             } else {
-                $pageId = $this->values->idOf($request->request->all()['page_id'] ?? null);
-                $sectionId = $this->values->idOf($request->request->all()['section_id'] ?? null);
+                $raw = $request->request->all();
+                $pageId = $this->values->idOf($raw['page_id'] ?? null);
+                $sectionId = $this->values->idOf($raw['section_id'] ?? null);
                 $formData = $this->multipartFormData($request);
-                $preview = $this->values->flagOf($request->request->all()['preview'] ?? null);
-                $onBehalfOf = $this->values->onBehalfIdOf($request->request->all()['on_behalf_of_user_id'] ?? null);
+                $preview = $this->values->flagOf($raw['preview'] ?? null);
+                $onBehalfOf = $this->participantIdOf($raw);
+                $prompt = $this->promptOf($raw);
             }
 
             // Determine if user is authenticated
@@ -134,10 +142,12 @@ class FormController extends AbstractController
 
                 // The record remembers which version of the page the person was shown (contracts C19 and C15).
                 $context = RecordWriteContext::interactive(LookupService::DATA_REVISION_SOURCES_FORM, null)
-                    ->forPage($this->contentRefs->forEffective($scope->effective));
+                    ->forPage($this->contentRefs->forEffective($scope->effective))
+                    ->withTrigger(LookupService::ACTION_TRIGGER_TYPES_FINISHED);
                 if ($participantId !== null) {
                     $context = $context->withOnBehalfOf($participantId);
                 }
+                $context = $this->withPrompt($context, $prompt, $currentUser?->getId());
 
                 // Save form data using section ID as table name
                 $recordId = $this->dataService->saveData(
@@ -162,11 +172,11 @@ class FormController extends AbstractController
 
             // Prepare response data
             $responseData = [
-                'record_id' => $recordId,
+                'record_id' => $this->publicRecordId($recordId),
                 'section_id' => $sectionId,
                 'page_id' => $pageId,
                 'version' => $this->dataService->getRecordVersion($recordId),
-                'submitted_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+                'submitted_at' => \DateTimeImmutable::createFromInterface($this->clock->now())->format(\DateTimeInterface::ATOM),
                 'user_authenticated' => $isAuthenticated
             ];
 
@@ -215,16 +225,18 @@ class FormController extends AbstractController
                 $updateBasedOn = $this->asNullableArrayField($requestData, 'update_based_on');
                 $expectedVersion = $this->values->expectedVersionOf($requestData['expected_version'] ?? null);
                 $preview = ($requestData['preview'] ?? false) === true;
-                $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+                $onBehalfOf = $this->participantIdOf($requestData);
+                $prompt = $this->promptOf($requestData);
             } else {
                 $raw = $request->request->all();
                 $pageId = $this->values->idOf($raw['page_id'] ?? null);
                 $sectionId = $this->values->idOf($raw['section_id'] ?? null);
                 $formData = $this->multipartFormData($request, ['update_based_on', 'expected_version']);
+                $prompt = $this->promptOf($raw);
                 // The record version the edit was based on (multipart sends it as text): digits only, no coercion.
                 $expectedVersion = $this->values->expectedVersionOf($raw['expected_version'] ?? null);
                 $preview = $this->values->flagOf($raw['preview'] ?? null);
-                $onBehalfOf = $this->values->onBehalfIdOf($raw['on_behalf_of_user_id'] ?? null);
+                $onBehalfOf = $this->participantIdOf($raw);
 
                 $updateBasedOn = null;
                 if (array_key_exists('update_based_on', $raw)) {
@@ -274,7 +286,8 @@ class FormController extends AbstractController
             // (FormRecordReader::getFormRecordDataForRecord).
             $effectiveOwnEntriesOnly = true;
             if (isset($updateBasedOn['record_id'])) {
-                $targetRecordId = $this->values->recordIdOf($updateBasedOn['record_id']);
+                $targetPublicId = $this->values->recordIdOf($updateBasedOn['record_id']);
+                $targetRecordId = $this->internalRecordId($targetPublicId);
                 $userId = (int) $currentUser->getId();
                 $dataTable = $this->dataService->getDataTableByName((string) $sectionId);
                 $dataTableId = $dataTable ? (int) $dataTable->getId() : 0;
@@ -344,23 +357,30 @@ class FormController extends AbstractController
                     LookupService::DATA_REVISION_SOURCES_FORM,
                     $expectedVersion,
                     $listContext !== null ? $this->listBoundary->guard($listContext) : null,
-                )->forPage($this->contentRefs->forEffective($scope->effective));
+                )->forPage($this->contentRefs->forEffective($scope->effective))
+                    ->withTrigger(LookupService::ACTION_TRIGGER_TYPES_FINISHED);
                 if ($participantId !== null) {
                     $context = $context->withOnBehalfOf($participantId);
                 }
+                $context = $this->withPrompt($context, $prompt, $currentUser->getId());
 
                 // Every explicit Save on a complete core form is a completion event, including a
                 // correction through Entry List with Form. The generic writer still defaults an
-                // update without a trigger to `updated`; only this boundary pins `finished`.
+                // update without a trigger to `updated`; only this boundary pins `finished` on the context.
                 // Client-supplied trigger metadata never reaches here (FormInputValidator).
-                $data['trigger_type'] = LookupService::ACTION_TRIGGER_TYPES_FINISHED;
+
+                // The writer still names a record by its internal number; the public id stays on the request.
+                $writerTarget = $updateBasedOn;
+                if (isset($targetRecordId)) {
+                    $writerTarget['record_id'] = $targetRecordId;
+                }
 
                 // Update form data
                 $recordId = $this->dataService->saveData(
                     (string) $sectionId,
                     $data,
                     LookupService::TRANSACTION_BY_BY_USER,
-                    $updateBasedOn,
+                    $writerTarget,
                     $effectiveOwnEntriesOnly,
                     $accepted['labels'],
                     $context,
@@ -378,11 +398,11 @@ class FormController extends AbstractController
 
             // Prepare response data
             $responseData = [
-                'record_id' => $recordId,
+                'record_id' => $this->publicRecordId($recordId),
                 'section_id' => $sectionId,
                 'page_id' => $pageId,
                 'version' => $this->dataService->getRecordVersion($recordId),
-                'updated_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM)
+                'updated_at' => \DateTimeImmutable::createFromInterface($this->clock->now())->format(\DateTimeInterface::ATOM)
             ];
 
             return $this->apiResponseFormatter->formatSuccess(
@@ -421,12 +441,13 @@ class FormController extends AbstractController
 
             // Validate request schema (DELETE with JSON body)
             $requestData = $this->validateRequest($request, 'requests/frontend/delete_form', $this->jsonSchemaValidationService);
-            $recordId = $this->asIntField($requestData, 'record_id');
+            $recordPublicId = $this->values->recordIdOf($requestData['record_id'] ?? null);
+            $recordId = $this->internalRecordId($recordPublicId);
             $pageId = $this->asIntField($requestData, 'page_id');
             $sectionId = $this->asIntField($requestData, 'section_id');
             $expectedVersion = $this->values->expectedVersionOf($requestData['expected_version'] ?? null);
             $preview = ($requestData['preview'] ?? false) === true;
-            $onBehalfOf = $this->values->onBehalfIdOf($requestData['on_behalf_of_user_id'] ?? null);
+            $onBehalfOf = $this->participantIdOf($requestData);
 
             // Validate that the section belongs to the page, is the right type, and the list it sits in offers deleting
             $validation = $this->formValidationService->authorize(FormListGuard::OP_DELETE, $pageId, $sectionId, $preview);
@@ -514,7 +535,7 @@ class FormController extends AbstractController
 
             return $this->apiResponseFormatter->formatSuccess(
                 [
-                    'record_id' => $recordId,
+                    'record_id' => $recordPublicId,
                     'section_id' => $sectionId,
                     'page_id' => $pageId,
                     'version' => $this->dataService->getRecordVersion($recordId),
@@ -601,6 +622,71 @@ class FormController extends AbstractController
      *
      * @throws ServiceException 409 when the record has a newer version
      */
+    /**
+     * Optional job public id of the push this write follows. A missing or empty value names none.
+     *
+     * @param array<array-key, mixed> $body
+     */
+    private function promptOf(array $body): ?string
+    {
+        $value = $body['prompt'] ?? null;
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        return $value;
+    }
+
+    private function withPrompt(RecordWriteContext $context, ?string $prompt, ?int $callerId): RecordWriteContext
+    {
+        if ($prompt === null || $callerId === null || $callerId < 1) {
+            return $context;
+        }
+        $ref = $this->pushOpen->promptRefFor($callerId, $prompt);
+
+        return $ref === null ? $context : $context->withPromptRef($ref);
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     */
+    private function participantIdOf(array $body): ?int
+    {
+        if (array_key_exists('on_behalf_of_user_id', $body)) {
+            throw ServiceException::withText('request_invalid', 'on_behalf_of_user_id is not accepted.', Response::HTTP_BAD_REQUEST);
+        }
+        $publicId = $this->values->onBehalfOf($body['on_behalf_of'] ?? null);
+        if ($publicId === null) {
+            return null;
+        }
+        $id = $this->values->userIdOfPublicId($publicId);
+        if ($id === null) {
+            throw ServiceException::withText('request_invalid', 'on_behalf_of is unknown.', Response::HTTP_BAD_REQUEST);
+        }
+
+        return $id;
+    }
+
+    private function internalRecordId(string $publicId): int
+    {
+        $id = $this->values->recordIdOfPublicId($publicId);
+        if ($id === null) {
+            throw ServiceException::withText('request_invalid', 'record_id is unknown.', Response::HTTP_BAD_REQUEST);
+        }
+
+        return $id;
+    }
+
+    private function publicRecordId(int $recordId): string
+    {
+        $publicId = $this->values->publicIdOfRecord($recordId);
+        if ($publicId === null || !PublicId::isValid($publicId)) {
+            throw ServiceException::keyed('save_failed', 'server.form.save_failed', Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        return $publicId;
+    }
+
     private function assertVersionIsCurrent(int $recordId, int $expectedVersion): void
     {
         $current = $this->dataService->getRecordVersion($recordId);
@@ -609,7 +695,7 @@ class FormController extends AbstractController
                 'stale_version',
                 'server.form.stale_version',
                 Response::HTTP_CONFLICT,
-                ['reason' => 'stale_version', 'record_id' => $recordId, 'expected_version' => $expectedVersion, 'current_version' => $current],
+                ['reason' => 'stale_version', 'record_id' => $this->publicRecordId($recordId), 'expected_version' => $expectedVersion, 'current_version' => $current],
             );
         }
     }
