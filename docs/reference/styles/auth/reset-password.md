@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: TPF Workbench (auth password-reset flow, `@tpfwb/shared`, frontend renderer).
-Last verified: 2026-12-10 (the mail copy is the system texts `mail.recovery.*`); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
+Last verified: 2026-12-16 (the set-password route is `/reset/{token}`, token `[a-f0-9]{64}`; the reset POST carries only `{token, password}`; D313); 2026-12-10 (the mail copy is the system texts `mail.recovery.*`); 2026-12-09 (the field flag is `translatable` (was `display`)); 2026-10-27.
 Source of truth: `IResetPasswordStyle` in `@tpfwb/shared`, `ResetPasswordStyle.tsx`, `AuthController::forgotPassword`/`resetPassword`, `PasswordResetService`, `MailTemplateService`, and the seeded `page_routes` (migration `Version20260710093044`).
 
 ## Summary
@@ -12,7 +12,7 @@ The password-reset flow. The same section renders **two screens** depending on
 the URL:
 
 - `/reset` — the "forgot password" request form (visitor enters their email).
-- `/reset/{user_id}/{token}` — the "set a new password" form, reached from the
+- `/reset/{token}` — the "set a new password" form, reached from the
   link in the recovery email.
 
 The recovery email's **content is not configured on this style**. It is rendered
@@ -45,10 +45,10 @@ link") so the form does not reveal which addresses are registered.
 ## For developers
 
 The reset-password page owns two seeded `page_routes` (plus the legacy
-`/reset-password` alias): canonical `/reset` and `/reset/{user_id}/{token}`
-(requirements `user_id = \d+`, `token = [A-Za-z0-9._~-]+`). The backend resolver
-extracts the params, so `ResetPasswordStyle.tsx` reads `route_params.user_id` /
-`route_params.token` (from `GET /pages/resolve`) — **not** the raw slug — to
+`/reset-password` alias): canonical `/reset` and `/reset/{token}`
+(requirement `token = [a-f0-9]{64}`). The backend resolver
+extracts the params, so the style reads `route_params.token`
+(from `GET /pages/resolve`) — **not** the raw slug — to
 decide which screen to render:
 
 - **Request mode** (`/reset`, no params): posts the email to
@@ -58,16 +58,16 @@ decide which screen to render:
   with `data.retry_after` and sends no email, and the renderer shows
   `alert_rate_limited`. The limit counts every address, known or not, so the
   `429` reveals nothing about accounts. For a known active account,
-  `PasswordResetService::requestReset()` stores a one-time token on the user
-  (`users.token`) and sends the `mail_recovery` email immediately via the job
-  scheduler. The link points at `<FRONTEND_BASE_URL>/reset/{user_id}/{token}`.
-- **Set-password mode** (`/reset/{user_id}/{token}`, params present): posts the
-  new password to `POST /auth/reset-password`.
-  `PasswordResetService::resetPassword()` validates the token, sets the password,
+  `PasswordResetService::requestReset()` stores the SHA-256 hex of a one-time token
+  on the user (`users.password_reset_token`) and sends the `mail_recovery` email immediately via the job
+  scheduler. The link points at `<FRONTEND_BASE_URL>/reset/{token}` (64 hex characters).
+- **Set-password mode** (`/reset/{token}`, params present): posts the
+  new password and the token to `POST /auth/reset-password` as `{token, password}`. A body with `id_users` is `400 request_invalid`.
+  `PasswordResetService::resetPassword()` looks up the hashed token, sets the password,
   clears the token (single-use), sends the `mail_password_changed` confirmation
   email immediately, and the UI redirects to login.
 
-The `user_id` / `token` route parameter names are `snake_case` and identical
+The `token` route parameter name is `snake_case` and identical
 across backend, frontend, and mobile (see
 [27-db-driven-public-routing.md](../../../developer/27-db-driven-public-routing.md)).
 

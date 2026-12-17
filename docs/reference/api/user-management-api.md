@@ -3,7 +3,7 @@
 Audience: Developers and integrators.
 Status: outdated. Superseded by [07-admin-users.md](./07-admin-users.md); kept for history.
 Applies to: an early TPF Workbench backend (mid 2026).
-Last verified: 2026-11-30 (marked outdated).
+Last verified: 2026-12-16 (still outdated; the current list contract, including `public_id`, `created_at`, `activated_at` and ISO `last_login`, is [07-admin-users.md](./07-admin-users.md)).
 Source of truth: Controllers, JSON schemas, route definitions, and exported types in this repository.
 
 > **Outdated (checked 2026-11-30).** This page describes the first user-management

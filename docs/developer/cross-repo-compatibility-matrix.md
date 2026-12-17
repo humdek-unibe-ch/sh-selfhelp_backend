@@ -8,7 +8,7 @@ SPDX-License-Identifier: MPL-2.0
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-14 (PHP 8.5 / Node 26 pins, task 6-12-14-runtime-and-brand\ P2); 2026-12-12 (TPF Workbench rebrand: every range and the plugin API restart at 0.1.0; mobile minimum and recommended 0.1.0); 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.tpfwb` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
+Last verified: 2026-12-16 (current public ids and token-only auth links, D313; version floors stay, D324); 2026-12-14 (PHP 8.5 / Node 26 pins, task `2026-12-14-runtime-and-brand` P2); 2026-12-12 (TPF Workbench rebrand: every range and the plugin API restart at 0.1.0; mobile minimum and recommended 0.1.0); 2026-12-10 (fix 2: core 0.3.0, frontend floor 0.3.0, SurveyJS `compatibility.tpfwb` `>=0.3.0`); 2026-12-10 (text store part 3: plugin API 0.6.0, mobile minimum 0.3.0, system texts and the error contract); 2026-12-09 (the unreleased text store changes the contract of languages, texts, section settings and bundles; part 2 adds the owners menu item, logo, asset, action and global value and the navigation, asset and action bundles at `3.0`); 2026-12-05 (SurveyJS rows, registry has no plugin release); 2026-12-04 (plugin API 0.5.0 row, frontend floor 0.2.2); 2026-12-03.
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 > For the end-to-end install/update/maintain picture (the Manager Docker path and
@@ -120,7 +120,7 @@ the same change wave:
 > rework, core 0.2.0: one revision journal with the deleted marker and restore, versioned actions with trigger logs,
 > pause, dry run and the needs-attention list, the participant timeline `GET /admin/users/{userId}/timeline`, and forms
 > filled in on behalf of a managed participant: `allow_on_behalf`, the permission `form.on_behalf`,
-> `GET /users/managed`, `on_behalf_of_user_id`; pluginApiVersion `0.3.0`). The same 0.2.0 wave adds the Translations
+> `GET /users/managed`, `on_behalf_of_user_id` (since 2026-12-16 the write key is `on_behalf_of`, the public id); pluginApiVersion `0.3.0`). The same 0.2.0 wave adds the Translations
 > workbench routes (entries, summary, unpublished, save, export, import preview/apply, menu item history): additive
 > admin API the Translations screen of frontend 0.2.0 adopts, so `supports.frontend` stays `>=0.2.0 <0.3.0`. The backend
 > `supports.frontend` was raised from `>=0.1.79 <0.2.0` to `>=0.2.0 <0.3.0` (every pre-1.0 minor is breaking, so it is
@@ -439,7 +439,7 @@ the same change wave:
 > response gains `route_params` / `matched_url_pattern` / `canonical_url`, dynamic
 > URL segments are exposed to interpolation as `{{route.<snake_case>}}` and folded
 > into the page cache key, the reset/validate flows become parameterized seeded
-> routes (`/reset` + `/reset/{user_id}/{token}`, `/validate/{user_id}/{token}`),
+> routes (`/reset` + `/reset/{token}`, `/validate/{token}`),
 > pages gain a `page_surface` (`public`|`cms`) split, and the admin API adds the
 > portable page-bundle **export/import** (`POST /admin/pages/export`,
 > `GET /admin/pages/{id}/export/suggest`, `POST /admin/pages/import/validate`,

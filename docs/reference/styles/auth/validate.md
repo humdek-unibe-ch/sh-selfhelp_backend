@@ -3,13 +3,13 @@
 Audience: Developers and integrators.
 Status: active.
 Applies to: TPF Workbench (account-activation API, `@tpfwb/shared`, frontend renderer).
-Last verified: 2026-12-09 (the field flag is `translatable` (was `display`); the note on the removed names no longer prints a field name that no style links, text store part 2); 2026-06-30.
+Last verified: 2026-12-16 (the page route is `/validate/{token}`, token `[a-f0-9]{32}`; D313); 2026-12-09 (the field flag is `translatable` (was `display`); the note on the removed names no longer prints a field name that no style links, text store part 2); 2026-06-30.
 Source of truth: `IValidateStyle` in `@tpfwb/shared`, `ValidateStyle.tsx`, the token-validation endpoints, `migrations/Version20260604111011.php` (lifecycle status fields), and the seeded `page_routes` (migration `Version20260710093044`).
 
 ## Summary
 
 Account-activation page reached from the link in the registration email
-(`/validate/{user_id}/{token}`). It validates the token, lets the user set their
+(`/validate/{token}`). It validates the token, lets the user set their
 name + password, completes activation, then redirects to login. This is where a
 self-registered user (open or code-required) finishes onboarding.
 
@@ -85,11 +85,11 @@ the shared mapper — RF-21), the card radius `radius`, and the web-only
 
 ## Behaviour
 
-- The page owns the seeded canonical route `/validate/{user_id}/{token}`
-  (requirements `user_id = \d+`, `token = [A-Za-z0-9._~-]+`). The backend resolver
-  extracts the params, so `ValidateStyle.tsx` reads `route_params.user_id` /
-  `route_params.token` (from `GET /pages/resolve`) rather than parsing the slug.
-  The `user_id` / `token` names are `snake_case` and identical across backend,
+- The page owns the seeded canonical route `/validate/{token}`
+  (requirement `token = [a-f0-9]{32}`). The backend resolver
+  extracts the params, so the style reads `route_params.token`
+  (from `GET /pages/resolve`) rather than parsing the slug.
+  The `token` name is `snake_case` and identical across backend,
   frontend, and mobile (see
   [27-db-driven-public-routing.md](../../../developer/27-db-driven-public-routing.md)).
 - On success the page **always** redirects to login after a 3s countdown
@@ -115,7 +115,7 @@ so the placeholder is mandatory for the countdown to show.
 ## Change history
 
 - `2026-06-30` — Activation URL params now come from DB-driven routes (issue #30):
-  the seeded canonical route is `/validate/{user_id}/{token}` (snake_case), and the
+  the seeded canonical route is `/validate/{token}` (snake_case), and the
   renderer reads `route_params` from `GET /pages/resolve` instead of parsing the
   slug.
 - `2026-06-04` — Made the activation lifecycle status text (loading / invalid

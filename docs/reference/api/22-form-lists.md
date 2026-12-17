@@ -3,7 +3,7 @@
 Audience: Developers and integrators (web, mobile, scripts).
 Status: active.
 Applies to: TPF Workbench Symfony backend with the `entry-form-list` and `data-view` styles (migration `Version20261113120844`).
-Last verified: 2026-12-15 (export route, view_mode, capabilities.export / language_preview, text_length).
+Last verified: 2026-12-16 (`record_id` in rows, routes, URL state and file URLs is the public id; list history items hide integer user ids, `job_id` and `membership_ref`; D313).
 Source of truth: `FormListController`, `PageController`, `FormController`, `App\Service\CMS\FormList\*`, and the JSON schemas `config/schemas/api/v1/common/_form_list_state.json`, `_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`.
 
 A list shows the records of a form with search, sort, filters and paging. The
@@ -68,7 +68,7 @@ other refusals match `state` (`401 authentication_required`, `404 page_not_found
 
 A page with a route (`/team/{record_id}`) names its declared route parameters as
 `route[<name>]=<value>` (at most 8, values up to 255 characters), for example
-`...&route[record_id]=3`; `preview=true` asks for the draft of a caller who may edit the page.
+`...&route[record_id]=7c9e6679-7425-40de-944b-e07fc1f90ae7`; `preview=true` asks for the draft of a caller who may edit the page. In one-record mode that route value is the record's public id. A default page-route requirement for a name ending in `_id` is still `\d+` (`PageRouteService`); a route whose requirement does not accept the public id never matches.
 The route is the context of the record template (`{{route.record_id}}`) and of the supporting
 values of a data view. It is not believed: the server accepts the parameters only when one of
 **this page's** active routes has exactly these placeholders and the route resolver maps the
@@ -89,7 +89,7 @@ All parameters of a list live in the namespace `<key>.` (`<key>` is the section'
 | `<key>.q` | 2 to 100 characters after trimming | case-insensitive substring over the searchable columns |
 | `<key>.sort` | `field:asc` or `field:desc`, comma separated, at most 3 | order; each field must be sortable, none twice |
 | `<key>.f.<id>` | by control type | one value per control: text, `a,b` for a multi select, `1`/`0` for yes/no, `from..to` for ranges |
-| `<key>.record` | positive integer | the open record |
+| `<key>.record` | a public id (`PublicId::PATTERN`) | the open record; an integer is `400 invalid_list_parameter` |
 | `<key>.mode` | `view`, `edit`, `create`, `history` | what to do with it (`record` alone means `view`). `history` needs a `record` and is refused with `403 history_disabled` when the list offers no history |
 
 Malformed, unknown or repeated parameters in the namespace are refused with `400`
@@ -113,7 +113,7 @@ inside the visitor's search, so a link to a record survives narrowing the list.
             "filters": {}, "record": null, "mode": null, "query": {}},
   "capabilities": {"create": true, "search": true, "history": false, "export": false, "language_preview": false,
                    "quick_actions": [{"id": "done", "label": "Mark done", "confirm": null}]},
-  "rows": [{"record_id": 41, "entry_date": "2026-11-13 09:12:00", "version": 2, "values": {"title": "Write report"},
+  "rows": [{"record_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "entry_date": "2026-11-13 09:12:00", "version": 2, "values": {"title": "Write report"},
             "is_own": true, "can_update": true, "can_delete": true, "can_view_history": false,
             "quick_actions": ["done"], "detail_url": null}],
   "pagination": {"page": 1, "page_size": 25, "total": 1, "total_pages": 1},
@@ -121,7 +121,7 @@ inside the visitor's search, so a link to a record survives narrowing the list.
 }
 ```
 
-- `list.view_mode` is `list` or `record`. In `record` mode the record comes from the page address (`load_record_from`); URL list parameters do not change it; `rows` is empty (status 200) when the address names no record this page may show. Texts are always complete. Export and language preview are off.
+- `list.view_mode` is `list` or `record`. In `record` mode the record comes from the page address (`load_record_from`) as a public id; a value that is not a public id answers `404 record_not_found`; URL list parameters do not change it; `rows` is empty (status 200) when the address names no record this page may show. Texts are always complete. Export and language preview are off.
 - `capabilities.export` and `capabilities.language_preview` say whether the list offers CSV download and a language preview switch (web draws them; the app ignores both).
 - `values` holds exactly the configured columns, keyed by column field. Formats `file` and `image` are `{ "files": [{ "index", "name", "mime", "size", "url" }] }` with `url` = `/lists/<section>/records/<record>/files/<field>?page_id=<id>&index=<n>` (section-scoped; never a storage path). Format `image` is drawn as a thumbnail, `file` as download links. `text_length` (0 = complete) shortens text columns of a list row that are not option codes; an opened entry and a one-record page always show the full text.
 - Prefill of an editable record (`selected.form_values` and form `record_prefill`) gives each `file-input` the same `{files:[…]}` shape. On update, omit the field to keep files; send `{ "remove": true }` to clear all, or `{ "remove_indexes": [0] }` to drop indexes (then an upload replaces a single-file field or appends to a multi-file field).
@@ -163,6 +163,8 @@ right of their group; the operation switches (`allow_create`, `allow_update`,
 
 `GET /cms-api/v1/lists/{section_id}/records/{record_id}/files/{field_key}?page_id=<id>&index=0&language_id=&preview=`
 
+`{record_id}` is the record's public id. An integer id does not match the route and answers `404`.
+
 `section_id` is the `entry-form-list`, `data-view`, `data-view` or
 `data-view` that shows the record. Access follows the **page** (F165): the
 caller must see **the page being rendered** (`page_id`) and the record must be
@@ -192,8 +194,8 @@ viewer; access is decided on the file request.
 
 `POST /cms-api/v1/lists/{section_id}/records/{record_id}/actions/{action_id}`
 
-Body `{page_id, expected_version}` (and `preview` for the draft) and nothing else. Response
-`{record_id, version, action}`. The client names an action; the **author** defined what it
+`{record_id}` is the public id. Body `{page_id, expected_version}` (and `preview` for the draft) and nothing else. Response
+`{record_id, version, action}` with `record_id` the public id. The client names an action; the **author** defined what it
 writes. Check order: signed in, action exists, record inside the dataset, caller may
 change the record (own, or own entries off plus the table update grant — **Allow edit**
 `allow_update` is not required), the action's `when` still holds, version matches, the
@@ -211,10 +213,10 @@ table update grant (unlike quick actions). A data view has no history.
 
 | Endpoint | Query / body | Result |
 | --- | --- | --- |
-| `GET /cms-api/v1/lists/{id}/records/{record}/history` | `page_id`, `page`, `page_size` (1-100, default 20) | `{items, total, page, page_size, current_version}`; items newest first with `version`, `created_at`, `operation`, `source`, `actor_kind` (`user`, `visitor`, `system`, `job`, `on_behalf`), `actor`, `impersonated_by`, `job_id` (the scheduled job that wrote it; `null` otherwise), `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref` (the content that write was made for, e.g. `page:7@v3`; `null` when it named none), `page_ref` (the page version served to the writer; `null` when none) |
+| `GET /cms-api/v1/lists/{id}/records/{record}/history` | `page_id`, `page`, `page_size` (1-100, default 20) | `{items, total, page, page_size, current_version}`; `{record}` is the public id; an integer id answers `404`. Items newest first with `version`, `created_at`, `operation`, `source`, `actor_kind` (`user`, `visitor`, `system`, `job`, `on_behalf`), `actor` (`{"name": string|null, "is_self": bool}`), `impersonated_by` (`null`), `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref` (the content that write was made for, e.g. `page:7@v3`; `null` when it named none), `page_ref` (the page version served to the writer; `null` when none). No `job_id` and no `membership_ref`. |
 | `GET .../versions/{version}` | `page_id` | the revision's changes and the record's field state at that version |
 | `GET .../compare` | `page_id`, `from`, `to` | the field changes between two versions |
-| `POST .../restore` | `{page_id, version, expected_version, field_keys?, dry_run?}` | a dry run returns `{restorable, changes, blockers}`; a restore returns `{restored_from_version, version}` |
+| `POST .../restore` | `{page_id, version, expected_version, field_keys?, dry_run?}` | a dry run returns `{dry_run, restorable, record_id, changes, blockers}` with `record_id` the public id; a restore returns `{dry_run, record_id, restored_from_version, version}` with the same public id |
 | `GET .../versions/{version}/files/{field_key}` | `page_id`, `file_language`, `index` | the historical file (attachment, `private, no-store`, sandboxed CSP) |
 
 A change of a revision or a comparison is `{field_key, field_label, language_id,
