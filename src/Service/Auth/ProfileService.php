@@ -12,13 +12,19 @@ use App\Entity\Lookup;
 use App\Entity\User;
 use App\Plugin\Event\Domain\PluginDomainEventDispatcher;
 use App\Plugin\Event\Domain\UserDeletedEvent;
+use App\Service\Activity\ActivitySettings;
+use App\Service\Activity\ActivitySettingsService;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\UserRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Core\QueuedJobTimezoneAdjustmentService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserDataCleanerService;
 use App\Service\Cache\Core\CacheService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use App\Exception\ServiceException;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,7 +42,58 @@ class ProfileService extends BaseService
         private readonly QueuedJobTimezoneAdjustmentService $timezoneAdjustmentService,
         private readonly UserDataCleanerService $userDataCleaner,
         private readonly PluginDomainEventDispatcher $pluginEvents,
+        private readonly ClockInterface $clock,
+        private readonly RevisionRecorder $recorder,
+        private readonly UserRevisionAdapter $userAdapter,
+        private readonly ActivitySettingsService $activitySettings,
     ) {
+    }
+
+    /**
+     * Store whether the signed-in person shares activity. `409 activity_choice_fixed` when the
+     * instance setting is `none` (always on).
+     */
+    public function setActivityChoice(int $userId, bool $share): void
+    {
+        $settings = $this->activitySettings->current();
+        if ($settings->personalChoice === ActivitySettings::CHOICE_NONE) {
+            throw ServiceException::withText(
+                'activity_choice_fixed',
+                'Activity sharing is always on for this instance.',
+                Response::HTTP_CONFLICT,
+            );
+        }
+
+        $this->executeInTransaction(function () use ($userId, $share): void {
+            $managedUser = $this->entityManager->find(User::class, $userId);
+            if (!$managedUser) {
+                throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
+            }
+
+            $this->recorder->around($this->userAdapter, $userId, new RevisionWrite(), function () use ($managedUser, $share): void {
+                $old = $managedUser->getActivityChoice();
+                $managedUser->setActivityChoice($share ? 1 : 0);
+                $this->entityManager->flush();
+
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'users',
+                    $managedUser->getId(),
+                    false,
+                    json_encode([
+                        'action' => 'activity_choice_changed',
+                        'old_activity_choice' => $old,
+                        'new_activity_choice' => $share ? 1 : 0,
+                    ]) ?: null
+                );
+            });
+        });
+
+        $this->cache
+            ->withCategory(CacheService::CATEGORY_USERS)
+            ->withEntityScope(CacheService::ENTITY_SCOPE_USER, $userId)
+            ->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
     }
 
     /**
@@ -55,24 +112,26 @@ class ProfileService extends BaseService
                 throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
-            $oldName = $managedUser->getName();
-            $managedUser->setName($newName);
-            $this->entityManager->flush();
+            $this->recorder->around($this->userAdapter, (int) $managedUser->getId(), new RevisionWrite(), function () use ($managedUser, $newName): void {
+                $oldName = $managedUser->getName();
+                $managedUser->setName($newName);
+                $this->entityManager->flush();
 
-            // Log the transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'users',
-                $managedUser->getId(),
-                false,
-                json_encode([
-                    'action' => 'name_changed',
-                    'old_name' => $oldName,
-                    'new_name' => $newName,
-                    'user_email' => $managedUser->getEmail()
-                ]) ?: null
-            );
+                // Log the transaction
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'users',
+                    $managedUser->getId(),
+                    false,
+                    json_encode([
+                        'action' => 'name_changed',
+                        'old_name' => $oldName,
+                        'new_name' => $newName,
+                        'user_email' => $managedUser->getEmail()
+                    ]) ?: null
+                );
+            });
 
             // Invalidate user caches
             $this->invalidateUserCaches((int) $managedUser->getId());
@@ -116,29 +175,31 @@ class ProfileService extends BaseService
                 throw ServiceException::keyed('not_a_timezone', 'server.profile.not_a_timezone', Response::HTTP_BAD_REQUEST);
             }
 
-            $oldTimezoneId = $managedUser->getTimezone()?->getId();
-            // The cached lookup can be a detached instance (deserialized from a
-            // previous request's cache entry); associate a managed reference so
-            // flush() does not treat it as a new entity to cascade-persist.
-            $managedUser->setTimezone($this->entityManager->getReference(Lookup::class, $timezoneId));
-            $this->entityManager->flush();
+            $this->recorder->around($this->userAdapter, (int) $managedUser->getId(), new RevisionWrite(), function () use ($managedUser, $timezoneId, $timezone): void {
+                $oldTimezoneId = $managedUser->getTimezone()?->getId();
+                // The cached lookup can be a detached instance (deserialized from a
+                // previous request's cache entry); associate a managed reference so
+                // flush() does not treat it as a new entity to cascade-persist.
+                $managedUser->setTimezone($this->entityManager->getReference(Lookup::class, $timezoneId));
+                $this->entityManager->flush();
 
-            // Log the transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'users',
-                $managedUser->getId(),
-                false,
-                json_encode([
-                    'action' => 'timezone_changed',
-                    'old_timezone_id' => $oldTimezoneId,
-                    'new_timezone_id' => $timezoneId,
-                    'new_timezone_code' => $timezone->getLookupCode(),
-                    'new_timezone_value' => $timezone->getLookupValue(),
-                    'user_email' => $managedUser->getEmail()
-                ]) ?: null
-            );
+                // Log the transaction
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'users',
+                    $managedUser->getId(),
+                    false,
+                    json_encode([
+                        'action' => 'timezone_changed',
+                        'old_timezone_id' => $oldTimezoneId,
+                        'new_timezone_id' => $timezoneId,
+                        'new_timezone_code' => $timezone->getLookupCode(),
+                        'new_timezone_value' => $timezone->getLookupValue(),
+                        'user_email' => $managedUser->getEmail()
+                    ]) ?: null
+                );
+            });
 
             // Slice T: recalculate this user's queued future wall-clock jobs so
             // their intended local delivery time is preserved in the new timezone.
@@ -174,29 +235,31 @@ class ProfileService extends BaseService
                 throw ServiceException::keyed('user_not_found', 'server.auth.user_not_found', Response::HTTP_BAD_REQUEST);
             }
 
-            $oldReceivesNotifications = $managedUser->receivesNotifications();
-            $oldReceivesEmails = $managedUser->receivesEmails();
+            $this->recorder->around($this->userAdapter, (int) $managedUser->getId(), new RevisionWrite(), function () use ($managedUser, $receivesNotifications, $receivesEmails): void {
+                $oldReceivesNotifications = $managedUser->receivesNotifications();
+                $oldReceivesEmails = $managedUser->receivesEmails();
 
-            $managedUser->setReceivesNotifications($receivesNotifications);
-            $managedUser->setReceivesEmails($receivesEmails);
-            $this->entityManager->flush();
+                $managedUser->setReceivesNotifications($receivesNotifications);
+                $managedUser->setReceivesEmails($receivesEmails);
+                $this->entityManager->flush();
 
-            // Log the transaction
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'users',
-                $managedUser->getId(),
-                false,
-                json_encode([
-                    'action' => 'communication_preferences_changed',
-                    'old_receives_notifications' => $oldReceivesNotifications,
-                    'new_receives_notifications' => $receivesNotifications,
-                    'old_receives_emails' => $oldReceivesEmails,
-                    'new_receives_emails' => $receivesEmails,
-                    'user_email' => $managedUser->getEmail(),
-                ]) ?: null
-            );
+                // Log the transaction
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'users',
+                    $managedUser->getId(),
+                    false,
+                    json_encode([
+                        'action' => 'communication_preferences_changed',
+                        'old_receives_notifications' => $oldReceivesNotifications,
+                        'new_receives_notifications' => $receivesNotifications,
+                        'old_receives_emails' => $oldReceivesEmails,
+                        'new_receives_emails' => $receivesEmails,
+                        'user_email' => $managedUser->getEmail(),
+                    ]) ?: null
+                );
+            });
 
             // Invalidate user caches (bumps acl_version so the BFF refreshes user-data)
             $this->invalidateUserCaches((int) $managedUser->getId());
@@ -294,7 +357,7 @@ class ProfileService extends BaseService
                     'action' => 'account_deleted',
                     'user_email' => $managedUser->getEmail(),
                     'user_name' => $managedUser->getUserName(),
-                    'deleted_at' => date('Y-m-d H:i:s')
+                    'deleted_at' => $this->clock->now()->format('Y-m-d H:i:s')
                 ]) ?: null
             );
 

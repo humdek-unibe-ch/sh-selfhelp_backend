@@ -11,6 +11,7 @@ namespace App\EventListener;
 use App\Entity\ApiRequestLog;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +25,15 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 class ApiRequestLoggerService
 {
+    /** Route parameters whose value is replaced in the stored path (F697). */
+    public const SECRET_ROUTE_PARAMETERS = ['token'];
+
+    /** Route names whose body is stored as `{"omitted":true}` (D323). P7 adds its route.
+     *
+     * @var list<string>
+     */
+    public const BODY_NOT_LOGGED_ROUTES = ['activity_events_ingest', 'activity_events_ingest_v1'];
+
     /**
      * @var EntityManagerInterface
      */
@@ -35,7 +45,7 @@ class ApiRequestLoggerService
     private $tokenStorage;
 
     /**
-     * @var array<string, float> Request start times indexed by request hash
+     * @var array<string, array{hr: int, at: \DateTimeImmutable}> Request start times indexed by request hash
      */
     private $requestStartTimes = [];
 
@@ -48,6 +58,7 @@ class ApiRequestLoggerService
     public function __construct(
         EntityManagerInterface $entityManager,
         TokenStorageInterface $tokenStorage,
+        private readonly ClockInterface $clock,
     ) {
         $this->entityManager = $entityManager;
         $this->tokenStorage = $tokenStorage;
@@ -64,8 +75,10 @@ class ApiRequestLoggerService
         // Generate a unique hash for this request
         $requestHash = spl_object_hash($request);
         
-        // Record start microtime
-        $this->requestStartTimes[$requestHash] = microtime(true);
+        $this->requestStartTimes[$requestHash] = [
+            'hr' => (int) hrtime(true),
+            'at' => \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')),
+        ];
         
         return $requestHash;
     }
@@ -85,12 +98,11 @@ class ApiRequestLoggerService
         string $requestHash,
         ?string $errorMessage = null
     ): ApiRequestLog {
-        // Get request start time and calculate duration
-        $startTime = $this->requestStartTimes[$requestHash] ?? microtime(true);
-        $endTime = microtime(true);
-        $duration = (int) round(($endTime - $startTime) * 1000); // Duration in milliseconds
+        $endHr = (int) hrtime(true);
+        $endAt = \DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC'));
+        $start = $this->requestStartTimes[$requestHash] ?? ['hr' => $endHr, 'at' => $endAt];
+        $duration = (int) round(($endHr - $start['hr']) / 1_000_000);
         
-        // Clean up the tracked request
         unset($this->requestStartTimes[$requestHash]);
         
         // Get authenticated user ID if available
@@ -104,15 +116,14 @@ class ApiRequestLoggerService
             }
         }
         
-        // Create start and end DateTime objects in UTC
-        $requestDateTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $requestDateTime = $requestDateTime->setTimestamp((int)$startTime);
-
-        $responseDateTime = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $responseDateTime = $responseDateTime->setTimestamp((int)$endTime);
+        $requestDateTime = $start['at'];
+        $responseDateTime = $endAt;
 
         // Prepare request parameters (safely handling file uploads)
-        $requestParams = $this->sanitizeRequestParams($request);
+        $routeName = $request->attributes->get('_route');
+        $requestParams = is_string($routeName) && $this->routeOmitsBody($routeName)
+            ? ['omitted' => true]
+            : $this->sanitizeRequestParams($request);
 
         // Prepare response data (truncate if too large)
         $responseContent = $response->getContent();
@@ -138,14 +149,13 @@ class ApiRequestLoggerService
             $responseContent = mb_strcut($responseContent, 0, 10000, 'UTF-8') . '... [truncated]';
         }
 
-        $routeName = $request->attributes->get('_route');
         $requestParamsJson = json_encode($requestParams);
         $requestHeadersJson = json_encode($this->getHeadersArray($request));
 
         // Create log entity
-        $log = new ApiRequestLog();
+        $log = new ApiRequestLog(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')));
         $log->setRouteName(is_string($routeName) ? $routeName : null)
-            ->setPath($request->getPathInfo())
+            ->setPath(self::redactPath($request->getPathInfo(), $request->attributes->get('_route_params', [])))
             ->setMethod($request->getMethod())
             ->setStatusCode($response->getStatusCode())
             ->setUserId($userId)
@@ -269,7 +279,7 @@ class ApiRequestLoggerService
      */
     public static function maskSecrets(array $data): array
     {
-        $exactFields = ['key', 'apikey', 'api_key', 'credit_card', 'creditcard', 'card_number', 'cardnumber'];
+        $exactFields = ['key', 'apikey', 'api_key', 'credit_card', 'creditcard', 'card_number', 'cardnumber', 'service_account'];
 
         foreach ($data as $key => $value) {
             $name = strtolower((string) $key);
@@ -281,5 +291,45 @@ class ApiRequestLoggerService
         }
 
         return $data;
+    }
+
+    /**
+     * @param mixed $routeParams
+     */
+    private static function redactPath(string $path, mixed $routeParams): string
+    {
+        if (!is_array($routeParams)) {
+            return $path;
+        }
+        foreach (self::SECRET_ROUTE_PARAMETERS as $name) {
+            $value = $routeParams[$name] ?? null;
+            if (!is_string($value) || $value === '') {
+                continue;
+            }
+            $segments = explode('/', $path);
+            foreach ($segments as $i => $segment) {
+                if ($segment === $value) {
+                    $segments[$i] = '********';
+                }
+            }
+            $path = implode('/', $segments);
+        }
+
+        return $path;
+    }
+
+    private function routeOmitsBody(string $routeName): bool
+    {
+        return in_array($routeName, $this->omittedBodyRoutes(), true);
+    }
+
+    /**
+     * {@see BODY_NOT_LOGGED_ROUTES} names `activity_events_ingest` (D323).
+     *
+     * @return list<string>
+     */
+    private function omittedBodyRoutes(): array
+    {
+        return self::BODY_NOT_LOGGED_ROUTES;
     }
 }
