@@ -75,6 +75,7 @@ final class SectionTableBindingTest extends QaWebTestCase
             $this->em,
             $this->service(UserPasswordHasherInterface::class),
             $this->service(LookupService::class),
+            $this->service(\Psr\Clock\ClockInterface::class),
         );
         $this->roles = new RoleFactory($this->em);
         $this->grants = new RoleDataAccessFactory(
@@ -189,7 +190,7 @@ final class SectionTableBindingTest extends QaWebTestCase
                 'section_name' => 'qa_f07_imported_config_child',
                 'style_name' => 'container',
                 'properties' => [
-                    'data_config' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => 'qa_f07_import_config_deny_x', 'retrieve' => 'all']]),
+                    'data_config' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => 'qa_f07_import_config_deny_x', 'retrieve' => 'all', 'limit' => 10, 'sort' => [['column' => 'record_id', 'direction' => 'asc']]]]),
                 ],
             ]],
         ]);
@@ -459,7 +460,7 @@ final class SectionTableBindingTest extends QaWebTestCase
                 'contentFields' => [],
                 'propertyFields' => [[
                     'fieldId' => (int) $field->getId(),
-                    'value' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => $tableName, 'retrieve' => 'all', 'current_user' => false]]),
+                    'value' => (string) json_encode([['scope' => 'qa_f07_scope', 'table' => $tableName, 'retrieve' => 'all', 'current_user' => false, 'limit' => 10, 'sort' => [['column' => 'record_id', 'direction' => 'asc']]]]),
                 ]],
             ],
             $token,

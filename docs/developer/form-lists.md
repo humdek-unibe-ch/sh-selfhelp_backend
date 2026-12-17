@@ -3,7 +3,7 @@
 Audience: Backend developers (and renderer authors who need the server rules).
 Status: active.
 Applies to: TPF Workbench backend, `App\Service\CMS\FormList\*`, `FormListController`, `PageController` (migration `Version20261113120844`).
-Last verified: 2026-12-15 (one-record mode, CSV export, language preview, `text_length`; fixed byte cuts removed); 2026-12-09 (the label of a list column is the text `list_columns.<field>` of the list section; text store part 2: a label inside the JSON of a list answers `400 invalid_list_config` from the list's own validator, the text store refuses it with `text_in_structure` on every other way in); 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
+Last verified: 2026-12-16 (`data_config` is a structured entry with a required limit and sort, D304, D322; record ids in routes, rows, URL state, files and list history are public ids; the list history entry shape, D313); 2026-12-15 (one-record mode, CSV export, language preview, `text_length`; fixed byte cuts removed); 2026-12-09 (the label of a list column is the text `list_columns.<field>` of the list section; text store part 2: a label inside the JSON of a list answers `400 invalid_list_config` from the list's own validator, the text store refuses it with `text_in_structure` on every other way in); 2026-12-08 (the stored keys of a record are mapped to input names by `FormRecordReader::remapEntriesToInputNames`, after the split of `DataService`; the list classes ask `PageSectionTree` and `SectionTreeProcessor` for the page sections and the row template after the `PageService` split); 2026-11-30 (page ACL is `select` only; on-behalf writes, `content_ref` / `page_ref`, test and excluded records).
 Source of truth: the classes above, `FormController` and `FormListGuard`, the JSON schemas under `config/schemas/api/v1/` (`common/_form_list_state.json`, `common/_form_list_error.json`, `responses/frontend/form_list_*.json`, `requests/frontend/list_*.json`), and the tests listed at the end.
 
 An `entry-form-list` **is** the form: its input children are the form body and
@@ -25,6 +25,37 @@ second list that should work on another list's records names that table in
 - Styles and fields for authors and administrators: [../reference/styles/forms.md](../reference/styles/forms.md#entry-form-list).
 - Wire contract: [../reference/api/22-form-lists.md](../reference/api/22-form-lists.md).
 - Task guide for administrators: [../user/entry-lists.md](../user/entry-lists.md).
+
+## Structured `data_config` (any section)
+
+A section's `data_config` is a JSON list of entries. `DataConfigValidator` checks the list on section save, section import and `POST /admin/data/query-preview`. A list that is not a JSON array answers `400 data_config_invalid`. Each entry may hold only `scope`, `table`, `retrieve`, `current_user`, `filter`, `time_range`, `sort`, `limit`, `all_fields`, `fields` and `map_fields`; another key is `400 data_config_unknown_key`. The first problem of a save or preview is the `error` code, and `meta.path` is `[<index>].<key>`. An import lists every problem.
+
+```json
+{
+  "scope": "news",
+  "table": 31,
+  "retrieve": "all",
+  "current_user": false,
+  "filter": {"mode": "and", "children": [
+    {"column": "status", "operator": "eq", "value": "published"},
+    {"column": "event_date", "operator": "gte", "value": "{{route.from}}", "type": "date"}
+  ]},
+  "time_range": "last_week",
+  "sort": [{"column": "event_date", "direction": "desc"}],
+  "limit": 20,
+  "all_fields": false,
+  "fields": [{"field_name": "title", "field_holder": "news_title", "not_found_text": ""}],
+  "map_fields": []
+}
+```
+
+- `filter`: absent, or a group in the list's shape (`DataFilterJson`: `mode` `and`/`or`, children that are groups or `{column, operator, value, type}`). At most 15 nodes and depth 3. Operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `between`, `in`, `not_in`, `contains`, `starts_with`, `ends_with`, `empty`, `not_empty`. A string `value` (or each string of a list value) may hold `{{variables}}`; `SectionDataConfigLoader` replaces them when the section is drawn, before the group is parsed. A `filter` that is a string is refused: `400 data_config_filter_text`. A group that does not parse, or that exceeds the node or depth limit, is `400 data_config_filter_invalid`.
+- `time_range`: absent or one of `last_hour`, `last_day`, `last_week`, `last_month`, `last_year`. It keeps records whose `data_rows.timestamp` is **after** now minus the period (`entry_date gt <now − period>`). Now is `UserClock::now(<viewer id>)`. The lengths are fixed (`TimeRange::seconds`): 3600, 86400, 604800, 2592000 (30 days), 31536000 (365 days). An unknown value is `400 data_config_time_range`. After the rows of an entry with `time_range` are read, the loader notes, for each returned row, the real UTC moment that row leaves the period (`entry timestamp + TimeRange::seconds(range) − UserClock::offsetSeconds(<viewer id>)`) with `ClockBoundaries::note()`, so the page's `valid_until` ends when the first returned row ages out. No rows → nothing noted.
+- `sort`: up to 3 items `{"column": <column key or "entry_date" or "record_id">, "direction": "asc"|"desc"}`. Required (at least one item) when `retrieve` is `all`, `all_as_array` or `JSON`: missing or empty → `400 data_config_sort_required`. More than 3 items, or a direction other than `asc`/`desc` → `400 data_config_sort_invalid`. `first` without a sort reads `record_id asc`, `last` without a sort `record_id desc`. When no sort item names `record_id` or `public_id` and fewer than 3 sorts are set, `record_id asc` is added last so equal values keep one order.
+- `limit`: an integer 1 to 1000. Required when `retrieve` is `all`, `all_as_array` or `JSON`: missing → `400 data_config_limit_required`; outside 1 to 1000 → `400 data_config_limit`. `first` and `last` ignore it (one row).
+- After the read, each row's `record_id` is the record's public id. A file field whose input has `files_public` on gets `<field>__url`, `<field>__files` and `<field>__links` with URLs `/cms-api/v1/forms/files/<record public id>/<field>`; a field without `files_public` gets none of the three. `__url` is a plain string so interpolation prints the URL; `__links` stays `ServerBuiltString`.
+
+`DataConfigQueryBuilder::build` turns one interpolated entry into a `DataQuery`. `current_user` true (the default) is owner scope of the viewer; false is any owner. The result shaping of `all`, `all_as_array`, `JSON`, `first` and `last` stays.
 
 ## Two styles, one foundation
 
@@ -90,7 +121,7 @@ the snapshot: they stay live, as everywhere else in the platform.
 ## Request flow
 
 1. **Resolve** (`FormListContextResolver`): the page is readable by the visitor, the section sits on that page, is visible and is a list, every ancestor condition and its own condition hold, and only then are the configuration and table read, all from the effective page above. A page the caller may not see answers `404` on every list route (`401` for a guest on a page that is not open). A list that does not exist on a page the caller can open answers like one on another page (`403`).
-2. **Parse** (`FormListUrlStateParser`): the raw query string, namespace `<list_key>.`, strict (unknown, repeated, array-style or malformed parameters are refused, never ignored). PHP rewrites a dot in a parameter name, so the raw string is read. Modes are `view`, `edit`, `create` and `history`. `history` needs a `record` and answers `403 history_disabled` when the list offers no history.
+2. **Parse** (`FormListUrlStateParser`): the raw query string, namespace `<list_key>.`, strict (unknown, repeated, array-style or malformed parameters are refused, never ignored). PHP rewrites a dot in a parameter name, so the raw string is read. `<list_key>.record` is the record's public id (`PublicId::isValid`); an integer or any other shape is `400 invalid_list_parameter`. Modes are `view`, `edit`, `create` and `history`. `history` needs a `record` and answers `403 history_disabled` when the list offers no history. In one-record mode the page address names the same public id; a value that is not a public id answers `404 record_not_found`.
 3. **Build** (`FormListStateService`): one engine call pages the ids, a second reads only the projected cells of that page, a count gives the total, and controls with `options_from: data` get their facets. Rows carry `can_update`, `can_delete`, `can_view_history` and the quick actions whose condition holds now. Text columns follow `text_length`; files are described without paths. In record mode the engine loads at most the one record of the address.
 4. **Deliver**: embedded in the page payload (`list_state` / `list_error`, added by `PageController::withListStates` after the page cache, so the cached page stays shared and rows are per visitor) and on interaction by `GET /cms-api/v1/lists/{section_id}/state` (and `.../export` for CSV). Pages with lists and every list endpoint are `Cache-Control: private, no-store`. A list that cannot render becomes `list_error` on its own section; the rest of the page is served.
 
@@ -111,14 +142,14 @@ record (the only list style with free children; the children of an `entry-form-l
 - **Drawing.** `FormListContextResolver::rowTemplate` reads the template from the cached page tree
   (`PageSectionTree::getPageSections`, with the styles in `StyleNames::ROW_TEMPLATE_EXCLUDED_STYLE_NAMES` removed
   at any depth); `FormListStateService::withRowSections` builds one token map per record (the
-  projected values, `record_id`, `entry_date`; file cells are skipped) and
+  projected values, `record_id` (the record's public id), `entry_date`; file cells are skipped) and
   `SectionTreeProcessor::renderRowTemplate` renders the template once per record. It maps the stored keys to
   the input names of a form-owned table (`FormRecordReader::remapEntriesToInputNames`), adds the
   translated option labels (`OptionLabelHydrator::hydrate`) and `_index`, and runs
   `processSectionsRecursively` per record, so translations and classes work as anywhere else.
 - **What a template section can read.** The same sections feature set as anywhere on the page,
   with one context per record that the **server** owns: the projected values of the record,
-  `record_id`, `entry_date`, `_index` and the option labels; the identity scopes `system` and
+  `record_id` (the record's public id), `entry_date`, `_index` and the option labels; the identity scopes `system` and
   `globals`; the declared route of the page (`{{route.record_id}}`, below); and the supporting
   values of the view (its `data_config`, one scope per entry, read once for the page with the route
   as the only context). A section of the template may also have a `data_config` of its own that uses
@@ -160,8 +191,8 @@ record (the only list style with free children; the children of an `entry-form-l
 ## Writes
 
 A list has no create/update/delete route. The list-as-form submits through
-`POST /forms/submit`, `PUT /forms/update` (`update_based_on.record_id` plus
-`expected_version`) and `DELETE /forms/delete` (`section_id` = the list).
+`POST /forms/submit`, `PUT /forms/update` (`update_based_on.record_id` as the public id plus
+`expected_version`) and `DELETE /forms/delete` (`section_id` = the list, `record_id` as the public id). An integer `record_id` on those bodies is `400 request_invalid`.
 `FormListGuard` is consulted by `FormController` for each: the operation switches
 (`403 operation_disabled`), a guest on an own-entries list (`401`), and the table
 binding (`400 table_mismatch`: the form must write into the list's table).
@@ -174,8 +205,8 @@ their group (groups see); page ACL has no other right.
 Every write names the content it was written for: a core form stores
 `content_ref` = `page:<id>@v<n>` (the published version served) or
 `page:<id>@draft`, and `page_ref` beside it (rules 2.14, 2.16). A form with
-`allow_on_behalf` accepts `on_behalf_of_user_id` from a caller who holds
-`form.on_behalf` and manages the participant; the record is the participant's,
+`allow_on_behalf` accepts `on_behalf_of` (the participant's public id) from a caller who holds
+`form.on_behalf` and manages the participant; a body with `on_behalf_of_user_id` is `400 request_invalid`. The record is the participant's,
 the revision has actor kind `on_behalf`, anything else is `403 user_not_managed`
 before anything is written (rule 2.15). Test users' and excluded records are
 still listed and editable here; only the admin data browser and the exports
@@ -239,6 +270,8 @@ are described, never exposed by path, and delivered only by the version-file end
 private, `no-store`, sandboxed attachment; an erased history has no files
 (`FormListHistoricalFileTest`). See [record-history.md](./record-history.md).
 
+A list history entry (`GET /lists/{section}/records/{record}/history` and the version read) carries `version`, `created_at`, `operation`, `source`, `actor_kind`, `actor` (`{"name": string|null, "is_self": bool}`), `impersonated_by` (`null`), `restored_from_version`, `changed_fields`, `is_checkpoint`, `content_ref` and `page_ref`. It has no `job_id`, no `membership_ref` and no integer user id. A list restore, including a dry run, names the record by its public id. The admin record history (`/admin/data/tables/...`) keeps today's keys, including the integer actor id and the integer `record_id`.
+
 ## Portability
 
 Bundles must not carry install-specific ids. `FormListPortability` +
@@ -256,7 +289,7 @@ column: columns, default order, controls, fixed filter, quick actions) do this:
 - **Column labels are texts.** The label of a list column is the text `list_columns.<field>` of the list section in the text store, one per language ([`StructureTexts`](./cms-translation.md#where-translations-live), declared by `fields.config.text_keys` of `list_columns`). The stored `list_columns` JSON holds no label (an admin save that puts one in is refused by the list's own validator with `400 invalid_list_config`, `Unknown property "label"`; the text store refuses it with `text_in_structure` on every other way in), and `FormListConfigReader` reads the text along the visitor's translation chain; a column with no text in the chain is named after its input (`FormListContextResolver::withTableColumns`; a row field shows its own name, `Entry date`), in the list and in the CSV.
 - **Declared, never-saved fields read as empty (F169).** A list column, filter, sort or `fixed_filter` / `list_fixed_filter` that names an input the form declares but that has no `data_cols` row yet (nobody has saved a value for it) is treated as an empty value: `eq 'published'` matches nothing, `empty` / `ne` behave as on a missing cell, a projected column shows empty, and the list answers 200 — never `Unknown column`. Columns are still created on the first save that holds the field. A name the form does not declare stays refused.
 - **Search** is a case-insensitive substring over author-marked searchable columns (2 to 100 characters).
-- **Structured filters only.** Lists never take SQL; `list_fixed_filter` and `list_controls` are JSON validated twice.
+- **Structured filters only.** Lists never take SQL; `list_fixed_filter` and `list_controls` are JSON validated twice. A section `data_config.filter` is the same group shape.
 - **No new export.** Admin data export and page-bundle dataset export were moved to batched reads with identical output.
 - **Published configuration for visitors, draft only for a preview.** The section fields of a list, its form and its row template are read from the published version of the page (the draft for an explicit preview of a signed-in author, and for a page that was never published); access rights and data stay live. See "One effective configuration per request" above; what stays live is what finding F43 names (ACL, routes, menus, bound data).
 

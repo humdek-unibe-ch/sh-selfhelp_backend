@@ -7,8 +7,11 @@
 
 namespace App\Service\CMS\Frontend;
 
+use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\CMS\FormFileUploadService;
+use App\Service\Core\PublicId;
 use App\Service\Core\ServerBuiltString;
+use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * The template variables of the file cells of a record (`{{<column>__url}}`, `{{<column>__files}}`,
@@ -18,6 +21,8 @@ class RecordFileTemplateVars
 {
     public function __construct(
         private readonly FormFileUploadService $formFiles,
+        private readonly FormFieldKeyResolver $fieldKeys,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -34,8 +39,10 @@ class RecordFileTemplateVars
      */
     public function withFileTemplateVars(array $row, int $sectionId, int $pageId, string $tableName): array
     {
-        $recordId = is_numeric($row['record_id'] ?? null) ? (int) $row['record_id'] : 0;
-        if ($recordId <= 0 || $tableName === '') {
+        $recordId = is_string($row['public_id'] ?? null) && PublicId::isValid($row['public_id'])
+            ? $row['public_id']
+            : (is_string($row['record_id'] ?? null) && PublicId::isValid($row['record_id']) ? $row['record_id'] : '');
+        if ($recordId === '' || $tableName === '') {
             return $row;
         }
 
@@ -57,9 +64,9 @@ class RecordFileTemplateVars
                         'mime' => is_string($file['mime'] ?? null) ? $file['mime'] : null,
                         'size' => is_numeric($file['size'] ?? null) ? (int) $file['size'] : 0,
                         'url' => sprintf(
-                            '/lists/%d/records/%d/files/%s?page_id=%d&index=%d',
+                            '/lists/%d/records/%s/files/%s?page_id=%d&index=%d',
                             $sectionId,
-                            $recordId,
+                            rawurlencode($recordId),
                             rawurlencode((string) $key),
                             $pageId,
                             is_numeric($file['index'] ?? null) ? (int) $file['index'] : (int) $i,
@@ -91,9 +98,9 @@ class RecordFileTemplateVars
                     'mime' => mime_content_type($absolute) ?: null,
                     'size' => (int) filesize($absolute),
                     'url' => sprintf(
-                        '/lists/%d/records/%d/files/%s?page_id=%d&index=%d',
+                        '/lists/%d/records/%s/files/%s?page_id=%d&index=%d',
                         $sectionId,
-                        $recordId,
+                        rawurlencode($recordId),
                         rawurlencode($key),
                         $pageId,
                         $i,
@@ -106,6 +113,87 @@ class RecordFileTemplateVars
         }
 
         return $row;
+    }
+
+    /**
+     * File variables of a `data_config` row. A file field whose input has
+     * `files_public` on gets `__url`, `__files` and `__links` with the public
+     * form-file URLs; a field without `files_public` gets none of the three.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public function withPublicFileVars(array $row, string $tableName): array
+    {
+        $recordId = is_string($row['public_id'] ?? null) && PublicId::isValid($row['public_id'])
+            ? $row['public_id']
+            : (is_string($row['record_id'] ?? null) && PublicId::isValid($row['record_id']) ? $row['record_id'] : '');
+        if ($recordId === '' || $tableName === '') {
+            return $row;
+        }
+
+        $nameToKey = $this->fieldKeys->getNameToFieldKey($tableName);
+        $keyToName = $this->fieldKeys->getFieldKeyToName($tableName);
+        foreach ($row as $key => $value) {
+            $key = (string) $key;
+            if ($key === '' || str_contains($key, '.') || str_starts_with($key, '_')) {
+                continue;
+            }
+            if (!$this->formFiles->isFileInputField($key, $tableName)) {
+                continue;
+            }
+            $fieldKey = $nameToKey[$key] ?? $key;
+            if (!$this->filesPublic($fieldKey)) {
+                continue;
+            }
+            $field = $keyToName[$fieldKey] ?? $key;
+            $text = is_scalar($value) ? (string) $value : '';
+            if ($text === '' || !FormFileUploadService::cellHoldsFiles($text)) {
+                continue;
+            }
+            $keys = FormFileUploadService::keysIn($text);
+            $files = [];
+            foreach ($keys as $i => $logical) {
+                $absolute = $this->formFiles->resolveKey($logical);
+                if ($absolute === null) {
+                    continue;
+                }
+                $files[] = [
+                    'index' => $i,
+                    'name' => $this->formFiles->originalName($absolute),
+                    'mime' => mime_content_type($absolute) ?: null,
+                    'size' => (int) filesize($absolute),
+                    'url' => sprintf(
+                        '/cms-api/v1/forms/files/%s/%s',
+                        rawurlencode($recordId),
+                        rawurlencode($field),
+                    ),
+                ];
+            }
+            $row[$field . '__url'] = $files[0]['url'] ?? '';
+            $row[$field . '__files'] = json_encode($files, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
+            $row[$field . '__links'] = new ServerBuiltString(self::fileLinksHtml($files));
+            if ($field !== $key) {
+                $row[$key . '__url'] = $row[$field . '__url'];
+                $row[$key . '__files'] = $row[$field . '__files'];
+                $row[$key . '__links'] = $row[$field . '__links'];
+            }
+        }
+
+        return $row;
+    }
+
+    private function filesPublic(string $fieldKey): bool
+    {
+        if (!str_starts_with($fieldKey, FormFieldKeyResolver::FIELD_KEY_PREFIX)) {
+            return false;
+        }
+
+        return $this->entityManager->getConnection()->fetchOne(
+            'SELECT sft.content FROM section_properties sft JOIN fields f ON f.id = sft.id_fields'
+            . " WHERE sft.id_sections = :section AND f.name = 'files_public' LIMIT 1",
+            ['section' => (int) substr($fieldKey, strlen(FormFieldKeyResolver::FIELD_KEY_PREFIX))],
+        ) === '1';
     }
 
     /**

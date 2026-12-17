@@ -32,6 +32,8 @@ final class FormListRowTemplateTest extends QaWebTestCase
     /** The ids of the content languages: de-CH and en-GB. */
     private const DE = 1;
     private const EN = 2;
+    private const ROUTE_THREE = '33333333-3333-4333-8333-333333333333';
+    private const ROUTE_FOUR = '44444444-4444-4444-8444-444444444444';
 
     protected function setUp(): void
     {
@@ -55,7 +57,8 @@ final class FormListRowTemplateTest extends QaWebTestCase
         $cities = ['Bern', 'Basel', 'Zurich']; // events 1, 3 and 5
         $recordIds = [];
         foreach ($this->listOf($data, 'rows') as $index => $row) {
-            $recordId = self::coerceInt($row['record_id']);
+            $recordIdPublic = $this->publicRecordId($row['record_id']);
+            $recordId = $this->internalRecordId($recordIdPublic);
             $recordIds[] = $recordId;
 
             $sections = $this->listOf($row, 'sections');
@@ -66,11 +69,11 @@ final class FormListRowTemplateTest extends QaWebTestCase
             self::assertSame(['title', 'text', 'button'], array_column($children, 'style_name'));
             self::assertSame(sprintf('Event %02d', 2 * $index + 1), $this->contentOf($children[0], 'content'), 'The record\'s own value.');
             self::assertSame(
-                sprintf('%s | #%d | row %d', $cities[$index], $recordId, $index),
+                sprintf('%s | #%s | row %d', $cities[$index], $recordIdPublic, $index),
                 $this->contentOf($children[1], 'text'),
                 'The city of the record, its number and its place on the page.',
             );
-            self::assertSame('/events/' . $recordId, $this->contentOf($children[2], 'url'), 'A link built from the record number.');
+            self::assertSame('/events/' . $recordIdPublic, $this->contentOf($children[2], 'url'), 'A link built from the record number.');
         }
         self::assertCount(3, array_unique($recordIds));
     }
@@ -244,16 +247,16 @@ final class FormListRowTemplateTest extends QaWebTestCase
     public function testTheRouteOfThePageReachesTheLayoutAndIsOnlyBelievedWhenThePageHasSuchARoute(): void
     {
         [$page, $view] = $this->customDataView('qa_rt_route', ['page_size' => '1']);
-        $this->routeFor($page, '/qa-rt-route/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-rt-route/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $card = $this->recordTemplate($view, 'qa_rt_route');
         $this->conditionalText($card, 'qa_rt_route_line', 'Route {{route.record_id}}', '', 40);
-        $this->conditionalText($card, 'qa_rt_route_three', 'Route three', '{"==":["{{route.record_id}}","3"]}', 50);
-        $this->conditionalText($card, 'qa_rt_route_other', 'Not route three', '{"!=":["{{route.record_id}}","3"]}', 60);
+        $this->conditionalText($card, 'qa_rt_route_three', 'Route three', '{"==":["{{route.record_id}}","' . self::ROUTE_THREE . '"]}', 50);
+        $this->conditionalText($card, 'qa_rt_route_other', 'Not route three', '{"!=":["{{route.record_id}}","' . self::ROUTE_THREE . '"]}', 60);
 
-        $three = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=3'));
-        self::assertSame(['Route 3', 'Route three'], array_slice($this->textsOf($this->listOf($three, 'rows')[0]), 1));
-        $four = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=4'));
-        self::assertSame(['Route 4', 'Not route three'], array_slice($this->textsOf($this->listOf($four, 'rows')[0]), 1));
+        $three = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . self::ROUTE_THREE));
+        self::assertSame(['Route ' . self::ROUTE_THREE, 'Route three'], array_slice($this->textsOf($this->listOf($three, 'rows')[0]), 1));
+        $four = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . self::ROUTE_FOUR));
+        self::assertSame(['Route ' . self::ROUTE_FOUR, 'Not route three'], array_slice($this->textsOf($this->listOf($four, 'rows')[0]), 1));
         $none = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
         self::assertSame(['Route ', 'Not route three'], array_slice($this->textsOf($this->listOf($none, 'rows')[0]), 1), 'No route, no route values.');
 
@@ -274,17 +277,17 @@ final class FormListRowTemplateTest extends QaWebTestCase
     public function testThePageCarriesTheFirstPaintOfALayoutThatReadsTheRoute(): void
     {
         [$page, $view] = $this->customDataView('qa_rt_paint', ['page_size' => '1']);
-        $this->routeFor($page, '/qa-rt-paint/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-rt-paint/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $card = $this->recordTemplate($view, 'qa_rt_paint');
         $this->conditionalText($card, 'qa_rt_paint_line', 'Route {{route.record_id}}', '', 40);
-        $this->conditionalText($card, 'qa_rt_paint_three', 'Route three', '{"==":["{{route.record_id}}","3"]}', 50);
+        $this->conditionalText($card, 'qa_rt_paint_three', 'Route three', '{"==":["{{route.record_id}}","' . self::ROUTE_THREE . '"]}', 50);
 
-        $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-rt-paint/3') . '&language_id=2'));
+        $payload = $this->assertEnvelopeSuccess($this->jsonRequest('GET', '/cms-api/v1/pages/resolve?path=' . rawurlencode('/qa-rt-paint/' . self::ROUTE_THREE) . '&language_id=2'));
 
         $section = $this->findSection($this->at($payload, 'page')['sections'] ?? [], (int) $view->getId());
         self::assertNotNull($section, 'The data view is on the page.');
         $rows = $this->listOf($this->at($section, 'list_state'), 'rows');
-        self::assertSame(['Route 3', 'Route three'], array_slice($this->textsOf($rows[0]), 1), 'The page and the list state draw the layout from the same context.');
+        self::assertSame(['Route ' . self::ROUTE_THREE, 'Route three'], array_slice($this->textsOf($rows[0]), 1), 'The page and the list state draw the layout from the same context.');
     }
 
     public function testNoValueOfARecordTakesTheRouteOrTheVisitorsIdentityOver(): void
@@ -297,7 +300,7 @@ final class FormListRowTemplateTest extends QaWebTestCase
                 ['field' => 'system', 'label' => 'System'],
             ], JSON_THROW_ON_ERROR),
         ]);
-        $this->routeFor($page, '/qa-rt-shadow/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-rt-shadow/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $tableId = $this->tableIdByName('qa_rt_shadow_table');
         foreach (['route', 'system'] as $column) {
             $this->grid->column($tableId, $column, 'text');
@@ -308,16 +311,16 @@ final class FormListRowTemplateTest extends QaWebTestCase
         ]);
         $card = $this->recordTemplate($view, 'qa_rt_shadow');
         $this->conditionalText($card, 'qa_rt_shadow_line', 'R={{route.record_id}}|S={{system.language}}|I={{_index}}', '', 40);
-        $this->conditionalText($card, 'qa_rt_shadow_cond', 'Route three', '{"==":["{{route.record_id}}","3"]}', 50);
+        $this->conditionalText($card, 'qa_rt_shadow_cond', 'Route three', '{"==":["{{route.record_id}}","' . self::ROUTE_THREE . '"]}', 50);
         $this->conditionalText($card, 'qa_rt_shadow_lang', 'English', '{"==":["{{system.language}}",2]}', 60);
         $this->conditionalText($card, 'qa_rt_shadow_route', 'The record replaced the route', '{"==":["{{route}}","999"]}', 70);
         $this->conditionalText($card, 'qa_rt_shadow_system', 'The record replaced the system values', '{"==":["{{system}}","sys"]}', 80);
 
-        $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=3'));
+        $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . self::ROUTE_THREE));
 
         self::assertSame(['Event 00s'], $this->titles($data));
         self::assertSame(
-            ['R=3|S=2|I=0', 'Route three', 'English'],
+            ['R=' . self::ROUTE_THREE . '|S=2|I=0', 'Route three', 'English'],
             array_slice($this->textsOf($this->listOf($data, 'rows')[0]), 1),
             'The route, the system values and the place on the page are the server\'s, whatever the columns of a record are called.',
         );
@@ -333,27 +336,27 @@ final class FormListRowTemplateTest extends QaWebTestCase
     public function testSupportingValuesBoundToTheRouteAndToTheRecordStayWithTheirOwnCard(): void
     {
         [$page, $view] = $this->customDataView('qa_rt_support');
-        $this->routeFor($page, '/qa-rt-support/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-rt-support/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $table = 'qa_rt_support_table';
         // The view as a whole may read one record of the table that the route names ...
-        $this->pages->setSectionField($view, 'data_config', json_encode([['scope' => 'picked', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => 'AND record_id = {{route.record_id}}']], JSON_THROW_ON_ERROR));
+        $this->pages->setSectionField($view, 'data_config', json_encode([['scope' => 'picked', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => ['mode' => 'and', 'children' => [['column' => 'record_id', 'operator' => 'eq', 'value' => '{{route.record_id}}']]]]], JSON_THROW_ON_ERROR));
         $card = $this->recordTemplate($view, 'qa_rt_support');
         $this->conditionalText($card, 'qa_rt_support_picked', 'Picked: {{picked.title}}', '', 40);
         $own = $this->conditionalText($card, 'qa_rt_support_own', 'Own: {{same.title}}', '', 50);
         // ... and a section of the layout may read the record of the card it is drawn for.
-        $this->pages->setSectionField($own, 'data_config', json_encode([['scope' => 'same', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => 'AND record_id = {{record_id}}']], JSON_THROW_ON_ERROR));
+        $this->pages->setSectionField($own, 'data_config', json_encode([['scope' => 'same', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => ['mode' => 'and', 'children' => [['column' => 'record_id', 'operator' => 'eq', 'value' => '{{record_id}}']]]]], JSON_THROW_ON_ERROR));
         // A section of the layout may also bind its own values to the route.
         $bound = $this->conditionalText($card, 'qa_rt_support_bound', 'Bound: {{bound.title}}', '', 55);
-        $this->pages->setSectionField($bound, 'data_config', json_encode([['scope' => 'bound', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => 'AND record_id = {{route.record_id}}']], JSON_THROW_ON_ERROR));
+        $this->pages->setSectionField($bound, 'data_config', json_encode([['scope' => 'bound', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => ['mode' => 'and', 'children' => [['column' => 'record_id', 'operator' => 'eq', 'value' => '{{route.record_id}}']]]]], JSON_THROW_ON_ERROR));
         $this->conditionalText($card, 'qa_rt_support_only', 'Picked is Event 03', '{"==":["{{picked.title}}","Event 03"]}', 60);
         $this->em->flush();
 
         $plain = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
-        $ids = array_map(static fn (array $row): int => self::coerceInt($row['record_id'] ?? null), $this->listOf($plain, 'rows'));
+        $ids = array_map(fn (array $row): string => $this->publicRecordId($row['record_id'] ?? null), $this->listOf($plain, 'rows'));
         self::assertCount(3, $ids);
 
         foreach ([1 => 'Event 03', 2 => 'Event 05'] as $index => $picked) {
-            $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $ids[$index]));
+            $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $this->recordToken($ids[$index])));
             foreach ($this->listOf($data, 'rows') as $position => $row) {
                 $expected = ['Picked: ' . $picked, sprintf('Own: Event %02d', 2 * $position + 1), 'Bound: ' . $picked];
                 if ($picked === 'Event 03') {
@@ -363,7 +366,7 @@ final class FormListRowTemplateTest extends QaWebTestCase
             }
         }
 
-        foreach ([$plain, $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=999999'))] as $without) {
+        foreach ([$plain, $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=99999999-9999-4999-8999-999999999999'))] as $without) {
             foreach ($this->listOf($without, 'rows') as $position => $row) {
                 self::assertSame(
                     ['Picked: ', sprintf('Own: Event %02d', 2 * $position + 1), 'Bound: '],
@@ -377,17 +380,18 @@ final class FormListRowTemplateTest extends QaWebTestCase
     public function testTheValuesAConditionWasResolvedWithDoNotTravelToTheVisitor(): void
     {
         [$page, $view] = $this->customDataView('qa_rt_debug');
-        $this->routeFor($page, '/qa-rt-debug/{record_id}', ['record_id' => '\d+']);
+        $this->routeFor($page, '/qa-rt-debug/{record_id}', ['record_id' => \App\Service\Core\PublicId::PATTERN]);
         $table = 'qa_rt_debug_table';
-        $this->pages->setSectionField($view, 'data_config', json_encode([['scope' => 'picked', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => 'AND record_id = {{route.record_id}}']], JSON_THROW_ON_ERROR));
+        $this->pages->setSectionField($view, 'data_config', json_encode([['scope' => 'picked', 'table' => $table, 'retrieve' => 'first', 'current_user' => false, 'filter' => ['mode' => 'and', 'children' => [['column' => 'record_id', 'operator' => 'eq', 'value' => '{{route.record_id}}']]]]], JSON_THROW_ON_ERROR));
         $card = $this->recordTemplate($view, 'qa_rt_debug');
         // The condition reads a cell of the supporting record that the layout never draws (the private `note`).
         $this->conditionalText($card, 'qa_rt_debug_line', 'Drawn without the note', '{"!=":["{{picked.note}}","zzz"]}', 40);
         $this->em->flush();
         $plain = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2'));
-        $recordId = self::coerceInt($this->listOf($plain, 'rows')[0]['record_id'] ?? null);
+        $recordIdPublic = $this->publicRecordId($this->listOf($plain, 'rows')[0]['record_id']);
+        $recordId = $this->internalRecordId($recordIdPublic);
 
-        $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $recordId));
+        $data = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $this->recordToken($recordId)));
 
         self::assertSame(['Drawn without the note'], array_slice($this->textsOf($this->listOf($data, 'rows')[0]), 1), 'The condition did read the note and held.');
         $encoded = json_encode($data, JSON_THROW_ON_ERROR);
@@ -398,7 +402,7 @@ final class FormListRowTemplateTest extends QaWebTestCase
         self::assertInstanceOf(Section::class, $line);
         $this->pages->setSectionField($line, 'debug', '1');
         $this->pages->invalidatePageScopedCaches();
-        $debug = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $recordId));
+        $debug = $this->assertEnvelopeSuccess($this->state($page, $view, 'language_id=2&route%5Brecord_id%5D=' . $this->recordToken($recordId)));
         self::assertStringContainsString('{{picked.note}}', json_encode($debug, JSON_THROW_ON_ERROR), 'With debug on, the condition is shown as the author wrote it.');
     }
 
@@ -479,13 +483,13 @@ final class FormListRowTemplateTest extends QaWebTestCase
         $texts = [];
         foreach ($this->listOf($card, 'children') as $child) {
             if (($child['style_name'] ?? null) === 'text') {
-                $texts[] = (string) preg_replace('/#\d+/', '#N', $this->contentOf($child, 'text'));
+                $texts[] = (string) preg_replace('/#\d+/', '#N', (string) preg_replace('/#' . \App\Service\Core\PublicId::PATTERN . '/', '#N', $this->contentOf($child, 'text')));
             }
         }
         // The sections of the template next to the card.
         foreach (array_slice($sections, 1) as $beside) {
             if (($beside['style_name'] ?? null) === 'text') {
-                $texts[] = (string) preg_replace('/#\d+/', '#N', $this->contentOf($beside, 'text'));
+                $texts[] = (string) preg_replace('/#\d+/', '#N', (string) preg_replace('/#' . \App\Service\Core\PublicId::PATTERN . '/', '#N', $this->contentOf($beside, 'text')));
             }
         }
 

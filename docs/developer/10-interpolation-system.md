@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-15 (`condition`, `condition_debug` and `data_config` only with `debug` on, F11/F102); 2026-12-10 (text store part 3: mail bodies are the system texts `mail.<type>.body`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the settings `css`, `css_mobile`, `condition`, `data_config` and `debug` are properties of the section and flat on the node, there is no `css_classes` field; the default language of a condition is never a sentinel row; part 2: the global values are the texts of the owner `global` (owner id 0, the key is the variable name) read and written by `GlobalVariableService`, the `global_values` field of the global-values page is gone); 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `LoopRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
+Last verified: 2026-12-16 (`data_config` filters are structured groups; a public file field of a `data_config` row gets `__url` with the form-file URL, F62, D313, D322); 2026-12-15 (`condition`, `condition_debug` and `data_config` only with `debug` on, F11/F102); 2026-12-10 (text store part 3: mail bodies are the system texts `mail.<type>.body`); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: the settings `css`, `css_mobile`, `condition`, `data_config` and `debug` are properties of the section and flat on the node, there is no `css_classes` field; the default language of a condition is never a sentinel row; part 2: the global values are the texts of the owner `global` (owner id 0, the key is the variable name) read and written by `GlobalVariableService`, the `global_values` field of the global-values page is gone); 2026-12-08 (section `data_config` apply is `SectionDataApplicator::applySectionData()`, after the part 9 split of `SectionUtilityService`; the standard columns are `DataColumnAdminService::STANDARD_COLUMNS` and `getColumns()`, and the column labels `FormRecordReader::getColumnDisplayLabels()`, after the split of `DataTableService` and `DataService`; the mail is sent by `EmailJobExecutor` and the execution condition of a job is judged by `ScheduledJobExecutor`, after the split of `JobSchedulerService`; the section pipeline is `SectionTreeProcessor`, `SectionDataConfigLoader` and `LoopRowResolver` after the `PageService` split); 2026-12-07 (mail bodies always fragments; no full-document passthrough).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 **Date:** 2025-10-24  
@@ -110,7 +110,7 @@ All variables must now be accessed via their namespace prefix to prevent collisi
 ┌─────────────────────────────────────────────────────────┐
 │ STEP 1: Interpolate data_config with parent data       │
 │ Method: interpolateDataConfigInSection()                │
-│ Purpose: Allow filters like {{parent.record_id}}       │
+│ Purpose: replace {{tokens}} in filter values, table, retrieve │
 └────────────────────┬────────────────────────────────────┘
                      │
                      ▼
@@ -307,7 +307,7 @@ System variables contain context about the current request and user session.
 | `system.user_name` | string | Current user's username/email | `stefan@example.com` |
 | `system.user_email` | string | Current user's email | `stefan@example.com` |
 | `system.user_code` | string | User's validation code | `admin_stef` |
-| `system.user_id` | int | User's ID | `9` |
+| `system.user_id` | string | User's public id (UUID v4); `''` for a guest | `136ccb04-6028-4d11-94c7-3a0e7aef99ca` |
 | `system.user_group` | array | User's group names | `["subject", "researcher"]` |
 | `system.page_keyword` | string | Current page keyword | `test_test` |
 | `system.platform` | string | Platform (web/mobile) | `web` |
@@ -331,7 +331,8 @@ Global variables are texts of the owner `global` of the text store (owner id 0, 
 - Cached per language and effective default language (`global_variable_values_{language}_d{default}`)
 
 ### **3. Data Variables (`scope.*`)**
-Data variables are retrieved from database tables based on `data_config` settings.
+Data variables are retrieved from database tables based on structured `data_config` settings
+([form-lists.md](./form-lists.md#structured-data_config-any-section)).
 
 **Access Pattern:** `{{scope.field_key}}`
 
@@ -405,12 +406,14 @@ unified endpoint — migration `Version20260629170535`.)
 Every data row has a fixed set of **standard columns** in addition to the
 form/SurveyJS columns, produced directly by the data query engine
 (`DataQueryEngine`, formerly the stored procedure `get_data_table_filtered`;
-see [data-query-engine.md](./data-query-engine.md)): `record_id` (`r.id`),
-`entry_date` (`r.timestamp` shown in the requested time zone), `id_users`,
+see [data-query-engine.md](./data-query-engine.md)): `record_id` (the record's public id),
+`entry_date` (`r.timestamp` shown in the requested time zone), `id_users` (the owner's public id, `''` when the row has no owner),
 `user_name`, `user_code` and `triggerType` (the lookup code of the row's trigger
-type).
+type). The engine still keeps the integer `record_id` and `id_users` on the query row; interpolation maps them to the public ids.
 They are **runtime-real**: a `{{scope.record_id}}` / `{{scope.user_name}}` token
 always resolves for any connected scope.
+
+`{{user_id}}` and `{{system.user_id}}` are the viewer's public id (`User::getPublicId()`), `''` for a guest. `{{record_id}}` and `{{record.record_id}}` are the record's public id. Other flat system names such as `{{user_name}}` stay empty; the namespaced `{{system.*}}` tokens are the ones the catalogue offers.
 
 `DataColumnAdminService::STANDARD_COLUMNS` is the single source for this list
 (`record_id`, `entry_date`, `user_code`, `id_users`, `user_name`, `triggerType`).
@@ -418,9 +421,9 @@ always resolves for any connected scope.
 `standard: true` and `id: null` (and `locked: true`), then the table's dynamic
 `data_cols`. `getColumnsNames()` likewise prepends their keys. Consequences:
 
-- The **data-config builder / SQL filter** (`FilterBuilderInline`, `DataSourceForm`)
+- The **data-config builder** (`FilterBuilderInline`, `DataSourceForm`)
   lists them like any other column, so admins can filter / order by
-  `record_id`, `entry_date`, etc.
+  `record_id`, `entry_date`, etc. The stored `filter` is a structured group.
 - The **Data browser editor** (`DataTableEditorModal`) **excludes**
   `standard: true` columns from relabel/delete — they are platform-owned (no
   `id`), and all six are in `DataColumnService::RESERVED_KEYS`, so a user field
@@ -437,7 +440,7 @@ frontend `FieldRenderer` maps field types to mention/`{{`-aware editors:
 | `text` | single-line mention input (`TextInputWithMentions`) | Gets the `{{` picker. The three structural identifiers `name` / `value` / `title` (`PLAIN_IDENTIFIER_FIELD_NAMES`) render as a **plain** input with no interpolation; everything else is a single-line mention input. |
 | `markdown-inline` | single-line mention input | Same as `text` plus inline **bold / italic / underline / link** shortcuts (those tags survive to the web/mobile renderers). |
 | `textarea` | `RichTextField` → `MentionEditor` (rich WYSIWYG) | Full toolbar (headings, lists, alignment, links) and **accepts Enter** — this is the home for longer / multiline / nicely-formatted copy. On the `tpfwb-mail-config` page it also gets the email **Style** preset dropdown (`emailStyles`). |
-| `markdown`, `json`, `code`, `css`, raw SQL filter | Monaco (`MonacoEditorField`) | `{{` completion provider injects the same `token => label` suggestions. `code` opens in **HTML** mode for raw markup (e.g. `html_tag_content`) that must not pass through the WYSIWYG. The data-config SQL filter is **locked (read-only) by default** and unlockable for manual editing. |
+| `markdown`, `json`, `code`, `css` | Monaco (`MonacoEditorField`) | `{{` completion provider injects the same `token => label` suggestions. `code` opens in **HTML** mode for raw markup (e.g. `html_tag_content`) that must not pass through the WYSIWYG. A `data_config` filter is a structured group (the builder); a string `filter` is refused on save. |
 
 The `token => label` map flows in as the `dataVariables` prop. The mention chip
 shows the label and stores the bare `{{token}}` (see the chip round-trip above);
@@ -486,11 +489,15 @@ what the text looks like:
   escaped. A value that imitates a list-file URL or ready `<a href="/lists/…">`
   markup is escaped like any other text.
 - Server-built file template values `__url` and `__links` are wrapped in
-  `App\Service\Core\ServerBuiltString` when `RecordFileTemplateVars` (page render) /
+  `App\Service\Core\ServerBuiltString` when `RecordFileTemplateVars::withFileTemplateVars` (page render) /
   `FormListStateService` (form-list row) tokens are prepared for Mustache. The escape callback recognises that type
   and returns the string raw (so `&` in `__url` query strings and the `<a>`
   tags in `__links` reach the browser). `__files` stays JSON and is escaped
   like ordinary text (it is not drawn as HTML).
+- A `data_config` row whose file field has `files_public` on gets `__url` as a
+  plain string (`/cms-api/v1/forms/files/<record public id>/<field>`) so
+  interpolation prints the URL; `__links` of that row stays `ServerBuiltString`.
+  A file field without `files_public` gets none of `__url`, `__files` or `__links`.
 - Marking happens at render time. Page-cache payloads stay plain arrays; the
   marker is not stored as a privilege a visitor can set.
 
@@ -546,7 +553,7 @@ The system uses Mustache.php for variable interpolation. Mustache natively suppo
 section['retrieved_data'] = {
   "system": {
     "user_name": "stefan@example.com",
-    "user_id": 9,
+    "user_id": "136ccb04-6028-4d11-94c7-3a0e7aef99ca",
     "language": 3,
     "current_date": "2025-10-24",
     // ... all system variables
@@ -565,7 +572,7 @@ section['retrieved_data'] = {
   "system": {...},      // From Step 2
   "globals": {...},     // From Step 2
   "parent": {           // NEW: Retrieved from data_config
-    "record_id": 56,
+    "record_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "text": "2",
     "user_name": "Stefan Kodzhabashev"
   },

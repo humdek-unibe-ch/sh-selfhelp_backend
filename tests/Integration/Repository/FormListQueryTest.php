@@ -12,7 +12,6 @@ namespace App\Tests\Integration\Repository;
 use App\DataFixtures\Test\QaBaselineFixture;
 use App\Entity\User;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\DataQuery\DataFilter;
 use App\Service\CMS\DataQuery\DataFilterGroup;
 use App\Service\CMS\DataQuery\DataQuery;
@@ -21,7 +20,6 @@ use App\Service\CMS\DataQuery\DataQueryException;
 use App\Service\CMS\DataQuery\DataQueryResult;
 use App\Service\CMS\DataQuery\DataSearch;
 use App\Service\CMS\DataQuery\DataSort;
-use App\Service\CMS\DataQuery\LegacyFilterTranslator;
 use App\Service\CMS\DataService;
 use App\Tests\Support\Factories\DataGridFactory;
 use App\Tests\Support\Factories\DataTableFactory;
@@ -845,7 +843,7 @@ final class FormListQueryTest extends QaKernelTestCase
     {
         $factory = new RoleDataAccessFactory($this->em, $this->service(LookupService::class), $this->service(DataAccessSecurityService::class));
         $group = (new GroupFactory($this->em))->createGroup('qa_fl_equiv_group');
-        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class));
+        $users = new UserFactory($this->em, $this->service(UserPasswordHasherInterface::class), $this->service(LookupService::class), $this->service(\Psr\Clock\ClockInterface::class));
         $memberOne = $users->createUser('qa.fl.member1@tpfwb.test', 'Member One', [$group]);
         $memberTwo = $users->createUser('qa.fl.member2@tpfwb.test', 'Member Two', [$group]);
         $outsider = $users->createUser('qa.fl.outsider@tpfwb.test', 'Outsider');
