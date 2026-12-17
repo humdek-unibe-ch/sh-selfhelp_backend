@@ -77,7 +77,8 @@ trait InteractsWithFormRecordPages
             $body['preview'] = true;
         }
         $data = $this->assertEnvelopeSuccess($this->jsonRequest('POST', '/cms-api/v1/forms/submit', $body, $token));
+        $publicId = $this->publicRecordId($data['record_id'] ?? null);
 
-        return self::asInt($data['record_id'] ?? null);
+        return $this->internalRecordId($publicId);
     }
 }

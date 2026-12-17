@@ -182,7 +182,7 @@ final class CmsAppWorkflowTest extends QaWebTestCase
                 'section_id' => $formId,
                 'form_data' => ['title' => 'Hidden draft', 'status' => 'draft'],
             ], $admin));
-            $recordId = self::coerceInt($created['record_id'] ?? null);
+            $recordId = $this->publicRecordId($created['record_id'] ?? null);
             $version = self::coerceInt($created['version'] ?? null);
 
             $publicState = $this->assertEnvelopeSuccess($this->jsonRequest(
@@ -199,7 +199,7 @@ final class CmsAppWorkflowTest extends QaWebTestCase
 
             $published = $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
-                sprintf('/cms-api/v1/lists/%d/records/%d/actions/publish', $listId, $recordId),
+                sprintf('/cms-api/v1/lists/%d/records/%s/actions/publish', $listId, $recordId),
                 ['page_id' => $byRole['cms_list'], 'expected_version' => $version],
                 $admin,
             ));
@@ -218,7 +218,7 @@ final class CmsAppWorkflowTest extends QaWebTestCase
 
             $this->assertEnvelopeSuccess($this->jsonRequest(
                 'POST',
-                sprintf('/cms-api/v1/lists/%d/records/%d/actions/unpublish', $listId, $recordId),
+                sprintf('/cms-api/v1/lists/%d/records/%s/actions/unpublish', $listId, $recordId),
                 ['page_id' => $byRole['cms_list'], 'expected_version' => $version],
                 $admin,
             ));
@@ -242,13 +242,13 @@ final class CmsAppWorkflowTest extends QaWebTestCase
 
     /**
      * @param array<string, mixed> $state
-     * @return list<int>
+     * @return list<string>
      */
     private function recordIds(array $state): array
     {
         $ids = [];
         foreach (self::asList($state['rows'] ?? null) as $row) {
-            $ids[] = self::coerceInt(self::asArray($row)['record_id'] ?? null);
+            $ids[] = $this->publicRecordId(self::asArray($row)['record_id'] ?? null);
         }
 
         return $ids;

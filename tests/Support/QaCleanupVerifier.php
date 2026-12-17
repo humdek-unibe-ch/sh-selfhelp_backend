@@ -77,7 +77,7 @@ final class QaCleanupVerifier
                 sprintf('SELECT id, %s AS ident FROM %s WHERE id > :base%s', $column, $table, $this->systemRowFilter($table)),
                 $this->systemRowFilter($table) === ''
                     ? ['base' => $this->baseline[$table]]
-                    : ['base' => $this->baseline[$table], 'planType' => LookupService::JOB_TYPES, 'planCode' => LookupService::JOB_TYPES_ACTION_PLAN]
+                    : ['base' => $this->baseline[$table], 'planType' => LookupService::JOB_TYPES, 'planCode' => LookupService::JOB_TYPES_ACTION_PLAN, 'retentionCode' => LookupService::JOB_TYPES_RETENTION_CLEANUP]
             );
 
             foreach ($rows as $row) {
@@ -121,6 +121,7 @@ final class QaCleanupVerifier
     /**
      * The rows the system makes by itself when a test saves a qa record are not business data of the test: the planning
      * job of a trigger (`action_plan`, queued in the transaction of the change) has a system text as its description.
+     * The retention cleanup is queued on every tick of the runner (D317) and is left out the same way.
      */
     private function systemRowFilter(string $table): string
     {
@@ -128,7 +129,7 @@ final class QaCleanupVerifier
             return '';
         }
 
-        return ' AND id_job_types NOT IN (SELECT id FROM lookups WHERE type_code = :planType AND lookup_code = :planCode)';
+        return ' AND id_job_types NOT IN (SELECT id FROM lookups WHERE type_code = :planType AND lookup_code IN (:planCode, :retentionCode))';
     }
 
     private function isQaIdentifier(string $ident): bool

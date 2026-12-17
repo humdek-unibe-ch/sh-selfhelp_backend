@@ -54,7 +54,8 @@ final class FormListWorkflowTest extends QaWebTestCase
 
         // Add.
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'Write report', 'status' => 'open']));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $publicId = $this->publicRecordId($created['record_id'] ?? null);
+        $recordId = $this->internalRecordId($publicId);
         self::assertSame(1, $created['version'] ?? null);
         $state = $this->assertEnvelopeSuccess($this->state($page, $list, '', $token));
         self::assertSame(['Write report'], $this->titles($state), 'The new entry is in the list at once (the write clears the cached state).');
@@ -95,11 +96,11 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(404, $unknown['status'] ?? null);
 
         // History: three versions, readable and comparable; a restore is a new version.
-        $history = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $recordId . '/history', $page), null, $token));
+        $history = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($recordId) . '/history', $page), null, $token));
         self::assertSame(3, $history['total'] ?? null);
         self::assertSame(3, $history['current_version'] ?? null);
 
-        $version = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $recordId . '/versions/1', $page), null, $token));
+        $version = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($recordId) . '/versions/1', $page), null, $token));
         $first = [];
         foreach ($this->listOf($this->at($version, 'state'), 'fields') as $field) {
             $first[self::coerceString($field['field_key'])] = $field['value'];
@@ -107,7 +108,7 @@ final class FormListWorkflowTest extends QaWebTestCase
         ksort($first);
         self::assertSame(['status' => 'open', 'title' => 'Write report'], $first, 'Version 1 is the record as it was added.');
 
-        $compare = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $recordId . '/compare', $page, 'from=1&to=3'), null, $token));
+        $compare = $this->assertEnvelopeSuccess($this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($recordId) . '/compare', $page, 'from=1&to=3'), null, $token));
         $changed = array_column($this->listOf($compare, 'changes'), 'field_key');
         sort($changed);
         self::assertSame(['status', 'title'], $changed);
@@ -208,8 +209,8 @@ final class FormListWorkflowTest extends QaWebTestCase
         self::assertSame(404, $this->update($token, $page, $form, $theirs, ['title' => 'Mine now', 'status' => 'open'], null)['status'] ?? null, 'The record is not in the visitor\'s dataset.');
         self::assertSame(404, $this->delete($token, $page, $list, $theirs, null)['status'] ?? null, 'The record is not in the visitor\'s dataset.');
         self::assertSame(404, $this->action($token, $page, $list, $theirs, 'done', 1)['status'] ?? null, 'The record is not in the visitor\'s dataset.');
-        self::assertSame(404, $this->jsonRequest('GET', $this->url($list, '/records/' . $theirs . '/history', $page), null, $token)['status'] ?? null);
-        self::assertSame(404, $this->jsonRequest('GET', $this->url($list, '/records/' . $theirs . '/versions/1', $page), null, $token)['status'] ?? null);
+        self::assertSame(404, $this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($theirs) . '/history', $page), null, $token)['status'] ?? null);
+        self::assertSame(404, $this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($theirs) . '/versions/1', $page), null, $token)['status'] ?? null);
         self::assertSame(404, $this->restore($token, $page, $list, $theirs, ['version' => 1, 'expected_version' => 1])['status'] ?? null);
 
         self::assertSame('Theirs', $this->cell($theirs, 'title'));
@@ -222,13 +223,14 @@ final class FormListWorkflowTest extends QaWebTestCase
         [$page, $list, $tableId, $form] = $this->formList('qa_lw_nohistory');
         $token = $this->loginAsQaUser();
         $created = $this->assertEnvelopeSuccess($this->submit($token, $page, $form, ['title' => 'One', 'status' => 'open']));
-        $recordId = self::coerceInt($created['record_id'] ?? null);
+        $publicId = $this->publicRecordId($created['record_id'] ?? null);
+        $recordId = $this->internalRecordId($publicId);
 
         $row = $this->listOf($this->assertEnvelopeSuccess($this->state($page, $list, '', $token)), 'rows')[0];
         self::assertFalse($row['can_view_history']);
         self::assertFalse($this->at($this->assertEnvelopeSuccess($this->state($page, $list, '', $token)), 'capabilities')['history']);
 
-        $history = $this->jsonRequest('GET', $this->url($list, '/records/' . $recordId . '/history', $page), null, $token);
+        $history = $this->jsonRequest('GET', $this->url($list, '/records/' . $this->recordToken($recordId) . '/history', $page), null, $token);
         self::assertSame(403, $history['status'] ?? null);
         self::assertSame('history_disabled', $this->at($history, 'data')['reason'] ?? null);
         self::assertGreaterThan(0, $tableId);
@@ -273,7 +275,7 @@ final class FormListWorkflowTest extends QaWebTestCase
             'page_id' => (int) $page->getId(),
             'section_id' => (int) $form->getId(),
             'form_data' => $values,
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->recordToken($recordId)],
         ];
         if ($expectedVersion !== null) {
             $body['expected_version'] = $expectedVersion;
@@ -287,7 +289,7 @@ final class FormListWorkflowTest extends QaWebTestCase
      */
     private function delete(string $token, Page $page, Section $list, int $recordId, ?int $expectedVersion): array
     {
-        $body = ['record_id' => $recordId, 'page_id' => (int) $page->getId(), 'section_id' => (int) $list->getId()];
+        $body = ['record_id' => $this->recordToken($recordId), 'page_id' => (int) $page->getId(), 'section_id' => (int) $list->getId()];
         if ($expectedVersion !== null) {
             $body['expected_version'] = $expectedVersion;
         }
@@ -302,7 +304,7 @@ final class FormListWorkflowTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/actions/' . $action,
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/actions/' . $action,
             ['page_id' => (int) $page->getId(), 'expected_version' => $expectedVersion],
             $token,
         );
@@ -316,7 +318,7 @@ final class FormListWorkflowTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $recordId . '/restore',
+            '/cms-api/v1/lists/' . $list->getId() . '/records/' . $this->recordToken($recordId) . '/restore',
             ['page_id' => (int) $page->getId()] + $body,
             $token,
         );

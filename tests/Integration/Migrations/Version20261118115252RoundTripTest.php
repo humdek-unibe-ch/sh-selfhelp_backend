@@ -52,6 +52,9 @@ final class Version20261118115252RoundTripTest extends MigrationRoundTripTestCas
         self::assertSame(0, $this->queryInt("SELECT is_system FROM users WHERE email = 'qa.migration-plain@tpfwb.test'"), 'A plain user stays unflagged.');
         self::assertGreaterThan(0, $this->queryInt('SELECT COUNT(*) FROM api_routes WHERE is_public = 1'), 'up() must seed the public routes.');
 
+        // Later migrations back-fill nothing before 1.0 (rule 8.4); users.created_at is NOT NULL.
+        $this->execSql("DELETE FROM users WHERE email IN ('qa.migration-system@tpfwb.test', 'qa.migration-plain@tpfwb.test')");
+
         $this->migrate('latest');
         $this->assertSchemaInSync('after round-trip of ' . self::VERSION);
     }

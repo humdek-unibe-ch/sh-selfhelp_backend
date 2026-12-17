@@ -119,10 +119,10 @@ final class RecordContentRefTest extends QaWebTestCase
             'page_id' => $pageId,
             'section_id' => $sectionId,
             'form_data' => [self::FIELD => 'qa_value_v1_edited'],
-            'update_based_on' => ['record_id' => $second],
+            'update_based_on' => ['record_id' => $this->publicIdOfRecord($second)],
             'expected_version' => 1,
         ], $user));
-        self::assertSame($second, $update['record_id'] ?? null);
+        self::assertSame($this->publicIdOfRecord($second), $update['record_id'] ?? null);
         self::assertSame("page:{$pageId}@v{$v2}", $this->rowRef($second), 'The record carries the reference of its latest write.');
         self::assertSame("page:{$pageId}@v{$v1}", $this->revisionRef($second, 1), 'The first revision still says what was shown then.');
         self::assertSame("page:{$pageId}@v{$v2}", $this->revisionRef($second, 2));
@@ -493,7 +493,7 @@ final class RecordContentRefTest extends QaWebTestCase
     {
         return $this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/lists/%d/records/%d/actions/done', $listId, $recordId),
+            sprintf('/cms-api/v1/lists/%d/records/%s/actions/done', $listId, $this->publicIdOfRecord($recordId)),
             ['page_id' => $pageId, 'expected_version' => 1],
             $token,
         );

@@ -111,8 +111,8 @@ final class FormDataManagementWorkflowTest extends QaWebTestCase
                 'form_data' => [self::FIELD => 'qa_value_1'],
             ], $user)
         );
-        self::assertIsInt($submit['record_id'] ?? null, 'Submit must return an integer record id.');
-        $recordId = (int) $submit['record_id'];
+        $publicId = $this->publicRecordId($submit['record_id'] ?? null);
+        $recordId = $this->internalRecordId($publicId);
 
         // 4. Update the SAME record via update_based_on.record_id.
         $update = $this->assertEnvelopeSuccess(
@@ -120,11 +120,11 @@ final class FormDataManagementWorkflowTest extends QaWebTestCase
                 'page_id' => $pageId,
                 'section_id' => $sectionId,
                 'form_data' => [self::FIELD => 'qa_value_2'],
-                'update_based_on' => ['record_id' => $recordId],
+                'update_based_on' => ['record_id' => $publicId],
                 'expected_version' => $submit['version'] ?? null,
             ], $user)
         );
-        self::assertSame($recordId, $update['record_id'] ?? null, 'Update must target the same record id (no second insert).');
+        self::assertSame($publicId, $update['record_id'] ?? null, 'Update must target the same record id (no second insert).');
 
         // 5. Admin reads the rows (table name = section id). One row, updated value.
         $rowsAfterUpdate = $this->readRows($sectionId, $admin);

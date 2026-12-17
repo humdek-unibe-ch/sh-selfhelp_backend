@@ -101,7 +101,8 @@ final class PageLiveCopyTest extends QaWebTestCase
         self::assertSame(0, $this->recordCount($form), 'The refused value stored nothing.');
 
         $stored = $this->assertEnvelopeSuccess($this->submit($page, $form, $token, ['qa_live_a' => 'answer A']));
-        $recordId = self::coerceInt($stored['record_id'] ?? null);
+        $publicId = $this->publicRecordId($stored['record_id'] ?? null);
+        $recordId = $this->internalRecordId($publicId);
         self::assertSame('page:' . $page->getId() . '@v' . $v1->version, $this->contentRefOf($recordId));
 
         // Version 2 (with B) is published: B is accepted now.
@@ -142,7 +143,8 @@ final class PageLiveCopyTest extends QaWebTestCase
         $token = $this->loginAsQaUser();
 
         $stored = $this->assertEnvelopeSuccess($this->submit($page, $form, $token, ['qa_hidden_a' => 'saved on v1']));
-        $recordId = self::coerceInt($stored['record_id'] ?? null);
+        $publicId = $this->publicRecordId($stored['record_id'] ?? null);
+        $recordId = $this->internalRecordId($publicId);
         $v2 = $this->publish($page, 'second');
         self::assertGreaterThan($v1->version, $v2->version);
 

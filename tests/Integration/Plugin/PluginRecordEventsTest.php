@@ -104,7 +104,7 @@ final class PluginRecordEventsTest extends QaWebTestCase
             'page_id' => $pageId,
             'section_id' => $sectionId,
             'form_data' => ['qa_field' => 'qa_value_2'],
-            'update_based_on' => ['record_id' => $recordId],
+            'update_based_on' => ['record_id' => $this->publicIdOfRecord($recordId)],
             'expected_version' => 1,
         ], $user));
 
@@ -133,7 +133,7 @@ final class PluginRecordEventsTest extends QaWebTestCase
 
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/lists/%d/records/%d/actions/done', $list->getId(), $recordId),
+            sprintf('/cms-api/v1/lists/%d/records/%s/actions/done', $list->getId(), $this->publicIdOfRecord($recordId)),
             ['page_id' => (int) $page->getId(), 'expected_version' => 1],
             $token,
         ));

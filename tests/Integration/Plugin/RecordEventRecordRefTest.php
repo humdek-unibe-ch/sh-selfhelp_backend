@@ -114,7 +114,7 @@ final class RecordEventRecordRefTest extends QaWebTestCase
 
         $this->assertEnvelopeSuccess($this->jsonRequest(
             'POST',
-            sprintf('/cms-api/v1/lists/%d/records/%d/actions/done', $list->getId(), $recordId),
+            sprintf('/cms-api/v1/lists/%d/records/%s/actions/done', $list->getId(), $this->publicIdOfRecord($recordId)),
             ['page_id' => (int) $page->getId(), 'expected_version' => 1],
             $token,
         ));
