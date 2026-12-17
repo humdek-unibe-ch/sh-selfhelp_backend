@@ -3,7 +3,7 @@
 Audience: Developers and technical operators.
 Status: active.
 Applies to: TPF Workbench Symfony backend.
-Last verified: 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the text keys of the structured properties of part 2 are listed with the texts, an entry table names its columns by input name in `fields_map` and in the keys of its header texts); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a section node is `{ section_name, style_name, properties?, texts?, children? }` inside a `tpfwb/section-bundle` of version 3.0; the settings `condition`, `data_config`, `css`, `css_mobile` and `debug` are properties; a text is `text key => locale => text`; there is no `global_fields`, no `fields` and no locale `all`, so the refusal `language_independent_not_translatable` is gone; the import answers `importedSections` and `warnings`); 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; style types live in `@tpfwb/shared`, no frontend codegen).
+Last verified: 2026-12-17 (sixth section setting `track_clicks` is a property; D321); 2026-12-16 (a section import lists every `DataConfigValidator` problem of a `data_config`, D304); 2026-12-10 (the error samples answer a code in `error` and the text in `message`, F515); 2026-12-09 (text store, task `2026-12-04-text-store` part 2: the text keys of the structured properties of part 2 are listed with the texts, an entry table names its columns by input name in `fields_map` and in the keys of its header texts); 2026-12-09 (text store, task `2026-12-04-text-store` part 1: a section node is `{ section_name, style_name, properties?, texts?, children? }` inside a `tpfwb/section-bundle` of version 3.0; the settings `condition`, `data_config`, `css`, `css_mobile` and `debug` are properties; a text is `text key => locale => text`; there is no `global_fields`, no `fields` and no locale `all`, so the refusal `language_independent_not_translatable` is gone; the import answers `importedSections` and `warnings`); 2026-12-08 (the import response is built by `SectionImporter::importSections`, task 2026-12-08-architecture-cleanup; style types live in `@tpfwb/shared`, no frontend codegen).
 Source of truth: Runtime code, configuration, migrations, and tests in this repository.
 
 This document describes the section export/import functionality — the
@@ -54,8 +54,8 @@ shape, so a bundle is read in one shape only. A section node is
 `unknown_key`, never ignored.
 
 - **`properties`**: field name => value. A property is the same for everybody
-  (a colour, a switch, the options of a select, and the five settings
-  `condition`, `data_config`, `css`, `css_mobile`, `debug`). A property whose text
+  (a colour, a switch, the options of a select, and the six settings
+  `condition`, `data_config`, `css`, `css_mobile`, `debug`, `track_clicks`). A property whose text
   is a JSON list or object travels as that list or object; any other property as
   its text, and the import also takes a number or a boolean (`true` is `"1"`).
 - **`texts`**: text key => locale => text. A text key is a translatable field
@@ -101,7 +101,7 @@ Emission rules:
   the style: the default is no text, and a reader of that language would fall back to
   the default language, not to the default of the style (rule 2.8). Only a text that a
   reader treats as missing (an empty one) is left out.
-- The five settings are properties like any other: each is emitted only when it is
+- The six settings are properties like any other: each is emitted only when it is
   set (`debug` only when it is on). A section with no property has no `properties`.
 - `properties` and `texts` are omitted when empty, `children` when empty.
 - `section_name` is optional on import — backend auto-generates `"-{timestamp}"`.
@@ -226,7 +226,11 @@ are `unknown_key`, `missing_style`, `unknown_style`, `invalid_properties`,
 `text_in_properties`, `property_in_texts`, `invalid_texts`, `invalid_text_key`,
 `invalid_text_entry`, `invalid_text`, `unknown_text_key` (a text key that names an
 item the section's structured property does not have) and the list rules
-`invalid_list_config` and `form_inside_list`. A reference (`@section:<name>`,
+`invalid_list_config` and `form_inside_list`, and the `data_config` codes of
+`DataConfigValidator` (`data_config_filter_text`, `data_config_limit_required`,
+`data_config_sort_required`, `data_config_limit`, `data_config_unknown_key`,
+`data_config_filter_invalid`, `data_config_sort_invalid`, `data_config_time_range`,
+`data_config_invalid`). A reference (`@section:<name>`,
 `@table:<name>`) that nothing resolves is `400 bundle_reference`.
 
 ### Languages of a text

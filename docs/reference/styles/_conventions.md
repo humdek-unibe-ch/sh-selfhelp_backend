@@ -3,7 +3,7 @@
 Audience: Developers and CMS administrators.
 Status: active.
 Applies to: TPF Workbench (backend field contract, `@tpfwb/shared` types, frontend/mobile renderers).
-Last verified: 2026-12-09 (part 2 of the text store: the cosmetic props table names the fields the seed links (`size`, `radius`), the new section "Structured properties and their texts" lists the text keys of every structured property, no style links `fields_map_labels`); 2026-12-09 (the field flag is `translatable` (was `display`); the five settings are fields of every style and properties of the section); 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
+Last verified: 2026-12-17 (sixth section setting `track_clicks`; D321); 2026-12-16 (a `data_config` filter is a structured group, D304); 2026-12-09 (part 2 of the text store: the cosmetic props table names the fields the seed links (`size`, `radius`), the new section "Structured properties and their texts" lists the text keys of every structured property, no style links `fields_map_labels`); 2026-12-09 (the field flag is `translatable` (was `display`); the five settings are fields of every style and properties of the section); 2026-12-08 (the render of a section is `SectionTreeProcessor`, the text reading `PageTextReader`, after the `PageService` split); 2026-12-07 (`data_config.table` on entry holders is a helper scope, exported as `@section:<owner>`); 2026-12-04 (`styles.id_render_target` is NOT NULL); the rest 2026-07-09.
 Source of truth: `styles` / `fields` / `rel_fields_styles` rows seeded by the Doctrine migrations, the live `GET /cms-api/v1/admin/styles/schema` endpoint, the `@tpfwb/shared` style types, and the frontend style components.
 
 This page describes the fields and conventions **shared by every style**, so the
@@ -109,9 +109,10 @@ it; that is not an error.
 | `css_mobile` | css | Class string used by the **mobile** app (the mobile renderer reads only this, never `css`). |
 | `condition` | condition | A JSON-Logic expression evaluated per request. When it resolves to false the section is hidden (mirrors the backend `ConditionService`). |
 | `debug` | checkbox | When on, the section emits debug data (condition result, resolved variables) for editors. |
+| `track_clicks` | checkbox | When on, completed clicks on this section may be stored while click tracking is on. The live page payload carries `track_clicks: true` only then. |
 | `data_config` | data-config | Optional JSON that retrieves **helper scopes** for interpolation (used by `loop`, `container`, and similar). On **`data-view`** it must not choose the row table — use the style's **Data table** property field instead. A `data_config.table` on a data-view is a helper scope only (ignored for rows at render time); a page bundle still exports it as the `@section:<owner>` token like every other style. See [forms.md#data-view](./forms.md#data-view). |
 
-These five fields (`condition`, `data_config`, `css`, `css_mobile`, `debug`) are ordinary fields linked to every style (`SectionSettings`). They are not translatable: a section keeps each one as a property (`section_properties`; an empty value, or `debug` off, is not stored), and the section node of a page, a bundle and a snapshot carries them flat (`css`, `condition`, …) like any other property. There is no `global_fields`.
+These six fields (`condition`, `data_config`, `css`, `css_mobile`, `debug`, `track_clicks`) are ordinary fields linked to every style (`SectionSettings`). They are not translatable: a section keeps each one as a property (`section_properties`; an empty value, or `debug` off, is not stored), and the section node of a page, a bundle and a snapshot carries them flat (`css`, `condition`, …) like any other property. There is no `global_fields`. The served page payload then strips `track_clicks` unless this caller has click tracking on.
 
 ## Spacing
 
@@ -200,9 +201,9 @@ for the full table):
   nicely-formatted copy** is authored (it accepts Enter). On the `tpfwb-mail-config`
   page these bodies also expose the email **Style** preset dropdown — see
   [email styles](../email-styles.md).
-- `markdown`, `json`, `code` (raw HTML markup), `css`, and the data-config SQL
-  filter use the Monaco code editor with `{{` completion. The SQL filter is
-  **locked by default** and unlockable for manual editing.
+- `markdown`, `json`, `code` (raw HTML markup) and `css` use the Monaco code
+  editor with `{{` completion. A `data_config` filter is a structured group of
+  the builder; a string filter is refused on save.
 
 For the non-technical version, see
 [user/interpolation-and-data-naming.md](../../user/interpolation-and-data-naming.md).
