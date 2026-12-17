@@ -15,8 +15,10 @@ use App\Repository\DataTableRepository;
 use App\Service\Action\ActionPlanQueue;
 use App\Service\Auth\UserContextService;
 use App\Service\Cache\Core\CacheService;
-use App\Service\CMS\Common\DataTableFilterService;
 use App\Service\CMS\Common\SectionSettings;
+use App\Service\CMS\DataQuery\DataFilter;
+use App\Service\CMS\DataQuery\DataFilterGroup;
+use App\Service\CMS\DataQuery\DataQuery;
 use App\Service\CMS\DataRead\DataReadService;
 use App\Service\CMS\DataRead\FormRecordReader;
 use App\Service\CMS\DataRevision\DataRevisionService;
@@ -33,6 +35,7 @@ use App\Service\Text\PropertyStore;
 use App\Service\Versioning\VersionRef;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -65,7 +68,6 @@ class DataService extends BaseService
         private readonly ActionPlanQueue $actionPlanQueue,
         private readonly DataColumnService $dataColumnService,
         private readonly FormFieldKeyResolver $formFieldKeyResolver,
-        private readonly DataTableFilterService $dataTableFilterService,
         private readonly DataRevisionService $dataRevisionService,
         private readonly DataTableService $dataTableService,
         private readonly RecordWriteGuard $writeGuard,
@@ -73,6 +75,7 @@ class DataService extends BaseService
         private readonly RecordChangeAnnouncer $announcer,
         private readonly RecordRowWriter $rowWriter,
         private readonly DataReadService $dataRead,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -158,11 +161,14 @@ class DataService extends BaseService
             // Get or create data table
             $dataTable = $this->getOrCreateDataTable($tableName);
 
-            if ($updateBasedOn !== null && !isset($data['trigger_type'])) {
+            $pinnedTrigger = $context->trigger();
+            if ($pinnedTrigger !== null) {
+                $data['trigger_type'] = $pinnedTrigger;
+            } elseif ($updateBasedOn !== null && !isset($data['trigger_type'])) {
                 $data['trigger_type'] = LookupService::ACTION_TRIGGER_TYPES_UPDATED;
             }
 
-            $actionTriggerType = $this->asString($data['trigger_type'] ?? LookupService::ACTION_TRIGGER_TYPES_FINISHED);
+            $actionTriggerType = $this->asString($pinnedTrigger ?? $data['trigger_type'] ?? LookupService::ACTION_TRIGGER_TYPES_FINISHED);
             $savedTriggerCode = $this->rowMarks->triggerCodeOf($data);
 
             // Check for existing record to update
@@ -205,25 +211,32 @@ class DataService extends BaseService
                     }
                 } else {
                     // Other update filters are read through the data query engine
-                    $filter = '';
+                    $children = [];
                     foreach ($updateBasedOn as $key => $value) {
-                        $predicate = $this->dataTableFilterService->buildStringEqualityPredicate(
-                            $this->asString($key),
-                            $this->asString($value),
-                        );
-                        if ($predicate === '') {
-                            $filter = '';
+                        $column = $this->asString($key);
+                        if ($column === '' || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $column) !== 1) {
+                            $children = [];
                             break;
                         }
-                        $filter .= $predicate;
+                        $children[] = new DataFilter($column, DataFilter::OP_EQ, $this->asString($value));
                     }
 
-                    if ($filter === '' && $context->interactive) {
+                    if ($children === [] && $context->interactive) {
                         // Never "the first record of the table": a selection the predicate builder refuses selects nothing.
                         throw ServiceException::withText('unsupported_target_selection', 'The entry cannot be selected that way.', Response::HTTP_BAD_REQUEST, ['reason' => 'unsupported_target_selection']);
                     }
 
-                    $existingRecord = $this->dataRead->getData((int) $dataTable->getId(), $filter, $ownEntriesOnly, $scopeOwnerId, true);
+                    $existingRows = $children === []
+                        ? []
+                        : $this->dataRead->rows(new DataQuery(
+                            tableId: (int) $dataTable->getId(),
+                            ownerScope: $ownEntriesOnly ? DataQuery::OWNER_USER : DataQuery::OWNER_ANY,
+                            userId: $ownEntriesOnly ? $scopeOwnerId : null,
+                            filter: new DataFilterGroup(DataFilterGroup::MODE_AND, $children),
+                            limit: 1,
+                            excludeDeleted: true,
+                        ));
+                    $existingRecord = $existingRows[0] ?? [];
                     $existingRow = $existingRecord
                         ? $this->findRecordInTable((int) $dataTable->getId(), $this->asInt($existingRecord['record_id']))
                         : null;
@@ -336,11 +349,12 @@ class DataService extends BaseService
             // reader checks, `id_deleted_by_users` names who). The history and the uploaded files stay: they
             // are removed only by explicit erasure. The row also keeps recording the event in its trigger
             // type (`deleted`), as it always did; nothing reads that to decide whether the row is gone.
-            $dataRow->markDeleted($this->rowMarks->userReference($currentUser));
+            $dataRow->markDeleted(\DateTimeImmutable::createFromInterface($this->clock->now())->setTimezone(new \DateTimeZone('UTC')), $this->rowMarks->userReference($currentUser));
             $deletedTriggerType = $this->lookupService->getLookupIdByValue('actionTriggerTypes', LookupService::ACTION_TRIGGER_TYPES_DELETED);
             $dataRow->setIdActionTriggerTypes($deletedTriggerType);
             $this->rowMarks->stampContentRef($dataRow, $context->contentRef);
             $this->rowMarks->stampPageRef($dataRow, $context->pageRef);
+            $this->rowMarks->stampPromptRef($dataRow, $context->promptRef);
 
             // Log transaction
             $transaction = $this->transactionService->logTransaction(
