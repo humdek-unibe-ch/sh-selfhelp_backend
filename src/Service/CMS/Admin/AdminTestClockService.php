@@ -16,6 +16,9 @@ use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
 use App\Service\Core\UserClock;
+use App\Service\Revision\Kind\UserRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Service\Security\DataAccessSecurityService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,6 +42,8 @@ final class AdminTestClockService extends BaseService
         private readonly UserContextService $userContext,
         private readonly TransactionService $transactions,
         private readonly CacheService $cache,
+        private readonly RevisionRecorder $recorder,
+        private readonly UserRevisionAdapter $userAdapter,
     ) {
     }
 
@@ -65,26 +70,33 @@ final class AdminTestClockService extends BaseService
             throw new ServiceException('not_a_test_user', Response::HTTP_BAD_REQUEST, ['code' => 'not_a_test_user']);
         }
 
-        if ($reset) {
-            $this->clock->reset($userId);
-            $log = 'Test clock reset to the real time';
-        } else {
+        if (!$reset) {
             $seconds = $advance === null ? null : UserClock::secondsOf($advance);
             if ($seconds === null) {
                 throw new ServiceException('invalid_advance', Response::HTTP_BAD_REQUEST, ['code' => 'invalid_advance']);
             }
-            $offset = $this->clock->advance($userId, $seconds);
-            $log = sprintf('Test clock advanced by %s (offset now %d seconds)', (string) $advance, $offset);
+        } else {
+            $seconds = null;
         }
 
-        $this->transactions->logTransaction(
-            LookupService::TRANSACTION_TYPES_UPDATE,
-            LookupService::TRANSACTION_BY_BY_USER,
-            'users',
-            $userId,
-            false,
-            $log,
-        );
+        $this->recorder->around($this->userAdapter, $userId, new RevisionWrite(), function () use ($userId, $reset, $advance, $seconds): void {
+            if ($reset) {
+                $this->clock->reset($userId);
+                $log = 'Test clock reset to the real time';
+            } else {
+                $offset = $this->clock->advance($userId, (int) $seconds);
+                $log = sprintf('Test clock advanced by %s (offset now %d seconds)', (string) $advance, $offset);
+            }
+
+            $this->transactions->logTransaction(
+                LookupService::TRANSACTION_TYPES_UPDATE,
+                LookupService::TRANSACTION_BY_BY_USER,
+                'users',
+                $userId,
+                false,
+                $log,
+            );
+        });
         $this->cache->invalidateEntityScope(CacheService::ENTITY_SCOPE_USER, $userId);
 
         return [

@@ -27,10 +27,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Safe mode is driven by {@see PluginAdminService} ->
  * {@see \App\Plugin\Lifecycle\PluginSafeMode}, which writes
- * `var/plugin_safe_mode.lock` so the gate survives restarts. The
- * `TPFWB_DISABLE_PLUGINS` env hard switch is the primary gate and always
- * wins: `--disable` cannot clear an env-forced safe mode (the command reports
- * that).
+ * `var/plugin_safe_mode.lock` so the gate survives restarts.
  */
 #[AsCommand(
     name: 'tpfwb:safe-mode',
@@ -55,13 +52,11 @@ final class SafeModeCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $enable = (bool) $input->getOption('enable');
         $disable = (bool) $input->getOption('disable');
-        $forcedByEnv = $this->isForcedByEnv();
 
         if (!$enable && !$disable) {
             $io->info(sprintf(
-                'Safe mode is currently %s%s.',
-                ($this->pluginAdminService->isSafeModeOn() || $forcedByEnv) ? 'ENABLED' : 'disabled',
-                $forcedByEnv ? ' (forced by TPFWB_DISABLE_PLUGINS)' : '',
+                'Safe mode is currently %s.',
+                $this->pluginAdminService->isSafeModeOn() ? 'ENABLED' : 'disabled',
             ));
 
             return Command::SUCCESS;
@@ -80,24 +75,8 @@ final class SafeModeCommand extends Command
         }
 
         $this->pluginAdminService->safeModeDisable();
-        if ($forcedByEnv) {
-            $io->warning('Safe-mode lock removed, but TPFWB_DISABLE_PLUGINS still forces safe mode on. Clear it in the instance .env.');
-
-            return Command::SUCCESS;
-        }
         $io->success('System safe mode disabled. Plugin bundles file regenerated.');
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Mirror the env gate in `config/bundles.php` so the reported state matches
-     * what actually loads at boot.
-     */
-    private function isForcedByEnv(): bool
-    {
-        $raw = $_ENV['TPFWB_DISABLE_PLUGINS'] ?? $_SERVER['TPFWB_DISABLE_PLUGINS'] ?? 'false';
-
-        return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
     }
 }

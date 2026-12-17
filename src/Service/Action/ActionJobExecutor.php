@@ -13,6 +13,7 @@ use App\Entity\AttentionItem;
 use App\Entity\ScheduledJob;
 use App\Service\Core\AttentionService;
 use App\Service\Core\LookupService;
+use App\Service\Core\Retention\RetentionCleanupService;
 use App\Service\Core\ScheduledJobExecutionResult;
 use App\Service\Core\UserClock;
 use App\Service\Versioning\VersionRef;
@@ -47,6 +48,7 @@ final class ActionJobExecutor
         private readonly AttentionService $attention,
         private readonly UserClock $clock,
         private readonly LoggerInterface $logger,
+        private readonly RetentionCleanupService $retentionCleanup,
     ) {
     }
 
@@ -57,6 +59,7 @@ final class ActionJobExecutor
             LookupService::JOB_TYPES_ACTION_PLAN,
             LookupService::JOB_TYPES_USER_INACTIVE_SCAN,
             LookupService::JOB_TYPES_TIME_TRIGGER,
+            LookupService::JOB_TYPES_RETENTION_CLEANUP,
         ], true);
     }
 
@@ -76,6 +79,14 @@ final class ActionJobExecutor
                 return ScheduledJobExecutionResult::done(sprintf('%d participant(s) triggered', $this->scanner->scanInactive()));
             case LookupService::JOB_TYPES_TIME_TRIGGER:
                 return ScheduledJobExecutionResult::done(sprintf('%d participant(s) triggered', $this->scanner->scanTime()));
+            case LookupService::JOB_TYPES_RETENTION_CLEANUP:
+                $counts = $this->retentionCleanup->run($this->clock->realNow());
+                $parts = [];
+                foreach ($counts as $name => $count) {
+                    $parts[] = $name . '=' . $count;
+                }
+
+                return ScheduledJobExecutionResult::done('retention_cleanup ' . implode(' ', $parts));
         }
 
         throw new \LogicException('Not a job type of the action runtime: ' . $type);

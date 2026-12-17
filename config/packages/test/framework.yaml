@@ -3,6 +3,9 @@ framework:
     test: true
     cache:
         app: cache.adapter.filesystem
+        # Compile-time seed; CachePrefixSeedPass appends TEST_TOKEN at runtime.
+        prefix_seed: tpfwb_test
+        directory: '%kernel.cache_dir%/pools%env(default::TEST_TOKEN)%'
     session:
         storage_factory_id: session.storage.factory.mock_file
     profiler:

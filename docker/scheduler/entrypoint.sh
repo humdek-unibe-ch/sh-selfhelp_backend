@@ -41,8 +41,8 @@ concurrency="${SCHEDULED_JOBS_CONCURRENCY:-4}"
 echo "scheduler: starting due-job loop every ${tick_seconds}s (concurrency=${concurrency}); a job that is due at once wakes the loop"
 
 # `app:scheduled-jobs:wait` replaces a plain sleep: it returns after the tick, or as soon as a
-# job is created that is due now (it prints `woken`). A woken tick skips the interval gate, so
-# an immediate job starts within about two seconds; due-time jobs are unchanged.
+# job is created that is due now (it prints `woken`). --limit is not passed: the command
+# default is SCHEDULED_JOBS_LIMIT (D316). A woken tick still honours the enabled flag and the lock.
 woken=""
 
 while true; do

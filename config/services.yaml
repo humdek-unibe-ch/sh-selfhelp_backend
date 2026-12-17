@@ -103,10 +103,9 @@ parameters:
     # checks. Mirrors `PLUGIN_API_VERSION` in @tpfwb/shared/plugin-sdk.
     tpfwb.plugin_api_version: '%env(default:tpfwb_plugin_api_version_default:TPFWB_PLUGIN_API_VERSION)%'
     tpfwb_plugin_api_version_default: '0.1.0'
-    # Default official plugin registry URL. Plugin sources remain
-    # DB-backed via `plugin_sources`; this env var only overrides the
-    # seeded system source `humdek-public` so an operator can point the
-    # official catalogue at a mirror without editing a protected row.
+    # Official plugin registry URL of the instance. The system source
+    # `humdek-public` always uses this env value (D316). Custom sources
+    # keep the URL stored in `plugin_sources`.
     tpfwb.plugin_default_registry_url: '%env(default:tpfwb_plugin_default_registry_url_default:TPFWB_PLUGIN_DEFAULT_REGISTRY_URL)%'
     tpfwb_plugin_default_registry_url_default: 'https://humdek-unibe-ch.github.io/tpfwb-registry/'
 
@@ -117,6 +116,17 @@ parameters:
     # every system endpoint resolves the instance through this value.
     tpfwb.instance_id: '%env(default:tpfwb_instance_id_default:TPFWB_INSTANCE_ID)%'
     tpfwb_instance_id_default: 'default'
+
+    # Scheduler timings of the instance (D316): env only, never the CMS row.
+    tpfwb_tick_default: 60
+    tpfwb.scheduled_jobs.tick_seconds: '%env(int:default:tpfwb_tick_default:SCHEDULED_JOBS_TICK_SECONDS)%'
+    tpfwb_concurrency_default: 4
+    tpfwb.scheduled_jobs.concurrency: '%env(int:default:tpfwb_concurrency_default:SCHEDULED_JOBS_CONCURRENCY)%'
+    tpfwb_limit_default: 50
+    tpfwb.scheduled_jobs.limit: '%env(int:default:tpfwb_limit_default:SCHEDULED_JOBS_LIMIT)%'
+
+    # Cache key namespace of the instance (D316, F368). The manager writes the instance id.
+    env(CACHE_PREFIX_SEED): 'tpfwb_%kernel.environment%'
 
     # Deployed frontend version surfaced in the system version summary.
     # The manager sets TPFWB_FRONTEND_VERSION to the frontend image
@@ -138,15 +148,6 @@ parameters:
     # anything else (composer dev, bare-metal checkout) reports 'source'.
     tpfwb.deployment: '%env(default:tpfwb_deployment_default:TPFWB_DEPLOYMENT)%'
     tpfwb_deployment_default: 'source'
-
-    # Maintenance-mode flag surfaced in the system version summary.
-    tpfwb.maintenance_mode: '%env(bool:default:tpfwb_maintenance_mode_default:TPFWB_MAINTENANCE_MODE)%'
-    tpfwb_maintenance_mode_default: false
-
-    # Plugin safe-mode flag (reuses the emergency TPFWB_DISABLE_PLUGINS
-    # env that config/bundles.php already honours).
-    tpfwb.safe_mode: '%env(bool:default:tpfwb_safe_mode_default:TPFWB_DISABLE_PLUGINS)%'
-    tpfwb_safe_mode_default: false
 
     # Per-instance manager bearer token. The TPF Workbench Manager presents this on
     # the public /cms-api/v1/manager/* update-loop endpoints; the CMS verifies
@@ -363,18 +364,15 @@ services:
             $allowComposerScripts: '%env(bool:default:tpfwb_plugin_allow_composer_scripts_default:TPFWB_PLUGIN_ALLOW_COMPOSER_SCRIPTS)%'
 
     # ---- System maintenance / update (instance-scoped) ----
-    # Persistent, admin-toggleable maintenance switch. The env hard switch
-    # (TPFWB_MAINTENANCE_MODE) forces it on and is not web-clearable; the
-    # var/maintenance_mode.lock file is the admin-toggled layer. Never contains
-    # secrets.
+    # Persistent, admin-toggleable maintenance switch. The
+    # var/maintenance_mode.lock file is the only source. Never contains secrets.
     App\Service\System\MaintenanceModeService:
         arguments:
             $projectDir: '%kernel.project_dir%'
-            $envForced: '%tpfwb.maintenance_mode%'
 
     # Trusted instance identity + version facts. The instance id is
-    # server-derived only (never from a request). Maintenance state is resolved
-    # live through MaintenanceModeService.
+    # server-derived only (never from a request). Maintenance and safe mode
+    # are resolved live through MaintenanceModeService and PluginSafeMode.
     App\Service\System\SystemInstanceService:
         arguments:
             $instanceId: '%tpfwb.instance_id%'
@@ -383,7 +381,6 @@ services:
             $frontendVersion: '%tpfwb.frontend_version%'
             $mobilePreviewVersion: '%tpfwb.mobile_preview_version%'
             $deployment: '%tpfwb.deployment%'
-            $safeMode: '%tpfwb.safe_mode%'
 
     # Aggregated instance-scoped health/status. Config inputs are reduced to
     # configured/not_configured inside the service (never echoed back).
@@ -593,3 +590,11 @@ when@test:
         # (.env.default sets it). Tests that exercise real registry parsing
         # inject a MockHttpClient instead of fetching anything.
         tpfwb.plugin_default_registry_url: 'http://127.0.0.1:9/tpfwb-test-registry-offline/'
+
+    services:
+        # Keep cache.prefix.seed dumped so CachePrefixSeedTest can read it.
+        tpfwb.cache.prefix_seed:
+            class: ArrayObject
+            public: true
+            arguments:
+                - { seed: '%cache.prefix.seed%' }

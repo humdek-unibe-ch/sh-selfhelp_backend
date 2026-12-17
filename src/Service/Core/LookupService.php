@@ -186,6 +186,7 @@ final class LookupService
     public const JOB_TYPES_ACTION_PLAN = 'action_plan';
     public const JOB_TYPES_USER_INACTIVE_SCAN = 'user_inactive_scan';
     public const JOB_TYPES_TIME_TRIGGER = 'time_trigger';
+    public const JOB_TYPES_RETENTION_CLEANUP = 'retention_cleanup';
 
     // pageAccessTypes
     public const PAGE_ACCESS_TYPES_MOBILE = 'mobile';

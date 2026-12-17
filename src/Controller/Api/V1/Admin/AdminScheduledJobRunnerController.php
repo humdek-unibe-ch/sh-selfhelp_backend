@@ -52,6 +52,25 @@ class AdminScheduledJobRunnerController extends AbstractController
     }
 
     /**
+     * @route /admin/scheduled-jobs/runner/settings/history
+     * @method GET
+     */
+    public function getSettingsHistory(Request $request): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->runnerService->getSettingsHistory(
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * @route /admin/scheduled-jobs/runner/settings
      * @method PUT
      */

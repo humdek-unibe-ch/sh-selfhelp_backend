@@ -110,6 +110,28 @@ class AdminLanguageController extends AbstractController
     }
 
     /**
+     * The history of a language.
+     *
+     * @route /admin/languages/{id}/history
+     * @method GET
+     */
+    public function getLanguageHistory(Request $request, int $id): JsonResponse
+    {
+        try {
+            return $this->apiResponseFormatter->formatSuccess(
+                $this->languageService->getHistory(
+                    $id,
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (\Throwable $e) {
+            return $this->apiResponseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * Restore a language that was marked deleted
      *
      * @route /admin/languages/{id}/restore

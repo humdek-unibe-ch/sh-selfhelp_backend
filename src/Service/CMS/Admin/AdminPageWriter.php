@@ -34,6 +34,7 @@ use App\Service\Core\TransactionService;
 use App\Service\Core\UserContextAwareService;
 use App\Service\Revision\Kind\GroupRevisionAdapter;
 use App\Service\Revision\Kind\PageAccessRevisionAdapter;
+use App\Service\Revision\Kind\SettingsPageRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
 use App\Service\Revision\RevisionRecorder;
 use App\Service\Revision\RevisionScope;
@@ -71,6 +72,7 @@ class AdminPageWriter extends BaseService
         private readonly RevisionRecorder $recorder,
         private readonly PageAccessRevisionAdapter $pageAccessAdapter,
         private readonly GroupRevisionAdapter $groupAdapter,
+        private readonly SettingsPageRevisionAdapter $settingsPageAdapter,
     ) {
     }
 
@@ -328,6 +330,7 @@ class AdminPageWriter extends BaseService
     public function updatePage(int $pageId, array $pageData, array $fields): Page
     {
         $accessScope = null;
+        $settingsScope = null;
         $this->entityManager->beginTransaction();
 
         try {
@@ -342,6 +345,9 @@ class AdminPageWriter extends BaseService
 
             // A change of open access or routes is one `page_access` revision (F43), recorded with this update.
             $accessScope = $this->recorder->begin($this->pageAccessAdapter, $pageId);
+            if ($page->isSettings()) {
+                $settingsScope = $this->recorder->begin($this->settingsPageAdapter, $pageId);
+            }
 
             // Store original page for transaction logging
             $originalPage = clone $page;
@@ -493,6 +499,9 @@ class AdminPageWriter extends BaseService
             // Flush all changes again
             $this->entityManager->flush();
             $this->recorder->finish($accessScope, new RevisionWrite());
+            if ($settingsScope !== null) {
+                $this->recorder->finish($settingsScope, new RevisionWrite());
+            }
 
             // Optional CMS app assign / role change / unassign (hub sync only via CmsAppService).
             $this->applyCmsAppAssignmentFromPageData($page, $pageData);
@@ -538,6 +547,9 @@ class AdminPageWriter extends BaseService
         } catch (\Throwable $e) {
             if ($accessScope !== null) {
                 $this->recorder->abandon($accessScope);
+            }
+            if ($settingsScope !== null) {
+                $this->recorder->abandon($settingsScope);
             }
             $this->entityManager->rollback();
             throw $e instanceof ServiceException ? $e : ServiceException::withText(

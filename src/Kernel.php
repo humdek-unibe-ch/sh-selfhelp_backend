@@ -8,10 +8,20 @@
 
 namespace App;
 
+use App\DependencyInjection\Compiler\CachePrefixSeedPass;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
 class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
+
+    protected function build(ContainerBuilder $container): void
+    {
+        // After CachePoolPass (priority 32): namespaces are already hashed.
+        $container->addCompilerPass(new CachePrefixSeedPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 0);
+    }
 }
+

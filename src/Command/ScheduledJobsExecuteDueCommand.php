@@ -10,6 +10,7 @@ namespace App\Command;
 use App\Entity\ScheduledJobRunnerRun;
 use App\Service\Core\ScheduledJobProcessPool;
 use App\Service\Core\ScheduledJobRunnerService;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -28,7 +29,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class ScheduledJobsExecuteDueCommand extends Command
 {
     public function __construct(
-        private readonly ScheduledJobRunnerService $runnerService
+        private readonly ScheduledJobRunnerService $runnerService,
+        #[Autowire('%tpfwb.scheduled_jobs.limit%')]
+        private readonly int $defaultLimit = 50,
     ) {
         parent::__construct();
     }
@@ -36,7 +39,7 @@ class ScheduledJobsExecuteDueCommand extends Command
     protected function configure(): void
     {
         $this->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Maximum number of jobs to execute this run', null);
-        $this->addOption('force', 'f', InputOption::VALUE_NONE, 'Bypass the enabled flag and interval gate');
+        $this->addOption('force', 'f', InputOption::VALUE_NONE, 'Bypass the enabled flag');
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Report due counts and policy state without executing jobs');
         $this->addOption('json', null, InputOption::VALUE_NONE, 'Emit a machine-readable JSON summary');
         $this->addOption(
@@ -46,7 +49,7 @@ class ScheduledJobsExecuteDueCommand extends Command
             sprintf('Run each job in its own child process, up to this many at once (1 to %d), with the timeout of its job type; without the option the jobs run one after the other in this process', ScheduledJobProcessPool::MAX_CONCURRENCY),
             null
         );
-        $this->addOption('woken', null, InputOption::VALUE_NONE, 'The tick follows a wake signal (app:scheduled-jobs:wait printed "woken"): skip the interval gate');
+        $this->addOption('woken', null, InputOption::VALUE_NONE, 'The tick follows a wake signal (app:scheduled-jobs:wait printed "woken"): run now');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -54,7 +57,7 @@ class ScheduledJobsExecuteDueCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         $limitOption = $input->getOption('limit');
-        $limit = is_numeric($limitOption) ? max(1, (int) $limitOption) : null;
+        $limit = is_numeric($limitOption) ? max(1, (int) $limitOption) : max(1, $this->defaultLimit);
         $force = (bool) $input->getOption('force');
         $dryRun = (bool) $input->getOption('dry-run');
         $json = (bool) $input->getOption('json');

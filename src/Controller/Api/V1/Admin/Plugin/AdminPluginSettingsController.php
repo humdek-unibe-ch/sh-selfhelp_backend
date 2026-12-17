@@ -54,6 +54,27 @@ final class AdminPluginSettingsController extends AbstractController
     }
 
     /**
+     * The history of a plugin's settings.
+     * @route /admin/plugins/{pluginId}/settings/history
+     * @method GET
+     */
+    public function getSettingsHistory(Request $request, string $pluginId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->settings->getHistory(
+                    $pluginId,
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * Save settings: a value sets, `null` clears, a key left out stays. 400 `invalid_plugin_setting` writes nothing.
      * @route /admin/plugins/{pluginId}/settings
      * @method PUT

@@ -340,6 +340,25 @@ class AdminAssetController extends AbstractController
     }
 
     /**
+     * The history of an asset folder.
+     *
+     * @route /admin/asset-folders/{folderId}/history
+     * @method GET
+     */
+    public function getFolderHistory(Request $request, int $folderId): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess($this->adminAssetService->getFolderHistory(
+                $folderId,
+                max(1, (int) $request->query->get('page', 1)),
+                max(1, (int) $request->query->get('page_size', 20)),
+            ), 'responses/admin/revision_history');
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
      * The history of an asset: its file, name, folder and groups, one version per change (newest first).
      *
      * @route /admin/assets/{assetId}/history

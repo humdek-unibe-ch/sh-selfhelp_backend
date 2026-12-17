@@ -28,15 +28,12 @@ $coreBundles = [
 // Plugin bundles are loaded from a generated file written atomically
 // by the plugin installer/uninstaller. The file is missing on a clean
 // install and on installs that have no backend-bundle plugins. The
-// emergency safe-mode env (TPFWB_DISABLE_PLUGINS=true) short-circuits
-// the include so a broken plugin bundle can never break Symfony boot.
-// The persistent safe-mode flag (var/plugin_safe_mode.lock written by
-// `tpfwb:safe-mode --enable`) is also honored so ops do not
-// have to edit `.env` to recover from a broken plugin.
+// persistent safe-mode flag (var/plugin_safe_mode.lock written by
+// `tpfwb:safe-mode --enable`) short-circuits the include so a broken
+// plugin bundle can never break Symfony boot.
 $pluginBundles = [];
-$safeModeEnv = filter_var($_ENV['TPFWB_DISABLE_PLUGINS'] ?? $_SERVER['TPFWB_DISABLE_PLUGINS'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
 $safeModeFlag = is_file(dirname(__DIR__) . '/var/plugin_safe_mode.lock');
-if (!$safeModeEnv && !$safeModeFlag) {
+if (!$safeModeFlag) {
     $generated = __DIR__ . '/tpfwb_plugin_bundles.php';
     if (is_file($generated)) {
         $loaded = require $generated;

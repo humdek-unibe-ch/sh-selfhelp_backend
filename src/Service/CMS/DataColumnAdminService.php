@@ -17,6 +17,11 @@ use App\Service\Auth\UserContextService;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\DataColumnRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
+use App\Service\Security\DataAccessSecurityService;
 use App\Service\Cache\Core\CacheService;
 use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
@@ -61,6 +66,9 @@ class DataColumnAdminService
         private readonly DeletedMarker $deletedMarker,
         private readonly UserContextService $userContext,
         private readonly DataTableService $dataTableService,
+        private readonly RevisionRecorder $recorder,
+        private readonly DataColumnRevisionAdapter $dataColumnAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -103,7 +111,12 @@ class DataColumnAdminService
 
             $userId = $this->userContext->getCurrentUser()?->getId();
             foreach ($columns as $column) {
-                $this->deletedMarker->mark('data_cols', (int) $column->getId(), $userId);
+                $this->recorder->around($this->dataColumnAdapter, (int) $column->getId(), new RevisionWrite(
+                    operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                    force: true,
+                ), function () use ($column, $userId): void {
+                    $this->deletedMarker->mark('data_cols', (int) $column->getId(), $userId);
+                });
             }
             $deletedCount = count($columns);
 
@@ -165,15 +178,20 @@ class DataColumnAdminService
         $this->entityManager->beginTransaction();
 
         try {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $tableId,
-                false,
-                'Data table column restored: ' . $fieldKey
-            );
-            $this->deletedMarker->restore('data_cols', $columnId);
+            $this->recorder->around($this->dataColumnAdapter, $columnId, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                force: true,
+            ), function () use ($tableId, $columnId, $fieldKey): void {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $tableId,
+                    false,
+                    'Data table column restored: ' . $fieldKey
+                );
+                $this->deletedMarker->restore('data_cols', $columnId);
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -187,6 +205,34 @@ class DataColumnAdminService
         }
         $this->entityManager->refresh($column);
         $this->dataTableService->invalidateTable($tableId, false);
+    }
+
+    /**
+     * History of one column that belongs to the table (including a column marked deleted).
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(int $tableId, int $columnId, int $page = 1, int $pageSize = 20): array
+    {
+        $table = $this->dataTableRepository->find($tableId);
+        if (!$table instanceof DataTable) {
+            throw ServiceException::withText('data_table_not_found', 'Data table not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $column = $this->entityManager->getRepository(DataCol::class)->find($columnId);
+        if (!$column instanceof DataCol || $column->getDataTable()?->getId() !== $tableId) {
+            throw ServiceException::withText('data_column_not_found', 'Data column not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $userId = $this->userContext->getCurrentUser()?->getId();
+        if ($userId === null) {
+            throw ServiceException::withText('authentication_required', 'Authentication required', Response::HTTP_UNAUTHORIZED);
+        }
+        if (!$this->dataTableService->canAccessDataTable($userId, $tableId, DataAccessSecurityService::PERMISSION_READ)) {
+            throw ServiceException::withText('access_denied', 'Access denied', Response::HTTP_FORBIDDEN);
+        }
+
+        return $this->revisionHistory->page(DataColumnRevisionAdapter::KIND, $columnId, $page, $pageSize);
     }
 
     /**
@@ -296,36 +342,38 @@ class DataColumnAdminService
         $this->entityManager->beginTransaction();
 
         try {
-            $normalized = is_string($displayName) && $displayName !== '' ? $displayName : null;
-            if ($normalized === null) {
-                // Reset to auto: clear the manual lock (NULL FK = auto) and
-                // immediately re-derive the label from the input section's `name`
-                // field so the column header is not left as the opaque section_<id>
-                // key. External (SurveyJS) keys re-derive to null and pick the
-                // label back up on the next write (issue #56).
-                $column->setDisplayName($this->deriveAutoColumnLabel($fieldKey));
-                $column->setDisplayNameSource(null);
-            } else {
-                // Setting a label marks it admin-curated (the `manual` lookup row,
-                // type dataColDisplayNameSource) so future auto pushes from
-                // submissions never overwrite it.
-                $column->setDisplayName($normalized);
-                $column->setDisplayNameSource(
-                    $this->lookupService->findByTypeAndCode(
-                        LookupService::DATA_COL_DISPLAY_NAME_SOURCE,
-                        LookupService::DATA_COL_DISPLAY_NAME_SOURCE_MANUAL
-                    )
+            $this->recorder->around($this->dataColumnAdapter, (int) $column->getId(), new RevisionWrite(), function () use ($column, $fieldKey, $displayName, $dataTable): void {
+                $normalized = is_string($displayName) && $displayName !== '' ? $displayName : null;
+                if ($normalized === null) {
+                    // Reset to auto: clear the manual lock (NULL FK = auto) and
+                    // immediately re-derive the label from the input section's `name`
+                    // field so the column header is not left as the opaque section_<id>
+                    // key. External (SurveyJS) keys re-derive to null and pick the
+                    // label back up on the next write (issue #56).
+                    $column->setDisplayName($this->deriveAutoColumnLabel($fieldKey));
+                    $column->setDisplayNameSource(null);
+                } else {
+                    // Setting a label marks it admin-curated (the `manual` lookup row,
+                    // type dataColDisplayNameSource) so future auto pushes from
+                    // submissions never overwrite it.
+                    $column->setDisplayName($normalized);
+                    $column->setDisplayNameSource(
+                        $this->lookupService->findByTypeAndCode(
+                            LookupService::DATA_COL_DISPLAY_NAME_SOURCE,
+                            LookupService::DATA_COL_DISPLAY_NAME_SOURCE_MANUAL
+                        )
+                    );
+                }
+
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'data_tables',
+                    $dataTable->getId()
                 );
-            }
 
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'data_tables',
-                $dataTable->getId()
-            );
-
-            $this->entityManager->flush();
+                $this->entityManager->flush();
+            });
             $this->entityManager->commit();
 
             // Bust the column list + variable-picker caches (the data-table

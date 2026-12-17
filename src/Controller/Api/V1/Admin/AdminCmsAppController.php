@@ -71,6 +71,30 @@ class AdminCmsAppController extends AbstractController
         }
     }
 
+    /**
+     * The history of a CMS app.
+     *
+     * @route /admin/cms-apps/{id}/history
+     * @method GET
+     */
+    public function getAppHistory(Request $request, int $id): JsonResponse
+    {
+        try {
+            return $this->responseFormatter->formatSuccess(
+                $this->cmsAppService->getHistory(
+                    $id,
+                    max(1, (int) $request->query->get('page', 1)),
+                    max(1, (int) $request->query->get('page_size', 20)),
+                ),
+                'responses/admin/revision_history'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Throwable $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
     public function getApp(int $id): JsonResponse
     {
         try {

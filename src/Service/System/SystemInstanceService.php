@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 namespace App\Service\System;
 
+use App\Plugin\Lifecycle\PluginSafeMode;
+
 /**
  * Single source of truth for the CURRENT instance identity and version facts.
  *
@@ -29,7 +31,7 @@ class SystemInstanceService
         private readonly string $frontendVersion,
         private readonly string $mobilePreviewVersion,
         private readonly string $deployment,
-        private readonly bool $safeMode,
+        private readonly PluginSafeMode $pluginSafeMode,
         private readonly MaintenanceModeService $maintenance,
     ) {
     }
@@ -80,12 +82,12 @@ class SystemInstanceService
 
     public function isSafeMode(): bool
     {
-        return $this->safeMode;
+        return $this->pluginSafeMode->isEnabled();
     }
 
     /**
-     * Live maintenance state: the env hard switch OR the admin-toggled persistent
-     * file (see {@see MaintenanceModeService}). Resolved on each call so a toggle
+     * Live maintenance state: the admin-toggled persistent file
+     * (see {@see MaintenanceModeService}). Resolved on each call so a toggle
      * takes effect without a restart.
      */
     public function isMaintenanceMode(): bool

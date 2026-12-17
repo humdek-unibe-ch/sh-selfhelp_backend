@@ -1,7 +1,7 @@
 framework:
     cache:
         # Unique name of your app: used to compute stable namespaces for cache keys.
-        prefix_seed: tpfwb_app
+        prefix_seed: '%env(CACHE_PREFIX_SEED)%'
 
         # Use Redis for persistent caching
         app: cache.adapter.redis

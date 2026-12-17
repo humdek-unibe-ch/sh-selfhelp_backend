@@ -21,9 +21,9 @@ use Psr\Log\LoggerInterface;
  *
  * They are ordinary `scheduled_jobs` rows (rule 6.1: the table is the one queue) whose config is `{"recurring": "<name>"}`,
  * exactly like the recurring jobs of a plugin (C25): one queued row per type, queued again when a run has ended, whatever its
- * outcome. A type is queued only while an action of its trigger exists that is live and not paused, so a platform without
- * such actions leaves no rows behind. The runner asks {@see ensureAll()} at every tick, which also starts the first run of
- * an action created later.
+ * outcome. A type of an action trigger is queued only while an action of that trigger exists that is live and not paused.
+ * The retention cleanup is always queued (D317). The runner asks {@see ensureAll()} at every tick, which also starts the
+ * first run of an action created later.
  */
 final class CoreRecurringJobs
 {
@@ -32,6 +32,10 @@ final class CoreRecurringJobs
 
     /** Time triggers are looked for this often (minutes); a participant is triggered at their local time within this slack. */
     private const TIME_TRIGGER_MINUTES = 5;
+
+    /** Request-log (and later activity) cleanup runs once a day, at this hour and minute (UTC). */
+    private const RETENTION_HOUR_UTC = 2;
+    private const RETENTION_MINUTE_UTC = 30;
 
     /** @var array<string, string> job type => trigger type whose live actions need it */
     private const ENTRIES = [
@@ -52,7 +56,7 @@ final class CoreRecurringJobs
     /** Whether the job type is one of the recurring core jobs. */
     public static function handles(string $jobType): bool
     {
-        return array_key_exists($jobType, self::ENTRIES);
+        return array_key_exists($jobType, self::ENTRIES) || $jobType === LookupService::JOB_TYPES_RETENTION_CLEANUP;
     }
 
     /** Make sure every needed recurring core job has a queued run (the first run of a type is due at once). */
@@ -61,6 +65,7 @@ final class CoreRecurringJobs
         foreach (array_keys(self::ENTRIES) as $type) {
             $this->ensure($type, false);
         }
+        $this->ensure(LookupService::JOB_TYPES_RETENTION_CLEANUP, false);
     }
 
     /** A run of a core recurring job has ended: queue the next one. A failure here never changes the outcome of the run. */
@@ -83,7 +88,7 @@ final class CoreRecurringJobs
                 }
                 $this->jobs->scheduleJobStrict([
                     'type' => $type,
-                    'description' => $type === LookupService::JOB_TYPES_USER_INACTIVE_SCAN ? 'Scan for inactive participants' : 'Check for time triggers',
+                    'description' => $this->description($type),
                     'date_to_be_executed' => $this->nextDue($type, $afterRun),
                     'job_config' => ['recurring' => $type],
                 ], LookupService::TRANSACTION_BY_BY_SYSTEM);
@@ -95,6 +100,10 @@ final class CoreRecurringJobs
 
     private function needed(string $type): bool
     {
+        if ($type === LookupService::JOB_TYPES_RETENTION_CLEANUP) {
+            return true;
+        }
+
         return $this->connection->fetchOne(
             "SELECT 1
                FROM actions a
@@ -126,10 +135,24 @@ final class CoreRecurringJobs
         if ($type === LookupService::JOB_TYPES_TIME_TRIGGER) {
             return $now->modify('+' . self::TIME_TRIGGER_MINUTES . ' minutes');
         }
+        if ($type === LookupService::JOB_TYPES_RETENTION_CLEANUP) {
+            $next = $now->setTime(self::RETENTION_HOUR_UTC, self::RETENTION_MINUTE_UTC);
+
+            return $next > $now ? $next : $next->modify('+1 day');
+        }
 
         $next = $now->setTime(self::INACTIVE_SCAN_HOUR_UTC, 0);
 
         return $next > $now ? $next : $next->modify('+1 day');
+    }
+
+    private function description(string $type): string
+    {
+        return match ($type) {
+            LookupService::JOB_TYPES_USER_INACTIVE_SCAN => 'Scan for inactive participants',
+            LookupService::JOB_TYPES_RETENTION_CLEANUP => 'Clean logs past their retention',
+            default => 'Check for time triggers',
+        };
     }
 
     /** One writer at a time, so two runners that tick together queue one run, not two. */

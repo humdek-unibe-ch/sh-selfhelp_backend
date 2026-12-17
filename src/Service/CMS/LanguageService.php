@@ -17,6 +17,10 @@ use App\Service\Core\BaseService;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
+use App\Service\Revision\Kind\LanguageRevisionAdapter;
+use App\Service\Revision\RevisionHistoryService;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use App\Util\DeletedFilter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +36,9 @@ class LanguageService extends BaseService
         private readonly CacheService $cache,
         private readonly CmsPreferenceService $cmsPreferenceService,
         private readonly DeletedMarker $deletedMarker,
+        private readonly RevisionRecorder $recorder,
+        private readonly LanguageRevisionAdapter $languageAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -123,6 +130,21 @@ class LanguageService extends BaseService
     }
 
     /**
+     * History of one language, including a language marked deleted.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(int $id, int $page = 1, int $pageSize = 20): array
+    {
+        $language = $this->languageRepository->find($id);
+        if (!$language instanceof Language) {
+            throw ServiceException::withText('language_not_found', 'Language not found', Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->revisionHistory->page(LanguageRevisionAdapter::KIND, $id, $page, $pageSize);
+    }
+
+    /**
      * Create a new language
      *
      * @param array<string, mixed> $data
@@ -151,7 +173,8 @@ class LanguageService extends BaseService
             $this->entityManager->persist($language);
             $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
+            $scope = $this->recorder->begin($this->languageAdapter, (int) $language->getId(), []);
+            $transaction = $this->transactionService->logTransaction(
                 LookupService::TRANSACTION_TYPES_INSERT,
                 LookupService::TRANSACTION_BY_BY_USER,
                 'language',
@@ -159,6 +182,10 @@ class LanguageService extends BaseService
                 $language,
                 'Language created: ' . $language->getLanguage() . ' (' . $language->getLocale() . ')'
             );
+            $this->recorder->finish($scope, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_CREATE,
+                transactionId: $transaction->getId(),
+            ));
 
             $this->entityManager->commit();
 
@@ -191,35 +218,37 @@ class LanguageService extends BaseService
 
             $originalLanguage = clone $language;
 
-            $this->validateLanguageData($data);
+            $this->recorder->around($this->languageAdapter, $id, new RevisionWrite(), function () use ($language, $data, $id, $originalLanguage): void {
+                $this->validateLanguageData($data);
 
-            if (isset($data['locale'])) {
-                $locale = $this->asString($data['locale']);
-                $live = $this->languageRepository->findLiveByLocale($locale);
-                if ($live !== null && $live->getId() !== $id) {
-                    throw new NameTakenException('language', $locale);
+                if (isset($data['locale'])) {
+                    $locale = $this->asString($data['locale']);
+                    $live = $this->languageRepository->findLiveByLocale($locale);
+                    if ($live !== null && $live->getId() !== $id) {
+                        throw new NameTakenException('language', $locale);
+                    }
+                    $language->setLocale($locale);
                 }
-                $language->setLocale($locale);
-            }
 
-            if (isset($data['language'])) {
-                $language->setLanguage($this->asString($data['language']));
-            }
+                if (isset($data['language'])) {
+                    $language->setLanguage($this->asString($data['language']));
+                }
 
-            if (isset($data['csv_separator'])) {
-                $language->setCsvSeparator($this->asString($data['csv_separator']));
-            }
+                if (isset($data['csv_separator'])) {
+                    $language->setCsvSeparator($this->asString($data['csv_separator']));
+                }
 
-            $this->entityManager->flush();
+                $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'language',
-                $language->getId(),
-                $language,
-                'Language updated: ' . $language->getLanguage() . ' (' . $language->getLocale() . ') [Original: ' . $originalLanguage->getLanguage() . ' (' . $originalLanguage->getLocale() . ')]'
-            );
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'language',
+                    $language->getId(),
+                    $language,
+                    'Language updated: ' . $language->getLanguage() . ' (' . $language->getLocale() . ') [Original: ' . $originalLanguage->getLanguage() . ' (' . $originalLanguage->getLocale() . ')]'
+                );
+            });
 
             $this->entityManager->commit();
 
@@ -258,16 +287,21 @@ class LanguageService extends BaseService
             $languageName = (string) $language->getLanguage();
             $languageLocale = (string) $language->getLocale();
 
-            $this->deletedMarker->mark('languages', $id, $callerId);
+            $this->recorder->around($this->languageAdapter, $id, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                force: true,
+            ), function () use ($id, $callerId, $languageName, $languageLocale): void {
+                $this->deletedMarker->mark('languages', $id, $callerId);
 
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_DELETE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'language',
-                $id,
-                false,
-                'Language marked deleted: ' . $languageName . ' (' . $languageLocale . ')'
-            );
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_DELETE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'language',
+                    $id,
+                    false,
+                    'Language marked deleted: ' . $languageName . ' (' . $languageLocale . ')'
+                );
+            });
 
             $this->entityManager->commit();
 
@@ -299,16 +333,21 @@ class LanguageService extends BaseService
                 throw new NameTakenException('language', $locale);
             }
 
-            $this->deletedMarker->restore('languages', $id);
+            $this->recorder->around($this->languageAdapter, $id, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                force: true,
+            ), function () use ($id, $language, $locale): void {
+                $this->deletedMarker->restore('languages', $id);
 
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'language',
-                $id,
-                false,
-                'Language restored: ' . $language->getLanguage() . ' (' . $locale . ')'
-            );
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'language',
+                    $id,
+                    false,
+                    'Language restored: ' . $language->getLanguage() . ' (' . $locale . ')'
+                );
+            });
 
             $this->entityManager->commit();
 

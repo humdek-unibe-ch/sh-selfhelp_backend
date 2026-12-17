@@ -247,7 +247,30 @@ class AdminPageController extends AbstractController
     }
 
     /**
-     * The history of who may reach the page: its groups, its routes and whether it is open to everybody
+     * The history of a settings page's fields.
+     *
+     * @route /admin/pages/{page_id}/settings-history
+     * @method GET
+     */
+    public function getSettingsHistory(Request $request, int $page_id): JsonResponse
+    {
+        try {
+            $page = max(1, (int) $request->query->get('page', 1));
+            $pageSize = max(1, (int) $request->query->get('page_size', 20));
+
+            return $this->responseFormatter->formatSuccess(
+                $this->adminPageService->getSettingsHistory($page_id, $page, $pageSize),
+                'responses/admin/revision_history'
+            );
+        } catch (ServiceException $e) {
+            return $this->responseFormatter->formatException($e);
+        } catch (\Exception $e) {
+            return $this->responseFormatter->formatThrowable($e);
+        }
+    }
+
+    /**
+     * The history of who may reach the page: its groups, its routes and whether it is open to everybody.
      *
      * @route /admin/pages/{page_id}/access-history
      * @method GET

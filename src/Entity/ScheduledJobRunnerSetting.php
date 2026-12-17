@@ -29,12 +29,6 @@ class ScheduledJobRunnerSetting
     #[ORM\Column(name: 'enabled', type: 'boolean', options: ['default' => true])]
     private bool $enabled = true;
 
-    #[ORM\Column(name: 'interval_seconds', type: 'integer', options: ['default' => 60])]
-    private int $intervalSeconds = 60;
-
-    #[ORM\Column(name: 'max_jobs_per_run', type: 'integer', nullable: true, options: ['default' => 100])]
-    private ?int $maxJobsPerRun = 100;
-
     #[ORM\Column(name: 'lock_ttl_seconds', type: 'integer', options: ['default' => 120])]
     private int $lockTtlSeconds = 120;
 
@@ -71,28 +65,6 @@ class ScheduledJobRunnerSetting
     public function setEnabled(bool $enabled): self
     {
         $this->enabled = $enabled;
-        return $this;
-    }
-
-    public function getIntervalSeconds(): int
-    {
-        return $this->intervalSeconds;
-    }
-
-    public function setIntervalSeconds(int $intervalSeconds): self
-    {
-        $this->intervalSeconds = $intervalSeconds;
-        return $this;
-    }
-
-    public function getMaxJobsPerRun(): ?int
-    {
-        return $this->maxJobsPerRun;
-    }
-
-    public function setMaxJobsPerRun(?int $maxJobsPerRun): self
-    {
-        $this->maxJobsPerRun = $maxJobsPerRun;
         return $this;
     }
 

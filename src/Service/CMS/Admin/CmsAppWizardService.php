@@ -21,6 +21,9 @@ use App\Service\CMS\DataTableService;
 use App\Service\CMS\FormFieldKeyResolver;
 use App\Service\Core\BaseService;
 use App\Service\Core\LookupService;
+use App\Service\Revision\Kind\CmsAppRevisionAdapter;
+use App\Service\Revision\RevisionRecorder;
+use App\Service\Revision\RevisionWrite;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -41,6 +44,8 @@ class CmsAppWizardService extends BaseService
         private readonly CmsAppHubSyncService $hubSyncService,
         private readonly CmsAppWizardPlan $plan,
         private readonly CmsAppWizardSections $sections,
+        private readonly RevisionRecorder $recorder,
+        private readonly CmsAppRevisionAdapter $cmsAppAdapter,
     ) {
     }
 
@@ -162,6 +167,21 @@ class CmsAppWizardService extends BaseService
         // or sections.
         $this->entityManager->beginTransaction();
         try {
+            $this->recorder->around($this->cmsAppAdapter, $appId, new RevisionWrite(), function () use (
+                $plan,
+                $app,
+                $accessGroups,
+                $createForm,
+                $baseName,
+                $listTitle,
+                $formFields,
+                $withStatus,
+                $contentLocales,
+                $dataTableName,
+                $recordParam,
+                $detailTitle,
+                &$created,
+            ): void {
             foreach ($plan as $entry) {
                 $page = $this->adminPageService->createPage(
                     $entry['keyword'],
@@ -252,6 +272,7 @@ class CmsAppWizardService extends BaseService
 
             // Single hub writer — after all pages carry roles.
             $this->hubSyncService->sync($app);
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {

@@ -15,10 +15,9 @@ use App\Entity\Plugin\PluginSource;
 /**
  * Resolves the effective base URL for plugin sources.
  *
- * The canonical source configuration lives in `plugin_sources`. We
- * keep that model intact and only allow an env-driven override for the
- * seeded system source `humdek-public`, so operators can point the
- * official catalogue at a mirror without editing protected rows.
+ * Custom sources keep the URL stored in `plugin_sources`. The seeded
+ * system source `humdek-public` always uses the env parameter
+ * `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` (D316); its stored URL is empty.
  */
 final class PluginSourceUrlResolver
 {

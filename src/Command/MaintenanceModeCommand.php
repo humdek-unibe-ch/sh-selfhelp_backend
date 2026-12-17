@@ -27,9 +27,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * being replaced. It writes the same `var/maintenance_mode.lock` file the admin
  * API toggles, so the state survives restarts without editing `.env`.
  *
- * The env hard switch (`TPFWB_MAINTENANCE_MODE`) still wins: `--disable`
- * cannot clear an env-forced maintenance state (the command reports that).
- *
  * `--format=json` prints exactly one JSON line of {@see MaintenanceModeService::getState()}
  * after the action (or status probe), for the manager's machine-readable probe.
  * Text format (default) keeps the human sentences unchanged.
@@ -87,9 +84,8 @@ final class MaintenanceModeCommand extends Command
                 return Command::SUCCESS;
             }
             (new SymfonyStyle($input, $output))->info(sprintf(
-                'Maintenance mode is currently %s%s.',
+                'Maintenance mode is currently %s.',
                 $state['enabled'] ? 'ENABLED' : 'disabled',
-                $state['forced_by_env'] ? ' (forced by TPFWB_MAINTENANCE_MODE)' : '',
             ));
 
             return Command::SUCCESS;
@@ -118,13 +114,7 @@ final class MaintenanceModeCommand extends Command
 
             return Command::SUCCESS;
         }
-        $io = new SymfonyStyle($input, $output);
-        if ($state['forced_by_env']) {
-            $io->warning('Maintenance lock removed, but TPFWB_MAINTENANCE_MODE still forces maintenance on. Clear it in the instance .env.');
-
-            return Command::SUCCESS;
-        }
-        $io->success('Maintenance mode disabled. The instance serves normal traffic again.');
+        (new SymfonyStyle($input, $output))->success('Maintenance mode disabled. The instance serves normal traffic again.');
 
         return Command::SUCCESS;
     }

@@ -41,8 +41,9 @@ class RecordWriteGuard extends BaseService
     /**
      * A person's request is untrusted: the owner of a record and the other row metadata are
      * derived by the server, and the record an update changes is named by its number, nothing else.
-     * `trigger_type` may be present only as a server pin (the form endpoint sets `finished` on every
-     * explicit Save); {@see \App\Service\CMS\Effective\FormInputValidator} already refuses a client value.
+     * The form endpoint pins the trigger on {@see RecordWriteContext::withTrigger()}, never in `$data`.
+     * {@see \App\Service\CMS\Effective\FormInputValidator} already refuses a client value on the form path;
+     * an interactive write that still holds `trigger_type` is refused here as well (F426).
      *
      * @param array<string, mixed> $data
      * @param array<string, mixed>|null $updateBasedOn
@@ -52,10 +53,6 @@ class RecordWriteGuard extends BaseService
     {
         foreach (array_keys($data) as $key) {
             $key = (string) $key;
-            // The form controller may pin the derived trigger after the payload was accepted.
-            if ($key === 'trigger_type') {
-                continue;
-            }
             if ($this->dataColumnService->isReservedKey($key) || in_array($key, ['timestamp', 'version'], true)) {
                 throw ServiceException::withText(
                     'protected_field',

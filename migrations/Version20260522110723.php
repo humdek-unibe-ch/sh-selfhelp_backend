@@ -18,10 +18,10 @@ use Doctrine\Migrations\AbstractMigration;
  *    backend can distinguish host-managed sources (seeded here and in
  *    future migrations) from operator-added ones. System sources are
  *    read-only via the admin API except for the `enabled` toggle.
- * 2. Seeds the default `humdek-public` plugin registry pointing at
- *    https://humdek-unibe-ch.github.io/tpfwb-registry/. Every
- *    fresh TPF Workbench install ships with this row enabled so admins can
- *    browse the official plugin catalogue out of the box.
+ * 2. Seeds the default `humdek-public` plugin registry with an empty stored
+ *    URL. The live URL is always `TPFWB_PLUGIN_DEFAULT_REGISTRY_URL` (D316).
+ *    Every fresh TPF Workbench install ships with this row enabled so admins
+ *    can browse the official plugin catalogue out of the box.
  *
  * The DDL change is additive and safe to roll back.
  */
@@ -51,7 +51,7 @@ final class Version20260522110723 extends AbstractMigration
             VALUES (
                 'humdek-public',
                 'public-registry',
-                'https://humdek-unibe-ch.github.io/tpfwb-registry/',
+                '',
                 'stable',
                 'official',
                 1,

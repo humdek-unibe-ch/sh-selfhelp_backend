@@ -13,10 +13,10 @@ use App\Exception\ServiceException;
 use App\Service\Auth\UserContextService;
 use App\Service\Core\ApiResponseFormatter;
 use App\Service\JSON\JsonSchemaValidationService;
+use App\Plugin\Lifecycle\PluginSafeMode;
 use App\Service\System\MaintenanceModeService;
 use App\Service\System\SystemAdvisoryService;
 use App\Service\System\SystemHealthService;
-use App\Service\System\SystemInstanceService;
 use App\Service\System\SystemUpdateService;
 use App\Service\System\SystemVersionService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -41,7 +41,7 @@ class SystemController extends AbstractController
         private readonly SystemHealthService $systemHealthService,
         private readonly SystemAdvisoryService $systemAdvisoryService,
         private readonly MaintenanceModeService $maintenanceModeService,
-        private readonly SystemInstanceService $systemInstanceService,
+        private readonly PluginSafeMode $pluginSafeMode,
         private readonly UserContextService $userContext,
         private readonly ApiResponseFormatter $responseFormatter,
         private readonly JsonSchemaValidationService $jsonSchemaValidationService,
@@ -276,9 +276,7 @@ class SystemController extends AbstractController
 
     /**
      * PUT /admin/system/maintenance — enable/disable maintenance mode for THIS
-     * instance (under `admin.system.maintenance`). The env hard switch
-     * (TPFWB_MAINTENANCE_MODE) cannot be cleared from the web: a request to
-     * disable while it is env-forced is rejected with a clear 409.
+     * instance (under `admin.system.maintenance`).
      */
     public function setMaintenance(Request $request): JsonResponse
     {
@@ -286,14 +284,6 @@ class SystemController extends AbstractController
 
         $enabled = (bool) ($data['enabled'] ?? false);
         $message = is_string($data['message'] ?? null) ? trim($data['message']) : '';
-
-        if (!$enabled && $this->maintenanceModeService->isForcedByEnv()) {
-            throw ServiceException::withText(
-                'maintenance_mode_enforced',
-                'Maintenance mode is enforced by server configuration (TPFWB_MAINTENANCE_MODE) and cannot be disabled from the CMS. Clear it in the instance environment.',
-                Response::HTTP_CONFLICT
-            );
-        }
 
         $actor = $this->resolveActor();
         if ($enabled) {
@@ -311,15 +301,15 @@ class SystemController extends AbstractController
     /**
      * Maintenance state enriched with the (read-only) safe-mode flag so the UI
      * can show both operational toggles in one place. Safe mode is intentionally
-     * not web-writable — it is toggled by the operator via the env hard switch or
-     * the `tpfwb:safe-mode` CLI while plugins are broken.
+     * not web-writable — it is toggled by the operator via the
+     * `tpfwb:safe-mode` CLI while plugins are broken.
      *
-     * @return array{enabled: bool, forced_by_env: bool, message: string, since: string, updated_by: string, safe_mode: bool}
+     * @return array{enabled: bool, message: string, since: string, updated_by: string, safe_mode: bool}
      */
     private function buildMaintenanceState(): array
     {
         $state = $this->maintenanceModeService->getState();
-        $state['safe_mode'] = $this->systemInstanceService->isSafeMode();
+        $state['safe_mode'] = $this->pluginSafeMode->isEnabled();
 
         return $state;
     }

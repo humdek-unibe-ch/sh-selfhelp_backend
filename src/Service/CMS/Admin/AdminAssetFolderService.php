@@ -19,7 +19,7 @@ use App\Service\Core\BaseService;
 use App\Service\Core\DeletedMarker;
 use App\Service\Core\LookupService;
 use App\Service\Core\TransactionService;
-use App\Service\Revision\Kind\AssetRevisionAdapter;
+use App\Service\Revision\Kind\AssetFolderRevisionAdapter;
 use App\Service\Revision\RevisionHistoryService;
 use App\Service\Revision\RevisionRecorder;
 use App\Service\Revision\RevisionWrite;
@@ -47,6 +47,9 @@ class AdminAssetFolderService extends BaseService
         private readonly AssetAccessService $accessService,
         private readonly DeletedMarker $deletedMarker,
         private readonly UserContextService $userContext,
+        private readonly RevisionRecorder $recorder,
+        private readonly AssetFolderRevisionAdapter $folderAdapter,
+        private readonly RevisionHistoryService $revisionHistory,
     ) {
     }
 
@@ -128,19 +131,38 @@ class AdminAssetFolderService extends BaseService
         $folder ??= new AssetFolder();
         $this->entityManager->beginTransaction();
         try {
-            $folder->setName($name);
-            $folder->setParent($parent);
-            $this->entityManager->persist($folder);
-            $this->entityManager->flush();
+            if ($id === null) {
+                $folder->setName($name);
+                $folder->setParent($parent);
+                $this->entityManager->persist($folder);
+                $this->entityManager->flush();
+                $scope = $this->recorder->begin($this->folderAdapter, (int) $folder->getId(), []);
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_INSERT,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'assets_folders',
+                    $folder->getId(),
+                    false,
+                    sprintf('Asset folder created: %s', $name)
+                );
+                $this->recorder->finish($scope, new RevisionWrite(operation: LookupService::DATA_REVISION_OPERATIONS_CREATE));
+            } else {
+                $this->recorder->around($this->folderAdapter, $id, new RevisionWrite(), function () use ($folder, $name, $parent): void {
+                    $folder->setName($name);
+                    $folder->setParent($parent);
+                    $this->entityManager->persist($folder);
+                    $this->entityManager->flush();
 
-            $this->transactionService->logTransaction(
-                $id === null ? LookupService::TRANSACTION_TYPES_INSERT : LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'assets_folders',
-                $folder->getId(),
-                false,
-                sprintf('Asset folder %s: %s', $id === null ? 'created' : 'saved', $name)
-            );
+                    $this->transactionService->logTransaction(
+                        LookupService::TRANSACTION_TYPES_UPDATE,
+                        LookupService::TRANSACTION_BY_BY_USER,
+                        'assets_folders',
+                        $folder->getId(),
+                        false,
+                        sprintf('Asset folder saved: %s', $name)
+                    );
+                });
+            }
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -150,6 +172,21 @@ class AdminAssetFolderService extends BaseService
         $this->invalidateAssetLists();
 
         return $this->getFolders();
+    }
+
+    /**
+     * History of one folder, including a folder marked deleted.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getHistory(int $id, int $page = 1, int $pageSize = 20): array
+    {
+        $folder = $this->entityManager->find(AssetFolder::class, $id);
+        if (!$folder instanceof AssetFolder) {
+            $this->throwNotFound('Folder not found');
+        }
+
+        return $this->revisionHistory->page(AssetFolderRevisionAdapter::KIND, $id, $page, $pageSize);
     }
 
     /**
@@ -207,15 +244,20 @@ class AdminAssetFolderService extends BaseService
         $userId = $this->userContext->getCurrentUser()?->getId();
         $this->entityManager->beginTransaction();
         try {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_DELETE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'assets_folders',
-                $id,
-                false,
-                'Asset folder marked deleted: ' . $folder->getName()
-            );
-            $this->deletedMarker->mark('assets_folders', $id, $userId);
+            $this->recorder->around($this->folderAdapter, $id, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_MARK_DELETED,
+                force: true,
+            ), function () use ($id, $folder, $userId): void {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_DELETE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'assets_folders',
+                    $id,
+                    false,
+                    'Asset folder marked deleted: ' . $folder->getName()
+                );
+                $this->deletedMarker->mark('assets_folders', $id, $userId);
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {
@@ -253,15 +295,20 @@ class AdminAssetFolderService extends BaseService
 
         $this->entityManager->beginTransaction();
         try {
-            $this->transactionService->logTransaction(
-                LookupService::TRANSACTION_TYPES_UPDATE,
-                LookupService::TRANSACTION_BY_BY_USER,
-                'assets_folders',
-                $id,
-                false,
-                'Asset folder restored: ' . $name
-            );
-            $this->deletedMarker->restore('assets_folders', $id);
+            $this->recorder->around($this->folderAdapter, $id, new RevisionWrite(
+                operation: LookupService::DATA_REVISION_OPERATIONS_RESTORE,
+                force: true,
+            ), function () use ($id, $name): void {
+                $this->transactionService->logTransaction(
+                    LookupService::TRANSACTION_TYPES_UPDATE,
+                    LookupService::TRANSACTION_BY_BY_USER,
+                    'assets_folders',
+                    $id,
+                    false,
+                    'Asset folder restored: ' . $name
+                );
+                $this->deletedMarker->restore('assets_folders', $id);
+            });
 
             $this->entityManager->commit();
         } catch (\Throwable $e) {

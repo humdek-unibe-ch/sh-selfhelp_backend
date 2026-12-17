@@ -280,4 +280,12 @@ class AdminAssetService extends BaseService
         return $this->folders->restoreFolder($id);
     }
 
+    /**
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, page_size: int, current_version: int}
+     */
+    public function getFolderHistory(int $folderId, int $page = 1, int $pageSize = 20): array
+    {
+        return $this->folders->getHistory($folderId, $page, $pageSize);
+    }
+
 }
